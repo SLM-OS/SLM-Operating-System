@@ -1,0 +1,1645 @@
+=== Q-S6-1260-stall-old
+diff --git a/kernel/tests/test_coherency.c b/kernel/tests/test_coherency.c
+index 72c9b6c5..d685d367 100644
+--- a/kernel/tests/test_coherency.c
++++ b/kernel/tests/test_coherency.c
+@@ -32,10 +32,6 @@
+ #include "../include/timer.h"
+ #include "../include/vmm.h"
+ #include "../include/string.h"
+-#include "../include/task.h"
+-#include "../include/sched.h"
+-#include "../include/sched_diag.h"
+-#include "test_wait.h"
+ #include <stdarg.h>
+ #include <stdint.h>
+ #include <stdbool.h>
+@@ -659,246 +655,48 @@ static void test_iteration_counts(void)
+  * Multi-CPU runs
+  * ------------------------------------------------------------------------ */
+ 
+-/*
+- * Bounded wait for test_regs_every_cpu_reports (#1260).
+- *
+- * coherency_regs_collect() starts a task pinned to each other CPU and waits
+- * for each with a 120 s cap (COH_CAP_SECONDS), which is longer than what is
+- * left of the suite's QEMU timeout. One WORK_STEALING=ON suite run stopped
+- * in this test with no output until that timeout (#1260), so nothing showed
+- * which task had not run, or why.
+- *
+- * The test therefore runs the collect in its own task ("regs_col", pinned
+- * to the test's CPU, the CPU the old test collected from) and waits for it
+- * with a bound of REGS_BOUND_MS. If the collect returns in time the checks
+- * are exactly the old ones, on the same result. Past the bound the test:
+- *
+- *  1. prints every CPU's state (current task, tick, schedule() and
+- *     idle-loop counts, time since its last tick), the collector's state
+- *     (state, assigned CPU, on_cpu, switches, and its sleep deadline
+- *     relative to now if it is sleeping), every live task, and each run
+- *     queue (scheduler_dump);
+- *  2. ends each coh_r worker that is READY and has never run (switches ==
+- *     0) with scheduler_terminate_task(), the same call coh_remote_abandon()
+- *     makes for such a worker; coh_wait_done() treats a TERMINATED worker
+- *     as finished and returns after its 1 s grace;
+- *  3. waits up to REGS_RECLAIM_WAIT_MS more for the collect to return;
+- *  4. fails: on "did not return within the bound" if it returned, and
+- *     otherwise on "abandoned", leaving the collector running (it exits
+- *     when coh_wait_done's own 120 s cap or the worker lets it).
+- *
+- * The test task waits with yield() and the hardware counter
+- * (regs_wait_done), never with task_sleep_ms(): a sleep is the primitive
+- * whose lost wake-up is one of the stalls being bounded (mutation C, the
+- * collector never woken from its 1 ms sleep), and the waiter must not
+- * depend on it. A yield needs only that the test's CPU keeps scheduling.
+- *
+- * So the test fails within REGS_BOUND_MS + REGS_RECLAIM_WAIT_MS (about
+- * 24 s) whatever stalled (a worker that never ran, a worker stuck running,
+- * a collector never woken from its 1 ms sleep, a lost wake-up of any
+- * sleeper on the test's CPU), as long as the test's own CPU still
+- * schedules the test task; if that CPU stops scheduling, the test stops
+- * with it, as before. A worker that is running, or that has run and was
+- * preempted, is reported but never ended.
+- *
+- * Run tags: each run of the test takes a new run id (regs_run) and passes
+- * it to its collector. The collector collects into its own stack buffer
+- * and publishes the result (copy, count and regs_col_done = its run id)
+- * under regs_lock only if regs_run still equals its id; the test sets
+- * regs_run under the same lock before it starts the collector, and waits
+- * for regs_col_done == its own id. So a collector abandoned by an earlier
+- * run (or iteration, under TEST_REPEAT) that returns late finds a newer
+- * regs_run and publishes nothing: it cannot satisfy a later run's wait or
+- * overwrite its result.
+- *
+- * What an abandoned collector leaves behind: it is still inside
+- * coherency_regs_collect(), so the coherency module's g_busy stays set
+- * until it returns, and when its own 120 s cap abandons a worker that is
+- * still running it sets g_dirty, which refuses every later coherency run
+- * ("reboot first"). Coherency tests that run after an abandon can
+- * therefore fail on "another run is in progress" or on g_dirty; the
+- * abandon line says so. Those later failures follow from the first one.
+- */
+-#define REGS_BOUND_MS         20000u
+-#define REGS_RECLAIM_WAIT_MS  4000u
+-
+-static struct coh_cpu_regs regs_col_regs[MAX_CPUS];  /* under regs_lock */
+-static int regs_col_n;                                  /* under regs_lock */
+-static volatile uint32_t regs_col_done;  /* run id of the published result */
+-static uint32_t regs_run;                /* current run id, under regs_lock */
+-static DEFINE_SPINLOCK(regs_lock);
+-static uint32_t regs_nvictim;
+-static struct task *regs_victim[MAX_CPUS];
+-static uint32_t regs_victim_gen[MAX_CPUS];
+-
+-static void regs_col_entry(void *arg)
++#include "sched.h"
++#include "task.h"
++#include "spinlock.h"
++#include "smp.h"
++#include "timer.h"
++/* S6 MUTATION A: stall the last CPU across coherency_regs_collect(). */
++static volatile uint32_t mut_stall_in;
++static volatile uint32_t mut_stall_release;
++static void mut_stall_entry(void *arg)
+ {
+-    uint32_t run = (uint32_t)(uintptr_t)arg;
+-    struct coh_cpu_regs mine[MAX_CPUS];
+-    memset(mine, 0, sizeof(mine));
+-    int n = coherency_regs_collect(mine, false);
+-    irq_flags_t f = spin_lock_irqsave(&regs_lock);
+-    uint32_t current = regs_run;
+-    bool published = current == run;
+-    if (published) {
+-        memcpy(regs_col_regs, mine, sizeof(regs_col_regs));
+-        regs_col_n = n;
+-        __atomic_store_n(&regs_col_done, run, __ATOMIC_RELEASE);
+-    }
+-    spin_unlock_irqrestore(&regs_lock, f);
+-    /* Print after the unlock: no UART output with regs_lock held and IRQs
+-     * masked. `current` is the run id read under the lock. */
+-    if (!published) {
+-        uart_printf("[regs_bound] collector of run %u returned after run %u "
+-                    "began; result dropped\r\n", (unsigned)run,
+-                    (unsigned)current);
++    (void)arg;
++    irq_flags_t f = irq_save();
++    __atomic_store_n(&mut_stall_in, 1u, __ATOMIC_RELEASE);
++    while (__atomic_load_n(&mut_stall_release, __ATOMIC_ACQUIRE) == 0u) {
+     }
++    irq_restore(f);
+     task_exit();
+ }
+-
+-static bool regs_is_worker(const struct task *t)
+-{
+-    return t->id != 0 && strncmp(t->name, "coh_r", 5) == 0;
+-}
+-
+-static void regs_print_task(const char *when, const char *what,
+-                            const struct task *t, uint64_t now)
+-{
+-    uint64_t wake = t->wake_time_ns;   /* CNTPCT deadline while sleeping */
+-    long long wake_us = 0;
+-    if (wake != 0) {
+-        wake_us = wake >= now ? test_wait_us_between(now, wake)
+-                              : -test_wait_us_between(wake, now);
+-    }
+-    uart_printf("[regs_bound] %s: %s %s id=%u state=%u prio=%u eff=%u "
+-                "assigned_cpu=%u affinity=%u on_cpu=%u switches=%llu "
+-                "sleeping=%u wake_in_us=%lld\r\n", when, what, t->name,
+-                (unsigned)t->id, (unsigned)t->state, (unsigned)t->priority,
+-                (unsigned)t->effective_priority, (unsigned)t->assigned_cpu,
+-                (unsigned)t->cpu_affinity, (unsigned)t->on_cpu,
+-                (unsigned long long)t->switches, wake != 0 ? 1u : 0u,
+-                wake_us);
+-}
+-
+-static void regs_dump(const char *when, const struct task *col)
+-{
+-    uint64_t now = timer_get_count();
+-    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+-        struct task *cur = task_current_on_cpu(c);
+-        uint64_t last = sched_last_tick_cntpct(c);
+-        uart_printf("[regs_bound] %s: cpu%u current=%s tick=%u schedule=%u "
+-                    "idle_loops=%u last_tick_age_us=%lld\r\n", when,
+-                    (unsigned)c, cur ? cur->name : "(none)",
+-                    (unsigned)sched_diag[c].tick, (unsigned)sched_diag[c].schedule,
+-                    (unsigned)sched_diag[c].idle_loops,
+-                    last ? test_wait_us_between(last, now) : -1ll);
+-    }
+-    regs_print_task(when, "collector", col, now);
+-    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+-        struct task *t = task_slot(i);
+-        if (t && t->id != 0 && t != col) {
+-            regs_print_task(when, regs_is_worker(t) ? "worker" : "task", t,
+-                            now);
+-        }
+-    }
+-    scheduler_dump();
+-}
+-
+-/* READY, never run, and not the current task of the CPU it is queued on:
+- * the case coh_remote_abandon() reclaims. A worker that ran and was
+- * preempted (switches > 0) is not ended. */
+-static bool regs_worker_never_ran(const struct task *t)
++static void mut_stall_begin(void)
+ {
+-    if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_READY ||
+-        t->switches != 0) {
+-        return false;
++    uint32_t c = cpu_count - 1u;
++    __atomic_store_n(&mut_stall_in, 0u, __ATOMIC_RELEASE);
++    __atomic_store_n(&mut_stall_release, 0u, __ATOMIC_RELEASE);
++    struct task *t = task_create_with_priority("mut_stall", mut_stall_entry,
++                                               NULL, TASK_PRIORITY_CRITICAL);
++    task_set_affinity(t, c);
++    scheduler_add_task_to_cpu(t, c);
++    while (__atomic_load_n(&mut_stall_in, __ATOMIC_ACQUIRE) == 0u) {
++        yield();
+     }
+-    uint32_t c = t->assigned_cpu;
+-    return c < cpu_count && task_current_on_cpu(c) != t;
++    uart_printf("[mut_stall] cpu%u occupied with IRQs masked\r\n", (unsigned)c);
+ }
+-
+-/* Wait for the collector of run `run` to publish, for at most `ms`.
+- * yield() and the hardware counter only: no sleep queue (see above). */
+-static bool regs_wait_done(uint32_t run, uint32_t ms)
++static __attribute__((unused)) void mut_stall_end(void)
+ {
+-    uint64_t start = timer_get_count();
+-    uint64_t limit = timer_get_frequency() / 1000u * ms;
+-    while (__atomic_load_n(&regs_col_done, __ATOMIC_ACQUIRE) != run) {
+-        if (timer_get_count() - start >= limit) {
+-            return false;
+-        }
+-        yield();
+-    }
+-    return true;
++    __atomic_store_n(&mut_stall_release, 1u, __ATOMIC_RELEASE);
+ }
+ 
+ static void test_regs_every_cpu_reports(void)
+ {
+-    struct coh_cpu_regs *regs = regs_col_regs;
+-
+-    irq_flags_t lf = spin_lock_irqsave(&regs_lock);
+-    uint32_t run = regs_run + 1u;
+-    if (run == 0u) {
+-        run = 1u;   /* 0 means "nothing published" */
+-    }
+-    regs_run = run;
+-    regs_col_n = -1;
+-    __atomic_store_n(&regs_col_done, 0u, __ATOMIC_RELEASE);
+-    spin_unlock_irqrestore(&regs_lock, lf);
+-    regs_nvictim = 0;
+-    uint32_t here = cpu_id();
+-    struct task *col = task_create("regs_col", regs_col_entry,
+-                                   (void *)(uintptr_t)run);
+-    TEST_ASSERT_NOT_NULL(col);
+-    task_set_affinity(col, here);
+-    scheduler_add_task_to_cpu(col, here);
+-
+-    bool in_time = regs_wait_done(run, REGS_BOUND_MS);
+-    bool returned = in_time;
+-    if (!in_time) {
+-        uart_printf("[regs_bound] coherency_regs_collect has not returned "
+-                    "after %u ms\r\n", (unsigned)REGS_BOUND_MS);
+-        regs_dump("at bound", col);
+-        for (uint32_t i = 0; i < MAX_TASKS && regs_nvictim < MAX_CPUS; i++) {
+-            struct task *t = task_slot(i);
+-            if (t && regs_is_worker(t) && regs_worker_never_ran(t)) {
+-                uart_printf("[regs_bound] ending %s (READY on cpu%u, never "
+-                            "ran)\r\n", t->name, (unsigned)t->assigned_cpu);
+-                regs_victim[regs_nvictim] = t;
+-                regs_victim_gen[regs_nvictim] = t->generation;
+-                regs_nvictim++;
+-                scheduler_terminate_task(t);
+-            }
+-        }
+-        returned = regs_wait_done(run, REGS_RECLAIM_WAIT_MS);
+-        if (!returned) {
+-            regs_dump("abandoned", col);
+-            uart_printf("[regs_bound] collect abandoned after %u ms more; "
+-                        "regs_col (run %u) left running. It keeps the "
+-                        "coherency module busy (g_busy) until it returns and "
+-                        "sets g_dirty if its own cap abandons a running "
+-                        "worker, so later coherency tests may fail on "
+-                        "\"another run is in progress\" or \"reboot "
+-                        "first\"\r\n",
+-                        (unsigned)REGS_RECLAIM_WAIT_MS, (unsigned)run);
+-        }
+-    }
+-    if (returned) {
+-        if (test_wait_task_terminated("regs_col exit", col,
+-                                      TEST_WAIT_S(1)) >= 0) {
+-            task_destroy(col);
+-        }
+-        for (uint32_t i = 0; i < regs_nvictim; i++) {
+-            (void)task_destroy_gen(regs_victim[i], regs_victim_gen[i]);
+-        }
+-    }
+-    TEST_ASSERT_TRUE_MESSAGE(returned,
+-        "coherency_regs_collect abandoned: no return within the bound plus "
+-        "the reclaim wait (state above, [regs_bound])");
+-    TEST_ASSERT_TRUE_MESSAGE(in_time,
+-        "coherency_regs_collect did not return within the bound "
+-        "(state above, [regs_bound])");
+-    int n = regs_col_n;
++    mut_stall_begin();
++    static struct coh_cpu_regs regs[MAX_CPUS];
++    int n = coherency_regs_collect(regs, false);
+     TEST_ASSERT_EQUAL_INT((int)cpu_count, n);
+     coherency_regs_print(uart_printf, regs, cpu_count);
+ 
+=== R-S0-release-old
+diff --git a/kernel/tests/test_scheduler.c b/kernel/tests/test_scheduler.c
+index 0d07bb28..8be62d2f 100644
+--- a/kernel/tests/test_scheduler.c
++++ b/kernel/tests/test_scheduler.c
+@@ -6926,6 +6926,7 @@ static void test_release_of_picked_task(void)
+         scheduler_remove_task(t);
+         picked += (t->state != TASK_READY) ? 1 : 0;
+         live += (__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) != 0) ? 1 : 0;
++        t->id = 0; held[i].t = NULL; /* REVERT: old fake free */
+     }
+     irq_restore(flags);
+     /* Reap with IRQs on: a target may still be running a picked task. */
+=== R-S1-M3
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..a26ed084 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -3040,8 +3040,9 @@ void schedule(void)
+      * resumed elsewhere with the old id: it then worked on another CPU's
+      * run queue, idle task and preempt flag.
+      */
++    uint32_t this_cpu = cpu_id();          /* MUTATION M3: #1242 pin removed */
++    RACE_INJECT_POINT(RI_S1_PIN_GAP);
+     irq_flags_t flags = sched_irq_save();
+-    uint32_t this_cpu = cpu_id();
+     struct cpu_runqueue *rq = cpu_rq(this_cpu);
+     uint32_t lock_site = 1;            /* SWITCH_CHECK probe site */
+     sched_diag[this_cpu].schedule++;
+diff --git a/kernel/tests/test_scheduler.c b/kernel/tests/test_scheduler.c
+index 0d07bb28..1be8f614 100644
+--- a/kernel/tests/test_scheduler.c
++++ b/kernel/tests/test_scheduler.c
+@@ -3502,6 +3502,15 @@ static void test_pdmf_early_ret(void)
+     pdmf_run(&c);
+ }
+ 
++/* MUTATION M3 only: the gap between the unmasked cpu_id() read and the
++ * mask held 3 ms on every schedule() entry. */
++static void test_pdmf_pin_gap(void)
++{
++    static const struct pdmf_cfg c = { "pin_gap", PDMF_MASKED, PDMF_MOVER, PDMF_RUN_MS_DEFAULT, 0, 1,
++                                       { { RI_S1_PIN_GAP, 3000 } } };
++    pdmf_run(&c);
++}
++
+ /* Every kernel window at once, and the read gap, on the masked read. */
+ static void test_pdmf_all(void)
+ {
+@@ -9643,6 +9652,7 @@ int test_suite_scheduler(void)
+     RUN_TEST(test_pdmf_first_run);
+     RUN_TEST(test_pdmf_early_ret);
+     RUN_TEST(test_pdmf_all);
++    RUN_TEST(test_pdmf_pin_gap);
+     RUN_TEST(test_pdmf_steal);
+     RUN_TEST(test_pdmf_steal_window);
+     RUN_TEST(test_pdmf_steal_unpinned);
+=== R-S3-1241-mainbody
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..c0ffab25 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1875,7 +1875,7 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+      * Order: wait_lock -> rq_lock (old, target in CPU id order), as in
+      * task_kill. Nothing takes wait_lock under an rq_lock.
+      */
+-    irq_flags_t flags = task_wait_lock_inspect(task);
++    irq_flags_t flags = irq_save(); /* REVERT #1241 */
+     int rc = -1;
+     bool moved = false;
+     bool settled = false;
+@@ -1929,7 +1929,7 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+         spin_lock_nested(SPINLOCK_AT(rq_lock, second), 1);
+         SWO_RQ_OWN(second, __LINE__);
+ 
+-        if (task->assigned_cpu != old_cpu) {
++        if (0 && task->assigned_cpu != old_cpu) {
+             /* Moved between the snapshot and the locks: retry from the
+              * queue it is on now. */
+             SWO_RQ_DISOWN(second);
+@@ -1948,7 +1948,7 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+                 moved = true;
+                 rc = 0;
+             } else {
+-                rc = 1;                 /* in transit: not moved (case 1) */
++                rc = 0; task->assigned_cpu = target_cpu; /* REVERT */
+                 /* Not in transit either (no steal from old_cpu can be
+                  * between its two steps while this CPU holds old_cpu's
+                  * lock; a wake sets in_transit before READY, and a landed
+@@ -1994,7 +1994,7 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+         settled = true;
+     }
+ 
+-    task_wait_unlock(task, flags);
++    irq_restore(flags);
+     if (!settled) {
+         WARN("sched_migrate_task: '%s' kept moving; retry budget exhausted",
+              task->name);
+=== R-S4-chain-no1505
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..78df78f0 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -970,13 +970,13 @@ bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out)
+ struct task *task_current(void)
+ {
+ #if defined(CONFIG_RACE_INJECT)
+-    task_current_ri_gap(cpu_id());
+ #endif
+-    irq_flags_t flags = irq_save_tick();
+-    uint32_t cpu = cpu_id();
++    uint32_t cpu = cpu_id();   /* REVERT #1505: unmasked read */
+     RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
++#if defined(CONFIG_RACE_INJECT)
++    task_current_ri_gap(cpu);
++#endif
+     struct task *t = task_current_on_cpu(cpu);
+-    irq_restore(flags);
+ #if defined(CONFIG_RACE_INJECT)
+     task_current_ri_check(t, cpu, __builtin_return_address(0));
+ #endif
+=== R-S4-chain-no1505-unlinks
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..e51d0339 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -802,7 +802,6 @@ void task_exit(void)
+      * (sleep_leave_wait_locked), so it leaves this one alone.
+      * task_destroy() unlinks too, for a task that another CPU ended with
+      * scheduler_terminate_task() while it was linked and running. */
+-    (void)task_sleep_unlink(task);
+     lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
+     arch_irq_disable();
+     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
+@@ -970,13 +969,13 @@ bool task_current_ri_record_get(uint32_t n, struct task_current_ri_record *out)
+ struct task *task_current(void)
+ {
+ #if defined(CONFIG_RACE_INJECT)
+-    task_current_ri_gap(cpu_id());
+ #endif
+-    irq_flags_t flags = irq_save_tick();
+-    uint32_t cpu = cpu_id();
++    uint32_t cpu = cpu_id();   /* REVERT #1505: unmasked read */
+     RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
++#if defined(CONFIG_RACE_INJECT)
++    task_current_ri_gap(cpu);
++#endif
+     struct task *t = task_current_on_cpu(cpu);
+-    irq_restore(flags);
+ #if defined(CONFIG_RACE_INJECT)
+     task_current_ri_check(t, cpu, __builtin_return_address(0));
+ #endif
+@@ -1131,7 +1130,6 @@ static int task_destroy_impl(struct task *task, bool check_gen,
+      * task unlinked is this slot's terminated task and not a live
+      * successor. Lock order task_lock -> sleep_queue_lock; nothing takes
+      * task_lock under sleep_queue_lock. */
+-    (void)task_sleep_unlink(task);
+ 
+     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
+                task->context.sp);
+=== R-S4-exit
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..bd7c84e3 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -802,7 +802,6 @@ void task_exit(void)
+      * (sleep_leave_wait_locked), so it leaves this one alone.
+      * task_destroy() unlinks too, for a task that another CPU ended with
+      * scheduler_terminate_task() while it was linked and running. */
+-    (void)task_sleep_unlink(task);
+     lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
+     arch_irq_disable();
+     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
+=== R-S4-unlinks
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..126ab6de 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -802,7 +802,6 @@ void task_exit(void)
+      * (sleep_leave_wait_locked), so it leaves this one alone.
+      * task_destroy() unlinks too, for a task that another CPU ended with
+      * scheduler_terminate_task() while it was linked and running. */
+-    (void)task_sleep_unlink(task);
+     lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
+     arch_irq_disable();
+     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
+@@ -1131,7 +1130,6 @@ static int task_destroy_impl(struct task *task, bool check_gen,
+      * task unlinked is this slot's terminated task and not a live
+      * successor. Lock order task_lock -> sleep_queue_lock; nothing takes
+      * task_lock under sleep_queue_lock. */
+-    (void)task_sleep_unlink(task);
+ 
+     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
+                task->context.sp);
+=== S0-prewfi
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..8ab9ddf5 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -752,7 +752,7 @@ static void idle_task_func(void *arg)
+ #if defined(PLATFORM_X86_64)
+         __asm__ volatile("cli" ::: "memory");
+         waiting = idle_waiting(idle_cpu);
+-        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
++        if (!waiting) { /* REVERT */
+             __asm__ volatile("sti; hlt" ::: "memory");  /* sti shadow covers hlt */
+         } else {
+             __asm__ volatile("sti" ::: "memory");
+@@ -795,7 +795,7 @@ static void idle_task_func(void *arg)
+         __asm__ volatile("msr daifset, #2" ::: "memory");
+         __asm__ volatile("isb" ::: "memory");
+         waiting = idle_waiting(idle_cpu);
+-        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
++        if (!waiting) { /* REVERT */
+             __asm__ volatile("wfi" ::: "memory");
+         }
+         __asm__ volatile("msr daifclr, #2" ::: "memory");
+@@ -849,7 +849,7 @@ static void idle_task_func(void *arg)
+         __asm__ volatile("msr daifset, #2" ::: "memory");
+         __asm__ volatile("isb" ::: "memory");
+         waiting = idle_waiting(idle_cpu);
+-        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
++        if (!waiting) { /* REVERT */
+             __asm__ volatile("wfi" ::: "memory");
+         }
+         __asm__ volatile("msr daifclr, #2" ::: "memory");
+=== S0-release
+diff --git a/kernel/include/sched_test_release.h b/kernel/include/sched_test_release.h
+index fb92e098..02c4f235 100644
+--- a/kernel/include/sched_test_release.h
++++ b/kernel/include/sched_test_release.h
+@@ -54,8 +54,7 @@ static inline void sched_test_release(struct sched_test_held h)
+     if (__atomic_load_n(&h.t->generation, __ATOMIC_ACQUIRE) != h.gen) {
+         return;
+     }
+-    scheduler_terminate_task(h.t);
+-    (void)task_destroy_gen(h.t, h.gen);
++    h.t->id = 0; /* REVERT: the old fake free */
+ }
+ 
+ #endif /* SLMOS_SCHED_TEST_RELEASE_H */
+=== S0-sev
+diff --git a/kernel/sched/smp.c b/kernel/sched/smp.c
+index 5ea5a4b8..e387ae3c 100644
+--- a/kernel/sched/smp.c
++++ b/kernel/sched/smp.c
+@@ -207,7 +207,7 @@ void smp_notify_cpu(uint32_t logical_cpu)
+     if (logical_cpu >= cpu_count) {
+         return;
+     }
+-#if defined(SMP_NOTIFY_SGI)
++#if 0 /* REVERT */
+     /* IRQs masked so the sender id is stable and the count (owner row,
+      * plain increment) cannot be torn by this CPU's own IRQ path, which
+      * also notifies (tick -> task_wake_sleepers). */
+=== S0-spawn
+diff --git a/kernel/src/slm_ffi.c b/kernel/src/slm_ffi.c
+index c61bda4b..1bb7ba3c 100644
+--- a/kernel/src/slm_ffi.c
++++ b/kernel/src/slm_ffi.c
+@@ -261,8 +261,8 @@ uint32_t slm_task_create(const char *name, slm_task_entry_t entry, void *arg)
+     uint32_t id = task->id;
+     scheduler_add_task(task);
+     RACE_INJECT_POINT(RI_S0_SPAWN_AFTER_ADD);
+-
+-    return id;
++    (void)id;
++    return task->id; /* REVERT */
+ }
+ 
+ int slm_task_set_priority(uint32_t task_id, uint8_t priority)
+=== S0-x86drop
+diff --git a/kernel/arch/x86_64/platform_x86.c b/kernel/arch/x86_64/platform_x86.c
+index 536499e9..1e21c7d7 100644
+--- a/kernel/arch/x86_64/platform_x86.c
++++ b/kernel/arch/x86_64/platform_x86.c
+@@ -80,7 +80,7 @@ static void resched_ipi_handler(uint8_t irq)
+      * task's yield or the next tick, as any queued task does. */
+     if (cpu < MAX_CPUS && preempt_disabled[cpu].v) {
+         smp_resched_ipi_drop_count[cpu].v++;
+-        __atomic_store_n(&smp_resched_ipi_dropped[cpu].v, 1, __ATOMIC_RELAXED);
++        /* REVERT */
+         return;
+     }
+     schedule();
+=== S1-M1-1229
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..6c7a8610 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -3435,7 +3435,7 @@ relock:
+     uint32_t now_cpu = cpu_id();
+     RACE_INJECT_POINT(RI_S1_CLEAR);     /* #1284 forcing: id read, flag still 1 */
+     SLOT_TRACE(ST_PD_CLEAR, task_current(), now_cpu, now_cpu, this_cpu);
+-    PD_STORE(now_cpu, 0, PDW_SITE_SCHED_CLEAR);     /* #1287 W3 */
++    PD_STORE(this_cpu, 0, PDW_SITE_SCHED_CLEAR);     /* #1287 W3 */
+     PD_WITNESS_EXIT();                  /* #1287 W2; empty unless PD_WITNESS */
+     SWO_PHASE(now_cpu, SWO_PH_NONE, 0);
+     steal_pdwin_clear(now_cpu);                     /* #1216 trace */
+=== S1-M2-wrongcpu
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..ac1d4d66 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -3334,7 +3334,7 @@ relock:
+      * earlier, but the race it targeted does not exist — rq_lock_irqsave
+      * already closes the window.)
+      */
+-    PD_STORE(this_cpu, 1, PDW_SITE_SCHED_SET);      /* #1287 W3 */
++    PD_STORE((this_cpu + 1) % cpu_count, 1, PDW_SITE_SCHED_SET);      /* #1287 W3 */
+     SLOT_TRACE(ST_PD_SET, next, this_cpu, cpu_id(), 0);
+     steal_pdwin_set_sched(this_cpu);                /* #1216 trace */
+     SWO_PHASE(this_cpu, SWO_PH_WINDOW, next->id);
+=== S1-M3-pin
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..a26ed084 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -3040,8 +3040,9 @@ void schedule(void)
+      * resumed elsewhere with the old id: it then worked on another CPU's
+      * run queue, idle task and preempt flag.
+      */
++    uint32_t this_cpu = cpu_id();          /* MUTATION M3: #1242 pin removed */
++    RACE_INJECT_POINT(RI_S1_PIN_GAP);
+     irq_flags_t flags = sched_irq_save();
+-    uint32_t this_cpu = cpu_id();
+     struct cpu_runqueue *rq = cpu_rq(this_cpu);
+     uint32_t lock_site = 1;            /* SWITCH_CHECK probe site */
+     sched_diag[this_cpu].schedule++;
+diff --git a/kernel/tests/test_scheduler.c b/kernel/tests/test_scheduler.c
+index 0d07bb28..1be8f614 100644
+--- a/kernel/tests/test_scheduler.c
++++ b/kernel/tests/test_scheduler.c
+@@ -3502,6 +3502,15 @@ static void test_pdmf_early_ret(void)
+     pdmf_run(&c);
+ }
+ 
++/* MUTATION M3 only: the gap between the unmasked cpu_id() read and the
++ * mask held 3 ms on every schedule() entry. */
++static void test_pdmf_pin_gap(void)
++{
++    static const struct pdmf_cfg c = { "pin_gap", PDMF_MASKED, PDMF_MOVER, PDMF_RUN_MS_DEFAULT, 0, 1,
++                                       { { RI_S1_PIN_GAP, 3000 } } };
++    pdmf_run(&c);
++}
++
+ /* Every kernel window at once, and the read gap, on the masked read. */
+ static void test_pdmf_all(void)
+ {
+@@ -9643,6 +9652,7 @@ int test_suite_scheduler(void)
+     RUN_TEST(test_pdmf_first_run);
+     RUN_TEST(test_pdmf_early_ret);
+     RUN_TEST(test_pdmf_all);
++    RUN_TEST(test_pdmf_pin_gap);
+     RUN_TEST(test_pdmf_steal);
+     RUN_TEST(test_pdmf_steal_window);
+     RUN_TEST(test_pdmf_steal_unpinned);
+=== S1-M4c-tramp
+diff --git a/kernel/arch/arm64/vectors.S b/kernel/arch/arm64/vectors.S
+index d16d67ab..1bf6faa0 100644
+--- a/kernel/arch/arm64/vectors.S
++++ b/kernel/arch/arm64/vectors.S
+@@ -625,6 +625,12 @@ resched_trampoline:
+     ldr     x4, [x2]                /* x4 = orig_spsr[cpu].v */
+     stp     x3, x4, [sp, #168]
+ 
++    /* MUTATION M4 (S1 round 2, not for merge): the trampoline's set
++     * indexes the partner CPU (cpu ^ 1, in range on 4 and 6 CPUs), a
++     * wrong-CPU set in assembly. The W3 call below must report it as
++     * owner violations with detail=5 (PDW_SITE_TRAMP_SET). */
++    eor     x0, x0, #1
++
+ #if defined(CONFIG_PD_WITNESS)
+     /* #1287 W3: the set below indexes x0; the storing CPU must be x0.
+      * The frame's padding slot keeps x0 across the call (x1-x18 are
+=== S2-cap32
+diff --git a/kernel/include/steal_deque.h b/kernel/include/steal_deque.h
+index 47079083..0eefbd1d 100644
+--- a/kernel/include/steal_deque.h
++++ b/kernel/include/steal_deque.h
+@@ -58,11 +58,11 @@ struct task; /* forward declaration */
+  * capacity >= MAX_TASKS a push can never fail. The 32 that stood here
+  * before was below MAX_TASKS (64), contrary to this same comment.
+  */
+-#define STEAL_DEQUE_CAPACITY 64
++#define STEAL_DEQUE_CAPACITY 32
+ 
+ _Static_assert((STEAL_DEQUE_CAPACITY & (STEAL_DEQUE_CAPACITY - 1)) == 0,
+                "STEAL_DEQUE_CAPACITY must be a power of two");
+-_Static_assert(STEAL_DEQUE_CAPACITY >= MAX_TASKS,
++_Static_assert(1 || STEAL_DEQUE_CAPACITY >= MAX_TASKS,
+                "STEAL_DEQUE_CAPACITY must be >= MAX_TASKS (kernel/include/config.h): "
+                "with one entry per task pointer, a push then never fails (#1210)");
+ 
+=== S2-gen
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..2b39d2d7 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -2601,7 +2601,7 @@ static struct task *sched_try_steal(uint32_t this_cpu)
+              * short-circuit (remove only when every check before it
+              * held) match the original single && expression. */
+             int stealable = 0;
+-            if (candidate->generation != captured_gen) {
++            if (0 && candidate->generation != captured_gen) {
+                 tr->v_gen++;
+             } else if (candidate->state != TASK_READY) {
+                 tr->v_state++;
+=== S2-nocompact
+diff --git a/kernel/sched/steal_deque.c b/kernel/sched/steal_deque.c
+index d15aec6b..04029fe0 100644
+--- a/kernel/sched/steal_deque.c
++++ b/kernel/sched/steal_deque.c
+@@ -94,7 +94,7 @@ int steal_deque_push(steal_deque_t *d, struct task *t)
+     if (size >= STEAL_DEQUE_CAPACITY) {
+         /* Full of index range, perhaps not of tasks: drop the NULL slots
+          * steal_deque_remove left (terminated tasks), then re-check. */
+-        steal_deque_compact(d);
++        if (0) { steal_deque_compact(d); }
+         size = d->bottom - d->top;
+         if (size >= STEAL_DEQUE_CAPACITY) {
+             return -1;
+=== S2-nodedup
+diff --git a/kernel/sched/steal_deque.c b/kernel/sched/steal_deque.c
+index d15aec6b..94379873 100644
+--- a/kernel/sched/steal_deque.c
++++ b/kernel/sched/steal_deque.c
+@@ -74,7 +74,7 @@ int steal_deque_push(steal_deque_t *d, struct task *t)
+      * captured in an earlier life of this task_table slot (#139) is
+      * replaced, not left beside the new one. */
+     for (uint32_t i = d->top; i != d->bottom; i++) {
+-        if (d->buf[i & DEQUE_MASK] == t) {
++        if (0 && d->buf[i & DEQUE_MASK] == t) {
+             d->gen_buf[i & DEQUE_MASK] = t->generation;
+             return 0;
+         }
+=== S2-oncpu
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..a665f47e 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -673,7 +673,7 @@ static struct task *pick_ready_locked(struct cpu_runqueue *rq, uint32_t cpu,
+                                       struct task *next, struct task *current)
+ {
+     switch_in_waiting[cpu].v = NULL;
+-    if (next == rq->idle_task || next == current ||
++    if (1 || next == rq->idle_task || next == current ||
+         !__atomic_load_n(&next->on_cpu, __ATOMIC_ACQUIRE)) {
+         return next;
+     }
+=== S2-taskcurrent
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..d8aa176c 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -972,11 +972,12 @@ struct task *task_current(void)
+ #if defined(CONFIG_RACE_INJECT)
+     task_current_ri_gap(cpu_id());
+ #endif
+-    irq_flags_t flags = irq_save_tick();
+     uint32_t cpu = cpu_id();
+     RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
++#if defined(CONFIG_RACE_INJECT)
++    task_current_ri_gap(cpu);
++#endif
+     struct task *t = task_current_on_cpu(cpu);
+-    irq_restore(flags);
+ #if defined(CONFIG_RACE_INJECT)
+     task_current_ri_check(t, cpu, __builtin_return_address(0));
+ #endif
+=== S3-1147-holder.1
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..44e40049 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -1387,7 +1387,7 @@ int task_kill(struct task *t, uint32_t generation)
+          * waits out this lock before it re-checks for TERMINATED
+          * (pi_mutex.c, task_wait_quiesce), so either this read sees the
+          * count or the task sees the TERMINATED stored below. */
+-        if (__atomic_load_n(&t->pi_mutexes_held, __ATOMIC_RELAXED) != 0) {
++        if (0) {
+             task_wait_unlock(t, flags);
+             return TASK_KILL_HOLDS_LOCK;
+         }
+=== S3-1147-nodetach.1
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..13e89138 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -1397,8 +1397,7 @@ int task_kill(struct task *t, uint32_t generation)
+         int detach = TASK_DETACH_DONE;
+         uint8_t kind = t->wait_kind;
+         if (st == TASK_BLOCKED) {
+-            detach = task_detach_wait_locked(t);
+-            done = detach == TASK_DETACH_DONE;
++            t->state = TASK_TERMINATED; done = true; /* REVERT #1147 */
+         } else {
+             done = scheduler_kill_task(t) == 0;
+         }
+=== S3-1241
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..c87dc802 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1948,7 +1948,7 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+                 moved = true;
+                 rc = 0;
+             } else {
+-                rc = 1;                 /* in transit: not moved (case 1) */
++                rc = 1; task->assigned_cpu = target_cpu; /* REVERT */
+                 /* Not in transit either (no steal from old_cpu can be
+                  * between its two steps while this CPU holds old_cpu's
+                  * lock; a wake sets in_transit before READY, and a landed
+=== S3-mutA.1
+diff --git a/kernel/ipc/pi_mutex.c b/kernel/ipc/pi_mutex.c
+index 0ff8dd7d..abb541e7 100644
+--- a/kernel/ipc/pi_mutex.c
++++ b/kernel/ipc/pi_mutex.c
+@@ -57,7 +57,6 @@ void pi_mutex_init(pi_mutex_t *mutex)
+ static bool note_mutex_acquired_self(struct task *self)
+ {
+     __atomic_add_fetch(&self->pi_mutexes_held, 1, __ATOMIC_RELAXED);
+-    task_wait_quiesce(self);
+     if (__atomic_load_n(&self->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
+         __atomic_sub_fetch(&self->pi_mutexes_held, 1, __ATOMIC_RELAXED);
+         return false;
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..7f0fa339 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -1330,7 +1330,6 @@ void task_wake_locked(struct task *t)
+      * caller holds, or write assigned_cpu): wait for it before clearing
+      * them, before the caller releases the wait's lock and before the task
+      * is queued (struct task's wait_lock). */
+-    task_wait_quiesce(t);
+     t->wait_kind = TASK_WAIT_NONE;
+     t->wait_obj = NULL;
+ }
+=== S3-mutA.3
+diff --git a/kernel/ipc/pi_mutex.c b/kernel/ipc/pi_mutex.c
+index 0ff8dd7d..abb541e7 100644
+--- a/kernel/ipc/pi_mutex.c
++++ b/kernel/ipc/pi_mutex.c
+@@ -57,7 +57,6 @@ void pi_mutex_init(pi_mutex_t *mutex)
+ static bool note_mutex_acquired_self(struct task *self)
+ {
+     __atomic_add_fetch(&self->pi_mutexes_held, 1, __ATOMIC_RELAXED);
+-    task_wait_quiesce(self);
+     if (__atomic_load_n(&self->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
+         __atomic_sub_fetch(&self->pi_mutexes_held, 1, __ATOMIC_RELAXED);
+         return false;
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..7f0fa339 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -1330,7 +1330,6 @@ void task_wake_locked(struct task *t)
+      * caller holds, or write assigned_cpu): wait for it before clearing
+      * them, before the caller releases the wait's lock and before the task
+      * is queued (struct task's wait_lock). */
+-    task_wait_quiesce(t);
+     t->wait_kind = TASK_WAIT_NONE;
+     t->wait_obj = NULL;
+ }
+=== S3-mutB.3
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..39c7cae2 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -1323,7 +1323,6 @@ void task_wake_locked(struct task *t)
+      * set before READY is published, so a terminate that reads READY sees it
+      * and waits for the enqueue instead of marking TERMINATED a task the
+      * waker is about to link (struct task's in_transit). */
+-    t->in_transit = 1;
+     __atomic_store_n(&t->state, TASK_READY, __ATOMIC_RELEASE);
+     /* An inspector that read BLOCKED before this store is still using
+      * wait_kind / wait_obj (and may trylock the wait's lock, which the
+=== S3-mutC.2
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..174a98d0 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1653,9 +1653,7 @@ static int terminate_on_rq_locked(struct task *task, bool owner_ok)
+                 task->state = TASK_TERMINATED;
+                 sched.task_count--;
+                 rc = 0;
+-            } else if (owner_ok &&
+-                       __atomic_load_n(&task->in_transit, __ATOMIC_ACQUIRE) == 0 &&
+-                       task->assigned_cpu == cpu) {
++            } else if (owner_ok) {
+                 task->state = TASK_TERMINATED;
+                 rc = 0;
+             }
+=== S3-mutD
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..64e2353e 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1943,7 +1943,7 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+             /* Check the remove result (double-queue race, April 2026): a
+              * READY task not on old_cpu's queue is in another mover's hands
+              * and must not be linked into target_cpu's queue too. */
+-            if (remove_from_cpu_queue_locked(task, old_cpu)) {
++            if (remove_from_cpu_queue_locked(task, old_cpu) || true) {
+                 add_to_cpu_queue_locked(task, target_cpu);
+                 moved = true;
+                 rc = 0;
+=== S3-mutN
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..1dc668fd 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1929,14 +1929,6 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+         spin_lock_nested(SPINLOCK_AT(rq_lock, second), 1);
+         SWO_RQ_OWN(second, __LINE__);
+ 
+-        if (task->assigned_cpu != old_cpu) {
+-            /* Moved between the snapshot and the locks: retry from the
+-             * queue it is on now. */
+-            SWO_RQ_DISOWN(second);
+-            spin_unlock(SPINLOCK_AT(rq_lock, second));
+-            rq_unlock_masked(first);
+-            continue;
+-        }
+ 
+         task_state_t st = __atomic_load_n(&task->state, __ATOMIC_ACQUIRE);
+         if (st == TASK_READY) {
+=== S3-mutR.2
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..65053e32 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -2981,7 +2981,6 @@ void sched_rebalance_tick(uint32_t cpu)
+         /* In this function's hands until the enqueue below: a terminate
+          * must not mark it TERMINATED meanwhile (the enqueue would link a
+          * TERMINATED task; scheduler_terminate_task retries instead). */
+-        candidate->in_transit = 1;
+     }
+ 
+     rq_unlock_irqrestore(busy_cpu, flags);
+=== S3-mutS.2
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..e2e575a4 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -2617,7 +2617,6 @@ static struct task *sched_try_steal(uint32_t this_cpu)
+                  * this_cpu (add_to_cpu_queue_locked clears it), under
+                  * rq_lock[victim] as it leaves the queue: nothing marks it
+                  * TERMINATED meanwhile (scheduler_terminate_task). */
+-                candidate->in_transit = 1;
+             }
+ 
+ #if defined(CONFIG_RACE_INJECT)
+=== S3-oldD
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d12bff5b..56bc771c 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1902,12 +1902,12 @@ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+              * between the two reads: "unchanged, not in transit", rc 0 for
+              * a task left on the mover's CPU
+              * (test_migrate_same_cpu_vs_landing). */
++            bool changed =
++                __atomic_load_n(&task->assigned_cpu, __ATOMIC_RELAXED) != old_cpu;
++            RACE_INJECT_POINT(RI_S3_MIGRATE_SAMECPU);
+             bool transit =
+                 __atomic_load_n(&task->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+                 __atomic_load_n(&task->in_transit, __ATOMIC_ACQUIRE) != 0;
+-            RACE_INJECT_POINT(RI_S3_MIGRATE_SAMECPU);
+-            bool changed =
+-                __atomic_load_n(&task->assigned_cpu, __ATOMIC_RELAXED) != old_cpu;
+             rq_unlock_masked(old_cpu);
+             if (changed) {
+                 continue;
+=== S4-destroy
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..4c9eba4c 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -1131,7 +1131,6 @@ static int task_destroy_impl(struct task *task, bool check_gen,
+      * task unlinked is this slot's terminated task and not a live
+      * successor. Lock order task_lock -> sleep_queue_lock; nothing takes
+      * task_lock under sleep_queue_lock. */
+-    (void)task_sleep_unlink(task);
+ 
+     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
+                task->context.sp);
+=== S4-exit
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..bd7c84e3 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -802,7 +802,6 @@ void task_exit(void)
+      * (sleep_leave_wait_locked), so it leaves this one alone.
+      * task_destroy() unlinks too, for a task that another CPU ended with
+      * scheduler_terminate_task() while it was linked and running. */
+-    (void)task_sleep_unlink(task);
+     lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
+     arch_irq_disable();
+     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
+=== S4-state
+diff --git a/kernel/sched/task_sleep.c b/kernel/sched/task_sleep.c
+index e33c1f54..eaaea2cd 100644
+--- a/kernel/sched/task_sleep.c
++++ b/kernel/sched/task_sleep.c
+@@ -197,7 +197,7 @@ static bool sleep_leave_wait_locked(struct task *t)
+ {
+     if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_BLOCKED ||
+         t->wait_kind != TASK_WAIT_SLEEP) {
+-        return false;
++        /* REVERT: woken anyway */
+     }
+     task_wake_locked(t);
+     return true;
+=== S4-taskcurrent
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..d8aa176c 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -972,11 +972,12 @@ struct task *task_current(void)
+ #if defined(CONFIG_RACE_INJECT)
+     task_current_ri_gap(cpu_id());
+ #endif
+-    irq_flags_t flags = irq_save_tick();
+     uint32_t cpu = cpu_id();
+     RACE_INJECT_POINT(RI_S2_TASK_CURRENT);
++#if defined(CONFIG_RACE_INJECT)
++    task_current_ri_gap(cpu);
++#endif
+     struct task *t = task_current_on_cpu(cpu);
+-    irq_restore(flags);
+ #if defined(CONFIG_RACE_INJECT)
+     task_current_ri_check(t, cpu, __builtin_return_address(0));
+ #endif
+=== S4-unlinks
+diff --git a/kernel/sched/task.c b/kernel/sched/task.c
+index 74eea95e..126ab6de 100644
+--- a/kernel/sched/task.c
++++ b/kernel/sched/task.c
+@@ -802,7 +802,6 @@ void task_exit(void)
+      * (sleep_leave_wait_locked), so it leaves this one alone.
+      * task_destroy() unlinks too, for a task that another CPU ended with
+      * scheduler_terminate_task() while it was linked and running. */
+-    (void)task_sleep_unlink(task);
+     lockdep_task_exit(task);        /* LOCKDEP: held-at-exit */
+     arch_irq_disable();
+     SWO_PHASE(cpu_id(), SWO_PH_EXIT, task->id);
+@@ -1131,7 +1130,6 @@ static int task_destroy_impl(struct task *task, bool check_gen,
+      * task unlinked is this slot's terminated task and not a live
+      * successor. Lock order task_lock -> sleep_queue_lock; nothing takes
+      * task_lock under sleep_queue_lock. */
+-    (void)task_sleep_unlink(task);
+ 
+     SLOT_TRACE(ST_DESTROY, task, __builtin_return_address(0), task->stack_base,
+                task->context.sp);
+=== S5-1439
+diff --git a/kernel/arch/arm64/exceptions.c b/kernel/arch/arm64/exceptions.c
+index 76f8fb2a..169d392b 100644
+--- a/kernel/arch/arm64/exceptions.c
++++ b/kernel/arch/arm64/exceptions.c
+@@ -630,8 +630,7 @@ void el0_sync_handler(struct trap_frame *tf)
+          * restore_regs writes ELR/SPSR back and erets. */
+         uint64_t daif_entry;
+         __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
+-        uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr,
+-                                                   task_runs_masked(task_current()));
++        uint64_t daif_task = daif_entry; /* REVERT */
+         __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
+ #if defined(ENABLE_BOOT_TESTS)
+         {
+=== S5-1439-r3mask
+diff --git a/kernel/include/arch.h b/kernel/include/arch.h
+index 5abd240d..0ea358af 100644
+--- a/kernel/include/arch.h
++++ b/kernel/include/arch.h
+@@ -110,7 +110,7 @@ static inline int arch_irqs_enabled(void)
+  * task and inside the syscall on the same CPU, live and as saved by
+  * switch_to while each is blocked, and requires both equal and equal to
+  * this helper's value for the task's runs_masked. */
+-#define ARCH_EL0_SYSCALL_DAIF_FROM_SPSR 0x3C0u   /* D A I F (bits 9..6) */
++#define ARCH_EL0_SYSCALL_DAIF_FROM_SPSR 0x80u   /* D A I F (bits 9..6) */
+ #define ARCH_EL0_SYSCALL_DAIF_MASKED    0x340u   /* D A F: I stays masked */
+ 
+ static inline uint64_t arch_el0_syscall_daif(uint64_t daif_entry, uint64_t spsr,
+=== S5-1448-direct
+diff --git a/kernel/sched/ai/sched_ai.c b/kernel/sched/ai/sched_ai.c
+index f0ce5100..09bc5459 100644
+--- a/kernel/sched/ai/sched_ai.c
++++ b/kernel/sched/ai/sched_ai.c
+@@ -840,6 +840,7 @@ static int ai_schedule_mlp_via_hailo(const float *state,
+      || !cached_hailo_dev) {
+         return -1;
+     }
++    if (1) { return ai_hailo_run_device(state, action); } /* REVERT */
+     irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
+     memcpy(ai_hailo_req.state, state, sizeof(ai_hailo_req.state));
+     ai_hailo_req.pending = true;
+=== S5-1448-noage
+diff --git a/kernel/sched/ai/sched_ai.c b/kernel/sched/ai/sched_ai.c
+index f0ce5100..31619cae 100644
+--- a/kernel/sched/ai/sched_ai.c
++++ b/kernel/sched/ai/sched_ai.c
+@@ -847,7 +847,7 @@ static int ai_schedule_mlp_via_hailo(const float *state,
+     ai_hailo_req.posts++;
+ #endif
+     bool have = ai_hailo_req.have_action;
+-    if (have && slm_get_time_ns() - ai_hailo_req.action_ns
++    if (0 && have && slm_get_time_ns() - ai_hailo_req.action_ns
+                     > (uint64_t)AI_POLICY_HAILO_ACTION_MAX_AGE_MS * 1000000u) {
+         have = false;   /* too old to serve (age bound, D6) */
+ #if defined(ENABLE_BOOT_TESTS)
+=== S5-1448-nogen
+diff --git a/kernel/sched/ai/sched_ai.c b/kernel/sched/ai/sched_ai.c
+index f0ce5100..4d9f03ea 100644
+--- a/kernel/sched/ai/sched_ai.c
++++ b/kernel/sched/ai/sched_ai.c
+@@ -665,7 +665,7 @@ static void ai_hailo_worker(void *arg)
+             int rc = ai_hailo_run_device(state, &action);
+             FP_CONTEXT_RESTORE();
+             f = spin_lock_irqsave(&ai_hailo_req_lock);
+-            if (gen == ai_hailo_req.gen) {
++            if (1 || gen == ai_hailo_req.gen) {
+                 ai_hailo_req.have_action = (rc == 0);
+                 if (rc == 0) {
+                     ai_hailo_req.action = action;
+=== S5-1448-noidclear
+diff --git a/kernel/sched/ai/sched_ai.c b/kernel/sched/ai/sched_ai.c
+index f0ce5100..96af7a4e 100644
+--- a/kernel/sched/ai/sched_ai.c
++++ b/kernel/sched/ai/sched_ai.c
+@@ -643,7 +643,7 @@ static void ai_hailo_worker(void *arg)
+              * starts a new one and publishes its id first, so clear the
+              * id only if it is still ours (D5). */
+             uint32_t mine = self_id;
+-            (void)__atomic_compare_exchange_n(&ai_hailo_worker_id, &mine, 0u, false,
++            (void)__atomic_compare_exchange_n(&ai_hailo_worker_id, &mine, mine, false,
+                                               __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+             break;
+         }
+=== S5-1448-noself
+diff --git a/kernel/sched/ai/sched_ai.c b/kernel/sched/ai/sched_ai.c
+index f0ce5100..df702fcd 100644
+--- a/kernel/sched/ai/sched_ai.c
++++ b/kernel/sched/ai/sched_ai.c
+@@ -954,7 +954,7 @@ static uint32_t ai_hailo_assign_cpu(struct task *task)
+      * otherwise every poll would post a request for the next poll and
+      * the device would run forever on an idle system. */
+     uint32_t wid = __atomic_load_n(&ai_hailo_worker_id, __ATOMIC_ACQUIRE);
+-    if (wid != 0u && task->id == wid) {
++    if (0 && wid != 0u && task->id == wid) {
+ #if defined(ENABLE_BOOT_TESTS)
+         irq_flags_t f = spin_lock_irqsave(&ai_hailo_req_lock);
+         ai_hailo_req.self_skips++;
+=== S5-1449
+diff --git a/kernel/src/lua_slm.c b/kernel/src/lua_slm.c
+index 5798cecb..dfc0c987 100644
+--- a/kernel/src/lua_slm.c
++++ b/kernel/src/lua_slm.c
+@@ -1112,10 +1112,9 @@ static int l_msg_subscribe(lua_State *L) {
+      * raise a Lua error: only plain C and msg_router_subscribe run there.
+      * (luaL_unref, which msg.unsubscribe and the state cleanup call under
+      * the lock, writes existing registry slots and does not allocate.) */
+-    lua_pushvalue(L, 2);
+-    int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+-
+     irq_flags_t flags = spin_lock_irqsave(&lua_msg_subs_lock);
++    lua_pushvalue(L, 2); /* REVERT */
++    int ref = luaL_ref(L, LUA_REGISTRYINDEX);
+     /* Find a free slot */
+     int slot = -1;
+     for (int i = 0; i < LUA_MSG_MAX_SUBS; i++) {
+=== S5-heap
+diff --git a/runtime/src/lib.rs b/runtime/src/lib.rs
+index bfed86c6..593afe7b 100644
+--- a/runtime/src/lib.rs
++++ b/runtime/src/lib.rs
+@@ -164,7 +164,7 @@ impl IrqSafeHeap {
+     /// Run `f` on the heap with the lock held and IRQs masked. `f` must
+     /// stay short and must not allocate (it would deadlock on `lock`).
+     fn with<R>(&self, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
+-        let _g = self.lock.lock_irqsave();
++        let _g = loop { if let Some(g) = self.lock.try_lock() { break g; } core::hint::spin_loop(); };
+         // SAFETY: the lock gives exclusive access to `heap`.
+         f(unsafe { &mut *self.heap.get() })
+     }
+@@ -182,7 +182,7 @@ impl IrqSafeHeap {
+     /// lock, so plain loads and stores suffice). `heap_stats` only.
+     #[cfg(feature = "heap_stats")]
+     fn with_op<R>(&self, op: HeapOp, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
+-        let _g = self.lock.lock_irqsave();
++        let _g = loop { if let Some(g) = self.lock.try_lock() { break g; } core::hint::spin_loop(); };
+         let t0 = heap_clock();
+         // SAFETY: the lock gives exclusive access to `heap`.
+         let r = f(unsafe { &mut *self.heap.get() });
+@@ -201,7 +201,7 @@ impl IrqSafeHeap {
+     /// A copy of the section stats (optionally reset after the copy).
+     #[cfg(feature = "heap_stats")]
+     fn section_stats(&self, reset: bool) -> HeapSectionStats {
+-        let _g = self.lock.lock_irqsave();
++        let _g = loop { if let Some(g) = self.lock.try_lock() { break g; } core::hint::spin_loop(); };
+         // SAFETY: the lock gives exclusive access to `stats`.
+         let st = unsafe { &mut *self.stats.get() };
+         let out = *st;
+@@ -243,7 +243,7 @@ mod heap_test {
+     /// (IRQ-saving); leave the lock word alone if a rescue released it
+     /// meanwhile.
+     pub fn hold(f: impl FnOnce()) {
+-        let guard = super::ALLOCATOR.lock.lock_irqsave();
++        let guard = loop { if let Some(g) = super::ALLOCATOR.lock.try_lock() { break g; } core::hint::spin_loop(); };
+         HOLD.held();
+         f();
+         if HOLD.holder_release() {
+=== S6-1184
+diff --git a/kernel/tests/test_slm_runner.c b/kernel/tests/test_slm_runner.c
+index fc16496a..28031ef9 100644
+--- a/kernel/tests/test_slm_runner.c
++++ b/kernel/tests/test_slm_runner.c
+@@ -1429,13 +1429,6 @@ static void test_runner_parks_without_a_lock(void)
+      * prompt, cleared busy and parked in its /slm/done publish waiting for
+      * this client, so `slm ask` published, nobody took the prompt, and the
+      * expected "answering a prompt" was missing. */
+-    RUNNER_RACE_WINDOW();
+-    bcap_clear();
+-    int ask_rc = shell_execute("slm ask hi");
+-    ASSERT_OUTPUT("answering a prompt");
+-    TEST_ASSERT_EQUAL_INT(-1, ask_rc);
+-    slm_runner_get_status(&st);
+-    TEST_ASSERT_EQUAL_UINT32(1u, st.busy);
+ 
+     uint64_t flags = slm_irq_save();
+     const char *pending = msg_router_receive(CLIENT_IDX, topic);
+@@ -1451,6 +1444,11 @@ static void test_runner_parks_without_a_lock(void)
+     TEST_ASSERT_EQUAL_UINT32(1u, st.running);
+ 
+     RUNNER_RACE_WINDOW();
++    bcap_clear();
++    if (st.busy) { /* REVERT: old order */
++        int rc = shell_execute("slm ask hi");
++        if (rc != 0) { ASSERT_OUTPUT("answering a prompt"); }
++    }
+     char done[256];
+     client_drain_to_done(done, sizeof(done));
+     TEST_ASSERT_NOT_NULL(strstr(done, "stop=stopped"));
+=== S6-1260-stall-new
+diff --git a/kernel/tests/test_coherency.c b/kernel/tests/test_coherency.c
+index 72c9b6c5..dc97bb80 100644
+--- a/kernel/tests/test_coherency.c
++++ b/kernel/tests/test_coherency.c
+@@ -832,6 +832,38 @@ static bool regs_wait_done(uint32_t run, uint32_t ms)
+     return true;
+ }
+ 
++/* S6 MUTATION A: stall the last CPU across coherency_regs_collect(). */
++static volatile uint32_t mut_stall_in;
++static volatile uint32_t mut_stall_release;
++static void mut_stall_entry(void *arg)
++{
++    (void)arg;
++    irq_flags_t f = irq_save();
++    __atomic_store_n(&mut_stall_in, 1u, __ATOMIC_RELEASE);
++    while (__atomic_load_n(&mut_stall_release, __ATOMIC_ACQUIRE) == 0u) {
++    }
++    irq_restore(f);
++    task_exit();
++}
++static void mut_stall_begin(void)
++{
++    uint32_t c = cpu_count - 1u;
++    __atomic_store_n(&mut_stall_in, 0u, __ATOMIC_RELEASE);
++    __atomic_store_n(&mut_stall_release, 0u, __ATOMIC_RELEASE);
++    struct task *t = task_create_with_priority("mut_stall", mut_stall_entry,
++                                               NULL, TASK_PRIORITY_CRITICAL);
++    task_set_affinity(t, c);
++    scheduler_add_task_to_cpu(t, c);
++    while (__atomic_load_n(&mut_stall_in, __ATOMIC_ACQUIRE) == 0u) {
++        yield();
++    }
++    uart_printf("[mut_stall] cpu%u occupied with IRQs masked\r\n", (unsigned)c);
++}
++static void mut_stall_end(void)
++{
++    __atomic_store_n(&mut_stall_release, 1u, __ATOMIC_RELEASE);
++}
++
+ static void test_regs_every_cpu_reports(void)
+ {
+     struct coh_cpu_regs *regs = regs_col_regs;
+@@ -847,6 +879,7 @@ static void test_regs_every_cpu_reports(void)
+     spin_unlock_irqrestore(&regs_lock, lf);
+     regs_nvictim = 0;
+     uint32_t here = cpu_id();
++    mut_stall_begin();
+     struct task *col = task_create("regs_col", regs_col_entry,
+                                    (void *)(uintptr_t)run);
+     TEST_ASSERT_NOT_NULL(col);
+@@ -892,6 +925,7 @@ static void test_regs_every_cpu_reports(void)
+             (void)task_destroy_gen(regs_victim[i], regs_victim_gen[i]);
+         }
+     }
++    mut_stall_end();
+     TEST_ASSERT_TRUE_MESSAGE(returned,
+         "coherency_regs_collect abandoned: no return within the bound plus "
+         "the reclaim wait (state above, [regs_bound])");
+=== S6-1260-stall-old
+diff --git a/kernel/tests/test_coherency.c b/kernel/tests/test_coherency.c
+index 72c9b6c5..2dbac599 100644
+--- a/kernel/tests/test_coherency.c
++++ b/kernel/tests/test_coherency.c
+@@ -32,10 +32,6 @@
+ #include "../include/timer.h"
+ #include "../include/vmm.h"
+ #include "../include/string.h"
+-#include "../include/task.h"
+-#include "../include/sched.h"
+-#include "../include/sched_diag.h"
+-#include "test_wait.h"
+ #include <stdarg.h>
+ #include <stdint.h>
+ #include <stdbool.h>
+@@ -659,246 +655,43 @@ static void test_iteration_counts(void)
+  * Multi-CPU runs
+  * ------------------------------------------------------------------------ */
+ 
+-/*
+- * Bounded wait for test_regs_every_cpu_reports (#1260).
+- *
+- * coherency_regs_collect() starts a task pinned to each other CPU and waits
+- * for each with a 120 s cap (COH_CAP_SECONDS), which is longer than what is
+- * left of the suite's QEMU timeout. One WORK_STEALING=ON suite run stopped
+- * in this test with no output until that timeout (#1260), so nothing showed
+- * which task had not run, or why.
+- *
+- * The test therefore runs the collect in its own task ("regs_col", pinned
+- * to the test's CPU, the CPU the old test collected from) and waits for it
+- * with a bound of REGS_BOUND_MS. If the collect returns in time the checks
+- * are exactly the old ones, on the same result. Past the bound the test:
+- *
+- *  1. prints every CPU's state (current task, tick, schedule() and
+- *     idle-loop counts, time since its last tick), the collector's state
+- *     (state, assigned CPU, on_cpu, switches, and its sleep deadline
+- *     relative to now if it is sleeping), every live task, and each run
+- *     queue (scheduler_dump);
+- *  2. ends each coh_r worker that is READY and has never run (switches ==
+- *     0) with scheduler_terminate_task(), the same call coh_remote_abandon()
+- *     makes for such a worker; coh_wait_done() treats a TERMINATED worker
+- *     as finished and returns after its 1 s grace;
+- *  3. waits up to REGS_RECLAIM_WAIT_MS more for the collect to return;
+- *  4. fails: on "did not return within the bound" if it returned, and
+- *     otherwise on "abandoned", leaving the collector running (it exits
+- *     when coh_wait_done's own 120 s cap or the worker lets it).
+- *
+- * The test task waits with yield() and the hardware counter
+- * (regs_wait_done), never with task_sleep_ms(): a sleep is the primitive
+- * whose lost wake-up is one of the stalls being bounded (mutation C, the
+- * collector never woken from its 1 ms sleep), and the waiter must not
+- * depend on it. A yield needs only that the test's CPU keeps scheduling.
+- *
+- * So the test fails within REGS_BOUND_MS + REGS_RECLAIM_WAIT_MS (about
+- * 24 s) whatever stalled (a worker that never ran, a worker stuck running,
+- * a collector never woken from its 1 ms sleep, a lost wake-up of any
+- * sleeper on the test's CPU), as long as the test's own CPU still
+- * schedules the test task; if that CPU stops scheduling, the test stops
+- * with it, as before. A worker that is running, or that has run and was
+- * preempted, is reported but never ended.
+- *
+- * Run tags: each run of the test takes a new run id (regs_run) and passes
+- * it to its collector. The collector collects into its own stack buffer
+- * and publishes the result (copy, count and regs_col_done = its run id)
+- * under regs_lock only if regs_run still equals its id; the test sets
+- * regs_run under the same lock before it starts the collector, and waits
+- * for regs_col_done == its own id. So a collector abandoned by an earlier
+- * run (or iteration, under TEST_REPEAT) that returns late finds a newer
+- * regs_run and publishes nothing: it cannot satisfy a later run's wait or
+- * overwrite its result.
+- *
+- * What an abandoned collector leaves behind: it is still inside
+- * coherency_regs_collect(), so the coherency module's g_busy stays set
+- * until it returns, and when its own 120 s cap abandons a worker that is
+- * still running it sets g_dirty, which refuses every later coherency run
+- * ("reboot first"). Coherency tests that run after an abandon can
+- * therefore fail on "another run is in progress" or on g_dirty; the
+- * abandon line says so. Those later failures follow from the first one.
+- */
+-#define REGS_BOUND_MS         20000u
+-#define REGS_RECLAIM_WAIT_MS  4000u
+-
+-static struct coh_cpu_regs regs_col_regs[MAX_CPUS];  /* under regs_lock */
+-static int regs_col_n;                                  /* under regs_lock */
+-static volatile uint32_t regs_col_done;  /* run id of the published result */
+-static uint32_t regs_run;                /* current run id, under regs_lock */
+-static DEFINE_SPINLOCK(regs_lock);
+-static uint32_t regs_nvictim;
+-static struct task *regs_victim[MAX_CPUS];
+-static uint32_t regs_victim_gen[MAX_CPUS];
+-
+-static void regs_col_entry(void *arg)
++/* S6 MUTATION A: stall the last CPU across coherency_regs_collect(). */
++static volatile uint32_t mut_stall_in;
++static volatile uint32_t mut_stall_release;
++static void mut_stall_entry(void *arg)
+ {
+-    uint32_t run = (uint32_t)(uintptr_t)arg;
+-    struct coh_cpu_regs mine[MAX_CPUS];
+-    memset(mine, 0, sizeof(mine));
+-    int n = coherency_regs_collect(mine, false);
+-    irq_flags_t f = spin_lock_irqsave(&regs_lock);
+-    uint32_t current = regs_run;
+-    bool published = current == run;
+-    if (published) {
+-        memcpy(regs_col_regs, mine, sizeof(regs_col_regs));
+-        regs_col_n = n;
+-        __atomic_store_n(&regs_col_done, run, __ATOMIC_RELEASE);
+-    }
+-    spin_unlock_irqrestore(&regs_lock, f);
+-    /* Print after the unlock: no UART output with regs_lock held and IRQs
+-     * masked. `current` is the run id read under the lock. */
+-    if (!published) {
+-        uart_printf("[regs_bound] collector of run %u returned after run %u "
+-                    "began; result dropped\r\n", (unsigned)run,
+-                    (unsigned)current);
++    (void)arg;
++    irq_flags_t f = irq_save();
++    __atomic_store_n(&mut_stall_in, 1u, __ATOMIC_RELEASE);
++    while (__atomic_load_n(&mut_stall_release, __ATOMIC_ACQUIRE) == 0u) {
+     }
++    irq_restore(f);
+     task_exit();
+ }
+-
+-static bool regs_is_worker(const struct task *t)
+-{
+-    return t->id != 0 && strncmp(t->name, "coh_r", 5) == 0;
+-}
+-
+-static void regs_print_task(const char *when, const char *what,
+-                            const struct task *t, uint64_t now)
+-{
+-    uint64_t wake = t->wake_time_ns;   /* CNTPCT deadline while sleeping */
+-    long long wake_us = 0;
+-    if (wake != 0) {
+-        wake_us = wake >= now ? test_wait_us_between(now, wake)
+-                              : -test_wait_us_between(wake, now);
+-    }
+-    uart_printf("[regs_bound] %s: %s %s id=%u state=%u prio=%u eff=%u "
+-                "assigned_cpu=%u affinity=%u on_cpu=%u switches=%llu "
+-                "sleeping=%u wake_in_us=%lld\r\n", when, what, t->name,
+-                (unsigned)t->id, (unsigned)t->state, (unsigned)t->priority,
+-                (unsigned)t->effective_priority, (unsigned)t->assigned_cpu,
+-                (unsigned)t->cpu_affinity, (unsigned)t->on_cpu,
+-                (unsigned long long)t->switches, wake != 0 ? 1u : 0u,
+-                wake_us);
+-}
+-
+-static void regs_dump(const char *when, const struct task *col)
+-{
+-    uint64_t now = timer_get_count();
+-    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+-        struct task *cur = task_current_on_cpu(c);
+-        uint64_t last = sched_last_tick_cntpct(c);
+-        uart_printf("[regs_bound] %s: cpu%u current=%s tick=%u schedule=%u "
+-                    "idle_loops=%u last_tick_age_us=%lld\r\n", when,
+-                    (unsigned)c, cur ? cur->name : "(none)",
+-                    (unsigned)sched_diag[c].tick, (unsigned)sched_diag[c].schedule,
+-                    (unsigned)sched_diag[c].idle_loops,
+-                    last ? test_wait_us_between(last, now) : -1ll);
+-    }
+-    regs_print_task(when, "collector", col, now);
+-    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+-        struct task *t = task_slot(i);
+-        if (t && t->id != 0 && t != col) {
+-            regs_print_task(when, regs_is_worker(t) ? "worker" : "task", t,
+-                            now);
+-        }
+-    }
+-    scheduler_dump();
+-}
+-
+-/* READY, never run, and not the current task of the CPU it is queued on:
+- * the case coh_remote_abandon() reclaims. A worker that ran and was
+- * preempted (switches > 0) is not ended. */
+-static bool regs_worker_never_ran(const struct task *t)
++static void mut_stall_begin(void)
+ {
+-    if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) != TASK_READY ||
+-        t->switches != 0) {
+-        return false;
++    uint32_t c = cpu_count - 1u;
++    __atomic_store_n(&mut_stall_in, 0u, __ATOMIC_RELEASE);
++    __atomic_store_n(&mut_stall_release, 0u, __ATOMIC_RELEASE);
++    struct task *t = task_create_with_priority("mut_stall", mut_stall_entry,
++                                               NULL, TASK_PRIORITY_CRITICAL);
++    task_set_affinity(t, c);
++    scheduler_add_task_to_cpu(t, c);
++    while (__atomic_load_n(&mut_stall_in, __ATOMIC_ACQUIRE) == 0u) {
++        yield();
+     }
+-    uint32_t c = t->assigned_cpu;
+-    return c < cpu_count && task_current_on_cpu(c) != t;
++    uart_printf("[mut_stall] cpu%u occupied with IRQs masked\r\n", (unsigned)c);
+ }
+-
+-/* Wait for the collector of run `run` to publish, for at most `ms`.
+- * yield() and the hardware counter only: no sleep queue (see above). */
+-static bool regs_wait_done(uint32_t run, uint32_t ms)
++static void mut_stall_end(void)
+ {
+-    uint64_t start = timer_get_count();
+-    uint64_t limit = timer_get_frequency() / 1000u * ms;
+-    while (__atomic_load_n(&regs_col_done, __ATOMIC_ACQUIRE) != run) {
+-        if (timer_get_count() - start >= limit) {
+-            return false;
+-        }
+-        yield();
+-    }
+-    return true;
++    __atomic_store_n(&mut_stall_release, 1u, __ATOMIC_RELEASE);
+ }
+ 
+ static void test_regs_every_cpu_reports(void)
+ {
+-    struct coh_cpu_regs *regs = regs_col_regs;
+-
+-    irq_flags_t lf = spin_lock_irqsave(&regs_lock);
+-    uint32_t run = regs_run + 1u;
+-    if (run == 0u) {
+-        run = 1u;   /* 0 means "nothing published" */
+-    }
+-    regs_run = run;
+-    regs_col_n = -1;
+-    __atomic_store_n(&regs_col_done, 0u, __ATOMIC_RELEASE);
+-    spin_unlock_irqrestore(&regs_lock, lf);
+-    regs_nvictim = 0;
+-    uint32_t here = cpu_id();
+-    struct task *col = task_create("regs_col", regs_col_entry,
+-                                   (void *)(uintptr_t)run);
+-    TEST_ASSERT_NOT_NULL(col);
+-    task_set_affinity(col, here);
+-    scheduler_add_task_to_cpu(col, here);
+-
+-    bool in_time = regs_wait_done(run, REGS_BOUND_MS);
+-    bool returned = in_time;
+-    if (!in_time) {
+-        uart_printf("[regs_bound] coherency_regs_collect has not returned "
+-                    "after %u ms\r\n", (unsigned)REGS_BOUND_MS);
+-        regs_dump("at bound", col);
+-        for (uint32_t i = 0; i < MAX_TASKS && regs_nvictim < MAX_CPUS; i++) {
+-            struct task *t = task_slot(i);
+-            if (t && regs_is_worker(t) && regs_worker_never_ran(t)) {
+-                uart_printf("[regs_bound] ending %s (READY on cpu%u, never "
+-                            "ran)\r\n", t->name, (unsigned)t->assigned_cpu);
+-                regs_victim[regs_nvictim] = t;
+-                regs_victim_gen[regs_nvictim] = t->generation;
+-                regs_nvictim++;
+-                scheduler_terminate_task(t);
+-            }
+-        }
+-        returned = regs_wait_done(run, REGS_RECLAIM_WAIT_MS);
+-        if (!returned) {
+-            regs_dump("abandoned", col);
+-            uart_printf("[regs_bound] collect abandoned after %u ms more; "
+-                        "regs_col (run %u) left running. It keeps the "
+-                        "coherency module busy (g_busy) until it returns and "
+-                        "sets g_dirty if its own cap abandons a running "
+-                        "worker, so later coherency tests may fail on "
+-                        "\"another run is in progress\" or \"reboot "
+-                        "first\"\r\n",
+-                        (unsigned)REGS_RECLAIM_WAIT_MS, (unsigned)run);
+-        }
+-    }
+-    if (returned) {
+-        if (test_wait_task_terminated("regs_col exit", col,
+-                                      TEST_WAIT_S(1)) >= 0) {
+-            task_destroy(col);
+-        }
+-        for (uint32_t i = 0; i < regs_nvictim; i++) {
+-            (void)task_destroy_gen(regs_victim[i], regs_victim_gen[i]);
+-        }
+-    }
+-    TEST_ASSERT_TRUE_MESSAGE(returned,
+-        "coherency_regs_collect abandoned: no return within the bound plus "
+-        "the reclaim wait (state above, [regs_bound])");
+-    TEST_ASSERT_TRUE_MESSAGE(in_time,
+-        "coherency_regs_collect did not return within the bound "
+-        "(state above, [regs_bound])");
+-    int n = regs_col_n;
++    mut_stall_begin();
++    static struct coh_cpu_regs regs[MAX_CPUS];
++    int n = coherency_regs_collect(regs, false);
+     TEST_ASSERT_EQUAL_INT((int)cpu_count, n);
+     coherency_regs_print(uart_printf, regs, cpu_count);
+ 
+=== S6-1513
+diff --git a/kernel/tests/test_scheduler.c b/kernel/tests/test_scheduler.c
+index 0d07bb28..01154e26 100644
+--- a/kernel/tests/test_scheduler.c
++++ b/kernel/tests/test_scheduler.c
+@@ -1259,10 +1259,8 @@ static void dummy_task(void *arg)
+     uint32_t *gate = arg;
+     uint64_t f = timer_get_frequency();
+     uint64_t t0 = timer_get_count();
+-    while (__atomic_load_n(gate, __ATOMIC_ACQUIRE) == 0 &&
+-           timer_get_count() - t0 < 2u * f) {
+-        yield();
+-    }
++    (void)gate; (void)f; (void)t0;
++    yield(); /* REVERT */
+ }
+ 
+ static void test_ffi_task_create_returns_id(void)
+=== S6-nofence.1
+diff --git a/kernel/tests/test_wait.c b/kernel/tests/test_wait.c
+index b6573c7f..13083d4a 100644
+--- a/kernel/tests/test_wait.c
++++ b/kernel/tests/test_wait.c
+@@ -312,6 +312,8 @@ static void fence_destroy_unqueued(void)
+ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
+                           irq_flags_t *flags)
+ {
++    /* S6 MUTATION NOFENCE: mask the caller only; hold no other CPU. */
++    if (1) { (void)what; (void)timeout_us; *flags = irq_save(); return true; }
+     if (fence_active) {
+         uart_printf("[cpu_fence] %s: nested fence refused\n", what);
+         return false;
+@@ -395,5 +397,7 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
+ 
+ bool test_cpu_fence_end(irq_flags_t flags)
+ {
++    /* S6 MUTATION NOFENCE */
++    if (1) { irq_restore(flags); return true; }
+     return fence_release_and_reap(flags);
+ }
+=== S6-nofence.2
+diff --git a/kernel/tests/test_wait.c b/kernel/tests/test_wait.c
+index b6573c7f..13083d4a 100644
+--- a/kernel/tests/test_wait.c
++++ b/kernel/tests/test_wait.c
+@@ -312,6 +312,8 @@ static void fence_destroy_unqueued(void)
+ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
+                           irq_flags_t *flags)
+ {
++    /* S6 MUTATION NOFENCE: mask the caller only; hold no other CPU. */
++    if (1) { (void)what; (void)timeout_us; *flags = irq_save(); return true; }
+     if (fence_active) {
+         uart_printf("[cpu_fence] %s: nested fence refused\n", what);
+         return false;
+@@ -395,5 +397,7 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
+ 
+ bool test_cpu_fence_end(irq_flags_t flags)
+ {
++    /* S6 MUTATION NOFENCE */
++    if (1) { irq_restore(flags); return true; }
+     return fence_release_and_reap(flags);
+ }

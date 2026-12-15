@@ -65,7 +65,7 @@ Pi boot 1 is kept: its output is complete).
 | S4 #1262 | r4 FAIL 2/3 (fd55b793); r5 PASS 3/3 (7f3c0f16); r6 final head 9340dbc7 reviewed by the orchestrator: ACCEPTED (wake loop CAS before field stores; R3 wake x200 3000/3000 on pi-5-1 and nano-2, #1512 suite 300/300 each); #1262, #1512 and #1500 comments posted | 4 | 2/1 (b PARTIAL) | wake-in-flight test proves only 696/1000 exits inside the window; smr 300 on round-4 code; task_sleep_wake CAS untested; wrong reachability claim (open cases do not need a misread) | #1512 |
 | S5 L6 unsafe rows | r4 FAIL 10/11 (37862693); r5 FAIL 9/11 (1972a13d; S5.table and S5.z PARTIAL, docs/manifest only; H1 x1000 both boards and H1b masked branch live on Jetson HW_TICK=OFF all pass); r6 PASS 11/11 (00a0c85f, docs/comments only); r7 final head 53950cd5 (docs only) reviewed by the orchestrator: ACCEPTED | 4 | 10/1 (S5.1439 PARTIAL) | EL0 syscall DAIF rule holds only where every task unmasks; entry_masked tasks on non-preempt secondaries keep 0x080 and the syscall 0x3C0; texts and equality asserts claim every build | #1497, #1498, #1507 |
 | S6 test flakes | r5 PASS 4/4 (8ac62f7c); r6 final head 75080321 reviewed by the orchestrator: ACCEPTED (tests and docs only) | 5 | 4/4 | none blocking | #1513 |
-| Integration | - | - | - | - | - |
+| Integration | PR #1545: 10 of 10 boots on both boards, fix-proof matrix done except S1 M4c, same-CPU IPC flagged (+10.2 % Jetson, +6.9 % Pi 5); final critic pending | 1 | - | IPC cost: owner decision | - |
 
 ## Pause (2026-12-08 ~18:55Z)
 
@@ -609,7 +609,144 @@ S5 r2 heap lock section (IRQs masked, new `mem` counter), jetson-nano-2 producti
 
 ## Integration
 
-(pending)
+Branch `sched/integration`, PR #1545 (draft until the final critic passes). `main` c4890b0e and the
+seven component heads were merged one at a time (S1, S2, S0, S5, S3, S4, S6), conflicts resolved by
+hand. The merge commits in between were not built or tested on their own; every result below is for
+the merged tree. Raw results: `docs/evidence/sched1-integration/`.
+
+| Commit | Content |
+|---|---|
+| e086e396 | `main` c4890b0e |
+| 5cdd1bd7, 10034ed0, df58787b, 5f36b675, 6429f9ea, a176db55, 880b05f2 | S1 739bcc3a, S2 c6d976e8, S0 c03de56a, S5 53950cd5, S3 6a6c8a2d, S4 9340dbc7, S6 75080321 |
+| b19d8114 | `CLAUDE.md`: the `make test-sched-wake` entry; the Jetson wake line says SGI_RESCHED. `kernel/CLAUDE.md`: the x86-64 dropped-kick rule |
+| 8c322b34 | `docs/`: cross-CPU wakes are an interrupt, not SEV (#1396) |
+| ffbbd767 | `Makefile`: `make test-sched-wake` runs QEMU without a network card (the GitHub runner's QEMU has no `efi-virtio.rom`) |
+| 2a2ba085 | `kernel/tests/test_steal_races.c`: the recycled-slot test isolates every CPU but 0 |
+
+Production kernel code is unchanged since b19d8114.
+
+### Conflicts
+
+`main` and S1 merged without conflicts.
+
+| File | Components | Resolution |
+|---|---|---|
+| `kernel/sched/sched.c`, switch window | S1, S2 | Both injection points kept |
+| `kernel/CMakeLists.txt` | S1, S0 | `PD_WITNESS` and `XWAKE_STRICT` both kept |
+| `docs/perf/context-switch.md` | S1, S2, S0, S5, S3, S4 | Every row kept once; an older copy of the S2 row dropped |
+| `kernel/CLAUDE.md`, 2 places (Edit tool) | `main`, S0 | `main`'s WFE/WFI wording with S0's SGI; S0's notify rule replaces "open as #1396" |
+| `kernel/arch/arm64/vectors.S`, `resched_trampoline` | S1, S5 | S1's injection point, then S5's `PI5_FIQ_TIMER` re-mask |
+| `docs/testing.md`, `scripts/rust-lock-allowlist.txt` | S0, S5, S4 | Both sides kept |
+| `sched.c`, `pi_mutex.c`, `task.c` includes | S0, S2, S3 | Both sides kept |
+| `sched.c`, `sched_migrate_task` | S0, S3 | S3's retry loop and `wait_lock`; S0's wake trace moved under the locks and recorded only when the task moved; notify only when it moved |
+| `kernel/sched/task_sleep.c` | S3, S4 | New `sleep_leave_wait_locked()`: wakes only a task that is BLOCKED in a sleep wait, through S3's `task_wake_locked()`. It replaces S4's compare-and-swap. S4's injection point kept |
+| `kernel/sched/task.c` | S5, S4 | `task_current()` uses S5's `irq_save_tick()` |
+| `Makefile` | S0, S4 | Both test targets kept |
+| `docs/scheduler.md` | S3, S4 | Rewritten for the merged sleep wake |
+| `kernel/tests/test_scheduler.c`, 64 places | S6, the rest | S6's fenced versions; `test_migrate_stolen_task_no_double_queue` keeps S3's expected result inside S6's fence |
+
+The two resolutions that wrote new code are `sched_migrate_task` and `sleep_leave_wait_locked()`.
+Tests added for them and for an S0 gap: `test_destroyed_linked_task_leaves_sleep_queue`,
+`test_sleep_wake_skips_terminated_linked_task`, `test_release_of_picked_task`, and one more assert
+in `test_wake_in_flight_skips_exited_task`.
+
+### Fix-proof tests on the merged tree
+
+Each component's tests pass on the merged tree. With one fix reverted in the merged tree, the tests
+named for it fail:
+
+| Component | Reverts that fail as required |
+|---|---|
+| S0 | SGI back to SEV; pre-WFI check; x86-64 dropped kick; `task_create` id of a finished task; release of a picked task (old code panics, head passes 500 of 500) |
+| S1 | #1229 window (10 of 14 tests fail, then a halt); wrong-CPU clear (panic); unpinned store (panic) |
+| S2 | generation check; on-CPU check (panic); `task_current()` masking; duplicate scan; compaction; capacity 32 |
+| S3 | #1241 with `main`'s function body (6 of 7 migration tests fail) and 4 single-step mutations; #1147 waiter detach (5 kill tests), mutex-holder refusal, and 5 mutations of the wait protocol (3 of them panic) |
+| S4 | state check on wake; unlink on destroy; unlink on exit; both unlinks |
+| S5 | #1439 (2 forms), heap lock, #1449, #1448 (5 forms); #1436 on the host (2 forms: 1 and 2 tests fail) |
+| S6 | fence (24 tests; `.1` 11 of 12 and `.2` 12 of 12 fail), #1513, #1184, #1260 (the old test hangs under the same stall, the new one reports it) |
+
+Limits:
+
+- **S1's M4c was not proven on the merged tree.** It mutates `resched_trampoline`, which is built
+  only with `SECONDARY_PREEMPT` (Pi 5 and Jetson), so the proof needs a mutated image on a board,
+  and only builds of the committed head were allowed there. M4c tests the detector, not a fix. The
+  detector caught it on pi-5-1 in S1's round 4 (875 unexpected reports).
+- S3's #1241 fix reverted only in its last assignment fails one test,
+  `test_migrate_stolen_task_no_double_queue`; the other six need the whole old body.
+- **S3 changes what one S4 test proves.** With #1505 undone, a misread marks a running task
+  BLOCKED. S4 unlinks it on exit, then S3's terminate sees "BLOCKED but not linked in its wait",
+  warns and leaves it: one task slot leaks, and no linked slot is reused. So
+  `test_sleep_queue_slot_reuse_after_misread` now proves the #1505 fix; S4's unlinks are proven by
+  their own tests above. By code reading the state is not reachable with #1505 fixed.
+- The head runs except the steal tests, and the S0 reverts SEV, pre-WFI, x86-64 and id, ran on
+  b19d8114; the rest on 2a2ba085. The production code is the same.
+
+### Software gates
+
+On b19d8114: `make test PLATFORM=X86_64` (1950 `[PASS]`), `make test AI_SCHED=ON` (3558),
+`make test-sched-wake` on ARM64 and x86-64, `make test-task-current-ri`, and
+`make check-braces BRACES_BASE=origin/main` (0 violations) all pass; lockdep reports 0 unlisted.
+`make runtime-test` passes on 2a2ba085 (379 and 407). ARM64 `make test` and CI are run on the final
+head and reported in the PR.
+
+### Hardware: 10 cold boots per board, full suite, lock checking on
+
+Test images of 2a2ba085, clean trees. On every boot: 0 unlisted lockdep reports, 0 unexpected
+PD_WITNESS reports, 0 panics.
+
+| Board | Suite ran to its end | Passing tests per boot | Failing entries per boot | Compared with |
+|---|---|---|---|---|
+| jetson-nano-2 | 10 of 10 | 2980 | 9, the same on every boot | `main` c4890b0e test image, 1 boot: the same 9 |
+| pi-5-1 | 10 of 10 | 2869 | 3, the same on every boot | Step 0 baseline fbbd0ebf, 1 boot: the same 3. `main`'s test image was not booted on this board |
+
+The failing entries are older than this run: GPU-stub expectations, shell help and sort checks and
+`test_timer_irq_is_physical`, which assume QEMU.
+
+**The series was restarted once.** On 8c322b34, 1 of 4 Jetson boots failed
+`test_steal_aba_recycled_slot`. The test isolated CPUs 1-3 only, so on a 6-CPU board CPU 4 or 5
+could take the stale entry first; the kernel rejected it correctly. In QEMU with 6 CPUs and a 30 ms
+hold the old test fails 40 of 40 and the fixed one passes 40 of 40. The 8c322b34 boots are not
+counted.
+
+### Timing against `main`
+
+Production images of c4890b0e and 2a2ba085, same boards, cold boots, 1000 switches or round trips
+per run. Jetson: 5 boots per image in blocks (`main` 3, integration 3, `main` 2, integration 2), all
+CPUs at 1728 MHz and EMC at 3199 MHz. Pi 5: 3 boots per image, alternating.
+
+| Board | Measure | `main` mean [range], runs | Integration mean [range], runs | Delta | Above +5 % |
+|---|---|---|---|---|---|
+| jetson-nano-2 | `bench context` | 160.5 ns [158-165], 12 | 160.3 ns [159-164], 15 | -0.2 ns (-0.1 %) | no |
+| jetson-nano-2 | `bench ipc same` | 619.7 ns [617-624], 12 | 682.7 ns [680-687], 15 | +63.0 ns (+10.2 %) | **yes** |
+| jetson-nano-2 | `bench ipc cross`, p50 | 10.0 ms on 3 of 4 boots, 2.0 us on 1 | 2.0-2.2 us, 5 | about 5000 times faster | no |
+| pi-5-1 | `bench context` | 237.8 ns [236-239], 9 | 231.4 ns [231-232], 9 | -6.3 ns (-2.7 %) | no |
+| pi-5-1 | `bench ipc same` | 859.8 ns [859-861], 5 | 919.0 ns [914-925], 6 | +59.2 ns (+6.9 %) | **yes** |
+| pi-5-1 | `bench ipc cross`, p50 | 10.0 ms, 3 | 2.9 us, 3 | about 3400 times faster | no |
+
+One Jetson `main` boot has no timing: a long batch of commands overran the console input.
+
+Same-CPU IPC is slower on both boards and needs the owner's decision. Most of it was measured
+earlier: S3 alone cost about 54 ns on Jetson and 41 ns on Pi 5, S2 about 19-22 ns on Pi 5. S3's part
+is the wait protocol on each block and wake, which is what lets `task_kill` and migration act safely
+on a blocked or waking task (#1147, #1241). The split was not re-measured on the merged code.
+
+### Idle power on jetson-nano-2 (baseline for #1543, does not gate)
+
+Five 90-100 s windows per image at `slmos>`, one per cold boot, starting at least 45 s after the
+prompt and before that boot's benches. Wall power at the plug, `power_watch` sampling (about 2.5 Hz),
+windows bounded by labctl's `server_time`; coverage 1.0 and no gaps in every window. Equal clocks on
+both images.
+
+| Image | Windows (W) | Mean ± sd |
+|---|---|---|
+| `main` c4890b0e | 12.654, 12.747, 12.746, 12.700, 12.732 | 12.716 ± 0.039 W |
+| integration 2a2ba085 | 12.703, 12.723, 12.717, 12.715, 12.728 | 12.717 ± 0.009 W |
+
+Integration's second window starts 44 s after its opening power reading, which was taken too soon
+after the prompt; nothing was sent to the board in between.
+
+No difference is shown. CPU 0 polls for shell input on both images (Step 0), so this is not the
+power of a fully idle board.
 
 ## Board changes
 
@@ -625,6 +762,8 @@ recovery relay released; pi-5-1 off, `kernel_2712.img` 6935256 bytes (2026-10-29
 | pi-5-1 | S5 images in turn as `kernel_2712.img` (H1 repro, x1000, suite, production); `kernel_2712.img.prev` still the original | 14:31-14:55Z | off; power-on boots S5's production image |
 | jetson-nano-2 | 2026-12-13 session: every image as a one-shot UEFI session entry (`EFI/SLMOS/SESSION.efi`, Boot000F, BootNext); `SLMOS.efi`, `.prev` and BootOrder untouched. `--session-clear` at the end deleted Boot000F and the session file; `--check` matched the record taken before the session | 2026-12-13 | on at `slmos>`, fbbd0ebf production (power-on boots it) |
 | pi-5-1 | 2026-12-13 session: `boot_test` deploys of S0, S1, S2, S3 r2, S4 r3, S5 r3 images as `kernel_2712.img`; then S5 r2 production written back | 2026-12-13 | off; power-on boots S5 r2 production (657bfcf3); `.prev` is the original |
+| pi-5-1 | 2026-12-14 and 2026-12-15: component, integration and `main` images as `kernel_2712.img`; then the original renamed back from `.prev` (6935256 bytes, sha256 8498d98b67e2dec7) | 2026-12-15 21:11Z | as found: off, original `kernel_2712.img`, no `.prev` |
+| jetson-nano-2 | 2026-12-14 and 2026-12-15: component, integration and `main` images as `SLMOS.efi` and as the session image; BootOrder unchanged | 2026-12-15 | on, integration production image 2a2ba085; final image and `--check` in the PR report |
 
 ## Dissent
 

@@ -1,0 +1,1553 @@
+--- 2026-12-15T20:16:20.127Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:16:20.386Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 2.736,
+  "volts": 119.341,
+  "amps": 0.285,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:16:20.362145Z",
+  "server_time": "2026-12-15T20:16:20.363073Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:17:09.043Z serial_capture
+[Captured 4 lines in 48.8s, pattern 'slmos>' matched]
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
+
+--- 2026-12-15T20:17:57.370Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.624,
+  "volts": 119.354,
+  "amps": 0.18,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:17:57.354532Z",
+  "server_time": "2026-12-15T20:17:57.356810Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:19:36.919Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.71,
+  "volts": 119.555,
+  "amps": 0.18,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:19:36.903152Z",
+  "server_time": "2026-12-15T20:19:36.905553Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:20:29.460Z serial_send
+[Captured 65 lines in 45.0s, timeout]
+seosl??????m
+-??wooweyu#S??_????????55-?====o?????????????}===M?J|\U??to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 159 ns (n=1000)
+    Round trip (two switches): 318 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 158 ns (n=1000)
+    Round trip (two switches): 316 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 2176 ns
+    Mean: 624 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 896 ns
+    Mean: 619 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 544 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 832 ns
+    Mean: 619 ns (n=1000)
+    Result: ok
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 9999232 ns   p50: 10000288 ns   p95: 10000352 ns   p99: 10001120 ns   Max: 10001408 ns
+    Mean: 10000282 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos> benc
+
+--- 2026-12-15T20:20:29.556Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:17:57.356810Z",
+  "until": "2026-12-15T20:19:36.905553Z",
+  "window_seconds": 99.549,
+  "sample_count": 244,
+  "covered_seconds": 99.549,
+  "coverage": 1.0,
+  "energy_joules": 1259.707,
+  "mean_watts": 12.654,
+  "min_watts": 12.556,
+  "max_watts": 12.746,
+  "first_sample_at": "2026-12-15T20:17:57.413603Z",
+  "last_sample_at": "2026-12-15T20:19:36.493520Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:20:29.548224Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:20:24.737194Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:20:24.620740Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T20:20:49.551Z serial_send
+[Captured 13 lines in 8.0s, timeout]
+wtum??U?o????kommand: benccpu
+Type 'help' for available commands.
+slmos> clocks
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 171 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215174756, sha c4890b0e)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+
+--- 2026-12-15T20:21:09.156Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:21:58.248Z serial_capture
+[Captured 2 lines in 49.0s, pattern 'slmos>' matched]
+
+slmos>
+
+--- 2026-12-15T20:22:54.672Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.74,
+  "volts": 119.465,
+  "amps": 0.18,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:22:54.656921Z",
+  "server_time": "2026-12-15T20:22:54.659244Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:25:11.628Z serial_send
+[Captured 49 lines in 30.0s, timeout]
+M?Ksmm?nV?Jj?????#kesoeo7sw?w??c1???+???????.????o?s?{?x?r]Z??38:6=?1?9747?7?4?|u?.?????+?
+zoov:w??um?'?c??????????*o???OcI controller, no card, or no FAT32 on partition 1)
+slmos> cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b36e40 val[0]=0x3ff7
+    0     16376  160556994  161110799        43690
+    1     16384     32983     430        60075
+    2     16385     32990     440        60076
+    3     16385     32986     432        60076
+    4     16385     32906     272        60076
+    5     16386     32957     370        60077
+  timer_handler_count: 85114
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  160000251       553       197  799950844         0
+    1     32946       168        33    164098         0
+    2     32936       158        25    163799         0
+    3     32950       170        88    163758         0
+    4     32885        91        36    156509         0
+    5     32867        54        36    149996         0
+  CPU 0 TTBR0: 0x80b07000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> clock
+
+--- 2026-12-15T20:25:31.522Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:25:31.629Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:22:54.659244Z",
+  "until": "2026-12-15T20:24:24.659244Z",
+  "window_seconds": 90.0,
+  "sample_count": 221,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1147.224,
+  "mean_watts": 12.747,
+  "min_watts": 12.635,
+  "max_watts": 12.825,
+  "first_sample_at": "2026-12-15T20:22:54.704410Z",
+  "last_sample_at": "2026-12-15T20:24:24.369318Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:25:31.619706Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:25:31.293108Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:25:30.728081Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T20:26:20.280Z serial_capture
+[Captured 1 lines in 48.6s, pattern 'slmos>' matched]
+slmos>
+
+--- 2026-12-15T20:27:24.692Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.722,
+  "volts": 119.795,
+  "amps": 0.178,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:27:24.657260Z",
+  "server_time": "2026-12-15T20:27:24.660651Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:29:22.966Z serial_send
+[Captured 54 lines in 15.0s, timeout]
+M??sm?{????k??c?o?u{u-??--???????SwitchfCeocom?????????}__?======?OOOOoOK{?  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 384 ns   Max: 1152 ns
+    Mean: 165 ns (n=1000)
+    Round trip (two switches): 330 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 256 ns
+    Mean: 159 ns (n=1000)
+    Round trip (two switches): 318 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 2432 ns
+    Mean: 623 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 864 ns
+    Mean: 617 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 864 ns
+    Mean: 618 ns (n=1000)
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:29:39.232Z serial_send
+[Captured 20 lines in 16.0s, timeout]
+m??smmooV??????5u/[I??O]9[_M??IE}A%9??OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 157 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215174756, sha c4890b0e)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 9999328 ns   p50: 10000416 ns   p95: 10000544 ns   p99: 10001344 ns   Max: 10001504 ns
+    Mean: 10000405 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:29:58.550Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:30:20.751Z serial_capture
+[Captured 3 lines in 22.1s, pattern 'Boot Manager' matched]
+ESC   to enter Setup.
+F11   to enter Boot Manager Menu.
+Enter to continue boot.?
+.
+
+--- 2026-12-15T20:30:23.200Z serial_send
+[Captured 1 lines in 2.0s, pattern 'None' matched]
+?[2J?[01;01H?[1m?[37m?[44m?[04;14H/---------------------------------------------------\?[05;14H|                                                   |?[06;14H|---------------------------------------------------|?[07;14H|                                                   |?[08;14H|                                                   |?[09;14H|                                                   |?[10;14H|                                                   |?[11;14H|                                                   |?[12;14H|                                                   |?[13;14H|                                                   |?[14;14H|                                                   |?[15;14H|                                                   |?[16;14H|                                                   |?[17;14H|                                                   |?[18;14H|---------------------------------------------------|?[19;14H|                                                   |?[20;14H|                                                   |?[21;14H|                                                   |?[22;14H\---------------------------------------------------/?[05;27HPlease select boot device:?[07;15HSLM-OS Direct?[08;15HUEFI SD Device?[09;15HUEFI SPCC M.2 PCIe SSD AA000000000000003172 1?[10;15HUEFI Shell?[11;15HUEFI HTTPv6 (MAC:A0CEC80E9A21)?[12;
+
+--- 2026-12-15T20:30:27.465Z serial_send
+[Captured 1 lines in 4.0s, timeout]
+?[1m?[37m?[44m?[13DSLM-OS Direct?[1m?[37m?[40m?[08;15HUEFI SD Device?[0m?[37m?[40m
+
+--- 2026-12-15T20:30:27.588Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:27:24.660651Z",
+  "until": "2026-12-15T20:28:54.660651Z",
+  "window_seconds": 90.0,
+  "sample_count": 220,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1147.118,
+  "mean_watts": 12.746,
+  "min_watts": 12.67,
+  "max_watts": 12.82,
+  "first_sample_at": "2026-12-15T20:27:24.952197Z",
+  "last_sample_at": "2026-12-15T20:28:54.625464Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:30:27.581243Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:30:22.720109Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:30:22.672091Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T20:30:30.725Z serial_send
+[Captured 1 lines in 0.6s, pattern 'None' matched]
+?[2J?[01;01HL4TLauncher: Attempting Direct Boot
+
+--- 2026-12-15T20:31:24.115Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:32:12.912Z serial_capture
+[Captured 1 lines in 48.7s, pattern 'slmos>' matched]
+slmos>
+
+--- 2026-12-15T20:33:08.216Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.691,
+  "volts": 119.633,
+  "amps": 0.178,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:33:08.200686Z",
+  "server_time": "2026-12-15T20:33:08.203116Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:35:02.069Z serial_send
+[Captured 54 lines in 15.0s, timeout]
+M??n???>bunc?5c?owu{u-???????????m????Ceoc???M????}??__OOOOOOoO?OOOOoOK{3?7U??vo-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 448 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1760 ns
+    Mean: 687 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1024 ns
+    Mean: 684 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1120 ns
+    Mean: 684 ns (n=1000)
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:35:18.328Z serial_send
+[Captured 20 lines in 16.0s, timeout]
+m??sm?{??.?kkk??/[IOGO]9[????IE}A%9??OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 150 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215182708, sha 2a2ba085)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1952 ns   p50: 2048 ns   p95: 2240 ns   p99: 2272 ns   Max: 3136 ns
+    Mean: 2078 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:35:37.829Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:35:37.932Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:33:08.203116Z",
+  "until": "2026-12-15T20:34:38.203116Z",
+  "window_seconds": 90.0,
+  "sample_count": 220,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1143.302,
+  "mean_watts": 12.703,
+  "min_watts": 12.598,
+  "max_watts": 12.791,
+  "first_sample_at": "2026-12-15T20:33:08.260539Z",
+  "last_sample_at": "2026-12-15T20:34:37.930093Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:35:37.922975Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:35:34.497182Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:35:34.457617Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T20:36:26.520Z serial_capture
+[Captured 1 lines in 48.5s, pattern 'slmos>' matched]
+slmos>
+
+--- 2026-12-15T20:36:35.476Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.456,
+  "volts": 119.546,
+  "amps": 0.175,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:36:35.458760Z",
+  "server_time": "2026-12-15T20:36:35.461148Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:38:49.529Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.752,
+  "volts": 119.623,
+  "amps": 0.181,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:38:49.503446Z",
+  "server_time": "2026-12-15T20:38:49.505757Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:39:04.808Z serial_send
+[Captured 54 lines in 15.0s, timeout]
+M??sm?{???]k??c?o?u{u-??--???????SwitchfCeocoma?????????????=======OOOOoOK{?  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 448 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1728 ns
+    Mean: 680 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 992 ns
+    Mean: 682 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 1088 ns
+    Mean: 682 ns (n=1000)
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:39:21.085Z serial_send
+[Captured 20 lines in 16.0s, timeout]
+m??smm{??.?kkk5j/[I?GO]9[_???IE}A%9??OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 145 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215182708, sha 2a2ba085)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1952 ns   p50: 2016 ns   p95: 2144 ns   p99: 2176 ns   Max: 2944 ns
+    Mean: 2040 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:39:40.390Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:40:29.179Z serial_capture
+[Captured 1 lines in 48.7s, pattern 'slmos>' matched]
+slmos>
+
+--- 2026-12-15T20:40:31.848Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:37:19.505757Z",
+  "until": "2026-12-15T20:38:49.505757Z",
+  "window_seconds": 90.0,
+  "sample_count": 220,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1145.053,
+  "mean_watts": 12.723,
+  "min_watts": 12.657,
+  "max_watts": 12.802,
+  "first_sample_at": "2026-12-15T20:37:19.518762Z",
+  "last_sample_at": "2026-12-15T20:38:48.983093Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:40:31.841928Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:40:30.982610Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:40:30.817453Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T20:41:28.529Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.666,
+  "volts": 119.612,
+  "amps": 0.179,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:41:28.519553Z",
+  "server_time": "2026-12-15T20:41:28.520467Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:43:25.970Z serial_send
+[Captured 54 lines in 15.0s, timeout]
+M??smm{????k??coo?u{}-??--???????????????????????????????}==========?=-?*  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 384 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 159 ns (n=1000)
+    Round trip (two switches): 318 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 1728 ns
+    Mean: 681 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1024 ns
+    Mean: 684 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 992 ns
+    Mean: 682 ns (n=1000)
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:43:42.227Z serial_send
+[Captured 20 lines in 16.0s, timeout]
+m??smmooV??????55/[I??O]9[_M_??IE}A%9??OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 154 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215182708, sha 2a2ba085)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1696 ns   p50: 2048 ns   p95: 2144 ns   p99: 2176 ns   Max: 2848 ns
+    Mean: 2034 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:44:01.516Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:44:23.707Z serial_capture
+[Captured 3 lines in 22.1s, pattern 'Boot Manager' matched]
+ESC   to enter Setup.
+F11   to enter Boot Manager Menu.
+Enter to continue boot.?
+.
+
+--- 2026-12-15T20:44:26.152Z serial_send
+[Captured 1 lines in 2.0s, pattern 'None' matched]
+?[2J?[01;01H?[1m?[37m?[44m?[04;14H/---------------------------------------------------\?[05;14H|                                                   |?[06;14H|---------------------------------------------------|?[07;14H|                                                   |?[08;14H|                                                   |?[09;14H|                                                   |?[10;14H|                                                   |?[11;14H|                                                   |?[12;14H|                                                   |?[13;14H|                                                   |?[14;14H|                                                   |?[15;14H|                                                   |?[16;14H|                                                   |?[17;14H|                                                   |?[18;14H|---------------------------------------------------|?[19;14H|                                                   |?[20;14H|                                                   |?[21;14H|                                                   |?[22;14H\---------------------------------------------------/?[05;27HPlease select boot device:?[07;15HSLM-OS Direct?[08;15HUEFI SD Device?[09;15HUEFI SPCC M.2 PCIe SSD AA000000000000003172 1?[10;15HUEFI Shell?[11;15HUEFI HTTPv6 (MAC:A0CEC80E9A21)?[12;
+
+--- 2026-12-15T20:44:30.421Z serial_send
+[Captured 0 lines in 4.0s, timeout]
+
+--- 2026-12-15T20:44:30.547Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:41:28.520467Z",
+  "until": "2026-12-15T20:42:58.520467Z",
+  "window_seconds": 90.0,
+  "sample_count": 220,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1144.485,
+  "mean_watts": 12.717,
+  "min_watts": 12.638,
+  "max_watts": 12.821,
+  "first_sample_at": "2026-12-15T20:41:28.761494Z",
+  "last_sample_at": "2026-12-15T20:42:58.481224Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:44:30.540006Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:44:27.499587Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:44:27.025661Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T20:44:40.066Z serial_send
+[Captured 1 lines in 4.0s, timeout]
+?[1m?[37m?[44m?[13DSLM-OS Direct?[1m?[37m?[40m?[08;15HUEFI SD Device?[0m?[37m?[40m
+
+--- 2026-12-15T20:44:43.069Z serial_send
+[Captured 1 lines in 0.6s, pattern 'None' matched]
+?[2J?[01;01HL4TLauncher: Attempting Direct Boot
+
+--- 2026-12-15T20:45:38.272Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:45:38.976Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 0.0,
+  "volts": 119.847,
+  "amps": 0.0,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:45:38.950820Z",
+  "server_time": "2026-12-15T20:45:38.953404Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:46:27.183Z serial_capture
+[Captured 1 lines in 48.8s, pattern 'slmos>' matched]
+slmos>
+
+--- 2026-12-15T20:47:29.815Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.688,
+  "volts": 119.692,
+  "amps": 0.179,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:47:29.787194Z",
+  "server_time": "2026-12-15T20:47:29.789910Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:49:19.688Z serial_send
+[Captured 54 lines in 15.0s, timeout]
+M??s???????k??c?o?u{u-??-????????SwitchfCeocom???M??????}__?======?OOOOoOK{?  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 2080 ns
+    Mean: 623 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 864 ns
+    Mean: 617 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 928 ns
+    Mean: 619 ns (n=1000)
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:49:35.954Z serial_send
+[Captured 20 lines in 16.0s, timeout]
+m??smmooV??????5u/[I??O]9[_M??IE}A%9??OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 152 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215174756, sha c4890b0e)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 9999136 ns   p50: 10000288 ns   p95: 10000352 ns   p99: 10001248 ns   Max: 10001344 ns
+    Mean: 10000282 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:49:55.319Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:49:55.453Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:47:29.789910Z",
+  "until": "2026-12-15T20:48:59.789910Z",
+  "window_seconds": 90.0,
+  "sample_count": 219,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1143.008,
+  "mean_watts": 12.7,
+  "min_watts": 12.607,
+  "max_watts": 12.784,
+  "first_sample_at": "2026-12-15T20:47:29.837998Z",
+  "last_sample_at": "2026-12-15T20:48:59.292056Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:49:55.443563Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:49:54.240330Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:49:54.015201Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T20:50:44.130Z serial_capture
+[Captured 1 lines in 48.6s, pattern 'slmos>' matched]
+slmos>
+
+--- 2026-12-15T20:51:39.677Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.728,
+  "volts": 119.33,
+  "amps": 0.18,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:51:39.650391Z",
+  "server_time": "2026-12-15T20:51:39.652681Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:53:30.161Z serial_send
+[Captured 54 lines in 15.0s, timeout]
+M??smm{????k??coo?u{}-??--???????????????????????????????}?=========?=-?*  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 224 ns   Max: 1152 ns
+    Mean: 165 ns (n=1000)
+    Round trip (two switches): 330 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 159 ns (n=1000)
+    Round trip (two switches): 318 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 1792 ns
+    Mean: 619 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 928 ns
+    Mean: 618 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 576 ns   p50: 608 ns   p95: 640 ns   p99: 672 ns   Max: 864 ns
+    Mean: 620 ns (n=1000)
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:53:46.446Z serial_send
+[Captured 20 lines in 16.0s, timeout]
+m??sm?{??.?kkk5j/[I?GO]9[_???IE}A%9??OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 148 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215174756, sha c4890b0e)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1056 ns   p50: 2048 ns   p95: 10000032 ns   p99: 10000576 ns   Max: 10001728 ns
+    Mean: 3650220 ns (n=1000)
+    Note: waking an idle CPU waits for its next timer tick (10 ms, #1396); Min is a round trip with B's CPU awake
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:54:05.674Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:54:27.931Z serial_capture
+[Captured 3 lines in 22.1s, pattern 'Boot Manager' matched]
+ESC   to enter Setup.
+F11   to enter Boot Manager Menu.
+Enter to continue boot.?
+.
+
+--- 2026-12-15T20:54:30.577Z serial_send
+[Captured 1 lines in 2.0s, pattern 'None' matched]
+?[2J?[01;01H?[1m?[37m?[44m?[04;14H/---------------------------------------------------\?[05;14H|                                                   |?[06;14H|---------------------------------------------------|?[07;14H|                                                   |?[08;14H|                                                   |?[09;14H|                                                   |?[10;14H|                                                   |?[11;14H|                                                   |?[12;14H|                                                   |?[13;14H|                                                   |?[14;14H|                                                   |?[15;14H|                                                   |?[16;14H|                                                   |?[17;14H|                                                   |?[18;14H|---------------------------------------------------|?[19;14H|                                                   |?[20;14H|                                                   |?[21;14H|                                                   |?[22;14H\---------------------------------------------------/?[05;27HPlease select boot device:?[07;15HSLM-OS Direct?[08;15HUEFI SD Device?[09;15HUEFI SPCC M.2 PCIe SSD AA000000000000003172 1?[10;15HUEFI Shell?[11;15HUEFI HTTPv6 (MAC:A0CEC80E9A21)?[12;
+
+--- 2026-12-15T20:54:34.844Z serial_send
+[Captured 1 lines in 4.0s, timeout]
+?[1m?[37m?[44m?[13DSLM-OS Direct?[1m?[37m?[40m?[08;15HUEFI SD Device?[0m?[37m?[40m
+
+--- 2026-12-15T20:54:35.016Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:51:39.652681Z",
+  "until": "2026-12-15T20:53:09.652681Z",
+  "window_seconds": 90.0,
+  "sample_count": 220,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1145.869,
+  "mean_watts": 12.732,
+  "min_watts": 12.65,
+  "max_watts": 12.816,
+  "first_sample_at": "2026-12-15T20:51:39.698574Z",
+  "last_sample_at": "2026-12-15T20:53:09.095685Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:54:35.006546Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:54:30.956101Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:54:30.706310Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T20:54:38.305Z serial_send
+[Captured 1 lines in 0.6s, pattern 'None' matched]
+?[2J?[01;01HL4TLauncher: Attempting Direct Boot
+
+--- 2026-12-15T20:55:33.940Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:56:33.012Z serial_capture
+[Captured 1 lines in 59.0s, pattern 'slmos>' matched]
+slmos>
+
+--- 2026-12-15T20:57:29.247Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.668,
+  "volts": 119.433,
+  "amps": 0.181,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T20:57:29.231292Z",
+  "server_time": "2026-12-15T20:57:29.232566Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T20:59:20.216Z serial_send
+[Captured 54 lines in 15.0s, timeout]
+M??sm?{???]k??c?o?u{u-??--???????SwitchfCeocoma?????????????}======OOOOoOK{?  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 288 ns   Max: 416 ns
+    Mean: 164 ns (n=1000)
+    Round trip (two switches): 328 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1728 ns
+    Mean: 682 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 960 ns
+    Mean: 684 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1024 ns
+    Mean: 683 ns (n=1000)
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:59:36.662Z serial_send
+[Captured 20 lines in 16.0s, timeout]
+m??smm{??n?kkk5e/[I??O]9[_M??IE}A%9??OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 149 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215182708, sha 2a2ba085)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1952 ns   p50: 2240 ns   p95: 2272 ns   p99: 2304 ns   Max: 2752 ns
+    Mean: 2224 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos>
+
+--- 2026-12-15T20:59:56.386Z power_cycle
+Power cycled: jetson-nano-2 (delay: 15.0s)
+
+--- 2026-12-15T20:59:56.629Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T20:57:29.232566Z",
+  "until": "2026-12-15T20:58:59.232566Z",
+  "window_seconds": 90.0,
+  "sample_count": 221,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1144.39,
+  "mean_watts": 12.715,
+  "min_watts": 12.607,
+  "max_watts": 12.794,
+  "first_sample_at": "2026-12-15T20:57:29.337072Z",
+  "last_sample_at": "2026-12-15T20:58:59.041032Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T20:59:56.594911Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T20:59:52.620790Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T20:59:52.411987Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
+
+--- 2026-12-15T21:00:45.120Z serial_capture
+[Captured 1 lines in 48.4s, pattern 'slmos>' matched]
+slmos>
+
+--- 2026-12-15T21:01:40.502Z power_read
+{
+  "sbc_name": "jetson-nano-2",
+  "watts": 12.717,
+  "volts": 119.356,
+  "amps": 0.179,
+  "outlet_on": true,
+  "measured_at": "2026-12-15T21:01:40.494131Z",
+  "server_time": "2026-12-15T21:01:40.494422Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  }
+}
+
+--- 2026-12-15T21:03:31.304Z serial_send
+[Captured 54 lines in 15.0s, timeout]
+M??smm{???]k??c?o?u{}-??--????zt?SwitchfCeocoma?????????????}======OOOOoOK{?  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1792 ns
+    Mean: 681 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 704 ns   Max: 992 ns
+    Mean: 683 ns (n=1000)
+    Result: ok
+slmos> bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 640 ns   p50: 672 ns   p95: 704 ns   p99: 736 ns   Max: 1024 ns
+    Mean: 681 ns (n=1000)
+    Result: ok
+slmos>
+
+--- 2026-12-15T21:03:47.535Z serial_send
+[Captured 20 lines in 16.0s, timeout]
+m??smm{??n?kkk5j/[I??O]9[_M??IE}A%9??OK (reply=0xbd5b7dde)
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 149 checks, 0 drops (first after -, last after -), 0 restored
+slmos> kernel status
+running kernel: SLM-OS 0.4.0 (build 20261215182708, sha 2a2ba085)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 1952 ns   p50: 2016 ns   p95: 2112 ns   p99: 2176 ns   Max: 2944 ns
+    Mean: 2027 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos>
+
+--- 2026-12-15T21:03:47.965Z serial_send
+[Captured 46 lines in 0.2s, pattern 'None' matched]
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b49680 val[0]=0x4762
+    0     18274  177409951  178018116        43704
+    1     18283     48082   14621        63175
+    2     18284     39051    2451        63232
+    3     18284     37029     436        62218
+    4     18284     36975     316        62224
+    5     18285     37125     501        62283
+  timer_handler_count: 90535
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  176793377       530       407  883916856         0
+    1     37847       102        64    181491         0
+    2     38818        88        88    186145         0
+    3     36830        84       121    178107         0
+    4     36778        87        72    174804         0
+    5     36820        67        80    166791         0
+  CPU 0 TTBR0: 0x80b17000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+??
+slmos> ??
+sl
+
+--- 2026-12-15T21:03:48.072Z power_samples
+{
+  "sbc_name": "jetson-nano-2",
+  "since": "2026-12-15T21:01:40.494422Z",
+  "until": "2026-12-15T21:03:10.494422Z",
+  "window_seconds": 90.0,
+  "sample_count": 221,
+  "covered_seconds": 90.0,
+  "coverage": 1.0,
+  "energy_joules": 1145.545,
+  "mean_watts": 12.728,
+  "min_watts": 12.649,
+  "max_watts": 12.816,
+  "first_sample_at": "2026-12-15T21:01:40.767800Z",
+  "last_sample_at": "2026-12-15T21:03:10.237771Z",
+  "gap_count": 0,
+  "longest_gap_seconds": 0.0,
+  "gaps": [],
+  "server_time": "2026-12-15T21:03:48.065292Z",
+  "plug": {
+    "type": "kasa",
+    "address": "<plug>",
+    "index": 1
+  },
+  "poller": {
+    "running": true,
+    "heartbeat_at": "2026-12-15T21:03:43.922779Z",
+    "sampling": {
+      "last_sample_at": "2026-12-15T21:03:43.726705Z",
+      "rate_hz": 2.9,
+      "state": "sampling",
+      "watched": true
+    }
+  }
+}
