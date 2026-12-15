@@ -4366,6 +4366,7 @@ static void test_deadline_boost_raises_priority(void)
     task_set_affinity(t, 0);
 
     /* Add to scheduler to trigger deadline boost */
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
     scheduler_add_task(t);
 
@@ -4374,7 +4375,7 @@ static void test_deadline_boost_raises_priority(void)
 
     scheduler_remove_task(t);
     irq_restore(flags);
-    sched_test_release(t);
+    sched_test_release(held);
 }
 
 #ifdef CONFIG_AI_SCHEDULER
@@ -4805,7 +4806,7 @@ static void test_isolation_excludes_from_dispatch(void)
 
     sched_isolate_core(2);
 
-    struct task *iso[8] = { NULL };
+    struct sched_test_held iso[8] = { { NULL, 0u } };
     int landed_on_2 = 0;
 #if defined(CONFIG_RACE_INJECT)
     /* Forced window (#1396 r2): wait between the add and the remove so the
@@ -4817,6 +4818,7 @@ static void test_isolation_excludes_from_dispatch(void)
     for (int i = 0; i < 8; i++) {
         struct task *t = task_create("iso_d", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(t);
+        iso[i] = sched_test_hold(t);
         scheduler_add_task(t);
         if (t->assigned_cpu == 2) landed_on_2++;
         RACE_INJECT_POINT(RI_S0_ISO_ADD_REMOVE);
@@ -4825,7 +4827,6 @@ static void test_isolation_excludes_from_dispatch(void)
         picked += (t->state != TASK_READY) ? 1 : 0;
         live += (__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) != 0) ? 1 : 0;
 #endif
-        iso[i] = t;
     }
     irq_restore(iso_flags);
     /* Reap with IRQs on: a target may still be running a picked task. */
@@ -5022,11 +5023,13 @@ static void test_policy_custom_assign_cpu_called(void)
     stub_init_called = 0;
     sched_set_policy(&stub_policy);
 
+    struct sched_test_held held[4] = { { NULL, 0u } };
     irq_flags_t flags = irq_save();
     for (int i = 0; i < 4; i++) {
         struct task *t = task_create("pol_test", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(t);
         uint32_t steals0 = steal_successes_total();
+        held[i] = sched_test_hold(t);
         scheduler_add_task(t);
         /* stub_assign_cpu always returns 0 (or a thief took it since). */
         uint32_t got = t->assigned_cpu;
@@ -5035,9 +5038,11 @@ static void test_policy_custom_assign_cpu_called(void)
                                      "placed off CPU 0 with no steal");
         }
         scheduler_remove_task(t);
-        sched_test_release(t);
     }
     irq_restore(flags);
+    for (int i = 0; i < 4; i++) {
+        sched_test_release(held[i]);
+    }
 
     /* Switch back to heuristic */
     sched_set_policy(sched_find_policy("heuristic"));
@@ -5087,22 +5092,24 @@ static void test_policy_bypassed_for_explicit_affinity(void)
     TEST_ASSERT_NOT_NULL(t);
     task_set_affinity(t, 0);
     int count_before = tracking_count;
+    struct sched_test_held pinned_held = sched_test_hold(t);
     scheduler_add_task(t);
     TEST_ASSERT_EQUAL_INT(count_before, tracking_count);
     TEST_ASSERT_EQUAL_UINT32(0, t->assigned_cpu);
     scheduler_remove_task(t);
-    sched_test_release(t);
 
     /* Task with CPU_AFFINITY_ANY — SHOULD call policy */
     t = task_create("aff_any", nop_entry, NULL);
     TEST_ASSERT_NOT_NULL(t);
     count_before = tracking_count;
+    struct sched_test_held any_held = sched_test_hold(t);
     scheduler_add_task(t);
     TEST_ASSERT_EQUAL_INT(count_before + 1, tracking_count);
     scheduler_remove_task(t);
-    sched_test_release(t);
 
     irq_restore(flags);
+    sched_test_release(pinned_held);
+    sched_test_release(any_held);
 
     sched_set_policy(sched_find_policy("heuristic"));
 }
@@ -5141,10 +5148,12 @@ static void test_proactive_load_balance_redirect(void)
     irq_flags_t flags = irq_save();
     const int N = 6;
     struct task *tasks[6];
+    struct sched_test_held held[6] = { { NULL, 0u } };
     int created = 0;
     for (int i = 0; i < N; i++) {
         tasks[i] = task_create("s5_bal", nop_entry, NULL);
         if (tasks[i]) {
+            held[i] = sched_test_hold(tasks[i]);
             scheduler_add_task(tasks[i]);
             created++;
         }
@@ -5162,9 +5171,11 @@ static void test_proactive_load_balance_redirect(void)
             off_cpu0++;
         }
         scheduler_remove_task(tasks[i]);
-        sched_test_release(tasks[i]);
     }
     irq_restore(flags);
+    for (int i = 0; i < N; i++) {
+        sched_test_release(held[i]);
+    }
     sched_set_policy(sched_find_policy("heuristic"));
 
     TEST_ASSERT_EQUAL_INT(N, created);
@@ -5204,9 +5215,11 @@ static void test_proactive_load_balance_respects_isolation(void)
     irq_flags_t flags = irq_save();
     const int N = 6;
     struct task *tasks[6];
+    struct sched_test_held held[6];
     for (int i = 0; i < N; i++) {
         tasks[i] = task_create("s5_iso", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(tasks[i]);
+        held[i] = sched_test_hold(tasks[i]);
         scheduler_add_task(tasks[i]);
     }
 
@@ -5217,9 +5230,11 @@ static void test_proactive_load_balance_respects_isolation(void)
 
     for (int i = 0; i < N; i++) {
         scheduler_remove_task(tasks[i]);
-        sched_test_release(tasks[i]);
     }
     irq_restore(flags);
+    for (int i = 0; i < N; i++) {
+        sched_test_release(held[i]);
+    }
 
     for (uint32_t c = 2; c < cpu_count; c++) {
         sched_unisolate_core(c);
@@ -5255,6 +5270,7 @@ static void test_proactive_load_balance_inert_when_light(void)
     struct task *t = task_create("s5_light", nop_entry, NULL);
     TEST_ASSERT_NOT_NULL(t);
     uint32_t steals0 = steal_successes_total();
+    struct sched_test_held held = sched_test_hold(t);
     scheduler_add_task(t);
     /* CPU 0, unless a thief took the task since (see steal_successes_total). */
     if (t->assigned_cpu != 0) {
@@ -5262,9 +5278,9 @@ static void test_proactive_load_balance_inert_when_light(void)
                                  "placed off CPU 0 with no steal");
     }
     scheduler_remove_task(t);
-    sched_test_release(t);
 
     irq_restore(flags);
+    sched_test_release(held);
 
     sched_set_policy(sched_find_policy("heuristic"));
 }
@@ -5434,17 +5450,21 @@ static void test_proactive_load_balance_runtime_config_disable(void)
     irq_flags_t flags = irq_save();
     const int N = 6;
     struct task *tasks[6];
+    struct sched_test_held held[6];
     for (int i = 0; i < N; i++) {
         tasks[i] = task_create("s5_cfg_off", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(tasks[i]);
+        held[i] = sched_test_hold(tasks[i]);
         scheduler_add_task(tasks[i]);
         TEST_ASSERT_EQUAL_UINT32(0, tasks[i]->assigned_cpu);
     }
     for (int i = 0; i < N; i++) {
         scheduler_remove_task(tasks[i]);
-        sched_test_release(tasks[i]);
     }
     irq_restore(flags);
+    for (int i = 0; i < N; i++) {
+        sched_test_release(held[i]);
+    }
 
     TEST_ASSERT_EQUAL_INT(0, sched_model_clear(SCHED_MODEL_KIND_CONFIG));
     sched_set_policy(sched_find_policy("heuristic"));
@@ -5483,6 +5503,8 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
     uint32_t a_cpu = UINT32_MAX, b_cpu = UINT32_MAX;
     struct task *a = NULL;
     struct task *b = NULL;
+    struct sched_test_held a_held = { NULL, 0u };
+    struct sched_test_held b_held = { NULL, 0u };
 
     irq_flags_t flags = irq_save();
     uint32_t cpu0_backlog = sched_cpu_rq(0)->ready_count;
@@ -5498,6 +5520,8 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
     if (activate_rc == 0) {
         a = task_create("s5_cfg_on_a", nop_entry, NULL);
         b = task_create("s5_cfg_on_b", nop_entry, NULL);
+        a_held = sched_test_hold(a);
+        b_held = sched_test_hold(b);
         if (a && b) {
             scheduler_add_task(a);
             scheduler_add_task(b);
@@ -5506,10 +5530,10 @@ static void test_proactive_load_balance_runtime_config_aggressive(void)
             scheduler_remove_task(a);
             scheduler_remove_task(b);
         }
-        if (a) sched_test_release(a);
-        if (b) sched_test_release(b);
     }
     irq_restore(flags);
+    sched_test_release(a_held);
+    sched_test_release(b_held);
     int final_clear_rc = sched_model_clear(SCHED_MODEL_KIND_CONFIG);
     sched_set_policy(sched_find_policy("heuristic"));
 
@@ -6092,11 +6116,13 @@ static void test_policy_heuristic_distributes_tasks(void)
      * other CPUs from stealing. */
     const int N = 8;
     struct task *tasks[8];
+    struct sched_test_held held[8];
     uint32_t cpu_hits[8] = {0};
 
     for (int i = 0; i < N; i++) {
         tasks[i] = task_create("dist", nop_entry, NULL);
         TEST_ASSERT_NOT_NULL(tasks[i]);
+        held[i] = sched_test_hold(tasks[i]);
         scheduler_add_task(tasks[i]);
         uint32_t assigned = tasks[i]->assigned_cpu;
         if (assigned < 8) cpu_hits[assigned]++;
@@ -6106,7 +6132,7 @@ static void test_policy_heuristic_distributes_tasks(void)
      * failure doesn't leak live tasks into run queues. */
     for (int i = 0; i < N; i++) {
         scheduler_remove_task(tasks[i]);
-        sched_test_release(tasks[i]);
+        sched_test_release(held[i]);
     }
 
     int cpus_used = 0;
@@ -6468,6 +6494,7 @@ static void test_ai_arrival_time_set(void)
     TEST_ASSERT_NOT_NULL(t);
 
     task_set_affinity(t, 0);
+    struct sched_test_held held = sched_test_hold(t);
     irq_flags_t flags = irq_save();
 
     uint64_t before = slm_get_time_ns();
@@ -6480,7 +6507,7 @@ static void test_ai_arrival_time_set(void)
 
     scheduler_remove_task(t);
     irq_restore(flags);
-    sched_test_release(t);
+    sched_test_release(held);
 #else
     TEST_IGNORE_MESSAGE("CONFIG_AI_SCHEDULER not enabled");
 #endif
@@ -6572,12 +6599,13 @@ static void test_ai_policy_switch_to_mlp_and_back(void)
     irq_flags_t flags = irq_save();
     struct task *t = task_create("ai_test", nop_entry, NULL);
     TEST_ASSERT_NOT_NULL(t);
+    struct sched_test_held held = sched_test_hold(t);
     scheduler_add_task(t);
     TEST_ASSERT_MESSAGE(t->assigned_cpu < cpu_count,
         "AI policy assigned to invalid CPU");
     scheduler_remove_task(t);
-    sched_test_release(t);
     irq_restore(flags);
+    sched_test_release(held);
 
     /* Switch back */
     ret = sched_set_policy(sched_find_policy("heuristic"));
