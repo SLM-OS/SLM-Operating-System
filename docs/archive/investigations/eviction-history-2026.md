@@ -296,7 +296,7 @@ Of the #965 hardware criteria:
   on both paths.
 - ✅ GPU latency and the 1 µs re-evaluation, measured on the batched
   path (#1020): 0.25 ms per GPU-served decision at the default
-  `--batch 64` after #1036 (0.71 ms before). The target is missed.
+  `--batch 64` after #1036 (0.72 ms before). The target is missed.
   See §"GPU dispatch latency" above. The
   §"Latency Benchmarks (M9)" table stays CPU-only, because
   `bench eviction` with the toggle on mixes a few GPU-served decisions

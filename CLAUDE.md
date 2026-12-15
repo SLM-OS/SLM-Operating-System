@@ -14,7 +14,7 @@ Ignore files under `docs/archive/` unless specifically told to look at them. Arc
 
 ## Build, Deploy, and Test
 
-Use the `/deploy-and-test` skill (`.claude/skills/deploy-and-test/SKILL.md`) when building, deploying to Pi 5 or Jetson hardware, and capturing boot/test output. This skill orchestrates the labctl MCP tools (sdwire_update, power_cycle, serial_capture, boot_test) for the full deploy cycle.
+Use the `/deploy-and-test` skill (`.claude/skills/deploy-and-test/SKILL.md`) when building, deploying to Pi 5 or Jetson hardware, and capturing boot/test output. This skill orchestrates the labctl MCP tools (sdwire_update, power_cycle, serial_capture, boot_test) for the full deploy cycle; on a Jetson it runs `scripts/jetson-uefi-deploy.sh` on the host, which copies the image over SSH to the board's SD Linux and onto the NVMe ESP.
 
 For iterative hardware debugging, use the labctl MCP tools directly:
 - `sdwire_update` — flash kernel + rename/delete files on SD card
@@ -117,6 +117,8 @@ Documentation will be submitted to an academic advisor. Avoid "you/your" languag
 ### Build Commands
 
 ```bash
+# From an agent's Bash tool or a script, run these through a login shell,
+# e.g. bash -lc 'make test' (see Common Build Issues 2 below).
 # Standard build targets (from project root):
 make kernel          # Build kernel (default: QEMU_VIRT ARM64)
 make kernel-clean    # Clean kernel build
@@ -126,9 +128,10 @@ make test            # Build test kernel and run in QEMU; on ARM64 also runs
                      #   make runtime-test (host cargo tests, own target dir;
                      #   RUNTIME_TEST=OFF skips, =ON forces on X86_64); on
                      #   every platform runs make host-unit-tests (GA10B,
-                     #   VBIOS, nvfw, Falcon, GSP, RPC and brace-checker
-                     #   host tests; docs/testing.md) and
-                     #   test-oplib-shaders (real build only with nvcc); checker
+                     #   VBIOS, nvfw, Falcon, GSP, RPC, GSP-extract script
+                     #   and brace-checker host tests; docs/testing.md) and
+                     #   test-oplib-shaders (toolkit-free checks always; the
+                     #   real shader build only when nvcc is found); checker
                      #   self-tests rerun only when their inputs changed
                      #   (SELFTESTS=all runs them all)
 make check-braces    # clang-tidy brace rule on changed C lines, all platforms
@@ -173,7 +176,7 @@ make kernel PLATFORM=RASPI5 SETWAY_INVAL=OFF   # no post-MMU set/way loop on sec
 
 The Makefile automatically selects the correct toolchain, QEMU binary, and QEMU machine settings based on `PLATFORM`. For x86-64, the test target creates a bootable GRUB ISO and uses `isa-debug-exit` for clean test termination.
 
-**QEMU safeguards:** `make test` wraps QEMU in `systemd-run --user --scope` with `MemoryMax=3G` (prevents OOM crashes) and `CPUQuota=200%` (prevents runaway busy-spin tests from pegging all host cores), plus `timeout 120` for automatic termination. These are defined in the Makefile as `QEMU_GUARD` and `TEST_TIMEOUT`.
+**QEMU safeguards:** `make test` wraps QEMU in `systemd-run --user --scope` with `MemoryMax=3G` (prevents OOM crashes) and `CPUQuota=200%` (prevents runaway busy-spin tests from pegging all host cores), plus `timeout $(TEST_TIMEOUT)` for automatic termination: 180 s on ARM64, 120 s on x86-64, 400 s with `NET_SSHD=ON` (a hang guard, #1446). These are defined in the Makefile as `QEMU_GUARD` and `TEST_TIMEOUT`; on a host without a user systemd session `QEMU_GUARD` is empty and QEMU runs unwrapped.
 
 **Always wrap direct QEMU invocations in `systemd-run` — `-m` alone is not sufficient to cap host memory.** On x86-64 TCG hosts the translation buffer (JIT code cache) defaults to ~1 GB and can grow further under heavy translation pressure. A CPU-bound test kernel (e.g. work-stealing benchmarks with many tasks and many iterations) has been observed to push the QEMU host process past **40 GB RSS** even with `-m 1G` — enough to OOM-kill unrelated processes and hang the machine. The `-m` flag only limits **guest** RAM; it does not limit the TCG code cache, device mappings, or QEMU's own heap.
 
@@ -182,13 +185,13 @@ Use the same wrapper `make test` uses:
 ```bash
 systemd-run --user --scope -q \
     -p MemoryMax=3G -p CPUQuota=200% \
-    timeout 120 \
+    timeout 180 \
     qemu-system-aarch64 -machine virt -cpu cortex-a76 \
     -smp cores=4 -m 1G -nographic -semihosting \
     -kernel build/kernel-test/slmos.elf
 ```
 
-`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout 120` provides a wall-clock ceiling. **Always prefer the Makefile targets (`make test`, `make run`, `make debug`) which already apply all three guards** — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
+`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout` provides a wall-clock ceiling (180 s here, `make test`'s ARM64 value). **Always prefer the Makefile targets (`make test`, `make run`, `make debug`)**: `make test` applies all three guards (the `systemd-run` cap only where a user systemd session exists), `make run` the `systemd-run` cap only (no timeout, it is interactive), and `make debug` none — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
 
 Caps to apply if you must run QEMU directly:
 
@@ -196,7 +199,7 @@ Caps to apply if you must run QEMU directly:
 - `-accel tcg,tb-size=128` — cap the TCG translation buffer at 128 MB (the second line of defense if systemd-run is unavailable for some reason).
 - The `systemd-run` wrapper above — the *only* reliable hard cap on total process memory.
 
-If `make test` fails with exit code **137** and the log contains only `Killed`, the cgroup OOM-killed QEMU. Re-run under `ps aux | grep qemu-system` if it seems stuck; any QEMU process using more than a few GB RSS should be killed immediately (`kill -TERM <pid>`; escalate to `-KILL` if needed).
+If `make test` fails with exit code **137** and the log contains only `Killed`, the cgroup OOM-killed QEMU. If it seems stuck, look for QEMU with `pgrep -af qemu-system`; any QEMU process using more than a few GB RSS should be killed immediately (`kill -TERM <pid>`; escalate to `-KILL` if needed).
 
 ### Clean Build Targets
 
@@ -217,7 +220,7 @@ make kernel-clean && make kernel PLATFORM=JETSON_ORIN_NANO
 1. **"Permission denied" during link**
    - Usually caused by stale QEMU process holding a lock on `slmos.elf`
    - **First step:** Look for running QEMU processes and kill them
-   - Note: `ps -eaf | grep qemu` may fail — grep complains about "binary input" and misses processes. Use `tasklist.exe | grep -i qemu` or Windows Task Manager instead.
+   - List them with `pgrep -af qemu-system` (the development host is native Linux)
    - The Makefile's `check-build-dir` target tries to detect this, but may not catch all cases
    - Manual fix: Kill QEMU processes, then `make kernel-clean` and rebuild
 
@@ -285,9 +288,12 @@ The CBB firewall has per-peripheral permissions. By running at **EL2 with VHE** 
 true hardware quantum preemption at 100 Hz on every CPU under the
 patched tegra234 BL31 (`tools/tfa-patches/0004-*`). Override with
 `make kernel PLATFORM=JETSON_ORIN_NANO JETSON_HW_TICK=OFF` for
-stock-BL31 / production-fused boards. Hardware verification:
-`boot_test --count 10` 10/10 on jetson-nano-2 (2026-05-09). See
-`docs/fact-sheets/preemption.md`.
+stock-BL31 / production-fused boards. Hardware verification on
+UEFI-direct: the default image reached `slmos>` on 20/20 cold
+`boot_test` boots on jetson-nano-2 (2026-12-03, kexec sunset parity
+run, `docs/archive/structural/parity-2.md` C2). The earlier
+`boot_test --count 10` 10/10 (2026-05-09) was on the former kexec
+boot. See `docs/fact-sheets/preemption.md`.
 
 **Boot: UEFI-direct only (#26, ADR 0018):** `make kernel PLATFORM=JETSON_ORIN_NANO` + `scripts/jetson-uefi-deploy.sh <ip>` (run from the host against the board's SD Linux) boots `slmos.bin` from the NVMe ESP (one-shot BootNext); the `/deploy-and-test` skill wraps it. On jetson-nano-2 UEFI-direct SLM-OS is also the persistent default since 2026-11-30 (BootOrder `0009,0001,...`, #25): a plain power cycle boots SLM-OS, and SD Linux is reached with F11 → "UEFI SD Device" (deploy guide, "Ways back to SD Linux"); jetson-nano-1's cold boot still reaches SD Linux. Full guide: `docs/deploy/jetson-uefi-direct.md`.
 - Any other entry is refused: `kernel_main` calls `jetson_refuse_unsupported_entry()` right after `uart_init()`, before `dtb_parse`; it checks `boot_entry_supported(slmos_boot_source)` (`kernel/include/boot_source.h`), and on Jetson anything but `BOOT_SOURCE_UEFI` prints the banner, then `unsupported entry: Jetson boots UEFI-direct only (boot source: <direct load|unknown N>); halting`, masks DAIF and loops on `wfe` (no PSCI call, no reset). Only `boot.S`, CLREX/SEVL/WFE, the Tegra watchdog disable (kept so a refused boot stays halted) and `uart_init()` run before it; `make check-jetson-entry-order` keeps it there.
@@ -295,7 +301,7 @@ stock-BL31 / production-fused boards. Hardware verification:
 - **Never use set/way cache maintenance or touch the stack after the MMU goes off on this path** — set/way does not reach the PoC; that was the old "RAS error in IOB" blocker. The RAS `ADDR` field shows PA bit 31 as bit 63.
 - Every cold bring-up (EMC floor, GA10B, XUSB, PCIe C8 and the RJ45, camera I2C) runs on every Jetson boot, because the refusal guarantees a UEFI entry. ExitBootServices leaves those blocks unpowered, and touching an unpowered block's MMIO raises "Unhandled Exception in EL3", so each driver powers its block, or checks the power state its own bring-up recorded, before the first register access. BPMP `MRQ_PG`/`MRQ_CLK` state queries can't stand in for that check — they have read "off" for an XUSB that was running.
 - USB networking works after a UEFI-direct boot (#1084): `xusb_t234_cold.c` powers XUSB through BPMP, programs the pads from fuses and waits for CNR (falcon boots from IFR firmware, nothing to load); the driver then enumerates the hub with `ADDRESS_DEVICE` BSR=0.
-- The onboard RJ45 works after a UEFI-direct boot (#25): it is an RTL8168H on PCIe C8 (not EQOS), driven as `eth0` beside `usb0`; DHCP, telnet and iperf3 (`iperf3 -s`) TCP/UDP at or above stock Linux (TCP 941.5 / 940.6 Mbit/s, 10/10 cold boots); 1 GiB `bulk` to-DUT about 0.2 % behind the Linux best case (Linux 9.127-9.320 s by boot). UEFI's ExitBootServices tears C8 down, so `tegra_pcie_c8_boot_hook()` (after `bpmp_init`) brings it up from cold: BPMP power first, then `vpcie3v3` (`VDD_3V3_PCIE`, AON GPIO PAA.05) on before PERST# (with it off the link stalls at LTSSM 0x03, the old April stall), REFCLK un-overridden, and Type 0 config for bus 1 (`make check-pcie-c8-cold-order`). **Never touch C8 or NIC MMIO without `tegra_pcie_c8_is_powered()` / `tegra_pcie_c8_link_is_up()` and a `tegra_pcie_c8_access_begin()/_end()` bracket** (root-port-only reads such as dumps and snapshots: `tegra_pcie_c8_powered_begin()`/`_end()`; `make check-c8-guard`): an unpowered C8 raises "Unhandled Exception in EL3". Refusals touch nothing and return -20 not powered, -21 not a UEFI boot (reachable only on QEMU DIRECT, since a non-UEFI Jetson boot halts at the refusal), -22 no BPMP; -23/-24 are failed bring-up / link (`pcie_c8_guard.h`). After a link loss the 8168 sends nothing until the MAC is reset and restarted, so the driver does that on every link up before opening the carrier. Not done: Realtek's PHY RAM code is not loaded (#1301, ROM code measured no worse), scatter-gather TX is off because the copy path is faster (#1302); `rtl ethtool` shows SG and RX VLAN offload as `[fixed]`, and Wake-on-LAN is disarmed at open and reported `d` (no wake-capable shutdown path). jetson-nano-2 boots UEFI-direct SLM-OS by default (BootOrder `0009,0001,...`; back to SD Linux with F11 → "UEFI SD Device"). Docs: `docs/networking.md` ("Onboard RJ45"), `docs/jetson-pcie-investigation.md`, `docs/deploy/jetson-uefi-direct.md`; evidence `docs/evidence/nic-25/`.
+- The onboard RJ45 works after a UEFI-direct boot (#25): it is an RTL8168H on PCIe C8 (not EQOS), driven as `eth0` beside `usb0`; DHCP, telnet and iperf3 (`iperf3 -s`) TCP/UDP at or above stock Linux (iperf3 TCP to / from the board: SLM-OS 941.5 / 940.6 Mbit/s, 2026-11-30; stock Linux 941.4 / 931.5; both on jetson-nano-2 with the same switch and server; link at 1000 Mb/s on 10/10 cold boots on each OS); 1 GiB `bulk` to-DUT about 0.2 % behind the Linux best case (Linux 9.127-9.320 s by boot). UEFI's ExitBootServices tears C8 down, so `tegra_pcie_c8_boot_hook()` (after `bpmp_init`) brings it up from cold: BPMP power first, then `vpcie3v3` (`VDD_3V3_PCIE`, AON GPIO PAA.05) on before PERST# (with it off the link stalls at LTSSM 0x03, the old April stall), REFCLK un-overridden, and Type 0 config for bus 1 (`make check-pcie-c8-cold-order`). **Never touch C8 or NIC MMIO without `tegra_pcie_c8_is_powered()` / `tegra_pcie_c8_link_is_up()` and a `tegra_pcie_c8_access_begin()/_end()` bracket** (root-port-only reads such as dumps and snapshots: `tegra_pcie_c8_powered_begin()`/`_end()`; `make check-c8-guard`): an unpowered C8 raises "Unhandled Exception in EL3". Refusals touch nothing and return -20 not powered, -21 not a UEFI boot (reachable only on QEMU DIRECT, since a non-UEFI Jetson boot halts at the refusal), -22 no BPMP; -23/-24 are failed bring-up / link (`pcie_c8_guard.h`). After a link loss the 8168 sends nothing until the MAC is reset and restarted, so the driver does that on every link up before opening the carrier. Not done: Realtek's PHY RAM code is not loaded (#1301, ROM code measured no worse), scatter-gather TX is off because the copy path is faster (#1302); `rtl ethtool` shows SG and RX VLAN offload as `[fixed]`, and Wake-on-LAN is disarmed at open and reported `d` (no wake-capable shutdown path). jetson-nano-2 boots UEFI-direct SLM-OS by default (BootOrder `0009,0001,...`; back to SD Linux with F11 → "UEFI SD Device"). Docs: `docs/networking.md` ("Onboard RJ45"), `docs/jetson-pcie-investigation.md`, `docs/deploy/jetson-uefi-direct.md`; evidence `docs/evidence/nic-25/`.
 - The IMX219 camera works after a UEFI-direct boot (#1235): CHIP_ID, `csidiag`, Lua capture, sweep, flat-field and the MNIST demo. cam_i2c (`0x03180000`) is I2C3, not I2C2. `tegra_i2c_cam_boot_hook(bpmp_rc)` (`kernel/drivers/i2c/i2c_tegra_cold.c`), called from `main.c` after `bpmp_init`, runs `tegra_i2c_cold_run`, which sets the PLLP_OUT0 parent and the 136 MHz rate, enables the clock, pulses the reset and runs `tegra_i2c_init`. **Never touch cam_i2c MMIO before `tegra_i2c_bus_is_powered`**: `tegra_i2c_init` is not guarded and must only be reached through that cold run; the transfer entry points refuse, through `i2c_bus_acquire`, an unpowered bus with -6 (`TEGRA_I2C_ERR_NOT_POWERED`); a timed-out init sticks as -7 (`IMX219_ERR_BUS_WEDGED`); `camera_open` returns -4 (`slm.camera.ERR_NOT_POWERED`). `imx219_session.c` tracks the RCE channel and the sensor state separately, so a capture after `csidiag` or `imx219` streams again instead of failing with status=14 (hardware-shown for both, `31c64b4d`). It also holds a sleeping session mutex and the single register-write funnel `imx219_session_write_table`. `camstate` prints the camera clocks and power domains from BPMP queries only. Host checks: `make check-cam-i2c-cold-order`, `make check-imx219-session`.
 - GPU compute works after a UEFI-direct boot (#1088): `main.c` runs `ga10b_cold_run()` (`kernel/gpu/nvidia/ga10b_cold.c`, steps follow nvgpu's power-on; `nvgpu cold [step]` from the shell) and the MNIST pipeline runs on an SLM-OS-created channel. FECS/GPCCS must be bootstrapped by the LS PMU RTOS: ACR-only bootstrap halts the ctxsw ucode with mailbox6=0x98 (Linux nvgpu without the LS PMU fails the same way).
 - The sched/eviction GPU consumers and the operator library also work after a UEFI-direct boot (#1092): `step_policies` builds their v7 pipelines on the cold channel (`ga10b_cold_pipelines.c`, per-kind handoffs swapped in by `ensure_bringup` with the GPFIFO cursor carried over) and attaches the operator library to the channel's VM (`oplib_cold.c`). `nvgpu cold check` compares both pipelines with the CPU reference. **Never put an unconditional UART line on the per-dispatch path** (IRQs are masked under the dispatch lock): the #844 recovery prints cost ~146 ms per v7 dispatch until they moved behind `gpu debug on`. `make test` checks it (`scripts/check-gpu-lock-print.py`: no print reachable under `g_gpu_dispatch_lock` beyond `scripts/gpu-lock-print-allowlist.txt`), and `LOCKDEP=ON` test kernels print `LOCKDEP: uart-under-gpu-dispatch-lock ...` after a hold that printed (docs/testing.md). A silent board with live power was CPU 0 deadlocked in `net_pump` on a Rust spinlock held by a preempted task (#1093, fixed): Rust locks reached from IRQs-off paths must be IRQ-saving or try-locked (runtime/CLAUDE.md). `thermal` / `thermal log <ms>` print BPMP temperatures and per-CPU liveness. SLM-OS drives the fan (#1105, `kernel/drivers/tegra_fan.c`): nvfancontrol's quiet curve every 2 s from a task on the last CPU; `thermal fan [auto | <0-255>]` shows or overrides it.
@@ -312,7 +318,7 @@ stock-BL31 / production-fused boards. Hardware verification:
 - [Developer Kit User Guide](https://developer.nvidia.com/embedded/learn/jetson-orin-nano-devkit-user-guide/howto.html)
 - [JetsonHacks GPIO Pinout](https://jetsonhacks.com/nvidia-jetson-orin-nano-gpio-header-pinout/)
 - [Orin TRM](https://developer.nvidia.com/orin-series-soc-technical-reference-manual) — Requires NVIDIA developer login
-  - Local copy: `H:\My Drive\Capstone\Documentation\Orin-TRM_DP10508002_v1.2p.pdf`
+  - Local copy: `~/NVidiaDocs/Orin-TRM/` (`Orin-TRM_DP10508002_v1.2p_Part1.pdf` to `_Part9.pdf`)
 
 ### Serial Console Options
 
@@ -405,7 +411,7 @@ When debugging hardware issues, follow this order:
 
 Third-party reference material (NVIDIA L4T nvgpu, Mesa/NVK, nouveau, HailoRT, Linux kernel, RPi firmware, ARM Trusted Firmware, etc.) lives in a local-only reference library at `~/slmos-ref/`. This is no longer a git repo — it's a flat reference tree on the developer's machine.
 
-In-tree citations use the form `~/slmos-ref/<vendor>/<filename>:<line>`. Vendor folders: `nvidia/`, `nouveau/`, `mesa/`, `hailo/`, `tegra-l4t/`, `linux/`, `rpi/`, `circle/`, `uboot/`, `kexec/`, `tf-a/`. SLM-OS-authored investigation notes and lab traces live under `derivatives/`.
+In-tree citations use the form `~/slmos-ref/<vendor>/<filename>:<line>`. Vendor folders include `nvidia/`, `nouveau/`, `mesa/`, `hailo/`, `tegra-l4t/`, `linux/`, `rpi/`, `circle/`, `uboot/`, `kexec/`, `tf-a/`, `arm/`, `qemu/` and the SSH/TLS libraries (`dropbear/`, `wolfssh/`, `mbedtls/`, ...). SLM-OS-authored investigation notes and lab traces live under `derivatives/`.
 
 Before launching a subagent to fetch source files from GitHub, check `~/slmos-ref/` first. If the file has been fetched before, use the local copy. If fetching new files, save them to the appropriate vendor folder there (not into the public repo). `~/slmos-ref/README.md` documents the layout.
 
@@ -433,7 +439,7 @@ If labctl lacks a needed capability, inform the user and request the feature. Do
 
 Hard limits on every board: no BL31/TF-A flashing (#976), and never read `files.lfs` through labctl (an `sdwire_cat` of it dropped the session's labctl connection; `sdwire_hash` it instead).
 
-**Custody, release statements and power (labctl v0.3.0-61, live 2026-12-08).** `claim_sbc` returns a `custody` block: what labctl recorded about the board since this task's last claim ended (`activity_since_your_release`, `holders_since` with their release statements, `actions_since`, `last_fingerprint`, `warning`); `get_custody` has the full record. Pass a task-scoped `custody_id` (branch or issue). On `activity_since_your_release: true`, or a `warning`, verify the board (Jetson `scripts/jetson-uefi-deploy.sh --check`, Pi 5 `sdwire_info`/`sdwire_hash`) against `last_fingerprint` before relying on it; custody does not see changes made over SSH or at the bench. Board policy: modify as the task needs, leave the board functional, declare every change, state its power-on behaviour; `release_sbc` takes that as `summary`, `functional_state`, `functional` (yes/no/unknown) and a `fingerprint` (the `--check` output on a Jetson, kernel `sdwire_hash` digests on a Pi 5). `sdwire_hash` hashes a card file on the lab host (board off). `power_read` gives a board's wall watts at its plug outlet with labctl's `server_time`; bracket a measured run with two reads. It skips labctl's hardware lock, so reads issued alongside a long serial or `boot_test` call sample during it. Not on the server yet: `record_change` (Embedded-Lab-Control#86; until then changes go in the release summary), windowed power sampling (#94), a board-info tool (#103; read `lab://sbcs/<sbc>`), serial expect-and-send (#83). The skill and `docs/lab-operations.md` ("Claims, custody and release", "Measuring power") have the procedure.
+**Custody, release statements and power (labctl v0.3.0-61, live 2026-12-08).** `claim_sbc` returns a `custody` block: what labctl recorded about the board since this task's last claim ended (`activity_since_your_release`, `holders_since` with their release statements, `actions_since`, `last_fingerprint`, `warning`); `get_custody` has the full record. Pass a task-scoped `custody_id` (branch or issue). On `activity_since_your_release: true`, or a `warning`, verify the board (Jetson `scripts/jetson-uefi-deploy.sh --check`, Pi 5 `sdwire_info`/`sdwire_hash`) against `last_fingerprint` before relying on it; custody does not see changes made over SSH or at the bench. Board policy: modify as the task needs, leave the board functional, declare every change, state its power-on behaviour; `release_sbc` takes that as `summary`, `functional_state`, `functional` (yes/no/unknown) and a `fingerprint` (the `--check` output on a Jetson, kernel `sdwire_hash` digests on a Pi 5). `sdwire_hash` hashes a card file on the lab host (board off). `power_read` gives a board's wall watts at its plug outlet with labctl's `server_time`; bracket a measured run with two reads. It skips labctl's hardware lock, so reads issued alongside a long serial or `boot_test` call sample during it. The server lists `record_change` (Embedded-Lab-Control#86) and windowed power sampling (`power_samples`, `power_watch`, Embedded-Lab-Control#94) as of 2026-12-14; the skill calls `record_change` when the server offers it, and the release summary still lists every change (the skill's feature table and `docs/lab-operations.md` still describe both as not on the server). Not on the server yet: a board-info tool (Embedded-Lab-Control#103; read `lab://sbcs/<sbc>`), serial expect-and-send (Embedded-Lab-Control#83). The skill and `docs/lab-operations.md` ("Claims, custody and release", "Measuring power") have the procedure.
 
 **One labctl server runs one call at a time, across boards.** A session's stdio labctl MCP server appears to serialize every call, whichever board it targets, so a long call on one board stalls every other labctl call in the session. Measured in coherency run 2 (#1193, `gauntlet/coherency-2:docs/archive/coherency-gauntlet/coherency-2.md` Entries 10 and 17): while a 10- and then a 20-boot `boot_test` ran on pi-5-1, jetson-nano-2 serial calls stalled 26 to 30 min; a 240 s Jetson `serial_capture` issued at 09:19:01Z returned at 09:31:19Z with 0 lines, having started after the boot it was meant to capture; and pi-5-1 switch phases that normally took 21 to 40 s took about 4 min twice while Jetson calls were in flight. When two boards are driven from one session, serialize board time, or keep every call short (`boot_test` count of 3 or fewer) and start a Jetson boot capture only when no other long labctl call is in flight.
 
@@ -501,4 +507,4 @@ gh issue list --search "MPIDR"
 
 ---
 
-*Last updated: 8 December 2026*
+*Last updated: 14 December 2026*
