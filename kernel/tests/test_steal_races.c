@@ -483,9 +483,11 @@ static void test_pi_mutex_waiter_steal(void)
 /* ============================================================================
  * #139: a deque entry from an earlier life of a task_table slot.
  *
- * Deterministic construction (needs 4 CPUs). CPUs 1-3 are isolated (an
+ * Deterministic construction (needs 4 CPUs). Every CPU but 0 is isolated (an
  * isolated CPU never steals) and CPU 0 always has a second ready task, so
- * no CPU steals until the test lets CPU 2:
+ * no CPU steals until the test lets CPU 2. All of them, not just 1-3: on the
+ * 6-CPU Jetson an idle CPU 4 or 5 could pop and reject e1 first, and CPU 2
+ * then saw no stale entry (1 of 4 full-suite boots, sched-1 integration).
  *   1. B1 (pinned, HIGH) spins on CPU 1; X (unpinned, NORMAL) is added to
  *      CPU 1: queued behind B1, entry e1 = (X, gen g) in deque[1].
  *   2. X is migrated to CPU 3 (its entry stays in deque[1]), runs there and
@@ -572,7 +574,7 @@ static void test_steal_aba_recycled_slot(void)
     uint32_t v_gen0 = 0, v_gen1 = 0, att0 = 0, att1 = 0, gen_x = 0;
     struct task *y = NULL;
 
-    for (uint32_t c = 1; c <= 3; c++) {
+    for (uint32_t c = 1; c < cpu_count; c++) {
         (void)sched_isolate_core(c);
     }
     struct task *z = task_create("sr_aba_z", aba_companion, NULL);
@@ -679,7 +681,7 @@ out:
 
         /* Release: B1 and B3 stop, Y runs on CPU 1 (or wherever it is). */
         __atomic_store_n(&aba_stop_b, 1, __ATOMIC_RELEASE);
-        for (uint32_t c = 1; c <= 3; c++) {
+        for (uint32_t c = 1; c < cpu_count; c++) {
             (void)sched_unisolate_core(c);
         }
         if (y) {
