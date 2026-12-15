@@ -1206,6 +1206,7 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
     if (!task || task->state != TASK_READY || cpu >= cpu_count) {
         return;
     }
+    RACE_INJECT_POINT(RI_S3_ENQUEUE_CHECKED);
 
     struct cpu_runqueue *rq = cpu_rq(cpu);
     (void)rq; /* Used by DEBUG_PRINT in debug builds */
@@ -1695,6 +1696,7 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu)
         }
     } else {
         /* Task is blocked - just update assigned_cpu */
+        RACE_INJECT_POINT(RI_S3_MIGRATE_HINT);
         task->assigned_cpu = target_cpu;
     }
 
@@ -1755,6 +1757,32 @@ int sched_test_find_queued(const struct task *task)
     return -1;
 }
 
+/* Test-only: as sched_test_find_queued, and *assigned gets the task's
+ * assigned_cpu read under the rq_lock of the queue that holds it, so the
+ * pair is one consistent view even while steals move the task (a queued
+ * task's assigned_cpu must name that queue). */
+int sched_test_find_queued_assigned(const struct task *task, uint32_t *assigned)
+{
+    for (uint32_t cpu = 0; cpu < cpu_count; cpu++) {
+        irq_flags_t flags = rq_lock_irqsave(cpu);
+        bool found = false;
+        uint32_t steps = 0;
+        for (struct task *t = cpu_rq(cpu)->head; t && steps < 2u * MAX_TASKS;
+             t = t->next, steps++) {
+            if (t == task) {
+                found = true;
+                *assigned = task->assigned_cpu;
+                break;
+            }
+        }
+        rq_unlock_irqrestore(cpu, flags);
+        if (found) {
+            return (int)cpu;
+        }
+    }
+    return -1;
+}
+
 /* Test-only: unlink `task` from `cpu`'s run queue. True if it was there. */
 bool sched_test_dequeue(struct task *task, uint32_t cpu)
 {
@@ -1765,6 +1793,23 @@ bool sched_test_dequeue(struct task *task, uint32_t cpu)
     int removed = remove_from_cpu_queue_locked(task, cpu);
     rq_unlock_irqrestore(cpu, flags);
     return removed != 0;
+}
+
+/* Test helpers of the round-3 reproductions (same bodies as the head's,
+ * minus the in_transit flag the benchmark does not have). */
+bool sched_test_dequeue_transit(struct task *task, uint32_t cpu)
+{
+    return sched_test_dequeue(task, cpu);
+}
+
+void sched_test_enqueue(struct task *task, uint32_t cpu)
+{
+    if (cpu >= cpu_count) {
+        return;
+    }
+    irq_flags_t flags = rq_lock_irqsave(cpu);
+    add_to_cpu_queue_locked(task, cpu);
+    rq_unlock_irqrestore(cpu, flags);
 }
 #endif /* ENABLE_BOOT_TESTS */
 
