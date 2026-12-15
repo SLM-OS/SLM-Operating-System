@@ -1,0 +1,116 @@
+
+label                              figure                    mean ± sd n  [min max]  worst cov, longest gap s
+jetson-boot-linux                  watts                  10.09 ± 0.11 5  [9.99 10.28]  1.000, 1.84
+jetson-boot-linux                  seconds                  57.0 ± 1.0 5  [55.7 58.5]  1.000, 1.84
+jetson-boot-linux                  joules                      575 ± 8 5  [570 589]  1.000, 1.84
+jetson-boot-slmos                  watts                  10.10 ± 0.20 5  [9.78 10.33]  1.000, 2.00
+jetson-boot-slmos                  seconds                  42.7 ± 0.4 5  [42.3 43.4]  1.000, 2.00
+jetson-boot-slmos                  joules                      431 ± 6 5  [424 439]  1.000, 2.00
+linux-25w-llama/decode             watts                  22.45 ± 0.03 5  [22.42 22.49]  0.973, 2.02
+linux-25w-llama/decode             tok_s                  40.78 ± 0.04 5  [40.75 40.83]  0.973, 2.02
+linux-25w-llama/decode             decode_share          0.990 ± 0.000 5  [0.990 0.990]  0.973, 2.02
+linux-25w-llama/decode             j_tok               0.5537 ± 0.0010 5  [0.5525 0.5552]  0.973, 2.02
+linux-25w-llama/decode             j_tok_net           0.3555 ± 0.0007 5  [0.3548 0.3563]  0.973, 2.02
+linux-25w-llama/idle-loaded        watts                   8.04 ± 0.01 5  [8.02 8.06]  1.000, 0.00
+linux-25w-llama/idle-post          watts                   8.08 ± 0.02 5  [8.05 8.09]  0.973, 2.04
+linux-25w-llama/idle-pre           watts                   8.00 ± 0.04 5  [7.95 8.05]  1.000, 1.81
+linux-25w-ollama/decode            watts                  22.67 ± 0.03 5  [22.63 22.70]  1.000, 1.79
+linux-25w-ollama/decode            tok_s                  41.26 ± 0.03 5  [41.23 41.31]  1.000, 1.79
+linux-25w-ollama/decode            decode_share          0.994 ± 0.000 5  [0.994 0.994]  1.000, 1.79
+linux-25w-ollama/decode            j_tok               0.5505 ± 0.0003 5  [0.5500 0.5507]  1.000, 1.79
+linux-25w-ollama/decode            j_tok_net           0.3551 ± 0.0002 5  [0.3548 0.3553]  1.000, 1.79
+linux-25w-ollama/idle-loaded       watts                   8.05 ± 0.01 5  [8.03 8.07]  1.000, 0.00
+linux-25w-ollama/idle-post         watts                   8.09 ± 0.03 5  [8.06 8.12]  0.973, 2.01
+linux-25w-ollama/idle-pre          watts                   8.00 ± 0.03 5  [7.97 8.03]  0.973, 2.02
+linux-25w/idle-login               watts                   8.01 ± 0.01 5  [7.99 8.02]  1.000, 1.89
+linux-maxn-llama/decode            watts                  25.14 ± 0.03 5  [25.10 25.17]  1.000, 1.77
+linux-maxn-llama/decode            tok_s                  45.27 ± 0.02 5  [45.25 45.29]  1.000, 1.77
+linux-maxn-llama/decode            decode_share          0.991 ± 0.000 5  [0.991 0.991]  1.000, 1.77
+linux-maxn-llama/decode            j_tok               0.5584 ± 0.0008 5  [0.5572 0.5592]  1.000, 1.77
+linux-maxn-llama/decode            j_tok_net           0.3201 ± 0.0007 5  [0.3194 0.3210]  1.000, 1.77
+linux-maxn-llama/idle-loaded       watts                  10.73 ± 0.01 5  [10.71 10.74]  1.000, 0.00
+linux-maxn-llama/idle-post         watts                  10.77 ± 0.01 5  [10.76 10.78]  1.000, 1.86
+linux-maxn-llama/idle-pre          watts                  10.68 ± 0.02 5  [10.65 10.71]  1.000, 1.77
+linux-maxn-ollama/decode           watts                  25.23 ± 0.04 5  [25.19 25.27]  1.000, 1.61
+linux-maxn-ollama/decode           tok_s                  45.48 ± 0.01 5  [45.47 45.50]  1.000, 1.61
+linux-maxn-ollama/decode           decode_share          0.995 ± 0.000 5  [0.995 0.995]  1.000, 1.61
+linux-maxn-ollama/decode           j_tok               0.5555 ± 0.0008 5  [0.5547 0.5564]  1.000, 1.61
+linux-maxn-ollama/decode           j_tok_net           0.3191 ± 0.0007 5  [0.3180 0.3200]  1.000, 1.61
+linux-maxn-ollama/idle-loaded      watts                  10.73 ± 0.02 5  [10.71 10.75]  1.000, 0.00
+linux-maxn-ollama/idle-post        watts                  10.77 ± 0.01 5  [10.76 10.78]  1.000, 1.81
+linux-maxn-ollama/idle-pre         watts                  10.70 ± 0.03 5  [10.66 10.73]  1.000, 1.54
+linux-maxn/idle-login              watts                  10.66 ± 0.01 5  [10.64 10.67]  0.970, 2.27
+pi-boot-pios                       watts                   2.94 ± 0.06 6  [2.88 3.03]  1.000, 1.94
+pi-boot-pios                       seconds                  25.3 ± 0.3 6  [24.8 25.7]  1.000, 1.94
+pi-boot-pios                       joules                       74 ± 2 6  [72 78]  1.000, 1.94
+pi-boot-slmos                      watts                   2.45 ± 0.06 7  [2.31 2.50]  1.000, 1.75
+pi-boot-slmos                      seconds                  17.6 ± 0.9 7  [16.9 19.3]  1.000, 1.75
+pi-boot-slmos                      joules                       43 ± 2 7  [42 46]  1.000, 1.75
+pi-linux-smol-t1/decode            watts                   6.39 ± 0.04 3  [6.35 6.42]  1.000, 1.94
+pi-linux-smol-t1/decode            tok_s                  46.40 ± 0.04 3  [46.36 46.43]  1.000, 1.94
+pi-linux-smol-t1/decode            decode_share          0.866 ± 0.000 3  [0.866 0.867]  1.000, 1.94
+pi-linux-smol-t1/decode            j_tok               0.1583 ± 0.0009 3  [0.1574 0.1592]  1.000, 1.94
+pi-linux-smol-t1/decode            j_tok_net           0.0825 ± 0.0007 3  [0.0820 0.0833]  1.000, 1.94
+pi-linux-smol-t1/idle-loaded       watts                   3.06 ± 0.02 3  [3.03 3.08]  1.000, 0.00
+pi-linux-smol-t1/idle-post         watts                   3.08 ± 0.02 3  [3.06 3.09]  0.973, 2.04
+pi-linux-smol-t1/idle-pre          watts                   3.04 ± 0.03 3  [3.01 3.06]  1.000, 1.76
+pi-linux-smol-t4/decode            watts                  10.77 ± 0.06 3  [10.73 10.84]  1.000, 1.86
+pi-linux-smol-t4/decode            tok_s                  82.30 ± 0.34 3  [81.91 82.52]  1.000, 1.86
+pi-linux-smol-t4/decode            decode_share          0.928 ± 0.000 3  [0.928 0.928]  1.000, 1.86
+pi-linux-smol-t4/decode            j_tok               0.1406 ± 0.0006 3  [0.1399 0.1412]  1.000, 1.86
+pi-linux-smol-t4/decode            j_tok_net           0.1005 ± 0.0006 3  [0.1000 0.1012]  1.000, 1.86
+pi-linux-smol-t4/idle-loaded       watts                   3.07 ± 0.01 3  [3.07 3.08]  1.000, 0.00
+pi-linux-smol-t4/idle-post         watts                   3.13 ± 0.01 3  [3.13 3.14]  1.000, 1.89
+pi-linux-smol-t4/idle-pre          watts                   3.02 ± 0.01 3  [3.01 3.03]  1.000, 1.71
+pi-pios/idle                       watts                   3.00 ± 0.01 5  [3.00 3.01]  1.000, 1.76
+pi-slmos-smol/decode               watts                   3.73 ± 0.01 3  [3.73 3.74]  0.988, 2.00
+pi-slmos-smol/decode               tok_s                   1.47 ± 0.00 3  [1.47 1.47]  0.988, 2.00
+pi-slmos-smol/decode               decode_share          1.000 ± 0.000 3  [1.000 1.000]  0.988, 2.00
+pi-slmos-smol/decode               j_tok               2.5284 ± 0.0036 3  [2.5243 2.5306]  0.988, 2.00
+pi-slmos-smol/decode               j_tok_net           0.2279 ± 0.0033 3  [0.2243 0.2309]  0.988, 2.00
+pi-slmos-smol/idle-loaded          watts                   3.40 ± 0.01 3  [3.39 3.40]  1.000, 0.00
+pi-slmos-smol/idle-post            watts                   3.40 ± 0.01 3  [3.40 3.41]  1.000, 1.76
+pi-slmos-smol/idle-pre             watts                   3.39 ± 0.01 3  [3.38 3.40]  0.973, 2.00
+pi-slmos/idle                      watts                   3.32 ± 0.02 7  [3.28 3.34]  1.000, 1.69
+slmos/decode                       watts                  31.88 ± 0.21 5  [31.66 32.15]  1.000, 1.64
+slmos/decode                       tok_s                  53.88 ± 0.00 5  [53.88 53.88]  1.000, 1.64
+slmos/decode                       decode_share          0.968 ± 0.002 5  [0.965 0.971]  1.000, 1.64
+slmos/decode                       j_tok               0.6088 ± 0.0034 5  [0.6046 0.6123]  1.000, 1.64
+slmos/decode                       j_tok_net           0.3482 ± 0.0018 5  [0.3461 0.3508]  1.000, 1.64
+slmos/idle-loaded                  watts                  13.65 ± 0.12 5  [13.50 13.81]  1.000, 0.00
+slmos/idle-post                    watts                  13.64 ± 0.14 5  [13.49 13.84]  1.000, 1.68
+slmos/idle-pre                     watts                  13.66 ± 0.11 5  [13.50 13.78]  1.000, 1.58
+slmos/idle-shell                   watts                  13.58 ± 0.11 5  [13.42 13.70]  1.000, 1.71
+
+comparisons (rule: ranges do not overlap and Welch p < 0.01)
+slmos/decode             vs linux-maxn-llama/decode      watts      diff    +6.739 ( +26.8 %) p=1.2e-07 separated
+slmos/decode             vs linux-maxn-ollama/decode     watts      diff    +6.649 ( +26.4 %) p=1.0e-07 separated
+slmos/decode             vs linux-25w-llama/decode       watts      diff    +9.429 ( +42.0 %) p=3.4e-08 separated
+slmos/decode             vs linux-25w-ollama/decode      watts      diff    +9.212 ( +40.6 %) p=4.2e-08 separated
+slmos/decode             vs linux-maxn-llama/decode      j_tok      diff    +0.050 (  +9.0 %) p=1.8e-06 separated
+slmos/decode             vs linux-maxn-ollama/decode     j_tok      diff    +0.053 (  +9.6 %) p=1.5e-06 separated
+slmos/decode             vs linux-25w-llama/decode       j_tok      diff    +0.055 ( +10.0 %) p=6.7e-07 separated
+slmos/decode             vs linux-25w-ollama/decode      j_tok      diff    +0.058 ( +10.6 %) p=2.3e-06 separated
+slmos/decode             vs linux-maxn-llama/decode      j_tok_net  diff    +0.028 (  +8.8 %) p=3.5e-07 separated
+slmos/decode             vs linux-maxn-ollama/decode     j_tok_net  diff    +0.029 (  +9.1 %) p=1.9e-07 separated
+slmos/decode             vs linux-25w-llama/decode       j_tok_net  diff    -0.007 (  -2.1 %) p=3.0e-04 separated
+slmos/decode             vs linux-25w-ollama/decode      j_tok_net  diff    -0.007 (  -1.9 %) p=8.5e-04 separated
+slmos/idle-loaded        vs linux-maxn-llama/idle-loaded watts      diff    +2.921 ( +27.2 %) p=6.7e-07 separated
+slmos/idle-loaded        vs linux-maxn-ollama/idle-loaded watts      diff    +2.915 ( +27.2 %) p=5.7e-07 separated
+slmos/idle-loaded        vs linux-25w-llama/idle-loaded  watts      diff    +5.612 ( +69.8 %) p=4.2e-08 separated
+slmos/idle-loaded        vs linux-25w-ollama/idle-loaded watts      diff    +5.603 ( +69.6 %) p=4.1e-08 separated
+slmos/idle-shell         vs linux-maxn/idle-login        watts      diff    +2.923 ( +27.4 %) p=3.9e-07 separated
+slmos/idle-shell         vs linux-25w/idle-login         watts      diff    +5.571 ( +69.5 %) p=2.8e-08 separated
+jetson-boot-slmos        vs jetson-boot-linux            joules     diff  -144.771 ( -25.2 %) p=4.3e-09 separated
+jetson-boot-slmos        vs jetson-boot-linux            seconds    diff   -14.390 ( -25.2 %) p=3.1e-07 separated
+jetson-boot-slmos        vs jetson-boot-linux            watts      diff    +0.009 (  +0.1 %) p=9.3e-01 NOT SHOWN
+pi-boot-slmos            vs pi-boot-pios                 joules     diff   -31.200 ( -41.9 %) p=1.6e-10 separated
+pi-boot-slmos            vs pi-boot-pios                 seconds    diff    -7.664 ( -30.3 %) p=5.5e-08 separated
+pi-boot-slmos            vs pi-boot-pios                 watts      diff    -0.488 ( -16.6 %) p=1.9e-08 separated
+pi-slmos/idle            vs pi-pios/idle                 watts      diff    +0.320 ( +10.7 %) p=3.3e-10 separated
+pi-slmos-smol/decode     vs pi-linux-smol-t1/decode      watts      diff    -2.655 ( -41.6 %) p=3.9e-05 separated
+pi-slmos-smol/decode     vs pi-linux-smol-t1/decode      j_tok      diff    +2.370 (+1497.4 %) p=1.6e-07 separated
+pi-slmos-smol/decode     vs pi-linux-smol-t1/decode      j_tok_net  diff    +0.145 (+176.3 %) p=9.7e-05 separated
+pi-slmos-smol/decode     vs pi-linux-smol-t4/decode      watts      diff    -7.042 ( -65.4 %) p=1.9e-05 separated
+pi-slmos-smol/decode     vs pi-linux-smol-t4/decode      j_tok      diff    +2.388 (+1698.1 %) p=3.5e-07 separated
+pi-slmos-smol/decode     vs pi-linux-smol-t4/decode      j_tok_net  diff    +0.127 (+126.8 %) p=1.4e-04 separated

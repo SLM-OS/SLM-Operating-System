@@ -1,0 +1,8 @@
+##### 2026-12-15T05:13:52.049Z after idle
+6.12.75+rpt-rpi-2712
+temp=42.2'C
+throttled=0x0
+frequency(0)=2400020480
+2400000 2400000 2400000 2400000 ondemand
+ 05:13:52 up 2 min,  1 user,  load average: 0.03, 0.06, 0.02
+
