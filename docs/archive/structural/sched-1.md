@@ -58,7 +58,7 @@ Pi boot 1 is kept: its output is complete).
 
 | Component | State | Critic round | Cells passed/failed | Open fixes | Issues filed |
 |---|---|---|---|---|---|
-| S0 #1396 cross-CPU wake | r1 FAIL; r2 FAIL 3/6 (c, e, f PARTIAL); r3 delivered 05148502, hardware done, critic running | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
+| S0 #1396 cross-CPU wake | r1 FAIL; r2 FAIL 3/6 (c, e, f PARTIAL); r3 PASS 6/6 at 05148502; small final round (orchestrator review) | 1 | 2/4 (S0.a FAIL; b, c, e PARTIAL) | lost wake in the fix (SGI handler sets no resched flag; idle pre-WFI check ignores the run queue); strict test bound and ping-pong case; CPU 0 idle SGIs | - |
 | S1 #1287 PD_WITNESS, #1284 | DONE: final head 739bcc3a (r4 critic PASS; r5 delta reviewed by orchestrator) | 4 | 5/5 | none | #1499 |
 | S2 #1216 #139 #1210 #1122 | DONE: final head c6d976e8 (r5 critic PASS; r6 reviewed by orchestrator) | 6 | 5/5 | none | #1505 (P1), #1516, #1517 |
 | S3 #1241 #1147 | r2 FAIL; r3 hw at 1db0da4e: ipc +39.7 ns pi / +50.7 ns jet (was +145/+108), FM/FK pass both, FN Jetson FAIL 3/4 at 1db0da4e (test setup: W stolen onto a held CPU), test-only fixes 33eac59c + cd52eb7b (2nd: post-wake scan raced a steal, lost=2 1/20 in QEMU); Jetson FN passes at cd52eb7b; r3 FAIL 2/3 (731bf2ce; S3.c PARTIAL: ledger's context-path explanation wrong, +10-12 instr/switch unexplained); r4 hw at 1594e5d2 (orchestrator builds): FM/FK/FN PASS both boards; ledger ctx +1.67 pi / +1.42 jet, ipc +38.75 pi / +60.83 jet (Jetson +10 ns vs r3, cause not established); s3_fill timeouts by design; delivered c404a761 (docs only after 1594e5d2); **r4 PASS 3/3**; final round r5 (orchestrator review): Jetson A/B (one session, 4+4): unconditional clear (cd00dfea) ipc 675.67 vs conditional 682.83 (-7.17 ns, t -13.4), context +0.67 (inside spread) -> unconditional kept; final production head 207b0fc8 ledger vs base (4+4, boot means): Jetson ctx +1.42 (t 2.85) / ipc +53.92 (t 71.3), Pi ctx +2.42 (t 5.39) / ipc +40.75 (t 43.5); r5 final head 6a6c8a2d (production = 207b0fc8) reviewed by the orchestrator: ACCEPTED; FM with WORK_STEALING=ON in QEMU exposed a test defect (a held CPU's tick stole T, failing 5-6/10 back to 731bf2ce), fixed in the tests with pinned LOW fillers plus a forced stolen-mid-migration test; FM 5 tests 10/10 on pi-5-1 and nano-2 at 6a6c8a2d | 2 | 2/1 (c PARTIAL) | ipc same +17 % both boards; terminate of in-transit READY and linked BLOCKED tasks; dirty-tree provenance | #1500 #1523 |
@@ -550,13 +550,15 @@ Critic verdict: S0.a (mechanism), S0.b (reproduction) and S0.d (no regression) P
 - `SMP_WAKE_TRACE` reads the task after the rq unlock.
 Round 3 asked to fix all of these; the orchestrator reruns the test images at the new head.
 
-### S0 round 3 (head 05148502): delivered 2026-12-15, critic running
+### S0 round 3 (head 05148502): Fable critic PASS, 6 of 6 cells
 
-S0 reports (not yet graded): ARM64 default `make test` 3 of 3 pass (3420/0), AI_SCHED=ON 2 of 2 (3508/0), x86-64 1910/0, the new `make test-sched-wake` target passes and fails on the SEV-only control. The x86-64 lost wake (round-2 D1) was a resched IPI dropped in the switch window; slow ping-pong trips per 1000 fell from 49-93 to 1-3 (746ba44b). Three remaining trips of 3.3-4.6 ms are unexplained.
+Final-head runs: ARM64 default `make test` 3 of 3 pass (3420/0), AI_SCHED=ON 2 of 2 (3508/0), x86-64 1910/0, the new `make test-sched-wake` target passes and fails on the SEV-only control. The x86-64 lost wake (round-2 D1) was a resched IPI dropped in the switch window; slow ping-pong trips per 1000 fell from 49-93 to 1-3 (746ba44b). Three remaining trips of 3.3-4.6 ms are unexplained.
 
 Hardware on images the orchestrator built at 05148502, one production and one test boot per board: `bench context` 237-238 ns on pi-5-1 and 160-162 ns on jetson-nano-2; `bench ipc same` 865-866 ns (round 2: 859-860) and 618-621 ns; `bench ipc cross` means 2857-2860 ns and 1901-1933 ns, max 3723 ns; wake SGIs sent = taken in all 6 runs. All 6 wake tests pass 5/5 on both boards, and every captured forced pre-WFI line has 200 of 200 SGIs taken inside the injected delay (round-2 D4).
 
 pi-5-1 was silent on two consecutive boots after the test image was written. The file on the card hashed equal to the build; power off, a read-only card round trip and a 20 s off time booted it (#1195).
+
+The critic recounted the tables from raw lines and rechecked the ARM64 and x86-64 wake-record arguments. Defects to fix before merge, in a final round without a critic: the tables describe 30bfe0e1 and three round-3 figures fall outside their ranges; most x86-64 "after" runs came from uncommitted trees, its idle-loop check has no test that fails without it, and the 3-5 ms trips are unattributed; no routine job runs `make test-sched-wake`; stale x86-64 text. Left to others, accepted by the critic: `test_multiple_cores_isolated` (S6) and the shell `kill` (#1147).
 
 ## Context-switch ledger rows
 
