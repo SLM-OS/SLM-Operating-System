@@ -31,9 +31,9 @@
  * the evidence logs. TEST_REPEAT multiplies the attempts.
  *
  * Grading (xwake_grade). Strict, no slow attempt allowed: on Pi 5 and
- * Jetson hardware, and in a test kernel built with -DXWAKE_STRICT=1
- * (CFLAGS at a fresh configure) for runs under deterministic virtual
- * time (QEMU -icount shift=0,sleep=off). QEMU hands SLM-OS no DTB, so a
+ * Jetson hardware, and in a test kernel built with XWAKE_STRICT=ON for
+ * runs under deterministic virtual time (QEMU -icount shift=0,sleep=off;
+ * `make test-sched-wake` builds and runs it). QEMU hands SLM-OS no DTB, so a
  * kernel command line cannot select it. The SGI wake measures about 2 us on hardware and 4 us
  * under icount, the SEV-only notify was slow on about 90% of attempts.
  * Under the normal `make test` QEMU (MTTCG, real time) wake latency
@@ -85,7 +85,7 @@
 #define WAKE_STOP       0ULL
 #define WAKE_SLOW_BUDGET_PCT 75u       /* see "Grading" above */
 
-/* Strict grading (header): hardware, or a -DXWAKE_STRICT=1 test kernel
+/* Strict grading (header): hardware, or an XWAKE_STRICT=ON test kernel
  * (the icount runs). */
 static bool xwake_strict(void)
 {

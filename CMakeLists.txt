@@ -331,6 +331,13 @@ option(RACE_INJECT "Delay injection at scheduler racing points (debug only)" OFF
 if(RACE_INJECT)
     add_compile_definitions(CONFIG_RACE_INJECT=1)
 endif()
+# XWAKE_STRICT (#1396): the cross-CPU wake tests allow no slow wake. For runs
+# under deterministic virtual time (make test-sched-wake); real-time QEMU
+# cannot pass it on a busy host. Hardware builds are strict without it.
+option(XWAKE_STRICT "Cross-CPU wake tests fail on any slow wake (icount runs)" OFF)
+if(XWAKE_STRICT)
+    add_compile_definitions(XWAKE_STRICT=1)
+endif()
 option(SWITCH_WINDOW_TEST "Hold the switch window open 25 ms for the R1 test (#1234, test only)" OFF)
 if(SWITCH_WINDOW_TEST)
     add_compile_definitions(CONFIG_SWITCH_WINDOW_TEST=1)

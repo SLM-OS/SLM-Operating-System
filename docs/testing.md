@@ -585,6 +585,38 @@ A list link overwritten by something other than the PMM is therefore
 reported at the first suite boundary after the write, which names the
 suite to look in.
 
+### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
+
+`kernel/tests/test_cross_cpu_wake.c` checks that a wake sent to an idle CPU
+ends its WFI instead of waiting for its tick. `make test` runs the idle and
+ping-pong latency tests, but real-time QEMU also measures the host there, so
+they fail only when more than 75% of the graded wakes take 1 ms or longer.
+With six busy loops on the 8-core build host the worst run of a fixed tree was
+46.5% (57.5% came from `8197e79b`, the tree before the lost-wake fix); with
+the wake reverted to SEV only, the best run was 88%. `make test` therefore
+catches a wake that never ends WFI, not a rare lost one. That is what the
+second target is for:
+
+```bash
+make test-sched-wake                        # QEMU ARM64
+make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
+```
+
+| Step | Test kernel | Tests | Fails when |
+|------|-------------|-------|------------|
+| `forced` | `RACE_INJECT=ON`, real time | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_isolation_excludes_from_dispatch` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
+| `icount` | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
+
+A named test that fails, is ignored or never runs fails the target. The logs
+are `build/sched-wake-forced.log` and `build/sched-wake-icount.log`, and each
+step keeps its own build directory. `make test` does not run it: it builds two
+more test kernels (3 to 4 minutes in all from clean, about 15 s of that in
+QEMU per step at the default 5 passes). Run it when a change touches the idle
+loop, `smp_notify_cpu()`, the resched interrupt handlers or the point where a
+task becomes visible to another CPU. On Pi 5 and Jetson the same tests are
+strict in any test kernel; build it with `RACE_INJECT=ON` and `TEST_FILTER`
+for the forced ones.
+
 ### LOCKDEP (Spinlock Discipline Checks)
 
 Test kernels (`make test`, `kernel-test`, both arches) build with
