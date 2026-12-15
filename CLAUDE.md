@@ -384,7 +384,7 @@ After EVERY code change — no exceptions — complete all applicable steps befo
 1. Write or update regression tests that would catch the defect/behavior if it regressed
 2. Update any documentation affected by the change (docs/, status files, TODO lists, inline comments)
 3. Run `make test` (QEMU) and confirm all tests pass
-4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head: the skill checks the `kernel status` sha against the build's git sha
+4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). The skill identifies the booted image by comparing the `kernel status` sha with the build's git sha, so that check tells builds apart only when each build is of its own commit
 5. Commit on the task branch with a descriptive message, open a PR, and merge it only as "Git Commits and Merges" allows (critics pass, `make test` passes on the final head, CI passes on the PR)
 
 Do NOT wait for the user to ask for tests or documentation. Do NOT report a change as complete until steps 1-4 are done. If a step is not applicable (e.g., change is QEMU-only), note why it was skipped.
