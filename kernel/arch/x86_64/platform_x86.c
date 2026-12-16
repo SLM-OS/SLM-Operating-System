@@ -17,6 +17,7 @@
 #include "dtb.h"
 #include "uart.h"
 #include "x86_smp.h"
+#include "x86_lapic_consts.h"   /* LAPIC_TIMER_VECTOR */
 #include "x86_memmap.h"
 #include "spinlock.h"
 #include "pmm.h"
@@ -313,6 +314,12 @@ extern void tss_install_current_cpu(uint32_t cpu_id);
  * RSP % 16 == 8 at function entry. */
 volatile uint32_t x86_ap_entry_misaligned;
 
+#if defined(ENABLE_BOOT_TESTS)
+extern bool lapic_irq_is_pending(uint8_t vector);
+/* See x86_smp.h. */
+volatile uint32_t x86_ap_boot_tick_pending[MAX_CPUS];
+#endif
+
 static void ap_entry_64(uint32_t logical_cpu_id)
 {
     if (((uintptr_t)__builtin_frame_address(0) & 15) != 0) {
@@ -328,7 +335,9 @@ static void ap_entry_64(uint32_t logical_cpu_id)
     gic_percpu_init();
 
     /* Initialize per-CPU timer */
+#if !defined(CONFIG_AP_NO_BOOT_TICK)    /* #1550 test hook, CMakeLists.txt */
     timer_percpu_init();
+#endif
 
     /* Mark CPU online (atomic increment — multiple APs may boot concurrently) */
     cpu_data[logical_cpu_id].online = true;
@@ -345,14 +354,18 @@ static void ap_entry_64(uint32_t logical_cpu_id)
     /* Initialize scheduler for this CPU */
     scheduler_init_secondary(logical_cpu_id);
 
-    /* Start per-CPU timer */
-    timer_start();
+#if defined(ENABLE_BOOT_TESTS)
+    /* Interrupts have been masked since the AP came up. */
+    x86_ap_boot_tick_pending[logical_cpu_id] =
+        lapic_irq_is_pending(LAPIC_TIMER_VECTOR) ? 1u : 0u;
+#endif
 
-    /* Enable interrupts */
-    __asm__ volatile("sti");
-
-    /* Enter scheduler — does not return */
-    scheduler_start(0);
+    /* Enter the scheduler; does not return. Interrupts stay masked until
+     * scheduler_start() enables them, after it has set the current task and
+     * preempt_disabled. The tick that timer_percpu_init() started is normally
+     * pending by then: taken any earlier, it would call schedule() and
+     * abandon this boot context before scheduler_start() ran (#1550). */
+    scheduler_start(logical_cpu_id);
 
     /* Should never reach here */
     __asm__ volatile("cli; hlt");
