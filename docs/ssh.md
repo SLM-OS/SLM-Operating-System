@@ -34,7 +34,7 @@ SSH adds:
 - **A server identity** (Ed25519 host key, SHA-256 fingerprint from
   `sshd fingerprint`). On the Jetson it is not kept across reboots:
   `/mnt/files` is a RAM disk there (#1400). On the Pi 5 it is on the SD card
-  (#1551, board check pending).
+  (#1551).
 - **A bootstrap gate**: sshd refuses every login until at least one user
   exists.
 
@@ -97,7 +97,7 @@ The console line
 `[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key`
 does not mean the key survives a reboot: "persisted" means written to that
 file system. On the Jetson that is in RAM, and the next reboot empties it; on
-the Pi 5 it is on the SD card (#1551, board check pending).
+the Pi 5 it is on the SD card (#1551).
 
 ### Commands
 
@@ -147,7 +147,7 @@ says otherwise (#1520).
 - `/mnt/files/etc/sshd.conf` (`enabled=true|false`, `port=<n>`) overrides
   the autostart default at boot. On the Jetson a file written there is lost at
   the next reboot (#1400), so it cannot change what the next boot does; on the
-  Pi 5 it stays (#1551, board check pending).
+  Pi 5 it stays (#1551).
 - `NET_SSHD_DEMO_ALLOW_ALL=ON` (debugging only) makes sshd accept every
   login. Boot-time autostart prints `[SSHD] WARNING: user-auth is
   allow-all ...`; an sshd started by hand prints no warning. Never run it

@@ -143,7 +143,7 @@ on a board (#1561).
 
 Commands that write work only inside a LittleFS mount, which means
 `/mnt/files`. On the Pi 5 that volume is on the SD card and a closed file
-survives a reboot (board check pending, #1551); elsewhere it is in RAM and is
+survives a reboot (#1551); elsewhere it is in RAM and is
 empty again after one
 ([what survives](filesystem.md#what-survives-a-reboot)).
 
