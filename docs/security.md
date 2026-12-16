@@ -47,14 +47,13 @@ a network where every host is trusted.
   host-key seed under `/mnt/files/etc/ssh/` included. After a telnet shell
   was reachable by anyone untrusted, run `sshd regenerate-host-key` (it
   stops the listener; `sshd start` brings it back) and change every
-  password. By the code a reboot also discards both (see
+  password. A reboot also discards both (see
   [Host-key persistence](#host-key-persistence)).
 - **A debugging build accepts every SSH login.** `NET_SSHD_DEMO_ALLOW_ALL=ON`
   turns password checking off. The only sign is the line
   `[SSHD] WARNING: user-auth is allow-all ...`, which `sshd_autostart`
   prints when it starts sshd at boot; an image whose sshd is started by
-  hand (`NET_SSHD_AUTOSTART=OFF`, or `enabled=false` in `sshd.conf`)
-  prints nothing and still accepts every login.
+  hand (`NET_SSHD_AUTOSTART=OFF`) prints nothing and still accepts every login.
 - **No session limits beyond the pool.** Telnet and SSH sessions have no
   idle timeout; `passwd` and `deluser` do not end a user's open sessions
   (`sshd stop` ends every SSH session).
@@ -66,7 +65,7 @@ a network where every host is trusted.
   optional SHA-256 argument is the only protection against a modified
   download.
 - **The SSH host key and users do not persist across a reboot** on the
-  Jetson (#1400) and, by the code, on the Pi 5 (#1551). Every reboot makes
+  Jetson (#1400) or the Pi 5 (#1551). Every reboot makes
   a new host key, so a client cannot pin it, and every user must be added
   again.
 - **Credentials are not in the repository.** Lab agents reach the boards'
@@ -307,17 +306,15 @@ before any `adduser` is the gate at work.
 
 ### Host-key persistence
 
-Stored under `/mnt/files/etc/ssh/`. By the code, `/mnt/files` is a
+Stored under `/mnt/files/etc/ssh/`. `/mnt/files` is a
 RAM disk on every platform, so the key and `/mnt/files/etc/passwd` are lost
 at reboot and a new key is generated. On the Jetson this is #1400. On the
 Pi 5 a persistent store exists, but it is opened before boot media is
 allowed, so the RAM disk is always used (#1551;
-[`filesystem.md`](filesystem.md#the-persistent-store-not-in-use)). A pi-5-2
-boot log of 8 December 2026 shows the RAM disk
-([log](evidence/pi5-2-armstub/suite-boot-2026-12-08.txt)).
-[`ssh.md`](ssh.md#hardware-validation) records a Pi 5 key that survived a
-reboot in May 2026; the difference is not explained, and it has not been
-retested on a board.
+[`filesystem.md`](filesystem.md#the-persistent-store-not-in-use)). On
+pi-5-2, files written to `/mnt/files` were gone after a reboot and after a
+power cut (16 December 2026 UTC,
+[evidence](evidence/pi5-files-persistence-1551/README.md)).
 
 - `host_ed25519_key` — 32-byte raw seed (SLM-OS-native, not the
   OpenSSH PEM envelope); not meant for export, though any shell session can read it (see [What is not protected](#what-is-not-protected)).

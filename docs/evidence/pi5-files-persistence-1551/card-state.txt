@@ -1,0 +1,125 @@
+pi-5-2 SD card partition 1, read with the board off (sdwire_ls, sdwire_hash). UTC result times.
+
+===== 2026-12-16T02:13:52.265Z sdwire_ls /
+     52624 2026-03-29T21:11:12Z file /bootcode.bin
+      3270 2026-03-29T21:11:12Z file /fixup4cd.dat
+      5496 2026-03-29T21:11:12Z file /fixup4.dat
+      8489 2026-03-29T21:11:12Z file /fixup4db.dat
+      8489 2026-03-29T21:11:12Z file /fixup4x.dat
+      3270 2026-03-29T21:11:12Z file /fixup_cd.dat
+      7365 2026-03-29T21:11:12Z file /fixup.dat
+     10334 2026-03-29T21:11:12Z file /fixup_db.dat
+     10332 2026-03-29T21:11:12Z file /fixup_x.dat
+    846684 2026-03-29T21:11:12Z file /start4cd.elf
+   3797224 2026-03-29T21:11:12Z file /start4db.elf
+   2299008 2026-03-29T21:11:12Z file /start4.elf
+   3046664 2026-03-29T21:11:12Z file /start4x.elf
+    846684 2026-03-29T21:11:12Z file /start_cd.elf
+   4869064 2026-03-29T21:11:12Z file /start_db.elf
+   3023264 2026-03-29T21:11:12Z file /start.elf
+   3770312 2026-03-29T21:11:12Z file /start_x.elf
+     32503 2026-03-29T21:11:12Z file /bcm2710-rpi-2-b.dtb
+     34695 2026-03-29T21:11:12Z file /bcm2710-rpi-3-b.dtb
+     35330 2026-03-29T21:11:12Z file /bcm2710-rpi-3-b-plus.dtb
+     33684 2026-03-29T21:11:12Z file /bcm2710-rpi-cm0.dtb
+     32266 2026-03-29T21:11:12Z file /bcm2710-rpi-cm3.dtb
+     33672 2026-03-29T21:11:12Z file /bcm2710-rpi-zero-2.dtb
+     33672 2026-03-29T21:11:12Z file /bcm2710-rpi-zero-2-w.dtb
+     56293 2026-03-29T21:11:12Z file /bcm2711-rpi-400.dtb
+     56289 2026-03-29T21:11:12Z file /bcm2711-rpi-4-b.dtb
+     56810 2026-03-29T21:11:12Z file /bcm2711-rpi-cm4.dtb
+     39913 2026-03-29T21:11:12Z file /bcm2711-rpi-cm4-io.dtb
+     53510 2026-03-29T21:11:12Z file /bcm2711-rpi-cm4s.dtb
+     78769 2026-03-29T21:11:12Z file /bcm2712d0-rpi-5-b.dtb
+     78761 2026-03-29T21:11:12Z file /bcm2712-d-rpi-5-b.dtb
+     78721 2026-03-29T21:11:12Z file /bcm2712-rpi-500.dtb
+     78765 2026-03-29T21:11:12Z file /bcm2712-rpi-5-b.dtb
+     79710 2026-03-29T21:11:12Z file /bcm2712-rpi-cm5-cm4io.dtb
+     79776 2026-03-29T21:11:12Z file /bcm2712-rpi-cm5-cm5io.dtb
+     79751 2026-03-29T21:11:12Z file /bcm2712-rpi-cm5l-cm4io.dtb
+     79817 2026-03-29T21:11:12Z file /bcm2712-rpi-cm5l-cm5io.dtb
+     32768 2026-03-29T21:11:12Z dir  /overlays
+   7398048 2026-11-28T02:39:52Z file /kernel_2712.img
+       666 2026-12-08T12:49:24Z file /config.txt
+   1158664 2026-04-07T09:01:58Z file /slmos.bin
+       192 2026-04-03T04:21:58Z file /armstub8-2712.bin.disabled
+    633464 2026-04-19T01:42:06Z file /scheduler_mlp_pi5.hef
+    240815 2026-04-22T00:24:26Z file /mnist.hef
+        65 2026-04-24T21:52:38Z file /autoboot.txt.disabled
+   4686752 2026-04-26T04:15:38Z file /kernel_2712.img.prev
+     32870 2026-12-08T12:49:24Z file /armstub8-2712.bin
+       502 2026-04-23T01:34:42Z file /config.txt.before-armstub
+
+===== 2026-12-16T02:13:58.146Z sdwire_ls /slmstore
+{"error": "path_not_found", "message": "Path not found: /slmstore"}
+
+===== 2026-12-16T02:14:08.814Z sdwire_hash kernel_2712.img
+7218fe57f90ecff03d13f252218ae32c937d297ec5e9547e8c0af4355992d1f2 7398048 bytes
+
+===== 2026-12-16T02:14:13.242Z sdwire_hash config.txt
+b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4 666 bytes
+
+===== 2026-12-16T02:15:15.168Z sdwire_hash kernel_2712.img
+d442952917b3bdf64af9b6eaa5e5a1fdac8cfabda9674d92dea38a0a19afe170 7912016 bytes
+
+===== 2026-12-16T02:15:23.148Z sdwire_hash kernel_2712.img.pre-1551
+7218fe57f90ecff03d13f252218ae32c937d297ec5e9547e8c0af4355992d1f2 7398048 bytes
+
+===== 2026-12-16T02:24:28.102Z sdwire_hash autoboot.txt.disabled
+cdaf077446de4b3b62fb7518fcb0959cff8442e22d127dac7ad117a957bd3327 65 bytes
+
+===== 2026-12-16T02:24:32.690Z sdwire_hash kernel_2712.img
+7218fe57f90ecff03d13f252218ae32c937d297ec5e9547e8c0af4355992d1f2 7398048 bytes
+
+===== 2026-12-16T02:24:39.030Z sdwire_ls /
+     52624 2026-03-29T21:11:12Z file /bootcode.bin
+      3270 2026-03-29T21:11:12Z file /fixup4cd.dat
+      5496 2026-03-29T21:11:12Z file /fixup4.dat
+      8489 2026-03-29T21:11:12Z file /fixup4db.dat
+      8489 2026-03-29T21:11:12Z file /fixup4x.dat
+      3270 2026-03-29T21:11:12Z file /fixup_cd.dat
+      7365 2026-03-29T21:11:12Z file /fixup.dat
+     10334 2026-03-29T21:11:12Z file /fixup_db.dat
+     10332 2026-03-29T21:11:12Z file /fixup_x.dat
+    846684 2026-03-29T21:11:12Z file /start4cd.elf
+   3797224 2026-03-29T21:11:12Z file /start4db.elf
+   2299008 2026-03-29T21:11:12Z file /start4.elf
+   3046664 2026-03-29T21:11:12Z file /start4x.elf
+    846684 2026-03-29T21:11:12Z file /start_cd.elf
+   4869064 2026-03-29T21:11:12Z file /start_db.elf
+   3023264 2026-03-29T21:11:12Z file /start.elf
+   3770312 2026-03-29T21:11:12Z file /start_x.elf
+     32503 2026-03-29T21:11:12Z file /bcm2710-rpi-2-b.dtb
+     34695 2026-03-29T21:11:12Z file /bcm2710-rpi-3-b.dtb
+     35330 2026-03-29T21:11:12Z file /bcm2710-rpi-3-b-plus.dtb
+     33684 2026-03-29T21:11:12Z file /bcm2710-rpi-cm0.dtb
+     32266 2026-03-29T21:11:12Z file /bcm2710-rpi-cm3.dtb
+     33672 2026-03-29T21:11:12Z file /bcm2710-rpi-zero-2.dtb
+     33672 2026-03-29T21:11:12Z file /bcm2710-rpi-zero-2-w.dtb
+     56293 2026-03-29T21:11:12Z file /bcm2711-rpi-400.dtb
+     56289 2026-03-29T21:11:12Z file /bcm2711-rpi-4-b.dtb
+     56810 2026-03-29T21:11:12Z file /bcm2711-rpi-cm4.dtb
+     39913 2026-03-29T21:11:12Z file /bcm2711-rpi-cm4-io.dtb
+     53510 2026-03-29T21:11:12Z file /bcm2711-rpi-cm4s.dtb
+     78769 2026-03-29T21:11:12Z file /bcm2712d0-rpi-5-b.dtb
+     78761 2026-03-29T21:11:12Z file /bcm2712-d-rpi-5-b.dtb
+     78721 2026-03-29T21:11:12Z file /bcm2712-rpi-500.dtb
+     78765 2026-03-29T21:11:12Z file /bcm2712-rpi-5-b.dtb
+     79710 2026-03-29T21:11:12Z file /bcm2712-rpi-cm5-cm4io.dtb
+     79776 2026-03-29T21:11:12Z file /bcm2712-rpi-cm5-cm5io.dtb
+     79751 2026-03-29T21:11:12Z file /bcm2712-rpi-cm5l-cm4io.dtb
+     79817 2026-03-29T21:11:12Z file /bcm2712-rpi-cm5l-cm5io.dtb
+     32768 2026-03-29T21:11:12Z dir  /overlays
+   7398048 2026-11-28T02:39:52Z file /kernel_2712.img
+       666 2026-12-08T12:49:24Z file /config.txt
+   1158664 2026-04-07T09:01:58Z file /slmos.bin
+       192 2026-04-03T04:21:58Z file /armstub8-2712.bin.disabled
+    633464 2026-04-19T01:42:06Z file /scheduler_mlp_pi5.hef
+    240815 2026-04-22T00:24:26Z file /mnist.hef
+        65 2026-04-24T21:52:38Z file /autoboot.txt.disabled
+   4686752 2026-04-26T04:15:38Z file /kernel_2712.img.prev
+     32870 2026-12-08T12:49:24Z file /armstub8-2712.bin
+       502 2026-04-23T01:34:42Z file /config.txt.before-armstub
+
+===== 2026-12-16T02:24:43.562Z sdwire_hash config.txt
+b72050f2f4b039b82492e07cf5a7c8c498dbf0b649f17ba2c8a999d8584768b4 666 bytes
