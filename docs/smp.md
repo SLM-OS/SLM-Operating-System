@@ -265,9 +265,11 @@ use it. It tests three things:
 - **The CPU's own run queue is not empty** (#1558). This covers a task the CPU queued for
   itself from an interrupt handler: `smp_notify_cpu()` skips the calling CPU, so there is
   neither an interrupt nor a record. A tick that lands in the switch window does this when
-  it wakes a sleeper, because it cannot reschedule there; a device interrupt that wakes a
-  task (RTL8168, Hailo) does it wherever it lands, because it never reschedules. Before
-  this test the CPU waited with the task queued until its next tick, up to 10 ms. The
+  it wakes a sleeper, because it cannot reschedule there. A device interrupt that wakes a
+  task (RTL8168, Hailo) never reschedules, so it does this in the switch window, in the
+  trampoline, and between idle's `schedule()` and this masked check. Before this test the
+  CPU then waited with the task queued until its next interrupt, at most one tick (10 ms).
+  A device interrupt that itself ended the wait was never late: idle's `yield()` follows. The
   queue head is read without the lock, which is enough: this CPU's handlers are masked,
   and a remote insert the read misses is followed by its own interrupt.
 
@@ -549,6 +551,10 @@ cpu_count` (stale `task->assigned_cpu` values from a prior migration).
 - A tick that lands in the switch window does not reschedule. If the CPU is switching to
   another task, not to idle, a sleeper that tick woke on the same CPU waits for the next
   `schedule()`, at most one tick. #1558 covered the switch to idle.
+- The same delay, at most one tick, remains in the ELR trampoline (`SECONDARY_PREEMPT`
+  builds). If its `schedule()` does not switch, `preempt_disabled` stays set until the
+  trampoline clears it. A tick in that stretch can queue a sleeper on the same CPU but
+  cannot reschedule, and an interrupted task other than idle then runs on.
 - The per-CPU placement `bench smp` reports is not reliable (#1200).
 - `smp_boot.S` and `STACK_SIZE` disagree on the boot-stack size (#1403).
 
