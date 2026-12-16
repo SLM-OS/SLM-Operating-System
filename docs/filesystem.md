@@ -276,9 +276,39 @@ boot-test kernel keeps the RAM disk.
 - If the card refuses a write, the close fails, and later changes fail too until
   the card has taken the pending sectors. The console says when that starts and
   when it ends.
-- Interrupts are off on the writing CPU during a sync (#1450). Closing a file of
-  several MB writes all of it to the card in one such section. `df /mnt/files`
-  shows the longest section since the mount. It has not been measured on a board.
+- Interrupts stay off for the whole of one file operation, reads from the card
+  included ([next section](#time-with-interrupts-off)).
+
+### Time with interrupts off
+
+One LittleFS operation runs with interrupts off on its CPU from start to end,
+with all the card reads and writes it needs (#1450). The long ones are:
+
+- **Closing a file.** The close writes everything that the card does not have
+  yet, so a new file of several MB is written in one section.
+- **The first operation after a boot that looks for a free block.** It walks
+  everything stored and reads from the card what is not in RAM yet. The first
+  `df` does this, and so does the first write that needs a new block: a file of
+  more than 512 bytes, or a `mkdir`. The time grows with the amount stored.
+  Later walks in the same boot find the blocks in RAM.
+
+| Operation, with one 12 MB file stored | QEMU (ARM64, emulated CPU) | Pi 5 |
+|---|---|---|
+| Closing a 12 MB copy of it | 7.4 s | not measured yet |
+| First `df` after a boot | 3.7 s | not measured yet |
+
+<!-- PI5-FIGURES (#1551): fill the Pi 5 column from the board run. -->
+
+The QEMU times show the pattern only; they do not predict a board.
+
+`df /mnt/files` prints the longest section since the mount, its own walk
+included. To measure another operation, run it first after a boot and `df` after
+it: the figure is then the longer of the two. It leaves out:
+
+- the time an operation waits, with interrupts off, for another CPU to finish
+  its own operation on the store;
+- the write of a new store to the card at the first boot;
+- the mount, which reads from the card before the figure starts.
 
 ### First boot
 
