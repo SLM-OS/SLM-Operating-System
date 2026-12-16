@@ -1321,7 +1321,8 @@ static void test_ap_scheduler_start_own_cpu(void)
  * does not switch away: scheduler_start() goes on to its own switch_to()
  * (#1550). Every AP normally has one pending, since it waits masked for
  * scheduler_init() for much longer than a tick period. With
- * AP_NO_BOOT_TICK=ON none has, and only the switch is checked.
+ * AP_NO_BOOT_TICK=ON none has: scheduler_start() is then the first to start
+ * the AP's timer, so the tick required below shows that it did.
  */
 static void test_ap_pending_boot_tick_does_not_switch(void)
 {
@@ -1341,7 +1342,7 @@ static void test_ap_pending_boot_tick_does_not_switch(void)
         uart_printf("[AP-START] CPU %u tick_pending=%u first_tick_preempt_disabled=%d "
                     "start_switched=%u\n", c, tick, (int)pd1 - 1, switched);
         pending += tick;
-        if (switched != 1u || (tick && pd1 != 2u)) {
+        if (switched != 1u || pd1 == 0 || (tick && pd1 != 2u)) {
             wrong++;
         }
     }
