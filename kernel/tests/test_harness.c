@@ -388,6 +388,11 @@ static int harness_run_suites(void)
     /* libc-stub regression: strtol/strtod chain rewrite in lua_stubs.c. */
     RUN_SUITE(test_suite_lua_stubs);
 #endif
+#if defined(ENABLE_BOOT_TESTS)
+    /* Killed Lua tasks give their resources back (#1555). After the Lua
+     * suites: a regression here leaks Lua states they would miss. */
+    RUN_SUITE(test_suite_lua_task_kill);
+#endif
     /* SLM GPU dispatch counter FFI tests — outside the !X86_64 gate
      * because the suite calls only `slm_runtime_dispatch_stats` /
      * `_reset`, which are defined on every platform (Jetson real

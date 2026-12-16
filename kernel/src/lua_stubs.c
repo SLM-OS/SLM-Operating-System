@@ -392,6 +392,20 @@ static void free_locked(void *ptr) {
     }
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Kernel-test hook (kernel/tests/test_lua_task_kill.c, #1555): bytes in
+ * allocated blocks, headers included. Boot-test builds only. */
+size_t lua_heap_used_for_test(void) {
+    size_t used = 0;
+    irq_flags_t flags = spin_lock_irqsave(&heap_lock);
+    for (struct heap_block *b = heap_head; b != NULL; b = b->next) {
+        if (!b->is_free) used += sizeof(struct heap_block) + b->size;
+    }
+    spin_unlock_irqrestore(&heap_lock, flags);
+    return used;
+}
+#endif
+
 void *malloc(size_t size) {
     irq_flags_t flags = spin_lock_irqsave(&heap_lock);
     void *p = malloc_locked(size);

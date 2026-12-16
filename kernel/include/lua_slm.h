@@ -8,6 +8,7 @@
 #define LUA_SLM_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdbool.h>
 
 /* Forward declaration */
@@ -65,6 +66,19 @@ const char *lua_slm_geterror(lua_State *L);
  * Register shell commands for Lua.
  */
 void lua_shell_init(void);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Lua-task resources in use (kernel/tests/test_lua_task_kill.c, #1555). */
+struct lua_slm_usage {
+    uint32_t task_ctxs;     /* slm.task_create contexts, of LUA_TASK_MAX_CTX */
+    uint32_t state_slots;   /* lua_State slots (router mailbox ids) */
+    uint32_t states;        /* live-state count that gates heap_reset() */
+    uint32_t msg_subs;      /* slm.msg_subscribe entries, all states */
+    uint32_t heap_bytes;    /* allocated bytes in the shared Lua heap */
+};
+void lua_slm_usage_for_test(struct lua_slm_usage *u);
+size_t lua_heap_used_for_test(void);
+#endif
 
 /* ============================================================================
  * SLM-OS Lua API (available to scripts as 'slm' table)

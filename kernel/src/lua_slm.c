@@ -2021,6 +2021,41 @@ static int lua_dump_writer(lua_State *L, const void *p, size_t sz, void *ud)
     return 0;
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Kernel-test hook (kernel/tests/test_lua_task_kill.c, #1555): the
+ * Lua-task resources in use right now. Boot-test builds only. */
+void lua_slm_usage_for_test(struct lua_slm_usage *u)
+{
+    u->task_ctxs = 0;
+    for (int i = 0; i < LUA_TASK_MAX_CTX; i++) {
+        if (__atomic_load_n(&lua_task_ctxs[i].active, __ATOMIC_ACQUIRE)) {
+            u->task_ctxs++;
+        }
+    }
+
+    u->state_slots = 0;
+    irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+    for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
+        if (lua_state_slots[i].active) {
+            u->state_slots++;
+        }
+    }
+    u->states = (uint32_t)lua_state_count;
+    spin_unlock_irqrestore(&lua_state_slots_lock, flags);
+
+    u->msg_subs = 0;
+    flags = spin_lock_irqsave(&lua_msg_subs_lock);
+    for (int i = 0; i < LUA_MSG_MAX_SUBS; i++) {
+        if (lua_msg_subs[i].active) {
+            u->msg_subs++;
+        }
+    }
+    spin_unlock_irqrestore(&lua_msg_subs_lock, flags);
+
+    u->heap_bytes = (uint32_t)lua_heap_used_for_test();
+}
+#endif
+
 static void lua_task_entry(void *arg)
 {
     struct lua_task_ctx *ctx = (struct lua_task_ctx *)arg;
