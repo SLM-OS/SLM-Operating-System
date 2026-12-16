@@ -920,7 +920,7 @@ second target is for:
 
 ```bash
 make test-sched-wake                        # QEMU ARM64
-make test-sched-wake PLATFORM=X86_64        # QEMU x86-64, forced step only
+make test-sched-wake PLATFORM=X86_64        # QEMU x86-64, forced and apstart steps
 make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
 ```
 
@@ -929,10 +929,12 @@ make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
 | `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed: 50%; with it 1 of 50,000 under the 200% CPU quota described below and 0 of 100,000 at 400%) |
 | `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
 | `icount`, ARM64 | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
+| `apstart`, x86-64 | `AP_NO_BOOT_TICK=ON`, real time | `test_ap_scheduler_start_own_cpu`, `test_ap_pending_boot_tick_does_not_switch` | a secondary CPU that enters the scheduler with no tick pending does it under another CPU's id (#1550; before the fix, 30 of 30 boots) |
 
 A named test that fails, is ignored or never runs fails the target. The logs
 are `build/sched-wake-forced.log` and `build/sched-wake-icount.log`
-(`build/sched-wake-forced-x86_64.log` on x86-64), and each step keeps its own
+(`build/sched-wake-forced-x86_64.log` and
+`build/sched-wake-apstart-x86_64.log` on x86-64), and each step keeps its own
 build directory. `make test` does not run it: it builds two more test kernels
 (3 to 4 minutes in all from clean, about 15 s of that in QEMU per step at the
 default 5 passes). The `test-sched-wake` jobs of

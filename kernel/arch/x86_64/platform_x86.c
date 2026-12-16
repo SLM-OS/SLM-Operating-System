@@ -357,14 +357,12 @@ static void ap_entry_64(uint32_t logical_cpu_id)
         lapic_irq_is_pending(LAPIC_TIMER_VECTOR) ? 1u : 0u;
 #endif
 
-    /* Start per-CPU timer */
-    timer_start();
-
-    /* Enable interrupts */
-    __asm__ volatile("sti");
-
-    /* Enter scheduler — does not return */
-    scheduler_start(0);
+    /* Enter the scheduler; does not return. Interrupts stay masked until
+     * scheduler_start() enables them, after it has set the current task and
+     * preempt_disabled. The tick that timer_percpu_init() started is normally
+     * pending by then: taken any earlier, it would call schedule() and
+     * abandon this boot context before scheduler_start() ran (#1550). */
+    scheduler_start(logical_cpu_id);
 
     /* Should never reach here */
     __asm__ volatile("cli; hlt");
