@@ -290,20 +290,23 @@ on the serial console this is usually CPU 0. Two things take long:
   and reads it from the card, so its time follows the amount of data already
   stored, not the size of the write. This is an everyday case, also when only
   small files are written: the first `mkdir`, the first file of more than 512
-  bytes or the first `df` pays for it. Later walks in the same boot find the
-  blocks in RAM.
+  bytes or the first `df` pays for it. A smaller file can need a new block
+  too, for its directory entry. Later walks in the same boot find the blocks in
+  RAM.
 - **Closing a large new file.** The close writes everything that the card does
   not have yet in one section, so its time follows the size of the file.
 
 | Longest time with interrupts off | Pi 5 | QEMU (ARM64, emulated CPU) |
 |---|---|---|
 | First walk after a boot, 12 MB stored | 2.36 s | 3.7 s |
-| First walk after a boot, 24 MB stored | 4.74 s | 6.5 s |
+| First walk after a boot, 24 MB stored | not measured on its own | 6.5 s |
+| Session of up to ten 13-byte copies, 24 MB stored | 4.74 s | not measured |
 | Copying a 12 MB file, 12 MB stored | 4.42 s | 6.8 to 7.4 s |
 
-Pi 5 figures: pi-5-2, 2026-12-16, image 5c945356. The 24 MB figure comes from a
-run of 13-byte copies that ended with `df`. The whole 12 MB copy took 9.3 to
-10.3 s. The QEMU times do not predict a board.
+Pi 5 figures: pi-5-2, 2026-12-16, image 5c945356. The 4.74 s were the longest
+section since that boot. They fell in one of the 13-byte copies, which was not
+the first operation after the boot. The whole 12 MB copy took 9.3 to 10.3 s. The
+QEMU times do not predict a board.
 
 **Serial input sent during that time is lost or garbled**, because the UART's
 receive buffer overflows. Of ten short commands sent about 1 s apart during the
