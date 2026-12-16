@@ -1,6 +1,9 @@
 # Power cuts during `kernel promote` on pi-5-2: results (#1552)
 
-Run on 2026-12-16, 13:05 to 14:21 UTC, by the procedure in `PROCEDURE.md`.
+Two runs on 2026-12-16, both by the procedure in `PROCEDURE.md`. The first, 24
+cuts from 13:05 to 14:21 UTC, used images of `d0966da8` and is described first.
+The second, 7 cuts from 15:58 to 16:24 UTC, repeated it on `369ad38e`, after
+`main` with #1577 was merged: see "Repeat on the merged head".
 
 **24 cuts, 24 counted, 24 boots to `slmos>`.** After every cut
 `kernel_2712.img` was one of the two test images, whole (sha256), and
@@ -115,20 +118,88 @@ showed nothing staged and no warning.
   was clean and the next boots showed nothing of the kind. This is the rare
   mailbox timeout of #1280, not part of promote.
 
-## Changes after this run
+## Repeat on the merged head (`369ad38e`)
 
-The images come from before #1577 was merged. `kernel_cmd.c`, `fat_entry.c`,
-FatFs and its `diskio.c` are the same now. Two things the run depended on
-are not:
+The images of the first run come from before #1577 was merged. `kernel_cmd.c`,
+`fat_entry.c`, FatFs and its `diskio.c` did not change with the merge. Two things
+the first run depended on did:
 
 - `kernel/drivers/sdhci.c`: a read or write now fails at the first data error
   that the controller reports, instead of at a timeout, and the driver then
   resets the lines. Without an error it sends the card the same commands in the
   same order.
-- Boot: `/mnt/files` is now a file on this card, `0:/slmstore/files.lfs`. In this
-  run it was a RAM disk. The first boot after a cut can therefore write to the
-  card before anyone runs `kernel rollback`; it creates the 32 MB file if there
-  is none. No power cut on a board has tested that combination.
+- Boot: `/mnt/files` is now a file on this card, `0:/slmstore/files.lfs`. In the
+  first run it was a RAM disk. The first boot after a cut can therefore write to
+  the card before anyone runs `kernel rollback`; it creates the 32 MB file if
+  there is none.
+
+So 7 more cuts were made with the stretched build, 4 aimed at the switch and 3
+at the clean-up. In 3 of them the store was on the card with a file in it; in the
+other 4 it was deleted just before the promote. **All 7 booted to `slmos>` at the first
+power-on.** Every time `kernel_2712.img` was one of the two test images, whole
+(sha256): after the cut, after the first boot and after `kernel rollback`.
+
+| Image | Commit | Build | sha256 |
+|---|---|---|---|
+| A | `369ad38e` | stretched | `5b0794bf868543b9...` |
+| X | `f901dd52`: `369ad38e` plus a test command, not pushed | stretched | `55ba00a4eeffb11f...` |
+| N | `369ad38e` | normal | `e89e5f62707d1e29...` |
+
+X adds `kernel delstore`, which deletes `0:/slmstore/files.lfs` and nothing else;
+the promote code is the same. It is needed because every boot of `369ad38e`
+creates the store, and deleting it from the lab host after the cut would have
+been a host write to a card with an unfinished promote. In the "deleted" trials
+X therefore ran the promote that was cut, and A, the plain `369ad38e`, was the
+kernel that booted afterwards and created the store.
+
+| # | Store | Aimed at | Achieved (s) | Active → staged | Last marker | `kernel_2712.img` | `.old` | `tryboot.img` | Cut | Booted | Store after the cut |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | with a file | switch | 13.1-13.8 | A → X | W3 SWITCH | X | A | X | inside | X (new) | file reads back |
+| 2 | with a file | switch | 13.4-14.4 | X → A | W3 SWITCH | X | X | A | inside | X (old) | file reads back |
+| 3 | deleted | switch | 13.4-14.0 | X → A | W3 SWITCH | A | X | A | inside | A (new) | created, mounts again |
+| 4 | deleted | switch | 13.3-14.4 | X → A | W3 SWITCH | A | X | A | inside | A (new) | created, mounts again |
+| 5 | with a file | clean-up | 30.5-31.3 | A → X | W10 clean-up | X | absent | absent | after | X (new) | file reads back |
+| 6 | deleted | clean-up | 16.8-17.5 | X → A | W3 SWITCH | A | X | A | end of the switch | A (new) | created, mounts again |
+| 7 | deleted | clean-up | 47.3-48.0 | X → A | W21 clean-up | A | absent | absent | after | A (new) | created, mounts again |
+
+- The file was one line with a random word, written with `append` just before
+  the promote. `append` closes the file, which saves it to the card.
+- "Created" means that `/slmstore` was empty after the cut, that the next boot
+  printed `no store on the SD card, starting a new, EMPTY one` and `new store
+  saved`, and that the file was then there with 32 MB. "Mounts again" means
+  that a further boot mounted it without those lines. In trials 4, 6 and 7 this
+  further boot came before `kernel rollback`. In trial 3 the console lines of
+  that boot were not captured, and the boot that shows it came after the
+  rollback.
+- In trials 3, 4 and 6 the store was created while `kernel_2712.img` and
+  `tryboot.img` still shared their clusters. In trial 7 it was created after a
+  cut halfway through freeing the old kernel.
+- Trial 6 missed its aim. `tryboot.img` was still whole, and the first write of
+  the clean-up changes its entry, so that write had not reached the card.
+  Trial 7 was added for this reason, as a seventh cut to the six planned. It
+  is the only one of the "deleted" trials that was cut in the clean-up.
+- `kernel status` warned in trials 1, 2, 3, 4 and 6, where the staged name and
+  `kernel_2712.old` were left, and not in 5 and 7. `kernel rollback` cleaned up
+  in those five and had nothing to do in the other two. The captured console
+  output shows no `sdhci:` error.
+- The first boots took 14.5 to 17.8 s to the prompt; the longest was trial 6.
+
+Deviations:
+
+- The first boot after cut 4 came less than 10 s after the last card access,
+  and the second boot in trial 1 about 17 s after it, instead of 20 s. Both
+  booted. The wait guards against boots that fail for a reason outside this
+  change, so a short one does not make the result easier to pass.
+- In trial 4 a stray `{` on the serial line spoiled the `kernel status` before
+  the promote. The promote itself was received and ran.
+
+The card after the repeat: `kernel_2712.img` is N (`e89e5f62...`), which booted
+once with nothing staged and no warning. `tryboot.*`, `kernel_2712.old` and
+`slmstore/files.lfs` are gone. The same 26 other files as in the first run have
+the same sha256 as before it. The board was left off.
+
+Not repeated on `369ad38e`: cuts before the switch, and cuts of the normal
+build.
 
 ## What was not checked
 
