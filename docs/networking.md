@@ -298,8 +298,8 @@ and the session.
    Then `ssh -p 2222 root@<board-ip>` and compare the host-key fingerprint
    OpenSSH shows with `sshd fingerprint`. The details, including what does not
    work, are in [`ssh.md`](ssh.md#operator-guide). Two facts to know first:
-   - **Every reboot forgets the user and makes a new host key** (#1400):
-     `/mnt/files` is RAM-backed on the Jetson. Run `adduser` again after each
+   - **Every reboot forgets the user and makes a new host key** (#1400;
+     on the Pi 5, #1551): `/mnt/files` is RAM-backed. Run `adduser` again after each
      boot, and expect OpenSSH's "REMOTE HOST IDENTIFICATION HAS CHANGED"
      warning; remove the old key with `ssh-keygen -R "[<board-ip>]:2222"`
      after checking the new fingerprint on the console.

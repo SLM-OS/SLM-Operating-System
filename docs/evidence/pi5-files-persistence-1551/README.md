@@ -24,9 +24,10 @@ SLM-OS has no clean shutdown: the shell has no `sync`, `shutdown`, `halt` or
 - **Case B (plain power cut):** write, read back, power off with the shell
   running, wait, power on, read.
 
-Each trial wrote 15 bytes (the text below and a newline) to
-`/mnt/files/p1551.txt` and read them back before the reboot or power cut. The
-board was off for at least 47 s each time.
+Each trial wrote the 15-byte text below to `/mnt/files/p1551.txt` and read it
+back before the reboot or power cut. Each off period included a timed 47 s wait
+between the two power calls; from the `power_off` result to the `power_on`
+result it was 50.9 to 52.9 s.
 
 ## Trials
 

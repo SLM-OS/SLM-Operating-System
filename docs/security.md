@@ -47,14 +47,13 @@ a network where every host is trusted.
   host-key seed under `/mnt/files/etc/ssh/` included. After a telnet shell
   was reachable by anyone untrusted, run `sshd regenerate-host-key` (it
   stops the listener; `sshd start` brings it back) and change every
-  password. By the code a reboot also discards both (see
+  password. A reboot also discards both (see
   [Host-key persistence](#host-key-persistence)).
 - **A debugging build accepts every SSH login.** `NET_SSHD_DEMO_ALLOW_ALL=ON`
   turns password checking off. The only sign is the line
   `[SSHD] WARNING: user-auth is allow-all ...`, which `sshd_autostart`
   prints when it starts sshd at boot; an image whose sshd is started by
-  hand (`NET_SSHD_AUTOSTART=OFF`, or `enabled=false` in `sshd.conf`)
-  prints nothing and still accepts every login.
+  hand (`NET_SSHD_AUTOSTART=OFF`) prints nothing and still accepts every login.
 - **No session limits beyond the pool.** Telnet and SSH sessions have no
   idle timeout; `passwd` and `deluser` do not end a user's open sessions
   (`sshd stop` ends every SSH session).

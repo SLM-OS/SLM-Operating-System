@@ -27,7 +27,7 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 
 ## Skipped / Blocked
 
-- **Persistent `/mnt/files`** — on Pi 5, `persistent_lfs_store_create()` runs before the boot-media gate opens, so the RAM disk is always mounted (#1551, [details](../filesystem.md#the-persistent-store-not-in-use)). The other platforms have no writable storage device. On Jetson this also loses the SSH host key and users (#1400).
+- **Persistent `/mnt/files`** — on Pi 5, `persistent_lfs_store_create()` runs before the boot-media gate opens, so the RAM disk is always mounted (#1551, [details](../filesystem.md#the-persistent-store-not-in-use)). The other platforms have no writable storage device. This also loses the SSH host key and users (Jetson #1400, Pi 5 #1551).
 - **Storage drivers on the other platforms** — no NVMe, SATA or eMMC driver on Jetson or x86-64.
 - **FatFs sharing** — calls from different features on volume `0:` are not serialized (#802).
 - **Explicit transactions** — LittleFS has its own power-loss safety; nothing is exposed to the shell.
