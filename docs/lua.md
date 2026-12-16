@@ -77,7 +77,8 @@ remote session, which keeps its globals until the session closes.
   Each block carries the tag of the state that owns it, and a kill frees a
   Lua task's blocks by tag, in one pass over the heap with interrupts masked.
   The heap holds at most 21845 blocks; `test_lua_heap_release_time` measures
-  the pass on a heap split that far (0.4 to 1.0 ms in QEMU; not measured on a board).
+  the pass on a heap split that far: about 0.15 ms on a Pi 5 (pi-5-2,
+  2026-12-16), 0.4 to 2.1 ms in QEMU on a loaded host.
 - **No language-model functions.** `slm prompt`, `slm load` and the other
   language-model commands have no binding; `slm.shell_exec("slm ...")` on the
   admin surface runs them, with the output going to the shell session. The

@@ -35,7 +35,8 @@
  *     lose the new one;
  *   - test_lua_heap_release_time: lua_heap_free_owner() on a heap split into
  *     the most blocks it can hold; prints how long IRQs stay masked;
- *   - test_lua_close_twice: a second lua_slm_close() does nothing.
+ *   - test_lua_close_twice: a second lua_slm_close() right after the first
+ *     does nothing (a best-effort net, not a supported use).
  *
  * Exactly once: every test also fails if a context was released while not in
  * use (idle_releases), which is what a second release of a finished task is

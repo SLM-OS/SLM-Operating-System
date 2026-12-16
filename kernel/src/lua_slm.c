@@ -5251,8 +5251,11 @@ lua_State *lua_slm_newstate_admin(void) {
 void lua_slm_close(lua_State *L) {
     if (L) {
         struct lua_state_slot *slot = lua_state_slot_from_state(L);
+        /* Best-effort net for a second close, which is a caller's bug and
+         * not supported: L is freed by then, so the slot pointer is read
+         * from freed heap memory, and is NULL only until that is reused. */
         if (!slot) {
-            return;     /* already closed: the state is gone */
+            return;
         }
         /* Release any Lua msg_subscribe refs owned by this state (#207)
          * before the state is closed — luaL_unref needs a live state. */
