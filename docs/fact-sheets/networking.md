@@ -26,7 +26,7 @@ isolation (#29). Trusted networks only.
 | HTTP client (`http get`, plain HTTP) | ✅ | ✅ | ✅ | ✅ | — |
 | Listeners restored after `net restart` (#1415) | ✅ | ✅ | ✅ | ✅ | — |
 | SSH, port 2222 (`NET_SSHD=ON` only; default OFF) | ✅ in that build | — not built (x86-64) | ✅ in that build; autostart ON | ✅ in that build; autostart ON | — not built |
-| SSH host key and users across reboots | n/a (RAM) | — | ❌ lost at every reboot: `/mnt/files` is a RAM disk (#1551) | ❌ regenerated every boot (#1400) | — |
+| SSH host key and users across reboots | n/a (RAM) | — | 🟡 kept on the SD card, unencrypted (#1551). Checked on a board for `/mnt/files`, not for the SSH files themselves | ❌ regenerated every boot (#1400) | — |
 | Loopback TCP (`lo`, 127.0.0.1) | ✅ | ✅ | ✅ | ✅ | — |
 | Network requirement in the suite (#1347) | ✅ | ✅ | 🟡 (named skip on pi-5-1) | ✅ | — |
 
@@ -60,7 +60,7 @@ interfaces. Three runs after #1333 passed 12 of 12 checks each
 - **#243 — x86-64 test PC NIC.** QEMU x86-64 runs the full stack on
   virtio-pci; the PC's Realtek NIC has no driver.
 - **#247 — Pi 5 RP1 MSI-X does not fire.** MACB runs polled.
-- **#1400 (Jetson), #1551 (Pi 5) — SSH host key and users do not persist.**
+- **#1400 — SSH host key and users do not persist on the Jetson.**
 - **#1319 — sshd ignores the command on the `ssh` command line** and
   starts the interactive shell.
 - **#1518 — `adduser` / `passwd` run from any session**, the

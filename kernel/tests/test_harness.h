@@ -158,6 +158,9 @@ int test_suite_hef_parser(void);
 /* LittleFS integration tests */
 int test_suite_littlefs(void);
 
+/* /mnt/files store on the SD card (#1551) */
+int test_suite_files_store(void);
+
 /* Networking tests (QEMU only) */
 int test_suite_net(void);
 

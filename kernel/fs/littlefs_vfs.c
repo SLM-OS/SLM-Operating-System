@@ -6,6 +6,7 @@
  */
 
 #include "../include/littlefs_slm.h"
+#include "../include/littlefs_vfs.h"
 #include "../include/vfs.h"
 #include "../include/debug.h"
 #include <stdint.h>
@@ -170,6 +171,18 @@ const struct vfs_fs_ops littlefs_vfs_ops = {
     .stat = lfs_vfs_stat,
 };
 
+/* Show an already mounted LittleFS at a VFS path. */
+int littlefs_attach_at(const char *path, struct blkdev *dev,
+                       struct lfs_mount *mnt)
+{
+    if (!vfs_mount(path, &littlefs_vfs_ops, mnt)) {
+        ERROR("littlefs_attach_at: failed to mount at VFS path %s", path);
+        return -1;
+    }
+    INFO("Mounted LittleFS at %s (device: %s)", path, dev->name);
+    return 0;
+}
+
 /*
  * Mount LittleFS at a VFS path.
  *
@@ -193,14 +206,9 @@ struct lfs_mount *littlefs_mount_at(const char *path,
         return NULL;
     }
 
-    /* Mount in VFS */
-    struct vfs_node *vfs_mnt = vfs_mount(path, &littlefs_vfs_ops, mnt);
-    if (!vfs_mnt) {
-        ERROR("littlefs_mount_at: failed to mount at VFS path %s", path);
+    if (littlefs_attach_at(path, dev, mnt) != 0) {
         littlefs_unmount(mnt);
         return NULL;
     }
-
-    INFO("Mounted LittleFS at %s (device: %s)", path, dev->name);
     return mnt;
 }

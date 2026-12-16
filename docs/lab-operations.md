@@ -217,9 +217,9 @@ Hard limits:
 
 - **No BL31 / TF-A flashing** on any board (#976). The patched Jetson BL31 is
   owner work until a build, flash and valid-verification guide exists.
-- **Don't read `files.lfs` through labctl.** `0:/slmstore/files.lfs` (a
-  LittleFS image on a Pi 5 card, about 8 MB, that current kernels don't open,
-  #1551) dropped the session's labctl MCP connection when read with
+- **Don't read `files.lfs` through labctl.** `0:/slmstore/files.lfs` (the
+  `/mnt/files` store on a Pi 5 card, 32 MB, or 8 MB from an older build)
+  dropped the session's labctl MCP connection when read with
   `sdwire_cat` on 2026-11-15, and the session's claims lapsed. Read only small
   card files; record a large file's size from `sdwire_ls`.
 
@@ -431,9 +431,11 @@ The SLM-OS boot partition (FAT32, label `SLMOS`) holds the Pi firmware
 and, on a card built from the reference `deploy/pi5/config.txt`, the
 `armstub8-2712.bin` that config names (the patched TF-A BL31 from
 `make tfa-pi5`; [`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md)). SLM-OS's own
-files live under `0:/slmstore/` (the policy autoload store, and on some cards
-an old `files.lfs` that current kernels don't open, #1551). pi-5-2's card had
-no `slmstore` directory on 2026-12-16.
+files live under `0:/slmstore/`: the policy autoload store and `files.lfs`, the
+`/mnt/files` store that the first boot creates
+([`filesystem.md`](filesystem.md#the-store-on-the-sd-card)). `files.lfs` holds
+the SSH host key and password hashes of a `NET_SSHD=ON` build, unencrypted.
+pi-5-2's card had no `slmstore` directory on 2026-12-16.
 
 ### Jetson networking smoke test
 

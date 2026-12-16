@@ -322,7 +322,7 @@ The embedded demo is at `/mnt/files/demo.lua`, not a relative path. Use the full
 slmos> lua-admin /mnt/files/demo.lua
 ```
 
-If the file is missing, the LittleFS filesystem may not have mounted. Check boot output for `LittleFS mounted at /mnt/files`. A clean reboot should restore it (the demo is written at every boot by `demo_init()`).
+If the file is missing, the LittleFS filesystem may not have mounted. Check boot output for `Mounted LittleFS at /mnt/files`. A reboot restores the file: `demo_init()` compares it at every boot and writes it when it is missing or different.
 
 ### Demo hangs after "Starting Sensor Monitor"
 
