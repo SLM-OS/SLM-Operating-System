@@ -284,24 +284,31 @@ boot-test kernel keeps the RAM disk.
 One LittleFS operation runs from start to end with interrupts off on the CPU
 that executes it, with all the card reads and writes it needs (#1450). For that
 time the CPU takes no timer tick and no device interrupt; for a command typed
-on the serial console this is usually CPU 0. Two cases are long:
+on the serial console this is usually CPU 0. Two things take long:
 
-- **The first operation after a boot that needs a free block.** This is an
-  everyday case, also when only small files are written. The operation walks
-  everything stored and reads it from the card, so the time grows with the
-  amount stored. A `mkdir`, a file of more than 512 bytes and the first `df` do
-  this. Later walks in the same boot find the blocks in RAM. On a Pi 5 with
-  12 MB stored, the first `mkdir` after a boot took 2.4 s.
-- **Closing a file.** The close writes everything that the card does not have
-  yet, so a new file of several MB is written in one section.
+- **The first search for a free block after a boot.** It walks everything stored
+  and reads it from the card, so its time follows the amount of data already
+  stored, not the size of the write. This is an everyday case, also when only
+  small files are written: the first `mkdir`, the first file of more than 512
+  bytes or the first `df` pays for it. Later walks in the same boot find the
+  blocks in RAM.
+- **Closing a large new file.** The close writes everything that the card does
+  not have yet in one section, so its time follows the size of the file.
 
-| Longest time with interrupts off, 12 MB stored | Pi 5 | QEMU (ARM64, emulated CPU) |
+| Longest time with interrupts off | Pi 5 | QEMU (ARM64, emulated CPU) |
 |---|---|---|
-| First walk after a boot | 2.36 s (`mkdir`) | 3.7 s (`df`) |
-| Copying the 12 MB file | 4.42 s | 7.4 s |
+| First walk after a boot, 12 MB stored | 2.36 s | 3.7 s |
+| First walk after a boot, 24 MB stored | 4.74 s | 6.5 s |
+| Copying a 12 MB file, 12 MB stored | 4.42 s | 6.8 to 7.4 s |
 
-The whole copy took 9.3 to 10.3 s on the Pi 5. Pi 5 figures: pi-5-2,
-2026-12-16, image 5c945356. The QEMU times do not predict a board.
+Pi 5 figures: pi-5-2, 2026-12-16, image 5c945356. The 24 MB figure comes from a
+run of 13-byte copies that ended with `df`. The whole 12 MB copy took 9.3 to
+10.3 s. The QEMU times do not predict a board.
+
+**Serial input sent during that time is lost or garbled**, because the UART's
+receive buffer overflows. Of ten short commands sent about 1 s apart during the
+4.74 s, four arrived intact. A script waits for the prompt before it sends the
+next command.
 
 `df /mnt/files` prints the longest section since the mount, its own walk
 included. To measure another operation, run it first after a boot and `df` after
