@@ -19,7 +19,10 @@
 #include "../include/ramdisk.h"
 #include "../include/sdhci.h"
 #include "../include/fat32.h"
+#include "../include/pmm.h"
+#include "../include/uart.h"
 #include "../include/shell.h"
+#include "../include/kernel_cmd.h"
 #include "../include/vfs.h"
 #include "../include/sha256.h"
 #include "../include/littlefs_slm.h"
@@ -395,12 +398,370 @@ static void test_no_subcommand_rejected(void)
     TEST_ASSERT_TRUE(rc != 0);
 }
 
+/* ---- Power cut during `kernel promote` (#1552) ----
+ *
+ * Runs the real command against a RAM-backed card that logs every
+ * 512-byte block write with the block's previous contents. Undoing the
+ * log from the last write back to write N gives exactly the card a power
+ * cut after write N leaves behind, including the cuts between FatFs's own
+ * directory, FAT and FSINFO updates. The log is a stack, so a follow-up
+ * command can run on a cut card and be undone too.
+ *
+ * Not modelled: a card that damages blocks it was not writing, or that
+ * leaves the block being written half old and half new. */
+
+#define PC_BLOCK              512u
+#define PC_BLOCK_COUNT        (48u * 1024u * 1024u / PC_BLOCK)  /* FAT32 minimum, see test_fat32.c */
+#define PC_LOG_MAX            2048u
+#define PC_IMAGE_SIZE         (80u * 1024u)   /* chain spans two FAT sectors at 512 B clusters */
+#define PC_DIR_ALIGNMENTS     16u             /* directory entries per 512-byte sector */
+#define PC_NO_FAIL            UINT32_MAX
+
+struct pc_log_entry {
+    uint32_t block;
+    uint8_t  before[PC_BLOCK];
+};
+
+static struct {
+    struct blkdev        dev;         /* what boot_media hands out */
+    struct blkdev       *ram;         /* backing store */
+    struct pc_log_entry *log;
+    size_t               log_pages;
+    uint32_t             writes;      /* log depth */
+    uint32_t             fail_at;     /* log depth at which one write fails */
+    bool                 overflow;
+    bool                 ready;       /* card built; a failed assert only
+                                       * returns from the helper it is in */
+    uint32_t             start;       /* log depth of the populated card */
+    unsigned             bad;         /* cut points with no whole kernel */
+} g_pc;
+
+static int pc_read(struct blkdev *dev, uint32_t block, uint32_t off,
+                   void *buffer, uint32_t size)
+{
+    (void)dev;
+    return g_pc.ram->ops->read(g_pc.ram, block, off, buffer, size);
+}
+
+static int pc_prog(struct blkdev *dev, uint32_t block, uint32_t off,
+                   const void *buffer, uint32_t size)
+{
+    (void)dev;
+    if (off != 0 || (size % PC_BLOCK) != 0) {
+        return BLKDEV_ERR_INVAL;
+    }
+    for (uint32_t i = 0; i < size / PC_BLOCK; i++) {
+        if (g_pc.writes == g_pc.fail_at) {
+            g_pc.fail_at = PC_NO_FAIL;
+            return BLKDEV_ERR_IO;
+        }
+        if (g_pc.writes >= PC_LOG_MAX) {
+            g_pc.overflow = true;
+            return BLKDEV_ERR_IO;
+        }
+        struct pc_log_entry *e = &g_pc.log[g_pc.writes];
+        e->block = block + i;
+        int rc = g_pc.ram->ops->read(g_pc.ram, e->block, 0, e->before, PC_BLOCK);
+        if (rc != BLKDEV_OK) {
+            return rc;
+        }
+        rc = g_pc.ram->ops->prog(g_pc.ram, e->block, 0,
+                                 (const uint8_t *)buffer + i * PC_BLOCK, PC_BLOCK);
+        if (rc != BLKDEV_OK) {
+            return rc;
+        }
+        g_pc.writes++;
+    }
+    return BLKDEV_OK;
+}
+
+static const struct blkdev_ops pc_ops = { .read = pc_read, .prog = pc_prog };
+
+/* Put the card back to the state it had after `depth` logged writes. */
+static void pc_undo_to(uint32_t depth)
+{
+    while (g_pc.writes > depth) {
+        struct pc_log_entry *e = &g_pc.log[--g_pc.writes];
+        TEST_ASSERT_EQUAL_INT(BLKDEV_OK,
+            g_pc.ram->ops->prog(g_pc.ram, e->block, 0, e->before, PC_BLOCK));
+    }
+}
+
+/* Image contents: `which` 0 is the kernel on the card, 1 the staged one. */
+static void pc_image_chunk(int which, uint32_t chunk, uint8_t *buf)
+{
+    for (uint32_t i = 0; i < PC_BLOCK; i++) {
+        buf[i] = (uint8_t)(i + chunk * 7u + (which ? 0x80u : 0u));
+    }
+}
+
+static void pc_write_image(const char *path, int which)
+{
+    static uint8_t buf[PC_BLOCK];
+    static FIL fp;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, path, FA_WRITE | FA_CREATE_ALWAYS));
+    for (uint32_t c = 0; c < PC_IMAGE_SIZE / PC_BLOCK; c++) {
+        UINT n = 0;
+        pc_image_chunk(which, c, buf);
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_write(&fp, buf, PC_BLOCK, &n));
+        TEST_ASSERT_EQUAL_UINT32(PC_BLOCK, n);
+    }
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
+static bool pc_file_is_image(const char *path, int which)
+{
+    static uint8_t want[PC_BLOCK], got[PC_BLOCK];
+    static FIL fp;
+    if (f_open(&fp, path, FA_READ) != FR_OK) {
+        return false;
+    }
+    bool ok = f_size(&fp) == PC_IMAGE_SIZE;
+    for (uint32_t c = 0; ok && c < PC_IMAGE_SIZE / PC_BLOCK; c++) {
+        UINT n = 0;
+        pc_image_chunk(which, c, want);
+        ok = f_read(&fp, got, PC_BLOCK, &n) == FR_OK && n == PC_BLOCK &&
+             memcmp(got, want, PC_BLOCK) == 0;
+    }
+    f_close(&fp);
+    return ok;
+}
+
+/* Would a plain power-on find a whole kernel? The card's config.txt has
+ * `kernel=kernel_2712.img` (deploy/pi5/config.txt), so that is the only
+ * name that counts; it must hold all of the old or all of the new image. */
+static bool pc_card_boots(void)
+{
+    static FATFS fs;
+    fatfs_disk_attach(&g_pc.dev);
+    bool ok = f_mount(&fs, VOL, 1) == FR_OK &&
+              (pc_file_is_image(KERNEL_IMG_PATH, 0) ||
+               pc_file_is_image(KERNEL_IMG_PATH, 1));
+    f_mount(NULL, VOL, 0);
+    fatfs_disk_detach();
+    return ok;
+}
+
+static void pc_card_create(void)
+{
+    g_pc.log_pages = (PC_LOG_MAX * sizeof(struct pc_log_entry) + PAGE_SIZE - 1)
+                     / PAGE_SIZE;
+    g_pc.ready = false;
+    g_pc.log = pmm_alloc_pages(g_pc.log_pages);
+    g_pc.ram = ramdisk_create("kc_powercut", PC_BLOCK, PC_BLOCK_COUNT);
+    TEST_ASSERT_NOT_NULL(g_pc.log);
+    TEST_ASSERT_NOT_NULL(g_pc.ram);
+
+    f_mount(NULL, VOL, 0);
+    fatfs_disk_detach();
+    fatfs_disk_attach(g_pc.ram);   /* formatting is not logged */
+    LBA_t plist[] = { 100, 0, 0, 0 };
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_fdisk(0, plist, mkfs_work));
+    MKFS_PARM opt = { .fmt = FM_FAT32, .n_fat = 2, .au_size = PC_BLOCK };
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkfs(VOL, &opt, mkfs_work, sizeof(mkfs_work)));
+    fatfs_disk_detach();
+
+    g_pc.dev = *g_pc.ram;
+    g_pc.dev.ops = &pc_ops;
+    g_pc.writes = 0;
+    g_pc.fail_at = PC_NO_FAIL;
+    g_pc.overflow = false;
+    boot_media_test_set_device(&g_pc.dev);
+    g_pc.ready = true;
+}
+
+static void pc_card_destroy(void)
+{
+    boot_media_test_clear_device();
+    f_mount(NULL, VOL, 0);
+    fatfs_disk_detach();
+    ramdisk_destroy(g_pc.ram);
+    if (g_pc.log) {
+        pmm_free_pages(g_pc.log, g_pc.log_pages);
+    }
+    g_pc.ram = NULL;
+    g_pc.log = NULL;
+}
+
+/* A card with an active kernel and a staged one. `pads` one-entry files
+ * come first, so that over 16 values the names land on every alignment
+ * in a directory sector: whether a directory update is one block write
+ * or two depends on it. Sets g_pc.start, and g_pc.ready on success. */
+static void pc_card_populate(unsigned pads)
+{
+    static FATFS fs;
+    static FIL fp;
+    g_pc.ready = false;
+    pc_undo_to(0);
+    fatfs_disk_attach(&g_pc.dev);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
+    for (unsigned i = 0; i < pads; i++) {
+        char name[] = VOL "/PAD0";
+        name[sizeof(name) - 2] = (char)('A' + i);
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, name, FA_WRITE | FA_CREATE_ALWAYS));
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+    }
+    pc_write_image(KERNEL_IMG_PATH, 0);
+    pc_write_image(TRYBOOT_IMG_PATH, 1);
+
+    /* The sidecar `kernel stage` writes: SHA-256 in hex plus newline. */
+    static uint8_t buf[PC_BLOCK];
+    struct sha256_ctx ctx;
+    uint8_t digest[SHA256_DIGEST_LEN];
+    char hex[SHA256_HEX_LEN + 2];
+    sha256_init(&ctx);
+    for (uint32_t c = 0; c < PC_IMAGE_SIZE / PC_BLOCK; c++) {
+        pc_image_chunk(1, c, buf);
+        sha256_update(&ctx, buf, PC_BLOCK);
+    }
+    sha256_final(&ctx, digest);
+    sha256_bytes_to_hex(digest, hex);
+    hex[SHA256_HEX_LEN] = '\n';
+    UINT n = 0;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, TRYBOOT_SHA_PATH, FA_WRITE | FA_CREATE_ALWAYS));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_write(&fp, hex, SHA256_HEX_LEN + 1, &n));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+    f_mount(NULL, VOL, 0);
+    fatfs_disk_detach();
+    TEST_ASSERT_FALSE(g_pc.overflow);
+    TEST_ASSERT_TRUE(pc_card_boots());
+    g_pc.start = g_pc.writes;
+    g_pc.ready = true;
+}
+
+/* Cut the power after every block write of one promote, for every
+ * directory alignment. `followup` (may be NULL) is a command the operator
+ * could run on a card that still booted after the cut. Counts in
+ * g_pc.bad the cut points that leave no whole kernel. */
+static void pc_promote_cut_sweep(const char *followup)
+{
+    g_pc.bad = 0;
+    for (unsigned pads = 0; pads < PC_DIR_ALIGNMENTS; pads++) {
+        pc_card_populate(pads);
+        TEST_ASSERT_TRUE(g_pc.ready);
+        uint32_t start = g_pc.start;
+        TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel promote"));
+        uint32_t total = g_pc.writes - start;
+        TEST_ASSERT_TRUE(total > 0);
+        unsigned bad = 0;
+        uint32_t first = 0, last = 0;
+        for (uint32_t n = total + 1; n-- > 0; ) {
+            pc_undo_to(start + n);
+            if (followup) {
+                if (!pc_card_boots()) {
+                    continue;          /* counted by the plain sweep */
+                }
+                (void)shell_execute(followup);   /* may refuse; the card must boot */
+            }
+            if (!pc_card_boots()) {
+                first = n;
+                if (bad++ == 0) {
+                    last = n;
+                }
+            }
+        }
+        TEST_ASSERT_FALSE(g_pc.overflow);
+        if (bad) {
+            uart_printf("  promote power cut%s%s: dir alignment %u, %u block "
+                        "writes: no whole kernel_2712.img in %u cut(s), "
+                        "after write %u..%u\n",
+                        followup ? " + " : "", followup ? followup : "",
+                        pads, (unsigned)total, bad,
+                        (unsigned)first, (unsigned)last);
+        }
+        g_pc.bad += bad;
+    }
+}
+
+static void pc_sweep_test(const char *followup)
+{
+    pc_card_create();
+    if (g_pc.ready) {
+        pc_promote_cut_sweep(followup);
+    }
+    pc_card_destroy();
+    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);   /* cuts with no whole kernel */
+}
+
+static void test_promote_power_cut_keeps_a_whole_kernel(void)
+{
+    pc_sweep_test(NULL);
+}
+
+/* A cut can leave kernel_2712.img and tryboot.img naming the same
+ * clusters. The card boots, but freeing one name frees the other's
+ * data. */
+static void test_rollback_after_promote_power_cut_keeps_kernel(void)
+{
+    pc_sweep_test("kernel rollback");
+}
+
+static void test_promote_after_promote_power_cut_keeps_kernel(void)
+{
+    pc_sweep_test("kernel promote");
+}
+
+/* One failed block write, at every position, with the card working again
+ * afterwards. */
+static void pc_promote_write_error_sweep(void)
+{
+    g_pc.bad = 0;
+    for (unsigned pads = 0; pads < PC_DIR_ALIGNMENTS; pads++) {
+        pc_card_populate(pads);
+        TEST_ASSERT_TRUE(g_pc.ready);
+        for (uint32_t n = 0; ; n++) {
+            pc_undo_to(g_pc.start);
+            g_pc.fail_at = g_pc.start + n;
+            int rc = shell_execute("kernel promote");
+            bool hit = g_pc.fail_at == PC_NO_FAIL;
+            g_pc.fail_at = PC_NO_FAIL;
+            if (!hit) {
+                TEST_ASSERT_EQUAL_INT(0, rc);
+                TEST_ASSERT_TRUE(n > 0);
+                break;                 /* promote makes fewer writes */
+            }
+            if (!pc_card_boots()) {
+                uart_printf("  promote write error: dir alignment %u, write "
+                            "%u failed: no whole kernel_2712.img\n",
+                            pads, (unsigned)n + 1);
+                g_pc.bad++;
+            }
+        }
+    }
+    TEST_ASSERT_FALSE(g_pc.overflow);
+}
+
+static void test_promote_write_error_keeps_a_whole_kernel(void)
+{
+    pc_card_create();
+    if (g_pc.ready) {
+        pc_promote_write_error_sweep();
+    }
+    pc_card_destroy();
+    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
+}
+
+/* A TEST_FILTER run starts before the shell task has registered the
+ * external commands; in a full run `kernel` is already there. */
+static void ensure_kernel_command(void)
+{
+    extern shell_cmd_t external_commands[];
+    extern int num_external_commands;
+    for (int i = 0; i < num_external_commands; i++) {
+        if (strcmp(external_commands[i].name, "kernel") == 0) {
+            return;
+        }
+    }
+    kernel_cmd_register_shell();
+}
+
 int test_suite_kernel_cmd(void)
 {
     UnityBegin("kernel admin command surface tests");
 
     /* One-time payload + expected-hash setup. */
     build_source_payload();
+    ensure_kernel_command();
 
     RUN_TEST(test_status_runs_without_card_or_stage);
     RUN_TEST(test_stage_writes_image_and_sha_sidecar);
@@ -412,6 +773,10 @@ int test_suite_kernel_cmd(void)
     RUN_TEST(test_full_lifecycle_stage_promote_stage_rollback);
     RUN_TEST(test_unknown_subcommand_rejected);
     RUN_TEST(test_no_subcommand_rejected);
+    RUN_TEST(test_promote_power_cut_keeps_a_whole_kernel);
+    RUN_TEST(test_rollback_after_promote_power_cut_keeps_kernel);
+    RUN_TEST(test_promote_after_promote_power_cut_keeps_kernel);
+    RUN_TEST(test_promote_write_error_keeps_a_whole_kernel);
 
     return UnityEnd();
 }
