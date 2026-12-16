@@ -24,8 +24,9 @@ options, both off by default:
   at that point, and a cut then lands inside a real write of the sector, which
   a plain wait does not test.
 
-The order and contents of promote's writes are the same as in the normal build.
-The time between them is not. Results from these builds are labelled
+Apart from those extra rewrites of the switch sector, the order and contents of
+promote's writes are the same as in the normal build. The time between them is
+not. Results from these builds are labelled
 "stretched".
 
 ## Images

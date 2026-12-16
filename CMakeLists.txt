@@ -2991,13 +2991,13 @@ boot
             #    -H records the partition start (hidden_sectors); -T is
             #    the FAT total sector count. With 131072 sectors (> 65535)
             #    mformat writes TotSec32 correctly for FAT32.
-            COMMAND ${MFORMAT} -i ${X86_DISK_IMG}1M
+            COMMAND ${MFORMAT} -i ${X86_DISK_IMG}@@1M
                     -F -v SLMOS -H ${X86_ESP_FIRST_SECTOR} -T ${X86_ESP_SECTOR_COUNT} ::
-            COMMAND ${MMD} -i ${X86_DISK_IMG}1M ::/EFI
-            COMMAND ${MMD} -i ${X86_DISK_IMG}1M ::/EFI/BOOT
-            COMMAND ${MMD} -i ${X86_DISK_IMG}1M ::/slmos
-            COMMAND ${MCOPY} -i ${X86_DISK_IMG}1M ${X86_GRUB_EFI} ::/EFI/BOOT/BOOTX64.EFI
-            COMMAND ${MCOPY} -i ${X86_DISK_IMG}1M $<TARGET_FILE:slmos.elf> ::/slmos/kernel.elf
+            COMMAND ${MMD} -i ${X86_DISK_IMG}@@1M ::/EFI
+            COMMAND ${MMD} -i ${X86_DISK_IMG}@@1M ::/EFI/BOOT
+            COMMAND ${MMD} -i ${X86_DISK_IMG}@@1M ::/slmos
+            COMMAND ${MCOPY} -i ${X86_DISK_IMG}@@1M ${X86_GRUB_EFI} ::/EFI/BOOT/BOOTX64.EFI
+            COMMAND ${MCOPY} -i ${X86_DISK_IMG}@@1M $<TARGET_FILE:slmos.elf> ::/slmos/kernel.elf
             DEPENDS ${X86_GRUB_EFI} slmos.elf
             COMMENT "Building UEFI disk image ${X86_DISK_IMG}"
             VERBATIM
