@@ -1010,6 +1010,26 @@ static void test_ap_entry_stack_sysv_aligned(void)
 }
 
 #if defined(ENABLE_BOOT_TESTS)      /* sched_start_seen[]; main kernels build this file too */
+/* The APs enter the scheduler while CPU 0 goes on to the tests, so a filtered
+ * run can get here first on a loaded host. Wait up to 2 s for each online AP
+ * to have left scheduler_start() and taken a tick. */
+static void ap_start_wait(void)
+{
+    for (int i = 0; i < 200; i++) {
+        bool all = true;
+        for (uint32_t c = 1; c < MAX_CPUS; c++) {
+            if (cpu_data[c].online && (sched_start_seen[c].switched == 0 ||
+                                       sched_start_seen[c].first_tick_pd1 == 0)) {
+                all = false;
+            }
+        }
+        if (all) {
+            return;
+        }
+        sleep_ms(10);
+    }
+}
+
 /*
  * Test: every AP enters the scheduler through scheduler_start() with its own
  * CPU id (#1550). The argument selects the run queue to lock and pick from
@@ -1022,6 +1042,7 @@ static void test_ap_scheduler_start_own_cpu(void)
     uint32_t wrong = 0;
     uint32_t aps = 0;
 
+    ap_start_wait();
     for (uint32_t c = 1; c < MAX_CPUS; c++) {
         if (!cpu_data[c].online) {
             continue;
@@ -1056,6 +1077,7 @@ static void test_ap_pending_boot_tick_does_not_switch(void)
     uint32_t aps = 0;
     uint32_t pending = 0;
 
+    ap_start_wait();
     for (uint32_t c = 1; c < MAX_CPUS; c++) {
         if (!cpu_data[c].online) {
             continue;
