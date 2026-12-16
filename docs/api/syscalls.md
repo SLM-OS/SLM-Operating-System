@@ -233,7 +233,8 @@ unmapped.
 EL0 code includes `kernel/include/user_syscall.h`. Each stub puts the
 arguments in registers and executes `SVC #0`. The stubs are always inlined,
 because a separate function would be placed in kernel text, which EL0 cannot
-execute.
+execute. Every syscall overwrites `x0`, so a stub with an argument in `x0` has
+to declare it as an input and an output (`"+r"`), even if it returns nothing.
 
 ```c
 #include "user_syscall.h"
