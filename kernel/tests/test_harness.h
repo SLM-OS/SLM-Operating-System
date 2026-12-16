@@ -158,6 +158,9 @@ int test_suite_hef_parser(void);
 /* LittleFS integration tests */
 int test_suite_littlefs(void);
 
+/* /mnt/files store on the SD card (#1551) */
+int test_suite_files_store(void);
+
 /* Networking tests (QEMU only) */
 int test_suite_net(void);
 
@@ -375,6 +378,8 @@ int test_suite_admin_telemetry(void);
 int test_suite_telemetry_feed(void);
 int test_suite_rtlock(void);   /* test_rtlock.c: Rust RtLock, net_pump path + priority (#1104) */
 int test_suite_s5_l6(void);   /* test_s5_l6.c: lock-section audit unsafe rows (#1365 S5) */
+
+int test_suite_lua_task_kill(void);   /* test_lua_task_kill.c: a killed Lua task gives everything back (#1555) */
 
 /* Model engine registry + .meta parser tests (admin & telemetry, M5) */
 int test_suite_model_engine(void);

@@ -199,7 +199,8 @@ jobs:
       - name: QEMU
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends qemu-system-arm
+          # mtools: make test's test-files-persist step makes an SD card image.
+          sudo apt-get install -y -q --no-install-recommends qemu-system-arm mtools
           qemu-system-aarch64 --version | head -1
       - name: Quarantine-script self-test
         run: bash scripts/ci/test_make_test_quarantine.sh

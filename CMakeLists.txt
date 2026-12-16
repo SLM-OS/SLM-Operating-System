@@ -1070,6 +1070,7 @@ set(KERNEL_SOURCES
     # LittleFS wrapper and VFS adapter
     kernel/fs/littlefs_slm.c
     kernel/fs/littlefs_vfs.c
+    kernel/fs/files_mount.c
 
     # FatFs library (Elm-Chan R0.16 vendored under kernel/lib/fatfs/).
     # Used by the dynamic-kernel-replace path (#368) to read/write
@@ -1218,6 +1219,7 @@ set(TEST_SOURCES
     kernel/tests/test_telemetry_feed.c
     kernel/tests/test_rtlock.c
     kernel/tests/test_s5_l6.c
+    kernel/tests/test_lua_task_kill.c
     kernel/tests/test_model_engine.c
     kernel/tests/test_gpu.c
     kernel/tests/test_vfs.c
@@ -1242,6 +1244,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_hef.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_hef_parser.c>
     kernel/tests/test_littlefs.c
+    kernel/tests/test_files_store.c
     kernel/tests/test_x86_boot.c
     kernel/tests/test_elf.c
     # Platform-neutral protocol tests (the proto helpers are pure

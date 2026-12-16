@@ -1873,12 +1873,8 @@ int help_init(void)
         path[pos++] = '.'; path[pos++] = 't'; path[pos++] = 'x'; path[pos++] = 't';
         path[pos] = '\0';
 
-        /* Write help text */
-        int f = littlefs_file_open(mnt, path, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-        if (f >= 0) {
-            littlefs_file_write(mnt, f, e->text, strlen(e->text));
-            littlefs_file_close(mnt, f);
-        }
+        /* Write help text (only when it differs from the file) */
+        (void)littlefs_put_file(mnt, path, e->text, strlen(e->text));
     }
 
     return 0;

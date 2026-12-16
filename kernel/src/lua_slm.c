@@ -195,6 +195,10 @@ static int l_tasks(lua_State *L) {
     return 1;
 }
 
+/* Defined with the state management at the end of the file. */
+struct lua_task_ctx;
+static lua_State *lua_slm_newstate_mode(bool admin, struct lua_task_ctx *ctx);
+
 /* Forward-declared: defined alongside the msg_subscribe machinery
  * further down the file (#207). */
 static void lua_msg_drain(lua_State *L);
@@ -920,27 +924,19 @@ struct lua_state_slot {
     lua_State *L;
     int component_idx;
     uint8_t active;
+    uint8_t warn_on;                    /* lua_slm_warn: warn("@on") */
+    uint8_t warn_cont;                  /* lua_slm_warn: inside a message */
+    struct lua_task_ctx *ctx;           /* Lua task owning the state, or NULL */
 };
 
 static struct lua_state_slot lua_state_slots[LUA_MSG_COMPONENT_CAP];
 static DEFINE_SPINLOCK(lua_state_slots_lock);
 static volatile int          lua_state_count = 0;
 
-static void lua_state_count_inc(void)
+/* Heap tag of the state in `slot` (lua_heap_realloc); never 0. */
+static uint32_t lua_state_slot_owner(const struct lua_state_slot *slot)
 {
-    irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
-    lua_state_count++;
-    spin_unlock_irqrestore(&lua_state_slots_lock, flags);
-}
-
-static int lua_state_count_dec_and_test_zero(void)
-{
-    int is_zero;
-    irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
-    if (lua_state_count > 0) lua_state_count--;
-    is_zero = (lua_state_count == 0);
-    spin_unlock_irqrestore(&lua_state_slots_lock, flags);
-    return is_zero;
+    return (uint32_t)(slot - lua_state_slots) + 1u;
 }
 
 static struct lua_state_slot *lua_state_slot_from_state(lua_State *L)
@@ -955,29 +951,66 @@ static int lua_state_component_idx(lua_State *L)
     return slot ? slot->component_idx : -1;
 }
 
-static struct lua_state_slot *lua_state_slot_alloc(lua_State *L)
+/* ============================================================================
+ * Lua-task context (#208); see "Lua-defined task trampoline" below.
+ * ============================================================================ */
+
+#define LUA_TASK_NAME_LEN 32
+
+struct lua_task_ctx {
+    uint8_t active;                     /* claimed; __atomic access only */
+    char name[LUA_TASK_NAME_LEN];
+    uint8_t *bytecode;
+    size_t bytecode_len;
+    size_t bytecode_pages;
+    /* The task's lua_State slot while it holds one. Written only under
+     * lua_state_slots_lock, with the slot itself, so a kill at any point
+     * leaves both or neither (#1555). */
+    struct lua_state_slot *slot;
+};
+
+static struct lua_task_ctx lua_task_ctxs[LUA_TASK_MAX_CTX];
+
+/* Reserve a slot and count the state, before anything of it is allocated:
+ * lua_state_slot_release() resets the heap when the count reaches 0. */
+static struct lua_state_slot *lua_state_slot_alloc(struct lua_task_ctx *ctx)
 {
+    struct lua_state_slot *slot = NULL;
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
     for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
         if (!lua_state_slots[i].active) {
-            lua_state_slots[i].active = 1;
-            lua_state_slots[i].L = L;
-            lua_state_slots[i].component_idx = LUA_MSG_COMPONENT_BASE + i;
-            spin_unlock_irqrestore(&lua_state_slots_lock, flags);
-            return &lua_state_slots[i];
+            slot = &lua_state_slots[i];
+            slot->active = 1;
+            slot->L = NULL;
+            slot->component_idx = LUA_MSG_COMPONENT_BASE + i;
+            slot->warn_on = 0;
+            slot->warn_cont = 0;
+            slot->ctx = ctx;
+            if (ctx) ctx->slot = slot;
+            lua_state_count++;
+            break;
         }
     }
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
-    return NULL;
+    return slot;
 }
 
-static void lua_state_slot_free(struct lua_state_slot *slot)
+/* Give back a slot whose state's memory is already freed. With the last
+ * state gone the shared Lua heap is reset, under the lock that a new state
+ * needs to be counted before it allocates. */
+static void lua_state_slot_release(struct lua_state_slot *slot)
 {
-    if (!slot) return;
+    extern void heap_reset(void);
+
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+    if (slot->ctx) slot->ctx->slot = NULL;
+    slot->ctx = NULL;
     slot->active = 0;
     slot->L = NULL;
     slot->component_idx = 0;
+    if (--lua_state_count == 0) {
+        heap_reset();
+    }
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }
 
@@ -1224,6 +1257,20 @@ void lua_msg_subs_force_unlock_for_test(void)
     spin_unlock(&lua_msg_subs_lock);
 }
 #endif
+
+/* Forget the subscriptions of a killed task's state (#1555), without
+ * touching the state: its registry goes with its heap blocks. */
+static void lua_msg_subs_drop(int component_idx)
+{
+    irq_flags_t flags = spin_lock_irqsave(&lua_msg_subs_lock);
+    for (int i = 0; i < LUA_MSG_MAX_SUBS; i++) {
+        if (lua_msg_subs[i].active &&
+            lua_msg_subs[i].component_idx == component_idx) {
+            lua_msg_subs[i].active = 0;
+        }
+    }
+    spin_unlock_irqrestore(&lua_msg_subs_lock, flags);
+}
 
 /* Teardown helper — release all Lua refs belonging to this state and
  * ask the router to drop the Lua mailbox if no Lua sub remains. Called
@@ -1969,20 +2016,11 @@ static int l_gpu_use_status(lua_State *L) {
  * lua_State per task — the shared Lua heap tracks live-state count so
  * heap_reset only fires when every state is closed.
  *
- * Context pool is static; no malloc in the binding hot path.
+ * Context pool is static (struct lua_task_ctx above); no malloc in the
+ * binding hot path. The context and everything it names are released by
+ * lua_task_release(), exactly once: by the task itself when the function
+ * returns, or by the task's cleanup callback when it is killed (#1555).
  */
-
-#define LUA_TASK_NAME_LEN 32
-
-struct lua_task_ctx {
-    uint8_t active;
-    char name[LUA_TASK_NAME_LEN];
-    uint8_t *bytecode;
-    size_t bytecode_len;
-    size_t bytecode_pages;
-};
-
-static struct lua_task_ctx lua_task_ctxs[LUA_TASK_MAX_CTX];
 
 /* Accumulator for lua_dump — writes bytecode into a PMM-backed buffer as
  * lua_dump streams chunks. Tracks a current offset and a capacity; grows
@@ -2021,28 +2059,112 @@ static int lua_dump_writer(lua_State *L, const void *p, size_t sz, void *ud)
     return 0;
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+static uint32_t lua_task_idle_releases;     /* __atomic access only */
+
+/* Kernel-test hook (kernel/tests/test_lua_task_kill.c, #1555): the
+ * Lua-task resources in use right now. Boot-test builds only. */
+void lua_slm_usage_for_test(struct lua_slm_usage *u)
+{
+    extern void msg_router_get_subscriptions(int component_idx,
+                                             char (*topic_names)[16],
+                                             int *count_out, int max_topics);
+
+    u->task_ctxs = 0;
+    for (int i = 0; i < LUA_TASK_MAX_CTX; i++) {
+        if (__atomic_load_n(&lua_task_ctxs[i].active, __ATOMIC_ACQUIRE)) {
+            u->task_ctxs++;
+        }
+    }
+
+    u->state_slots = 0;
+    irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+    for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
+        if (lua_state_slots[i].active) {
+            u->state_slots++;
+        }
+    }
+    u->states = (uint32_t)lua_state_count;
+    spin_unlock_irqrestore(&lua_state_slots_lock, flags);
+
+    u->msg_subs = 0;
+    flags = spin_lock_irqsave(&lua_msg_subs_lock);
+    for (int i = 0; i < LUA_MSG_MAX_SUBS; i++) {
+        if (lua_msg_subs[i].active) {
+            u->msg_subs++;
+        }
+    }
+    spin_unlock_irqrestore(&lua_msg_subs_lock, flags);
+
+    u->router_subs = 0;
+    for (int i = LUA_MSG_COMPONENT_BASE; i < LUA_MSG_COMPONENT_MAX; i++) {
+        char name[1][16];       /* not written: room for 0 names */
+        int n = 0;
+        msg_router_get_subscriptions(i, name, &n, 0);
+        u->router_subs += (uint32_t)n;
+    }
+
+    u->heap_bytes = (uint32_t)lua_heap_used_for_test();
+    u->idle_releases = __atomic_load_n(&lua_task_idle_releases, __ATOMIC_RELAXED);
+}
+#endif
+
+/*
+ * Release what a Lua task holds and free its context. Also the task cleanup
+ * callback (task_set_cleanup), run by task_destroy() once the killed task is
+ * off its CPU: in the killer's task, or in the run-queue zombie reaper, on
+ * the stack of whichever task called schedule(). So it must not block, print
+ * or run Lua: a killed task's __gc finalizers never run, and its state is
+ * not closed but dropped, because the kill can have stopped Lua at any
+ * instruction. Every lock taken here is an irqsave lock, which a task
+ * cannot have been killed (switched out) inside.
+ */
+static void lua_task_release(void *arg)
+{
+    struct lua_task_ctx *ctx = (struct lua_task_ctx *)arg;
+    struct lua_state_slot *slot = ctx->slot;
+#if defined(ENABLE_BOOT_TESTS)
+    if (!__atomic_load_n(&ctx->active, __ATOMIC_ACQUIRE)) {
+        __atomic_fetch_add(&lua_task_idle_releases, 1u, __ATOMIC_RELAXED);
+    }
+#endif
+    if (slot) {
+        lua_msg_subs_drop(slot->component_idx);
+        msg_router_unsubscribe_all(slot->component_idx);
+        (void)lua_heap_free_owner(lua_state_slot_owner(slot));
+        lua_state_slot_release(slot);           /* clears ctx->slot */
+    }
+    if (ctx->bytecode) {
+        pmm_free_pages(ctx->bytecode, ctx->bytecode_pages);
+        ctx->bytecode = NULL;
+    }
+    __atomic_store_n(&ctx->active, 0, __ATOMIC_RELEASE);
+}
+
 static void lua_task_entry(void *arg)
 {
     struct lua_task_ctx *ctx = (struct lua_task_ctx *)arg;
-    lua_State *L = lua_slm_newstate();
+    lua_State *L = lua_slm_newstate_mode(false, ctx);
     if (!L) {
         shell_printf("[lua task %s] failed to create state\n", ctx->name);
-        goto cleanup;
+    } else {
+        if (luaL_loadbuffer(L, (const char *)ctx->bytecode, ctx->bytecode_len,
+                            ctx->name) != LUA_OK ||
+            lua_pcall(L, 0, 0, 0) != LUA_OK) {
+            const char *err = lua_tostring(L, -1);
+            shell_printf("[lua task %s] error: %s\n",
+                        ctx->name, err ? err : "(unknown)");
+        }
+        lua_slm_close(L);
     }
 
-    if (luaL_loadbuffer(L, (const char *)ctx->bytecode, ctx->bytecode_len,
-                        ctx->name) != LUA_OK ||
-        lua_pcall(L, 0, 0, 0) != LUA_OK) {
-        const char *err = lua_tostring(L, -1);
-        shell_printf("[lua task %s] error: %s\n",
-                    ctx->name, err ? err : "(unknown)");
-    }
-
-    lua_slm_close(L);
-
-cleanup:
-    if (ctx->bytecode) pmm_free_pages(ctx->bytecode, ctx->bytecode_pages);
-    ctx->active = 0;
+    /* Disarm the cleanup and release in one step for a kill: a killed task
+     * runs on until its next schedule(), which cannot come while IRQs are
+     * masked, and task_destroy() reads the callback only after that. */
+    irq_flags_t flags = irq_save();
+    task_set_cleanup(task_current(), NULL, NULL);
+    lua_task_release(ctx);
+    irq_restore(flags);
     task_exit();
 }
 
@@ -2067,7 +2189,14 @@ static int l_task_create(lua_State *L) {
     /* Grab a ctx slot before doing any allocation. */
     struct lua_task_ctx *ctx = NULL;
     for (int i = 0; i < LUA_TASK_MAX_CTX; i++) {
-        if (!lua_task_ctxs[i].active) { ctx = &lua_task_ctxs[i]; break; }
+        /* Atomic claim: admin states in two tasks can be here at once. */
+        uint8_t idle = 0;
+        if (__atomic_compare_exchange_n(&lua_task_ctxs[i].active, &idle, 1,
+                                        false, __ATOMIC_ACQUIRE,
+                                        __ATOMIC_RELAXED)) {
+            ctx = &lua_task_ctxs[i];
+            break;
+        }
     }
     if (!ctx) {
         lua_pushnil(L);
@@ -2089,6 +2218,7 @@ static int l_task_create(lua_State *L) {
     b.cap = 4096;
     b.data = (uint8_t *)pmm_alloc_pages(1);
     if (!b.data) {
+        lua_task_release(ctx);
         lua_pushnil(L);
         return 1;
     }
@@ -2099,6 +2229,7 @@ static int l_task_create(lua_State *L) {
 
     if (rc != 0 || b.oom) {
         if (b.data) pmm_free_pages(b.data, b.pages);
+        lua_task_release(ctx);
         lua_pushnil(L);
         return 1;
     }
@@ -2106,16 +2237,15 @@ static int l_task_create(lua_State *L) {
     ctx->bytecode = b.data;
     ctx->bytecode_len = b.len;
     ctx->bytecode_pages = b.pages;
-    ctx->active = 1;
 
     struct task *t = task_create_with_priority(ctx->name, lua_task_entry,
                                                ctx, TASK_PRIORITY_NORMAL);
     if (!t) {
-        pmm_free_pages(ctx->bytecode, ctx->bytecode_pages);
-        ctx->active = 0;
+        lua_task_release(ctx);
         lua_pushnil(L);
         return 1;
     }
+    task_set_cleanup(t, lua_task_release, ctx);
 
     /* The id before the add: once added, the task may run, exit and be
      * reaped on another CPU before this line continues (#1396). */
@@ -5017,25 +5147,73 @@ void lua_slm_init(void) {
     shell_printf("Lua 5.4 scripting initialized\n");
 }
 
-static lua_State *lua_slm_newstate_mode(bool admin) {
+#if defined(ENABLE_BOOT_TESTS)
+void (*volatile lua_slm_alloc_hook_for_test)(void);
+#endif
+
+/* lua_Alloc on the shared heap; ud is the state's owner tag, so a killed
+ * task's blocks can be found without the state (lua_task_release). */
+static void *lua_slm_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
+{
+    (void)osize;
+    void *p = lua_heap_realloc(ptr, nsize, (uint32_t)(uintptr_t)ud);
+#if defined(ENABLE_BOOT_TESTS)
+    void (*hook)(void) = lua_slm_alloc_hook_for_test;
+    if (hook && p && p != ptr) hook();
+#endif
+    return p;
+}
+
+/* luaL_newstate()'s panic and warning functions, which are private to
+ * lauxlib.c. Warnings start off; warn("@on") and warn("@off") switch. */
+static int lua_slm_panic(lua_State *L)
+{
+    const char *msg = (lua_type(L, -1) == LUA_TSTRING)
+                          ? lua_tostring(L, -1)
+                          : "error object is not a string";
+    shell_printf("PANIC: unprotected error in call to Lua API (%s)\n", msg);
+    return 0;   /* return to Lua to abort */
+}
+
+static void lua_slm_warn(void *ud, const char *msg, int tocont)
+{
+    struct lua_state_slot *slot = (struct lua_state_slot *)ud;
+    if (!slot->warn_cont && !tocont && msg[0] == '@') {
+        if (strcmp(msg, "@on") == 0) {
+            slot->warn_on = 1;
+        } else if (strcmp(msg, "@off") == 0) {
+            slot->warn_on = 0;
+        }
+        return;
+    }
+    if (!slot->warn_on) return;
+    shell_printf("%s%s%s", slot->warn_cont ? "" : "Lua warning: ", msg,
+                 tocont ? "" : "\n");
+    slot->warn_cont = tocont ? 1 : 0;
+}
+
+/* `ctx`: the Lua task the state belongs to, or NULL. */
+static lua_State *lua_slm_newstate_mode(bool admin, struct lua_task_ctx *ctx) {
     if (!lua_initialized) {
         lua_slm_init();
     }
 
-    /* Create Lua state with default allocator (uses our malloc) */
-    lua_State *L = luaL_newstate();
-    if (L == NULL) {
-        shell_printf("Failed to create Lua state\n");
-        return NULL;
-    }
-    struct lua_state_slot *slot = lua_state_slot_alloc(L);
+    struct lua_state_slot *slot = lua_state_slot_alloc(ctx);
     if (!slot) {
         shell_printf("Failed to allocate Lua state slot\n");
-        lua_close(L);
         return NULL;
     }
+    lua_State *L = lua_newstate(lua_slm_alloc,
+                                (void *)(uintptr_t)lua_state_slot_owner(slot));
+    if (L == NULL) {
+        shell_printf("Failed to create Lua state\n");
+        lua_state_slot_release(slot);
+        return NULL;
+    }
+    lua_atpanic(L, lua_slm_panic);
+    lua_setwarnf(L, lua_slm_warn, slot);
+    slot->L = L;
     *(struct lua_state_slot **)lua_getextraspace(L) = slot;
-    lua_state_count_inc();
 
     /* Open safe standard libraries */
     luaL_requiref(L, "_G", luaopen_base, 1);
@@ -5063,29 +5241,32 @@ static lua_State *lua_slm_newstate_mode(bool admin) {
 }
 
 lua_State *lua_slm_newstate(void) {
-    return lua_slm_newstate_mode(false);
+    return lua_slm_newstate_mode(false, NULL);
 }
 
 lua_State *lua_slm_newstate_admin(void) {
-    return lua_slm_newstate_mode(true);
+    return lua_slm_newstate_mode(true, NULL);
 }
 
 void lua_slm_close(lua_State *L) {
     if (L) {
         struct lua_state_slot *slot = lua_state_slot_from_state(L);
+        /* Best-effort net for a second close, which is a caller's bug and
+         * not supported: L is freed by then, so the slot pointer is read
+         * from freed heap memory, and is NULL only until that is reused. */
+        if (!slot) {
+            return;
+        }
         /* Release any Lua msg_subscribe refs owned by this state (#207)
          * before the state is closed — luaL_unref needs a live state. */
         lua_msg_subs_cleanup(L);
         *(struct lua_state_slot **)lua_getextraspace(L) = NULL;
-        lua_state_slot_free(slot);
         lua_close(L);
-        /* Only reset the shared Lua heap when the last state is gone.
-         * With Lua-defined tasks (#208), multiple states can be live at
-         * once and a reset would wipe allocations belonging to survivors. */
-        if (lua_state_count_dec_and_test_zero()) {
-            extern void heap_reset(void);
-            heap_reset();
-        }
+        /* Last: the slot is what a kill in lua_close() releases by, and
+         * giving it back uncounts the state. The shared heap is reset only
+         * with the last state: with Lua-defined tasks (#208) several are
+         * live at once. */
+        lua_state_slot_release(slot);
     }
 }
 

@@ -115,6 +115,21 @@ showed nothing staged and no warning.
   was clean and the next boots showed nothing of the kind. This is the rare
   mailbox timeout of #1280, not part of promote.
 
+## Changes after this run
+
+The images come from before #1577 was merged. `kernel_cmd.c`, `fat_entry.c`,
+FatFs and its `diskio.c` are the same now. Two things the run depended on
+are not:
+
+- `kernel/drivers/sdhci.c`: a read or write now fails at the first data error
+  that the controller reports, instead of at a timeout, and the driver then
+  resets the lines. Without an error it sends the card the same commands in the
+  same order.
+- Boot: `/mnt/files` is now a file on this card, `0:/slmstore/files.lfs`. In this
+  run it was a RAM disk. The first boot after a cut can therefore write to the
+  card before anyone runs `kernel rollback`; it creates the 32 MB file if there
+  is none. No power cut on a board has tested that combination.
+
 ## What was not checked
 
 - No FAT checker ran on the card: neither labctl nor SLM-OS has one. Lost

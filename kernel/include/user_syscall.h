@@ -80,7 +80,10 @@ SLMOS_USER_SYSCALL_INLINE int sys_send(const char *topic, const char *data, uint
     return (int)(int64_t)x0;
 }
 
-/* Receive a message */
+/* Take one message addressed to the component the calling task runs. The
+ * payload in buf is always NUL-terminated and cut to len - 1 bytes.
+ * Returns 0, or -1 if none is waiting, the task runs no component, or an
+ * argument is rejected (len 0 is). timeout_ms is ignored. */
 SLMOS_USER_SYSCALL_INLINE int sys_recv(char *topic_out, char *buf, uint32_t len, uint32_t timeout_ms)
 {
     register uint64_t x0 __asm__("x0") = (uint64_t)topic_out;

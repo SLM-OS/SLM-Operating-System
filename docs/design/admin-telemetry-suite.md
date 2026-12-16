@@ -275,8 +275,8 @@ A launchable model is `/mnt/files/models/<name>.meta`, a text file of
 
 The model data is uploaded separately with `xput` or `http get`, and the
 `.meta` file is written with `write` ([`../shell.md`](../shell.md)).
-`/mnt/files` is a RAM disk, so both are lost at reboot
-([`../filesystem.md`](../filesystem.md#the-persistent-store-not-in-use)).
+Where `/mnt/files` is a RAM disk (everywhere but the Pi 5), both are lost at
+reboot ([`../filesystem.md`](../filesystem.md#what-survives-a-reboot)).
 
 ### 10.2 Engines
 

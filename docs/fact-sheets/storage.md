@@ -6,15 +6,15 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
-| `/mnt/files` (workspace) | LittleFS on RAM disk, 32 MB | Same, 32 MB | Same, 64 MB | Same, 32 MB |
-| `/mnt/files` survives a reboot | ❌ | ❌ 0 of 6 test files survived on pi-5-2 ([2026-12-16](../evidence/pi5-files-persistence-1551/README.md), #1551) | ❌ | ❌ |
-| Persistent storage | ❌ | ✅ FAT boot partition on the SD card: policy autoload store, staged kernel | ❌ for writes; 🟡 read-only model files through UEFI | ❌ |
+| `/mnt/files` (workspace) | LittleFS on RAM disk, 32 MB (on the SD card with an `sdhci-pci` card) | LittleFS on the SD card, `0:/slmstore/files.lfs`, 32 MB; RAM disk if the card is unusable | LittleFS on RAM disk, 64 MB | Same, 32 MB |
+| `/mnt/files` survives a reboot | ✅ with an SD card (`make test-files-persist`) | ✅ checked on pi-5-2, 2026-12-16 (image 5c945356): 12 of 12 boots reached the shell, and each boot after the first mounted the same store with the earlier files intact. Before the change 0 of 6 test files survived on pi-5-2 ([2026-12-16](../evidence/pi5-files-persistence-1551/README.md), #1551) | ❌ | ❌ |
+| Persistent storage | ❌ | ✅ FAT boot partition on the SD card: `/mnt/files`, policy autoload store, staged kernel | ❌ for writes; 🟡 read-only model files through UEFI | ❌ |
 | Models delivered by the firmware (`/boot/models`, ADR 0002) | UEFI boots only (`make test-qemu-uefi`) | — | ✅ `\slmos\models\*.gguf`, NVMe volumes first | — |
 | Block device drivers | `ramdisk.c`; `sdhci.c` on an `sdhci-pci` card (tests) | `ramdisk.c`; `sdhci.c` (BCM2712 SD slot) | `ramdisk.c` | `ramdisk.c` |
 | Filesystems used | LittleFS; FatFs (tests) | LittleFS; FatFs on the boot partition | LittleFS | LittleFS |
 | LittleFS version | 2.9 (`kernel/lib/littlefs/`) | Same | Same | Same |
 | FatFs version | R0.16 (`kernel/lib/fatfs/`) | Same | not used | not used |
-| Boot FAT store | — | `0:/slmstore/`: autoload blobs and `blob_autoload.conf`; `0:/tryboot.img`: staged kernel | — | — |
+| Boot FAT store | — | `0:/slmstore/`: `files.lfs` (`/mnt/files`), autoload blobs and `blob_autoload.conf`; `0:/tryboot.img`: staged kernel | — | — |
 | Boot-media gate | `boot_media_acquire/release` refcount; opens after `scheduler_init()` (#414) | Same | `boot_media_acquire()` returns NULL | Same as Jetson |
 | VFS mounts | LittleFS | LittleFS | LittleFS, `/boot/models` | LittleFS |
 | VFS operations | read, list, stat; writes go to the mount's LittleFS calls | Same | Same | Same |
@@ -27,7 +27,8 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 
 ## Skipped / Blocked
 
-- **Persistent `/mnt/files`** — on Pi 5, `persistent_lfs_store_create()` runs before the boot-media gate opens, so the RAM disk is always mounted (#1551, [details](../filesystem.md#the-persistent-store-not-in-use)). The other platforms have no writable storage device. This also loses the SSH host key and users (Jetson #1400, Pi 5 #1551).
+- **Persistent `/mnt/files` off the Pi 5** — the other platforms have no writable storage device. This also loses the SSH host key and users (Jetson #1400).
+- **Encryption** — the Pi 5 store is plain LittleFS on a FAT partition, SSH host key and password hashes included ([`security.md`](../security.md#what-is-not-protected)).
 - **Storage drivers on the other platforms** — no NVMe, SATA or eMMC driver on Jetson or x86-64.
 - **FatFs sharing** — calls from different features on volume `0:` are not serialized (#802).
 - **Explicit transactions** — LittleFS has its own power-loss safety; nothing is exposed to the shell.

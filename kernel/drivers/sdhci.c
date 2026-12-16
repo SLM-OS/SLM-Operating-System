@@ -148,6 +148,8 @@
 #define SDHCI_INT_AUTO_CMD12        (1u << 24)
 
 #define SDHCI_INT_ERROR_MASK        0x017F0000u
+#define SDHCI_INT_DATA_ERRORS       (SDHCI_INT_DATA_TIMEOUT | SDHCI_INT_DATA_CRC \
+                                   | SDHCI_INT_DATA_END_BIT | SDHCI_INT_AUTO_CMD12)
 #define SDHCI_INT_NORMAL_MASK       0x0000FFFFu
 
 /* TRANSFER_MODE (16) bits */
@@ -501,51 +503,83 @@ static int sdhci_send_cmd(struct sdhci_priv *p, struct sdhci_cmd *cmd)
 
 /* ---- PIO data transfer. ---- */
 
+/*
+ * Wait for one data-phase status bit. A data error (CRC, timeout, end
+ * bit) fails the wait at once: for a write, the CRC status is how the
+ * card says that it did not accept the block.
+ */
+static int sdhci_wait_data(struct sdhci_priv *p, uint32_t want, const char *what)
+{
+    const uint64_t freq     = timer_get_frequency();
+    const uint64_t deadline = timer_get_count() +
+                              ((uint64_t)SDHCI_OP_TIMEOUT_US * freq + 999999ULL) / 1000000ULL;
+    uint32_t status;
+
+    do {
+        status = sdhci_readl(p, SDHCI_INT_STATUS);
+        if (status & SDHCI_INT_DATA_ERRORS) {
+            ERROR("sdhci: %s — data error int_status=0x%08x", what, status);
+            return -1;
+        }
+        if (status & want) {
+            sdhci_writel(p, SDHCI_INT_STATUS, want);
+            return 0;
+        }
+        timer_busy_wait_us(10);
+    } while (timer_get_count() < deadline);
+
+    ERROR("sdhci: %s — timeout, int_status=0x%08x", what, status);
+    return -1;
+}
+
 static int sdhci_pio_read(struct sdhci_priv *p, void *buf, uint16_t blocks)
 {
     uint32_t *out = buf;
     for (uint16_t b = 0; b < blocks; b++) {
-        if (sdhci_wait_l(p, SDHCI_INT_STATUS, SDHCI_INT_BUF_READ_RDY,
-                         SDHCI_INT_BUF_READ_RDY, SDHCI_OP_TIMEOUT_US) < 0) {
-            ERROR("sdhci: pio_read block %u — buf-rdy timeout", b);
+        if (sdhci_wait_data(p, SDHCI_INT_BUF_READ_RDY, "pio_read") < 0) {
             return -1;
         }
-        sdhci_writel(p, SDHCI_INT_STATUS, SDHCI_INT_BUF_READ_RDY);
         for (uint32_t i = 0; i < SD_BLOCK_SIZE / 4; i++) {
             *out++ = sdhci_readl(p, SDHCI_BUFFER);
         }
     }
-    /* Wait for transfer-complete + ack. */
-    if (sdhci_wait_l(p, SDHCI_INT_STATUS, SDHCI_INT_TRANSFER_COMPLETE,
-                     SDHCI_INT_TRANSFER_COMPLETE, SDHCI_OP_TIMEOUT_US) < 0) {
-        ERROR("sdhci: pio_read — xfer-complete timeout");
-        return -1;
-    }
-    sdhci_writel(p, SDHCI_INT_STATUS, SDHCI_INT_TRANSFER_COMPLETE);
-    return 0;
+    return sdhci_wait_data(p, SDHCI_INT_TRANSFER_COMPLETE, "pio_read end");
 }
 
 static int sdhci_pio_write(struct sdhci_priv *p, const void *buf, uint16_t blocks)
 {
     const uint32_t *in = buf;
     for (uint16_t b = 0; b < blocks; b++) {
-        if (sdhci_wait_l(p, SDHCI_INT_STATUS, SDHCI_INT_BUF_WRITE_RDY,
-                         SDHCI_INT_BUF_WRITE_RDY, SDHCI_OP_TIMEOUT_US) < 0) {
-            ERROR("sdhci: pio_write block %u — buf-rdy timeout", b);
+        if (sdhci_wait_data(p, SDHCI_INT_BUF_WRITE_RDY, "pio_write") < 0) {
             return -1;
         }
-        sdhci_writel(p, SDHCI_INT_STATUS, SDHCI_INT_BUF_WRITE_RDY);
         for (uint32_t i = 0; i < SD_BLOCK_SIZE / 4; i++) {
             sdhci_writel(p, SDHCI_BUFFER, *in++);
         }
     }
-    if (sdhci_wait_l(p, SDHCI_INT_STATUS, SDHCI_INT_TRANSFER_COMPLETE,
-                     SDHCI_INT_TRANSFER_COMPLETE, SDHCI_OP_TIMEOUT_US) < 0) {
-        ERROR("sdhci: pio_write — xfer-complete timeout");
-        return -1;
+    return sdhci_wait_data(p, SDHCI_INT_TRANSFER_COMPLETE, "pio_write end");
+}
+
+#define MMC_STOP_TRANSMISSION       12      /* CMD12, R1b */
+
+/*
+ * After a failed data phase: reset the command and data lines and, for a
+ * multi-block transfer, stop the card, so that the next command can run.
+ */
+static void sdhci_recover_data(struct sdhci_priv *p, uint32_t blocks)
+{
+    sdhci_writeb(p, SDHCI_SOFTWARE_RESET, SDHCI_RESET_CMD | SDHCI_RESET_DAT);
+    (void)sdhci_wait_b(p, SDHCI_SOFTWARE_RESET,
+                       SDHCI_RESET_CMD | SDHCI_RESET_DAT, 0,
+                       SDHCI_OP_TIMEOUT_US);
+    sdhci_writel(p, SDHCI_INT_STATUS, 0xFFFFFFFFu);
+    if (blocks > 1) {
+        struct sdhci_cmd c;
+        memset(&c, 0, sizeof(c));
+        c.index = MMC_STOP_TRANSMISSION;
+        c.resp_type = SDHCI_CMD_RESP_48_BUSY;
+        (void)sdhci_send_cmd(p, &c);
     }
-    sdhci_writel(p, SDHCI_INT_STATUS, SDHCI_INT_TRANSFER_COMPLETE);
-    return 0;
 }
 
 /* ---- Card init sequence. ---- */
@@ -800,6 +834,9 @@ static int sdhci_blkdev_read(struct blkdev *dev, uint32_t block,
     int rc = sdhci_send_cmd(p, &c);
     if (rc == 0) {
         rc = sdhci_pio_read(p, buffer, (uint16_t)blocks);
+        if (rc != 0) {
+            sdhci_recover_data(p, blocks);
+        }
     }
 
     spin_unlock_irqrestore(&p->lock, flags);
@@ -837,6 +874,9 @@ static int sdhci_blkdev_prog(struct blkdev *dev, uint32_t block,
     int rc = sdhci_send_cmd(p, &c);
     if (rc == 0) {
         rc = sdhci_pio_write(p, buffer, (uint16_t)blocks);
+        if (rc != 0) {
+            sdhci_recover_data(p, blocks);
+        }
     }
 
     spin_unlock_irqrestore(&p->lock, flags);
@@ -857,10 +897,13 @@ static int sdhci_blkdev_sync(struct blkdev *dev)
 {
     /* sdhci_pio_write() already waits for transfer-complete. Ask the card
      * itself as well (CMD13): it must be back in the transfer state and
-     * ready. Its error bits cover only the last write (each command
-     * clears them), so an earlier failure must come from that write's own
-     * result. The driver never enables the optional SD card cache, so a card that
-     * answers "ready" has nothing left to write. */
+     * ready. The driver never enables the optional SD card cache, so a card
+     * that answers "ready" has nothing left to write.
+     *
+     * The error bits are only a part of the check. After a multi-block write
+     * the controller sends CMD12 itself (Auto CMD12), the card can report a
+     * failed write in that response, which the driver does not read, and
+     * it may have cleared the bits by the time CMD13 asks. */
     struct sdhci_priv *p = dev->priv;
     const uint64_t deadline = timer_get_count() +
         ((uint64_t)SDHCI_OP_TIMEOUT_US * timer_get_frequency()) / 1000000ULL;
