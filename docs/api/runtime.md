@@ -1,384 +1,260 @@
-# SLM-OS Rust Runtime API Reference
+# Rust Runtime API Reference
 
-This document provides a concise reference for the Rust runtime's public FFI interface. All functions use `#[no_mangle] extern "C"` linkage and are callable from the C kernel. Source files are under `runtime/src/`.
+The functions the Rust runtime (`runtime/src/`) exports to the C kernel,
+grouped by subsystem. `kernel/include/slm_ffi.h` holds the exact signatures,
+structs and return codes; this page says what exists and what to watch for.
+The boundary rules (ownership, errors, context) are in
+[`../ffi.md`](../ffi.md).
 
----
+Unless stated otherwise, a function returns 0 or a non-negative value on
+success and a negative value on error, and strings are NUL-terminated.
 
-## Runtime Initialization (`lib.rs`)
-
-```rust
-pub unsafe extern "C" fn rust_heap_init(heap_start: *mut u8, heap_size: usize)
-```
-Initialize the Rust heap allocator. Must be called exactly once before any Rust allocations.
-
-```rust
-pub extern "C" fn rust_init() -> i32
-```
-Initialize the Rust runtime. Validates FFI type compatibility. Returns 42 on success, negative on error.
-
-```rust
-pub extern "C" fn rust_hello()
-```
-Print a greeting via UART. Used to verify FFI integration.
-
-```rust
-pub extern "C" fn rust_test_panic()
-```
-Trigger a Rust panic for testing the panic handler. Does not return.
-
-```rust
-pub extern "C" fn rust_ffi_validate() -> i32
-```
-Validate FFI type sizes and alignments against C expectations. Returns 0 on success. Called internally by `rust_init()`.
-
-```rust
-pub extern "C" fn rust_run_tests() -> i32
-```
-Run all Rust FFI integration tests. Returns the number of failures (0 = all passed).
+| Subsystem | Source | Reference |
+|---|---|---|
+| Start-up, heap, logging | `lib.rs`, `log.rs` | below |
+| Model memory pools | `mm/model_mem.rs` | below |
+| ONNX loader, inference, batching | `loader/`, `inference/`, `sched/inference.rs` | [`onnx-engine.md`](onnx-engine.md) |
+| Language models | `slm/` | below |
+| Eviction | `mm/eviction/` | below |
+| Scheduler model (XGBoost) | `sched/xgb.rs` | below |
+| Components | `component/` | below |
+| Message router | `msg_router.rs` | below |
+| CPU topology | `sched/heterogeneous.rs` | below |
 
 ---
 
-## Model Memory (`lib.rs`, `mm/model_mem.rs`)
+## Start-up, heap and logging
 
-Two-pool allocator for model weights and inference workspace. Pools are backed by 2 MB-aligned physical pages allocated from the C kernel's PMM.
+| Function | Behavior |
+|---|---|
+| `void rust_heap_init(void *start, size_t size)` | Give the Rust heap its memory. Called once at boot, before any other Rust call that allocates. |
+| `size_t rust_heap_size_bytes(void)`, `rust_heap_used_bytes`, `rust_heap_free_bytes` | Heap size and use. |
+| `uint64_t rust_heap_section_max_ns(uint32_t kind, uint32_t reset)`, `uint32_t rust_heap_section_stats_enabled(void)` | Longest heap-lock section. Measured only in test kernels and with `HEAP_STATS=ON`. |
+| `int rust_init(void)` | Check the FFI types. Returns 42, or a negative value. |
+| `int rust_ffi_validate(void)` | The check itself; 0 when it passes. |
+| `int rust_run_tests(void)` | FFI integration tests; number of failures. |
+| `void rust_hello(void)`, `void rust_test_panic(void)` | Print a greeting; panic on purpose (does not return). |
 
-```rust
-pub extern "C" fn rust_model_mem_init(weight_mb: u32, workspace_mb: u32) -> i32
-```
-Initialize model memory pools. The C kernel boot path passes
-`MODEL_MEM_WEIGHT_MB` / `MODEL_MEM_WORKSPACE_MB` from `<config.h>`,
-which select per-platform sizes (Jetson 2048/256, Pi 5 512/256,
-QEMU and x86-64 256/128 — all in megabytes). Both arguments must be
-multiples of 2; misaligned values return -1. Returns 0 on success.
-
-```rust
-pub extern "C" fn rust_model_alloc_weights(size: usize) -> ModelHandle
-```
-Allocate from the weight pool. Returns a `ModelHandle` (check `is_null()` for failure).
-
-```rust
-pub extern "C" fn rust_model_alloc_workspace(size: usize) -> ModelHandle
-```
-Allocate from the workspace pool. Returns a `ModelHandle`.
-
-```rust
-pub extern "C" fn rust_model_free(handle: ModelHandle) -> i32
-```
-Free a model memory allocation. Returns 0 on success, -1 on error.
-
-```rust
-pub extern "C" fn rust_model_share(handle: ModelHandle) -> ModelHandle
-```
-Increment refcount on a handle (for sharing between tasks). Returns a new handle or null on error.
-
-```rust
-pub extern "C" fn rust_model_get_ptr(handle: ModelHandle) -> *mut u8
-```
-Return the raw pointer for a handle. Returns `NULL` if invalid.
-
-```rust
-pub extern "C" fn rust_model_get_size(handle: ModelHandle) -> usize
-```
-Return the allocation size for a handle. Returns 0 if invalid.
-
-```rust
-pub extern "C" fn rust_weight_pool_stats() -> PoolStats
-```
-Return weight pool statistics (total/free/allocated/shared blocks, peak usage).
-
-```rust
-pub extern "C" fn rust_workspace_pool_stats() -> PoolStats
-```
-Return workspace pool statistics.
-
-```rust
-pub extern "C" fn rust_model_mem_test() -> i32
-```
-Run model memory tests. Returns the number of failures.
+The logging functions `rust_log_set_level(level)`, `rust_log_get_level()`,
+`rust_log_debug(msg)`, `_info`, `_warn` and `_error` write to the UART. Levels
+are 0 debug, 1 info, 2 warn, 3 error and 4 off. They have no C header.
 
 ---
 
-## Model Loader (`lib.rs`, `loader/`)
+## Model memory
 
-Registry-based model loader supporting ONNX graph parsing, weight extraction, and operator dispatch.
+Two pools of 2 MB blocks, one for ONNX weights and one for inference
+workspaces. Design and eviction: [`../model-memory.md`](../model-memory.md).
 
-**Thread Safety:** The model registry uses internal spinlock protection for concurrent access. However, model load/unload operations are designed to be called from CPU 0 only (shell commands, boot init). Inference (`rust_infer_classify`) is safe to call from any CPU as it reads model weights without modification.
+| Function | Behavior |
+|---|---|
+| `int rust_model_mem_init(uint32_t weight_mb, uint32_t workspace_mb)` | Create the pools. Both sizes must be multiples of 2. |
+| `RustPoolStats rust_weight_pool_stats(void)`, `rust_workspace_pool_stats` | Total, free, allocated and shared blocks, peak use and evictions. |
+| `rust_model_alloc_weights(size)`, `rust_model_alloc_workspace(size)` | Allocate; returns a `ModelHandle`, null on failure. |
+| `rust_model_free(handle)` | Drop one reference; 0 or -1. |
+| `rust_model_share(handle)` | Add a reference; returns a handle, null on error. |
+| `rust_model_get_ptr(handle)`, `rust_model_get_size(handle)` | Address and size; NULL and 0 for an invalid handle. |
+| `int rust_model_mem_test(void)` | Self-test; number of failures. |
 
-**Memory Lifecycle:** Models persist in the registry until explicitly unloaded via `rust_model_unload()` or evicted by the LRU cache. The registry holds up to 8 models simultaneously. When all slots are full, loading a new model evicts the least recently used non-pinned model. Models can be pinned to prevent eviction. Each inference call updates the model's LRU timestamp. FP16 weights are automatically converted to FP32 at load time. Weight memory supports reference-counted sharing via `rust_model_share_weights()`.
+The boot code passes `MODEL_MEM_WEIGHT_MB` and `MODEL_MEM_WORKSPACE_MB` from
+`kernel/include/config.h`:
 
-**Index Bounds:** All functions that accept a model index validate it against the registry size. Out-of-range indices return -1. The `rust_model_find()` function returns -1 for unknown model names.
+| Platform | Weights | Workspace |
+|---|---|---|
+| Jetson | 1024 MB | 256 MB |
+| Pi 5 | 512 MB | 256 MB |
+| QEMU ARM64, x86-64 | 256 MB | 128 MB |
 
-```rust
-pub extern "C" fn rust_model_loader_init() -> i32
-```
-Initialize the model loader registry. Returns 0 on success.
-
-```rust
-pub unsafe extern "C" fn rust_model_load(name: *const u8, data: *const u8, data_len: usize) -> i32
-```
-Load a model from an in-memory buffer. `name` is null-terminated. Returns the registry index (>= 0) on success, -1 on error.
-
-```rust
-pub extern "C" fn rust_model_unload(index: u32) -> i32
-```
-Unload a model by registry index. Returns 0 on success, -1 on error.
-
-```rust
-pub unsafe extern "C" fn rust_model_get_info(index: u32, info: *mut ModelInfoC) -> i32
-```
-Fill a `ModelInfoC` struct with model metadata (name, format, parameter count, weight/workspace sizes, node/input/output counts). Returns 0 on success.
-
-```rust
-pub extern "C" fn rust_model_count() -> u32
-```
-Return the number of currently loaded models.
-
-```rust
-pub unsafe extern "C" fn rust_model_find(name: *const u8) -> i32
-```
-Find a model by name. Returns the registry index (>= 0) if found, -1 if not found.
-
-```rust
-pub extern "C" fn rust_model_pin(index: u32) -> i32
-```
-Pin a model to prevent LRU eviction. Returns 0 on success, -1 if the index is invalid or the slot is empty.
-
-```rust
-pub extern "C" fn rust_model_unpin(index: u32) -> i32
-```
-Unpin a model, allowing LRU eviction. Returns 0 on success, -1 on error.
-
-```rust
-pub extern "C" fn rust_model_share_weights(index: u32) -> i32
-```
-Increment the reference count on a model's weight memory block. This allows the weight memory to survive even if the model is unloaded from the registry. The caller must eventually release the reference. Returns 0 on success, -1 on error.
-
-```rust
-pub extern "C" fn rust_model_loader_test() -> i32
-```
-Run model loader tests. Returns the number of failures.
+The functions that take or return a `ModelHandle`, and the per-block metadata
+functions (`rust_model_touch`, `rust_model_set_metadata`,
+`rust_model_get_access_count` and others), exist for kernel tests and have no
+C header. `rust_model_mem_reinit()` recreates the pools and destroys every
+loaded ONNX model; only the eviction harness uses it.
 
 ---
 
-## Inference Engine (`lib.rs`, `inference/`)
+## Language models
 
-Executes ONNX computation graphs using a bump-allocated workspace. Supports MatMul, Add, Relu, Softmax, Conv, MaxPool, Reshape, and Flatten operators.
+GGUF models, sessions and text generation. Built with the Cargo feature `slm`,
+which is on by default. The engine is described in
+[`../design/slm-integration.md`](../design/slm-integration.md); the `slm` shell
+command (`kernel/src/slm_shell.c`) is the main user of these functions.
 
-**SIMD Optimization:** All operators use NEON SIMD on AArch64 (4-wide float32x4_t). MatMul uses cache-friendly 32×32 tiling for large matrices. Conv2D uses im2col to reshape convolution into a single matmul call. Scalar fallback on x86-64 and other architectures (SSE intrinsics trigger an LLVM code generation crash on `x86_64-unknown-none` due to the soft-float target — see runtime/src/inference/ops.rs for details).
+### Models
 
-**Precision Support:**
-- FP32: Default, all operators
-- FP16: Weight tensors can be stored as 16-bit (`TensorElemType::Float16`). MatMul converts FP16 weight rows to FP32 on-the-fly using a scratch buffer (halves weight memory, same compute precision). Native NEON FP16 compute (`float16x8_t`) deferred until Rust stabilizes `f16` (tracking issue rust-lang/rust#116909).
-- INT8: Quantized matmul with INT32 accumulation and FP32 dequantized output. `quantize_fp32_to_int8()` for post-training quantization with min/max calibration. Asymmetric quantization (scale + zero_point per tensor, stored in `QuantParams`).
+| Function | Behavior |
+|---|---|
+| `int rust_slm_load(name, data, data_len)` | Load a GGUF image, copying it. Returns the slot. |
+| `int rust_slm_load_take_pages(name, data, pages, data_len)` | The same without a copy: on success the registry owns the pages. |
+| `int rust_slm_load_borrow_pages(...)` | For models delivered at boot in reserved pages, which are never freed (`kernel/include/boot_models.h`). |
+| `int rust_slm_unload(index)` | Free a slot. |
+| `int rust_slm_get_info(index, SlmModelInfoC *)` | Model metadata. |
+| `uint32_t rust_slm_count(void)` | Number of loaded models. |
+| `int rust_slm_latest_loaded(handle, seq)`, `uint64_t rust_slm_load_seq(index)` | Most recent load, and a number that changes when a slot is reloaded. |
+| `uint64_t rust_slm_max_gguf_bytes(void)` | Largest accepted file. |
 
-```rust
-pub unsafe extern "C" fn rust_infer(
-    model_index: u32, input_data: *const f32, input_len: usize,
-    output_buf: *mut f32, output_len: usize,
-) -> i32
-```
-Run inference on a loaded model. Writes output floats to `output_buf`. Returns the number of output floats on success, negative on error.
+### Sessions and generation
 
-```rust
-pub extern "C" fn rust_infer_classify(model_index: u32) -> i32
-```
-Run inference with zero input and return the argmax class index. Returns class index (>= 0) on success, -1 on error (invalid model, engine error, or zero outputs). Used by kernel-mode code that cannot use floating-point types. The output buffer is stack-local (no `static mut`), so concurrent callers don't race; argmax loop is capped at the output buffer length to defeat any future engine contract drift.
+| Function | Behavior |
+|---|---|
+| `int32_t rust_slm_session_open(model, max_ctx, sampler_kind, temperature, top_k, top_p, seed)` | Open a session (at most 4, `SLM_MAX_SESSIONS`). Takes two `float` arguments by value. |
+| `int32_t rust_slm_session_configure(session, gpu_mode, threads)` | Apply `--gpu` and `--threads`. `SLM_GPU_ON` fails with `SLM_ERR_GPU_PROGRAM` when no GPU program can be built. `threads` is stored but not used. |
+| `int32_t rust_slm_prompt(session, prompt, len, max_new, cb, user)` | Run one prompt as a user turn in the chat template. `cb` gets each token. |
+| `int32_t rust_slm_prompt_ex(...)` | Adds flags (`SLM_PROMPT_RAW` skips the template) and a stop-poll callback. |
+| `int32_t rust_slm_stop(session)` | Ask a running prompt to stop before its next forward step. |
+| `int32_t rust_slm_session_reset(session)`, `rust_slm_session_close` | Clear the KV cache and counters; release the slot. |
+| `rust_slm_session_info`, `rust_slm_session_busy`, `rust_slm_stats` | Configuration and state; whether a prompt runs; totals. |
+| `rust_slm_telemetry`, `rust_slm_telemetry_profile` | Live figures behind `slm stats`. |
 
-```rust
-pub extern "C" fn rust_infer_and_print(model_index: u32) -> i32
-```
-Run inference with an internal zero input and print results (outputs, timing, predicted class) to UART. Backs the `model infer` shell command. Returns 0 on success, -1 on invalid model index, -3 on engine error or zero outputs. The output buffer is stack-local (no `static mut`), so concurrent shell sessions don't race.
+- Only one prompt runs at a time in the whole system. A second one gets
+  `SLM_ERR_BUSY`, as do close, reset and configure on a session whose prompt
+  is running.
+- `rust_slm_prompt` blocks until the reply is finished. It returns 0 also when
+  it stopped early; `SlmStatsC.last_stop_reason` (`SLM_STOP_*`) says why.
+- A token callback returns non-zero to continue. Its bytes are valid only
+  during the call and are always complete UTF-8, so a token can deliver none.
+  A final call with `SLM_TOKEN_ID_FLUSH` is not a model token.
+- The `_seq` variants (`rust_slm_prompt_ex_seq`, `rust_slm_stop_seq`,
+  `rust_slm_session_reset_seq`, `rust_slm_session_close_seq`) act only if the
+  slot still holds the session with that `rust_slm_session_open_seq()` number.
 
-```rust
-pub extern "C" fn rust_infer_buf_and_print(
-    model_index: u32,
-    input: *const f32,
-    input_floats: usize,
-) -> i32
-```
-Run inference with caller-supplied fp32 input and print results to UART. Backs the `model infer-file` shell command. Returns the argmax class index (>= 0) on success, -1 on invalid model index, -2 on NULL/zero-length input, -3 on engine error. Same stack-local output + OOB-cap defenses as `rust_infer_and_print`.
+### GPU and diagnostics
 
-```rust
-pub extern "C" fn rust_infer_stats(stats: *mut InferenceStats) -> i32
-```
-Fill an `InferenceStats` struct with cumulative performance data (total inferences, min/avg/max/last latency, error count). Returns 0 on success.
+| Function | Behavior |
+|---|---|
+| `rust_slm_session_gpu_info(session, SlmSessionGpuC *)` | Where the session runs (`SLM_PATH_PROGRAM`, `_PER_OP`, `_CPU`) and why it is not on the GPU program. |
+| `rust_slm_gpu_tier_ops(void)` | Number of ops the tier table sends to the GPU. |
+| `rust_slm_backend_count(op, outcome)`, `_last`, `_last_rc`, `_reset` | Which backend each per-op call used (`slm gpu ops`, #1349). Lock-free. |
+| `rust_slm_gpu_opcheck`, `rust_slm_gpu_actdiff`, `rust_slm_gpu_smoke`, `rust_slm_gpu_golden`, `rust_slm_output_check` | Compare the GPU with a CPU or recorded reference. |
+| `rust_slm_trace_ctl`, `rust_slm_trace_counts`, `rust_slm_trace_copy` | Memory-access recorder (`slm trace`). |
 
-```rust
-pub extern "C" fn rust_infer_bench(model_index: u32, iterations: u32) -> i32
-```
-Run an inference benchmark for N iterations and print min/avg/max latency to UART. Returns 0 on success.
-
-```rust
-pub extern "C" fn rust_inference_test() -> i32
-```
-Run inference engine tests. Returns the number of failures.
-
----
-
-## Component System (`component/mod.rs`)
-
-Registry for runtime components (model loaders, inference engines, preprocessors, custom components). Each component has a name, version, type, priority, and lifecycle state.
-
-```rust
-pub extern "C" fn component_system_init() -> i32
-```
-Initialize the component registry. Returns 0 on success.
-
-```rust
-pub extern "C" fn component_register(
-    name: *const c_char, version: *const c_char,
-    component_type: u8, priority: u8,
-) -> i32
-```
-Register a new component. `component_type`: 0=ModelLoader, 1=InferenceEngine, 2=Preprocessor, 3=Custom. Returns the component index (>= 0) on success, -1 on error.
-
-```rust
-pub extern "C" fn component_unregister(index: u32) -> i32
-```
-Unregister a component. Returns 0 on success, -1 on error.
-
-```rust
-pub extern "C" fn component_count() -> u32
-```
-Return the number of registered components.
-
-```rust
-pub extern "C" fn component_get_info(index: u32, info: *mut ComponentInfo) -> i32
-```
-Fill a `ComponentInfo` struct with component metadata. Returns 0 on success, -1 if not found.
-
-```rust
-pub extern "C" fn component_find(name: *const c_char) -> i32
-```
-Find a component by name. Returns the index (>= 0) if found, -1 if not found.
-
-```rust
-pub extern "C" fn component_set_state(index: u32, state: u8) -> i32
-```
-Set a component's lifecycle state. States: 0=Loaded, 1=Initializing, 2=Ready, 3=Running, 4=Error, 5=Unloading. Returns 0 on success.
-
-```rust
-pub extern "C" fn rust_component_test() -> i32
-```
-Run component system tests. Returns the number of failures.
+In the other direction, the runtime builds its GPU programs through the
+`slm_prog_*` functions in `kernel/include/slm_prog.h`
+([ADR 0003](../adr/0003-slm-gpu-graph.md)) and dispatches single operators
+through `slm_runtime_dispatch_*` in `slm_ffi.h`.
 
 ---
 
-## Message Router (`msg_router.rs`)
+## Eviction
 
-Topic-based publish/subscribe message router. Components subscribe to named topics and exchange 64-byte messages. Supports wildcard subscriptions (patterns ending in `*`) and prioritized message delivery. All functions use `extern "C"` linkage and are the sole implementation — the former C file `kernel/src/msg_router.c` was removed in commit `8c53ada`.
+Built with the Cargo feature `ai_eviction`. Without it the functions exist and
+report "disabled". Policies and results: [`../eviction.md`](../eviction.md).
 
-```rust
-pub extern "C" fn msg_router_init()
-```
-Initialize the message router. Clears all topics, subscriptions, and wildcard patterns.
-
-```rust
-pub extern "C" fn msg_router_subscribe(topic_name: *const u8, component_idx: i32) -> i32
-```
-Subscribe a component to a topic (created on first use). If the topic name ends with `*`, creates a **wildcard subscription** that matches all topics with the given prefix (e.g., `"/sensors/*"` matches `"/sensors/data"`, `"/sensors/temp"`). Returns 0 on success, -1 on error.
-
-```rust
-pub extern "C" fn msg_router_publish(topic_name: *const u8, data: *const u8) -> i32
-```
-Publish a 64-byte message to a topic with normal priority. Delivers to both exact-match and wildcard subscribers. Returns the number of subscribers that received the message.
-
-```rust
-pub extern "C" fn msg_router_publish_priority(
-    topic_name: *const u8, data: *const u8, priority: u8,
-) -> i32
-```
-Publish with explicit priority (0 = normal, higher = more urgent). When a component has multiple pending messages, `msg_router_receive` returns the highest-priority one first. Returns the number of subscribers that received the message.
-
-```rust
-pub extern "C" fn msg_router_receive(
-    component_idx: i32, topic_out: *mut u8, data_out: *mut u8,
-) -> i32
-```
-Receive the next pending message for a component. Fills `topic_out` (32 bytes) and `data_out` (64 bytes). Returns 1 if a message was received, 0 if none pending. Caller must call `msg_router_ack()` after processing.
-
-```rust
-pub extern "C" fn msg_router_ack(component_idx: i32)
-```
-Acknowledge receipt of a message. Clears the ready flag and sets the ack flag.
-
-```rust
-pub extern "C" fn msg_router_unsubscribe_all(component_idx: i32)
-```
-Remove all subscriptions for a component. Called during component unload.
-
-```rust
-pub extern "C" fn msg_router_get_subscriptions(
-    component_idx: i32, topic_names: *mut [u8; 32], max_topics: u32, count_out: *mut u32,
-) -> i32
-```
-List all topics a component is subscribed to. Fills `topic_names` array. Returns 0 on success.
-
-```rust
-pub extern "C" fn msg_router_list()
-```
-Print all topics and their subscribers to UART.
+| Function | Behavior |
+|---|---|
+| `rust_eviction_policy_set(name)`, `_name(buf, len)`, `_list()` | Switch, read and list policies. `_set` returns -1 for an unknown name and -2 when the feature is off. |
+| `rust_eviction_policy_set_pool(pool, name)`, `rust_eviction_policy_name_pool` | The same for one pool: 0 weights, 1 workspace. |
+| `rust_eviction_get_stats(RustEvictionStats *)` | Counters and CACHEUS expert weights in basis points. |
+| `rust_eviction_blob_validate`, `_stage`, `_activate`, `_rollback`, `_clear`, `_status` | Runtime policy models ([blob format](../contracts/runtime-blob-formats.md)). |
+| `rust_eviction_active_policy_has_gpu_backend(void)` | Whether an active policy can score on the GPU. |
+| `rust_eviction_bump_active_inferences(model, delta)` and `_set_`, `_get_` | Tell the `slm` policy which models are in use. |
+| `rust_eviction_decide_bench`, `rust_eviction_bench_latency_ns`, `rust_eviction_workload_compare`, `rust_eviction_e2e_trace` | Benchmarks behind `bench` and `eviction`. |
 
 ---
 
-## Logging (`log.rs`)
+## Scheduler model (XGBoost)
 
-Leveled logging infrastructure that outputs via UART FFI.
+The `ai_xgb` policy keeps its trees on the Rust heap, because they are larger
+than the static pool the other scheduler models use. `rust_sched_xgb_validate_blob`,
+`_stage_blob`, `_activate`, `_rollback`, `_clear`, `_status`, `_is_active` and
+`_predict` are called by `kernel/sched/ai/runtime_model.c`. They return 0 or
+-1 (`_is_active` returns 1 or 0).
 
-```rust
-pub extern "C" fn rust_log_set_level(level: u8)
-```
-Set the log level. Values: 0=Debug, 1=Info, 2=Warn, 3=Error, 4=Off.
-
-```rust
-pub extern "C" fn rust_log_get_level() -> u8
-```
-Return the current log level.
-
-```rust
-pub unsafe extern "C" fn rust_log_debug(msg: *const c_char)
-pub unsafe extern "C" fn rust_log_info(msg: *const c_char)
-pub unsafe extern "C" fn rust_log_warn(msg: *const c_char)
-pub unsafe extern "C" fn rust_log_error(msg: *const c_char)
-```
-Log a null-terminated message at the specified level. Messages below the current level are suppressed. Each message is prefixed with a timestamp and level tag.
-
-```rust
-pub extern "C" fn rust_log_test() -> i32
-```
-Run logging subsystem tests. Returns the number of failures.
+`rust_sched_xgb_predict` runs in the scheduler, with IRQs masked. Its state
+argument is `AI_STATE_DIM` (108) floats. It takes a reference on the active
+model under the store lock and walks the trees without it.
 
 ---
 
-## CPU Topology (`sched/heterogeneous.rs`)
+## Components
 
-Detects ARM64 CPU topology (homogeneous vs. big.LITTLE) and provides core selection hints.
+A registry of up to 16 components. The kernel-side lifecycle (running, hot
+swap) is in `kernel/src/component_runtime.c` and
+[`../components.md`](../components.md). Declared in
+`kernel/include/component.h`.
 
-```rust
-pub extern "C" fn rust_cpu_num_cores() -> u8
-```
-Return the number of CPU cores.
+| Function | Behavior |
+|---|---|
+| `int component_system_init(void)` | Initialise the registry. |
+| `int component_register(name, version, type, priority)` | Add a component; returns its index. |
+| `int component_unregister(index)` | Remove it. |
+| `uint32_t component_count(void)` | Number registered. |
+| `int component_find(name)` | Index, or -1. |
+| `int component_get_info(index, component_info_t *)` | Fill in name, version, type, priority, state, task id. |
+| `int component_set_state(index, state)` | Record a lifecycle state. |
 
-```rust
-pub extern "C" fn rust_cpu_is_heterogeneous() -> bool
-```
-Return true if the system has heterogeneous (big.LITTLE) cores.
+| Value | Type | State |
+|---|---|---|
+| 0 | service | loaded |
+| 1 | driver | initializing |
+| 2 | application | running |
+| 3 | | suspended |
+| 4 | | updating |
+| 5 | | terminating |
+| 6 | | unloaded |
 
-```rust
-pub extern "C" fn rust_select_inference_core(model_size: usize, is_urgent: u8) -> u8
-```
-Select an appropriate core for an inference workload based on model size and urgency. Returns a core ID, or 0xFF if no recommendation.
+Any other type or state is rejected with -1. `priority` uses the task
+priority scale (`component_priority_t`: 0 idle, 2 low, 4 normal, 6 high,
+7 critical).
 
 ---
 
-## GPU Compute (`lib.rs`)
+## Message router
 
-```rust
-pub extern "C" fn rust_gpu_print_status()
-```
-Print GPU subsystem status to UART.
+Topic publish/subscribe between components, Lua scripts and kernel services.
+Delivery semantics and flow control are in
+[`../ipc.md`](../ipc.md#topic-based-pubsub-message-router).
 
-```rust
-pub extern "C" fn rust_gpu_compute_test() -> i32
-```
-Run GPU compute integration tests. Returns the number of failures.
+Limits (`msg_router.rs`): 16 topics, 4 subscribers per topic, 8 wildcard
+subscriptions. A topic name is at most 15 characters and a payload at most 511
+bytes; a longer one is refused, not cut. Each subscription holds one unread
+message.
+
+| Function | Behavior |
+|---|---|
+| `void msg_router_init(void)` | Clear everything. |
+| `int msg_router_subscribe(topic, component_idx)` | Subscribe. A topic ending in `*` matches every topic with that prefix. |
+| `int msg_router_publish(topic, data)` | Deliver to every subscriber, waiting for each. Returns how many acknowledged. |
+| `int msg_router_publish_priority(topic, data, priority)` | The same with a priority; a receiver gets the highest first. |
+| `int msg_router_publish_from(publisher_idx, topic, data, priority)` | For a publisher that also subscribes: no wait on its own mailbox. |
+| `int msg_router_publish_nowait(topic, data)` | Never waits; a full mailbox misses the message. |
+| `int msg_router_publish_reliable(topic, data, timeout_ms, stats)` | For streams: `stats` separates lost messages from unread ones. -1 for a bad argument. |
+| `const char *msg_router_receive(component_idx, topic_out)` | Next message, or NULL. `topic_out` is a 16-byte buffer. |
+| `const char *msg_router_receive_topic(component_idx, topic)` | The same for one exact topic. |
+| `void msg_router_ack(component_idx)` | Release the message last received. Required after each receive; the pointer is invalid afterwards. |
+| `void msg_router_unsubscribe_all(component_idx)` | Remove every subscription of a component. |
+| `void msg_router_get_subscriptions(component_idx, names, count_out, max)` | Copy up to `max` topic names, 16 bytes each. |
+| `uint32_t msg_router_max_payload(void)` | 511. |
+| `void msg_router_list(void)` | Print topics and subscribers. |
+| `msg_router_flow_control_stats(busy_retries, nowait_drops)`, `msg_router_flow_control_reset()` | Back-pressure counters. |
+
+The waiting forms give each subscriber up to 5 s to make room and up to 5 s to
+acknowledge. They yield while they wait, so they must not be called from an
+interrupt handler or with a lock held. Interrupt and scheduler paths use
+`msg_router_publish_nowait`.
+
+---
+
+## CPU topology
+
+| Function | Behavior |
+|---|---|
+| `uint8_t rust_cpu_num_cores(void)` | Number of cores. |
+| `bool rust_cpu_is_heterogeneous(void)` | Whether the cores differ (big.LITTLE). |
+| `uint8_t rust_select_inference_core(size_t model_size, uint8_t is_urgent)` | Suggested core, or 0xFF. |
+
+No C code calls these today.
+
+---
+
+## Test-only exports
+
+Functions named `rust_*_test`, `rust_slm_test_*`, `rust_slm_golden_*`,
+`rust_slm_fixture_check` and `rust_*_bench*` serve the test kernel and the
+`bench` command. The lock hooks `rust_test_heap_*` and
+`rust_test_engine_lock_*` are compiled only into test kernels (Cargo feature
+`boot_test_hooks`).
+
+---
+
+*Last updated: 15 December 2026*

@@ -1,156 +1,188 @@
-# Component Isolation (Phase 5 M4)
+# Component Isolation
 
-EL0/EL1 privilege separation for isolating user-mode tasks from the kernel. Components still run in-kernel; see Known Limitations.
+EL0/EL1 privilege separation: what isolates a user-mode task from the kernel,
+and what does not yet.
 
-**Status:** Live for EL0 tasks. Syscall dispatch, fault handling, and EL0 execution are all shipped on ARM64. The VMM_FLAG_USER work that originally blocked EL0 execution closed via the per-task L1 + TTBR0 swap ladder tracked in `docs/archive/plans/pi5-el0-execution-plan.md`. Built-in EL0 example: `kernel/src/user_hello.c` linked into the kernel via `kernel/src/user_hello_embed.S` and launched through `task_create_user_elf`.
+**Status:** EL0 tasks work on every ARM64 platform, with their own page
+tables, a syscall interface and fault containment. Components still run
+inside the kernel and do not use any of it (see
+[Known Limitations](#known-limitations)). x86-64 has no user mode.
 
 ---
 
 ## Overview
 
-SLM-OS tasks can run at EL0 (user mode) on ARM64, where hardware enforces privilege restrictions. A task running at EL0 cannot execute privileged instructions, write to kernel memory, or access hardware directly. All interaction with the kernel occurs through the syscall interface (SVC #0).
+A task running at EL0 cannot execute privileged instructions, cannot read or
+write kernel memory, and cannot reach device registers. It asks the kernel for
+services with `SVC #0`. If it faults, the kernel ends that task and keeps
+running.
 
-If a task at EL0 triggers a fault (page fault, illegal instruction, alignment error), the kernel catches the exception and terminates only the faulting task. The kernel itself continues running. Today only the `usertest`, `mmaptest` and `userelf` shell commands create EL0 tasks. Components run in-kernel, so a crashing component can still bring down the system.
+Only the shell commands `usertest`, `mmaptest` and `userelf`
+(`kernel/src/shell_sys.c`) create EL0 tasks today. The example program is
+`user/hello/` (`start.S`, `main.c`, linked with `user/user.ld`); the build
+embeds its ELF file through `kernel/src/user_hello_embed.S`, and `userelf`
+runs it.
+
+On Pi 5 and Jetson the kernel runs at EL2 with VHE, and on QEMU at EL1. The
+steps below are the same on both: "the kernel" means whichever of the two
+applies, and `_EL1` register names follow the code
+([`mmu.md`](mmu.md#exception-level)).
 
 ---
 
-## Syscall ABI
+## Syscalls
 
-The syscall calling convention follows a custom ABI (not Linux-compatible):
+| Register | Purpose |
+|---|---|
+| `x8` | Syscall number |
+| `x0`-`x5` | Arguments |
+| `x0` | Return value; negative means an error |
 
-| Register | Purpose             |
-|----------|---------------------|
-| `x8`     | Syscall number      |
-| `x0-x5`  | Arguments           |
-| `x0`     | Return value        |
+The ABI is SLM-OS's own, not Linux's. There are ten syscalls: `SYS_EXIT`,
+`SYS_YIELD`, `SYS_SEND`, `SYS_RECV`, `SYS_INFER`, `SYS_SLEEP`, `SYS_LOG`,
+`SYS_TOUCH_BLOCK`, `SYS_MMAP` and `SYS_MUNMAP` (numbers 0 to 9;
+`SYS_MAX` is 10). An unknown number returns -1. Arguments, return values and
+the interrupt state a syscall runs with are in
+[`api/syscalls.md`](api/syscalls.md).
 
-Invocation is via `SVC #0`. Negative return values indicate errors.
+`kernel/include/user_syscall.h` has an inline stub for each one except
+`SYS_TOUCH_BLOCK`. The stubs are forced inline because built-in EL0 code runs
+from its own section (`.text.user`), and a stub compiled as a separate
+function would land in kernel text, which EL0 cannot execute.
 
-### Syscall Table
+---
 
-| Number | Name         | Signature                                          | Description                        |
-|--------|--------------|----------------------------------------------------|------------------------------------|
-| 0      | `SYS_EXIT`   | `sys_exit(code)`                                   | Terminate the calling task         |
-| 1      | `SYS_YIELD`  | `sys_yield()`                                      | Voluntarily yield the CPU          |
-| 2      | `SYS_SEND`   | `sys_send(topic, data, len) -> int`                | Publish a message to a topic       |
-| 3      | `SYS_RECV`   | `sys_recv(topic_out, buf, len, timeout) -> int`    | Receive a message from a topic     |
-| 4      | `SYS_INFER`  | `sys_infer(model, in, in_len, out, out_len) -> int`| Run inference on a loaded model    |
-| 5      | `SYS_SLEEP`  | `sys_sleep(ms)`                                    | Sleep for the given duration       |
-| 6      | `SYS_LOG`    | `sys_log(str, len)`                                | Log a message to the kernel UART   |
+## Address space
 
-The sentinel `SYS_MAX` (7) marks the end of the table. Invalid syscall numbers return -1 in `x0`.
+Each EL0 task has its own top-level page table and an ASID. The kernel's
+entries are copied into it, inaccessible from EL0; the task's own pages sit in
+the user window that starts at 256 GB (`USER_VA_BASE`):
+
+- code: `.text.user` for a built-in task, or the segments of an ELF file
+- one 4 KB stack page
+- anonymous memory from `SYS_MMAP`
+
+`schedule()` loads the task's table and ASID when it switches to the task.
+`task_destroy()` frees the pages the task owned, its tables and the ASID. The
+layout is in [`mmu.md`](mmu.md#user-address-spaces).
 
 ---
 
 ## Exception Handling
 
-Three EL0 exception vectors are installed in `vectors.S`:
+Three EL0 exception vectors are installed in `kernel/arch/arm64/vectors.S`.
+Their C handlers are in `kernel/arch/arm64/exceptions.c`.
 
 ### EL0 Synchronous (`el0_sync`)
 
-The `el0_sync_handler()` reads the Exception Class (EC) field from `ESR_EL1`:
+`el0_sync_handler()` reads the Exception Class (EC) field of `ESR_EL1`:
 
-- **EC 0x15 (SVC from AArch64):** Dispatched to `syscall_dispatch()`, which reads the syscall number from `frame->x8`, calls the corresponding handler, and writes the result to `frame->x0`. Execution returns to EL0 via `restore_regs` + `ERET`.
-- **All other EC values** (data abort, instruction abort, illegal instruction, PC/SP alignment fault, etc.): Routed to `handle_user_fault()`, which logs diagnostics and terminates the task via `task_exit()`.
+- **EC 0x15 (SVC from AArch64):** a syscall. `syscall_dispatch()` runs the
+  handler and writes the result to `frame->x0`; `restore_regs` and `ERET`
+  return to EL0.
+- **Any other EC** (data abort, instruction abort, illegal instruction,
+  PC or SP alignment fault): `handle_user_fault()` ends the task.
 
 ### EL0 IRQ (`el0_irq`)
 
-Reuses the EL1 IRQ handler (`el1_irq_handler`). This enables timer preemption of EL0 tasks. When a timer interrupt fires during EL0 execution, the scheduler runs and may context-switch to another task. The `ERET` from the IRQ vector returns to EL0 with the saved `ELR_EL1` and `SPSR_EL1`.
+Uses the same handler as a kernel-mode interrupt (`el1_irq_handler()`). The
+timer tick can therefore preempt an EL0 task.
 
 ### EL0 SError (`el0_serror`)
 
-Asynchronous external abort from EL0. Handled by `el0_serror_handler()`, which calls `handle_user_fault()` to terminate the task.
+An asynchronous external abort. `el0_serror_handler()` calls
+`handle_user_fault()`.
 
-### Fault Handling (`handle_user_fault`)
+### Fault handling (`handle_user_fault`)
 
-When a user-mode fault occurs, `handle_user_fault()`:
+1. Finds the faulting task with `task_current()`.
+2. Prints the exception type, the PC, the syndrome, the fault address (for
+   aborts) and the saved processor state.
+3. Calls `task_exit()`. The scheduler picks another task.
 
-1. Identifies the faulting task from `task_current()`
-2. Logs the exception type, ELR (faulting PC), ESR, FAR (for aborts), and SPSR
-3. Calls `task_exit()` to terminate the task
-4. The scheduler picks the next runnable task; the kernel continues
-
-This is the key isolation property: an EL0 task crash does not crash the kernel. It doesn't protect against component crashes yet, because components run in-kernel.
+This contains a fault taken **at EL0**. A fault taken in the kernel while it
+serves a syscall is a kernel fault and stops the CPU; see
+[Pointer Validation](#pointer-validation).
 
 ---
 
 ## User Task Creation
 
-### API
-
 ```c
 struct task *task_create_user(const char *name, task_entry_t user_entry,
                               void *arg, uint8_t priority);
+
+struct task *task_create_user_elf(const char *name, const void *blob,
+                                  size_t blob_len, uint8_t priority);
 ```
 
-Creates a new task that transitions to EL0. Available on ARM64 only (x86-64 not yet supported).
+Both are ARM64 only and return a task that is ready but not queued; the
+caller passes it to `scheduler_add_task()`.
 
-### Mechanism
+1. The task is created as a kernel task whose entry is `user_task_wrapper()`.
+   Its page table, ASID and stack page are set up, and `is_user` is set.
+   `task_create_user_elf()` loads the ELF file with `elf_load_user()`
+   (`kernel/src/elf_user.c`).
+2. The first time the task runs, `user_task_wrapper()` runs in the kernel and
+   calls `user_task_enter()` (`kernel/arch/arm64/user_entry.S`).
+3. `user_task_enter()` writes the entry point to the exception link register,
+   sets the saved processor state to `SPSR_EL0T` (EL0, interrupts enabled),
+   sets `SP_EL0`, puts the argument in `x0` and clears the other
+   general-purpose registers so that no kernel values leak.
+4. `ERET` enters EL0.
 
-1. `task_create_user()` creates a kernel task with `user_task_wrapper` as the kernel-side entry point. The real EL0 entry point is stored in `task->user_entry`, and `task->is_user` is set to 1.
-2. When scheduled for the first time, `user_task_wrapper()` runs at EL1.
-3. `user_task_wrapper()` calls `user_task_enter(entry, stack_top, arg)` (in `user_entry.S`).
-4. `user_task_enter` sets up the EL0 return state:
-   - Writes the entry point to `ELR_EL1`
-   - Sets `SPSR_EL1` to `0x0` (EL0t: EL0, SP_EL0, all interrupts enabled)
-   - Sets `SP_EL0` to the user stack pointer
-   - Clears all general-purpose registers (x1-x30) to prevent kernel data leaks
-   - Passes the argument in `x0`
-5. `ERET` transitions to EL0 at the specified entry point.
-
-When the EL0 function completes, it issues `SVC #0` with `x8 = SYS_EXIT` to terminate cleanly.
-
----
-
-## User Syscall Stubs
-
-The header `kernel/include/user_syscall.h` provides inline assembly wrappers for all seven syscalls. EL0 code includes this header instead of calling kernel functions directly.
-
-Each stub places arguments in the correct registers, loads the syscall number into `x8`, and executes `SVC #0`. For syscalls that return a value, the result is read from `x0`.
-
-Example (`sys_log`):
-
-```c
-static inline void sys_log(const char *str, uint32_t len)
-{
-    register uint64_t x0 __asm__("x0") = (uint64_t)str;
-    register uint64_t x1 __asm__("x1") = (uint64_t)len;
-    register uint64_t x8 __asm__("x8") = SYS_LOG;
-    __asm__ volatile("svc #0" :: "r"(x0), "r"(x1), "r"(x8) : "memory");
-}
-```
+EL0 code ends with `sys_exit()`.
 
 ---
 
 ## Pointer Validation
 
-Before accessing user-provided pointers, each syscall handler calls `validate_user_ptr(ptr, len)`. Currently this performs basic sanity checks (non-NULL, no overflow). Any other address passes, including kernel addresses. Restricting pointers to the calling task's own mappings is tracked in #29.
+Syscall handlers call `validate_user_ptr(ptr, len)` before they use a pointer
+from EL0. It rejects NULL, zero length and a range that wraps around. **Any
+other address passes**, including kernel addresses and unmapped ones. So an
+EL0 task can:
+
+- make the kernel read or write kernel memory on its behalf;
+- stop a CPU by passing an unmapped address, because the fault is then taken
+  in the kernel.
+
+EL0 tasks are therefore protected against their own mistakes, not yet a
+boundary against hostile code. Checking pointers against the calling task's
+mappings is #29.
 
 ---
 
 ## Known Limitations
 
 - **Kernel RAM must not be writable at EL0.** Arm treats any region writable at EL0 as PXN at EL1, so with AP=01 on the kernel's RAM mapping the kernel can't fetch its own code. This was measured on QEMU by forcing the AP bits with a temporary patch: `-d int` shows repeated Prefetch Aborts (ESR `0x8600000e`, permission fault) right after MMU enable, with no output because the vectors are on those pages too. With AP=11, which has the same AP[1]=1 but isn't writable at EL0, fetches work and the first fault is a Data Abort on a kernel write (ESR `0x9600004e`). `make_block_desc` rejects `VMM_FLAG_USER`, so setting that flag on the mapping panics before MMU enable. **The production design avoids this by construction**: kernel mappings stay AP=00, and user mappings go only in the user region of each per-task L1 table, which copies the kernel's entries unchanged.
-- **Per-component page tables:** EL0 tasks have per-task `TTBR0_EL1` address spaces and ASIDs (#697, #728, #738), but the component runtime still creates components in-kernel, so components don't use them yet.
-- **x86-64 Ring 3:** Not yet implemented. `task_create_user()` is ARM64-only.
-- **Restart policy:** Faulting EL0 tasks are terminated but not automatically restarted. Configurable restart is planned for a future milestone.
+- **Components run in the kernel.** The component runtime
+  (`kernel/src/component_runtime.c`) creates ordinary kernel tasks, so a
+  crashing component can still bring down the system.
+- **User pointers are not checked** against the task's mappings (#29).
+- **x86-64:** no user mode. `task_create_user()` is ARM64 only.
+- **No restart:** a faulting EL0 task is ended and not restarted.
 
 ---
 
 ## Source Files
 
-| File                              | Purpose                                              |
-|-----------------------------------|------------------------------------------------------|
-| `kernel/include/syscall.h`        | Syscall numbers, dispatch prototype, SPSR_EL0T       |
-| `kernel/include/trap.h`           | Trap frame struct (matches vectors.S register layout) |
-| `kernel/include/user_syscall.h`   | Inline assembly syscall stubs for EL0 tasks          |
-| `kernel/src/syscall.c`            | Syscall dispatch table and handler implementations   |
-| `kernel/arch/arm64/user_entry.S`  | EL1-to-EL0 transition via ERET                       |
-| `kernel/arch/arm64/vectors.S`     | EL0 exception vectors (sync, IRQ, SError)            |
-| `kernel/arch/arm64/exceptions.c`  | EL0 exception handlers and `handle_user_fault()`     |
-| `kernel/sched/task.c`             | `task_create_user()` and `user_task_wrapper()`        |
-| `kernel/include/task.h`           | `task_create_user()` prototype                        |
+| File | Purpose |
+|---|---|
+| `kernel/include/syscall.h` | Syscall numbers, dispatch prototype, `SPSR_EL0T` |
+| `kernel/include/user_syscall.h` | Inline syscall stubs for EL0 code |
+| `kernel/src/syscall.c` | Dispatch table and handlers |
+| `kernel/include/trap.h` | Trap frame struct (matches `vectors.S`) |
+| `kernel/arch/arm64/vectors.S` | Exception vectors |
+| `kernel/arch/arm64/exceptions.c` | EL0 handlers and `handle_user_fault()` |
+| `kernel/arch/arm64/user_entry.S` | Entry to EL0 through `ERET` |
+| `kernel/sched/task.c` | `task_create_user()`, `task_create_user_elf()`, `user_task_wrapper()` |
+| `kernel/src/elf_user.c` | ELF loader |
+| `kernel/mm/vmm.c` | Per-task page tables and ASIDs |
+| `kernel/src/user_smoke.c` | Built-in EL0 test programs |
+
+How the per-task address spaces were built up is recorded in
+[`archive/plans/pi5-el0-execution-plan.md`](archive/plans/pi5-el0-execution-plan.md).
 
 ---
 
-*Last updated: May 2026*
+*Last updated: 15 December 2026*

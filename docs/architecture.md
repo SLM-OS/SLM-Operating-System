@@ -472,7 +472,7 @@ The path is ADR 0017. Detail: `docs/hailo-protocol-architecture.md`,
 - **Filesystems.** In-memory VFS (`kernel/src/vfs.c`), littlefs
   (`kernel/lib/littlefs/`, `kernel/fs/`), FAT through FatFs
   (`kernel/lib/fatfs/`), block devices (`kernel/drivers/blkdev.c`,
-  `sdhci.c`, `ramdisk.c`). Detail: `docs/vfs.md`, `docs/filesystem.md`.
+  `sdhci.c`, `ramdisk.c`). Detail: `docs/filesystem.md`.
 - **Networking.** Vendored lwIP (`kernel/lib/lwip/`, port in
   `kernel/net/lwip_slm.c`, `sys_arch.c`), SSH through vendored wolfSSH
   and wolfCrypt (`kernel/lib/wolfssh/`, `kernel/lib/wolfcrypt/`,

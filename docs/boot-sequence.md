@@ -1,510 +1,286 @@
-# SLM-OS Boot Sequence Research
+# How SLM-OS Boots
 
-This document contains research notes on boot sequences and ARM64 architecture relevant to SLM-OS development.
+This document follows SLM-OS from the firmware hand-off to the shell prompt on each
+platform: QEMU virt, Raspberry Pi 5, Jetson Orin Nano and x86-64. The first part covers
+what differs (firmware, entry point, exception level), the second part the shared path
+through `kernel_main()`.
+
+Related documents:
+
+- [platform-abstraction.md](platform-abstraction.md): the platform matrix (addresses,
+  interrupt controllers, build defaults) and the device tree parser.
+- [jetson-boot.md](jetson-boot.md), [jetson-bringup.md](jetson-bringup.md) and
+  [deploy/jetson-uefi-direct.md](deploy/jetson-uefi-direct.md): the Jetson firmware chain,
+  the UEFI hand-off in detail, and deployment.
+- [smp.md](smp.md): secondary CPUs after they are online.
+- [results.md](results.md#boot-time): measured boot times.
 
 ---
 
-## Table of Contents
+## At a Glance
 
-1. [Jetson Orin Nano Boot Sequence](#jetson-orin-nano-boot-sequence)
-2. [ARM64 Exception Levels](#arm64-exception-levels)
-3. [QEMU virt Machine Boot](#qemu-virt-machine-boot)
-4. [SLM-OS Boot Design](#slm-os-boot-design)
-5. [Device Tree Requirements](#device-tree-requirements)
+| | QEMU virt | Raspberry Pi 5 | Jetson Orin Nano | x86-64 |
+|---|---|---|---|---|
+| Loader | QEMU `-kernel` | Pi firmware, TF-A BL31 as armstub | UEFI | GRUB, multiboot2 |
+| Image | `slmos.elf` | `slmos.bin`, installed as `kernel_2712.img` | `slmos.bin`, a PE/COFF EFI application | ELF in an ISO or a UEFI disk image |
+| First SLM-OS code | `real_start` | `_start` | `efi_stub_entry()`, called from `real_start` | `_start` in `trampoline32.S` |
+| Link address | `0x40000000` | `0x80000` | `0x80000000` | `0x100000` |
+| Kernel runs at | EL1 | EL2 with VHE | EL2 with VHE | Long mode, ring 0 |
+| Device tree | None (ELF load) | From the firmware, in `x0` | From the UEFI configuration table | None; multiboot2 memory map and ACPI |
+| Secondary CPUs | PSCI by `HVC` | PSCI by `SMC` (TF-A) | PSCI by `SMC` (TF-A) | INIT-SIPI-SIPI |
+
+The choice of EL2 with VHE on the two boards is recorded in
+[ADR 0009](adr/0009-el2-vhe.md).
 
 ---
 
-## Jetson Orin Nano Boot Sequence
+## Firmware to Kernel
 
-### Overview
+### QEMU virt
 
-The Jetson Orin Nano uses NVIDIA's boot architecture with UEFI as the CPU bootloader.
+`make run` and `make test` pass `slmos.elf` to QEMU's `-kernel` option. QEMU loads the
+segments at `0x40000000` and jumps to the ELF entry point, `real_start`
+(`kernel/kernel.ld`). `x0` is NULL for an ELF load, so `dtb_parse()` fails and the kernel
+uses the defaults in `platform.h`.
 
-### Boot Flow
+`make test-qemu-uefi` covers the other entry: it boots the PE image through AArch64 UEFI
+firmware, so the EFI stub that Jetson depends on is also tested in QEMU.
+
+### Raspberry Pi 5
+
+1. The Pi firmware reads `config.txt` from the boot partition. The checked-in copy is
+   `deploy/pi5/config.txt`.
+2. It loads `armstub8-2712.bin` to run at EL3. SLM-OS uses a patched TF-A BL31 here,
+   which provides PSCI and routes the timer interrupt to EL2. The source tree's TF-A
+   build (`make tfa-pi5`) does not currently work: #1508. The minimal stub from
+   `make armstub-pi5` has no PSCI, so secondary CPUs do not start with it.
+3. It loads `kernel_2712.img` at `0x80000` (`kernel_address`) and enters it with the
+   device tree address in `x0`.
+
+Three `config.txt` settings matter to the kernel. `pciex4_reset=0` and `uart_2ndstage=1`
+leave the PCIe link to the RP1 chip up, so the UART is reachable. `os_check=0` lets the
+firmware start a kernel that is not Linux.
+
+Card preparation: [deploy/pi5-sdcard.md](deploy/pi5-sdcard.md) and
+[deploy/pi5-sdwire.md](deploy/pi5-sdwire.md). Trying a new kernel for one boot (tryboot):
+[fact-sheets/boot.md](fact-sheets/boot.md).
+
+### Jetson Orin Nano
+
+UEFI starts `slmos.bin` from the NVMe EFI system partition. This is the only supported
+Jetson entry ([ADR 0018](adr/0018-jetson-uefi-direct-only.md)). `real_start` recognises a
+UEFI entry by the EFI system table signature behind `x1` and calls `efi_stub_entry()`
+(`kernel/arch/arm64/efi_stub.c`), which:
+
+1. finds the device tree in the UEFI configuration table and fetches a random seed;
+2. checks that the link address range is usable in the UEFI memory map;
+3. loads GGUF model files into reserved pages ([ADR 0002](adr/0002-uefi-model-delivery.md));
+4. calls ExitBootServices and records `BOOT_SOURCE_UEFI`;
+5. copies the image to `0x80000000` and zeroes BSS while the caches are still on, when
+   `efi_prereloc_allowed()` permits it; otherwise `boot.S` does both later, caches off;
+6. cleans the affected ranges to memory by address, so `boot.S` can turn the MMU off.
+
+If the memory check fails, the stub returns `EFI_LOAD_ERROR` to the firmware.
+
+A Jetson image entered any other way prints `unsupported entry: Jetson boots UEFI-direct
+only (...); halting` and stops, in `jetson_refuse_unsupported_entry()`
+(`kernel/src/main.c`). `make check-jetson-entry-order` keeps that check between
+`uart_init()` and `dtb_parse()`.
+
+The stub's messages and the rules for code that runs around ExitBootServices are in
+[jetson-bringup.md](jetson-bringup.md#how-the-hand-off-works).
+
+### x86-64
+
+1. GRUB loads the multiboot2 ELF at `0x100000` and enters `_start`
+   (`kernel/arch/x86_64/trampoline32.S`) in 32-bit protected mode.
+2. The trampoline sets up COM1, checks for long mode, identity-maps the first 4 GB with
+   2 MB pages and switches to long mode.
+3. `entry64` (`kernel/arch/x86_64/entry64.S`) loads the segments and the stack and
+   clears BSS.
+4. `kernel_main_x86()` (`kernel/arch/x86_64/platform_x86.c`) copies the multiboot2
+   information into kernel memory, then calls `kernel_main(NULL)`.
+
+`make test PLATFORM=X86_64` and `make run PLATFORM=X86_64` build a GRUB ISO for QEMU.
+Booting a PC from an SD card: [deploy/x86-64-sdwire.md](deploy/x86-64-sdwire.md). The
+kexec and bzImage variants are a lab-only GPU research harness (ADR 0018, #185).
+
+---
+
+## ARM64 Image Header
+
+The QEMU and Jetson images begin with a header that is at once an arm64 Linux `Image`
+header, a PE/COFF header and executable code. The Pi 5 image has no header: the firmware
+loads a raw binary and jumps to its first instruction.
+
+| Offset | Content |
+|--------|---------|
+| `0x00` | `ccmp x18, #0, #0xd, pl`, which encodes as `4D 5A 40 FA`. The first two bytes are the PE "MZ" magic, and the instruction is harmless when executed. |
+| `0x04` | Branch to `real_start` |
+| `0x10` | `image_size`, covering everything through `__kernel_end`, BSS and the boot stack included (#1244) |
+| `0x38` | `ARM\x64`, the arm64 `Image` magic |
+| `0x3C` | Offset of the PE header |
+
+The PE image base is the link address. Firmware that loads the image elsewhere, as Jetson
+UEFI does, relies on the copy described above.
+
+---
+
+## Early Assembly (`boot.S`)
+
+`kernel/arch/arm64/boot.S` gets every ARM64 platform to the same state before C code runs:
+
+1. **Detect the loader** (QEMU, Jetson). On a UEFI entry, run the EFI stub. Otherwise
+   `x0` holds the device tree address or NULL.
+2. **Normalise.** Mask interrupts, turn the MMU and caches off, invalidate the TLB, and
+   copy the image to its link address unless the stub already did.
+3. **Set up the exception level.**
+   - QEMU enters and stays at EL1.
+   - Pi 5 configures the timer controls, the GIC-400 and the RP1 interrupt routing, then
+     sets `HCR_EL2` to E2H, TGE and RW. If it was entered at EL1, it stays there.
+   - Jetson sets the same three `HCR_EL2` bits on top of the firmware's value, stops the
+     timers, and sets SCTLR.SPAN and clears PSTATE.PAN.
+4. **Pick the boot CPU.** On QEMU and Pi 5 any CPU with a non-zero MPIDR affinity parks in
+   `secondary_spin`. Jetson skips the check: whichever CPU the loader entered on becomes
+   logical CPU 0.
+5. **`primary_cpu`.** Mask all exceptions, set the stack, enable FP/SIMD, clear BSS unless
+   the stub already did, install the vector table and call `kernel_main()` with the
+   device tree address.
+
+With E2H set, the kernel's `*_EL1` system register accesses reach the EL2 registers, so
+most kernel code is the same at EL1 and EL2.
+
+If `kernel_main()` returns, the CPU halts in a loop.
+
+---
+
+## `kernel_main()`
+
+All platforms share `kernel_main()` in `kernel/src/main.c`. The order below is the order
+in the code. Steps without a platform note run everywhere.
+
+### Console, device tree, memory
+
+| Step | Notes |
+|------|-------|
+| Jetson watchdog off; Pi 5 ACT LED blinks three times | Signs of life before the console works |
+| `uart_init()` | Uses `platform.h` addresses, so it does not need the device tree |
+| `jetson_refuse_unsupported_entry()` | Jetson only |
+| `dtb_parse()` | On failure the kernel continues with `platform.h` defaults. If `x0` is NULL on Pi 5, a scan looks for a device tree, but a blob it finds is not parsed (#1277) |
+| `print_boot_banner()` | Followed by the boot source and exception level |
+| `vmm_init()` | Page tables, MMU and caches on. Runs before `pmm_init()`, so the free lists are written through the coherent caches and not behind stale lines in Jetson's L4 cache (#608) |
+| Unmask debug and SError exceptions | ARM64, so a fault during bring-up is reported at once (#1198) |
+| `boot_models_reserve()` | ARM64. Keeps the pages of models the EFI stub loaded |
+| `pmm_init()` | Free page lists, minus the firmware's reserved ranges |
+| `ncmem_init()`, `oplib_pool_init()` | The non-cacheable DMA block and the GPU operator library's pool |
+
+### Interrupts, time, CPUs
+
+| Step | Notes |
+|------|-------|
+| `gic_init()` | GIC on ARM64; local APIC and I/O APIC on x86-64 |
+| `timer_init()` | The periodic tick starts later, in `scheduler_start()` |
+| Unmask IRQ and FIQ | ARM64 |
+| `pmu_enable_self()` | ARM64; see [pmu-bringup.md](pmu-bringup.md) |
+| `rng_init()`, `lockdep_init()` | |
+| `smp_init()` | Starts the other CPUs; see [below](#secondary-cpus) |
+| `uart_irq_init()` | Pi 5 only |
+
+### Storage, runtime, devices
+
+| Step | Notes |
+|------|-------|
+| `vfs_init()`, `boot_models_mount()`, `blkdev_init()`, `littlefs_init()` | Mounts `/mnt/files` on a RAM disk. The persistent image on the boot partition is tried first but never opens, because boot media is not allowed until after `scheduler_init()` (#1551, [filesystem.md](filesystem.md#the-persistent-store-not-in-use)) |
+| Rust heap, `rust_init()` | Then the component system, message router, model memory pools and model loader |
+| Jetson board bring-up | `bpmp_init()`, the memory-clock floor, fan, camera I2C, PCIe C8. UEFI leaves these blocks unpowered, so this runs on every Jetson boot ([details](jetson-bringup.md#cold-bring-up-at-a-glance)) |
+| `gpu_init()` | Jetson then runs `ga10b_cold_run()`; QEMU and Pi 5 use a stub |
+| `pcie_init()`, `hailo_platform_install()` | ARM64. x86-64 enumerates PCI earlier, with `pci_init()` |
+| Network driver registration | virtio-net, macb, or RTL8168 and USB Ethernet, by platform |
+| `xhci_init()` | Jetson |
+
+### Scheduler and shell
+
+| Step | Notes |
+|------|-------|
+| `scheduler_init()` | Secondary CPUs wait for this before they enter the scheduler |
+| `boot_media_allow_creates()` | From here the Pi 5 SD controller may be started on demand (#414) |
+| `sched_ai_init()` | With `AI_SCHED=ON` |
+| `ipc_init()`, the `main` task | |
+| `cpu_supervisor_start()`, `net_pump` task | Not in test kernels |
+| `shell_start()` | Creates the shell task, which prints `slmos>` |
+| `scheduler_start(0)` | Starts the tick, unmasks interrupts and switches to the first task. Does not return |
+
+A test kernel (`make test`) follows the same path and runs the test suite from a task.
+
+---
+
+## Secondary CPUs
+
+### ARM64
+
+`smp_init()` (`kernel/sched/smp.c`) starts the CPUs one at a time:
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                          Power On / Reset                           │
-└─────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  BootROM (BR)                                                       │
-│  - Hard-wired into SoC                                              │
-│  - Runs on BPMP (Boot and Power Management Processor)               │
-│  - Initializes boot media                                           │
-│  - Loads BR-BCT, PSCBL1, MB1, MB1-BCT from storage                  │
-└─────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  PSC ROM (Platform Security Controller)                             │
-│  - Hardware component in SoC                                        │
-│  - Holds keys for NVIDIA and OEM authentication                     │
-│  - Provides authentication and decryption services to BootROM       │
-└─────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  Microboot1 (MB1)                                                   │
-│  - Runs on BPMP (R5 core)                                           │
-│  - First boot software loaded by BootROM                            │
-│  - Initializes CPU and SoC components                               │
-│  - Performs security configuration                                  │
-│  - Signed and encrypted with NVIDIA key                             │
-└─────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  Microboot2 (MB2)                                                   │
-│  - Runs on BPMP (R5 core)                                           │
-│  - Detects Jetson device type                                       │
-│  - Fetches device information                                       │
-│  - Prepares for UEFI handoff                                        │
-└─────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  UEFI (Unified Extensible Firmware Interface)                       │
-│  - Runs on CPU (Cortex-A78AE cores)                                 │
-│  - Replaces legacy CBoot                                            │
-│  - Initializes remaining hardware                                   │
-│  - Provides boot device selection                                   │
-│  - Loads and executes OS kernel                                     │
-│  - Supports Secure Boot                                             │
-└─────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  Operating System (SLM-OS)                                          │
-│  - Kernel entry point                                               │
-│  - Running at EL2 with VHE (no drop to EL1)                         │
-└─────────────────────────────────────────────────────────────────────┘
+ Boot CPU                                Secondary CPU
+ ────────                                ─────────────
+ init_cpu_map()                          (off)
+ clean the page-table registers'
+   saved values to memory
+ psci_cpu_on(mpidr, secondary_entry) ──► secondary_entry  (smp_boot.S)
+ poll cpu_boot_flag[cpu]                   mask exceptions, enable VHE if at EL2
+        │                                  MMU on, using the boot CPU's tables
+        │                                  stack, FP/SIMD, vector table
+        │                                secondary_init()
+        │                                  GIC, reschedule SGI, timer, PMU
+        ◄───────────────────────────────   set the online and boot flags
+ next CPU, then kernel_main() goes on      wait for scheduler_init()
+                                           scheduler_init_secondary()
+                                           scheduler_start(cpu)
 ```
 
-### Boot Stage Summary
+- The number of CPUs comes from the device tree, or from `CPU_MAX` without one. The
+  MPIDR of each logical CPU is in `cpu_logical_map[]`; the values per platform are in the
+  [platform matrix](platform-abstraction.md#platform-matrix).
+- A secondary reads the saved page-table registers with its caches off, which is why the
+  boot CPU cleans them to memory first. After the MMU is on, shared data is cacheable and
+  coherent ([ADR 0007](adr/0007-cross-cpu-coherency.md)).
+- On Jetson `smp_init()` ends with `tegra234_cpufreq_sync_to_boot_cpu()`, which gives all
+  CPUs the boot CPU's clock.
 
-| Stage | Processor | Location | Purpose |
-|-------|-----------|----------|---------|
-| BootROM | BPMP | SoC (hard-wired) | Initial boot, load MB1 |
-| PSC ROM | PSC | SoC | Security, authentication |
-| MB1 | BPMP (R5) | QSPI flash | SoC init, CPU bring-up |
-| MB2 | BPMP (R5) | QSPI flash | Device detection |
-| UEFI | CPU (A78AE) | QSPI flash | Load OS kernel |
-| OS | CPU (A78AE) | RAM | SLM-OS code runs here |
+### x86-64
 
-### UEFI Details
+`smp_init()` (`kernel/arch/x86_64/platform_x86.c`) reads the CPU list from the ACPI MADT,
+copies a real-mode trampoline to a page below 1 MB and starts each application processor
+with INIT-SIPI-SIPI. The trampoline (`ap_trampoline.S`) reaches long mode and calls
+`ap_entry_64()`, which sets up the CPU's TSS, local APIC and timer, waits for the
+scheduler and creates the CPU's idle task. How the CPU leaves its boot stack, and the open
+issue there (#1550), is in
+[smp.md](smp.md#bringing-up-the-secondary-cpus-on-x86-64).
 
-- UEFI sources available at: https://github.com/NVIDIA/edk2-nvidia
-- Stored in A/B cpu-bootloader partitions in QSPI
-- L4TLauncher is compiled into UEFI bootloader
-- Supports SMBIOS and ACPI for generic OS loading
+Boot stacks, CPU identity, idling and wake interrupts are covered in [smp.md](smp.md), run
+queues and policies in [scheduler.md](scheduler.md).
 
-### Boot Order Customization
+---
 
-Boot order can be changed via:
-1. UEFI menu (press ESCAPE at boot prompt)
-2. DTBO overlay during flash (e.g., `BootOrderNvme.dtbo`)
+## Checking a Boot
 
-### Resources
+- `kernel status` prints the running image's git sha.
+- `cpu` lists the CPUs that came online, with the exception level of each.
+- `dtb` shows whether a device tree was parsed.
 
+Symptoms by platform: [troubleshooting.md](troubleshooting.md), the
+[Pi 5 guide](deploy/pi5-sdcard.md#troubleshooting) and the
+[Jetson guide](deploy/jetson-uefi-direct.md#troubleshooting).
+
+---
+
+## References
+
+- [Booting AArch64 Linux](https://www.kernel.org/doc/html/v6.4/arm64/booting.html): the
+  `Image` header and entry conventions
+- [AArch64 Exception Model](https://developer.arm.com/documentation/102412/latest/)
 - [Jetson Orin Series Boot Flow](https://docs.nvidia.com/jetson/archives/r35.4.1/DeveloperGuide/text/AR/BootArchitecture/JetsonOrinSeriesBootFlow.html)
-- [UEFI Adaptation Guide](https://docs.nvidia.com/jetson/archives/r35.5.0/DeveloperGuide/SD/Bootloader/UEFI.html)
-- [NVIDIA UEFI Source (edk2-nvidia)](https://github.com/NVIDIA/edk2-nvidia/wiki)
 
 ---
 
-## ARM64 Exception Levels
-
-### Overview
-
-ARMv8-A defines four Exception Levels (EL0-EL3) with increasing privilege. Exception levels control access to system resources and determine what operations code can perform.
-
-### Exception Level Diagram
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  EL3 - Secure Monitor                                    (Highest)  │
-│  - Only level that can switch security states                       │
-│  - Typically ARM Trusted Firmware (ATF)                             │
-│  - Optional                                                         │
-├─────────────────────────────────────────────────────────────────────┤
-│  EL2 - Hypervisor                    ◄── SLM-OS HERE (Pi 5/Jetson)  │
-│  - Virtualization support                                           │
-│  - KVM, VMware, VirtualBox                                          │
-│  - SLM-OS runs here with VHE on Pi 5 and Jetson                     │
-├─────────────────────────────────────────────────────────────────────┤
-│  EL1 - Operating System Kernel      ◄── SLM-OS HERE (QEMU virt)     │
-│  - Privileged OS code                                               │
-│  - Full hardware access                                             │
-│  - Mandatory                                                        │
-├─────────────────────────────────────────────────────────────────────┤
-│  EL0 - User Applications                                 (Lowest)   │
-│  - Unprivileged code                                                │
-│  - Restricted access                                                │
-│  - Mandatory                                                        │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### Exception Level Details
-
-| Level | Name | Privilege | Typical Use | Required |
-|-------|------|-----------|-------------|----------|
-| EL0 | User | Lowest | Applications, userspace | Mandatory |
-| EL1 | Kernel | Privileged | **OS kernel (SLM-OS on QEMU virt)** | Mandatory |
-| EL2 | Hypervisor | Higher | Virtualization (**SLM-OS on Pi 5/Jetson, with VHE**) | Optional |
-| EL3 | Secure Monitor | Highest | TrustZone, security | Optional |
-
-### Transitioning Between Levels
-
-**Moving to higher levels (EL0 → EL1 → EL2 → EL3):**
-- Only possible via exceptions
-- Triggered by: interrupts, system calls, faults
-
-**Moving to lower levels (EL3 → EL2 → EL1 → EL0):**
-- Only possible via exception return (`eret` instruction)
-
-### System Call Instructions
-
-| Instruction | From | To | Purpose |
-|-------------|------|-----|---------|
-| `SVC` | EL0 | EL1 | Supervisor Call (syscall) |
-| `HVC` | EL1 | EL2 | Hypervisor Call |
-| `SMC` | EL1/EL2 | EL3 | Secure Monitor Call |
-
-### Exception Level Registers
-
-Each exception level has its own banked system registers:
-
-| Register | Purpose |
-|----------|---------|
-| `SP_ELx` | Stack pointer for ELx |
-| `ELR_ELx` | Exception Link Register (return address) |
-| `SPSR_ELx` | Saved Program Status Register |
-| `VBAR_ELx` | Vector Base Address Register |
-| `SCTLR_ELx` | System Control Register |
-
-### Determining Current Exception Level
-
-Read the `CurrentEL` system register:
-
-```asm
-mrs x0, CurrentEL       // Read current EL
-lsr x0, x0, #2          // Shift to get EL number (0-3)
-```
-
-Values:
-- `0b0000` (0) = EL0
-- `0b0100` (4) = EL1
-- `0b1000` (8) = EL2
-- `0b1100` (12) = EL3
-
-### Security States
-
-ARM64 supports two security states:
-- **Non-Secure (NS)**: Normal world
-- **Secure**: TrustZone protected
-
-Only EL3 can switch between security states.
-
-### Resources
-
-- [ARM Learn the Architecture - A-profile](https://www.arm.com/architecture/learn-the-architecture/a-profile)
-- [AArch64 Exception Model](https://developer.arm.com/documentation/102412/latest/Privilege-and-Exception-levels/Exception-levels)
-- [Exception Model PDF](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Exception%20model.pdf)
-- [AArch64 Exception Levels (Medium)](https://medium.com/@om.nara/aarch64-exception-levels-60d3a74280e6)
-- [Mike's AArch64 Exception Levels](https://krinkinmu.github.io/2021/01/04/aarch64-exception-levels.html)
-- [Pyjama Brah's Exception Levels](https://pyjamabrah.com/posts/arm64-day0-exception-levels/)
-- [Linux Kernel AArch64 Booting](https://www.kernel.org/doc/html/v6.4/arm64/booting.html)
-
----
-
-## QEMU virt Machine Boot
-
-### Overview
-
-For development, we use QEMU's `virt` machine which simplifies the boot process.
-
-### QEMU Boot Sequence
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  QEMU Initialization                                                │
-│  - Sets up virtual hardware                                         │
-│  - Initializes CPU at specified exception level                     │
-└─────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  Kernel Load (-kernel option)                                       │
-│  - Loads ELF/binary to RAM at 0x40000000                            │
-│  - Sets PC to entry point                                           │
-│  - No bootloader required                                           │
-└─────────────────────────────────────────────────────────────────────┘
-                                  │
-                                  ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  Kernel Entry                                                       │
-│  - Running at EL1 (default)                                         │
-│  - MMU disabled                                                     │
-│  - Caches disabled                                                  │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### Initial CPU State (QEMU virt)
-
-When QEMU loads the kernel with `-kernel`:
-
-| Register/State | Value |
-|----------------|-------|
-| Exception Level | EL1 (typically) |
-| MMU | Disabled |
-| D-Cache | Disabled |
-| I-Cache | Disabled |
-| PC | Entry point from ELF |
-| SP | Undefined (must be set by boot code) |
-| x0 | DTB address (if provided) |
-
-### QEMU vs Real Hardware
-
-| Aspect | QEMU virt | Jetson Orin Nano |
-|--------|-----------|------------------|
-| Boot stages | Direct kernel load | BootROM → MB1 → MB2 → UEFI |
-| Initial EL | EL1 | EL2 from UEFI, VHE enabled by `boot.S` (see docs/archive/investigations/jetson-uefi-direct-result.md §5b) |
-| Hardware init | Minimal needed | UEFI handles it |
-| DTB | Optional via -dtb | Required |
-
----
-
-## SLM-OS Boot Design
-
-### Design Decisions
-
-Based on TODO.md recommendations:
-
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| Initial Target | QEMU first | Faster iteration, defer Jetson to Month 2-3 |
-| Exception Level | Entry EL (no drop) | EL1 on QEMU virt; EL2+VHE on Pi 5/Jetson (hardware IRQ routing — see kernel/arch/arm64/boot.S) |
-| Boot Method | QEMU direct load | No bootloader needed initially |
-
-### Boot Requirements
-
-**Minimum for QEMU:**
-1. Entry point in `boot.S`
-2. Stack pointer setup
-3. BSS section cleared
-4. Jump to C `kernel_main()`
-
-**Additional for Jetson (later):**
-1. UEFI-compatible kernel image
-2. Device tree handling
-3. Hardware initialization beyond UEFI
-
-### Entry Point Checklist
-
-Our `boot.S` implements:
-
-- ✅ Be placed at correct address (0x40000000 for QEMU)
-- ✅ Preserve DTB pointer (x0 → x19 callee-saved register)
-- ✅ Set up stack pointer
-- ✅ Clear BSS section
-- ✅ Disable interrupts initially
-- ✅ Pass DTB pointer to `kernel_main(void *dtb)`
-- ✅ Handle case where `kernel_main()` returns (hang or reset)
-
-### PE/COFF Header for UEFI Compatibility
-
-SLM-OS includes a PE/COFF header at `_start` for UEFI boot compatibility. The header satisfies both:
-1. **PE/COFF requirement:** "MZ" signature at offset 0
-2. **ARM64 binary boot:** First instruction must be executable
-
-This is achieved using a clever encoding trick from the Linux kernel:
-
-```asm
-_start:
-    ccmp    x18, #0, #0xd, pl   /* Encodes to 0xfa405a4d = "MZ@." in little-endian */
-    b       real_start          /* Branch to actual entry point */
-```
-
-The `ccmp x18, #0, #0xd, pl` instruction:
-- Encodes to bytes `4D 5A 40 FA` (little-endian)
-- First two bytes are "MZ" (0x4D 0x5A) — the PE/COFF magic
-- Is a valid ARM64 instruction (conditional compare, harmless NOP)
-- Allows direct binary boot without requiring ELF format
-
-**Boot formats:**
-| Format | Use Case | DTB Passed | Entry Point |
-|--------|----------|------------|-------------|
-| ELF (`.elf`) | QEMU development | No (NULL in x0) | `real_start` via ELF entry |
-| Binary (`.bin`) | Pi 5 firmware, Jetson UEFI (PE image, DTB from the configuration table), DTB testing | Yes (valid x0; on UEFI the stub passes it) | `_start` (ccmp + branch) |
-
-See `docs/platform-abstraction.md` § "QEMU vs Jetson: Practical Differences" for detailed platform comparison.
-
-### Memory Layout (QEMU virt)
-
-```
-0x00000000 - 0x07FFFFFF : Flash (128 MB)
-0x08000000 - 0x08FFFFFF : GIC (16 MB)
-0x09000000 - 0x09000FFF : UART (PL011)
-0x09010000 - 0x09010FFF : RTC
-0x0A000000 - 0x0AFFFFFF : Virtio devices (16 MB)
-0x40000000 - ...        : RAM (kernel loaded here)
-```
-
-### SMP Boot Sequence
-
-Secondary CPU cores are brought online via PSCI (Power State Coordination Interface):
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  Primary Core (CPU 0)              Secondary Cores (CPU 1-3)        │
-├─────────────────────────────────────────────────────────────────────┤
-│  boot.S entry                      (powered off)                    │
-│  kernel_main()                                                      │
-│  ├─ pmm_init()                                                      │
-│  ├─ vmm_init() + MMU enable                                         │
-│  ├─ gic_init() (distributor)                                        │
-│  ├─ timer_init()                                                    │
-│  ├─ smp_init()                                                      │
-│  │   ├─ PSCI CPU_ON(1) ─────────► secondary_entry                   │
-│  │   │                              ├─ set SP (per-core stack)      │
-│  │   │                              ├─ gic_percpu_init()            │
-│  │   │                              ├─ timer_percpu_init()          │
-│  │   │                              └─ idle loop (WFI)              │
-│  │   ├─ PSCI CPU_ON(2) ─────────► (same)                            │
-│  │   └─ PSCI CPU_ON(3) ─────────► (same)                            │
-│  ├─ scheduler_init()                                                │
-│  ├─ boot_media_allow_creates()  ◄── #414: opens the SDHCI gate so   │
-│  │                                  later VFS-init / blob_autoload  │
-│  │                                  acquires can do the 50 ms       │
-│  │                                  Pi 5 EMMC2 settle delay         │
-│  │                                  + bring-up off the boot path    │
-│  └─ scheduler_start()              scheduler_start() (each core)    │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-Each secondary core:
-1. Receives entry point address via PSCI `CPU_ON` call
-2. Starts executing `secondary_entry` in `smp_boot.S`
-3. Sets up its own stack from the `cpu_stacks[]` array (`STACK_SIZE`, 256 KB per CPU)
-4. Initializes its GIC CPU interface and timer
-5. Enters the per-core scheduler, initially running its idle task
-
-See `docs/smp.md` for detailed SMP documentation.
-
----
-
-## Device Tree Requirements
-
-### What is a Device Tree?
-
-A device tree is a data structure that describes hardware to the operating system. On ARM systems, hardware is not self-discoverable like x86 (which uses ACPI and PCI enumeration), so the bootloader passes a device tree blob (DTB) to inform the kernel about available hardware.
-
-**Device tree typically contains:**
-- Memory regions (base address, size)
-- CPU cores and their properties
-- Peripheral addresses (UART, timers, interrupt controller)
-- Interrupt mappings
-- Clock configurations
-
-### QEMU virt DTB Behavior
-
-When using QEMU with `-kernel`, QEMU can automatically generate and pass a DTB:
-- DTB address is provided in register `x0` at kernel entry
-- Contains description of the virtual hardware configuration
-- Can be overridden with `-dtb <file>` option
-
-**Note:** When booting ELF files with `-kernel`, QEMU may pass NULL in x0 instead of a DTB pointer. This is why SLM-OS implements fallback to `platform.h` defaults.
-
-### DTB Parser Implementation ✅
-
-SLM-OS includes a minimal DTB parser (`kernel/src/dtb.c`) that:
-
-1. **Validates** the FDT header (magic 0xd00dfeed, version ≥ 17)
-2. **Extracts** hardware configuration:
-   - RAM base/size from `/memory@*` node
-   - UART base/IRQ from `/pl011@*`, `/uart@*`, `/serial@*` nodes
-   - GIC addresses from `/intc@*`, `/gic@*` nodes
-   - CPU count from `/cpus/cpu@*` nodes
-   - Timer IRQ from `/timer` node
-3. **Reads firmware-supplied side-band info**:
-   - Memory reservations from the FDT header reserve map AND from a
-     non-standard root-node `memreserve` property (Pi firmware uses
-     the latter for its VPU shared-memory carveout). PMM excludes
-     both forms from the buddy allocator via `pmm_carve_reserves`
-     (`kernel/include/pmm_internal.h`).
-   - `/chosen/rng-seed` and `/chosen/kaslr-seed` — folded into the
-     lwIP RNG state at boot (`lwip_rand_seed` in
-     `kernel/net/sys_arch.c`).
-   - `/chosen/bootloader/{version, capabilities, build-timestamp,
-     update-timestamp}` — printed at boot and via the `dtb` shell
-     command for diagnostic provenance.
-4. **Falls back** to `platform.h` compile-time defaults if parsing fails
-
-**Boot flow:**
-
-```c
-void kernel_main(void *dtb)
-{
-    uart_init();  /* Use platform.h defaults for UART first */
-
-    /* Parse DTB early */
-    fdt_info_t fdt_info = {0};
-    int ret = dtb_parse(dtb, &fdt_info);
-
-    if (ret == FDT_OK) {
-        INFO("DTB parsed successfully");
-    } else {
-        WARN("DTB parsing failed, using defaults");
-    }
-    /* ... rest of initialization ... */
-}
-```
-
-**Current status:**
-- Parser implemented and tested
-- QEMU ELF boot passes NULL → fallback to defaults
-- Real hardware bootloaders (U-Boot, UEFI) should pass valid DTB
-- Shell `dtb` command displays current configuration
-
-### Compile-Time Fallback (platform.h)
-
-When DTB parsing fails, SLM-OS uses values from `kernel/include/platform.h`:
-
-```c
-#if defined(PLATFORM_QEMU_VIRT)
-    #define UART_BASE       0x09000000
-    #define RAM_BASE        0x40000000
-    #define RAM_SIZE        0x40000000  // 1 GB (scaled for model testing)
-    #define GIC_DIST_BASE   0x08000000
-    #define GIC_CPU_BASE    0x08010000
-    #define TIMER_IRQ       30
-#elif defined(PLATFORM_JETSON_ORIN_NANO)
-    #define UART_BASE       0x03100000
-    /* ... Jetson-specific values ... */
-#endif
-```
-
-This dual approach ensures:
-- Reliable boot on all platforms (compile-time fallback)
-- Runtime hardware discovery when DTB is available
-- Clean migration path to DTB-only configuration
-
-### QEMU virt Hardware Addresses
-
-These addresses are used as fallback values:
-
-| Resource | Address | Size | Notes |
-|----------|---------|------|-------|
-| Flash | 0x00000000 | 128 MB | Not used initially |
-| GIC | 0x08000000 | 16 MB | Interrupt controller |
-| UART (PL011) | 0x09000000 | 4 KB | Serial console |
-| RTC | 0x09010000 | 4 KB | Real-time clock |
-| Virtio | 0x0A000000 | 16 MB | Virtual I/O devices |
-| RAM | 0x40000000 | 128 MB+ | Kernel and data |
-
----
-
-*Last updated: December 2025*
-*Status: Primary boot implemented, SMP boot operational, DTB parser implemented*
+*Last updated: 15 December 2026*

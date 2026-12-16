@@ -1,327 +1,259 @@
-# Memory Map Documentation
+# Memory Map
 
-This document describes the physical memory layout for each supported SLM-OS platform.
+Physical memory layout on each supported platform, and the physical memory
+manager (PMM) that allocates from it. Virtual addresses, page tables and
+attributes are in [`mmu.md`](mmu.md).
 
----
-
-## Table of Contents
-
-1. [Overview](#overview)
-2. [QEMU virt Machine](#qemu-virt-machine)
-3. [Jetson Orin Nano](#jetson-orin-nano)
-4. [Raspberry Pi 5](#raspberry-pi-5)
-5. [Memory Map Abstraction](#memory-map-abstraction)
-6. [Physical Memory Allocator Design](#physical-memory-allocator-design)
+The layout is fixed at compile time: `kernel/include/platform.h` holds the
+addresses, and `pmm_init()` in `kernel/mm/pmm.c` holds the RAM regions. The
+device tree does not describe RAM to SLM-OS; it supplies only firmware
+reservations (see [What the PMM never hands out](#what-the-pmm-never-hands-out)).
+On x86-64 the end of RAM comes from the Multiboot2 memory map.
 
 ---
 
-## Overview
+## Summary
 
-### Key Differences Summary
+| | QEMU virt | Jetson Orin Nano | Raspberry Pi 5 | x86-64 |
+|---|---|---|---|---|
+| `RAM_BASE` | `0x40000000` | `0x80000000` | `0x0` | `0x00200000` |
+| `RAM_SIZE` | 1 GB | 8 GB (address range, with holes) | 4 GB | 20 GB (upper limit) |
+| Kernel link address | `0x40000000` | `0x80000000` | `0x80000` | `0x100000` |
+| RAM regions given to the PMM | 1 | 4 | 1 | 1 |
+| Non-cacheable DMA block | none | `0xBDE00000`, 2 MB | `0xFFE00000`, 2 MB | none |
+| Console | PL011 `0x09000000` | UARTC `0x0C280000` | RP1 UART0 `0x1F00030000` | COM1, port `0x3F8` |
+| Interrupt controller | GICv2 `0x08000000` | GICv3 `0x0F400000` | GIC-400 `0x107FFF9000` | LAPIC `0xFEE00000` + IOAPIC |
 
-| Aspect | QEMU virt | Jetson Orin Nano | Raspberry Pi 5 |
-|--------|-----------|------------------|----------------|
-| DRAM base | 0x40000000 | 0x80000000 | 0x00000000 |
-| DRAM size | Configurable | 4-8 GB | 4-8 GB |
-| Peripheral base | 0x08000000 | 0x02000000 | 0x107C000000 |
-| Layout complexity | Simple | Complex | Moderate |
-| Reserved regions | None | Many | Some |
-| GPU memory | None | Large carveout | Shared with CPU |
-| Memory discovery | Hardcoded/DTB | Device tree | Device tree |
+The x86-64 link address is for the GRUB image. The lab-only kexec builds
+link elsewhere (`kernel/kernel-x86_64-kexec.ld`,
+`kernel/kernel-x86_64-bzimage.ld`).
+
+### Kernel image and heap start
+
+On every platform the PMM's range starts at `__kernel_end`, rounded up to a
+page. On ARM64 the linker script (`kernel/kernel.ld`,
+`kernel/kernel-jetson.ld`, `kernel/kernel-raspi5.ld`) places, in order: the
+64 KB header area with the PE/COFF and arm64 `Image` headers, `.text`,
+`.rodata`, the page-aligned `.text.user` section (the built-in EL0 code),
+`.data`, `.bss` and the 16 KB boot stack. `__kernel_end` is aligned to 64 KB.
 
 ---
 
-## QEMU virt Machine
-
-### Memory Map
+## QEMU virt
 
 ```
 0x00000000 ┌─────────────────────────────────────┐
-           │  Flash (128 MB)                     │
-           │  Not used by SLM-OS                 │
+           │  Flash (not used)                   │
 0x08000000 ├─────────────────────────────────────┤
-           │  GIC Distributor (64 KB)            │
+           │  GICv2 distributor                  │
 0x08010000 ├─────────────────────────────────────┤
-           │  GIC CPU Interface (64 KB)          │
-0x08020000 ├─────────────────────────────────────┤
-           │  GIC reserved (to 0x09000000)       │
+           │  GICv2 CPU interface                │
 0x09000000 ├─────────────────────────────────────┤
-           │  PL011 UART (4 KB)                  │
-0x09001000 ├─────────────────────────────────────┤
-           │  Other peripherals (RTC, etc.)      │
+           │  PL011 UART                         │
 0x0A000000 ├─────────────────────────────────────┤
-           │  Virtio MMIO devices (16 MB)        │
+           │  virtio MMIO devices                │
 0x10000000 ├─────────────────────────────────────┤
-           │  Reserved / Unmapped                │
+           │  PCIe low MMIO (endpoint BARs)      │
+0x3F000000 ├─────────────────────────────────────┤
+           │  not mapped                         │
 0x40000000 ├─────────────────────────────────────┤
-           │  RAM (starts here)                  │
-           │  ┌─────────────────────────────────┐│
-           │  │ Kernel .text                    ││
-           │  ├─────────────────────────────────┤│
-           │  │ Kernel .rodata                  ││
-           │  ├─────────────────────────────────┤│
-           │  │ Kernel .data                    ││
-           │  ├─────────────────────────────────┤│
-           │  │ Kernel .bss                     ││
-           │  ├─────────────────────────────────┤│
-           │  │ Kernel stack                    ││
-           │  ├─────────────────────────────────┤│
-           │  │ Free memory (managed by PMM)    ││
-           │  │                                 ││
-           │  │                                 ││
-           │  └─────────────────────────────────┘│
-0x40000000 │                                     │
-   + size  └─────────────────────────────────────┘
+           │  RAM, 1 GB: kernel image, then heap │
+0x80000000 └─────────────────────────────────────┘
+
+0x4010000000  PCIe ECAM, 256 MB
 ```
 
-### Address Table
-
-| Resource | Base Address | Size | Description |
-|----------|--------------|------|-------------|
-| Flash | 0x00000000 | 128 MB | Unused |
-| GIC Distributor | 0x08000000 | 64 KB | Interrupt controller |
-| GIC CPU | 0x08010000 | 64 KB | Per-CPU interface |
-| UART0 | 0x09000000 | 4 KB | PL011 serial |
-| RTC | 0x09010000 | 4 KB | Real-time clock |
-| Virtio | 0x0A000000 | 16 MB | Virtual I/O |
-| RAM | 0x40000000 | Configurable | Main memory |
-
-### Reserved Regions
-
-None. All RAM from 0x40000000 to end is usable after kernel image.
+`make run` and `make test` start QEMU with `QEMU_MEMORY` (1 GB) of RAM,
+which matches `RAM_SIZE`. Nothing reads the real size, so a QEMU started by
+hand must have at least that much.
 
 ---
 
 ## Jetson Orin Nano
 
-### Memory Map
+The board has 8 GB of DRAM from `0x80000000`. SLM-OS uses the parts below
+`0x240000000` that firmware leaves alone.
 
 ```
-0x00000000 ┌─────────────────────────────────────┐
-           │  Boot ROM / Reserved                │
-0x02000000 ├─────────────────────────────────────┤
-           │  Peripheral region                  │
-           │  - GPIO, I2C, SPI, PWM, etc.        │
-0x03000000 ├─────────────────────────────────────┤
-           │  Additional peripherals             │
-           │  - UART at 0x03100000               │
-0x0F400000 ├─────────────────────────────────────┤
-           │  GIC Distributor (GICD)             │
-0x0F440000 ├─────────────────────────────────────┤
-           │  GIC Redistributor (GICR)           │
-0x04000000 ├─────────────────────────────────────┤
-           │  More peripherals / reserved        │
-           │                                     │
-0x80000000 ├─────────────────────────────────────┤
-           │  DRAM starts here                   │
-           │  ┌─────────────────────────────────┐│
-           │  │ Bootloader reserved (~16 MB)    ││
-           │  ├─────────────────────────────────┤│
-           │  │ TrustZone secure memory         ││
-           │  ├─────────────────────────────────┤│
-           │  │ Kernel image                    ││
-           │  ├─────────────────────────────────┤│
-           │  │ Usable RAM                      ││
-           │  │                                 ││
-           │  ├─────────────────────────────────┤│
-           │  │ GPU carveout (1-2 GB)           ││
-           │  │ - Model weights                 ││
-           │  │ - Inference tensors             ││
-           │  │ - CUDA memory                   ││
-           │  ├─────────────────────────────────┤│
-           │  │ Video encoder/decoder buffers   ││
-           │  ├─────────────────────────────────┤│
-           │  │ Camera ISP buffers              ││
-           │  └─────────────────────────────────┘│
-0x80000000 │                                     │
- + 4/8 GB  └─────────────────────────────────────┘
+0x080000000 ┌────────────────────────────────────┐
+            │  Kernel image                      │
+__kernel_end├────────────────────────────────────┤
+            │  PMM region 1                      │
+0x0A1000000 ├────────────────────────────────────┤
+            │  Camera frame buffer, 4 MB         │
+0x0A1400000 ├────────────────────────────────────┤
+            │  PMM region 2                      │
+0x0BDE00000 ├────────────────────────────────────┤
+            │  Non-cacheable DMA block, 2 MB     │
+0x0BE000000 ├────────────────────────────────────┤
+            │  OP-TEE carveout, 64 MB, unmapped  │
+0x0C2000000 ├────────────────────────────────────┤
+            │  PMM region 3                      │
+0x0FFFE0000 ├────────────────────────────────────┤
+            │  Mapped, not given to the PMM      │
+0x100000000 ├────────────────────────────────────┤
+            │  PMM region 4, 5 GB                │
+0x240000000 ├────────────────────────────────────┤
+            │  Not used (firmware reservations,  │
+            │  the UEFI device tree blob)        │
+0x280000000 └────────────────────────────────────┘
 ```
 
-### Address Table
+- **OP-TEE carveout** (`0xBE000000`-`0xC1FFFFFF`): secure-world memory. It is
+  not in the page tables and not in the PMM.
+- **Camera frame buffer**: fixed by `kernel/include/camrtc_layout.h`, because
+  the camera coprocessor (RCE) can reach only `0xA0000000`-`0xBFFFFFFF`.
+- **Upper limit `0x240000000`**: firmware keeps reserved ranges above it, so
+  `pmm_init()` stops there.
+- **Device tree blob**: UEFI leaves it above `0x240000000`
+  (`0x2679DF000` was seen on jetson-nano-2). `vmm_map_firmware_dtb()` in
+  `kernel/mm/vmm.c` maps it read-only.
+- **GPU memory**: there is no GPU carveout. The GA10B driver
+  (`kernel/gpu/nvidia/`) uses ordinary DRAM pages from the PMM.
 
-| Resource | Base Address | Size | Description |
-|----------|--------------|------|-------------|
-| UARTA | 0x03100000 | 4 KB | Debug console |
-| UARTB | 0x03110000 | 4 KB | Secondary UART |
-| GIC Distributor (GICD) | 0x0F400000 | 64 KB | Interrupt controller |
-| GIC Redistributor (GICR) | 0x0F440000 | 2 MB | Per-CPU redistributors |
-| DRAM | 0x80000000 | 4-8 GB | Main memory |
+### Peripherals
 
-### Reserved Regions
+| Block | Address | Notes |
+|---|---|---|
+| Watchdog | `0x02190000` | disabled early in boot |
+| GPIO main / AON | `0x02210000` / `0x0C2F1000` | |
+| UARTA | `0x03100000` | 40-pin header; blocked by the CBB firewall |
+| Camera I2C (I2C3) | `0x03180000` | powered by its cold bring-up |
+| Fan PWM / tachometer | `0x032A0000` / `0x039C0000` | |
+| XUSB pad control, XHCI | `0x03520000`, `0x03600000` | powered by the XUSB cold bring-up |
+| Fuses | `0x03810000` | |
+| TCU mailbox | `0x03C10000` | console input |
+| UARTC | `0x0C280000` | console output |
+| CCPLEX control | `0x0E000000` | per-core CPU frequency requests |
+| GICD / GICR | `0x0F400000` / `0x0F440000` | GICv3 |
+| RCE mailbox (HSP) | `0x0B950000` | camera coprocessor |
+| PCIe C8 APPL / CFG | `0x140A0000` / `0x2A000000` | onboard Ethernet root port |
+| NVCSI | `0x15A00000` | RCE only |
+| GPU BAR0 | `0x17000000` | GA10B, 16 MB |
+| BPMP IVC channels | `0x40070000`, `0x40071000` | in SYSRAM |
+| RTL8168 BAR window | `0x3528000000` | onboard Ethernet |
 
-| Region | Approximate Size | Purpose |
-|--------|------------------|---------|
-| Bootloader | ~16 MB | MB1, MB2, UEFI data |
-| TrustZone | ~32 MB | Secure world memory |
-| GPU carveout | 1-2 GB | CUDA, model inference |
-| Video codec | ~128 MB | Encoder/decoder buffers |
-| Camera ISP | ~64 MB | Image signal processor |
-| Display | ~64 MB | Framebuffer, overlays |
-
-**Note:** Exact sizes and locations come from the device tree. These are estimates based on typical Jetson configurations.
-
-### GPU Memory Considerations
-
-For SLM workloads, the GPU carveout is critical:
-
-1. **Model weights** — Large (100s of MB to GB)
-2. **Activation tensors** — Proportional to batch size
-3. **CUDA runtime** — Fixed overhead (~100 MB)
-4. **Workspace memory** — For intermediate computations
-
-The CPU cannot directly access GPU carveout memory. Data must be:
-- Allocated via NVIDIA's memory APIs
-- Transferred between CPU and GPU explicitly
-- Or use unified memory (with performance implications)
+Some of these blocks have no power after ExitBootServices, and touching one
+then stops the board. Each driver powers its block first; see
+[`jetson-bringup.md`](jetson-bringup.md#cold-bring-up-at-a-glance).
 
 ---
 
 ## Raspberry Pi 5
 
-### Memory Map
+```
+0x00000000 ┌─────────────────────────────────────┐
+           │  Firmware area, below the kernel    │
+0x00080000 ├─────────────────────────────────────┤
+           │  Kernel image                       │
+           ├─────────────────────────────────────┤
+           │  PMM region (firmware reservations  │
+           │  and the device tree carved out)    │
+0xFFE00000 ├─────────────────────────────────────┤
+           │  Non-cacheable DMA block, 2 MB      │
+0x100000000└─────────────────────────────────────┘
+```
+
+`RAM_SIZE` is 4 GB, so an 8 GB board runs with 4 GB. Because RAM starts at
+physical address 0, the PMM marks failure internally with `PMM_ALLOC_FAIL`
+(-1), not 0.
+
+### Peripherals
+
+| Block | Address | Notes |
+|---|---|---|
+| PCIe root complex (RP1) | `0x1000120000` | |
+| MSI controller (MIP0) | `0x1000130000` | |
+| EMMC2 (SD card) | `0x1000FFF000` | |
+| VideoCore mailbox | `0x107C013880` | |
+| AON GPIO | `0x107D517C00` | SD card power and voltage |
+| GIC-400 distributor / CPU interface | `0x107FFF9000` / `0x107FFFA000` | |
+| PCIe x1 window (AI HAT+) | `0x1B80000000` | mapped when an endpoint BAR is mapped |
+| RP1 UART0 | `0x1F00030000` | console |
+| RP1 Ethernet (MACB) | `0x1F00100000` | |
+| RP1 interrupt controller | `0x1F00108000` | |
+| RP1 MSI-X table | `0x1F00410000` | |
+
+---
+
+## x86-64
 
 ```
 0x00000000 ┌─────────────────────────────────────┐
-           │  DRAM (starts at 0)                 │
-           │  ┌─────────────────────────────────┐│
-           │  │ VideoCore firmware (first 1MB)  ││
-           │  ├─────────────────────────────────┤│
-           │  │ ARM code / Kernel               ││
-           │  ├─────────────────────────────────┤│
-           │  │ Usable RAM                      ││
-           │  │                                 ││
-           │  ├─────────────────────────────────┤│
-           │  │ VideoCore GPU memory            ││
-           │  │ (configurable via config.txt)   ││
-           │  └─────────────────────────────────┘│
-0x00000000 │                                     │
- + 4/8 GB  ├─────────────────────────────────────┤
-           │  (High memory, if >4GB model)       │
-           │                                     │
-0x107C000000├─────────────────────────────────────┤
-           │  Peripheral base (BCM2712)          │
-           │  - GPIO, I2C, SPI, etc.             │
-0x107D001000├─────────────────────────────────────┤
-           │  PL011 UART0                        │
-0x107FFF9000├─────────────────────────────────────┤
-           │  GIC-400 Distributor                │
-0x107FFFA000├─────────────────────────────────────┤
-           │  GIC-400 CPU Interface              │
-           └─────────────────────────────────────┘
+           │  Low memory (AP trampoline, BIOS)   │
+0x00100000 ├─────────────────────────────────────┤
+           │  Kernel image                       │
+           ├─────────────────────────────────────┤
+           │  PMM region                         │
+RAM end    └─────────────────────────────────────┘
 ```
 
-### Address Table
-
-| Resource | Base Address | Size | Description |
-|----------|--------------|------|-------------|
-| DRAM | 0x00000000 | 4-8 GB | Main memory |
-| Peripheral base | 0x107C000000 | — | BCM2712 peripherals |
-| UART0 | 0x107D001000 | 4 KB | PL011 serial |
-| GIC Distributor | 0x107FFF9000 | 4 KB | Interrupt controller |
-| GIC CPU | 0x107FFFA000 | 4 KB | Per-CPU interface |
-
-### Reserved Regions
-
-| Region | Typical Size | Purpose |
-|--------|--------------|---------|
-| VideoCore firmware | 1 MB | GPU firmware at low memory |
-| GPU memory | 64-512 MB | Configurable via config.txt |
-
-### GPU Memory Sharing
-
-Unlike Jetson, the Pi 5's VideoCore VII shares memory with the CPU:
-- GPU memory size configured in `config.txt`
-- Memory is CMA (Contiguous Memory Allocator) based
-- CPU can access GPU buffers (with cache coherency considerations)
+`vmm_init()` in `kernel/arch/x86_64/platform_x86.c` sets
+`x86_detected_ram_end` to the end of the highest usable region in the
+Multiboot2 memory map, capped at 20 GB. `pmm_init()` then takes everything
+from `__kernel_end` to that address as one region. It does not skip holes or
+reserved ranges in between, such as the device window below 4 GB on a
+machine with more RAM than that (#1553). The QEMU tests run with 1 GB.
 
 ---
 
-## Memory Map Abstraction
+## What the PMM never hands out
 
-### Platform Descriptor Structure
+`pmm_init()` adds each region through `pmm_add_region_split()`, which first
+removes the ranges that `pmm_collect_reserves()` returns:
 
-```c
-/* Memory region descriptor */
-struct mem_region {
-    uintptr_t base;
-    size_t    size;
-    uint32_t  flags;      /* See MEM_* flags below */
-    const char *name;
-};
+| Reservation | Source | Platforms |
+|---|---|---|
+| Firmware memory reservations | the device tree's reserve map and the root node's `memreserve` property (`dtb_get_memreserves()`) | any boot with a device tree; on Pi 5 it holds the VideoCore's shared memory |
+| The device tree blob | `dtb_get_blob_range()` (#1244) | any boot that parsed a blob |
+| Model files loaded by the EFI stub | `boot_models_reserve()` in `kernel/src/boot_models.c`, through `pmm_user_reserve_add()` ([ADR 0002](adr/0002-uefi-model-delivery.md)) | UEFI boots |
 
-/* Region flags */
-#define MEM_USABLE      (1 << 0)    /* Available for allocation */
-#define MEM_RESERVED    (1 << 1)    /* Firmware/bootloader reserved */
-#define MEM_MMIO        (1 << 2)    /* Memory-mapped I/O */
-#define MEM_GPU         (1 << 3)    /* GPU carveout */
-#define MEM_DMA         (1 << 4)    /* DMA-capable region */
-#define MEM_KERNEL      (1 << 5)    /* Kernel image location */
+On a Pi 5 boot where firmware passes no device tree pointer, the blob found
+by the memory scan is not parsed, so it is not reserved (#1277).
 
-/* Platform memory configuration */
-struct platform_memory {
-    /* Main DRAM */
-    uintptr_t dram_base;
-    size_t    dram_size;
+### Non-cacheable DMA block
 
-    /* Memory regions (from DTB or hardcoded) */
-    struct mem_region regions[32];
-    int num_regions;
-
-    /* Convenience pointers */
-    uintptr_t kernel_start;
-    uintptr_t kernel_end;
-    uintptr_t heap_start;       /* First free page after kernel */
-};
-
-extern struct platform_memory mem_info;
-```
-
-### Initialization Flow
-
-```
-1. Early boot (assembly)
-   └── Set up minimal stack
-
-2. Platform init (C)
-   ├── Parse DTB (if available)
-   │   └── Extract memory regions
-   └── Or use hardcoded values
-
-3. Memory manager init
-   ├── Find usable regions
-   ├── Mark kernel pages as used
-   └── Initialize page allocator
-```
+Pi 5 and Jetson keep one 2 MB block mapped Normal Non-Cacheable for devices
+that do not snoop the CPU caches. `kernel/include/ncmem.h` gives its address,
+and `ncmem_alloc()` hands out pieces that are never freed. Users are the xHCI
+rings, the Ethernet drivers, the USB bounce buffers, the camera channel and
+the Pi 5 interrupt diagnostics. State shared between CPUs does not belong
+there ([ADR 0007](adr/0007-cross-cpu-coherency.md)).
 
 ---
 
-## Physical Memory Allocator Design
+## Physical memory manager
 
-### Buddy Allocator (Current Implementation)
+`kernel/mm/pmm.c` is a buddy allocator with 4 KB pages.
 
-The PMM uses a buddy allocator for O(log n) allocation and freeing:
+- **Orders 0 to 19** (`PMM_MAX_ORDER`): blocks from 4 KB to 2 GB.
+- **Allocation:** `pmm_alloc_pages(n)` rounds `n` up to a power of two, takes
+  the first non-empty list of that order or above, and splits the block down.
+- **Free:** `pmm_free_pages(addr, n)` merges the block with its buddy for as
+  long as the buddy is one free block of the same order.
+- **Buddy address:** `block_addr ^ (PAGE_SIZE << order)`.
+- **Alignment:** a block of order *k* is aligned to its own size, so there is
+  no separate aligned-allocation call.
+- **Locking:** one IRQ-saving spinlock, `pmm_lock`. It becomes a real
+  cross-CPU lock when `vmm_init()` sets `spinlock_hw_enabled`; before that
+  only the boot CPU runs.
 
-**Key Features:**
-- **Orders 0-18**: Blocks from 4KB (2⁰ pages) to 1GB (2¹⁸ pages)
-- **Automatic splitting**: Large blocks split recursively to satisfy smaller requests
-- **Automatic coalescing**: Adjacent free buddies merge on free to prevent fragmentation
-- **Power-of-two rounding**: Requests rounded up to next power of 2 (bounded 2x overhead)
+`pmm_init()` runs after `vmm_init()` on every platform. The free-list links
+are stored in the free blocks: on ARM64 they must be written through the
+caches, and on x86-64 the RAM above 4 GB must be mapped first.
 
-**Algorithm:**
-1. `pmm_alloc_pages(n)`: Find smallest free block >= 2^⌈log₂(n)⌉, split if needed
-2. `pmm_free_pages(addr, n)`: Free block, recursively merge with buddy while the buddy is one free block of the same order
+Boot then takes its large blocks from the PMM: the Rust heap (`RUST_HEAP_MB`)
+and the model weight and workspace pools (`MODEL_MEM_WEIGHT_MB`,
+`MODEL_MEM_WORKSPACE_MB`). Sizes per platform are in `kernel/include/config.h`
+and [`fact-sheets/memory.md`](fact-sheets/memory.md); the pools themselves are
+described in [`model-memory.md`](model-memory.md).
 
-**Buddy Address Calculation:**
-```c
-buddy_addr = block_addr XOR (block_size)
-```
+### Free-list consistency rules (#1207)
 
-Two blocks are buddies if they are the same size and XOR to produce their parent address.
-
-**Free-list consistency rules (#1207).** `block_state[]` holds one byte per
-page. Every page of a free block is "not allocated", and the first page of
-a block on a free list carries `BLOCK_FREE_HEAD | order`, written only by
-`free_list_add` and cleared by `free_list_remove` / `free_list_pop`.
+`block_state[]` holds one byte per page. Every page of a free block is "not
+allocated", and the first page of a block on a free list carries
+`BLOCK_FREE_HEAD | order`, written only by `free_list_add` and cleared by
+`free_list_remove` / `free_list_pop`.
 
 - **A merge needs one buddy block of exactly that order.** `is_buddy_free`
   compares the buddy's first page with `BLOCK_FREE_HEAD | order`. It used
@@ -331,9 +263,7 @@ a block on a free list carries `BLOCK_FREE_HEAD | order`, written only by
   underflow at zero) and left the rest of the range listed inside the
   merged block. A later allocation then found a non-zero count over an
   empty list, split from the failure sentinel and wrote `block_state[]`
-  far outside the array. This sequence produces #1207's signature in QEMU.
-  It is not shown to occur on jetson-nano-2, and the halt persisted with it
-  fixed (3 of 20 kexec suite boots, before ADR 0018 removed that path).
+  far outside the array.
 - **A free must cover allocated pages only.** `pmm_free_pages` rejects a
   range whose first page is free (double free, WARN) and a range that
   holds a free page further in (ERROR): an over-sized count, or a free
@@ -355,62 +285,42 @@ a block on a free list carries `BLOCK_FREE_HEAD | order`, written only by
 every suite boundary and once a second. The `PMM_CHECK=ON` build option
 adds per-operation assertions (`docs/testing.md`, "PMM_CHECK").
 
-**Seen on hardware (#1207, kexec path removed in ADR 0018).** On jetson-nano-2 after kexec, 1 to 2 suite
-boots in 10 still end with a count without a list (3 of 20 with the merge
-rule above in place, so that rule does not prevent it). In the one boot
-captured with the verifier, a listed order-4 block read all zero across
-its start (both links, its first 64 bytes and the 64 bytes before it)
-after `test_suite_gpu`, having read intact after the suite before, and
-`block_state[]` still marked it as a listed head. When the bytes changed
-in DRAM is not known: a device that does not snoop the CPU caches can
-write DRAM under a line the CPU holds, and the CPU sees it only when the
-line leaves the cache. A header write lost to a cache discard would look
-the same and is architecturally possible, but the tree records that
-Cortex-A76 and A78AE execute DC IVAC as DC CIVAC and DC ISW as a local
-clean and invalidate (`kernel/arch/arm64/mmu.S`, `smp_boot.S`,
-`kernel/sched/smp.c`), which excludes it on these boards if that holds.
+History: the former Jetson kexec boot also showed listed blocks whose links
+read zero, attributed (by inference) to GPU cache lines that Linux left
+behind; ADR 0018 removed that path. The rule that stays is that any cleanup
+of device state left by an earlier boot stage happens before `pmm_init()`.
 
 ### Interface
 
+Declared in `kernel/include/pmm.h`; each call is described in
+[`api/kernel.md`](api/kernel.md#physical-memory-manager-pmmh).
+
 ```c
-/* Initialize PMM from platform memory info */
-void pmm_init(const struct platform_memory *mem);
-
-/* Allocate physical pages */
-void *pmm_alloc_page(void);                     /* Single 4KB page */
-void *pmm_alloc_pages(size_t count);            /* Contiguous pages (rounded up) */
-void *pmm_alloc_aligned(size_t count, size_t align);  /* Aligned allocation */
-
-/* Free physical pages */
-void pmm_free_page(void *page);
-void pmm_free_pages(void *page, size_t count);
-
-/* Query */
+void   pmm_init(void);
+void  *pmm_alloc_page(void);
+void  *pmm_alloc_pages(size_t count);
+void  *pmm_alloc_pages_low(size_t count);
+void   pmm_free_page(void *page);
+void   pmm_free_pages(void *page, size_t count);
 size_t pmm_get_free_pages(void);
 size_t pmm_get_total_pages(void);
-void pmm_dump_stats(void);
-
-/* Buddy-specific statistics (for debugging/testing) */
-void pmm_get_buddy_stats(struct pmm_buddy_stats *stats);
+void   pmm_get_stats(struct pmm_stats *stats);
+void   pmm_get_buddy_stats(struct pmm_buddy_stats *stats);
+int    pmm_user_reserve_add(uint64_t phys, uint64_t size);
 ```
 
-### Design Considerations
-
-1. **Variable DRAM base** — Can't assume 0x40000000
-2. **Non-contiguous usable regions** — Holes for reserved areas
-3. **Large address space** — 64-bit addresses, potential >4GB RAM
-4. **Alignment requirements** — GPU buffers may need specific alignment
-5. **Fragmentation** — Buddy coalescing prevents unbounded fragmentation
+The shell's `mem` command prints the statistics. Tests are in
+`kernel/tests/test_pmm.c`.
 
 ---
 
 ## References
 
+- [`mmu.md`](mmu.md): page tables and memory attributes
+- [`platform-abstraction.md`](platform-abstraction.md): how `platform.h` selects a platform
+- [`jetson-boot.md`](jetson-boot.md#memory-map): Jetson address ranges and access at EL2
 - [QEMU virt machine source](https://github.com/qemu/qemu/blob/master/hw/arm/virt.c)
-- [Jetson Orin Technical Reference Manual](https://developer.nvidia.com/embedded/downloads)
-- [BCM2712 Peripherals](https://datasheets.raspberrypi.com/)
-- [ARM Memory Model](https://developer.arm.com/documentation/den0024/latest/)
 
 ---
 
-*Last updated: December 2025*
+*Last updated: 15 December 2026*

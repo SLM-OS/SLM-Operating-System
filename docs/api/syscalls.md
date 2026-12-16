@@ -1,31 +1,30 @@
 # System Call API Reference
 
-API reference for the SLM-OS system call interface. System calls provide the mechanism
-for user-mode (EL0) tasks to request kernel services. The current implementation
-defines 7 syscalls covering process lifecycle, scheduling, IPC, inference, and I/O.
+The system calls that EL0 (user-mode) tasks use to ask the kernel for
+services. There are ten. They exist on ARM64 only; x86-64 has no user mode.
+How EL0 tasks are created and contained is in
+[`../component-isolation.md`](../component-isolation.md).
 
 **Source files:**
-- `kernel/include/syscall.h` -- Syscall numbers and dispatch declaration
-- `kernel/include/user_syscall.h` -- User-mode inline assembly stubs
-- `kernel/src/syscall.c` -- Syscall handler implementations
-- `kernel/include/trap.h` -- Trap frame layout
+- `kernel/include/syscall.h`: numbers, `mmap` constants, dispatch declaration
+- `kernel/include/user_syscall.h`: user-mode stubs
+- `kernel/src/syscall.c`: handlers and dispatch table
+- `kernel/include/trap.h`: trap frame layout
 
 ---
 
-## Syscall ABI (AArch64)
-
-SLM-OS uses a register-based calling convention for system calls on AArch64:
+## Calling convention
 
 | Register | Purpose |
-|----------|---------|
-| `x8` | Syscall number (0--6) |
-| `x0`--`x5` | Arguments (up to 6) |
-| `x0` | Return value (negative values indicate errors) |
+|---|---|
+| `x8` | Syscall number (0-9) |
+| `x0`-`x5` | Arguments |
+| `x0` | Return value; negative means an error |
 
-**Invocation:** The `SVC #0` instruction triggers a synchronous exception. The processor
-transitions from EL0 to EL1, where the exception vector dispatches to `el0_sync_handler`.
-When the Exception Class (EC) field of ESR_EL1 equals `0x15` (SVC from AArch64),
-`syscall_dispatch()` is called with the saved trap frame.
+`SVC #0` raises a synchronous exception into the kernel, which runs at EL1 on
+QEMU and at EL2 with VHE on Pi 5 and Jetson. `el0_sync_handler()`
+(`kernel/arch/arm64/exceptions.c`) sees exception class `0x15` and calls
+`syscall_dispatch()` with the saved trap frame.
 
 **Interrupt state:** the exception masks D, A, I and F; `el0_sync_handler` then
 gives the syscall the DAIF a kernel task started on the same CPU runs with
@@ -50,330 +49,255 @@ syscall still yields on those locks: `lock_yielding` tests `irq::task_irqs_on()`
 (`runtime/src/sync.rs`), which is true for such a task, so it is descheduled at its own
 yields as in its own code (measured on a Jetson `JETSON_HW_TICK=OFF` build, DAIF 0x080).
 
-**Return path:** The handler writes the return value into `frame->x0`. On exception return
-(`ERET`), the processor restores registers from the trap frame and resumes execution at
-`ELR_EL1` in EL0.
+**Return path:** the handler's result is written to `frame->x0`. `ERET`
+restores the registers from the trap frame and continues after the `SVC`. All
+other registers keep their values.
 
 ---
 
-## Syscall Table
+## Syscall table
 
-| Number | Name | Signature | Description |
-|--------|------|-----------|-------------|
-| 0 | `SYS_EXIT` | `sys_exit(code)` | Terminate the calling task |
-| 1 | `SYS_YIELD` | `sys_yield()` | Voluntarily yield the CPU |
-| 2 | `SYS_SEND` | `sys_send(topic, data, len)` | Publish a message to a topic |
-| 3 | `SYS_RECV` | `sys_recv(topic_out, buf, len, timeout_ms)` | Receive a message |
-| 4 | `SYS_INFER` | `sys_infer(model_idx, in, in_len, out, out_len)` | Run model inference |
-| 5 | `SYS_SLEEP` | `sys_sleep(ms)` | Sleep for N milliseconds |
-| 6 | `SYS_LOG` | `sys_log(str, len)` | Write a string to the kernel UART |
+| Number | Name | Stub | Description |
+|---|---|---|---|
+| 0 | `SYS_EXIT` | `sys_exit(code)` | End the calling task |
+| 1 | `SYS_YIELD` | `sys_yield()` | Give up the CPU |
+| 2 | `SYS_SEND` | `sys_send(topic, data, len)` | Publish a message |
+| 3 | `SYS_RECV` | `sys_recv(topic_out, buf, len, timeout_ms)` | Take a waiting message |
+| 4 | `SYS_INFER` | `sys_infer(model_idx, in, in_len, out, out_len)` | Run a model |
+| 5 | `SYS_SLEEP` | `sys_sleep(ms)` | Sleep |
+| 6 | `SYS_LOG` | `sys_log(str, len)` | Print to the console |
+| 7 | `SYS_TOUCH_BLOCK` | none | Mark a model memory block as recently used |
+| 8 | `SYS_MMAP` | `sys_mmap(hint, len, prot, flags)` | Map zero-filled pages |
+| 9 | `SYS_MUNMAP` | `sys_munmap(addr, len)` | Unmap pages from `SYS_MMAP` |
 
-`SYS_MAX` (7) serves as the dispatch table sentinel. Syscall numbers >= `SYS_MAX` are
-rejected with a return value of `-1`.
+`SYS_MAX` is 10. A number at or above it prints `[SYSCALL] Invalid syscall`
+with the task's name and returns -1.
 
 ---
 
-## Syscall Descriptions
+## Syscall descriptions
 
 ### SYS_EXIT (0)
-
-Terminate the calling task.
 
 ```c
 void sys_exit(int code);
 ```
 
-| Argument | Register | Type | Description |
-|----------|----------|------|-------------|
-| `code` | `x0` | `int` | Exit code (logged but not propagated) |
-
-**Behavior:** Marks the current task as terminated via `task_exit()` and invokes the
-scheduler. This syscall does not return.
-
-**Return value:** None (does not return).
-
----
+Prints the task's name and `code`, then ends the task with `task_exit()`. The
+code goes nowhere else. Does not return.
 
 ### SYS_YIELD (1)
-
-Voluntarily yield the CPU to the scheduler.
 
 ```c
 void sys_yield(void);
 ```
 
-No arguments.
-
-**Behavior:** Calls `yield()` to invoke the scheduler, which may select another
-ready task to run.
-
-**Return value:** `0` (always succeeds).
-
----
+Calls `yield()`. Returns 0.
 
 ### SYS_SEND (2)
-
-Publish a message to a named topic via the Rust message router.
 
 ```c
 int sys_send(const char *topic, const char *data, uint32_t len);
 ```
 
-| Argument | Register | Type | Description |
-|----------|----------|------|-------------|
-| `topic` | `x0` | `const char *` | Null-terminated topic name |
-| `data` | `x1` | `const char *` | Message payload |
-| `len` | `x2` | `uint32_t` | Payload length in bytes |
+| Argument | Register | Description |
+|---|---|---|
+| `topic` | `x0` | NUL-terminated topic; the NUL must be within the first `MSG_ROUTER_TOPIC_LEN` (16) bytes |
+| `data` | `x1` | NUL-terminated payload |
+| `len` | `x2` | Payload size **including** the NUL: `data[len - 1]` must be 0 |
 
-**Behavior:** Validates the `topic` and `data` pointers, then calls the Rust
-`msg_router_publish()` function.
+Publishes through the Rust message router (`msg_router_publish()`) and waits
+for the subscribers to acknowledge, up to 5 seconds.
 
-**Return value:** `0` on success, `-1` on error (invalid pointer or publish failure).
-
----
+**Returns** the number of subscribers that acknowledged. 0 means that nobody
+did, or that the topic or payload was too long for the router. -1 means that
+an argument was rejected.
 
 ### SYS_RECV (3)
-
-Receive a message from the Rust message router.
 
 ```c
 int sys_recv(char *topic_out, char *buf, uint32_t len, uint32_t timeout_ms);
 ```
 
-| Argument | Register | Type | Description |
-|----------|----------|------|-------------|
-| `topic_out` | `x0` | `char *` | Buffer for received topic name |
-| `buf` | `x1` | `char *` | Buffer for message payload |
-| `len` | `x2` | `uint32_t` | Buffer capacity in bytes |
-| `timeout_ms` | `x3` | `uint32_t` | Timeout (currently unused) |
+| Argument | Register | Description |
+|---|---|---|
+| `topic_out` | `x0` | Buffer for the topic, at least 16 bytes |
+| `buf` | `x1` | Buffer for the payload |
+| `len` | `x2` | Size of `buf` |
+| `timeout_ms` | `x3` | Ignored |
 
-**Behavior:** Validates the `buf` pointer, then queries `msg_router_receive()` for
-a pending message addressed to the current task. If a message is available, the
-payload is copied into `buf` and receipt is acknowledged via `msg_router_ack()`.
+Takes one waiting message, copies at most `len` bytes of it to `buf`, and
+acknowledges it. The call never waits. The payload is **not**
+NUL-terminated in `buf`, so a caller that wants a string clears the buffer
+first and passes one byte less than its size.
 
-**Return value:** `0` if a message was received, `-1` if no message is available or
-pointers are invalid. The `timeout_ms` parameter is accepted but not yet implemented
-(the call is non-blocking).
+The handler asks the router for messages addressed to the component whose
+index equals the caller's task ID. The two numberings are unrelated, so the
+call is not a usable way to receive a given component's messages (#1554).
 
----
+**Returns** 0 if a message was copied, -1 if none was waiting or an argument
+was rejected.
 
 ### SYS_INFER (4)
-
-Run inference on a loaded ONNX model.
 
 ```c
 int sys_infer(uint32_t model_idx, const void *input, uint32_t in_len,
               void *output, uint32_t out_len);
 ```
 
-| Argument | Register | Type | Description |
-|----------|----------|------|-------------|
-| `model_idx` | `x0` | `uint32_t` | Model registry index |
-| `input` | `x1` | `const void *` | FP32 input array |
-| `in_len` | `x2` | `uint32_t` | Number of input floats |
-| `output` | `x3` | `void *` | FP32 output buffer |
-| `out_len` | `x4` | `uint32_t` | Output buffer capacity (in floats) |
+| Argument | Register | Description |
+|---|---|---|
+| `model_idx` | `x0` | Index in the model registry |
+| `input` | `x1` | 32-bit float input |
+| `in_len` | `x2` | Number of input floats |
+| `output` | `x3` | 32-bit float output buffer |
+| `out_len` | `x4` | Size of `output` in floats |
 
-**Behavior:** Validates both pointers (checking `in_len * 4` and `out_len * 4` bytes),
-then calls `rust_infer()` to execute the model's forward pass.
+Runs the model with `rust_infer()`.
 
-**Return value:** Number of output floats on success, `-1` on pointer validation failure.
-The `rust_infer` function itself returns `-2` on inference engine errors.
-
----
+**Returns** the number of floats written, -1 if an argument was rejected, or
+-2 if the inference engine failed.
 
 ### SYS_SLEEP (5)
-
-Sleep the calling task for a specified duration.
 
 ```c
 void sys_sleep(uint32_t ms);
 ```
 
-| Argument | Register | Type | Description |
-|----------|----------|------|-------------|
-| `ms` | `x0` | `uint32_t` | Sleep duration in milliseconds |
-
-**Behavior:** Calls `slm_sleep_ms()` which blocks the current task for the requested
-duration. A value of 0 returns immediately.
-
-**Return value:** `0` (always succeeds).
-
----
+Blocks the task for at least `ms` milliseconds (`slm_sleep_ms()`). Returns 0.
 
 ### SYS_LOG (6)
-
-Write a string to the kernel UART console.
 
 ```c
 void sys_log(const char *str, uint32_t len);
 ```
 
-| Argument | Register | Type | Description |
-|----------|----------|------|-------------|
-| `str` | `x0` | `const char *` | String to print |
-| `len` | `x1` | `uint32_t` | String length in bytes (max 256) |
+Prints up to 256 characters of `str`. A longer string is cut. The kernel
+returns 0, or -1 if the pointer was rejected; the stub discards it.
 
-**Behavior:** Validates the pointer, then outputs the string character-by-character
-via `uart_putc()`. Output is capped at 256 characters regardless of `len`.
+### SYS_TOUCH_BLOCK (7)
 
-**Return value:** `0` on success, `-1` on pointer validation failure.
+| Argument | Register | Description |
+|---|---|---|
+| `block_index` | `x0` | Block number (16 bits) |
+| `pool_id` | `x1` | Model memory pool (8 bits) |
+| `generation` | `x2` | Generation of the handle (8 bits) |
+
+Updates the block's last-used time, which the eviction policy reads
+([`../model-memory.md`](../model-memory.md)). A stale generation is rejected.
+There is no stub.
+
+**Returns** 0, or -1 for an invalid handle.
+
+### SYS_MMAP (8)
+
+```c
+void *sys_mmap(void *hint, uint64_t len, int prot, int flags);
+```
+
+| Argument | Register | Description |
+|---|---|---|
+| `hint` | `x0` | Ignored |
+| `len` | `x1` | Bytes, rounded up to 4 KB pages; 1 byte to 64 MB (`SYS_MMAP_MAX_LEN_BYTES`) |
+| `prot` | `x2` | `PROT_READ`, `PROT_WRITE`, `PROT_EXEC`, combined |
+| `flags` | `x3` | Ignored; every mapping is private and anonymous (`MAP_ANONYMOUS`) |
+
+Maps zero-filled pages in the calling task's address space. Addresses start
+at `USER_MMAP_VA_START` and only go up: unmapping does not make an address
+available again. Physical pages are allocated immediately. If they run out,
+the part already mapped is undone.
+
+`PROT_WRITE` and `PROT_EXEC` are honoured. Pages are always readable, even
+with `PROT_NONE`.
+
+**Returns** the address, or `(void *)-1`.
+
+### SYS_MUNMAP (9)
+
+```c
+int sys_munmap(void *addr, uint64_t len);
+```
+
+Unmaps the pages from `addr`, which must be page-aligned and in the
+`SYS_MMAP` window, for `len` bytes rounded up to pages (at most 64 MB). The
+pages go back to the allocator after the TLB has been invalidated (#1070).
+
+**Returns** 0, or -1 if an argument was rejected or some page in the range was
+not mapped. In the second case the mapped pages of the range are still
+unmapped.
 
 ---
 
-## User-Mode Stubs
+## User-mode stubs
 
-The header `kernel/include/user_syscall.h` provides inline assembly wrappers for each
-syscall. EL0 code includes this header to invoke syscalls without writing
-assembly directly. The stubs are only available when compiling for AArch64
-(`__aarch64__` defined).
-
-### Usage Example
+EL0 code includes `kernel/include/user_syscall.h`. Each stub puts the
+arguments in registers and executes `SVC #0`. The stubs are always inlined,
+because a separate function would be placed in kernel text, which EL0 cannot
+execute.
 
 ```c
 #include "user_syscall.h"
 
-void user_main(void) {
-    sys_log("Hello from EL0\n", 16);
-    sys_sleep(1000);
+void user_main(void)
+{
+    static const char hello[] = "Hello from EL0\n";
+    sys_log(hello, sizeof(hello) - 1);
 
-    int result = sys_send("status", "ready", 5);
-    if (result < 0) {
-        sys_log("Send failed\n", 12);
+    int acks = sys_send("status", "ready", sizeof("ready"));
+    if (acks < 0) {
+        static const char failed[] = "Send rejected\n";
+        sys_log(failed, sizeof(failed) - 1);
     }
 
     sys_exit(0);
 }
 ```
 
-### Stub Signatures
-
-```c
-static inline void sys_exit(int code);
-static inline void sys_yield(void);
-static inline void sys_sleep(uint32_t ms);
-static inline void sys_log(const char *str, uint32_t len);
-static inline int  sys_send(const char *topic, const char *data, uint32_t len);
-static inline int  sys_recv(char *topic_out, char *buf, uint32_t len, uint32_t timeout_ms);
-static inline int  sys_infer(uint32_t model_idx, const void *input, uint32_t in_len,
-                             void *output, uint32_t out_len);
-```
-
-Each stub loads arguments into the appropriate registers (`x0`--`x4`), places the
-syscall number in `x8`, and executes `SVC #0`. For syscalls that return a value,
-the stub reads the result from `x0` after the `SVC` returns.
+Such code is built as an ELF program. `user/hello/` is a complete one, and
+the `userelf` shell command runs it. Code in the kernel image's `.text.user`
+section (`kernel/src/user_smoke.c`) cannot use string literals like these:
+only that section is mapped, and literals are placed elsewhere.
 
 ---
 
-## Trap Frame Layout
+## Trap frame
 
-Defined in `kernel/include/trap.h`. The trap frame is pushed onto the kernel stack by
-the `save_regs` macro in `vectors.S` when an exception occurs.
+`vectors.S` saves the registers on the task's kernel stack. C code sees them
+as `struct trap_frame`:
 
-```c
-struct trap_frame {
-    uint64_t x0, x1, x2, x3, x4, x5, x6, x7;       /* x0-x7   */
-    uint64_t x8, x9, x10, x11, x12, x13, x14, x15;  /* x8-x15  */
-    uint64_t x16, x17, x18, x19, x20, x21, x22, x23; /* x16-x23 */
-    uint64_t x24, x25, x26, x27, x28, x29;           /* x24-x29 */
-    uint64_t x30;      /* Link register (LR)              */
-    uint64_t elr;      /* Exception Link Register (ELR_EL1) */
-    uint64_t spsr;     /* Saved Program Status Register     */
-};
-```
+| Field | Size | Contents |
+|---|---|---|
+| `x0`-`x30` | 248 bytes | General-purpose registers |
+| `elr` | 8 bytes | Address to return to |
+| `spsr` | 8 bytes | Processor state to return to |
 
-| Field | Size | Description |
-|-------|------|-------------|
-| `x0`--`x30` | 248 bytes | General-purpose registers (31 x 8 bytes) |
-| `elr` | 8 bytes | Return address (instruction after `SVC #0`) |
-| `spsr` | 8 bytes | Processor state at time of exception |
-
-**Total struct size:** 264 bytes. The assembly allocates 272 bytes on the stack
-(`TRAP_FRAME_ALLOC`) to maintain 16-byte SP alignment.
-
-Syscall arguments are read from `frame->x0` through `frame->x5`. The syscall number
-is in `frame->x8`. The return value is written back to `frame->x0` before `ERET`.
+The struct is `TRAP_FRAME_SIZE` = 264 bytes. The stack space is
+`TRAP_FRAME_ALLOC` = 800 bytes, because the assembly also saves the FP/SIMD
+registers (`q0`-`q31`, `FPCR`, `FPSR`) above the struct.
 
 ---
 
-## Pointer Validation
-
-The `validate_user_ptr()` function in `syscall.c` performs basic safety checks on
-user-provided pointers before the kernel dereferences them.
+## Pointer checks
 
 ```c
 static int validate_user_ptr(const void *ptr, size_t len);
 ```
 
-**Current behavior:**
+Returns 1 if the pointer may be used, 0 if not. It rejects:
 
-1. Rejects a `NULL` pointer or `len == 0`
-2. Rejects a range where `ptr + len` wraps around
-3. Rejects the call if the current task is missing or has no stack
-4. Accepts any other address, including kernel and unmapped addresses
+1. a NULL pointer or a zero length;
+2. a range that wraps around the end of the address space;
+3. any call without a current task that has a stack.
 
-**Returns:** `1` if the pointer passes, `0` if not.
+It accepts every other address, including kernel and unmapped ones. #29
+tracks a check against the task's own mappings.
 
-EL0 tasks have per-task page tables, but this function doesn't consult them, so passing
-doesn't mean the range is mapped or belongs to the task. #29 tracks real validation.
-
----
-
-## Syscall Dispatch
-
-```c
-void syscall_dispatch(struct trap_frame *frame);
-```
-
-Called from `el0_sync_handler` when the exception class is SVC (EC = `0x15`).
-
-**Dispatch logic:**
-
-1. Read syscall number from `frame->x8`
-2. If the number is >= `SYS_MAX` (7), set `frame->x0 = -1` and return
-3. Look up the handler in `syscall_table[]`
-4. If the handler is `NULL`, set `frame->x0 = -1` and return
-5. Call the handler, passing the trap frame
-6. Write the handler's return value to `frame->x0`
-
-The dispatch table is a static array of function pointers:
-
-```c
-typedef int64_t (*syscall_handler_t)(struct trap_frame *frame);
-
-static syscall_handler_t syscall_table[SYS_MAX] = {
-    [SYS_EXIT]  = sys_exit_handler,
-    [SYS_YIELD] = sys_yield_handler,
-    [SYS_SEND]  = sys_send_handler,
-    [SYS_RECV]  = sys_recv_handler,
-    [SYS_INFER] = sys_infer_handler,
-    [SYS_SLEEP] = sys_sleep_handler,
-    [SYS_LOG]   = sys_log_handler,
-};
-```
+**A bad pointer that passes this check stops the CPU.** The kernel reads user
+memory directly, so the fault is a kernel fault: `handle_page_fault()` prints
+a dump and halts instead of ending the task
+([`../mmu.md`](../mmu.md#page-faults)). A fault that the task takes itself at
+EL0 ends only the task.
 
 ---
 
-## Fault Handling
-
-If a syscall handler triggers a synchronous fault (e.g., accessing an unmapped address
-from a bad user pointer), the fault is caught by the kernel's synchronous exception
-handler at the current EL. The kernel logs the fault and terminates the offending task.
-
-Invalid syscall numbers (>= `SYS_MAX`) do not fault; they return `-1` to the caller
-with a diagnostic message printed to UART.
-
----
-
-## SPSR for EL0
-
-When launching an EL0 task, the kernel sets `SPSR_EL1` to `SPSR_EL0T` (`0x0`),
-which configures:
-
-- Exception level: EL0 (unprivileged)
-- Stack pointer: SP_EL0
-- All interrupts enabled (DAIF clear)
-
----
-
-*Last updated: April 2026*
+*Last updated: 15 December 2026*

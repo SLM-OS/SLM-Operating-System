@@ -22,10 +22,10 @@ Timer-driven scheduler ticks, context switches, per-platform mode.
 | First-timeslice preemption | ✅ `task_entry_trampoline` clears flag and unmasks IRQs (#1047) | ✅ since #1047 (every CPU; CPU 0 only in the cooperative build) | ✅ since #1047 on every CPU (default `SECONDARY_PREEMPT=ON` since #1050); CPU 0 only with `SECONDARY_PREEMPT=OFF` | ✅ |
 | Deadline boost | At tick | At tick (default) / at yield (cooperative build) | At tick (default) / at yield (`JETSON_HW_TICK=OFF`) | At tick |
 | Migration on tick | ✅ | ✅ HW (default) / ✅ cooperative (cooperative build) | ✅ HW (default) / ✅ cooperative (`JETSON_HW_TICK=OFF`) | ✅ |
-| Work stealing | ON | ON | ON | ON |
+| Work stealing | OFF (opt in with `WORK_STEALING=ON`) | ON | ON | ON |
 | `sched_rebalance_tick()` | Periodic | Periodic | Periodic | Periodic |
 | CPU-bound task monopolization | — | — under the HW default since #1047 (before it, running tasks were never timer-preempted); ✅ will monopolize under the cooperative build | — under HW default; ✅ will monopolize under `JETSON_HW_TICK=OFF` | — |
-| CPU 0 idle WFI safety | ✅ timer wakes | ✅ timer wakes (default); coop ticks at yield (cooperative build) | ✅ timer wakes (default); spin-yield under `JETSON_HW_TICK=OFF` | ✅ timer wakes |
+| CPU 0 idle WFI safety | ✅ timer wakes | ✅ timer wakes, on every build (CPU 0 waits in WFI, so it needs the patched BL31) | ✅ timer wakes (default); spin-yield under `JETSON_HW_TICK=OFF` | ✅ timer wakes |
 
 ## Build flags
 
@@ -66,11 +66,9 @@ flashed via R36.4.4 BSP USB-recovery.
 
 ## Skipped / Blocked
 
-- **Utilization accounting while a task yield-polls** — the shell
-  waits for input by calling `yield()` in a loop, so every tick sees
-  it running and CPU 0 reads 100% busy on Pi 5 and Jetson (#1047).
-- **FIQ delivery experiment on Jetson** — `timdiag fiq` subcommand
-  disabled; known to crash the EL3 handler by writing ICC_IGRPEN0.
+- **FIQ delivery experiment on Jetson** — plain `timdiag` leaves it
+  out; `timdiag fiq` still runs it, after a warning, and crashes the EL3
+  handler by writing ICC_IGRPEN0. Do not run it there.
 - **Production-fused Jetson modules** — `JETSON_HW_TICK=ON` requires
   the patched BL31 from `tools/tfa-patches/0004-*`, which only
   flashes onto dev-fused boards via USB-recovery. Production-fused
@@ -85,4 +83,4 @@ flashed via R36.4.4 BSP USB-recovery.
 - `kernel/CLAUDE.md` §"ARM64 Hardware Timer IRQs"
 - `kernel/CLAUDE.md` §"Secondary-CPU preemption — SECONDARY_PREEMPT"
 
-*Last updated: 31 October 2026*
+*Last updated: 15 December 2026*

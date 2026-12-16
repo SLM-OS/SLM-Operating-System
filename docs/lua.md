@@ -1,288 +1,402 @@
 # Lua Scripting
 
-SLM-OS includes an embedded Lua 5.4 interpreter for scripting and automation.
+SLM-OS embeds a Lua 5.4.7 interpreter. Scripts reach the kernel through one
+global table, `slm`, whose functions are registered in
+`kernel/src/lua_slm.c`.
 
-## Overview
+## Shell commands
 
-Lua integration provides:
-- Interactive REPL (Read-Eval-Print Loop) for experimentation
-- Direct code execution via command line
-- Kernel API access through the `slm` module
-- Standard Lua libraries: base, table, string, math
-
-## Shell Commands
-
-```
-lua              # Enter interactive REPL
-lua -e "code"    # Execute Lua code directly; non-zero status on a Lua error
-lua <file>       # Run script from filesystem
-lua-admin        # Full admin/global-control Lua REPL
-```
+| Command | What it does |
+|---------|--------------|
+| `lua` | REPL on the safe surface |
+| `lua -e "code"` | Runs the code; returns non-zero on a Lua error |
+| `lua <file> [args...]` | Runs a script from the filesystem; `arg[0]` is the path, `arg[1]` on are the arguments |
+| `lua-admin ...` | The same three forms on the admin surface |
+| `admin` | Runs `/mnt/files/admin.lua`, the read-only admin TUI, on the safe surface ([`demo-admin.md`](demo-admin.md)) |
 
 In `"code"`, write `\"` for a double quote, or use `'code'` when the code has
 double quotes of its own.
 
-`lua` is the default concurrent-safe surface. It exposes the
-session-local / read-mostly bindings intended for multiple interactive
-sessions. `lua-admin` is the serialized surface for global mutators
-such as task control, shell escape, component hot-swap, and telnetd
-control. The lock is released while a script waits in `slm.read_line()`
-or at the REPL prompt, so another session can change global state during
-the wait. A script must look up models, tasks and other global state
-again after a prompt rather than reuse what it read before.
-
-### Interactive REPL
-
-```
-slmos> lua
-Lua 5.4 REPL - type 'exit' to quit
->>> print("Hello from Lua!")
-Hello from Lua!
->>> 1 + 2
->>> print(1 + 2)
-3
->>> exit
-Exiting Lua REPL
-```
-
-REPL controls:
-- `exit` - Exit the REPL
-- `Ctrl+D` - Exit the REPL
-- `Ctrl+C` - Cancel current line
-
-### Direct Execution
-
 ```
 slmos> lua -e "print(1+2)"
 3
-slmos> lua -e "for i=1,5 do print(i) end"
-1
-2
-3
-4
-5
-```
-
-### Script Files
-
-Scripts can be loaded from the mounted filesystem:
-
-```
-slmos> write /mnt/files/hello.lua print('Hello from file!')
-slmos> lua /mnt/files/hello.lua
-Hello from file!
-```
-
-Scripts have full access to the `slm` module:
-
-```
-slmos> write /mnt/files/status.lua slm.print('Up: ' .. slm.uptime() .. 'ms')
+slmos> write /mnt/files/status.lua slm.print('Up: ' .. slm.uptime() .. ' ms')
 slmos> lua /mnt/files/status.lua
-Up: 12345ms
+Up: 12345 ms
 ```
 
-Scripts are limited to ~16 KB (fits the largest embedded demo with headroom —
-the buffer lives on the shell task's 64 KB stack). If the file cannot be read,
-exceeds the size limit, or contains errors, `lua` prints a diagnostic and
-returns to the shell.
+The REPL leaves on `exit` or `Ctrl+D`; `Ctrl+C` cancels the current line. It
+does not echo the value of an expression, so use `print(1 + 2)`. A line is at
+most 255 characters.
 
-## SLM-OS Kernel Bindings
+A script file can be up to 32766 bytes. `lua_slm_dofile()` in
+`kernel/src/lua_slm.c` reads it into a 32 KB page-allocator buffer and rejects
+a larger file. When a script fails to load or stops with an error, `lua`
+prints the error and then tries the path itself as Lua code, which prints a
+second, unrelated syntax error; the first message is the real one.
 
-The `slm` module provides access to kernel functionality:
+## The safe and admin surfaces
+
+`lua` builds its state with `lua_slm_newstate()`, which registers only
+`slm_lib_safe` and `slm.camera`: read-mostly functions that several sessions
+can use at the same time. `lua-admin` uses `lua_slm_newstate_admin()`, which
+adds `slm_lib_admin`, the admin camera functions and `slm.hailo`. A function
+that is not on the current surface is `nil`, so calling it fails with
+`attempt to call a nil value`. `test_slm_safe_state_lacks_admin_bindings` in
+`kernel/tests/test_lua.c` checks the boundary.
+
+`lua-admin` holds the shell mutation lock, so only one session at a time
+runs it or another mutating shell command. The lock is released while a script
+waits in `slm.read_line()` or at the REPL prompt. Another session can change
+global state during that wait, so a script must look up models, tasks and
+other global state again after a prompt.
+
+The split is not an authentication boundary: any shell session, including an
+unauthenticated telnet session, can run `lua-admin`
+([`security.md`](security.md)).
+
+A Lua state lives for one command. The exception is the plain `lua` REPL in a
+remote session, which keeps its globals until the session closes.
+
+## Language environment
+
+- **Libraries:** base, `table`, `string` and `math`. `coroutine`, `utf8`,
+  `io`, `os`, `package` and `debug` are not opened.
+- **`print`** is `slm.print`, which writes to the current shell session.
+- **Numbers are 32-bit** (`LUA_32BITS=1`): integers wrap at 2^31 and floats
+  are single precision. `slm.uptime_us()` goes negative after about 35
+  minutes and `slm.uptime()` after about 24.8 days. Cumulative counters and
+  `*_ns` totals are truncated in the same way. Subtracting two readings still
+  gives the right interval while that interval is below 2^31.
+- **Math functions** are series approximations in `kernel/src/lua_stubs.c`.
+  The inverse trigonometric functions (`math.asin`, `math.acos`, `math.atan`)
+  are stubs that return `0.0` and print one `[WARN]` line on first use. A
+  script that needs them has to bring its own approximation.
+- **Memory:** all Lua states share one 1 MB heap (`LUA_HEAP_SIZE` in
+  `kernel/src/lua_stubs.c`), which is reset when the last state closes.
+- **No language-model functions.** `slm prompt`, `slm load` and the other
+  language-model commands have no binding; `slm.shell_exec("slm ...")` on the
+  admin surface runs them, with the output going to the shell session. The
+  `slm.model_*` functions below are for ONNX models.
+
+## Bindings
+
+The "Surface" column says which command has the function: "safe" functions
+are in both `lua` and `lua-admin`, "admin" ones only in `lua-admin`.
 
 ### System
 
-| Function | Description |
-|----------|-------------|
-| `slm.print(...)` | Print to console (replaces Lua's print) |
-| `slm.uptime()` | Get system uptime in milliseconds |
-| `slm.mem_stats()` | Get memory statistics table |
-| `slm.tasks()` | Get list of running tasks |
-| `slm.sleep(ms)` | Sleep for milliseconds |
-| `slm.yield()` | Yield CPU to scheduler |
-| `slm.version()` | Get SLM-OS version string |
-| `slm.cpu_count()` | Get number of CPUs |
-| `slm.cpu_id()` | Get current CPU ID |
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.print(...)` | safe | Print to the current shell session |
+| `slm.uptime()` | safe | Milliseconds since boot |
+| `slm.uptime_us()` | safe | Microseconds since boot (see the 32-bit note above) |
+| `slm.version()` | safe | `"SLM-OS <version>"` |
+| `slm.mem_stats()` | safe | `{total_kb, free_kb, used_kb}` |
+| `slm.vmm_stats()` | safe | `{l1_tables, l2_tables, blocks_mapped, bytes_mapped}`; `nil` on x86-64 |
+| `slm.cpu_count()` | safe | Number of CPUs |
+| `slm.cpu_id()` | safe | CPU the script is running on |
+| `slm.cpu_info()` | safe | `{online_count, total_count, current_cpu, cpus = {{id, isolated, ticks, schedules}, ...}}` |
+| `slm.ipc_stats()` | safe | `{queue_count, buffer_count, msgs_sent, msgs_recv}` |
+| `slm.sleep(ms)` | safe | Sleep; dispatches pending message callbacks before and after |
+| `slm.yield()` | safe | Yield the CPU; dispatches pending message callbacks |
+| `slm.shell_exec(cmd)` | admin | Run a shell command line; returns its status |
 
-The `slm` module also exposes three string constants sourced from
-`build_info.h` (regenerated on every build under
-`${CMAKE_BINARY_DIR}/include/` from `version.txt` + git state + UTC):
+Constants, generated from `version.txt` and git at build time:
 
-| Constant | Description |
-|----------|-------------|
-| `slm.VERSION` | Semantic version (e.g. `"0.4.0"`). Same value as `slm.version()` minus the `"SLM-OS "` prefix. |
-| `slm.BUILD_STAMP` | UTC build timestamp, exactly 14 ASCII digits in `YYYYMMDDhhmmss` form (string-sortable). |
-| `slm.BUILD_SHA` | Short git SHA of the source tree at build time, with a `-dirty` suffix when the working tree had uncommitted changes. |
+| Constant | Value |
+|----------|-------|
+| `slm.VERSION` | Semantic version, without the `"SLM-OS "` prefix |
+| `slm.BUILD_STAMP` | UTC build time as 14 digits, `YYYYMMDDhhmmss` |
+| `slm.BUILD_SHA` | Short git SHA, with `-dirty` when the tree had uncommitted changes |
 
-The same triple is printed in the boot banner and is reflected by
-`cat /sys/version`.
+### Session input
 
-### Component Management
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.read_line()` | safe | Read one line from the session; `nil` when the session closed |
+| `slm.try_getc()` | safe | One character without waiting, or `nil`; for live dashboards |
+| `slm.term_size()` | safe | `{cols, rows, term}`; 80x24 when the client sent no window size |
 
-| Function | Description |
-|----------|-------------|
-| `slm.component_count()` | Number of registered components |
-| `slm.component_list()` | Array of component tables (name, version, type, state, priority, task_id, index) |
-| `slm.component_find(name)` | Find component by name, returns index or nil |
-| `slm.component_run(name)` | Admin surface only. Run a built-in component, returns index or nil |
-| `slm.component_hot_swap(old, new)` | Admin surface only. Replace component preserving subscriptions, returns index or nil |
-| `slm.component_hot_swap_stateful(old, new)` | Admin surface only. Replace component, transfer state + subscriptions. Sensor monitor transfers alert count. |
+### Tasks
 
-### Message Routing
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.tasks()` | safe | Array of `{id, name, state, cpu, priority}` |
+| `slm.task_create(name, fn)` | admin | Run `fn` in a new kernel task; returns the task id (≥ 1) or `nil` |
+| `slm.task_kill(id)` | admin | Kill a task; `true` when it was killed and its slot reclaimed |
+| `slm.task_set_priority(id, prio)` | admin | Priority 0 (idle) to 7 (critical); returns a boolean |
+| `slm.task_pin(id, cpu)` | admin | Pin to a CPU; a negative `cpu` clears the pin; returns a boolean |
+| `slm.task_migrate(id, cpu)` | admin | Move a task that is not running; `false` if it runs, is pinned elsewhere or was between two run queues (retry) |
 
-| Function | Description |
-|----------|-------------|
-| `slm.msg_publish(topic, data)` | Publish a message to a topic. Returns number of subscribers that received it. Wildcard subscribers matching the topic prefix also receive the message. |
-| `slm.msg_publish_priority(topic, data, priority)` | Publish with explicit priority (0=normal, higher=more urgent). Higher-priority messages are delivered first by `msg_router_receive`. |
-| `slm.msg_subscribe(topic, fn)` | Register a Lua callback for a topic. Pass `"/foo/*"` for wildcard prefix match. Returns a subscription handle (integer ≥ 1) on success or `nil` when the Lua subscription pool is full. Callbacks are dispatched as `fn(topic, data)` at `slm.yield` / `slm.sleep` / `slm.read_line` points — they do not run truly concurrently. Callback errors are logged and swallowed so one bad handler does not break the drain loop. |
-| `slm.msg_unsubscribe(handle)` | Remove a subscription. Returns `true` on success, `false` if the handle is unknown. |
-| `slm.msg_drain()` | Manually dispatch any pending callbacks. Usually not needed — drains happen automatically at yield points — but useful for scripts that compute without yielding. |
-| `slm.try_getc()` | Nonblocking one-character read from the current shell session. Returns a one-byte string or `nil` when no input is pending. Useful for live dashboards that refresh without blocking on `read_line()`. |
+`task_create` copies `fn` as bytecode into a fresh state, so `fn` can't use
+upvalues or globals of the creating script. The new task has the **safe**
+surface only. The name is cut at 31 characters, the priority is NORMAL, and
+at most 16 Lua tasks exist at once (`LUA_TASK_MAX_CTX`). The id is valid when
+the call returns, but the task can already have finished on another CPU by
+then. Task ids only grow and are not slot numbers.
+
+`task_kill` uses the kernel's `task_kill()`, as the shell's `kill` does. A
+blocked task is taken out of its wait and a queued one off its run queue; a
+running one stops the next time it enters the scheduler. The call waits for
+that for up to 1 s and returns `false` if the task is still running then. It
+also refuses an unknown or finished id, the calling task, the idle tasks and a
+task that holds a `pi_mutex`. A Lua task that is killed, rather than
+returning, does not run its cleanup, so its context slot and Lua state are not
+given back; prefer letting `fn` return.
+
+`task_pin` returns `false` for bad arguments, and also when the pin was
+recorded but the task stayed between two run queues for 100 ms and was not
+moved (`SCHED_AFFINITY_TRANSIT_US`).
+
+### Components
+
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.component_count()` | safe | Number of registered components |
+| `slm.component_list()` | safe | Array of `{name, version, type, priority, state, task_id, index}` |
+| `slm.component_find(name)` | safe | Index or `nil` |
+| `slm.component_run(name)` | admin | Start a built-in component; index or `nil` |
+| `slm.component_hot_swap(old, new)` | admin | Replace a component and keep its subscriptions; index or `nil` |
+| `slm.component_hot_swap_stateful(old, new)` | admin | The same with state transfer; `sensor_monitor` is the only component that exports state |
+
+### Messages
+
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.msg_publish(topic, data)` | safe | Publish; returns the number of subscribers that took the message |
+| `slm.msg_publish_priority(topic, data, prio)` | safe | The same with a priority, 0 (normal) to 255 |
+| `slm.msg_subscribe(topic, fn)` | safe | Call `fn(topic, data)` for each message; returns a handle (≥ 1) or `nil` |
+| `slm.msg_unsubscribe(handle)` | safe | `true`, or `false` for an unknown handle |
+| `slm.msg_drain()` | safe | Dispatch pending callbacks now |
+| `slm.telemetry_publish(topic, data)` | safe | Alias of `msg_publish` |
+| `slm.telemetry_subscribe(topic, fn)` | safe | Alias of `msg_subscribe` |
+| `slm.telemetry_unsubscribe(handle)` | safe | Alias of `msg_unsubscribe` |
+
+A topic is at most 15 characters and a payload at most 511 bytes. A topic that
+ends in `*` subscribes to every topic with that prefix, for example
+`"tel.*"`. Callbacks don't run concurrently with the script: they run inside
+`msg_drain`, `yield`, `sleep`, `read_line` and `try_getc`. A callback error is
+logged and the next message is handled. All Lua states together can hold 32
+subscriptions (`LUA_MSG_MAX_SUBS`).
+
+`msg_publish` waits for every other subscriber: up to 5 s for room in its
+mailbox and up to 5 s for its acknowledgement. It does not wait for a
+subscription of its own script; that callback runs at the next dispatch point.
+The router is described in
+[`ipc.md`](ipc.md#topic-based-pubsub-message-router).
 
 ### Scheduler
 
-| Function | Description |
-|----------|-------------|
-| `slm.sched_policy()` | Get current scheduler policy name (e.g., `"heuristic"`). |
-| `slm.sched_stats()` | Scheduler statistics: `{task_count, ready_count, context_switches, timer_ticks, policy}`. |
-| `slm.sched_set_policy(name)` | Admin surface only. Switch active scheduler policy at runtime. Returns `true` on success, `false` on unknown name. |
-| `slm.sched_policy_list()` | Array of `{name, active}` tables for every registered policy. Exactly one entry has `active=true`. |
-| `slm.ai_sched_stats()` | AI scheduler statistics: `{policy, decisions, fallbacks, avg_latency_ns, histogram}`. Returns `nil` when `CONFIG_AI_SCHEDULER` is off. |
-| `slm.ai_sched_decision(task_id)` | Last AI-scheduler decision recorded for this task: `{core, priority_adj, preempt, raw}`. `priority_adj` is `0`/`1`/`2` (lower/keep/raise, #1069); `preempt` is `0`/`1`; `raw` is the packed action index (`core*6 + priority_adj*2 + preempt`). Returns `nil` when `CONFIG_AI_SCHEDULER` is off, the task id is unknown, or the AI policy has never run on the task. |
-| `slm.sched_model_status(kind)` | Runtime blob status for one scheduler model kind. Valid kinds: `"mlp"`, `"ppo"`, `"xgboost"` (added by #855), `"config"`, `"thresholds"`, `"rebalance"`. Returns `{kind, state, has_staged, has_active, has_rollback, staged?, active?, rollback?}` or `nil`. |
-| `slm.sched_model_stage(kind, path)` | Admin surface only. Stage a blob for `kind` from a VFS path. The XGBoost cascade (`xgboost`) is the only kind that exceeds the static dense pool — its bytes are copied into Rust-side heap. Returns `true` on success, `false` on parse / kind / path failure. |
-| `slm.sched_model_activate(kind)` | Admin surface only. Promote staged → active for `kind`. Returns `true` on success, `false` when no staged blob exists. |
-| `slm.sched_model_rollback(kind)` | Admin surface only. Restore the prior active for `kind`, keeping the displaced one in the rollback slot, so a second rollback undoes the first. Returns `true` on success, `false` when no rollback slot is filled or a reader holds the staged or active slot. |
-| `slm.sched_model_clear(kind)` | Admin surface only. Drop staged + active + rollback for `kind`. Returns `true` on success. |
-| `slm.task_migrate(task_id, target_cpu)` | Admin surface only. Move a non-running task to a specific CPU. Returns `true` on success, `false` if the task is running, the affinity forbids it, the arguments are out of range, or the task was in transit between two run queues (a steal, rebalance or wake in flight; retry). |
-| `slm.task_create(name, fn)` | Admin surface only. Spawn a kernel task that runs `fn` in a fresh `lua_State`. `fn` is serialized via `lua_dump` (bytecode only — no upvalues or global captures). Returns the task id (≥1) on success, `nil` on pool exhaustion / dump failure / task creation failure. Concurrency: each running Lua task keeps its own `lua_State`, but all share one Lua heap — `heap_reset` is deferred until the last state closes. Pool is capped at 16 concurrent Lua tasks. |
-| `slm.task_kill(task_id)` | Admin surface only. Terminate a task through `task_kill()`, the path the shell's `kill` uses (#1147): a task blocked in a pi_mutex, sleep or message-queue wait is taken out of it before its slot is reclaimed. Refuses the idle task (id 0), the current task (use `task_exit` for self-termination), already-terminated tasks and a task that holds a pi_mutex. Returns true when the task was killed and reclaimed, false otherwise. |
-| `slm.task_set_priority(task_id, priority)` | Admin surface only. Change a task's priority. `priority` must be in `[0, 7]` (0=idle, 7=critical). Returns bool. |
-| `slm.task_pin(task_id, cpu)` | Admin surface only. Pin a task to a specific CPU. Pass a negative `cpu` to clear affinity (task becomes CPU_AFFINITY_ANY). Returns bool: `false` for bad arguments, or when the affinity was recorded but the task stayed in transit between two run queues for 100 ms and was not moved. |
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.sched_policy()` | safe | Name of the active policy, for example `"heuristic"` |
+| `slm.sched_policy_list()` | safe | Array of `{name, active}` |
+| `slm.sched_stats()` | safe | `{task_count, ready_count, context_switches, timer_ticks, policy}` |
+| `slm.sched_set_policy(name)` | admin | Switch policy; `false` for an unknown name |
+| `slm.ai_sched_stats()` | safe | `{policy, decisions, fallbacks, avg_latency_ns, histogram}` |
+| `slm.ai_sched_decision(id)` | safe | Last AI decision for a task: `{core, priority_adj, preempt, raw}` |
+| `slm.sched_decision_rate()` | safe | Live decision rate and latency; `nil` unless `ai_mlp`, `ai_ppo` or `ai_hailo` is active |
+| `slm.sched_model_status(kind)` | admin | Status of one policy-model kind |
+| `slm.sched_model_load(kind, path)` | admin | Stage a model blob from a file; returns a boolean |
+| `slm.sched_model_activate(kind)` | admin | Make the staged blob active; returns a boolean |
+| `slm.sched_model_rollback(kind)` | admin | Swap the active blob with the previous one; returns a boolean |
+| `slm.sched_model_clear(kind)` | admin | Drop all three slots; returns a boolean |
+| `slm.sched_aitrace_stats()` | safe | `{enabled, used, total, dropped, dump_size}` |
+| `slm.sched_aitrace_start()` | admin | Start recording AI decisions |
+| `slm.sched_aitrace_stop()` | admin | Stop recording |
+| `slm.sched_aitrace_clear()` | admin | Empty the trace buffer |
+| `slm.sched_aitrace_dump(path)` | admin | Write the trace to a file; bytes written or `nil` |
 
-### CPU / Memory / IPC
+In a build without the AI scheduler (`AI_SCHED=OFF`) `ai_sched_stats` and
+`ai_sched_decision` return `nil` and the five `sched_aitrace_*` functions
+don't exist. The trace format is in
+[`sched-trace-format.md`](sched-trace-format.md).
 
-| Function | Description |
-|----------|-------------|
-| `slm.cpu_info()` | Per-CPU state: `{online_count, total_count, current_cpu, cpus={{id, isolated, ticks, schedules}, ...}}`. |
-| `slm.term_size()` | Current shell-session terminal metadata: `{cols, rows, term}`. `cols`/`rows` default to 80x24 when the client did not negotiate NAWS. |
-| `slm.vmm_stats()` | Virtual memory statistics: `{l1_tables, l2_tables, blocks_mapped, bytes_mapped}`. Returns `nil` on x86-64 (no VMM yet). |
-| `slm.ipc_stats()` | IPC statistics: `{queue_count, buffer_count, msgs_sent, msgs_recv}`. |
+In `ai_sched_decision`, `priority_adj` is 0 lower, 1 keep, 2 raise, `preempt`
+is 0 or 1 and `raw` is the packed action. The result is `nil` when the AI
+policy has never placed the task.
+
+Policy-model kinds are `"mlp"`, `"ppo"`, `"xgboost"`, `"config"`,
+`"thresholds"` and `"rebalance"`. The status table is
+`{kind, state, has_staged, has_active, has_rollback, staged?, active?, rollback?}`
+with `state` one of `empty`, `staged`, `active`, `rolled_back`. `rollback`
+keeps the displaced blob, so a second one undoes the first; it fails when
+there is no previous blob or a reader still holds a slot.
 
 ### Eviction
 
-Available by default. When the kernel is built with
-`DISABLE_EVICTION=ON`, every
-binding returns `nil`/`false` — scripts can branch on the return value
-without a compile-time guard.
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.eviction_policy()` | safe | Display name of the active policy, for example `"LRU"` |
+| `slm.eviction_stats()` | safe | `{enabled, policy, weight_evictions, workspace_evictions, weight_allocated, weight_total, workspace_allocated, workspace_total, snapshot_candidates, expert_weights_bp}` |
+| `slm.eviction_decision_rate()` | safe | Live decision rate and latency |
+| `slm.eviction_set_policy(name)` | admin | Switch policy; returns a boolean |
+| `slm.eviction_model_status(kind)` | admin | Status of one model kind, in the form of `sched_model_status` |
+| `slm.eviction_model_load(kind, path)` | admin | Stage a blob from a file; returns a boolean |
+| `slm.eviction_model_activate(kind)` | admin | Make the staged blob active; returns a boolean |
+| `slm.eviction_model_rollback(kind)` | admin | Swap the active blob with the previous one; returns a boolean |
+| `slm.eviction_model_clear(kind)` | admin | Drop all three slots; returns a boolean |
 
-| Function | Description |
-|----------|-------------|
-| `slm.eviction_policy()` | Current policy name string (`"lru"`, `"lfu"`, `"cacheus"`, `"xgboost"`, ...) or `nil`. |
-| `slm.eviction_set_policy(name)` | Admin surface only. Switch active eviction policy. Returns `true` on success, `false` on unknown name / feature off. |
-| `slm.eviction_stats()` | `{enabled, policy, weight_evictions, workspace_evictions, weight_allocated, weight_total, workspace_allocated, workspace_total, snapshot_candidates, expert_weights_bp}` or `nil`. CACHEUS expert weights are in basis points (0–10000). |
-| `slm.eviction_model_status(kind)` | Runtime blob status for one kind (`"xgboost"`, `"mlp"`, `"cacheus_config"`): `{kind, state, has_staged, has_active, has_rollback, staged?, active?, rollback?}` or `nil`. Each `*_meta` table contains `{version, kind_id, feature_schema_version, payload_len, checksum}`. |
-| `slm.eviction_model_load(kind, path)` | Admin surface only. Stage a blob from a VFS path into the RAM-backed eviction store. Returns `true` on success, `false` on invalid kind/path/blob. |
-| `slm.eviction_model_activate(kind)` | Admin surface only. Promote the staged blob for `kind` to active. Returns `true` on success, `false` when no staged blob exists or the feature is off. |
-| `slm.eviction_model_rollback(kind)` | Admin surface only. Restore the previous active blob for `kind`, keeping the displaced blob in the rollback slot, so a second rollback undoes the first. Returns `true` on success, `false` when no rollback blob exists or the feature is off. |
-| `slm.eviction_model_clear(kind)` | Admin surface only. Clear staged, active, and rollback slots for `kind`. Returns `true` on success, `false` on invalid kind / feature off. |
+`eviction_set_policy` takes the names in `make_policy_by_name()` in
+`runtime/src/mm/eviction/registry.rs`: `lru`, `lfu`, `arc`, `slm`, `xgboost`,
+`mlp`, `cacheus`, `cacheus_all5` and `first_candidate`. Model kinds are
+`"xgboost"`, `"mlp"` and `"cacheus_config"`. `expert_weights_bp` holds the
+CACHEUS expert weights in basis points. In a kernel built with
+`DISABLE_EVICTION=ON` these functions return `nil` or `false`.
 
-### Model Memory and Inference
+### Models and inference
 
-| Function | Description |
-|----------|-------------|
-| `slm.model_stats()` | Pool statistics: `{weights={total_blocks, free_blocks, allocated_blocks, shared_blocks, peak_usage}, workspace={...}}` |
-| `slm.model_load_mnist()` | Admin surface only. Load the built-in MNIST ONNX model (26 KB). Returns model index or -1. |
-| `slm.model_list()` | Array of loaded models: `{{index, name, format, params, weight_size, nodes}, ...}`. |
-| `slm.model_info(index)` | Detailed info: `{index, name, format, params, weight_size, workspace_size, nodes, inputs, outputs}` or `nil` if index invalid. |
-| `slm.model_find(name)` | Find a loaded model by name. Returns index or -1. |
-| `slm.model_infer(index)` | Admin surface for now. Run inference on a loaded model. Returns predicted class (0-9 for MNIST). |
-| `slm.model_bench(index, iters)` | Admin surface only. Run inference benchmark for `iters` iterations. Results printed to UART. Returns 0 on success, -1 on error. |
-| `slm.model_load(path[, name])` | Admin surface only. Load an ONNX model from a VFS path. Mirrors the `model load <path>` shell command: reads the file, allocates a transient PMM buffer, calls `rust_model_load`, frees the buffer. If `name` is omitted, the model name is derived from the filename (extension stripped). Returns the model index (≥0) on success, -1 on any error. |
-| `slm.model_swap(index, path[, name])` | Admin surface only. Atomically replace the weights and graph of an already-loaded model with a new ONNX file. In-flight inferences hold a refcount lease on the OLD weight block and continue to read it safely; subsequent inferences see the NEW weights. Slot identity (pinned flag, GPU-dispatch toggle) is preserved across the swap; `use_count` resets. Returns 0 on success, -1 on argument / read error, -2 if the slot is empty, -3 if the slot's backend does not support swap (Hailo CCW re-upload tracked in [#532](https://github.com/SLM-OS/SLM-Operating-System/issues/532)), -4 on parse / alloc failure. |
-| `slm.model_pin(index)` | Admin surface only. Pin a model to prevent LRU eviction. Returns 0 on success, -1 on error. |
-| `slm.model_unpin(index)` | Admin surface only. Unpin a model (allow LRU eviction). Returns 0 on success, -1 on error. |
-| `slm.infer_stats()` | Cumulative inference statistics: `{total, total_ns, min_ns, max_ns, last_ns, errors}`. |
-| `slm.infer_batch_status()` | Dynamic-batching dispatcher snapshot: `{enabled, batch_size, timeout_us, queue_depth, total_submitted, completed, failed, batches_dispatched, batches_full, batches_timeout, bypassed_deadline, singleton_dispatches}`. Read-only; safe surface. |
-| `slm.infer_batch_mode(s)` | Admin surface only. `s = "on"` enables batched dispatch; `"off"` disables (default). Returns the resulting mode as a boolean. SLM-OS exposes batching as a runtime-toggleable option (#848); the default is OFF — flip it on for multi-tenant inference workloads. |
-| `slm.infer_batch_config({size=N, timeout_us=T})` | Admin surface only. Configure the batch-size threshold (1..32, default 8) and the partial-batch flush timeout (100..100000 µs, default 5000). Returns `{size, timeout_us}` reflecting the actually-applied values (out-of-range inputs clamp to the nearest bound). Either field may be omitted to keep the current value. |
-| `slm.infer_stress(N, iters)` | Admin surface only. Spawn `N` (1..32) concurrent task workers, each calling `submit_inference_sync` against MNIST for `iters` (1..100000) iterations. Returns a results table: `{n_workers, iters_per_worker, success, errors, wall_us, min_us, avg_us, max_us, req_per_s, batches_dispatched, batches_full, batches_timeout, bypassed_deadline, singleton_dispatches}`. MNIST must be loaded first. The exact ratio of batched vs singleton dispatches depends on the current `infer_batch_mode`/`infer_batch_config`. |
-| `slm.gpu_status()` | GPU subsystem info: `{available, name, device, compute_ready, unified_memory, memory_size}`. `.available` is always set; other fields populated when a driver is present. |
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.model_stats()` | safe | `{weights = {...}, workspace = {...}}`, each `{total_blocks, free_blocks, allocated_blocks, shared_blocks, peak_usage}` |
+| `slm.model_list()` | safe | Array of `{index, name, format, params, weight_size, nodes}` |
+| `slm.model_info(index)` | safe | `{index, name, format, params, weight_size, workspace_size, nodes, inputs, outputs}` or `nil` |
+| `slm.model_find(name)` | safe | Index or -1 |
+| `slm.model_engines()` | safe | Array of `{name, kind, state, summary}` for the engine registry |
+| `slm.model_meta(name)` | safe | `{name, kind, size, sha256, uploaded_ts_ms}` from the model's `.meta` file, or `(nil, rc)` |
+| `slm.infer_stats()` | safe | `{total, total_ns, min_ns, max_ns, last_ns, errors}` |
+| `slm.inference_rate()` | safe | Live call rate and latency |
+| `slm.infer_batch_status()` | safe | Batching counters, see below |
+| `slm.model_load(path[, name])` | admin | Load an ONNX file; index or -1. Without `name`, the file name without its extension |
+| `slm.model_load_mnist()` | admin | Load the built-in MNIST model; index or -1 |
+| `slm.model_preload(name)` | admin | Load in a background task; only `"mnist"`; returns a status |
+| `slm.model_preload_wait(name[, timeout_ms])` | admin | Wait (default 5000 ms); index, -1 nothing to wait for, -2 timeout, -3 load failed |
+| `slm.model_launch(name)` | admin | Launch through the engine registry (`raw` and `mnist` engines); id or `(nil, rc)` |
+| `slm.model_swap(index, path[, name])` | admin | Replace a loaded model; 0 or a negative code, see below |
+| `slm.model_pin(index)` | admin | Protect from eviction; 0 or -1 |
+| `slm.model_unpin(index)` | admin | Allow eviction again; 0 or -1 |
+| `slm.model_infer(index)` | admin | Run on an all-zero input; predicted class or -1 (a smoke test) |
+| `slm.model_infer_bytes(index, bytes)` | admin | Run on fp32 input bytes; `(logits_bytes, argmax)` or `(nil, rc)` |
+| `slm.model_infer_file(index, path)` | admin | The same with the input read from a file |
+| `slm.model_bench(index[, iters])` | admin | Benchmark (default 10 runs), printed to the console; 0 or -1 |
+| `slm.infer_batch_mode(mode)` | admin | `"on"` or `"off"` (default); returns the resulting mode as a boolean |
+| `slm.infer_batch_config(t)` | admin | `t = {size=, timeout_us=}`; returns the applied values |
+| `slm.infer_stress(n[, iters])` | admin | Run `n` (1..32) concurrent MNIST workers, 50 iterations each by default; returns a results table |
 
-### Hailo NPU (AI HAT+)
+Up to 8 models can be loaded. `model_swap` keeps the slot, its pin and its
+GPU setting. Inferences already running finish on the old weights. It returns
+-1 for a bad argument or a read error, -2 for an empty slot, -3 when the
+slot's backend can't swap, and -4 when the new file can't be parsed or
+allocated.
 
-Available on `lua-admin` for now, not the default concurrent `lua`
-surface.
+`model_infer_bytes` input is little-endian fp32, a multiple of 4 bytes and at
+most 32 KB (3,136 bytes for MNIST). Decode the result with
+`string.unpack("<f", logits, 1 + 4*i)`.
 
-The `slm.hailo` sub-table exposes the Hailo-8L NPU backend when the Pi 5
-AI HAT+ is present (the backend registers itself during boot after
-probing the external PCIe link). On platforms without the AI HAT+ —
-QEMU, x86-64, Pi 5 without the HAT, Jetson — every function below
-degrades gracefully: `status()` reports `available=false`,
-`load()`/`infer()` return `nil`, `unload()` returns `false`. Scripts
-that use `slm.hailo.*` therefore remain portable across platforms.
+`infer_batch_config` accepts `size` 1..32 (default 8) and `timeout_us`
+100..100000 (default 5000). A missing field or 0 keeps the current value, a
+timeout of 1 to 99 is raised to 100, and any other value outside the range is
+a Lua error. `infer_batch_status` returns `{enabled, batch_size, timeout_us,
+queue_depth, total_submitted, completed, failed, batches_dispatched,
+batches_full, batches_timeout, bypassed_deadline, singleton_dispatches}`.
 
-| Function | Description |
-|----------|-------------|
-| `slm.hailo.status()` | Device probe. Returns a table: `{available}` when the backend is absent; `{available, name, slots_in_use, slots_max}` when present. `name` is `"hailo-8"`; `slots_max` is the hard cap (currently 4 concurrent models). |
-| `slm.hailo.load(path)` | Load a compiled HEF from the VFS, staging it through a PMM-allocated buffer. Drives the firmware context-switch sequence (ACTIVATION → PRELIMINARY → DYNAMIC → ENABLED). Returns the model handle (integer ≥ 0) on success or `nil` on any failure (missing file, bad header, backend absent, all slots full). |
-| `slm.hailo.infer(handle, input_bytes)` | Run one inference. `input_bytes` is a Lua string whose byte length must match the model's declared input tensor size (retrieved from the HEF at load time). Returns the raw output tensor as a Lua string, or `nil` on any failure (wrong input size, invalid handle, backend absent, firmware error). |
-| `slm.hailo.unload(handle)` | Release the NPU slot claimed by a prior `load()`. Returns `true` on success, `false` on any failure. Required before `load()`ing a fifth model once the four-slot cap is reached. |
+`infer_stress` needs MNIST loaded. Its table has `{n_workers,
+iters_per_worker, success, errors, wall_us, min_us, avg_us, max_us,
+req_per_s, batches_dispatched, batches_full, batches_timeout,
+bypassed_deadline, singleton_dispatches, partial_spawn}`.
 
-Typical lifecycle:
+### GPU
 
-```lua
-local s = slm.hailo.status()
-if not s.available then
-    print("No Hailo NPU on this platform")
-    return
-end
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.gpu_status()` | safe | `{available, name, device, compute_ready, unified_memory, memory_size}`; only `available` without a driver |
+| `slm.gpu_use_get(consumer)` | safe | Whether a consumer may use the GPU; `nil` for an unknown name |
+| `slm.gpu_use_status()` | safe | `{sched, eviction, inference, gpu_ready, last_change_ms = {...}}` |
+| `slm.gpu_use_set(consumer, on)` | admin | `true`, or `(false, reason)` |
+| `slm.gpu_set_mnist_input(bytes)` | admin | Set the input of the GPU MNIST pipeline; 0 or a negative code |
+| `slm.gpu_set_mnist_input_fill(bits, n)` | admin | Fill that input with `n` copies of one fp32 bit pattern |
+| `slm.gpu_run_mnist()` | admin | Run the pipeline; `(logits_bytes, argmax)` with 10 fp32 values, or `(nil, rc)` |
 
-local h = slm.hailo.load("/mnt/files/mobilenet_v1.hef")
-if h == nil then error("load failed") end
+Consumers are `"sched"`, `"eviction"` and `"inference"`; all three are off at
+boot. `true` from `gpu_use_set` means the setting was accepted, not that the
+active policy has a GPU path
+([`design/admin-telemetry-suite.md`](design/admin-telemetry-suite.md)).
 
--- Input size is model-specific. For a probe-style demo, see
--- scripts/demo_hailo.lua which tries common shapes until one is
--- accepted.
-local input = string.rep("\0", 150528)  -- 224 * 224 * 3
-local output = slm.hailo.infer(h, input)
-if output == nil then error("infer failed") end
+### Telemetry
 
--- output is a raw INT8 tensor (1000 classes for MobileNet-V1).
-print("output length:", #output)
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.telemetry_stats()` | safe | `{eviction = {topic, published}, inference = {topic, published}, total_published}` |
+| `slm.latency_histogram(consumer)` | safe | `{consumer, buckets, total, min_ns, max_ns, p50_ns, p90_ns, p99_ns}` or `nil` |
 
-assert(slm.hailo.unload(h))
-```
+`buckets` maps the lower bound of each non-empty bucket, as a string in
+nanoseconds, to its count. The three `*_rate` functions return
+`p50_latency_ns`, `p90_latency_ns`, `p99_latency_ns`, `min_latency_ns`,
+`max_latency_ns` and `avg_latency_ns` beside these fields:
 
-Full walkthrough with a rolling-FPS benchmark: `lua /mnt/files/demo_hailo.lua`
-(see `docs/demo.md` §"Hailo NPU demo").
+| Function | Fields |
+|----------|--------|
+| `sched_decision_rate` | `policy, decisions_per_s, fallback_rate, total_decisions, total_fallbacks, total_ns` |
+| `eviction_decision_rate` | The same without `policy` |
+| `inference_rate` | `calls_per_s, errors_per_s, total_calls, total_errors, total_ns` |
+
+The `tel.*` topics these numbers go with are listed in
+[`design/admin-telemetry-suite.md`](design/admin-telemetry-suite.md).
+
+### Network daemons
+
+These functions exist only in builds with networking.
+
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.telnetd_status()` | safe | `{running, port, accepted, active, max}` |
+| `slm.telnetd_sessions()` | safe | Array of `{id, peer_ip, peer_port, connected_at}` |
+| `slm.telnetd_start([port])` | admin | Start the telnet shell (default port 2323); status code |
+| `slm.telnetd_stop()` | admin | `true` if it was running |
+| `slm.telnetd_kick(id)` | admin | Close a session; `true` if found |
+| `slm.telemetryd_status()` | safe | `{running, port, active, opened, closed, max, samples_dequeued, samples_delivered, samples_dropped, accept_rejects}` |
+| `slm.telemetryd_sessions()` | safe | Array of `{id, peer_ip, peer_port, connected_at, samples_sent, bytes_sent, drops, filter}` |
+| `slm.telemetryd_start([port])` | admin | Start the telemetry feed (default port 2325); status code |
+| `slm.telemetryd_stop()` | admin | `true` if it was running |
+| `slm.telemetryd_kick(id)` | admin | Close a session; `true` if found |
+| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table or `nil` |
+
+`peer_ip` is an integer in network byte order. The `http_get` table has
+`{status, bytes_received, content_length, httpc_result, lwip_err,
+hash_checked, hash_verified, sha256, dest}`.
+
+### Hailo NPU
+
+The Hailo integration is frozen and inference on it does not complete
+([ADR 0017](adr/0017-hailo-path.md),
+[`hailo-inference-wedge.md`](hailo-inference-wedge.md)). The table exists on
+the admin surface of every ARM64 build; on x86-64 `slm.hailo` is `nil`.
+Without the hardware, `status` reports `available = false`, `load` and `infer`
+return `nil`, and `unload` returns `false`.
+
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.hailo.status()` | admin | `{available}`, plus `{name, slots_in_use, slots_max}` when present |
+| `slm.hailo.load(path)` | admin | Load a HEF file (at most 64 MB); handle (≥ 0) or `nil` |
+| `slm.hailo.infer(handle, bytes)` | admin | Run on an input tensor of the model's exact size; output bytes or `nil` |
+| `slm.hailo.unload(handle)` | admin | Release the slot; returns a boolean |
 
 ### Camera capture
 
-The `slm.camera` sub-table exposes the camera capture API. Available on
-both the safe and admin Lua surfaces — the bindings themselves perform no
-mutation; running inference on the captured frame still requires admin
-(`slm.model_infer_bytes` lives on the admin surface).
+`slm.camera` is on both surfaces; its sensor settings, and running inference
+on a captured frame (`slm.model_infer_bytes`), need `lua-admin`. The only lab
+board with a camera is jetson-nano-1.
 
 Backends recognised:
 
 | Name | Status | Notes |
 |------|--------|-------|
 | `"mock"` | Always reachable when the kernel is built with `MOCK_CAMERA_FRAME=ON` (default). | Returns a baked-in 1640×1232 RAW10 RGGB frame produced from a single MNIST test digit at build time. Used for QEMU CI coverage. |
-| `"imx219-0"` | Jetson Orin Nano builds only (`-2` elsewhere). | The IMX219 on the dev kit's camera connector: one fresh 1640×1232 T_R16 capture per `open` / `capture` call through the RCE (PRs #813, #814). Works after a UEFI-direct boot, the only Jetson boot path (#1235, ADR 0018). Hardware details: `docs/jetson-camera-imx219-plan.md`, `docs/jetson-camera-imx219-driver-notes.md`. |
+| `"imx219-0"` | Jetson Orin Nano builds only (`-2` elsewhere). | The IMX219 on the dev kit's camera connector: one fresh 1640×1232 T_R16 capture per `open` / `capture` call through the RCE (PRs #813, #814). Hardware details: [`jetson-camera.md`](jetson-camera.md). |
 | `"imx219-1"` | Not implemented. | Reserved for the second connector; `open()` returns `(nil, -1)`. |
 
-| Function | Description |
-|----------|-------------|
-| `slm.camera.open(name)` | Capture one frame from `name` and return a handle table `{name, capture, close}`, or `(nil, rc)` on failure with the `camera_open` code: `-1` unknown name, `-2` backend not built, `-3` capture failed, `slm.camera.ERR_NOT_POWERED` (`-4`) the camera's I2C controller (cam_i2c) is not powered, so the capture was refused before any sensor I2C or RCE access. The returned table is method-callable (`cam:capture()`, `cam:close()`). |
-| `slm.camera.capture(arg)` | Procedural form. `arg` is the camera name (string) OR a handle table whose `.name` field is read — so `cam:capture()` works through Lua's `a:b()` sugar. Captures a fresh frame and returns `(frame_id, width, height, bayer)`, or `(nil, rc)` with the same codes as `open` (`-1` also for a bad argument). `frame_id` names the captured buffer for `preprocess_mnist`; only `0` is valid. `bayer` is `0` for RGGB. |
-| `slm.camera.close(arg)` | Procedural form. Returns `true`. Neither backend owns per-handle state; the IMX219 capture session stays open (see `imx219_session_reset`). |
-| `slm.camera.preprocess_mnist(frame_id, width, height, bayer [, name [, invert [, center_crop [, normalize_mode]]]])` | Decode a frame of `name` (default `"mock"`) into 3,136 bytes of fp32 in `[0, 1]` suitable for `slm.model_infer_bytes`. For `"imx219-0"` it captures a fresh frame. Pipeline: centred crop (1232×1232, or 616×616 with `center_crop`) → green-channel-only Bayer extract → box-average to 28×28 → integer-only IEEE 754 normalise, inverted with `invert`. `invert` and `center_crop` default to the backend's recommendation (mock: off; imx219: on, PR #827). `normalize_mode` is one of the `NORMALIZE_*` / `FLATFIELD_*` constants (default `NORMALIZE_NONE`); the flat-field modes need a stored reference and `center_crop` (PR #836). Returns the bytes string on success; `(nil, rc<0)` on error: `-1` bad `frame_id`, `-2` the frame could not be produced, `-3` `(w, h, bayer)` don't match the frame. |
-| `slm.camera.flatfield_capture([name])` | Capture one frame (default `"imx219-0"`; `"mock"` seeds a uniform reference for testing) and store its 28×28 per-block green sums as the flat-field reference. Returns `0`, a `camera_open` code, or a `camera_flatfield_capture` code. |
-| `slm.camera.flatfield_clear()` / `flatfield_valid()` | Drop the stored reference / `true` if one is stored. |
-| `slm.camera.flatfield_get(i, j)` / `flatfield_anchor(mode)` | One cell of the reference, or the anchor scalar of a `FLATFIELD_*` mode; `nil` out of range or with no reference. |
-| `slm.camera.bayer_stats([name])` | Per-Bayer-channel statistics of the last frame `name` (default `"imx219-0"`) produced, without capturing again (#1235). Returns a table keyed `R`, `Gr`, `Gb`, `B`, each `{count, mean_milli, var_milli, min, max, hist = {16 bins}, zeros, zero_rows, zero_row_min, zero_row_max, zero_col_min, zero_col_max}` over the 10-bit samples (mean and variance in thousandths; the kernel Lua is 32-bit; zero ranges are `-1` with no zero sample), or `(nil, rc)`. |
-| `slm.camera.imx219_capture_status()` | The RCE `capture_status` of the last capture request, successful or not (#1235): `{status, err_data, notify_bits, frame_id, sof_ts, eof_ts, sof_eof_ns, sof_us31, flags, src_stream, vc}`. `err_data`, `notify_bits`, `sof_ts`, `eof_ts` and `flags` are `"0x..."` strings. `nil` when the last request got no status (always off Jetson). |
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.camera.open(name)` | safe | Capture one frame from `name` and return a handle table `{name, capture, close}`, or `(nil, rc)` on failure with the `camera_open` code: `-1` unknown name, `-2` backend not built, `-3` capture failed, `slm.camera.ERR_NOT_POWERED` (`-4`) the camera's I2C controller (cam_i2c) is not powered, so the capture was refused before any sensor I2C or RCE access. The returned table is method-callable (`cam:capture()`, `cam:close()`). |
+| `slm.camera.capture(arg)` | safe | Procedural form. `arg` is the camera name (string) OR a handle table whose `.name` field is read — so `cam:capture()` works through Lua's `a:b()` sugar. Captures a fresh frame and returns `(frame_id, width, height, bayer)`, or `(nil, rc)` with the same codes as `open` (`-1` also for a bad argument). `frame_id` names the captured buffer for `preprocess_mnist`; only `0` is valid. `bayer` is `0` for RGGB. |
+| `slm.camera.close(arg)` | safe | Procedural form. Returns `true`. Neither backend owns per-handle state; the IMX219 capture session stays open (see `imx219_session_reset`). |
+| `slm.camera.preprocess_mnist(frame_id, width, height, bayer [, name [, invert [, center_crop [, normalize_mode]]]])` | safe | Decode a frame of `name` (default `"mock"`) into 3,136 bytes of fp32 in `[0, 1]` suitable for `slm.model_infer_bytes`. For `"imx219-0"` it captures a fresh frame. Pipeline: centred crop (1232×1232, or 616×616 with `center_crop`) → green-channel-only Bayer extract → box-average to 28×28 → integer-only IEEE 754 normalise, inverted with `invert`. `invert` and `center_crop` default to the backend's recommendation (mock: off; imx219: on, PR #827). `normalize_mode` is one of the `NORMALIZE_*` / `FLATFIELD_*` constants (default `NORMALIZE_NONE`); the flat-field modes need a stored reference and `center_crop` (PR #836). Returns the bytes string on success; `(nil, rc<0)` on error: `-1` bad `frame_id`, `-2` the frame could not be produced, `-3` `(w, h, bayer)` don't match the frame. |
+| `slm.camera.flatfield_capture([name])` | safe | Capture one frame (default `"imx219-0"`; `"mock"` seeds a uniform reference for testing) and store its 28×28 per-block green sums as the flat-field reference. Returns `0`, a `camera_open` code, or a `camera_flatfield_capture` code. |
+| `slm.camera.flatfield_clear()` / `slm.camera.flatfield_valid()` | safe | Drop the stored reference / `true` if one is stored. |
+| `slm.camera.flatfield_get(i, j)` / `slm.camera.flatfield_anchor(mode)` | safe | One cell of the reference, or the anchor scalar of a `FLATFIELD_*` mode; `nil` out of range or with no reference. |
+| `slm.camera.bayer_stats([name])` | safe | Per-Bayer-channel statistics of the last frame `name` (default `"imx219-0"`) produced, without capturing again (#1235). Returns a table keyed `R`, `Gr`, `Gb`, `B`, each `{count, mean_milli, var_milli, min, max, hist = {16 bins}, zeros, zero_rows, zero_row_min, zero_row_max, zero_col_min, zero_col_max}` over the 10-bit samples (mean and variance in thousandths; the kernel Lua is 32-bit; zero ranges are `-1` with no zero sample), or `(nil, rc)`. |
+| `slm.camera.imx219_capture_status()` | safe | The RCE `capture_status` of the last capture request, successful or not (#1235): `{status, err_data, notify_bits, frame_id, sof_ts, eof_ts, sof_eof_ns, sof_us31, flags, src_stream, vc}`. `err_data`, `notify_bits`, `sof_ts`, `eof_ts` and `flags` are `"0x..."` strings. `nil` when the last request got no status (always off Jetson). |
 
 Constants: `NORMALIZE_NONE`, `FLATFIELD_CENTER`, `FLATFIELD_MAX`,
 `FLATFIELD_MID_EDGE`, `FLATFIELD_DIM` (28), `ERR_NOT_POWERED` (`-4`) and
@@ -290,11 +404,11 @@ Constants: `NORMALIZE_NONE`, `FLATFIELD_CENTER`, `FLATFIELD_MAX`,
 
 Admin-only additions (`lua-admin`):
 
-| Function | Description |
-|----------|-------------|
-| `slm.camera.imx219_set_gain(analog, digital)` / `imx219_get_gain()` | Analog gain 0..255, digital gain 0..0xFFFF (sensor cap 0x0FFF); PR #827. |
-| `slm.camera.imx219_set_exposure(lines)` / `imx219_get_exposure()` | Coarse exposure in lines, 0..0xFFFF. |
-| `slm.camera.imx219_session_reset()` | Close the capture session, clear a wedged cam_i2c state and mark the bus unpowered, so the next capture brings the controller up again (the cam_i2c cold run); this also recovers a controller that faulted mid-session. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
+| Function | Surface | Description |
+|----------|---------|-------------|
+| `slm.camera.imx219_set_gain(analog, digital)` / `slm.camera.imx219_get_gain()` | admin | Analog gain 0..255, digital gain 0..0xFFFF (sensor cap 0x0FFF); PR #827. |
+| `slm.camera.imx219_set_exposure(lines)` / `slm.camera.imx219_get_exposure()` | admin | Coarse exposure in lines, 0..0xFFFF. |
+| `slm.camera.imx219_session_reset()` | admin | Close the capture session, clear a wedged cam_i2c state and mark the bus unpowered, so the next capture brings the controller up again (the cam_i2c cold run); this also recovers a controller that faulted mid-session. Each close leaks one RCE VI channel until power-cycle (the pool holds about 35). Returns `true` if a session was open. |
 
 Error codes and recovery for `"imx219-0"` (#1235):
 
@@ -323,12 +437,10 @@ Embedded scripts under `/mnt/files/` (run with `lua-admin`):
 `camera_metrics.lua [N] [camera] [reopen] [zeros]` (capture reliability,
 SOF/EOF timing, Bayer statistics, gain/exposure response, #1235; see
 [`jetson-camera.md`](jetson-camera.md#running-the-checks-on-a-board)).
-The camera exists on jetson-nano-1 only.
 
 Frame bytes are not exposed to Lua because the 1640×1232 RAW10 frame is
 2.5 MB — well above the Lua heap cap. `preprocess_mnist` therefore reads
-the bytes through the kernel-side `frame_id`. Future small-mode captures
-(e.g. 640×480) could grow a string-bytes overload.
+the bytes through the kernel-side `frame_id`.
 
 Typical lifecycle:
 
@@ -354,121 +466,52 @@ session) is described in [`jetson-camera.md`](jetson-camera.md); the
 original plan and the per-driver code-read notes are archived under
 `docs/archive/plans/` and `docs/archive/investigations/`.
 
-### Memory Statistics
+## Example: subscriptions
 
 ```lua
->>> stats = slm.mem_stats()
->>> for k,v in pairs(stats) do print(k, v) end
-total_kb    1048576
-free_kb     1020432
-used_kb     28144
+local h = slm.msg_subscribe("tel.*", function(topic, data)
+    slm.print(topic, data)
+end)
+for i = 1, 5 do slm.sleep(1000) end   -- callbacks run around each sleep
+slm.msg_unsubscribe(h)
 ```
 
-### Task Information
+The scripts written to `/mnt/files/` at boot, which show most of the
+bindings, are described in [`demo.md`](demo.md).
 
-```lua
->>> for _,t in ipairs(slm.tasks()) do
-...   print(t.id, t.name, t.state, t.cpu)
-... end
-0       idle    ready   0
-1       idle    ready   1
-2       idle    ready   2
-3       idle    ready   3
-4       init    blocked 0
-5       test    running 1
-6       shell   running 2
-```
+## Implementation
 
-### Component Management
+Lua is a separate static library because it needs floating point, while the
+kernel is built without it (`-mgeneral-regs-only` on ARM64, `-mno-sse` on
+x86-64).
 
-```lua
->>> slm.component_run('counter')
-0
->>> slm.component_run('echo')
-1
->>> for _,c in ipairs(slm.component_list()) do
-...   print(c.name, c.state, c.type)
-... end
-counter   running   service
-echo      running   service
->>> slm.component_hot_swap('counter', 'listener')
-0
-```
+| Part | Path |
+|------|------|
+| Interpreter | `kernel/lib/lua/src/` |
+| Bindings, states, script loading, REPL | `kernel/src/lua_slm.c` |
+| Shell commands | `kernel/src/lua_shell.c` |
+| C library functions and the Lua heap | `kernel/src/lua_stubs.c` |
+| `setjmp` / `longjmp` for error recovery | `kernel/arch/arm64/setjmp.S`, `kernel/arch/x86_64/setjmp.S` |
+| Build options (`LUA_32BITS`, `LUA_USE_C89`, `LUAI_MAXSTACK=15000`) | `CMakeLists.txt`, target `lua` |
+| Tests (ARM64 test kernels) | `kernel/tests/test_lua.c` |
 
-### Model Memory Statistics
+Implicit function declarations are errors in this library. On Jetson the heap
+is above 2 GB, and a call without a prototype truncated a returned pointer
+(#1199).
 
-```lua
->>> stats = slm.model_stats()
->>> w = stats.weights
->>> print('Weight pool: ' .. w.free_blocks .. '/' .. w.total_blocks .. ' free')
-Weight pool: 128/128 free
->>> ws = stats.workspace
->>> print('Workspace: ' .. ws.free_blocks .. '/' .. ws.total_blocks .. ' free')
-Workspace: 64/64 free
-```
-
-## Implementation Details
-
-### Build Configuration
-
-Lua is built as a separate static library to allow floating-point operations
-while the kernel itself uses `-mgeneral-regs-only`. The Lua library includes:
-
-- Lua 5.4 core (`kernel/lib/lua/src/`)
-- Libc stubs for freestanding environment (`kernel/src/lua_stubs.c`)
-- SLM-OS bindings (`kernel/src/lua_slm.c`)
-- Shell command (`kernel/src/lua_shell.c`)
-- setjmp/longjmp for error handling (`kernel/arch/arm64/setjmp.S`)
-
-### Lua Configuration
-
-Lua is configured for embedded use with:
-- `LUA_32BITS=1` - 32-bit integers and floats
-- `LUA_USE_C89=1` - C89 compatibility mode
-- `LUAI_MAXSTACK=15000` - Reduced stack size
-- `LUA_MINBUFFER=32` - Smaller buffers
-
-### Memory
-
-Lua uses a 1MB heap allocated in `.bss` for all allocations. The heap
-uses a first-fit allocator with coalescing on free.
-
-### Libc Stubs
-
-The freestanding environment provides minimal implementations of:
-- Memory: `malloc`, `free`, `realloc`, `calloc`
-- Strings: `strrchr`, `strcat`, `strstr`, `strdup`, etc.
-- Math: `sin`, `cos`, `exp`, `log`, `sqrt`, `pow`, etc.
-- I/O: `printf`, `fprintf` (output to UART)
-- Time: `time`, `clock` (based on timer counter)
+To add a binding, write the C function in `kernel/src/lua_slm.c` and register
+it in `slm_lib_safe` if concurrent sessions can call it safely, or in
+`slm_lib_admin` if it changes global state. Add it to the tables above and to
+the [fact sheet](fact-sheets/lua.md).
 
 ## Limitations
 
-- **~16 KB script size limit**: Scripts loaded via `lua <path>` must fit in the shell task's on-stack buffer (16 KB today).
-- **No coroutines**: The coroutine library is not enabled
-- **No debug library**: The debug library is not enabled
-- **No os library**: System calls are not available
-- **Limited math precision**: Math functions use Taylor series approximations
-- **Inverse-trig stubs**: `math.asin`, `math.acos`, `math.atan`, `math.atan2`
-  are placeholder stubs that return `0.0`. The first call to each logs a
-  one-time warning to the kernel console. Lua code that depends on inverse
-  trig must implement the approximation locally or run on a host build.
-- **No `msg_subscribe` yet**: Scripts can publish messages via
-  `slm.msg_publish()` but cannot register a Lua callback as a subscriber.
-  A Lua-defined pure-subscriber component requires callback-queue plumbing
-  that has not landed yet (see audit in #152).
-- **No Lua-defined tasks**: Task *introspection* is available via
-  `slm.tasks()`, but `slm.task_create(fn)` / `slm.task_kill(id)` etc. have
-  not been implemented. Scripts drive work through existing native components
-  and hot-swap.
+- `dofile` and `loadfile` from the base library always fail: `fopen()` is a
+  stub. `lua <file>` is the only way to run a file.
+- Lua can't read or write files directly. `slm.shell_exec` with the `cat` and
+  `write` commands is the workaround on the admin surface.
+- Scripts can't define a component; they can run and replace the built-in ones.
+- A camera frame is too large for the Lua heap, so frame bytes stay in the
+  kernel and scripts see only derived data.
 
-## Future Enhancements
-
-- `slm.msg_subscribe(topic, callback)` — requires callback queuing design.
-- `slm.task_*` — create/kill/pin Lua tasks; requires per-task Lua state or
-  bytecode-trampoline design.
-- `slm.model_load(path, name)` — generic ONNX loader from VFS (today only
-  the built-in MNIST model can be loaded from Lua).
-- Script-driven test automation (subset of the existing C unit tests expressed
-  as Lua scripts).
-- Configuration files in Lua.
+*Last updated: 15 December 2026*

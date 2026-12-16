@@ -1,478 +1,200 @@
 # Symmetric Multi-Processing (SMP) for SLM-OS
 
-This document describes the design and implementation of multi-core support in SLM-OS.
+How the CPUs are started, how each one gets its identity and stack, how a CPU
+idles, and how one CPU wakes another. Run queues, policies, task lifecycle and
+locks inside the scheduler are in [`scheduler.md`](scheduler.md); the lock
+checker and the lock rules are in [`lockdep.md`](lockdep.md).
+
+References name a file and a function, not a line.
 
 ---
 
-## Overview
+## Platforms at a glance
 
-SLM-OS targets ARM64 systems with multiple CPU cores. The QEMU virt machine emulates up to 4 cores by default, and the Jetson Orin Nano has 6 Cortex-A78AE cores.
+| | QEMU virt | Raspberry Pi 5 | Jetson Orin Nano | x86-64 |
+|---|---|---|---|---|
+| CPUs | 4 (`-smp` in the Makefile) | 4 Cortex-A76 | 6 Cortex-A78AE, two clusters | those the ACPI MADT lists as enabled, at most `MAX_CPUS` (8) |
+| Start | PSCI `CPU_ON` by HVC | PSCI `CPU_ON` by SMC (TF-A) | PSCI `CPU_ON` by SMC (TF-A) | INIT-SIPI-SIPI |
+| Kernel exception level | EL1 | EL2 with VHE | EL2 with VHE | ring 0 |
+| Interrupt controller | GICv2 | GICv2 (GIC-400) | GICv3 | local APIC |
+| Tick (100 Hz, `TIMER_HZ`) | PPI 30 | PPI 26 (CNTHP) | PPI 26 (CNTHP) | vector 48 |
+| Wake interrupt | SGI 1 | SGI 1 | SGI 1 | vector 49 |
 
-**Goals:**
-- Boot all secondary cores using PSCI
-- Per-core run queues for load distribution
-- Synchronization primitives (spinlocks)
-- Inter-processor interrupts (IPI) for cross-core signaling
-
----
-
-## PSCI (Power State Coordination Interface)
-
-### What is PSCI?
-
-PSCI is an ARM standard (DEN0022) that defines a software interface for power management between an OS and its supervisory firmware. It provides a portable way to:
-- Power on/off CPU cores
-- Put CPUs into idle states
-- Reset or shut down the system
-
-PSCI calls are made using either:
-- **HVC** (Hypervisor Call) — when OS runs at EL1 without EL3 firmware
-- **SMC** (Secure Monitor Call) — when EL3 firmware is present
-
-### QEMU virt Machine
-
-QEMU's virt machine provides built-in PSCI emulation:
-- Uses **HVC** as the default conduit (no EL3 firmware)
-- Secondary CPUs start in powered-off state
-- Primary CPU (core 0) executes from the kernel entry point
-
-The device tree specifies the PSCI method:
-```
-psci {
-    compatible = "arm,psci-0.2";
-    method = "hvc";
-};
-```
-
-### CPU_ON Function
-
-The `CPU_ON` function powers up a secondary core.
-
-| Parameter | Register | Description |
-|-----------|----------|-------------|
-| Function ID | x0 | `0xC4000003` (64-bit) or `0x84000003` (32-bit) |
-| target_cpu | x1 | MPIDR of target CPU (Aff0 for simple cases) |
-| entry_point | x2 | Address where secondary core starts execution |
-| context_id | x3 | Value passed to secondary core in x0 on entry |
-
-**Return values (in x0):**
-
-| Value | Name | Meaning |
-|-------|------|---------|
-| 0 | SUCCESS | CPU powered on successfully |
-| -1 | NOT_SUPPORTED | Function not supported |
-| -2 | INVALID_PARAMS | Invalid parameters |
-| -3 | DENIED | Operation denied |
-| -4 | ALREADY_ON | CPU already powered on |
-| -5 | ON_PENDING | CPU power-on in progress |
-| -6 | INTERNAL_FAILURE | Internal failure |
-| -7 | NOT_PRESENT | CPU not present |
-| -8 | DISABLED | CPU disabled |
-| -9 | INVALID_ADDRESS | Invalid entry point address |
-
-### Implementation
-
-```c
-/* PSCI function IDs */
-#define PSCI_CPU_ON_64      0xC4000003
-#define PSCI_CPU_OFF        0x84000002
-#define PSCI_SYSTEM_OFF     0x84000008
-#define PSCI_SYSTEM_RESET   0x84000009
-
-/* Invoke PSCI via HVC */
-static inline int64_t psci_call(uint64_t fn, uint64_t arg1,
-                                 uint64_t arg2, uint64_t arg3) {
-    register uint64_t x0 asm("x0") = fn;
-    register uint64_t x1 asm("x1") = arg1;
-    register uint64_t x2 asm("x2") = arg2;
-    register uint64_t x3 asm("x3") = arg3;
-
-    asm volatile("hvc #0"
-        : "+r"(x0)
-        : "r"(x1), "r"(x2), "r"(x3)
-        : "memory");
-
-    return (int64_t)x0;
-}
-
-/* Power on a secondary CPU */
-int cpu_on(uint32_t cpu_id, uintptr_t entry_point, uintptr_t context_id) {
-    return psci_call(PSCI_CPU_ON_64, cpu_id, entry_point, context_id);
-}
-```
+The interrupt rows are the default builds; the fallback builds are in "Idle
+and wake, by build".
 
 ---
 
 ## CPU Identification
 
-### MPIDR_EL1 Register
+Every per-CPU array is indexed by a logical id, 0 to `cpu_count - 1`. The
+hardware id (MPIDR affinity on ARM64, APIC id on x86-64) is in
+`cpu_logical_map[]` (`kernel/include/smp.h`), and these are the only ways
+between the two:
 
-Each core has a unique MPIDR (Multiprocessor Affinity Register):
+- `cpu_id()` returns the calling CPU's logical id.
+- `cpu_logical_id(mpidr)` (`kernel/sched/smp.c`) maps a hardware id. On Pi 5
+  and Jetson it uses a constant table, because a secondary calls it before
+  it has read anything the boot CPU wrote.
+- `ARM64_GET_LOGICAL_CPU` (`kernel/include/cpu_id_asm.h`) does the same lookup
+  in assembly, through `cpu_logical_map[]`.
 
-```
-MPIDR_EL1 layout:
-┌─────────┬─────────┬─────────┬─────────┬───────┬─────────────────┐
-│ Res0    │  Aff3   │  Aff2   │  Aff1   │ Res0  │      Aff0       │
-│ [39:32] │ [31:24] │ [23:16] │ [15:8]  │ [7:0] │     [7:0]       │
-└─────────┴─────────┴─────────┴─────────┴───────┴─────────────────┘
-```
+| Platform | Affinity values, logical CPU 0 upwards |
+|---|---|
+| QEMU virt | 0, 1, 2, 3 (Aff0) |
+| Pi 5 | 0x000, 0x100, 0x200, 0x300 (Aff1) |
+| Jetson | 0x000, 0x100, 0x200, 0x300, 0x10200, 0x10300 (Aff1, with Aff2 for the second cluster) |
 
-For QEMU virt with simple topology:
-- Aff0 = core number (0, 1, 2, 3)
-- Aff1, Aff2, Aff3 = 0
+No arithmetic on the affinity fields replaces the lookup: folding Aff0 and
+Aff1 together gives Jetson CPUs 4 and 5 the ids 2 and 3 (fixed in PR #647,
+pinned by `kernel/tests/test_mpidr_lookup.c`). `init_cpu_map()` fills the map
+and takes the CPU count from the device tree when it has one, else from
+`CPU_MAX` in `platform.h`.
 
-### Logical vs Physical CPU IDs
-
-SLM-OS uses a mapping table to translate between logical CPU IDs (0, 1, 2, ...) and physical MPIDR values.
-
-```c
-#define MAX_CPUS 8
-
-/* Maps logical CPU ID → MPIDR value */
-uint64_t cpu_logical_map[MAX_CPUS];
-
-/* Number of CPUs detected */
-uint32_t cpu_count;
-```
-
-**Why a mapping table?**
-
-Non-contiguous MPIDR values are common on real hardware:
-
-| Cause | Example |
-|-------|---------|
-| Big.LITTLE | Big cores at 0x000-0x003, LITTLE at 0x100-0x103 |
-| Multi-cluster | Cluster 0 at 0x000-0x002, Cluster 1 at 0x100-0x102 |
-| Fused-off cores | Manufacturing defects disable cores, leaving gaps |
-| Asymmetric configs | Clusters with different core counts |
-
-The Jetson Orin Nano has 6 Cortex-A78AE cores arranged in two asymmetric clusters: cluster 0 holds CPUs 0–3 with MPIDR `0x000, 0x100, 0x200, 0x300` (Aff1-encoded), and cluster 1 holds CPUs 4–5 with MPIDR `0x10200, 0x10300` (Aff2 set). The legacy `(Aff0 | Aff1)` fold collapsed Aff2 silently and produced `2/3` for CPUs 4/5, colliding with cluster 0 cores 2/3 — fixed by routing all CPU-id resolution through `cpu_logical_map[]` (PR #647). See `kernel/tests/test_mpidr_lookup.c` for the regression coverage.
-
-**Tradeoff:**
-
-| Approach | Pros | Cons |
-|----------|------|------|
-| Direct MPIDR | Simpler, no table lookup | Breaks on non-contiguous MPIDR |
-| Mapping table | Works on all platforms | Extra indirection, table maintenance |
-
-SLM-OS uses the mapping table approach for portability. The overhead is minimal (one array lookup), and it ensures the OS works correctly on any ARM64 platform without code changes.
-
-**Implementation:**
-
-```c
-/* Initialize during boot — primary populates table */
-void smp_init_cpu_map(void) {
-    /* CPU 0 is always the boot CPU */
-    cpu_logical_map[0] = cpu_get_mpidr() & MPIDR_AFF_MASK;
-    cpu_count = 1;
-
-    /* Discover other CPUs from device tree or ACPI (future) */
-    /* For now, assume contiguous for QEMU */
-    for (int i = 1; i < MAX_CPUS; i++) {
-        cpu_logical_map[i] = i;  /* Works for QEMU */
-    }
-}
-
-/* Get logical CPU ID from MPIDR */
-int cpu_logical_id(uint64_t mpidr) {
-    uint64_t aff = mpidr & MPIDR_AFF_MASK;
-    for (int i = 0; i < cpu_count; i++) {
-        if (cpu_logical_map[i] == aff)
-            return i;
-    }
-    return -1;  /* Unknown CPU */
-}
-
-/* Get current CPU's logical ID */
-static inline uint32_t cpu_id(void) {
-    uint64_t mpidr;
-    asm volatile("mrs %0, mpidr_el1" : "=r"(mpidr));
-    return cpu_logical_id(mpidr);
-}
-```
+A task can be moved to another CPU whenever interrupts are unmasked, so an id
+read by a task is only current while interrupts are masked or the task is
+pinned (#1242).
 
 ---
 
-## Per-CPU Data Structures
+## Bringing up the secondary CPUs on ARM64
 
-### Design
+`smp_init()` (`kernel/sched/smp.c`) runs on CPU 0 from `kernel_main`, before
+`scheduler_init()`:
 
-Per-CPU state is split between two structures:
+1. Run the spinlock self-tests, fill the CPU map and the per-CPU data.
+2. Enable the wake SGI on CPU 0 (`smp_resched_sgi_percpu_init()`).
+3. Clean `secondary_mmu_{ttbr,mair,tcr}` to memory. A secondary reads them
+   with its caches off, so this is one of the few places where CPU-to-CPU data
+   needs cache maintenance.
+4. For each secondary, `boot_secondary()` calls
+   `psci_cpu_on(mpidr, entry, logical_id)` and polls `cpu_boot_flag[cpu]` with a
+   load-acquire, up to 5000 times 100 us. If PSCI returned success but the flag
+   never appears, it prints a WARN and counts the CPU as online. The caches are
+   coherent (#1193), so that WARN means something is wrong with that CPU.
+5. On Jetson, `tegra234_cpufreq_sync_to_boot_cpu()` sets every core to CPU 0's
+   clock multiplier (#1053).
 
-**`struct per_cpu` (in `smp.h`)** — SMP-level data, used during boot and for CPU identification:
+The secondary starts in `kernel/arch/arm64/smp_boot.S` with the MMU off and its
+logical id in `x0`. It sets up VHE when it starts at EL2 (Pi 5, Jetson), enables
+the MMU with the tables the boot CPU built, sets its stack and vectors, and
+calls `secondary_init()`. That function:
 
-```c
-struct per_cpu {
-    uint32_t cpu_id;            /* Logical CPU ID */
-    uint64_t mpidr;             /* Physical MPIDR value */
-    volatile bool online;       /* True when core is up and running */
-    void *stack_top;            /* Top of this CPU's boot stack */
-    uint64_t boot_time_ns;      /* Time when this CPU came online */
-};
+1. records its exception level and checks its MPIDR against the map;
+2. initialises its GIC interface, the wake SGI, its timer and its PMU;
+3. stores `cpu_boot_flag[cpu]` with release semantics, which ends CPU 0's poll;
+4. waits for `scheduler_is_initialized()`, because `smp_init()` runs before
+   `scheduler_init()`, and panics if that times out;
+5. creates its idle task (`scheduler_init_secondary()`) and enters
+   `scheduler_start(cpu)`, which starts the tick and does not return.
 
-extern struct per_cpu cpu_data[MAX_CPUS];
-```
+**Boot stacks.** `smp_boot.S` sets SP to `cpu_stacks + (cpu + 1) * 64 KB`. The
+array's elements are `STACK_SIZE` (256 KB), so the secondaries' stacks all lie
+in the array's first two elements, and the comment in `smp_boot.S` that gives
+`STACK_SIZE` as 64 KB is stale (#1403). The boot stack is used only until
+`scheduler_start()` switches to the first task.
 
-**`struct cpu_runqueue` (in `sched.c`)** — Scheduler-level data, one per CPU:
+**PSCI conduit.** `psci_call()` uses HVC on QEMU, whose PSCI is in the
+hypervisor, and SMC on Pi 5 and Jetson, where TF-A at EL3 answers.
 
-```c
-struct cpu_runqueue {
-    spinlock_t lock;            /* Per-queue lock (reduces contention) */
-    struct task *head;          /* First task in run queue */
-    struct task *tail;          /* Last task in run queue */
-    struct task *idle_task;     /* This CPU's idle task */
-    struct task *zombie;        /* Terminated task pending cleanup */
-    uint32_t ready_count;       /* Tasks in this CPU's run queue */
-};
-```
+**A secondary that stops (Pi 5).** `kernel/sched/cpu_supervisor.c` runs a task on
+CPU 0 that samples every secondary's idle counter once a second. After 6
+samples without a change it marks the CPU offline, empties its run queue and
+starts it again with PSCI; tasks that were queued there are lost. `cpu
+resurrect <N>` does the same by hand. It exists only on the Pi 5 (#216, closed).
 
-### Accessing Per-CPU Data
+## Bringing up the secondary CPUs on x86-64
 
-Since there's no thread-local storage in bare metal, per-CPU data is accessed via:
-1. Read MPIDR to get CPU ID
-2. Index into global `cpu_data[]` or scheduler arrays
+`smp_init()` in `kernel/arch/x86_64/platform_x86.c` reads the CPU list from the
+ACPI MADT, copies the trampoline (`ap_trampoline.S`) to 0x8000, and starts one AP
+at a time with `boot_ap()`: it allocates a stack, writes the page-table root,
+GDT, IDT, stack and entry point at offset 0xF00 of the trampoline page, and sends
+INIT, then SIPI. It waits up to about a second for the AP's flag, sends a second
+SIPI, waits again, and otherwise prints `SIPI timeout` and leaves the CPU offline.
 
-This requires a memory access for every per-CPU operation but is simple and reliable.
-
-**Cache coherency note:** `struct per_cpu` is 40 bytes, so adjacent entries share 64-byte cachelines. It is written during boot only, so the sharing costs nothing afterwards; per-CPU data that is written at run time has one line per element (`docs/scheduler.md` "Per-CPU data layout", #1263). The caches are coherent on every supported core, so `cpu_data[]` needs no cache maintenance before secondary boot (see `docs/adr/0007-cross-cpu-coherency.md`).
-
----
-
-## Secondary Core Boot Sequence
-
-### Overview
-
-1. Primary core (CPU 0) initializes kernel, VMM, GIC distributor
-2. Primary calls `smp_init()` to bring up secondaries
-3. For each secondary: call PSCI `CPU_ON` with entry point
-4. Secondary cores execute `secondary_entry` in assembly
-5. Each secondary initializes its GIC CPU interface, timer, stack
-6. Each secondary enters idle loop waiting for work
-
-### Boot Flow
-
-```
-Primary (CPU 0)                    Secondary (CPU 1-N)
-─────────────────                  ──────────────────
-kernel_main()
-  ├─ vmm_init()
-  ├─ gic_init()      ────────────► (powered off)
-  ├─ timer_init()
-  ├─ scheduler_init()
-  └─ smp_init()
-       ├─ cpu_on(1, entry, 0) ───► secondary_entry:
-       │                             ├─ set SP (per-core stack)
-       │                             ├─ enable FPU
-       │                             ├─ gic_percpu_init()
-       │                             ├─ timer_percpu_init()
-       │                             ├─ mark cpu online
-       │                             └─ idle loop
-       ├─ cpu_on(2, entry, 0) ───► (same)
-       └─ cpu_on(3, entry, 0) ───► (same)
-```
-
-### Per-Core Stacks
-
-Each core needs its own stack:
-
-```c
-/* In linker script or static allocation */
-#define BOOT_STACK_SIZE  (16 * 1024)  /* 16 KB per core */
-
-alignas(16) uint8_t cpu_stacks[MAX_CPUS][BOOT_STACK_SIZE];
-
-/* Stack top for CPU n */
-#define CPU_STACK_TOP(n) ((uintptr_t)&cpu_stacks[n][BOOT_STACK_SIZE])
-```
-
-### Assembly Entry Point
-
-```asm
-.global secondary_entry
-secondary_entry:
-    /* x0 = context_id (passed from CPU_ON, contains cpu_id) */
-
-    /* Set up stack for this core */
-    ldr     x1, =cpu_stacks
-    add     x1, x1, x0, lsl #14     /* x1 = cpu_stacks + cpu_id * 16KB */
-    add     sp, x1, #(16 * 1024)    /* SP = top of stack */
-
-    /* Enable FPU/SIMD */
-    mov     x1, #(3 << 20)
-    msr     cpacr_el1, x1
-    isb
-
-    /* Set exception vectors */
-    ldr     x1, =exception_vectors
-    msr     vbar_el1, x1
-    isb
-
-    /* Jump to C initialization */
-    bl      secondary_init
-
-    /* Should not return */
-1:  wfi
-    b       1b
-```
+The AP enters `ap_entry_64()`, which installs its TSS before any interrupt can
+fire, initialises its local APIC and timer, marks itself online, waits for the
+scheduler, creates its idle task (`scheduler_init_secondary()`), starts its timer
+and unmasks interrupts. A timer interrupt that is already pending by then takes it
+into `schedule()`, and it never returns to the boot stack. The explicit
+`scheduler_start(0)` call that follows names the wrong CPU's run queue; it is not
+reached as long as that interrupt is pending (#1550).
 
 ---
 
-## GIC Per-CPU Initialization
+## Per-CPU data
 
-GICv2 has two parts:
-- **Distributor** (shared) — initialized once by primary core
-- **CPU Interface** (per-core) — initialized by each core
+Run queues, their locks, the current-task pointers, `preempt_disabled[]`,
+`reschedule_pending[]`, the wake records and the counters are ordinary cacheable
+arrays with one 64-byte cache line per CPU (#1263). The layout rule, the
+declaration macros and the audit table are in `scheduler.md`, "Per-CPU data
+layout".
 
-```c
-void gic_percpu_init(void) {
-    /* Enable CPU interface */
-    mmio_write32(GICC_CTLR, 1);
+**Coherency.** The L1 and L2 caches of Cortex-A76 and Cortex-A78AE are coherent in
+hardware for Normal Write-Back Inner Shareable memory, with no enable bit. Shared
+kernel state needs locks or acquire/release ordering and no cache maintenance
+(#1193, [ADR 0007](adr/0007-cross-cpu-coherency.md)). Cache maintenance is for device
+DMA, page tables, and the caches-off reads in step 3 above.
 
-    /* Set priority mask (accept all priorities) */
-    mmio_write32(GICC_PMR, 0xFF);
-}
-```
-
-Each core must also enable its own timer interrupt (PPI 27 for virtual timer).
-
----
-
-## Synchronization Primitives
-
-### Spinlock
-
-Basic spinlock using ARM64 exclusive load/store:
-
-```c
-typedef struct {
-    volatile uint32_t lock;
-} spinlock_t;
-
-#define SPINLOCK_INIT { .lock = 0 }
-
-static inline void spin_lock(spinlock_t *lock) {
-    uint32_t tmp;
-    asm volatile(
-        "   sevl\n"
-        "1: wfe\n"
-        "   ldaxr   %w0, [%1]\n"
-        "   cbnz    %w0, 1b\n"
-        "   stxr    %w0, %w2, [%1]\n"
-        "   cbnz    %w0, 1b\n"
-        : "=&r"(tmp)
-        : "r"(&lock->lock), "r"(1)
-        : "memory"
-    );
-}
-
-static inline void spin_unlock(spinlock_t *lock) {
-    asm volatile(
-        "   stlr    wzr, [%0]\n"
-        : : "r"(&lock->lock) : "memory"
-    );
-}
-```
-
-**Key instructions:**
-- `ldaxr` — Load-Acquire Exclusive (acquire semantics)
-- `stxr` — Store Exclusive (returns 0 on success)
-- `stlr` — Store-Release (release semantics)
-- `wfe` — Wait For Event (low power wait)
-- `sevl` — Send Event Local (ensure first WFE doesn't block)
-
-### Ticket Lock (Fairer)
-
-For better fairness under contention:
-
-```c
-typedef struct {
-    volatile uint16_t next;
-    volatile uint16_t owner;
-} ticket_lock_t;
-
-void ticket_lock(ticket_lock_t *lock) {
-    uint16_t ticket = __atomic_fetch_add(&lock->next, 1, __ATOMIC_RELAXED);
-    while (__atomic_load_n(&lock->owner, __ATOMIC_ACQUIRE) != ticket) {
-        asm volatile("wfe");
-    }
-}
-
-void ticket_unlock(ticket_lock_t *lock) {
-    uint16_t next = lock->owner + 1;
-    __atomic_store_n(&lock->owner, next, __ATOMIC_RELEASE);
-    asm volatile("sev");  /* Wake waiters */
-}
-```
+**Ordering.** `smp_mb()`, `smp_rmb()` and `smp_wmb()` (`kernel/include/spinlock.h`)
+order accesses between CPUs; most code needs only a lock or `__atomic_*` with
+acquire/release. Locks, including the barrier-only mode before the MMU is on, are
+described in `lockdep.md`, "The lock itself".
 
 ---
 
-## Multi-Core Scheduler
+## Scheduling on each CPU
 
-### Per-Core Run Queues
+Each CPU has its own run queue, idle task and `rq_lock`. `schedule()` runs on the
+CPU that calls it and only ever switches that CPU; its steps are in
+`scheduler.md`, "`schedule()`, step by step". Two things matter for code that crosses
+CPUs:
 
-Each core has its own run queue with a per-queue lock (reduces contention vs. a global lock). Tasks are inserted in priority order (highest `effective_priority` first, FIFO within same priority).
-
-### Task Affinity
-
-Tasks can be pinned to specific cores or allowed to migrate:
-
-```c
-/* In struct task */
-uint32_t cpu_affinity;      /* CPU_AFFINITY_ANY or specific CPU ID */
-uint32_t assigned_cpu;      /* CPU this task is currently assigned to */
-```
-
-### Deadline Boost
-
-Tasks with `deadline_ns > 0` get their `effective_priority` boosted as the deadline approaches:
-- More than 100ms remaining: no boost
-- 50–100ms remaining: +1 priority
-- 10–50ms remaining: boost to HIGH (6)
-- Under 10ms or missed: boost to CRITICAL (7)
-
-### Schedule Function
-
-The `schedule()` function runs on each CPU independently:
-1. Clean up zombie (terminated) task from previous cycle, if its slot still has the generation recorded when it was parked (#1213; see `docs/scheduler.md` "Task Slot Reclaim")
-2. If current task is RUNNING, set to READY and re-insert in priority order
-3. Pick highest-priority task from queue (or idle task if empty)
-4. Context switch via `switch_to()` (saves/restores callee-saved regs, FPU, DAIF); the resumed side then clears the outgoing task's `on_cpu` with a store-release (`sched_finish_switch`)
+- **A woken or migrated task can be queued before its old CPU has saved its
+  registers.** `schedule()` never switches in a task whose `on_cpu` it still reads
+  as 1; it runs something else or idles and polls ([ADR 0008](adr/0008-switch-in-window.md)).
+- **Queueing is not enough to make it run.** The target CPU may be idle, so every path
+  that queues a task on another CPU calls `smp_notify_cpu()` after releasing that
+  CPU's `rq_lock`.
 
 ### Sleep/Delay
 
-`sleep_ms()` and `sleep_us()` provide timer-driven delays using the ARM generic timer counter. The sleeping task calls `yield()` in a loop until the target tick count is reached. Other tasks (including idle) run during the wait. Minimum precision is one scheduler tick (~10ms).
+`task_sleep_ms()` (`kernel/sched/task_sleep.c`) blocks the task and puts it on one
+global sleep queue. `scheduler_tick()` on every CPU calls `task_wake_sleepers()`
+first, so whichever CPU ticks first after the deadline wakes the sleeper, and
+notifies its CPU when that is another one. The resolution is one tick.
 
-### Idle Task DAIF
+### Task Initial DAIF
 
-The idle task's IRQ unmask (`msr daifclr, #2`) must be inside the `while(1)` loop, not before it. When idle is preempted by the timer ISR, ARM hardware masks IRQ on exception entry, and `context.S` saves this masked DAIF. On resume, the restored DAIF would keep IRQ masked, causing `wfi` to hang. Re-clearing DAIF each iteration prevents this.
-
-### Task Initial DAIF — Masked Through the Switch, Unmasked at Entry
-
-All tasks are created with `DAIF.I=1` (IRQ masked). `task_create()` in `kernel/sched/task.c` writes `task->context.daif = 0x080`, and `context.S:126-128` restores DAIF early in the switch sequence — before GP registers and SP are fully loaded.
-
-Rationale: on real ARM64 hardware (Pi 5, Jetson), a timer IRQ taken mid-context-restore causes the ISR to run on a partially-restored task context, corrupting state. Starting the switch with IRQs masked closes this window.
-
-Once the restore is complete, `task_entry_trampoline()` (also in `task.c`) unmasks IRQs before calling the task's entry function. `task_entry_unmasks_irq(cpu)` decides where, using the same rules `scheduler_start()` applies:
+Every task starts with interrupts masked: `task_create()` writes
+`context.daif = 0x080`, and `switch_to` (`kernel/arch/arm64/context.S`) restores
+DAIF last, just before its `ret`. No timer interrupt can therefore land on a
+half-restored context. `task_entry_trampoline()` (`kernel/sched/task.c`) then
+finishes the switch and unmasks where `task_entry_unmasks_irq(cpu)` says so:
 
 | Build | Unmasked at task entry |
 |---|---|
 | `SECONDARY_PREEMPT=ON` (the Pi 5 and Jetson defaults), `PI5_FIQ_TIMER`, QEMU | Every CPU (`PI5_FIQ_TIMER` clears I and F) |
-| Pi 5 / Jetson without `SECONDARY_PREEMPT` (Jetson `JETSON_HW_TICK=OFF`, or `JETSON_HW_TICK=ON SECONDARY_PREEMPT=OFF`) | CPU 0 only. A secondary's timer ISR would call `schedule()` directly, which corrupts the abandoned frame on real hardware |
-| x86-64 | Not changed; its own context code sets up the flags |
+| Pi 5 / Jetson without `SECONDARY_PREEMPT` | CPU 0 only. A secondary's timer ISR would call `schedule()` directly, which corrupts the abandoned frame on real hardware |
+| x86-64 | Not applicable; its own context code sets the flags |
 
-Before #1047 nothing on the task path unmasked IRQs. `irq_restore()` and `spin_unlock_irqrestore()` put back the saved flags, which were still masked, and only the idle loop ran `daifclr`. Running tasks therefore never took a timer IRQ. Ticks landed only while idle ran, so there was no real quantum preemption of a running task, and on Pi 5 CPU 0 (whose shell never idles) recorded no ticks at all. `irqtest noirq` on pi-5-2 showed the shell at `DAIF=0x80` with PPI 26 pending. With the fix, the same probe shows `DAIF=0x0`, and CPU 0's tick count matches the other CPUs. `test_task_entry_unmasks_irq` in `kernel/tests/test_scheduler.c` checks a fresh task's DAIF on CPU 0 and CPU 1 against the helper.
-
-Platform-specific consequence: timer IRQ delivery on Pi 5 and Jetson depends on the BL31 in use. Stock TF-A on either platform leaves the GIC PPI Group register EL3-owned with `SCR_EL3.IRQ/FIQ` routed to EL3, so timer IRQs never reach NS-EL1/EL2 (see `docs/archive/investigations/pi5-preemption-resolution.md`, `docs/archive/investigations/jetson-preemption-investigation.md`); these builds rely on `COOP_PREEMPT` (`coop_preempt_maybe_tick` in `kernel/sched/sched.c`) to synthesize ticks at `schedule()` entry via `CNTPCT_EL0` polling. With the patched BL31 (`tools/tfa-patches/0001-*` for Pi 5, `tools/tfa-patches/0004-*` for Jetson) and EL2/VHE, PPI 26 (CNTHP) delivers per-CPU at EL2 and `SECONDARY_PREEMPT=ON` enables true hardware preemption. It is the default on Jetson (under `JETSON_HW_TICK=ON`) and, since #777, on Pi 5. QEMU and x86-64 always have real timer-driven preemption. Run the `timdiag` shell command to inspect live GIC/timer state and confirm which mode is active.
+Before #1047 nothing unmasked them, so a running task was never preempted.
+`test_task_entry_unmasks_irq` (`kernel/tests/test_scheduler.c`) checks a new task's
+DAIF on CPU 0 and CPU 1.
 
 ### Secondary-CPU Preemption (`SECONDARY_PREEMPT`)
 
 Calling `schedule()` directly from a timer ISR on real ARM64 hardware
-corrupts the abandoned exception frame and hangs the CPU. The fix is
-the ELR-trampoline infrastructure (`kernel/sched/preempt.c`,
+corrupts the abandoned exception frame and hangs the CPU. These builds
+use an ELR trampoline instead (`kernel/sched/preempt.c`,
 `resched_trampoline` in `kernel/arch/arm64/vectors.S`): the timer IRQ
-handler just sets `reschedule_pending[cpu] = 1` and rewrites the saved
-`ELR_EL1` to point at the trampoline. `eret` then lands in the
-trampoline in task context, which calls `schedule()` safely.
+handler (`scheduler_tick()`) sets `reschedule_pending[cpu].v = 1`, and
+`maybe_arm_resched_trampoline()` saves the interrupted ELR and SPSR and
+points the exception return at the trampoline, with interrupts masked.
+`eret` then lands in the trampoline in task context, which calls
+`schedule()` and afterwards returns to the saved address. Nothing is armed
+while `preempt_disabled[cpu]` is set or when the interrupted context is not
+EL1h or EL2h.
 
 The feature is gated behind the `SECONDARY_PREEMPT` compile-time option:
 
@@ -481,14 +203,8 @@ The feature is gated behind the `SECONDARY_PREEMPT` compile-time option:
 | *default* (QEMU, x86-64) | Trampoline not compiled. QEMU's emulated timer allows `schedule()` from the ISR; x86-64 has no ELR. |
 | *default* (Pi 5) | The Makefile sets `SECONDARY_PREEMPT ?= ON` for `PLATFORM=RASPI5`, and CMake defaults `COOP_PREEMPT` to OFF there (#777). Trampoline compiled; PPI 26 drives true HW preemption on every CPU under the patched BL31. |
 | *default* (Jetson) | `JETSON_HW_TICK=ON` implies `SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF` (Makefile and CMake since #1050; before that the build kept `COOP_PREEMPT=ON` with no trampoline). Trampoline compiled; PPI 26 drives true HW preemption on every CPU under the patched tegra234 BL31. |
-| `make kernel SECONDARY_PREEMPT=ON` | Trampoline compiled and linked. All CPUs enable timer preemption. Live on Pi 5 (PR #742, default since #777) and Jetson; QEMU works for trampoline-path CI but isn't strictly needed there. |
+| `make kernel SECONDARY_PREEMPT=ON` | The same, stated explicitly. `CMakeLists.txt` applies it to Pi 5 and Jetson only; on QEMU and x86-64 the option has no effect. |
 | `make kernel PI5_SECONDARY_PREEMPT=ON` | Deprecated alias. Sets `SECONDARY_PREEMPT=ON`. Kept so existing Pi 5 Makefile invocations continue working. |
-
-The option was renamed from the original `PI5_SECONDARY_PREEMPT` to a
-capability-neutral spelling during the Jetson capstone Prereq #2 work
-(the rename was a prerequisite for P3 — without it, `CMakeLists.txt`'s
-`PLATFORM STREQUAL "RASPI5"` gate prevented the trampoline from
-compiling into Jetson builds at all).
 
 **Boot-time MPIDR uniqueness check (#137):** when
 `SECONDARY_PREEMPT` is defined, `preempt_check_cpu_mpidr(this_cpu)`
@@ -505,23 +221,114 @@ pure helper `preempt_trampoline_cpu_for_mpidr(mpidr)` is exercised
 by `test_mpidr_lookup` (`kernel/tests/test_mpidr_lookup.c`) with
 Pi 5 / QEMU / Jetson encodings.
 
+### Idle and wake, by build
+
+`idle_task_func()` (`kernel/sched/sched.c`) loops: wait for an interrupt or event,
+then `yield()`, whose `schedule()` picks up whatever was queued. How it waits, and
+what ends the wait when another CPU queues a task, depends on the build:
+
+| Build | CPU | Waits in | Checked, masked, before waiting | A wake from another CPU ends the wait |
+|---|---|---|---|---|
+| QEMU; Pi 5 default; Jetson default (`JETSON_HW_TICK=ON`) | all | WFI, IRQs masked | `idle_waiting()` and `smp_idle_wake_seen()` | at once: SGI 1 |
+| Jetson with `JETSON_HW_TICK` or `SECONDARY_PREEMPT` off | 0 | does not wait: calls `yield()` in a loop. With `JETSON_HW_TICK=OFF` no timer interrupt would end a WFI; with only `SECONDARY_PREEMPT` off it takes the same branch | not applicable | at its next `yield()` |
+| | 1-5 | WFE | `idle_waiting()`, with nothing unmasked first. No wake record is needed: SEV is latched in the event register | at once: SEV |
+| Pi 5 `SECONDARY_PREEMPT=OFF` (needs the patched BL31 for CPU 0's tick) | 0 | WFI, IRQs masked | `idle_waiting()` only | **at its next tick, up to 10 ms** (SEV does not end WFI) |
+| | 1-3 | WFE | as above | at once: SEV |
+| Pi 5 `PI5_FIQ_TIMER` (experimental) | all | WFI, IRQ and FIQ masked | `idle_waiting()` only | **at its next tick, up to 10 ms** |
+| x86-64 | all | `sti; hlt` after `cli` | `idle_waiting()` and `smp_idle_wake_seen()` | at once: vector 49 |
+
+The first row is exactly the set of ARM64 builds that define `SMP_NOTIFY_SGI`
+(`kernel/include/smp.h`). The branches are chosen in this order: `PLATFORM_X86_64`; on Pi 5
+and Jetson `PI5_FIQ_TIMER`, then `SECONDARY_PREEMPT` (on Jetson together with
+`JETSON_HW_TICK`), then the platform's fallback; QEMU last. On every QEMU and default build
+each CPU takes its own 100 Hz tick (`timer_start()` in `scheduler_start()`), so a wake that
+is lost costs at most 10 ms there and does not hang the CPU.
+
+Two records make the masked check cover wakes from other CPUs. A new idle branch that waits
+in WFI or HLT must test both. `smp_idle_wake_seen()` exists on every build and returns false
+where no wake interrupt is sent, so testing it is always safe:
+
+- **`idle_waiting()`**: a queued task that `schedule()` refused to switch in because
+  its old CPU has not released it yet (`on_cpu`). Idle polls for that release instead
+  of waiting.
+- **`smp_idle_wake_seen()`**: a wake interrupt that was already taken, so it can no
+  longer end the wait. On ARM64 it is `smp_wake_sgi_seen[cpu]`, set by every SGI 1
+  taken. On x86-64 it is `smp_resched_ipi_dropped[cpu]`, set only when the IPI
+  arrived inside the switch window and could not call `schedule()`. On both, the idle
+  loop clears it with `smp_idle_wake_clear()` just before its `yield()`.
+
+One case has no record. A tick that lands in the switch window can wake a sleeper onto its
+own CPU. `smp_notify_cpu()` skips the calling CPU, and the tick does not reschedule inside
+the window, so a CPU that is going idle then waits with that task queued until its next
+tick, at most 10 ms (#1558, from reading the code).
+
+`COOP_PREEMPT` does not change how a CPU idles; it adds a synthetic tick at the
+entry of `schedule()` (`coop_preempt_maybe_tick()`) where the timer interrupt is not
+delivered. It is on in the Jetson `JETSON_HW_TICK=OFF` build. A Pi 5 without
+`SECONDARY_PREEMPT` should turn it on as well: the two spellings needed are in
+`fact-sheets/preemption.md`.
+
+The WFI must be entered with interrupts masked (a pending interrupt still ends it), and
+the unmask must be inside the loop: a tick that preempts idle saves idle's DAIF with
+I set, and the loop is what clears it again.
+
 ### Inter-Processor Interrupts (IPI) / Cross-CPU Notification
 
-Used for:
-- Signaling a core to reschedule (a new task was assigned to its queue,
-  or the scheduler decided it should re-check its work).
-- TLB shootdown (future, for shared page tables).
+One use: telling another CPU that a task was put on its run queue. There
+is no TLB-shootdown IPI.
+
+#### A wake, step by step
+
+What happens when CPU A wakes a blocked task that is then placed on CPU B.
+Each step relies on the one before it.
+
+1. **A, under the wait's own lock** (queue lock, mutex guard, or sleep-queue lock),
+   unlinks the task and calls `task_wake_locked()`: it sets `in_transit`, stores
+   READY, waits until no inspector holds the task's `wait_lock`, and clears
+   `wait_kind`/`wait_obj`. `in_transit` tells a concurrent kill, terminate or migrate
+   that the task is READY but on no queue yet, so they retry instead of reclaiming it
+   (#1147, #1241; `scheduler.md`, "Blocking, waking and kill").
+2. **A** calls `scheduler_add_task()`, which picks B (the pi_mutex hand-off keeps the
+   task's `assigned_cpu` instead) and, in
+   `scheduler_add_task_to_cpu()`, links the task into B's queue under B's `rq_lock`,
+   setting `assigned_cpu` and clearing `in_transit` under that lock.
+3. **A** releases that `rq_lock` and then calls `smp_notify_cpu(B)`. The wait's lock may
+   still be held here (`wake_one()` in `ipc.c` does that); the target's `rq_lock` must
+   not be, because B needs it as soon as the interrupt lands. `sched_migrate_task()`
+   notifies after releasing both `rq_lock`s and `wait_lock`. `smp_notify_cpu()` masks
+   interrupts itself where it has to. On ARM64 `gic_send_sgi()`
+   issues DSB ISHST before the register write, so the queue entry is visible before
+   the interrupt exists.
+4. **B** takes the interrupt, or leaves WFI with it pending, and reaches `yield()`.
+   If the interrupt came before B's masked check, the record makes B skip the wait.
+5. **B**'s `schedule()` takes its own `rq_lock`, sees the task, and switches to it once
+   its `on_cpu` reads 0.
+
+From step 2 on, the task may run, exit and be reclaimed at any moment, so A must not
+touch it after `scheduler_add_task()` unless something else keeps it alive.
+
+When B is busy, ARM64 does not preempt it: the interrupt only leaves the record, and the
+task waits for B's next `schedule()`. On x86-64 the interrupt handler calls `schedule()`
+itself, so B may switch at once.
+
+A change to this path should keep `make test-sched-wake` green (it forces the windows
+named below) and re-measure `bench ipc`.
+
+**Measured.** A blocking round trip between two CPUs (`bench ipc cross`) fell from about
+10 ms to 2.0-2.2 us on jetson-nano-2 and 2.9 us on pi-5-1; the same change set made
+the same-CPU round trip 10.2 % and 6.9 % slower. Runs, method and the Pi 5 figure's "below method" mark:
+[`results.md`](results.md#cross-cpu-ipc-after-the-wake-interrupt).
 
 #### `smp_notify_cpu()` — platform-neutral API
 
-Both platforms route through the common `smp_notify_cpu(logical_cpu)`
+All platforms route through the common `smp_notify_cpu(logical_cpu)`
 API (`kernel/include/smp.h`), called after a task is put on the target
 CPU's run queue (and that CPU's `rq_lock` released). Per-platform:
 
 | Platform | Implementation | Notes |
 |---|---|---|
-| ARM64, idle in WFI (`SMP_NOTIFY_SGI`: QEMU virt; Pi 5 with `SECONDARY_PREEMPT`, the default; Jetson with `JETSON_HW_TICK`, the default) | `gic_send_sgi(SGI_RESCHED, cpu)`, SGI 1 to that CPU only | Ends the target's WFI. The handler (`smp_resched_sgi_handler`) counts it (`smp_resched_sgi_count[cpu]`) and sets `smp_wake_sgi_seen[cpu]`, which makes the idle loop skip its next WFI (see "The idle loop's record of the SGI" below); the idle loop's `yield()` runs `schedule()`. A busy target takes one short IRQ and keeps running (no preemption). #1396. |
-| ARM64, idle in WFE on the secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`, `PI5_FIQ_TIMER`) | `__asm__ volatile("sev")` broadcast | Wakes every CPU in WFE. CPU 0 still WFIs on these builds, so a wake aimed at it waits for its tick. No SGI on stock-BL31 Jetson: its BL31 routes NS IRQs to EL3. |
+| ARM64, idle in WFI (`SMP_NOTIFY_SGI`: QEMU virt; Pi 5 with `SECONDARY_PREEMPT` and without `PI5_FIQ_TIMER`, the default; Jetson with `JETSON_HW_TICK` and `SECONDARY_PREEMPT`, the default) | `gic_send_sgi(SGI_RESCHED, cpu)`, SGI 1 to that CPU only | Ends the target's WFI. The handler (`smp_resched_sgi_handler`) counts it (`smp_resched_sgi_count[cpu]`) and sets `smp_wake_sgi_seen[cpu]`, which makes the idle loop skip its next WFI (see "The idle loop's record of the SGI" below); the idle loop's `yield()` runs `schedule()`. A busy target takes one short IRQ and keeps running (no preemption). #1396. |
+| ARM64, without `SMP_NOTIFY_SGI` (Jetson `JETSON_HW_TICK=OFF` or `SECONDARY_PREEMPT=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`, `PI5_FIQ_TIMER`) | `__asm__ volatile("sev")` broadcast | Wakes every CPU in WFE. CPU 0 does not wait in WFE on any of these builds, and under `PI5_FIQ_TIMER` no CPU does; see "Idle and wake, by build" for what a wake does there. No SGI on stock-BL31 Jetson: its BL31 routes NS IRQs to EL3. |
 | x86-64 | LAPIC IPI on `RESCHED_VECTOR` (49) | `kernel/arch/x86_64/platform_x86.c`. Handler calls `schedule()` directly — not `scheduler_tick()` — so quantum accounting stays owned by the local LAPIC timer. A kick that lands in the switch window (`preempt_disabled`, #1236) cannot call `schedule()`; the handler records it in `smp_resched_ipi_dropped[cpu]` and the idle loop, which checks the record between `cli` and `sti; hlt`, skips the halt (#1396). Runs on the interrupted task's stack (IST=0). |
 
 **Why an SGI and not WFE (#1396).** SEV is a WFE wake-up event only; it
@@ -716,145 +523,45 @@ cpu_count` (stale `task->assigned_cpu` values from a prior migration).
 
 #### Init-time broadcast
 
-`scheduler_init()` also issues a `sev` broadcast after it finishes
-primary init, to wake any secondary CPUs that are busy-waiting in
-`scheduler_is_initialized()` during their boot sequence. That site is
-semantically broadcast (every secondary is waiting) and is kept as a
-direct `sev` rather than `smp_notify_cpu` to document the intent.
+`scheduler_init()` ends with a plain `sev`. The secondaries are then polling
+`scheduler_is_initialized()` with a timed delay, so nothing depends on it.
 
 ---
 
-## Memory Barriers
+## Known limits
 
-ARM64 has weak memory ordering. Barriers ensure correct operation:
-
-| Barrier | Instruction | Use |
-|---------|-------------|-----|
-| Data Memory Barrier | `dmb` | Ensure memory operations complete |
-| Data Sync Barrier | `dsb` | Ensure memory + cache operations complete |
-| Instruction Sync Barrier | `isb` | Flush pipeline, sync instruction stream |
-
-```c
-#define dmb(opt)    asm volatile("dmb " #opt ::: "memory")
-#define dsb(opt)    asm volatile("dsb " #opt ::: "memory")
-#define isb()       asm volatile("isb" ::: "memory")
-
-/* Common patterns */
-#define smp_mb()    dmb(ish)    /* Full barrier, inner shareable */
-#define smp_rmb()   dmb(ishld)  /* Read barrier */
-#define smp_wmb()   dmb(ishst)  /* Write barrier */
-```
+- The six scheduler issues left open after PR #1545 (#1262, #1260, #1495, #1441, #1440,
+  #1438) and the same-CPU IPC cost (#1546): `scheduler.md`, "Known limits".
+- `PI5_FIQ_TIMER` cannot deliver the tick as an FIQ on the shipped firmware (#1440,
+  #1507) and keeps the 10 ms wake.
+- A sleeper woken by a tick inside its own CPU's switch window can wait one more tick
+  (#1558).
+- The per-CPU placement `bench smp` reports is not reliable (#1200).
+- An x86-64 AP enters the scheduler only through a pending timer interrupt; the call written
+  for it passes CPU 0's id (#1550).
+- `smp_boot.S` and `STACK_SIZE` disagree on the boot-stack size (#1403).
 
 ---
 
-## Implementation Status
+## Source files
 
-All SMP and multi-core scheduler functionality has been implemented and tested.
+| File | Contents |
+|---|---|
+| `kernel/sched/smp.c`, `kernel/include/smp.h` | PSCI, CPU map, ARM64 bring-up, `smp_notify_cpu()`, wake counters |
+| `kernel/arch/arm64/smp_boot.S` | Secondary entry point |
+| `kernel/sched/sched.c` | Run queues, `schedule()`, `idle_task_func()`, migration, stealing |
+| `kernel/sched/preempt.c`, `kernel/arch/arm64/vectors.S` | Reschedule trampoline |
+| `kernel/arch/arm64/context.S`, `kernel/arch/x86_64/context.S` | `switch_to` |
+| `kernel/sched/cpu_supervisor.c` | Pi 5 secondary recovery |
+| `kernel/drivers/gic.c`, `kernel/drivers/timer.c` | Per-CPU interrupt and timer set-up, SGI send |
+| `kernel/arch/x86_64/platform_x86.c`, `ap_trampoline.S`, `lapic.c`, `acpi.c` | x86-64 bring-up and IPI |
+| `kernel/tests/test_cross_cpu_wake.c`, `test_integration.c`, `test_mpidr_lookup.c`, `test_percpu_layout.c` | Tests |
 
-### Completed Components
+## See also
 
-| Component | Files | Status |
-|-----------|-------|--------|
-| PSCI CPU_ON | `smp.c`, `smp_boot.S` | ✅ Complete |
-| Per-core stacks | `smp_boot.S` | ✅ Complete |
-| Secondary core boot | `smp_boot.S`, `smp.c` | ✅ Complete |
-| Spinlocks | `spinlock.h`, `spinlock.c` | ✅ Complete |
-| Ticket locks | `spinlock.h`, `spinlock.c` | ✅ Complete |
-| IRQ-safe spinlocks | `spinlock.h` | ✅ Complete |
-| Per-core run queues | `sched.c` | ✅ Complete (per-queue locks) |
-| Task CPU affinity | `task.h`, `sched.c` | ✅ Complete |
-| Task migration | `sched.c` | ✅ Complete |
-| Priority scheduling | `sched.c` | ✅ Complete (8 levels + deadline boost) |
-| Core isolation | `sched.c`, `gic.c` | ✅ Complete (SPI rerouting) |
-| Timer sleep/delay | `timer.c` | ✅ Complete (sleep_ms, sleep_us) |
-| GIC per-CPU init | `gic.c` | ✅ Complete |
-| Timer per-CPU init | `timer.c` | ✅ Complete |
+- [`scheduler.md`](scheduler.md), [`lockdep.md`](lockdep.md), [`ipc.md`](ipc.md)
+- [`fact-sheets/smp.md`](fact-sheets/smp.md), [`fact-sheets/preemption.md`](fact-sheets/preemption.md)
+- [`testing.md`](testing.md), "Cross-CPU Wake Tests"
+- [ARM PSCI specification (DEN0022)](https://developer.arm.com/documentation/den0022/latest/)
 
-### Test Results
-
-The full test suite passes on both QEMU and Pi 5 hardware (393 tests, 0 failures).
-
-**QEMU multi-core integration tests** (5 tests):
-1. **Basic Multi-Core Execution** — 3 tasks run concurrently on CPUs 1, 2, 3
-2. **Cross-Core Task Migration** — Task migrated from CPU 1 to CPU 3 queue
-3. **Stress Test** — 6 tasks (2 per CPU) complete correctly
-4. **Lock Contention** — 3 tasks across 3 CPUs increment shared counter with no races
-5. **Task Lifecycle** — Rapid create/destroy cycles
-
-**Pi 5 (as of April 16, 2026):** All 5 multi-core integration tests PASS on Pi 5 hardware. Cross-CPU task dispatch is fully working. (Until #1193 it also relied on a DC CIVAC lock-word flush in `spinlock.h` and on run queues, task table and current-task pointers in Non-Cacheable memory; both are gone, see below.) `test_work_stealing_distributes_load` passes on any boot where at least one non-owner secondary CPU is alive (its success criterion is "tasks ran off the owner CPU", not "≥ 2 distinct CPUs ran tasks"). Separately, issue #216 tracks a boot-to-boot dormancy pattern where one or more secondary CPUs fail to enter `schedule()` post-boot — when multiple secondaries are dormant the same boot, several multi-CPU tests fail together.
-
-### Key Implementation Details
-
-**Locking Strategy:**
-- Per-CPU run queue locks (`sched.cpu[i].lock`) for local operations
-- Cross-queue operations (migration) lock both queues in CPU ID order to prevent deadlock
-- PMM has its own spinlock for memory allocation
-- Task creation protected by task table lock
-- IRQ-safe spinlock variants used throughout (save/restore DAIF)
-
-**Task Migration:**
-- Only READY tasks can be migrated (not RUNNING)
-- `sched_migrate_task(task, target_cpu)` moves task between queues
-- Respects CPU affinity constraints
-
-**Task Migration (subtle race fixed April 16, 2026):** `sched_migrate_task` reads `task->assigned_cpu` once at the top and then acquires `rq_lock` for both queues. A work-stealing thief can pull the task from `old_cpu`'s queue between those two points. If the migrate code then blindly called `add_to_cpu_queue_locked(task, target_cpu)` after a silently-failed `remove_from_cpu_queue_locked`, the task ended up linked into two queues at once, both CPUs picked it, and the entry wrapper ran on shared stack state. Current code checks the remove return value and only queues on the target if the task was actually on the old queue; otherwise it leaves `task->assigned_cpu` to the enqueue of whichever mover has the task (writing it here made it name a queue that did not hold the task, #1241) and returns 1, "not moved". When the task was moved it also calls `smp_notify_cpu(target_cpu)` after the unlocks, so an idle target CPU wakes (#1396).
-
-**Known Limitations:**
-- UART output is intentionally unsynchronized to avoid deadlock risks with panics
-- Blocked-task sleep queue attempted but wake mechanism failed on Pi 5 (deferred)
-- Pi 5 hardware timer IRQs deliver via PPI 26 (CNTHP, Hyp Physical Timer) at EL2/VHE under the patched BL31 (`tools/tfa-patches/0001-*`). The default Pi 5 build has been `SECONDARY_PREEMPT=ON / COOP_PREEMPT=OFF` since #777. The cooperative build is still available with `make kernel PLATFORM=RASPI5 SECONDARY_PREEMPT=OFF EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"` (both spellings are needed: the deprecated alias also defaults to OFF on Pi 5, and CMake forces `COOP_PREEMPT` OFF when the alias is OFF). Running tasks only became preemptible with #1047 (unmask at task entry; see §"Task Initial DAIF"). Closed: #134, #672 (NS-EL1 GIC pin assertion, resolved by EL2/VHE pivot in #683), #742 (`SECONDARY_PREEMPT` viable at EL2/VHE).
-
-### Files Modified/Added
-
-| File | Changes |
-|------|---------|
-| `kernel/sched/smp.c` | PSCI wrappers, `smp_init()`, secondary core bring-up, CPU detection |
-| `kernel/src/smp_boot.S` | Secondary core entry point, per-core stack setup |
-| `kernel/sched/sched.c` | Per-core run queues, task affinity, migration, multi-core `schedule()` |
-| `kernel/src/spinlock.c` | Spinlock and ticket lock implementation |
-| `kernel/include/spinlock.h` | Lock type definitions, IRQ-safe variants |
-| `kernel/include/smp.h` | CPU ID, per-CPU data structures, PSCI constants |
-| `kernel/src/gic.c` | Added `gic_percpu_init()` for secondary cores |
-| `kernel/src/timer.c` | Added `timer_percpu_init()` for secondary cores |
-| `kernel/sched/task.c` | Added locking for concurrent task creation |
-| `kernel/mm/pmm.c` | Added spinlock protection for multi-core allocation |
-
-### Pi 5 Platform Notes
-
-**MPIDR Encoding:** The BCM2712 Cortex-A76 cores use Affinity Level 1 (Aff1) for the CPU ID, not Aff0 like QEMU virt. The MPIDR values are:
-- CPU 0: `0x000` (Aff1=0)
-- CPU 1: `0x100` (Aff1=1)
-- CPU 2: `0x200` (Aff1=2)
-- CPU 3: `0x300` (Aff1=3)
-
-`boot.S` extracts Aff1 with `lsr x1, x1, #8` for Pi 5 vs masking Aff0 for QEMU.
-
-**PSCI Conduit:** Pi 5 uses SMC (Secure Monitor Call) via ARM Trusted Firmware-A (TF-A) at EL3. QEMU virt uses HVC. The `psci_call()` function selects the conduit at compile time.
-
-**Secondary CPU Boot:** TF-A drops secondary cores at EL2 via PSCI CPU_ON. `smp_boot.S` performs the EL2→EL1 transition and enables the MMU using page tables saved by the primary CPU in `secondary_mmu_ttbr/mair/tcr`.
-
-**4-Core SMP Status:** All 4 Cortex-A76 cores boot successfully and reach C code. The shell reports "4 online / 4 total". Exclusive monitor operations (spinlocks via ldaxr/stxr) work correctly between all cores without any workaround.
-
-**Cache coherency:** Cortex-A76 (Pi 5) and Cortex-A78AE (Jetson) keep their L1 and L2 caches coherent in hardware for Normal Write-Back Inner Shareable memory, with no software enable. Neither core has an SMPEN bit: bit 6 of CPUECTLR_EL1 is RES0 on A76 and PF_MODE[0] on A78AE. Run queues, the task table, current-task pointers, steal deques and scheduler counters live in ordinary cacheable memory, and spinlocks are plain LDAXR/STXR/STLR. The Non-Cacheable block stays mapped for device DMA only. The decision record is `docs/adr/0007-cross-cpu-coherency.md` (#1193).
-
-An earlier version of this section described a workaround for incoherent per-core caches: DC CVAC/CIVAC on shared fields, a DC CIVAC lock-word flush in every Pi 5 spinlock, and NC-memory placement of the scheduler state. That diagnosis rested on reading CPUECTLR_EL1 bit 6 as SMPEN, which the TRMs contradict. All three are gone: scheduler, task, SMP and IPC code make no `cache.h` calls on CPU-shared state, and use locks or acquire/release for ordering. The `cache.h` helpers remain for device DMA, page tables and the caches-off `secondary_mmu_*` reads.
-
-**Cross-CPU Task Dispatch (complete, April 16, 2026):** Tasks without explicit CPU affinity are distributed by the heuristic scheduler policy's round-robin selection, work-stealing rebalances across idle CPUs, and `sched_migrate_task` moves between queues. The earlier "pinned to CPU 0" workaround is removed.
-
-`test_work_stealing_distributes_load` was previously flaky because the assertion required ≥ 2 distinct stealer CPUs per attempt, which isn't stable on Pi 5 — secondary CPUs don't all wake at the same latency, so a single aggressive stealer can grab all 5 short tasks before the others enter `schedule()`. The current assertion ("at least one task ran off the owner CPU") correctly captures the regression the test is meant to catch. A secondary symptom — some boots never wake one or more secondary CPUs at all, not just race-to-wake — is tracked separately in issue #216 and affects several multi-CPU tests, not just this one.
-
----
-
-## Resources
-
-- [ARM PSCI Specification (DEN0022)](https://developer.arm.com/documentation/den0022/latest/)
-- [ARM Trusted Firmware PSCI Implementation](https://github.com/ARM-software/arm-trusted-firmware/tree/master/lib/psci)
-- [Linux Kernel PSCI Driver](https://github.com/torvalds/linux/blob/master/drivers/firmware/psci/psci.c)
-- [QEMU virt Machine Source](https://github.com/qemu/qemu/blob/master/hw/arm/virt.c)
-- [OSDev Wiki — SMP](https://wiki.osdev.org/SMP)
-
----
-
-*Created: December 2025*
-*Updated: May 2026*
-*Status: Implementation complete, all tests passing (393 tests on Pi 5, 0 failures)*
+*Last updated: 15 December 2026*

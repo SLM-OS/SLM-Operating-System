@@ -344,8 +344,8 @@ More symptoms and causes: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-di
 - `docs/jetson-camera.md` — the IMX219 camera path (jetson-nano-1)
 - `docs/jetson-pcie-investigation.md` — PCIe C8 and the onboard RJ45's cold bring-up
 - `docs/adr/0018-jetson-uefi-direct-only.md` — why Jetson boots UEFI-direct only
-- `docs/platform-abstraction.md` — Comprehensive QEMU vs Jetson comparison, abstraction strategy
-- `docs/boot-sequence.md` — Boot sequence research, PE/COFF header encoding
+- `docs/platform-abstraction.md` — the platform matrix, how a platform is selected, and the device tree parser
+- `docs/boot-sequence.md` — how SLM-OS boots on each platform
 - [HSP and the TCU mailbox](#hsp-and-the-tcu-mailbox) (above); the original TCU research log is `docs/archive/investigations/jetson-tcu-2025-12.md`
 - `docs/archive/setup/jetson-kexec.md` — the kexec-from-Linux path used until ADR 0018 (history)
 
