@@ -23,7 +23,7 @@ How SLM-OS enters execution on each platform and reaches a running shell.
 | Firmware model delivery | — | — | the EFI stub reads `\slmos\models\*.gguf` from the ESP before ExitBootServices; `slm load /boot/models/<name>.gguf` borrows those pages (ADR 0002, `kernel/arch/arm64/efi_model.c`, `kernel/src/boot_models.c`) | — |
 | Cold bring-ups on every boot | — | — | EMC floor through BPMP's bandwidth manager, GA10B GPU (`ga10b_cold_run`), XUSB, PCIe C8 and the RJ45, camera I2C: ExitBootServices leaves these blocks unpowered (`docs/deploy/jetson-uefi-direct.md`) | — |
 | `reboot` (syncs `/mnt/files` first, #1561) | PSCI `SYSTEM_RESET` | PSCI `SYSTEM_RESET` | PSCI `SYSTEM_RESET` | Keyboard-controller reset, then a triple fault |
-| `shutdown` (syncs and unmounts first, #1561) | PSCI `SYSTEM_OFF`: QEMU exits | PSCI `SYSTEM_OFF`: BL31 resets the SoC into the Pi firmware with the halt mark set; not yet run on a board | PSCI `SYSTEM_OFF`: BL31 asks the MCE to power the system down; not yet run on a board. Then cut the power, wait at least 45 s, power on (#1329) | Halts; no ACPI power-off |
+| `shutdown` (syncs and unmounts first, #1561) | PSCI `SYSTEM_OFF`: QEMU exits | PSCI `SYSTEM_OFF`: BL31 resets the SoC into the Pi firmware with the halt mark set. pi-5-2 stayed halted at about 1.2 W wall power (2026-12-16) | PSCI `SYSTEM_OFF`: BL31 asks the MCE to power the system down. jetson-nano-2 went from 12.31 W to 0.0 W wall power (2026-12-16, one run). Then cut the power, wait at least 45 s, power on (#1329) | Halts; no ACPI power-off |
 
 ## Runtime kernel replacement (Pi 5 only)
 

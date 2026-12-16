@@ -132,13 +132,22 @@ What `shutdown` does after that depends on the board:
 
 | Board | Power-off | To start again |
 |---|---|---|
-| Jetson | Firmware powers the system down | Cut the power, wait **at least 45 s**, power on. Never a quick power cycle (#1329) |
-| Pi 5 | The SoC resets into the Pi firmware, which is told to halt. Whether the board then also switches its power off depends on the bootloader setting `POWER_OFF_ON_HALT` | Cut the power, power on |
+| Jetson | The firmware powers the system down; the wall power falls to 0 W | Cut the power, wait **at least 45 s**, power on. Never a quick power cycle (#1329) |
+| Pi 5 | The SoC resets into the Pi firmware, which halts. pi-5-2 stayed halted and drew about 1.2 W. Whether a board also switches its power off depends on its bootloader setting `POWER_OFF_ON_HALT` | Cut the power, power on |
 | QEMU ARM64 | QEMU exits | |
 | x86-64 | Only the CPU that runs the command halts. The other CPUs go on running and the machine stays on | Cut the power |
 
-The Jetson and Pi 5 rows come from the firmware source and are not yet checked
-on a board (#1561).
+Checked on 2026-12-16 with an image of `aca23852` (#1561):
+
+- pi-5-2: write, `sync`, `shutdown`, at least 48 s without power, power on: the
+  file was intact in 3 of 3 runs. After `shutdown` the console stayed silent for
+  10 s (checked once) and the wall power was 1.16 to 1.25 W with the outlet on.
+  A file written just before a `reboot`, without `sync`, was intact too (one run).
+- jetson-nano-2: `shutdown` took the wall power from 12.31 W to 0.0 W. After 50 s
+  without power the board reached the shell in 48.2 s (one run).
+
+The `force` forms and a `shutdown` while something hangs have not been run on a
+board.
 
 ### Filesystem commands
 

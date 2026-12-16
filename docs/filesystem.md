@@ -41,7 +41,7 @@ at boot to find or create the store's file.
 
 | Location | Survives a reboot | Where |
 |---|---|---|
-| `/mnt/files` on Pi 5 | Yes, checked in QEMU with an SD card; not yet checked on a board (#1551) | `0:/slmstore/files.lfs`, see [The store on the SD card](#the-store-on-the-sd-card) |
+| `/mnt/files` on Pi 5 | Yes, checked on pi-5-2 (2026-12-16): intact in 3 of 3 runs of write, `sync`, `shutdown`, power off and on (#1561), and over reboots and power cuts ([#1551](fact-sheets/storage.md)). Also checked in QEMU with an SD card | `0:/slmstore/files.lfs`, see [The store on the SD card](#the-store-on-the-sd-card) |
 | `/mnt/files` elsewhere | **No** | RAM disk, formatted at each boot |
 | `/boot/models` | Yes; read-only from SLM-OS | Jetson: `\slmos\models\*.gguf` on the NVMe ESP or the SD card |
 | `0:/slmstore/` (policy autoload) | Yes | Pi 5 FAT boot partition only; not a VFS path |
