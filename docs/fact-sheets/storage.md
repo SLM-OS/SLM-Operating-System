@@ -7,7 +7,7 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
 | `/mnt/files` (workspace) | LittleFS on RAM disk, 32 MB (on the SD card with an `sdhci-pci` card) | LittleFS on the SD card, `0:/slmstore/files.lfs`, 32 MB; RAM disk if the card is unusable | LittleFS on RAM disk, 64 MB | Same, 32 MB |
-| `/mnt/files` survives a reboot | ✅ with an SD card (`make test-files-persist`) | 🟡 implemented, board check pending. Before the change 0 of 6 test files survived on pi-5-2 ([2026-12-16](../evidence/pi5-files-persistence-1551/README.md), #1551) | ❌ | ❌ |
+| `/mnt/files` survives a reboot | ✅ with an SD card (`make test-files-persist`) | ✅ checked on pi-5-2, 2026-12-16 (image 5c945356): 12 of 12 boots reached the shell, and each boot after the first mounted the same store with the earlier files intact. Before the change 0 of 6 test files survived on pi-5-2 ([2026-12-16](../evidence/pi5-files-persistence-1551/README.md), #1551) | ❌ | ❌ |
 | Persistent storage | ❌ | ✅ FAT boot partition on the SD card: `/mnt/files`, policy autoload store, staged kernel | ❌ for writes; 🟡 read-only model files through UEFI | ❌ |
 | Models delivered by the firmware (`/boot/models`, ADR 0002) | UEFI boots only (`make test-qemu-uefi`) | — | ✅ `\slmos\models\*.gguf`, NVMe volumes first | — |
 | Block device drivers | `ramdisk.c`; `sdhci.c` on an `sdhci-pci` card (tests) | `ramdisk.c`; `sdhci.c` (BCM2712 SD slot) | `ramdisk.c` | `ramdisk.c` |

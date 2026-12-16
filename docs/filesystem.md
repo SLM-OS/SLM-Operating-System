@@ -281,25 +281,27 @@ boot-test kernel keeps the RAM disk.
 
 ### Time with interrupts off
 
-One LittleFS operation runs with interrupts off on its CPU from start to end,
-with all the card reads and writes it needs (#1450). The long ones are:
+One LittleFS operation runs from start to end with interrupts off on the CPU
+that executes it, with all the card reads and writes it needs (#1450). For that
+time the CPU takes no timer tick and no device interrupt; for a command typed
+on the serial console this is usually CPU 0. Two cases are long:
 
+- **The first operation after a boot that needs a free block.** This is an
+  everyday case, also when only small files are written. The operation walks
+  everything stored and reads it from the card, so the time grows with the
+  amount stored. A `mkdir`, a file of more than 512 bytes and the first `df` do
+  this. Later walks in the same boot find the blocks in RAM. On a Pi 5 with
+  12 MB stored, the first `mkdir` after a boot took 2.4 s.
 - **Closing a file.** The close writes everything that the card does not have
   yet, so a new file of several MB is written in one section.
-- **The first operation after a boot that looks for a free block.** It walks
-  everything stored and reads from the card what is not in RAM yet. The first
-  `df` does this, and so does the first write that needs a new block: a file of
-  more than 512 bytes, or a `mkdir`. The time grows with the amount stored.
-  Later walks in the same boot find the blocks in RAM.
 
-| Operation, with one 12 MB file stored | QEMU (ARM64, emulated CPU) | Pi 5 |
+| Longest time with interrupts off, 12 MB stored | Pi 5 | QEMU (ARM64, emulated CPU) |
 |---|---|---|
-| Closing a 12 MB copy of it | 7.4 s | not measured yet |
-| First `df` after a boot | 3.7 s | not measured yet |
+| First walk after a boot | 2.36 s (`mkdir`) | 3.7 s (`df`) |
+| Copying the 12 MB file | 4.42 s | 7.4 s |
 
-<!-- PI5-FIGURES (#1551): fill the Pi 5 column from the board run. -->
-
-The QEMU times show the pattern only; they do not predict a board.
+The whole copy took 9.3 to 10.3 s on the Pi 5. Pi 5 figures: pi-5-2,
+2026-12-16, image 5c945356. The QEMU times do not predict a board.
 
 `df /mnt/files` prints the longest section since the mount, its own walk
 included. To measure another operation, run it first after a boot and `df` after

@@ -26,7 +26,7 @@ isolation (#29). Trusted networks only.
 | HTTP client (`http get`, plain HTTP) | ✅ | ✅ | ✅ | ✅ | — |
 | Listeners restored after `net restart` (#1415) | ✅ | ✅ | ✅ | ✅ | — |
 | SSH, port 2222 (`NET_SSHD=ON` only; default OFF) | ✅ in that build | — not built (x86-64) | ✅ in that build; autostart ON | ✅ in that build; autostart ON | — not built |
-| SSH host key and users across reboots | n/a (RAM) | — | 🟡 kept on the SD card, unencrypted; board check pending (#1551) | ❌ regenerated every boot (#1400) | — |
+| SSH host key and users across reboots | n/a (RAM) | — | 🟡 kept on the SD card, unencrypted (#1551). Checked on a board for `/mnt/files`, not for the SSH files themselves | ❌ regenerated every boot (#1400) | — |
 | Loopback TCP (`lo`, 127.0.0.1) | ✅ | ✅ | ✅ | ✅ | — |
 | Network requirement in the suite (#1347) | ✅ | ✅ | 🟡 (named skip on pi-5-1) | ✅ | — |
 
