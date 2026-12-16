@@ -80,6 +80,11 @@ static void component_task_cleanup(void *arg)
     struct component_task_ctx *ctx = (struct component_task_ctx *)arg;
     if (!ctx) return;
 
+    /* The registry must not name a dead task, in whatever state it died: the
+     * unload below covers only RUNNING and TERMINATING (#1563). Compares the
+     * id under the registry lock, so a replacement's link is safe. */
+    component_clear_task((uint32_t)ctx->component_idx, ctx->task_id);
+
     /* Released first, so a waiter that sees UNLOADED can run the next one.
      * If the slot is someone else's now (a hot swap reused the index), its
      * entry and subscriptions aren't this task's to clear.

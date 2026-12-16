@@ -189,6 +189,12 @@ pub extern "C" fn component_set_task(index: u32, task_id: u32) -> i32 {
     }
 }
 
+/// End a task's link to a component; no effect if the slot names another task.
+#[no_mangle]
+pub extern "C" fn component_clear_task(index: u32, task_id: u32) {
+    registry::clear_task(index as usize, task_id);
+}
+
 /// Find the component that a task runs.
 ///
 /// Returns the component index, or -1 if the task runs none.

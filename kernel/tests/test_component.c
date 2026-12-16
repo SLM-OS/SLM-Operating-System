@@ -235,6 +235,35 @@ static void test_component_task_link(void)
 }
 
 /**
+ * Test that a component task's cleanup ends its link whatever state it died
+ * in, and leaves the link of a replacement that reused the index (#1563).
+ */
+static void test_component_task_cleanup_ends_link(void)
+{
+    static const uint8_t states[] = {
+        COMPONENT_INITIALIZING, COMPONENT_SUSPENDED, COMPONENT_UPDATING,
+    };
+    const uint32_t dead = 0xFFFF0001u;    /* no real tasks */
+    const uint32_t next = 0xFFFF0002u;
+    cleanup_all_components();
+    int idx = component_register("killed", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+
+    for (uint32_t i = 0; i < sizeof(states); i++) {
+        TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, states[i]));
+        TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, dead));
+        component_test_run_cleanup(idx, dead);
+        TEST_ASSERT_TRUE_MESSAGE(component_find_by_task(dead) == -1,
+                                 "the registry still names a dead task (#1563)");
+
+        TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, next));
+        component_test_run_cleanup(idx, dead);
+        TEST_ASSERT_TRUE_MESSAGE(component_find_by_task(next) == idx,
+                                 "an old task's cleanup ended its replacement's link (#1563)");
+    }
+}
+
+/**
  * Test get_info with NULL pointer fails.
  */
 static void test_component_get_info_null(void)
@@ -598,6 +627,7 @@ int test_suite_component(void)
     /* Query tests */
     RUN_TEST(test_component_get_info);
     RUN_TEST(test_component_task_link);
+    RUN_TEST(test_component_task_cleanup_ends_link);
     RUN_TEST(test_component_get_info_null);
     RUN_TEST(test_component_get_info_invalid_index);
     RUN_TEST(test_component_get_info_empty_slot);

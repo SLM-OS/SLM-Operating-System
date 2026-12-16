@@ -164,6 +164,15 @@ int component_find(const char *name);
 int component_set_task(uint32_t index, uint32_t task_id);
 
 /**
+ * End a task's link to a component. Does nothing if the component at index
+ * is linked to another task (a replacement that reused the index).
+ *
+ * @param index Component index
+ * @param task_id Task whose link ends
+ */
+void component_clear_task(uint32_t index, uint32_t task_id);
+
+/**
  * Find the component that a task runs.
  *
  * @param task_id Task ID

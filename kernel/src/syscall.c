@@ -127,6 +127,10 @@ static int64_t sys_send_handler(struct trap_frame *frame)
  * A task that runs no component has no messages: -1. The payload is cut to
  * len - 1 bytes and always NUL-terminated, so len 0 is rejected, before any
  * message is taken. timeout_ms (x3) is ignored.
+ *
+ * The component can be replaced between the lookup and the receive, and the
+ * caller would then take the replacement's message: #1568 must close that
+ * window before an EL0 task can be a component.
  */
 static int64_t sys_recv_handler(struct trap_frame *frame)
 {
