@@ -35,7 +35,10 @@
 #include "ioapic.h"             /* ioapic_irq_is_masked */
 #include "x86_smp.h"            /* x86_ap_entry_misaligned, smp_resched_ipi_count */
 #include "sched.h"              /* preempt_disabled[], sched_diag[] */
-#include "uart.h"               /* uart_printf */
+#include "pmm.h"
+#include "x86_memmap.h"
+#include "pmm_internal.h"       /* pmm_free_overlap_count_locked */
+#include "uart.h"
 
 /* ============================================================================
  * External Symbols from Boot Code
@@ -400,6 +403,255 @@ static void test_multiboot2_memory_above_1mb(void)
 
     /* Must have at least 1 MB of usable memory */
     TEST_ASSERT_TRUE(total_usable > 1024 * 1024);
+}
+
+/* First byte of the Multiboot2 memory map's entries and its end (tag type
+ * 6); false when the loader gave no map. */
+static bool mb2_memory_map(const uint8_t **first, const uint8_t **end,
+                           uint32_t *entry_size)
+{
+    const uint8_t *ptr = (const uint8_t *)(uintptr_t)multiboot_ptr;
+    const uint8_t *info_end = ptr + *(const uint32_t *)ptr;
+
+    for (ptr += 8; ptr < info_end; ptr += (*(const uint32_t *)(ptr + 4) + 7) & ~7u) {
+        uint32_t tag_type = *(const uint32_t *)ptr;
+        if (tag_type == 0) {
+            break;
+        }
+        if (tag_type == 6) {
+            *entry_size = *(const uint32_t *)(ptr + 8);
+            *first = ptr + 16;
+            *end = ptr + *(const uint32_t *)(ptr + 4);
+            return *entry_size >= 24;
+        }
+    }
+    return false;
+}
+
+/* Free blocks of the page allocator that reach into [start, end), with a
+ * line for the log when there are any. */
+static size_t free_blocks_in(const char *what, uint64_t start, uint64_t end)
+{
+    size_t n = pmm_free_overlap_count_locked((uintptr_t)start, (uintptr_t)end);
+    if (n) {
+        uart_printf("[x86-memmap] %lu free block(s) overlap %s 0x%lx-0x%lx\n",
+                    (unsigned long)n, what, (unsigned long)start,
+                    (unsigned long)end);
+    }
+    return n;
+}
+
+/*
+ * Test: the page allocator holds only usable RAM (#1553).
+ *
+ * Compares the free lists with the memory map the loader gave this boot.
+ * No free block may overlap an entry that is not type 1 (available), or an
+ * address above the kernel image that no type-1 entry covers, and there
+ * may not be more free pages than usable ones. The last check also sees
+ * hole pages that sit in blocks whose free lists were walked clean because
+ * part of them is already allocated.
+ *
+ * Only a map with a hole between the kernel image and the last usable byte
+ * can fail. `make test-x86-memmap`, which an unfiltered `make test` also
+ * runs, boots two such guests. A plain 1 GB BIOS guest has one type-1 entry
+ * above 1 MB, so there the test cannot fail.
+ */
+static void test_pmm_free_memory_is_usable_ram(void)
+{
+    extern char __kernel_end[];
+    const uint8_t *first, *end;
+    uint32_t entry_size;
+    size_t bad = 0;
+    uint64_t usable_pages = 0;
+    uint64_t cursor = ((uint64_t)(uintptr_t)__kernel_end + PAGE_SIZE - 1) &
+                      ~(uint64_t)(PAGE_SIZE - 1);
+
+    TEST_ASSERT_TRUE(mb2_memory_map(&first, &end, &entry_size));
+
+    /* Entries the loader marks as anything but available. */
+    for (const uint8_t *e = first; e < end; e += entry_size) {
+        uint64_t base = *(const uint64_t *)e;
+        uint64_t len = *(const uint64_t *)(e + 8);
+        uint32_t type = *(const uint32_t *)(e + 16);
+        uart_printf("[x86-memmap] type %u 0x%lx-0x%lx\n", type,
+                    (unsigned long)base, (unsigned long)(base + len));
+        if (type != 1) {
+            bad += free_blocks_in("non-available entry", base, base + len);
+        }
+    }
+
+    /* Addresses no type-1 entry covers, from the end of the kernel image
+     * up. Entries may come in any order. */
+    for (;;) {
+        uint64_t next = UINT64_MAX;     /* nearest type-1 start above cursor */
+        uint64_t cover = 0;             /* end of a type-1 entry holding cursor */
+        for (const uint8_t *e = first; e < end; e += entry_size) {
+            uint64_t base = *(const uint64_t *)e;
+            uint64_t lim = base + *(const uint64_t *)(e + 8);
+            if (*(const uint32_t *)(e + 16) != 1 || lim <= cursor) {
+                continue;
+            }
+            if (base <= cursor) {
+                cover = lim > cover ? lim : cover;
+            } else if (base < next) {
+                next = base;
+            }
+        }
+        if (cover) {
+            usable_pages += (cover - cursor) / PAGE_SIZE;
+            cursor = cover;
+            continue;
+        }
+        bad += free_blocks_in("a range no type-1 entry covers", cursor, next);
+        if (next == UINT64_MAX) {
+            break;
+        }
+        cursor = next;
+    }
+
+    uint64_t free_pages = pmm_get_free_pages();
+    uart_printf("[x86-memmap] free pages %lu, usable pages above the kernel "
+                "%lu\n", (unsigned long)free_pages, (unsigned long)usable_pages);
+    TEST_ASSERT_EQUAL_UINT64(0, bad);
+    TEST_ASSERT_TRUE(free_pages <= usable_pages);
+    /* The statistics must not count the holes as used memory. */
+    TEST_ASSERT_TRUE(pmm_get_total_pages() <= usable_pages);
+}
+
+/* ---- x86_memmap_regions() on synthetic maps (#1553) ---- */
+
+#define SYN_MAX_ENTRIES 200
+
+static struct {
+    uint32_t total_size, reserved;
+    uint32_t tag_type, tag_size, entry_size, entry_version;
+    struct { uint64_t base, len; uint32_t type, zero; } e[SYN_MAX_ENTRIES];
+} syn_map;
+
+static size_t syn_n;
+
+static void syn_add(uint64_t start, uint64_t end, uint32_t type)
+{
+    syn_map.e[syn_n].base = start;
+    syn_map.e[syn_n].len = end - start;
+    syn_map.e[syn_n].type = type;
+    syn_n++;
+    syn_map.tag_type = 6;
+    syn_map.tag_size = (uint32_t)(16 + syn_n * 24);
+    syn_map.entry_size = 24;
+    syn_map.total_size = 8 + syn_map.tag_size;
+}
+
+static void expect_region(const struct x86_ram_region *r, uintptr_t start,
+                          uintptr_t end)
+{
+    TEST_ASSERT_EQUAL_UINT64(start, r->start);
+    TEST_ASSERT_EQUAL_UINT64(end, r->end);
+}
+
+/* The map of a PC with 8 GB, unsorted, with a small firmware hole, clipped
+ * at both ends. */
+static void test_memmap_regions_skip_holes(void)
+{
+    struct x86_ram_region r[8];
+    uint64_t dropped = 99;
+
+    syn_n = 0;
+    syn_add(0x100000000UL, 0x280000000UL, 1);
+    syn_add(0x0, 0x9fc00, 1);
+    syn_add(0x7ffdf000, 0x80000000, 3);
+    syn_add(0xb0000000, 0xc0000000, 2);
+    syn_add(0x60010000, 0x7ffdf000, 1);
+    syn_add(0x60000000, 0x60010000, 4);
+    syn_add(0x100000, 0x60000000, 1);
+    TEST_ASSERT_EQUAL_UINT64(0x280000000UL, x86_memmap_ram_end(&syn_map));
+    TEST_ASSERT_EQUAL_UINT64(3, x86_memmap_regions(&syn_map, 0x4000000,
+                                                   0x240000000UL, r, 8, &dropped));
+    expect_region(&r[0], 0x4000000, 0x60000000);
+    expect_region(&r[1], 0x60010000, 0x7ffdf000);
+    expect_region(&r[2], 0x100000000UL, 0x240000000UL);
+    TEST_ASSERT_EQUAL_UINT64(0, dropped);
+}
+
+/* A reserved entry wins over an available one that covers it; a page only
+ * partly usable is left out; adjacent available entries that meet inside a
+ * page are joined; a usable piece under a page gives nothing. */
+static void test_memmap_regions_overlap_and_partial_pages(void)
+{
+    struct x86_ram_region r[8];
+
+    syn_n = 0;
+    syn_add(0x1000000, 0x2000800, 1);
+    syn_add(0x2000800, 0x3000000, 1);
+    syn_add(0x1800400, 0x1800500, 2);
+    syn_add(0x4000100, 0x4000f00, 1);
+    syn_add(0x5000000, 0x5000000, 2);
+    TEST_ASSERT_EQUAL_UINT64(2, x86_memmap_regions(&syn_map, 0, UINTPTR_MAX,
+                                                   r, 8, NULL));
+    expect_region(&r[0], 0x1000000, 0x1800000);
+    expect_region(&r[1], 0x1801000, 0x3000000);
+}
+
+/* More regions than the array holds: nothing is written past it, the
+ * smallest regions are the ones dropped, and they are counted. */
+static void test_memmap_regions_bounded(void)
+{
+    static struct x86_ram_region r[X86_MAX_RAM_REGIONS + 1];
+    uint64_t dropped = 0;
+
+    syn_n = 0;
+    for (uint64_t i = 0; i < SYN_MAX_ENTRIES - 1; i++) {
+        syn_add(0x10000000 + i * 0x10000, 0x10000000 + i * 0x10000 + 0x2000, 1);
+    }
+    syn_add(0x100000000UL, 0x140000000UL, 1);       /* large, and last */
+    r[X86_MAX_RAM_REGIONS].start = 0x5a5a;
+    r[X86_MAX_RAM_REGIONS].end = 0xa5a5;
+    TEST_ASSERT_EQUAL_UINT64(X86_MAX_RAM_REGIONS,
+                             x86_memmap_regions(&syn_map, 0, UINTPTR_MAX, r,
+                                                X86_MAX_RAM_REGIONS, &dropped));
+    expect_region(&r[X86_MAX_RAM_REGIONS], 0x5a5a, 0xa5a5);
+    TEST_ASSERT_EQUAL_UINT64(2 * (SYN_MAX_ENTRIES - X86_MAX_RAM_REGIONS), dropped);
+    bool large = false;
+    for (size_t i = 0; i < X86_MAX_RAM_REGIONS; i++) {
+        large = large || (r[i].start == 0x100000000UL && r[i].end == 0x140000000UL);
+    }
+    TEST_ASSERT_TRUE(large);
+    TEST_ASSERT_EQUAL_UINT64(0, x86_memmap_regions(&syn_map, 0, UINTPTR_MAX, r,
+                                                   0, &dropped));
+}
+
+/* No map (the bzImage entry passes a zeroed structure), a malformed one,
+ * and an entry that runs past the top of the address space. */
+static void test_memmap_regions_missing_or_malformed(void)
+{
+    static const uint64_t none[2];
+    struct x86_ram_region r[2];
+
+    TEST_ASSERT_EQUAL_UINT64(0, x86_memmap_ram_end(none));
+    TEST_ASSERT_EQUAL_UINT64(0, x86_memmap_ram_end(NULL));
+    TEST_ASSERT_EQUAL_UINT64(0, x86_memmap_regions(none, 0, UINTPTR_MAX, r, 2, NULL));
+
+    syn_n = 0;
+    syn_add(0x1000000, 0x2000000, 1);
+    syn_map.entry_size = 0;
+    TEST_ASSERT_EQUAL_UINT64(0, x86_memmap_ram_end(&syn_map));
+    syn_map.entry_size = 24;
+    syn_map.tag_size = 0;
+    TEST_ASSERT_EQUAL_UINT64(0, x86_memmap_ram_end(&syn_map));
+
+    syn_n = 0;
+    syn_add(0x1000000, 0x2000000, 1);
+    syn_add(0x1800000, 0, 2);                       /* length wraps */
+    TEST_ASSERT_EQUAL_UINT64(1, x86_memmap_regions(&syn_map, 0, UINTPTR_MAX,
+                                                   r, 2, NULL));
+    expect_region(&r[0], 0x1000000, 0x1800000);
+    /* The tag claims more entries than the structure holds. */
+    syn_map.tag_size = 16 + 24 * 1000;
+    syn_map.total_size = 8 + 16 + 24;
+    TEST_ASSERT_EQUAL_UINT64(0x2000000, x86_memmap_ram_end(&syn_map));
+    TEST_ASSERT_EQUAL_UINT64(1, x86_memmap_regions(&syn_map, 0, UINTPTR_MAX,
+                                                   r, 2, NULL));
+    expect_region(&r[0], 0x1000000, 0x2000000);
 }
 
 /*
@@ -4016,6 +4268,11 @@ int test_suite_x86_boot(void)
     RUN_TEST(test_multiboot2_structure_valid);
     RUN_TEST(test_multiboot2_has_memory_map);
     RUN_TEST(test_multiboot2_memory_above_1mb);
+    RUN_TEST(test_pmm_free_memory_is_usable_ram);
+    RUN_TEST(test_memmap_regions_skip_holes);
+    RUN_TEST(test_memmap_regions_overlap_and_partial_pages);
+    RUN_TEST(test_memmap_regions_bounded);
+    RUN_TEST(test_memmap_regions_missing_or_malformed);
     RUN_TEST(test_multiboot2_has_bootloader_name);
 
     /* IDT tests */
