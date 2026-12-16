@@ -36,6 +36,7 @@
 #include "debug.h"
 #include "sha256.h"
 #include "fat32.h"
+#include "fat_entry.h"
 #include "boot_media.h"
 #include "../lib/fatfs/ff.h"
 #include "smp.h"            /* psci_system_reset */
@@ -52,6 +53,10 @@
 #define TRYBOOT_IMG_PATH          VOL "/tryboot.img"
 #define TRYBOOT_SHA_PATH          VOL "/tryboot.sha"
 
+/* Holds the old kernel's clusters while promote switches kernels. Exists
+ * only inside promote, or on a card whose power was cut during one. */
+#define OLD_KERNEL_PATH           VOL "/kernel_2712.old"
+
 /* Cap a staged kernel image at 16 MB. The Pi 5 production kernel
  * is around 1–4 MB; 16 MB is a generous header against ELF growth
  * without committing arbitrarily large PMM allocations. */
@@ -61,6 +66,22 @@
  * enough that a stage of a 4 MB image needs ~1024 chunks but each
  * chunk's I/O is bounded. */
 #define STAGE_CHUNK_BYTES         PAGE_SIZE
+
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+#define STRETCH_STR2(x)           #x
+#define STRETCH_STR(x)            STRETCH_STR2(x)
+#if defined(CONFIG_PROMOTE_HAMMER_SWITCH)
+#define STRETCH_HAMMER            "ON"
+#else
+#define STRETCH_HAMMER            "OFF"
+#endif
+/* Printed at boot and by `kernel status`, so that no capture from this
+ * build passes for one from a normal kernel. */
+#define STRETCH_NOTE              "[promote-cut] VALIDATION BUILD: " \
+                                  "PROMOTE_STRETCH_MS=" \
+                                  STRETCH_STR(CONFIG_PROMOTE_STRETCH_MS) \
+                                  " PROMOTE_HAMMER_SWITCH=" STRETCH_HAMMER "\n"
+#endif
 
 /* ---- Boot-partition lifecycle helpers. ---- */
 
@@ -127,6 +148,121 @@ static bool fat_file_exists(const char *path)
  * (added on main alongside the vendored SHA-256 lib). The .sha
  * sidecar uses it directly. */
 
+/* fat_entry_get() that reports a missing file as an empty one. */
+static FRESULT entry_or_none(const char *path, bool *exists, DWORD *cluster,
+                             DWORD *size)
+{
+    *cluster = 0;
+    *size = 0;
+    FRESULT res = fat_entry_get(path, cluster, size);
+    *exists = res == FR_OK;
+    return res == FR_NO_FILE ? FR_OK : res;
+}
+
+/*
+ * Remove `path`, and free its clusters only if they are provably its own.
+ * f_unlink frees whatever a name points at. After a cut promote that can
+ * be the active kernel, and once another system has edited the card it can
+ * be any file. In those cases the entry is emptied first. Clusters that
+ * nothing else owns are then lost until a host repairs the card, which is
+ * the harmless mistake. A missing file is not an error.
+ */
+static FRESULT remove_name(const char *path)
+{
+    bool exists, kernel_exists, exclusive;
+    DWORD cluster, size, kernel_cluster, kernel_size;
+    FRESULT res = entry_or_none(path, &exists, &cluster, &size);
+    if (res != FR_OK || !exists) {
+        return res;
+    }
+    if (cluster != 0) {
+        res = entry_or_none(KERNEL_IMG_PATH, &kernel_exists, &kernel_cluster,
+                            &kernel_size);
+        if (res != FR_OK) {
+            return res;
+        }
+        exclusive = false;
+        if (cluster != kernel_cluster) {
+            res = fat_chain_exclusive(&g_kernel_fs, cluster, size, &exclusive);
+            if (res != FR_OK) {
+                return res;
+            }
+            if (!exclusive) {
+                shell_printf("kernel: removed the name %s but did not free its "
+                             "clusters: they may belong to another file. Space "
+                             "may be lost until the card is checked on a host.\n",
+                             path);
+            }
+        }
+        if (!exclusive) {
+            res = fat_entry_repoint(&g_kernel_fs, VOL, path, 0, 0);
+            if (res != FR_OK) {
+                return res;
+            }
+        }
+    }
+    return f_unlink(path);
+}
+
+/* What a promote that lost power left on the card. */
+struct cut_promote {
+    bool old_name;      /* kernel_2712.old exists */
+    bool shared;        /* tryboot.img names the active kernel's clusters */
+    bool switched;      /* it had switched kernels; only cleaning up was left */
+};
+
+static FRESULT find_cut_promote(struct cut_promote *cut)
+{
+    bool has_kernel, has_tryboot;
+    DWORD kernel, tryboot, old, size;
+
+    FRESULT res = entry_or_none(KERNEL_IMG_PATH, &has_kernel, &kernel, &size);
+    if (res == FR_OK) {
+        res = entry_or_none(TRYBOOT_IMG_PATH, &has_tryboot, &tryboot, &size);
+    }
+    if (res == FR_OK) {
+        res = entry_or_none(OLD_KERNEL_PATH, &cut->old_name, &old, &size);
+    }
+    if (res != FR_OK) {
+        return res;
+    }
+    cut->shared = tryboot != 0 && tryboot == kernel;
+    /* Promote gives kernel_2712.old the old clusters before the switch and
+     * empties tryboot.img after it. */
+    cut->switched = cut->shared ||
+                    (has_kernel && tryboot == 0 && old != 0 && old != kernel);
+    return FR_OK;
+}
+
+/*
+ * Clear what a promote leaves behind when the power is cut during it
+ * (#1552). `*switched` is set when that promote had already switched
+ * kernels; its staged names are then gone. The volume must be mounted.
+ */
+static FRESULT finish_cut_promote(bool *switched)
+{
+    struct cut_promote cut;
+    *switched = false;
+    FRESULT res = find_cut_promote(&cut);
+    if (res != FR_OK) {
+        return res;
+    }
+    if (!fat_file_exists(KERNEL_IMG_PATH)) {
+        return FR_OK;       /* leave kernel_2712.old: it may be the only copy */
+    }
+    if (cut.switched) {
+        res = remove_name(TRYBOOT_IMG_PATH);
+        if (res == FR_OK) {
+            res = f_unlink(TRYBOOT_SHA_PATH);
+        }
+        if (res != FR_OK && res != FR_NO_FILE) {
+            return res;
+        }
+        *switched = true;
+    }
+    return remove_name(OLD_KERNEL_PATH);
+}
+
 /* ---- subcommand: status ---- */
 
 static int cmd_kernel_status(int argc, char *argv[])
@@ -138,6 +274,9 @@ static int cmd_kernel_status(int argc, char *argv[])
      * build is on the wire regardless of card state. */
     shell_printf("running kernel: SLM-OS " SLMOS_VERSION
                  " (build " SLMOS_BUILD_STAMP ", sha " SLMOS_BUILD_SHA ")\n");
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+    shell_puts(STRETCH_NOTE);
+#endif
 
     if (boot_volume_mount() < 0) {
         shell_puts("boot volume:    unavailable (no SDHCI controller, "
@@ -151,6 +290,17 @@ static int cmd_kernel_status(int argc, char *argv[])
          * the status query itself failed. The status was reported
          * — that's success. */
         return 0;
+    }
+
+    struct cut_promote cut;
+    FRESULT cut_res = find_cut_promote(&cut);
+    if (cut_res != FR_OK) {
+        shell_printf("WARNING: cannot check the card for a promote that lost "
+                     "power (rc=%d)\n", cut_res);
+    } else if (cut.old_name || cut.shared) {
+        shell_puts("WARNING: a promote lost power on this card. Run "
+                   "`kernel rollback` before the card is edited or checked on "
+                   "another system; until then that can destroy a kernel.\n");
     }
 
     bool has_tryboot = fat_file_exists(TRYBOOT_IMG_PATH);
@@ -244,11 +394,31 @@ static int cmd_kernel_stage(int argc, char *argv[])
         return -1;
     }
 
-    /* Open the destination file. CREATE_ALWAYS truncates if a stale
-     * tryboot.img is on the card — re-staging is idempotent. */
+    bool promoted;
+    FRESULT res = finish_cut_promote(&promoted);
+    if (res != FR_OK) {
+        shell_printf("stage: cannot clean up after a cut promote (rc=%d)\n", res);
+        boot_volume_unmount();
+        pmm_free_pages(chunk, 1);
+        return -1;
+    }
+
+    /* promote refuses any other FAT type, and the owner check that lets a
+     * stale staged image be freed needs FAT32. */
+    if (g_kernel_fs.fs_type != FS_FAT32) {
+        shell_puts("stage: refused, the boot partition is not FAT32\n");
+        boot_volume_unmount();
+        pmm_free_pages(chunk, 1);
+        return -1;
+    }
+
+    /* Remove a stale image rather than truncate it: truncating frees its
+     * clusters without asking whose they are. */
     FIL fp;
-    FRESULT res = f_open(&fp, TRYBOOT_IMG_PATH,
-                         FA_WRITE | FA_CREATE_ALWAYS);
+    res = remove_name(TRYBOOT_IMG_PATH);
+    if (res == FR_OK) {
+        res = f_open(&fp, TRYBOOT_IMG_PATH, FA_WRITE | FA_CREATE_NEW);
+    }
     if (res != FR_OK) {
         shell_printf("stage: f_open(%s) = %d\n", TRYBOOT_IMG_PATH, res);
         boot_volume_unmount();
@@ -290,7 +460,11 @@ static int cmd_kernel_stage(int argc, char *argv[])
         copied += (uint32_t)got;
     }
 
-    f_close(&fp);
+    res = f_close(&fp);
+    if (rc == 0 && res != FR_OK) {
+        shell_printf("stage: f_close(%s) = %d\n", TRYBOOT_IMG_PATH, res);
+        rc = -1;
+    }
 
     if (rc == 0) {
         /* Write the sidecar as 64 hex chars + newline + NUL. */
@@ -395,6 +569,235 @@ static int cmd_kernel_activate(int argc, char *argv[])
 
 /* ---- subcommand: promote ---- */
 
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+/* Validation build (#1552): names the step in each block write's marker. */
+#define PROMOTE_STEP(name)  (g_promote_step = (name))
+#else
+#define PROMOTE_STEP(name)  ((void)0)
+#endif
+
+/* Read tryboot.sha: 64 hex digits, then a line end, a blank or nothing.
+ * Returns false when the file is missing or is anything else. */
+static bool read_sidecar(char hex[SHA256_HEX_LEN + 1])
+{
+    FIL fp;
+    UINT got = 0;
+    char text[SHA256_HEX_LEN + 1];
+
+    if (f_open(&fp, TRYBOOT_SHA_PATH, FA_READ) != FR_OK) {
+        return false;
+    }
+    FRESULT res = f_read(&fp, text, sizeof(text), &got);
+    f_close(&fp);
+    if (res != FR_OK || got < SHA256_HEX_LEN) {
+        return false;
+    }
+    for (UINT i = 0; i < SHA256_HEX_LEN; i++) {
+        char c = text[i];
+        if (c >= 'A' && c <= 'F') {
+            c = (char)(c - 'A' + 'a');
+        }
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+            return false;
+        }
+        hex[i] = c;
+    }
+    hex[SHA256_HEX_LEN] = '\0';
+    if (got == SHA256_HEX_LEN) {
+        return true;
+    }
+    char end = text[SHA256_HEX_LEN];
+    return end == '\n' || end == '\r' || end == ' ';
+}
+
+/* SHA-256 of tryboot.img as it reads back from the card. */
+static int hash_staged_image(char hex[SHA256_HEX_LEN + 1])
+{
+    void *chunk = pmm_alloc_pages(1);
+    if (!chunk) {
+        shell_puts("promote: PMM exhausted allocating read buffer\n");
+        return -1;
+    }
+    FIL fp;
+    FRESULT res = f_open(&fp, TRYBOOT_IMG_PATH, FA_READ);
+    if (res == FR_OK) {
+        struct sha256_ctx hash;
+        uint8_t digest[SHA256_DIGEST_LEN];
+        UINT got = 0;
+        sha256_init(&hash);
+        do {
+            res = f_read(&fp, chunk, STAGE_CHUNK_BYTES, &got);
+            if (res == FR_OK) {
+                sha256_update(&hash, chunk, got);
+            }
+        } while (res == FR_OK && got == STAGE_CHUNK_BYTES);
+        f_close(&fp);
+        sha256_final(&hash, digest);
+        sha256_bytes_to_hex(digest, hex);
+    }
+    pmm_free_pages(chunk, 1);
+    if (res != FR_OK) {
+        shell_printf("promote: cannot read tryboot.img (rc=%d)\n", res);
+        return -1;
+    }
+    return 0;
+}
+
+/* Refuse anything but a complete image on sound clusters: an interrupted
+ * `kernel stage` leaves a short or empty tryboot.img. */
+static int verify_staged_image(DWORD cluster, DWORD size)
+{
+    char want[SHA256_HEX_LEN + 1];
+    char have[SHA256_HEX_LEN + 1];
+
+    if (!read_sidecar(want)) {
+        shell_puts("promote: refused, tryboot.sha is missing or unreadable. "
+                   "The staged image cannot be checked; run `kernel stage` "
+                   "again. The active kernel is unchanged.\n");
+        return -1;
+    }
+    if (size == 0) {
+        shell_puts("promote: refused, tryboot.img is empty; run `kernel stage` "
+                   "again. The active kernel is unchanged.\n");
+        return -1;
+    }
+    if (g_kernel_fs.fs_type != FS_FAT32) {
+        shell_puts("promote: refused, the boot partition is not FAT32. The "
+                   "active kernel is unchanged.\n");
+        return -1;
+    }
+    FRESULT res = fat_chain_check(&g_kernel_fs, cluster, size);
+    if (res != FR_OK) {
+        shell_printf("promote: refused, the card's FAT is wrong for "
+                     "tryboot.img (rc=%d); run `kernel stage` again. The "
+                     "active kernel is unchanged.\n", res);
+        return -1;
+    }
+    if (hash_staged_image(have) != 0) {
+        return -1;
+    }
+    if (strcmp(want, have) != 0) {
+        shell_printf("promote: refused, tryboot.img does not match "
+                     "tryboot.sha; run `kernel stage` again. The active "
+                     "kernel is unchanged.\n  expected %s\n  found    %s\n",
+                     want, have);
+        return -1;
+    }
+    /* Another name on these clusters would let a later delete of that file
+     * destroy the new kernel. */
+    bool exclusive;
+    res = fat_chain_exclusive(&g_kernel_fs, cluster, size, &exclusive);
+    if (res != FR_OK || !exclusive) {
+        shell_printf("promote: refused, tryboot.img may share its clusters "
+                     "with another file (rc=%d); run `kernel stage` again. "
+                     "The active kernel is unchanged.\n", res);
+        return -1;
+    }
+    return 0;
+}
+
+/*
+ * Make kernel_2712.img name the staged image's clusters. The switch is the
+ * one block write inside the second fat_entry_repoint(): the card holds
+ * the whole old kernel under that name until then and the whole new one
+ * after. The old clusters get a second name first, so that they can be
+ * freed afterwards and not before.
+ */
+static FRESULT switch_kernel(DWORD new_cluster, DWORD new_size)
+{
+    DWORD old_cluster, old_size;
+    FRESULT res = fat_entry_get(KERNEL_IMG_PATH, &old_cluster, &old_size);
+    if (res != FR_OK) {
+        return res;
+    }
+
+    PROMOTE_STEP("create-old-name");
+    FIL fp;
+    res = f_open(&fp, OLD_KERNEL_PATH, FA_WRITE | FA_CREATE_NEW);
+    if (res != FR_OK) {
+        return res;
+    }
+    res = f_close(&fp);
+    if (res != FR_OK) {
+        return res;
+    }
+
+    PROMOTE_STEP("name-old-kernel");
+    res = fat_entry_repoint(&g_kernel_fs, VOL, OLD_KERNEL_PATH,
+                            old_cluster, old_size);
+    if (res != FR_OK) {
+        return res;
+    }
+
+    PROMOTE_STEP("SWITCH");
+    return fat_entry_repoint(&g_kernel_fs, VOL, KERNEL_IMG_PATH,
+                             new_cluster, new_size);
+}
+
+static int promote_mounted(void)
+{
+    bool already = false;
+    PROMOTE_STEP("clean-up-earlier-cut");
+    FRESULT res = finish_cut_promote(&already);
+    if (res != FR_OK) {
+        shell_printf("promote: cannot clean up after a cut promote (rc=%d)\n",
+                     res);
+        return -1;
+    }
+    if (already) {
+        shell_puts("promote: an earlier promote had already switched kernels "
+                   "before it lost power; cleaned up after it. Nothing else "
+                   "is staged.\n");
+        return 0;
+    }
+
+    DWORD cluster, size;
+    res = fat_entry_get(TRYBOOT_IMG_PATH, &cluster, &size);
+    if (res == FR_NO_FILE) {
+        shell_puts("promote: no tryboot.img staged\n");
+        return -1;
+    }
+    if (res != FR_OK) {
+        shell_printf("promote: cannot open tryboot.img (rc=%d)\n", res);
+        return -1;
+    }
+    if (verify_staged_image(cluster, size) != 0) {
+        return -1;
+    }
+
+    if (fat_file_exists(KERNEL_IMG_PATH)) {
+        res = switch_kernel(cluster, size);
+    } else {
+        /* Nothing to lose: the card has no kernel yet. */
+        PROMOTE_STEP("rename-first-kernel");
+        res = f_rename(TRYBOOT_IMG_PATH, KERNEL_IMG_PATH);
+    }
+    if (res != FR_OK) {
+        shell_printf("promote: failed (rc=%d). kernel_2712.img is still a "
+                     "complete kernel, normally the old one; run "
+                     "`kernel promote` again.\n", res);
+        return -1;
+    }
+
+    /* The switch is on the card. Drop the staged names, then free the old
+     * kernel. A failure here leaves names for the next stage, promote or
+     * rollback to clear, and the new kernel in place. */
+    PROMOTE_STEP("clean-up");
+    res = remove_name(TRYBOOT_IMG_PATH);
+    if (res == FR_OK) {
+        res = f_unlink(TRYBOOT_SHA_PATH);
+    }
+    if (res == FR_OK || res == FR_NO_FILE) {
+        res = remove_name(OLD_KERNEL_PATH);
+    }
+    if (res != FR_OK) {
+        shell_printf("promote: warning, cleanup failed (rc=%d); run "
+                     "`kernel rollback` to finish it\n", res);
+    }
+    shell_puts("promote: tryboot.img → kernel_2712.img\n");
+    return 0;
+}
+
 static int cmd_kernel_promote(int argc, char *argv[])
 {
     (void)argc; (void)argv;
@@ -403,44 +806,15 @@ static int cmd_kernel_promote(int argc, char *argv[])
         shell_puts("promote: boot volume unavailable\n");
         return -1;
     }
-
-    if (!fat_file_exists(TRYBOOT_IMG_PATH)) {
-        shell_puts("promote: no tryboot.img staged\n");
-        boot_volume_unmount();
-        return -1;
-    }
-
-    int rc = 0;
-
-    /* f_rename can't overwrite — unlink the existing kernel first.
-     * If it doesn't exist that's still OK (FR_NO_FILE → ignore). */
-    FRESULT res = f_unlink(KERNEL_IMG_PATH);
-    if (res != FR_OK && res != FR_NO_FILE) {
-        shell_printf("promote: f_unlink(%s) = %d\n", KERNEL_IMG_PATH, res);
-        rc = -1;
-        goto out;
-    }
-
-    res = f_rename(TRYBOOT_IMG_PATH, KERNEL_IMG_PATH);
-    if (res != FR_OK) {
-        shell_printf("promote: f_rename failed (rc=%d)\n", res);
-        rc = -1;
-        goto out;
-    }
-
-    /* The .sha sidecar described the bytes that were just promoted —
-     * keeping it under the old name would lie about the live kernel.
-     * Best-effort: don't fail promote on sha-cleanup error, but
-     * report it. */
-    res = f_unlink(TRYBOOT_SHA_PATH);
-    if (res != FR_OK && res != FR_NO_FILE) {
-        shell_printf("promote: warning — f_unlink(%s) = %d\n",
-                     TRYBOOT_SHA_PATH, res);
-    }
-
-    shell_puts("promote: tryboot.img → kernel_2712.img\n");
-
-out:
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+    g_promote_write = 0;
+    shell_puts("[promote-cut] BEGIN\n");
+#endif
+    int rc = promote_mounted();
+    PROMOTE_STEP(NULL);
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+    shell_puts("[promote-cut] END\n");
+#endif
     boot_volume_unmount();
     return rc;
 }
@@ -456,10 +830,19 @@ static int cmd_kernel_rollback(int argc, char *argv[])
         return -1;
     }
 
-    /* Best-effort cleanup of the staged-state files. Both unlinks
-     * are non-fatal — rollback should converge "no candidate" even
-     * if the card was already in that state. */
-    FRESULT res_img = f_unlink(TRYBOOT_IMG_PATH);
+    bool promoted;
+    FRESULT res = finish_cut_promote(&promoted);
+    if (res != FR_OK) {
+        shell_printf("rollback: cannot clean up after a cut promote (rc=%d)\n",
+                     res);
+        boot_volume_unmount();
+        return -1;
+    }
+
+    /* Rollback succeeds when nothing is staged. A name that could not be
+     * removed is an error: it may share another file's clusters. */
+    bool had_img = fat_file_exists(TRYBOOT_IMG_PATH);
+    FRESULT res_img = remove_name(TRYBOOT_IMG_PATH);
     FRESULT res_sha = f_unlink(TRYBOOT_SHA_PATH);
 
     boot_volume_unmount();
@@ -475,7 +858,14 @@ static int cmd_kernel_rollback(int argc, char *argv[])
     }
 #endif
 
-    if (res_img == FR_OK || res_sha == FR_OK) {
+    if (res_img != FR_OK) {
+        shell_printf("rollback: cannot remove tryboot.img (rc=%d)\n", res_img);
+        return -1;
+    }
+    if (promoted) {
+        shell_puts("rollback: an earlier promote had already switched to the "
+                   "staged kernel; cleared what it left behind\n");
+    } else if (had_img || res_sha == FR_OK) {
         shell_puts("rollback: cleared staged image\n");
     } else {
         shell_puts("rollback: nothing was staged\n");
@@ -527,6 +917,9 @@ static const shell_cmd_t kernel_commands[] = {
 
 void kernel_cmd_register_shell(void)
 {
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+    uart_printf(STRETCH_NOTE);
+#endif
     for (size_t i = 0;
          i < sizeof(kernel_commands) / sizeof(kernel_commands[0]); i++) {
         shell_register_command(&kernel_commands[i]);

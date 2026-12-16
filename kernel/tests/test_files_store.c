@@ -1362,6 +1362,56 @@ static void test_force_waits_for_nothing(void)
     card.sync_fails = false;
     TEST_ASSERT_EQUAL_INT(0, shell_execute("sync"));
 }
+
+static volatile bool waiter_left;
+static volatile bool waiter_held_lock;
+
+/* Undoes what a real reset would end: the lock and the freeze. */
+static void waiter_hook(bool power_off)
+{
+    (void)power_off;
+    waiter_held_lock = shell_mutation_pause();
+    files_thaw();
+    waiter_left = true;
+}
+
+static void reboot_entry(void *arg)
+{
+    (void)arg;
+    (void)shell_execute("reboot");
+}
+
+/* Without `force`, a reboot waits for the command that another session runs
+ * under the shell lock, such as `kernel promote`, and keeps the lock to the
+ * end, so that no such command starts after the sync. */
+static void test_reboot_waits_for_other_commands(void)
+{
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    waiter_left = false;
+    waiter_held_lock = false;
+    shell_leave_hook_for_test = waiter_hook;
+
+    const bool locked = shell_mutation_lock();
+    struct task *t = task_create("reboot-waiter", reboot_entry, NULL);
+    if (t) {
+        scheduler_add_task(t);
+    }
+    task_sleep_ms(450);     /* more than the 300 ms before the reset */
+    const bool left_early = waiter_left;
+    shell_mutation_unlock(locked);
+    for (int i = 0; t && i < 500 && !waiter_left; i++) {
+        task_sleep_ms(10);
+    }
+    shell_leave_hook_for_test = NULL;
+
+    TEST_ASSERT_TRUE(locked);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_FALSE(left_early);
+    TEST_ASSERT_TRUE(waiter_left);
+    TEST_ASSERT_TRUE(waiter_held_lock);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("write /mnt/files/after_wait.txt ok"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("rm /mnt/files/after_wait.txt"));
+}
 #endif
 
 /* ---- Runner ---- */
@@ -1397,6 +1447,7 @@ int test_suite_files_store(void)
     RUN_CARD_TEST(test_commands_refuse_after_failed_sync);
 #if defined(ENABLE_BOOT_TESTS)
     RUN_CARD_TEST(test_force_waits_for_nothing);
+    RUN_CARD_TEST(test_reboot_waits_for_other_commands);
 #endif
     return UNITY_END();
 }

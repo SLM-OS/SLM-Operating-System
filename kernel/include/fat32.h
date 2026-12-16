@@ -44,4 +44,11 @@ void fatfs_disk_detach(void);
  */
 struct blkdev *fatfs_disk_current(void);
 
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+/* #1552 validation builds (PROMOTE_STRETCH_MS): name of the promote step
+ * in progress (NULL outside a promote) and its block-write counter. */
+extern const char *g_promote_step;
+extern unsigned g_promote_write;
+#endif
+
 #endif /* FAT32_H */

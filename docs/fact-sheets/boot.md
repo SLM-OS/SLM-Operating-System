@@ -28,7 +28,7 @@ How SLM-OS enters execution on each platform and reaches a running shell.
 ## Runtime kernel replacement (Pi 5 only)
 
 A second boot path lives entirely inside SLM-OS: **stage a new
-kernel image into `0:/slmstore/staged.img` on the FAT boot
+kernel image into `0:/tryboot.img` on the FAT boot
 partition, arm one-shot tryboot, and reboot.** The Pi firmware
 loads `tryboot.txt` instead of `config.txt` once, the bootloader
 flag self-clears, and `kernel promote` (or `kernel rollback`)
@@ -37,10 +37,10 @@ makes the swap permanent or undoes it.
 | Surface | Where | What it does |
 |---|---|---|
 | `kernel status` | `kernel/src/kernel_cmd.c` | Reports boot-media availability, staged image presence, tryboot-armed flag, last activate/promote outcomes |
-| `kernel stage <vfs-path>` | same | Copies a built image from VFS into `0:/slmstore/staged.img`; drives BCM2712 EMMC2 via `boot_media_acquire/release` keep-alive ref |
+| `kernel stage <vfs-path>` | same | Copies a built image from VFS into `0:/tryboot.img`, with its SHA-256 in `0:/tryboot.sha`; drives BCM2712 EMMC2 via `boot_media_acquire/release` keep-alive ref |
 | `kernel activate` | same | Arms tryboot via BCM mailbox `RPI_FIRMWARE_SET_REBOOT_FLAGS=1` + `RPI_FIRMWARE_NOTIFY_REBOOT`; expects `tryboot.txt` to exist on boot FAT |
-| `kernel promote` | same | After successful tryboot: copies `staged.img` over `kernel_2712.img` and clears the staged slot |
-| `kernel rollback` | same | Clears the tryboot flag (`SET_REBOOT_FLAGS=0`) and removes `0:/slmstore/staged.img` + `staged.sha`. Used to abort an arming before reboot, or to clean up after a failed tryboot session. |
+| `kernel promote` | same | After a successful tryboot: checks `tryboot.img` against `tryboot.sha`, then switches `kernel_2712.img` to it with one block write (safe against a power cut, #1552), removes the staged names and frees the old kernel |
+| `kernel rollback` | same | Clears the tryboot flag (`SET_REBOOT_FLAGS=0`) and removes `0:/tryboot.img` + `tryboot.sha`. Used to abort an arming before reboot, or to clean up after a failed tryboot session. |
 | Boot-media gate | `kernel/src/boot_media.c` | Refcounted SDHCI bring-up; gate opens after `vmm_init`, holds for kernel lifetime |
 | Tryboot config | `deploy/pi5/tryboot.txt` | Separate file (NOT a `[tryboot]` filter section); `kernel=tryboot.img` |
 
