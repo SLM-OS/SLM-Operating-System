@@ -317,7 +317,10 @@ impl LoadedSlm {
 
 fn release_gpu_tensor(t: GpuTensorRef) {
     if !crate::inference::gpu_slm::OperatorLibraryBackend::release_tensor(t) {
-        // SAFETY: a NUL-terminated literal. No lock is held here.
+        // SAFETY: a NUL-terminated literal. The dispatch lock is free again.
+        // `unload_slm` and a refused load hold no registry lock here either;
+        // the test-only callers (`reset_for_tests`, `with_loaded_slm_mut`)
+        // hold SLM_LOCK, taken before the dispatch lock as in `forward_one`.
         unsafe { kernel_ffi::uart_puts(b"[slm] GPU weights pool refused a release\n\0".as_ptr()) };
     }
 }
