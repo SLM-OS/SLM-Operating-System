@@ -26,9 +26,12 @@
 #include "../include/persistent_lfs_store.h"
 #include "../include/pmm.h"
 #include "../include/ramdisk.h"
+#include "../include/sched.h"
 #include "../include/shell.h"
 #include "../include/shell_internal.h"
+#include "../include/smp.h"
 #include "../include/string.h"
+#include "../include/task.h"
 #include "../include/timer.h"
 #include "../include/uart.h"
 #include "../lib/fatfs/ff.h"
@@ -1302,15 +1305,22 @@ static void leave_hook(bool power_off)
     leave_calls[power_off]++;
 }
 
+static void set_flag(void *arg)
+{
+    *(volatile bool *)arg = true;
+}
+
 /* `force` is the way out when the store, the card or another command hangs:
- * it gets to the reset with the mount's lock held, without the shell lock and
- * without touching the card. Interrupts are off here, so a sleep would not
- * come back either. */
+ * it gets to the reset with the mount's lock held, without the shell lock,
+ * without touching the card and without a sleep. For the last one a second
+ * task waits for this CPU: interrupts are off, so it runs only if the command
+ * gives the CPU up. */
 static void test_force_waits_for_nothing(void)
 {
     char sub_path[VFS_MAX_PATH];
     const char *sub = sub_path;
     struct lfs_mount *mnt = vfs_get_mount_ctx("/mnt/files/x", &sub);
+    static volatile bool other_ran;
 
     TEST_ASSERT_NOT_NULL(mnt);
     STEP(card_create(CARD_SECTORS, FM_FAT));
@@ -1320,13 +1330,28 @@ static void test_force_waits_for_nothing(void)
     const uint32_t reads = card.reads;
     const uint32_t syncs = card.sync_calls;
 
+    other_ran = false;
+    const irq_flags_t flags = irq_save();
+    struct task *other = task_create("leave-other", set_flag, (void *)&other_ran);
+    if (other) {
+        task_set_affinity(other, cpu_id());
+        scheduler_add_task(other);
+    }
     shell_leave_hook_for_test = leave_hook;
     littlefs_hold_for_test(mnt, true);
     const int rc_reboot = shell_execute("reboot force");
     const int rc_shutdown = shell_execute("shutdown force");
     littlefs_hold_for_test(mnt, false);
     shell_leave_hook_for_test = NULL;
+    const bool gave_up_cpu = other_ran;
+    irq_restore(flags);
+    for (int i = 0; i < 100 && !other_ran; i++) {
+        task_sleep_ms(10);
+    }
 
+    TEST_ASSERT_NOT_NULL(other);
+    TEST_ASSERT_FALSE(gave_up_cpu);
+    TEST_ASSERT_TRUE(other_ran);    /* so it was able to run */
     TEST_ASSERT_EQUAL_INT(0, rc_reboot);
     TEST_ASSERT_EQUAL_INT(0, rc_shutdown);
     TEST_ASSERT_EQUAL_UINT(1, leave_calls[0]);
