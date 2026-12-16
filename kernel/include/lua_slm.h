@@ -67,6 +67,13 @@ const char *lua_slm_geterror(lua_State *L);
  */
 void lua_shell_init(void);
 
+/* The shared Lua heap (lua_stubs.c): realloc()/free() with an owner tag on
+ * the block, and the release of every block one owner holds (killed Lua
+ * tasks, #1555). */
+#define LUA_HEAP_NO_OWNER 0u            /* malloc/realloc/calloc blocks */
+void *lua_heap_realloc(void *ptr, size_t size, uint32_t owner);
+size_t lua_heap_free_owner(uint32_t owner);
+
 #if defined(ENABLE_BOOT_TESTS)
 /* Lua-task resources in use (kernel/tests/test_lua_task_kill.c, #1555). */
 struct lua_slm_usage {
@@ -78,6 +85,10 @@ struct lua_slm_usage {
 };
 void lua_slm_usage_for_test(struct lua_slm_usage *u);
 size_t lua_heap_used_for_test(void);
+size_t lua_heap_fill_for_test(size_t size, uint32_t owner);
+/* Called after each allocation that moved or created a block, before Lua
+ * has stored the new pointer; NULL for none. */
+extern void (*volatile lua_slm_alloc_hook_for_test)(void);
 #endif
 
 /* ============================================================================

@@ -21,6 +21,7 @@
 #include "sched.h"
 #include "string.h"  /* Our kernel string functions */
 #include "spinlock.h"  /* heap lock for concurrent lua_States (#208) */
+#include "lua_slm.h"   /* lua_heap_realloc / lua_heap_free_owner */
 #include "shell.h"     /* shell_printf / shell_putc / shell_getc — libc stdout path routes to current session */
 
 /* === CORE-C3 regression guard ==============================================
@@ -285,7 +286,7 @@ struct heap_block {
     uint32_t magic;
     uint32_t size;      /* Size of user data (not including header) */
     uint32_t is_free;   /* 1 if free, 0 if allocated */
-    uint32_t padding;
+    uint32_t owner;     /* lua_heap_realloc() tag; LUA_HEAP_NO_OWNER else */
     struct heap_block *next;
     struct heap_block *prev;
 };
@@ -317,8 +318,9 @@ static void heap_init(void) {
 /**
  * Reset the heap to a single free block.
  *
- * Called after lua_close() to reclaim all Lua heap memory and eliminate
- * fragmentation. Safe because only one Lua state exists at a time.
+ * Called by lua_slm.c under lua_state_slots_lock when the count of live
+ * Lua states reaches 0. A new state is counted under that lock before its
+ * first allocation, so nothing of a live state is in the heap here (#1555).
  */
 void heap_reset(void) {
     heap_head = (struct heap_block *)lua_heap;
@@ -330,8 +332,33 @@ void heap_reset(void) {
     heap_initialized = 1;
 }
 
+/* Internal: allocate `size` (aligned) bytes out of the free block `block`,
+ * splitting off what is left (caller holds heap_lock). */
+static void *heap_take_locked(struct heap_block *block, size_t size,
+                              uint32_t owner) {
+    size_t min_split_size = size + sizeof(struct heap_block) + ALIGN_SIZE;
+    if (block->size >= min_split_size) {
+        size_t remaining = block->size - size - sizeof(struct heap_block);
+        struct heap_block *new_block = (struct heap_block *)
+            ((uint8_t *)block + sizeof(struct heap_block) + size);
+        new_block->magic = BLOCK_MAGIC;
+        new_block->size = remaining;
+        new_block->is_free = 1;
+        new_block->owner = LUA_HEAP_NO_OWNER;
+        new_block->next = block->next;
+        new_block->prev = block;
+        if (block->next) block->next->prev = new_block;
+        block->next = new_block;
+        block->size = size;
+    }
+
+    block->is_free = 0;
+    block->owner = owner;
+    return (void *)((uint8_t *)block + sizeof(struct heap_block));
+}
+
 /* Internal: malloc body (caller holds heap_lock). */
-static void *malloc_locked(size_t size) {
+static void *malloc_locked(size_t size, uint32_t owner) {
     if (!heap_initialized) heap_init();
     if (size == 0) return NULL;
 
@@ -340,23 +367,7 @@ static void *malloc_locked(size_t size) {
     struct heap_block *block = heap_head;
     while (block != NULL) {
         if (block->is_free && block->size >= size) {
-            size_t min_split_size = size + sizeof(struct heap_block) + ALIGN_SIZE;
-            if (block->size >= min_split_size) {
-                size_t remaining = block->size - size - sizeof(struct heap_block);
-                struct heap_block *new_block = (struct heap_block *)
-                    ((uint8_t *)block + sizeof(struct heap_block) + size);
-                new_block->magic = BLOCK_MAGIC;
-                new_block->size = remaining;
-                new_block->is_free = 1;
-                new_block->next = block->next;
-                new_block->prev = block;
-                if (block->next) block->next->prev = new_block;
-                block->next = new_block;
-                block->size = size;
-            }
-
-            block->is_free = 0;
-            return (void *)((uint8_t *)block + sizeof(struct heap_block));
+            return heap_take_locked(block, size, owner);
         }
         block = block->next;
     }
@@ -404,11 +415,72 @@ size_t lua_heap_used_for_test(void) {
     spin_unlock_irqrestore(&heap_lock, flags);
     return used;
 }
+
+/* Split all free space into blocks of `size` bytes tagged `owner`; returns
+ * how many. The longest block list the heap can have, without the quadratic
+ * cost of first-fit calls. */
+size_t lua_heap_fill_for_test(size_t size, uint32_t owner) {
+    size_t n = 0;
+    size = (size + ALIGN_SIZE - 1) & ~(size_t)(ALIGN_SIZE - 1);
+    irq_flags_t flags = spin_lock_irqsave(&heap_lock);
+    if (!heap_initialized) heap_init();
+    for (struct heap_block *b = heap_head; b != NULL; b = b->next) {
+        if (b->is_free && b->size >= size) {
+            (void)heap_take_locked(b, size, owner);
+            n++;
+        }
+    }
+    spin_unlock_irqrestore(&heap_lock, flags);
+    return n;
+}
 #endif
+
+/*
+ * Free every block tagged `owner`; returns how many. For a Lua state whose
+ * task was killed (#1555): Lua cannot close it (the kill can land between an
+ * allocation and the store of its pointer, and lua_close() runs script
+ * finalizers), so its memory is found by tag instead of through its objects.
+ *
+ * One pass over the block list under heap_lock, IRQs masked, like a malloc()
+ * that finds no fit. The list has at most LUA_HEAP_SIZE / (header + 16) =
+ * 21845 blocks, which bounds the time (docs/lua.md, "Memory").
+ */
+size_t lua_heap_free_owner(uint32_t owner) {
+    if (owner == LUA_HEAP_NO_OWNER) return 0;
+
+    size_t freed = 0;
+    const void *bad = NULL;
+    irq_flags_t flags = spin_lock_irqsave(&heap_lock);
+    for (struct heap_block *b = heap_initialized ? heap_head : NULL; b != NULL;
+         b = b->next) {
+        if (b->magic != BLOCK_MAGIC) {
+            bad = b;
+            break;
+        }
+        if (!b->is_free && b->owner == owner) {
+            b->is_free = 1;
+            freed++;
+        }
+        if (b->is_free && b->prev && b->prev->is_free) {
+            struct heap_block *prev = b->prev;
+            prev->size += sizeof(struct heap_block) + b->size;
+            prev->next = b->next;
+            if (b->next) b->next->prev = prev;
+            b = prev;
+        }
+    }
+    spin_unlock_irqrestore(&heap_lock, flags);
+    if (bad) {
+        extern int uart_printf(const char *fmt, ...);
+        uart_printf("[HEAP] Corruption detected at %p freeing owner %u\n",
+                    bad, (unsigned)owner);
+    }
+    return freed;
+}
 
 void *malloc(size_t size) {
     irq_flags_t flags = spin_lock_irqsave(&heap_lock);
-    void *p = malloc_locked(size);
+    void *p = malloc_locked(size, LUA_HEAP_NO_OWNER);
     spin_unlock_irqrestore(&heap_lock, flags);
     return p;
 }
@@ -419,11 +491,15 @@ void free(void *ptr) {
     spin_unlock_irqrestore(&heap_lock, flags);
 }
 
-void *realloc(void *ptr, size_t size) {
-    if (ptr == NULL) return malloc(size);
+void *lua_heap_realloc(void *ptr, size_t size, uint32_t owner) {
     if (size == 0) { free(ptr); return NULL; }
 
     irq_flags_t flags = spin_lock_irqsave(&heap_lock);
+    if (ptr == NULL) {
+        void *p = malloc_locked(size, owner);
+        spin_unlock_irqrestore(&heap_lock, flags);
+        return p;
+    }
 
     struct heap_block *block = (struct heap_block *)
         ((uint8_t *)ptr - sizeof(struct heap_block));
@@ -440,7 +516,7 @@ void *realloc(void *ptr, size_t size) {
         return ptr;
     }
 
-    void *new_ptr = malloc_locked(size);
+    void *new_ptr = malloc_locked(size, owner);
     if (new_ptr == NULL) {
         spin_unlock_irqrestore(&heap_lock, flags);
         return NULL;
@@ -450,6 +526,10 @@ void *realloc(void *ptr, size_t size) {
     free_locked(ptr);
     spin_unlock_irqrestore(&heap_lock, flags);
     return new_ptr;
+}
+
+void *realloc(void *ptr, size_t size) {
+    return lua_heap_realloc(ptr, size, LUA_HEAP_NO_OWNER);
 }
 
 void *calloc(size_t nmemb, size_t size) {
