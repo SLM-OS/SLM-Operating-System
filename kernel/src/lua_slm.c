@@ -2060,10 +2060,16 @@ static int lua_dump_writer(lua_State *L, const void *p, size_t sz, void *ud)
 }
 
 #if defined(ENABLE_BOOT_TESTS)
+static uint32_t lua_task_idle_releases;     /* __atomic access only */
+
 /* Kernel-test hook (kernel/tests/test_lua_task_kill.c, #1555): the
  * Lua-task resources in use right now. Boot-test builds only. */
 void lua_slm_usage_for_test(struct lua_slm_usage *u)
 {
+    extern void msg_router_get_subscriptions(int component_idx,
+                                             char (*topic_names)[16],
+                                             int *count_out, int max_topics);
+
     u->task_ctxs = 0;
     for (int i = 0; i < LUA_TASK_MAX_CTX; i++) {
         if (__atomic_load_n(&lua_task_ctxs[i].active, __ATOMIC_ACQUIRE)) {
@@ -2090,7 +2096,16 @@ void lua_slm_usage_for_test(struct lua_slm_usage *u)
     }
     spin_unlock_irqrestore(&lua_msg_subs_lock, flags);
 
+    u->router_subs = 0;
+    for (int i = LUA_MSG_COMPONENT_BASE; i < LUA_MSG_COMPONENT_MAX; i++) {
+        char name[1][16];       /* not written: room for 0 names */
+        int n = 0;
+        msg_router_get_subscriptions(i, name, &n, 0);
+        u->router_subs += (uint32_t)n;
+    }
+
     u->heap_bytes = (uint32_t)lua_heap_used_for_test();
+    u->idle_releases = __atomic_load_n(&lua_task_idle_releases, __ATOMIC_RELAXED);
 }
 #endif
 
@@ -2108,6 +2123,11 @@ static void lua_task_release(void *arg)
 {
     struct lua_task_ctx *ctx = (struct lua_task_ctx *)arg;
     struct lua_state_slot *slot = ctx->slot;
+#if defined(ENABLE_BOOT_TESTS)
+    if (!__atomic_load_n(&ctx->active, __ATOMIC_ACQUIRE)) {
+        __atomic_fetch_add(&lua_task_idle_releases, 1u, __ATOMIC_RELAXED);
+    }
+#endif
     if (slot) {
         lua_msg_subs_drop(slot->component_idx);
         msg_router_unsubscribe_all(slot->component_idx);
@@ -5231,6 +5251,9 @@ lua_State *lua_slm_newstate_admin(void) {
 void lua_slm_close(lua_State *L) {
     if (L) {
         struct lua_state_slot *slot = lua_state_slot_from_state(L);
+        if (!slot) {
+            return;     /* already closed: the state is gone */
+        }
         /* Release any Lua msg_subscribe refs owned by this state (#207)
          * before the state is closed — luaL_unref needs a live state. */
         lua_msg_subs_cleanup(L);

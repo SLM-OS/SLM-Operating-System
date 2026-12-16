@@ -19,18 +19,28 @@
  *   - test_lua_kill_running: killed while it runs on CPU 1;
  *   - test_lua_kill_at_exit: killed at varying points from its creation to
  *     its normal end, so the kill meets state creation, the script, the
- *     normal release and the exit; every resource must come back exactly
- *     once (a second release shows as a count below the baseline or as a
- *     corrupted heap);
+ *     normal release and the exit. The range is widened or narrowed until
+ *     some tasks were killed and some had ended;
+ *   - test_lua_end_context_reused: a task that returned has released its
+ *     context, but its kernel task is not reclaimed yet when the next Lua
+ *     task takes the context. Reclaiming the first must not release what
+ *     the second holds;
  *   - test_lua_kill_churn: 40 spawns and kills in a row all get a task;
  *   - test_lua_kill_no_finalizers: the killed script has a __gc finalizer
  *     that publishes and sleeps. It runs when the function returns and must
  *     not run for a kill, whose release can be inside schedule();
  *   - test_lua_kill_mid_alloc: killed inside the Lua allocator, after the
  *     old block of a growing table is freed and before Lua stores the new
- *     pointer. lua_close() on that state would free the old block again and lose the new one;
+ *     pointer. lua_close() on that state would free the old block again and
+ *     lose the new one;
  *   - test_lua_heap_release_time: lua_heap_free_owner() on a heap split into
- *     the most blocks it can hold; prints how long IRQs stay masked.
+ *     the most blocks it can hold; prints how long IRQs stay masked;
+ *   - test_lua_close_twice: a second lua_slm_close() does nothing.
+ *
+ * Exactly once: every test also fails if a context was released while not in
+ * use (idle_releases), which is what a second release of a finished task is
+ * as long as the context has not been claimed again. A second release after
+ * that takes the new task's resources; test_lua_end_context_reused covers it.
  *
  * One admin state stays open through each measurement, so the live-state
  * counter never reaches 0 and heap_reset() cannot hide a leak of heap
@@ -64,7 +74,9 @@
 #define LK_KILLS        3u      /* per state test: 4 of them stay under 16 */
 #define LK_END_SPAWNS   20u
 #define LK_CHURN        40u     /* > 2 * LUA_TASK_MAX_CTX */
-#define LK_EXIT_SPAWNS  64u
+#define LK_EXIT_SPAWNS  64u     /* per round */
+#define LK_EXIT_ROUNDS  6u
+#define LK_REUSE_TRIES  20u
 
 struct lk_usage {
     struct lua_slm_usage lua;
@@ -80,17 +92,19 @@ static void lk_measure(struct lk_usage *u)
     u->free_pages = pmm_get_free_pages();
 }
 
+static bool lk_same(const struct lua_slm_usage *a, const struct lua_slm_usage *b)
+{
+    return a->task_ctxs == b->task_ctxs && a->state_slots == b->state_slots &&
+           a->states == b->states && a->msg_subs == b->msg_subs &&
+           a->router_subs == b->router_subs && a->heap_bytes == b->heap_bytes;
+}
+
 static bool lk_is_back(void *ctx)
 {
     const struct lk_usage *base = ctx;
     struct lk_usage now;
     lk_measure(&now);
-    return now.lua.task_ctxs == base->lua.task_ctxs &&
-           now.lua.state_slots == base->lua.state_slots &&
-           now.lua.states == base->lua.states &&
-           now.lua.msg_subs == base->lua.msg_subs &&
-           now.lua.heap_bytes == base->lua.heap_bytes &&
-           now.free_pages >= base->free_pages;
+    return lk_same(&now.lua, &base->lua) && now.free_pages >= base->free_pages;
 }
 
 /* Guard state first, then the baseline, then the spawner: lk_end() closes
@@ -128,17 +142,21 @@ static void lk_end(const char *name, uint32_t n, uint32_t bad_setup,
     struct lk_usage now;
     lk_measure(&now);
     uart_printf("  lua-kill %s: tasks=%u bad_setup=%u bad_kill=%u leaked: "
-                "ctxs=%d state_slots=%d states=%d subs=%d heap_bytes=%d "
-                "pages=%d back=%d\n",
+                "ctxs=%d state_slots=%d states=%d subs=%d router_subs=%d "
+                "heap_bytes=%d pages=%d back=%d idle_releases=%d\n",
                 name, n, bad_setup, bad_kill,
                 (int)now.lua.task_ctxs - (int)base->lua.task_ctxs,
                 (int)now.lua.state_slots - (int)base->lua.state_slots,
                 (int)now.lua.states - (int)base->lua.states,
                 (int)now.lua.msg_subs - (int)base->lua.msg_subs,
+                (int)now.lua.router_subs - (int)base->lua.router_subs,
                 (int)now.lua.heap_bytes - (int)base->lua.heap_bytes,
                 (int)((long)base->free_pages - (long)now.free_pages),
-                waited >= 0);
+                waited >= 0,
+                (int)(now.lua.idle_releases - base->lua.idle_releases));
     lk_close_all();
+    TEST_ASSERT_TRUE_MESSAGE(now.lua.idle_releases == base->lua.idle_releases,
+                             "a Lua task's context was released twice (#1555)");
     TEST_ASSERT_TRUE_MESSAGE(now.lua.task_ctxs == base->lua.task_ctxs,
                              "killed Lua tasks kept their context slots (#1555)");
     TEST_ASSERT_TRUE_MESSAGE(now.lua.state_slots == base->lua.state_slots,
@@ -147,6 +165,8 @@ static void lk_end(const char *name, uint32_t n, uint32_t bad_setup,
                              "killed Lua tasks are still in the live-state count (#1555)");
     TEST_ASSERT_TRUE_MESSAGE(now.lua.msg_subs == base->lua.msg_subs,
                              "killed Lua tasks kept their subscriptions (#1555)");
+    TEST_ASSERT_TRUE_MESSAGE(now.lua.router_subs == base->lua.router_subs,
+                             "the router still delivers to killed Lua tasks (#1555)");
     TEST_ASSERT_TRUE_MESSAGE(now.lua.heap_bytes == base->lua.heap_bytes,
                              "Lua heap use did not return to the baseline (#1555)");
     TEST_ASSERT_TRUE_MESSAGE(waited >= 0,
@@ -302,6 +322,15 @@ static void test_lua_task_end_releases(void)
     lk_end("end", LK_END_SPAWNS, bad_setup, 0, &base);
 }
 
+static void lk_relax(void)
+{
+#if defined(PLATFORM_X86_64)
+    __asm__ volatile("pause" ::: "memory");
+#else
+    __asm__ volatile("yield" ::: "memory");
+#endif
+}
+
 static volatile uint32_t lk_hold_stop;
 static volatile int lk_holding;
 
@@ -311,11 +340,7 @@ static void lk_holder(void *arg)
     (void)arg;
     __atomic_fetch_add(&lk_holding, 1, __ATOMIC_RELEASE);
     while (!__atomic_load_n(&lk_hold_stop, __ATOMIC_ACQUIRE)) {
-#if defined(PLATFORM_X86_64)
-        __asm__ volatile("pause" ::: "memory");
-#else
-        __asm__ volatile("yield" ::: "memory");
-#endif
+        lk_relax();
     }
 }
 
@@ -411,11 +436,38 @@ static void test_lua_kill_running(void)
         lk_is_running_cpu1, lk_lua_kill);
 }
 
+/* Spawn LK_EXIT_SPAWNS tasks; kill the i-th one i/LK_EXIT_SPAWNS of `span`
+ * after its creation. */
+static void lk_exit_round(const char *code, uint64_t span, uint32_t *killed,
+                          uint32_t *ended, uint32_t *bad_setup)
+{
+    for (uint32_t i = 0; i < LK_EXIT_SPAWNS && *bad_setup == 0; i++) {
+        uint32_t id = lk_spawn(code);
+        if (id == 0) {
+            (*bad_setup)++;
+            break;
+        }
+        uint64_t from = timer_get_count();
+        uint64_t delay = span * (i + 1u) / LK_EXIT_SPAWNS;
+        while (timer_get_count() - from < delay) {
+            yield();
+        }
+        if (lk_lua_kill(id)) {
+            (*killed)++;
+        } else {
+            (*ended)++;         /* finished first: its own release */
+            if (!lk_wait_end("lk_exit", id)) {
+                (*bad_setup)++;
+            }
+        }
+    }
+}
+
 static void test_lua_kill_at_exit(void)
 {
     struct lk_usage base;
     lk_begin(&base);
-    uint32_t killed = 0, ended = 0, bad_setup = 0;
+    uint32_t killed = 0, ended = 0, bad_setup = 0, rounds = 0;
     /* One task run to its end first: the span the kills are spread over. */
     const char *code = "tid = slm.task_create('lk_exit', function()\n"
                        "  local t = {}\n"
@@ -427,31 +479,22 @@ static void test_lua_kill_at_exit(void)
         bad_setup++;
     }
     uint64_t span = timer_get_count() - t0;
-    for (uint32_t i = 0; i < LK_EXIT_SPAWNS && bad_setup == 0; i++) {
-        uint32_t id = lk_spawn(code);
-        if (id == 0) {
-            bad_setup++;
-            break;
+    /* The first run can be shorter or longer than the later ones: change
+     * the range until it takes in both outcomes. */
+    while (rounds < LK_EXIT_ROUNDS && bad_setup == 0 &&
+           (killed == 0 || ended == 0)) {
+        if (rounds != 0) {
+            span = killed == 0 ? span / 2u : span * 2u;
         }
-        uint64_t from = timer_get_count();
-        uint64_t delay = span * (i + 1u) / LK_EXIT_SPAWNS;
-        while (timer_get_count() - from < delay) {
-            yield();
-        }
-        if (lk_lua_kill(id)) {
-            killed++;
-        } else {
-            ended++;            /* finished first: its own release */
-            if (!lk_wait_end("lk_exit", id)) {
-                bad_setup++;
-            }
-        }
+        rounds++;
+        lk_exit_round(code, span, &killed, &ended, &bad_setup);
     }
-    uart_printf("  lua-kill at_exit: span_us=%u killed=%u ended=%u\n",
-                (uint32_t)(span * 1000000u / timer_get_frequency()),
+    uart_printf("  lua-kill at_exit: span_us=%u rounds=%u killed=%u ended=%u\n",
+                (uint32_t)(span * 1000000u / timer_get_frequency()), rounds,
                 killed, ended);
-    lk_end("at_exit", LK_EXIT_SPAWNS, bad_setup, 0, &base);
+    lk_end("at_exit", rounds * LK_EXIT_SPAWNS, bad_setup, 0, &base);
     TEST_ASSERT_TRUE_MESSAGE(killed > 0, "no kill landed before the exit");
+    TEST_ASSERT_TRUE_MESSAGE(ended > 0, "no task ended before its kill");
 }
 
 static void test_lua_kill_churn(void)
@@ -550,6 +593,144 @@ static void test_lua_kill_no_finalizers(void)
     lk_end("no_finalizers", LK_KILLS, bad_setup, bad_kill, &base);
     TEST_ASSERT_TRUE_MESSAGE(fin_end == 1, "the finalizer did not run at a normal end");
     TEST_ASSERT_TRUE_MESSAGE(fin_kill == 0, "a killed task's finalizer ran");
+}
+
+/* ---------- Context claimed again before the task is reclaimed ---------- */
+
+/*
+ * Spawn a task that returns on CPU 0, and come back with IRQs masked while it
+ * is this CPU's zombie: CPU 0 reclaims it at its next schedule(), so it stays
+ * as it is until this task yields or opens IRQs. The task is woken here, with
+ * IRQs masked, and not by its sleep running out: the tick that wakes it would
+ * also switch to it, and the next yield() would reclaim it. NULL (IRQs as
+ * before) when it ran into another switch on CPU 0 all the same.
+ */
+static struct task *lk_end_unreaped(void **ctx, irq_flags_t *flags,
+                                    uint32_t *bad_setup)
+{
+    struct lk_wait w = { 0 };
+    w.id = lk_spawn("tid = slm.task_create('lk_first', function()\n"
+                    "  slm.sleep(600000)\n"
+                    "end)\n"
+                    "slm.task_pin(tid, 0)");
+    if (w.id == 0 ||
+        test_wait_until("lk_first", lk_is_sleeping, &w, TEST_WAIT_S(2)) < 0) {
+        (*bad_setup)++;
+        return NULL;
+    }
+    struct task *t = task_get(w.id);
+    *ctx = t->cleanup_arg;
+    *flags = irq_save();
+    task_sleep_wake(t);
+    uint64_t t0 = timer_get_count();
+    while (!lk_has_ended(&w) && timer_get_count() - t0 < timer_get_frequency()) {
+        yield();
+    }
+    if (sched_cpu_rq(0)->zombie == t && t->id == w.id &&
+        t->state == TASK_TERMINATED) {
+        return t;
+    }
+    irq_restore(*flags);
+    if (!lk_wait_end("lk_first", w.id)) {
+        (*bad_setup)++;
+    }
+    return NULL;
+}
+
+static void test_lua_end_context_reused(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+        return;
+    }
+    struct lk_usage base;
+    lk_begin(&base);
+    uint32_t bad_setup = 0, tries = 0;
+    if (lua_slm_dostring(lk_L, "fin = 0\n"
+            "assert(slm.msg_subscribe('/lk/reuse', function() fin = fin + 1 end))") != 0) {
+        bad_setup++;
+    }
+
+    void *ctx = NULL;
+    irq_flags_t flags = 0;
+    struct task *first = NULL;
+    while (!first && tries < LK_REUSE_TRIES && bad_setup == 0) {
+        tries++;
+        first = lk_end_unreaped(&ctx, &flags, &bad_setup);
+    }
+    bool same_ctx = false, intact = false;
+    int ran_on = 0;
+    if (first) {
+        /* IRQs are masked and nothing here yields until `first` is gone. */
+        struct lk_wait w = { .id = 0, .subs = lk_subs() + 1u };
+        w.id = lk_spawn("tid = slm.task_create('lk_second', function()\n"
+                        "  slm.msg_subscribe('/lk/second', function() end)\n"
+                        "  local t = {}\n"
+                        "  for i = 1, 50 do t[i] = { 'x' .. i } end\n"
+                        "  slm.sleep(600000)\n"
+                        "  for i = 1, 50 do assert(t[i][1] == 'x' .. i) end\n"
+                        "  slm.msg_publish('/lk/reuse', 'x')\n"
+                        "end)\n"
+                        "slm.task_pin(tid, 1)");
+        uint64_t t0 = timer_get_count();
+        bool parked = false;
+        while (!parked && w.id != 0 &&
+               timer_get_count() - t0 < 2u * timer_get_frequency()) {
+            parked = lk_is_sleeping(&w);
+            lk_relax();
+        }
+        struct task *second = w.id ? task_get(w.id) : NULL;
+        same_ctx = second && second->cleanup_arg == ctx;
+        struct lua_slm_usage u0, u1;
+        lua_slm_usage_for_test(&u0);
+        bool destroyed = task_destroy_gen(first, first->generation) != 0;
+        lua_slm_usage_for_test(&u1);
+        irq_restore(flags);
+
+        intact = lk_same(&u0, &u1);
+        uart_printf("  lua-kill context_reused: tries=%u same_ctx=%d parked=%d "
+                    "second holds before/after: ctxs=%u/%u state_slots=%u/%u "
+                    "subs=%u/%u heap_bytes=%u/%u\n",
+                    tries, same_ctx, parked, u0.task_ctxs, u1.task_ctxs,
+                    u0.state_slots, u1.state_slots, u0.msg_subs, u1.msg_subs,
+                    u0.heap_bytes, u1.heap_bytes);
+        bad_setup += parked && destroyed ? 0u : 1u;
+        if (second && intact && parked) {
+            task_sleep_wake(second);
+            if (test_wait_until("lk_second", lk_drained_and_ended, &w,
+                                TEST_WAIT_S(2)) < 0 ||
+                !lk_wait_end("lk_second", w.id)) {
+                bad_setup++;
+            }
+            ran_on = lk_finalizers_seen();
+        }
+        if (task_get(w.id)) {
+            (void)lk_lua_kill(w.id);    /* its memory may be gone: not woken */
+        }
+    }
+    lk_end("context_reused", 2, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(first != NULL, "no task was caught ended and not reclaimed");
+    TEST_ASSERT_TRUE_MESSAGE(same_ctx, "the second task did not get the first one's context");
+    TEST_ASSERT_TRUE_MESSAGE(intact, "reclaiming an ended Lua task released the "
+                                     "context's next task (#1555)");
+    TEST_ASSERT_TRUE_MESSAGE(bad_setup == 0, "a Lua task did not start or end as set up");
+    TEST_ASSERT_TRUE_MESSAGE(ran_on == 1, "the second task did not run to its end");
+}
+
+static void test_lua_close_twice(void)
+{
+    struct lk_usage base;
+    lk_begin(&base);
+    lua_State *L = lua_slm_newstate_admin();
+    struct lua_slm_usage u0 = { 0 }, u1 = { 0 };
+    if (L) {
+        lua_slm_close(L);
+        lua_slm_usage_for_test(&u0);
+        lua_slm_close(L);       /* nothing has allocated in between */
+        lua_slm_usage_for_test(&u1);
+    }
+    lk_end("close_twice", 1, L ? 0u : 1u, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(lk_same(&u0, &u1), "the second close released something");
 }
 
 /* ---------- Kill inside the allocator ---------- */
@@ -661,6 +842,8 @@ int test_suite_lua_task_kill(void)
     RUN_TEST(test_lua_kill_churn);
     RUN_TEST(test_lua_kill_at_exit);
     RUN_TEST(test_lua_kill_no_finalizers);
+    RUN_TEST(test_lua_end_context_reused);
+    RUN_TEST(test_lua_close_twice);
     RUN_TEST(test_lua_kill_mid_alloc);
     RUN_TEST(test_lua_heap_release_time);
     lk_close_all();     /* a failed TEST_ASSERT can have left them open */

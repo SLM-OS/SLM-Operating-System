@@ -81,7 +81,9 @@ struct lua_slm_usage {
     uint32_t state_slots;   /* lua_State slots (router mailbox ids) */
     uint32_t states;        /* live-state count that gates heap_reset() */
     uint32_t msg_subs;      /* slm.msg_subscribe entries, all states */
+    uint32_t router_subs;   /* exact-topic router entries of Lua mailboxes */
     uint32_t heap_bytes;    /* allocated bytes in the shared Lua heap */
+    uint32_t idle_releases; /* since boot: releases of a context not in use */
 };
 void lua_slm_usage_for_test(struct lua_slm_usage *u);
 size_t lua_heap_used_for_test(void);

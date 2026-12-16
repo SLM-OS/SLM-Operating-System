@@ -153,6 +153,10 @@ finalizers and `__close` variables are dropped, not called. A script that has
 something to finish has to let `fn` return. The kill can return just before
 the release, when another CPU reclaims the task.
 
+The release covers those three things only. A binding that was running when the
+task was killed does not finish, so temporary pages it had allocated stay
+allocated, and a lock other than a `pi_mutex` that it held stays held (#1500).
+
 `task_pin` returns `false` for bad arguments, and also when the pin was
 recorded but the task stayed between two run queues for 100 ms and was not
 moved (`SCHED_AFFINITY_TRANSIT_US`).
