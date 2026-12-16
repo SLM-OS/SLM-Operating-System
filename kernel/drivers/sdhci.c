@@ -179,6 +179,7 @@
 #define MMC_SELECT_CARD             7       /* CMD7,  R1b */
 #define SD_SEND_IF_COND             8       /* CMD8,  R7 */
 #define MMC_SEND_CSD                9       /* CMD9,  R2 */
+#define MMC_SEND_STATUS             13      /* CMD13, R1 */
 #define MMC_SET_BLOCKLEN            16      /* CMD16, R1 */
 #define MMC_READ_SINGLE_BLOCK       17      /* CMD17, R1 (data) */
 #define MMC_READ_MULTIPLE_BLOCK     18      /* CMD18, R1 (data) */
@@ -186,6 +187,15 @@
 #define MMC_WRITE_MULTIPLE_BLOCK    25      /* CMD25, R1 (data) */
 #define MMC_APP_CMD                 55      /* CMD55, R1 (prefix) */
 #define SD_APP_OP_COND              41      /* ACMD41, R3 */
+
+/* R1 card status: the states and the errors a finished write can report. */
+#define SD_R1_READY_FOR_DATA        (1u << 8)
+#define SD_R1_STATE(r1)             (((r1) >> 9) & 0xFu)
+#define SD_R1_STATE_TRAN            4u
+#define SD_R1_WRITE_ERRORS          ((1u << 26)  /* WP_VIOLATION */ \
+                                   | (1u << 21)  /* CARD_ECC_FAILED */ \
+                                   | (1u << 20)  /* CC_ERROR */ \
+                                   | (1u << 19)) /* ERROR */
 
 /* CMD8 argument: VHS=1 (2.7..3.6V), check pattern 0xAA. */
 #define SD_IF_COND_VHS_27_36        0x100
@@ -845,10 +855,40 @@ static int sdhci_blkdev_erase(struct blkdev *dev, uint32_t block)
 
 static int sdhci_blkdev_sync(struct blkdev *dev)
 {
-    /* No write cache to flush — every CMD24/25 lands on the card
-     * before transfer-complete fires. */
-    (void)dev;
-    return BLKDEV_OK;
+    /* sdhci_pio_write() already waits for transfer-complete. Ask the card
+     * itself as well (CMD13): it must be back in the transfer state and
+     * ready, and it reports here a write whose programming failed. The
+     * driver never enables the optional SD card cache, so a card that
+     * answers "ready" has nothing left to write. */
+    struct sdhci_priv *p = dev->priv;
+    const uint64_t deadline = timer_get_count() +
+        ((uint64_t)SDHCI_OP_TIMEOUT_US * timer_get_frequency()) / 1000000ULL;
+
+    do {
+        struct sdhci_cmd c;
+        memset(&c, 0, sizeof(c));
+        c.index = MMC_SEND_STATUS;
+        c.resp_type = SDHCI_CMD_RESP_48;
+        c.argument = p->rca;
+        irq_flags_t flags = spin_lock_irqsave(&p->lock);
+        int rc = sdhci_send_cmd(p, &c);
+        spin_unlock_irqrestore(&p->lock, flags);
+        if (rc != 0) {
+            return BLKDEV_ERR_IO;
+        }
+        if (c.resp[0] & SD_R1_WRITE_ERRORS) {
+            ERROR("sdhci: card reports a failed write, status=0x%08x", c.resp[0]);
+            return BLKDEV_ERR_IO;
+        }
+        if ((c.resp[0] & SD_R1_READY_FOR_DATA) &&
+            SD_R1_STATE(c.resp[0]) == SD_R1_STATE_TRAN) {
+            return BLKDEV_OK;
+        }
+        timer_busy_wait_us(50);
+    } while (timer_get_count() < deadline);
+
+    ERROR("sdhci: card still busy at sync");
+    return BLKDEV_ERR_IO;
 }
 
 static const struct blkdev_ops sdhci_ops = {

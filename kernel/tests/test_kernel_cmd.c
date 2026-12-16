@@ -28,6 +28,7 @@
 #include "../include/littlefs_slm.h"
 #include "../include/littlefs_vfs.h"
 #include "../lib/fatfs/ff.h"
+#include "../lib/fatfs/diskio.h"
 #include "../lib/littlefs/lfs.h"
 
 #include <stdint.h>
@@ -44,6 +45,7 @@
 #define KERNEL_IMG_PATH       VOL "/kernel_2712.img"
 #define TRYBOOT_IMG_PATH      VOL "/tryboot.img"
 #define TRYBOOT_SHA_PATH      VOL "/tryboot.sha"
+#define OLD_KERNEL_PATH       VOL "/kernel_2712.old"
 
 /* The test kernel mounts /mnt/files at boot (main.c). We piggy-back
  * on that mount rather than building a second one — vfs_mount
@@ -407,6 +409,11 @@ static void test_no_subcommand_rejected(void)
  * directory, FAT and FSINFO updates. The log is a stack, so a follow-up
  * command can run on a cut card and be undone too.
  *
+ * Writes are also grouped by the sync that follows them. The reordering
+ * tests cut the power inside a group and let each of its blocks land or
+ * not, whatever the order of the writes, as a card that buffers writes
+ * until a sync could do.
+ *
  * Not modelled: a card that damages blocks it was not writing, or that
  * leaves the block being written half old and half new. */
 
@@ -416,10 +423,14 @@ static void test_no_subcommand_rejected(void)
 #define PC_IMAGE_SIZE         (80u * 1024u)   /* chain spans two FAT sectors at 512 B clusters */
 #define PC_DIR_ALIGNMENTS     16u             /* directory entries per 512-byte sector */
 #define PC_NO_FAIL            UINT32_MAX
+#define PC_SYNC_MAX           64u
+#define PC_GROUP_BLOCKS_MAX   256u
+#define PC_RANDOM_LANDINGS    16u             /* per group too big to enumerate */
 
 struct pc_log_entry {
     uint32_t block;
     uint8_t  before[PC_BLOCK];
+    uint8_t  after[PC_BLOCK];
 };
 
 static struct {
@@ -434,6 +445,9 @@ static struct {
                                        * returns from the helper it is in */
     uint32_t             start;       /* log depth of the populated card */
     unsigned             bad;         /* cut points with no whole kernel */
+    uint32_t             settled;     /* writes before this are on the card */
+    uint32_t             sync_at[PC_SYNC_MAX];   /* log depth at each sync */
+    uint32_t             syncs;
 } g_pc;
 
 static int pc_read(struct blkdev *dev, uint32_t block, uint32_t off,
@@ -461,12 +475,13 @@ static int pc_prog(struct blkdev *dev, uint32_t block, uint32_t off,
         }
         struct pc_log_entry *e = &g_pc.log[g_pc.writes];
         e->block = block + i;
+        memcpy(e->after, (const uint8_t *)buffer + i * PC_BLOCK, PC_BLOCK);
         int rc = g_pc.ram->ops->read(g_pc.ram, e->block, 0, e->before, PC_BLOCK);
         if (rc != BLKDEV_OK) {
             return rc;
         }
         rc = g_pc.ram->ops->prog(g_pc.ram, e->block, 0,
-                                 (const uint8_t *)buffer + i * PC_BLOCK, PC_BLOCK);
+                                 e->after, PC_BLOCK);
         if (rc != BLKDEV_OK) {
             return rc;
         }
@@ -475,7 +490,18 @@ static int pc_prog(struct blkdev *dev, uint32_t block, uint32_t off,
     return BLKDEV_OK;
 }
 
-static const struct blkdev_ops pc_ops = { .read = pc_read, .prog = pc_prog };
+static int pc_sync(struct blkdev *dev)
+{
+    (void)dev;
+    if (g_pc.syncs < PC_SYNC_MAX) {
+        g_pc.sync_at[g_pc.syncs++] = g_pc.writes;
+    }
+    return BLKDEV_OK;
+}
+
+static const struct blkdev_ops pc_ops = {
+    .read = pc_read, .prog = pc_prog, .sync = pc_sync,
+};
 
 /* Put the card back to the state it had after `depth` logged writes. */
 static void pc_undo_to(uint32_t depth)
@@ -487,9 +513,14 @@ static void pc_undo_to(uint32_t depth)
     }
 }
 
-/* Image contents: `which` 0 is the kernel on the card, 1 the staged one. */
+/* Image contents: `which` 0 is the kernel on the card, 1 the staged one,
+ * 2 the file that `kernel stage` copies from /mnt/files. */
 static void pc_image_chunk(int which, uint32_t chunk, uint8_t *buf)
 {
+    if (which == 2) {
+        memcpy(buf, source_payload + chunk * PC_BLOCK, PC_BLOCK);
+        return;
+    }
     for (uint32_t i = 0; i < PC_BLOCK; i++) {
         buf[i] = (uint8_t)(i + chunk * 7u + (which ? 0x80u : 0u));
     }
@@ -516,8 +547,9 @@ static bool pc_file_is_image(const char *path, int which)
     if (f_open(&fp, path, FA_READ) != FR_OK) {
         return false;
     }
-    bool ok = f_size(&fp) == PC_IMAGE_SIZE;
-    for (uint32_t c = 0; ok && c < PC_IMAGE_SIZE / PC_BLOCK; c++) {
+    uint32_t size = which == 2 ? SOURCE_PAYLOAD_SIZE : PC_IMAGE_SIZE;
+    bool ok = f_size(&fp) == size;
+    for (uint32_t c = 0; ok && c < size / PC_BLOCK; c++) {
         UINT n = 0;
         pc_image_chunk(which, c, want);
         ok = f_read(&fp, got, PC_BLOCK, &n) == FR_OK && n == PC_BLOCK &&
@@ -527,19 +559,29 @@ static bool pc_file_is_image(const char *path, int which)
     return ok;
 }
 
-/* Would a plain power-on find a whole kernel? The card's config.txt has
- * `kernel=kernel_2712.img` (deploy/pi5/config.txt), so that is the only
- * name that counts; it must hold all of the old or all of the new image. */
-static bool pc_card_boots(void)
+/* Which whole image a plain power-on would load, or -1 for none. The
+ * card's config.txt has `kernel=kernel_2712.img` (deploy/pi5/config.txt),
+ * so that is the only name that counts. */
+static int pc_kernel_on_card(void)
 {
     static FATFS fs;
+    int found = -1;
     fatfs_disk_attach(&g_pc.dev);
-    bool ok = f_mount(&fs, VOL, 1) == FR_OK &&
-              (pc_file_is_image(KERNEL_IMG_PATH, 0) ||
-               pc_file_is_image(KERNEL_IMG_PATH, 1));
+    if (f_mount(&fs, VOL, 1) == FR_OK) {
+        for (int which = 0; which < 3 && found < 0; which++) {
+            if (pc_file_is_image(KERNEL_IMG_PATH, which)) {
+                found = which;
+            }
+        }
+    }
     f_mount(NULL, VOL, 0);
     fatfs_disk_detach();
-    return ok;
+    return found;
+}
+
+static bool pc_card_boots(void)
+{
+    return pc_kernel_on_card() >= 0;
 }
 
 static void pc_card_create(void)
@@ -602,6 +644,7 @@ static void pc_card_populate(unsigned pads)
         TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
     }
     pc_write_image(KERNEL_IMG_PATH, 0);
+    g_pc.settled = g_pc.writes;
     pc_write_image(TRYBOOT_IMG_PATH, 1);
 
     /* The sidecar `kernel stage` writes: SHA-256 in hex plus newline. */
@@ -715,6 +758,7 @@ static void pc_promote_write_error_sweep(void)
             int rc = shell_execute("kernel promote");
             bool hit = g_pc.fail_at == PC_NO_FAIL;
             g_pc.fail_at = PC_NO_FAIL;
+            TEST_ASSERT_TRUE(rc != 0 || pc_kernel_on_card() == 1);
             if (!hit) {
                 TEST_ASSERT_EQUAL_INT(0, rc);
                 TEST_ASSERT_TRUE(n > 0);
@@ -738,6 +782,374 @@ static void test_promote_write_error_keeps_a_whole_kernel(void)
         pc_promote_write_error_sweep();
     }
     pc_card_destroy();
+    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
+}
+
+/* ---- Writes that land in any order until a sync ---- */
+
+static void pc_raw_write(uint32_t block, const uint8_t *data)
+{
+    (void)g_pc.ram->ops->prog(g_pc.ram, block, 0, data, PC_BLOCK);
+}
+
+static uint32_t pc_random(void)
+{
+    static uint32_t x = 0x1552u;       /* fixed seed: failures repeat */
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return x;
+}
+
+/* The power is cut while log entries [from, to) are unsynced. Try the
+ * ways they can have landed: every block keeps its old contents or gets
+ * any one of the versions written to it. All combinations if there are
+ * few, else random ones, plus, with `singles`, each block missing alone
+ * and each landing alone. `followup` as in pc_promote_cut_sweep(). */
+static void pc_try_landings(uint32_t from, uint32_t to, uint32_t end,
+                            bool singles, const char *followup)
+{
+    static uint32_t blocks[PC_GROUP_BLOCKS_MAX];
+    static uint8_t versions[PC_GROUP_BLOCKS_MAX], pick[PC_GROUP_BLOCKS_MAX];
+    uint32_t n = 0;
+
+    for (uint32_t i = from; i < to; i++) {
+        uint32_t b = 0;
+        while (b < n && blocks[b] != g_pc.log[i].block) {
+            b++;
+        }
+        if (b == n) {
+            TEST_ASSERT_TRUE(n < PC_GROUP_BLOCKS_MAX);
+            blocks[n] = g_pc.log[i].block;
+            versions[n++] = 0;
+        }
+        versions[b]++;
+    }
+    uint32_t all = 1;
+    for (uint32_t b = 0; b < n && all <= 512u; b++) {
+        all *= versions[b] + 1u;
+    }
+    bool enumerate = all <= 512u;
+    uint32_t single = singles ? n : 0;
+    uint32_t tries = enumerate ? all : 2u * single + PC_RANDOM_LANDINGS;
+
+    for (uint32_t t = 0; t < tries; t++) {
+        uint32_t code = t;
+        for (uint32_t b = 0; b < n; b++) {
+            if (enumerate) {
+                pick[b] = (uint8_t)(code % (versions[b] + 1u));
+                code /= versions[b] + 1u;
+            } else if (t < single) {
+                pick[b] = b == t ? 0 : versions[b];
+            } else if (t < 2u * single) {
+                pick[b] = b == t - single ? versions[b] : 0;
+            } else {
+                pick[b] = (uint8_t)(pc_random() % (versions[b] + 1u));
+            }
+        }
+        /* The card is at `from`: put the picked version of each block on it. */
+        for (uint32_t b = 0; b < n; b++) {
+            unsigned seen = 0;
+            for (uint32_t i = from; i < to; i++) {
+                if (g_pc.log[i].block == blocks[b] && ++seen == pick[b]) {
+                    pc_raw_write(blocks[b], g_pc.log[i].after);
+                }
+            }
+        }
+        bool ok = pc_card_boots();
+        if (ok && followup) {
+            g_pc.writes = end;         /* log it above the promote's writes */
+            (void)shell_execute(followup);
+            ok = pc_card_boots();
+            pc_undo_to(end);
+        }
+        if (!ok) {
+            g_pc.bad++;
+        }
+        /* Back to `from`: the first `before` of each block. */
+        for (uint32_t i = to; i-- > from; ) {
+            pc_raw_write(g_pc.log[i].block, g_pc.log[i].before);
+        }
+        g_pc.writes = from;
+    }
+}
+
+/* Every group of one promote, for every directory alignment. The first
+ * group reaches back to the staging of the new image, as if `kernel
+ * stage` had not synced: only promote's own first sync settles it. */
+static void pc_reorder_sweep(const char *followup)
+{
+    g_pc.bad = 0;
+    for (unsigned pads = 0; pads < PC_DIR_ALIGNMENTS; pads++) {
+        pc_card_populate(pads);
+        TEST_ASSERT_TRUE(g_pc.ready);
+        g_pc.syncs = 0;
+        TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel promote"));
+        uint32_t end = g_pc.writes, syncs = g_pc.syncs, to = end;
+        TEST_ASSERT_TRUE(syncs > 0 && syncs < PC_SYNC_MAX);
+        unsigned bad_before = g_pc.bad;
+
+        /* Newest group first, undoing as it goes. */
+        for (uint32_t s = syncs + 1; s-- > 0; ) {
+            uint32_t from = s > 0 ? g_pc.sync_at[s - 1] : g_pc.settled;
+            if (from < to) {
+                pc_undo_to(from);
+                pc_try_landings(from, to, end, pads == 13 && !followup,
+                                followup);
+                to = from;
+            }
+        }
+        TEST_ASSERT_EQUAL_UINT32(g_pc.settled, to);
+        TEST_ASSERT_FALSE(g_pc.overflow);
+        if (g_pc.bad != bad_before) {
+            uart_printf("  promote with reordered writes%s%s: dir alignment "
+                        "%u: no whole kernel_2712.img in %u case(s)\n",
+                        followup ? " + " : "", followup ? followup : "",
+                        pads, g_pc.bad - bad_before);
+        }
+    }
+}
+
+static void pc_reorder_test(const char *followup)
+{
+    pc_card_create();
+    if (g_pc.ready) {
+        pc_reorder_sweep(followup);
+    }
+    pc_card_destroy();
+    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
+}
+
+static void test_promote_reordered_writes_keep_a_whole_kernel(void)
+{
+    pc_reorder_test(NULL);
+}
+
+static void test_rollback_after_reordered_promote_keeps_kernel(void)
+{
+    pc_reorder_test("kernel rollback");
+}
+
+static void test_promote_after_reordered_promote_keeps_kernel(void)
+{
+    pc_reorder_test("kernel promote");
+}
+
+static void test_stage_after_promote_power_cut_keeps_kernel(void)
+{
+    setup_source_vfs();
+    pc_sweep_test("kernel stage " SOURCE_VFS_PATH);
+    teardown_source_vfs();
+}
+
+/* ---- What promote leaves, and what it refuses ---- */
+
+/* Clusters marked used in the first FAT copy. */
+static uint32_t pc_used_clusters(const FATFS *fs)
+{
+    static uint8_t sector[PC_BLOCK];
+    uint32_t used = 0;
+    for (uint32_t c = 2; c < fs->n_fatent; c++) {
+        if (c == 2 || c % 128u == 0) {
+            (void)disk_read(0, sector, fs->fatbase + c / 128u, 1);
+        }
+        const uint8_t *e = sector + (c % 128u) * 4u;
+        if (e[0] | e[1] | e[2] | (e[3] & 0x0Fu)) {
+            used++;
+        }
+    }
+    return used;
+}
+
+/* A finished promote frees the old kernel: one image's clusters plus the
+ * root directory's stay in use, and no other name is left. */
+static void pc_check_finished_promote(void)
+{
+    static FATFS fs;
+    FILINFO fno;
+    fatfs_disk_attach(&g_pc.dev);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
+    TEST_ASSERT_TRUE(pc_file_is_image(KERNEL_IMG_PATH, 1));
+    TEST_ASSERT_EQUAL_INT(FR_NO_FILE, f_stat(TRYBOOT_IMG_PATH, &fno));
+    TEST_ASSERT_EQUAL_INT(FR_NO_FILE, f_stat(TRYBOOT_SHA_PATH, &fno));
+    TEST_ASSERT_EQUAL_INT(FR_NO_FILE, f_stat(OLD_KERNEL_PATH, &fno));
+    uint32_t used = pc_used_clusters(&fs);
+    uint32_t image = PC_IMAGE_SIZE / PC_BLOCK;
+    TEST_ASSERT_TRUE(used > image && used <= image + 3u);
+}
+
+static void test_promote_frees_the_old_kernel(void)
+{
+    pc_card_create();
+    for (unsigned pads = 0; g_pc.ready && pads < PC_DIR_ALIGNMENTS; pads++) {
+        pc_card_populate(pads);
+        if (g_pc.ready) {
+            (void)shell_execute("kernel promote");
+            pc_check_finished_promote();
+            f_mount(NULL, VOL, 0);
+            fatfs_disk_detach();
+        }
+    }
+    pc_card_destroy();
+}
+
+typedef void (*pc_damage_fn)(FATFS *fs);
+
+static void damage_no_sidecar(FATFS *fs)
+{
+    (void)fs;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_unlink(TRYBOOT_SHA_PATH));
+}
+
+static void pc_overwrite(const char *path, uint32_t at, char c)
+{
+    static FIL fp;
+    UINT n = 0;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, path, FA_WRITE | FA_OPEN_EXISTING));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_lseek(&fp, at));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_write(&fp, &c, 1, &n));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
+static void damage_sidecar_not_hex(FATFS *fs)
+{
+    (void)fs;
+    pc_overwrite(TRYBOOT_SHA_PATH, 5, 'x');
+}
+
+static void damage_one_image_byte(FATFS *fs)
+{
+    (void)fs;
+    pc_overwrite(TRYBOOT_IMG_PATH, PC_IMAGE_SIZE - 1u, 0x55);
+}
+
+static void damage_truncated_image(FATFS *fs)
+{
+    static FIL fp;
+    (void)fs;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, TRYBOOT_IMG_PATH, FA_WRITE));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_lseek(&fp, PC_IMAGE_SIZE / 2u));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_truncate(&fp));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
+static void damage_empty_image(FATFS *fs)
+{
+    static FIL fp;
+    (void)fs;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, TRYBOOT_IMG_PATH,
+                                        FA_WRITE | FA_CREATE_ALWAYS));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
+/* The second copy of the FAT loses the image's last link: the file still
+ * reads back whole through the first copy. */
+static void damage_second_fat(FATFS *fs)
+{
+    static FIL fp;
+    static uint8_t sector[PC_BLOCK];
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, TRYBOOT_IMG_PATH, FA_READ));
+    uint32_t last = fp.obj.sclust + PC_IMAGE_SIZE / PC_BLOCK - 1u;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+    LBA_t at = fs->fatbase + fs->fsize + last / 128u;
+    TEST_ASSERT_EQUAL_INT(RES_OK, disk_read(0, sector, at, 1));
+    uint8_t *e = sector + (last % 128u) * 4u;
+    TEST_ASSERT_EQUAL_HEX8(0xFF, e[0]);        /* the end-of-chain mark */
+    memset(e, 0, 4);
+    TEST_ASSERT_EQUAL_INT(RES_OK, disk_write(0, sector, at, 1));
+}
+
+/* Promote must refuse the damaged card without writing to it. */
+static void pc_refused_test(pc_damage_fn damage)
+{
+    static FATFS fs;
+    int rc = 0, kernel = -1;
+    uint32_t writes = 1;
+    pc_card_create();
+    if (g_pc.ready) {
+        pc_card_populate(3);
+    }
+    if (g_pc.ready) {
+        fatfs_disk_attach(&g_pc.dev);
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
+        damage(&fs);
+        f_mount(NULL, VOL, 0);
+        fatfs_disk_detach();
+        uint32_t start = g_pc.writes;
+        rc = shell_execute("kernel promote");
+        writes = g_pc.writes - start;
+        kernel = pc_kernel_on_card();
+    }
+    pc_card_destroy();
+    TEST_ASSERT_TRUE(rc != 0);
+    TEST_ASSERT_EQUAL_UINT32(0, writes);
+    TEST_ASSERT_EQUAL_INT(0, kernel);
+}
+
+static void test_promote_refuses_missing_sidecar(void)
+{
+    pc_refused_test(damage_no_sidecar);
+}
+
+static void test_promote_refuses_malformed_sidecar(void)
+{
+    pc_refused_test(damage_sidecar_not_hex);
+}
+
+static void test_promote_refuses_image_not_matching_sidecar(void)
+{
+    pc_refused_test(damage_one_image_byte);
+}
+
+static void test_promote_refuses_truncated_image(void)
+{
+    pc_refused_test(damage_truncated_image);
+}
+
+static void test_promote_refuses_empty_image(void)
+{
+    pc_refused_test(damage_empty_image);
+}
+
+static void test_promote_refuses_bad_second_fat(void)
+{
+    pc_refused_test(damage_second_fat);
+}
+
+/* Cut the power after every block write of a `kernel stage` over an
+ * older staged image, then promote what is there. */
+static void pc_stage_cut_sweep(void)
+{
+    g_pc.bad = 0;
+    pc_card_populate(0);
+    TEST_ASSERT_TRUE(g_pc.ready);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel stage " SOURCE_VFS_PATH));
+    uint32_t total = g_pc.writes - g_pc.start;
+    for (uint32_t n = total + 1; n-- > 0; ) {
+        pc_undo_to(g_pc.start + n);
+        int rc = shell_execute("kernel promote");
+        int kernel = pc_kernel_on_card();
+        /* Promoted the old or the new staged image whole, or refused. */
+        if (kernel < 0 || (rc != 0 && kernel != 0)) {
+            g_pc.bad++;
+        }
+        if (n == total) {
+            TEST_ASSERT_EQUAL_INT(0, rc);
+            TEST_ASSERT_EQUAL_INT(2, kernel);
+        }
+    }
+    TEST_ASSERT_FALSE(g_pc.overflow);
+}
+
+static void test_promote_after_stage_power_cut_keeps_a_whole_kernel(void)
+{
+    setup_source_vfs();
+    pc_card_create();
+    if (g_pc.ready) {
+        pc_stage_cut_sweep();
+    }
+    pc_card_destroy();
+    teardown_source_vfs();
     TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
 }
 
@@ -777,6 +1189,18 @@ int test_suite_kernel_cmd(void)
     RUN_TEST(test_rollback_after_promote_power_cut_keeps_kernel);
     RUN_TEST(test_promote_after_promote_power_cut_keeps_kernel);
     RUN_TEST(test_promote_write_error_keeps_a_whole_kernel);
+    RUN_TEST(test_promote_reordered_writes_keep_a_whole_kernel);
+    RUN_TEST(test_rollback_after_reordered_promote_keeps_kernel);
+    RUN_TEST(test_promote_after_reordered_promote_keeps_kernel);
+    RUN_TEST(test_stage_after_promote_power_cut_keeps_kernel);
+    RUN_TEST(test_promote_frees_the_old_kernel);
+    RUN_TEST(test_promote_refuses_missing_sidecar);
+    RUN_TEST(test_promote_refuses_malformed_sidecar);
+    RUN_TEST(test_promote_refuses_image_not_matching_sidecar);
+    RUN_TEST(test_promote_refuses_truncated_image);
+    RUN_TEST(test_promote_refuses_empty_image);
+    RUN_TEST(test_promote_refuses_bad_second_fat);
+    RUN_TEST(test_promote_after_stage_power_cut_keeps_a_whole_kernel);
 
     return UnityEnd();
 }

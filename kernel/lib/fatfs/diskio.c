@@ -23,6 +23,13 @@
 #include "../../include/blkdev.h"
 
 #include <stdint.h>
+#include <string.h>
+
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+#include "../../include/fat32.h"
+#include "../../include/kprintf.h"
+#include "../../include/timer.h"
+#endif
 
 /* Pin the assumptions baked into this shim: a fixed 512-byte sector
  * size, and FatFs's MBR multi-partition mode wired through
@@ -39,6 +46,11 @@ _Static_assert(FF_MULTI_PARTITION == 1,
  * a backing blkdev is wired in. Single disk = single global pointer;
  * keep the shim small. */
 static struct blkdev *fatfs_attached_dev = NULL;
+
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+const char *g_promote_step;
+unsigned g_promote_write;
+#endif
 
 void fatfs_disk_attach(struct blkdev *dev)
 {
@@ -111,6 +123,38 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
     return (rc == BLKDEV_OK) ? RES_OK : RES_ERROR;
 }
 
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+/* #1552 validation build: announce the coming write and delay it.
+ * g_promote_step is set during a promote. */
+static void promote_stretch(const BYTE *buff, uint32_t sector, UINT count)
+{
+    struct blkdev *dev = fatfs_attached_dev;
+    unsigned rewrites = 0;
+
+    g_promote_write++;
+    uart_printf("[promote-cut] W%u wait lba=%u x%u %s\n", g_promote_write,
+                sector, (unsigned)count, g_promote_step);
+#if defined(CONFIG_PROMOTE_HAMMER_SWITCH)
+    static BYTE old[FF_MAX_SS];
+    if (strcmp(g_promote_step, "SWITCH") == 0 && count == 1 &&
+        dev->ops->read(dev, sector, 0, old, sizeof(old)) == BLKDEV_OK) {
+        uint64_t end = timer_get_count() +
+            (uint64_t)CONFIG_PROMOTE_STRETCH_MS * timer_get_frequency() / 1000u;
+        while (timer_get_count() < end) {
+            (void)dev->ops->prog(dev, sector, 0, buff, sizeof(old));
+            (void)dev->ops->prog(dev, sector, 0, old, sizeof(old));
+            rewrites++;
+        }
+    } else
+#endif
+    {
+        timer_busy_wait_us(CONFIG_PROMOTE_STRETCH_MS * 1000u);
+    }
+    uart_printf("[promote-cut] W%u go (rewrites=%u)\n", g_promote_write, rewrites);
+    (void)dev;
+}
+#endif
+
 DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
 {
     if (pdrv != 0 || !fatfs_attached_dev) {
@@ -126,11 +170,21 @@ DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count)
     if (bytes == 0) {
         return RES_PARERR;
     }
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+    if (g_promote_step) {
+        promote_stretch(buff, (uint32_t)sector, count);
+    }
+#endif
     int rc = fatfs_attached_dev->ops->prog(
         fatfs_attached_dev,
         (uint32_t)sector, 0,
         buff,
         bytes);
+#if defined(CONFIG_PROMOTE_STRETCH_MS)
+    if (g_promote_step) {
+        uart_printf("[promote-cut] W%u done rc=%d\n", g_promote_write, rc);
+    }
+#endif
     return (rc == BLKDEV_OK) ? RES_OK : RES_ERROR;
 }
 

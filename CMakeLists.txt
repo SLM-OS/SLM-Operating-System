@@ -324,6 +324,22 @@ option(SWO_DIAG "R3 NOT-FINISHED scheduler state dump (#1262, debug only)" OFF)
 if(SWO_DIAG)
     add_compile_definitions(CONFIG_SWO_DIAG=1)
 endif()
+# PROMOTE_STRETCH_MS (#1552, hardware validation only): wait this long
+# before every block write that FatFs or `kernel promote` makes during a
+# promote, and print a marker before and after it, so that power cuts can
+# be aimed at a known step. 0 (default) compiles it out.
+set(PROMOTE_STRETCH_MS "0" CACHE STRING "Delay per block write in kernel promote, ms (validation builds)")
+if(PROMOTE_STRETCH_MS GREATER 0)
+    add_compile_definitions(CONFIG_PROMOTE_STRETCH_MS=${PROMOTE_STRETCH_MS})
+endif()
+# With PROMOTE_STRETCH_MS: spend the delay before the write that switches
+# kernels rewriting that sector, alternately with the new and the old
+# contents, so that a cut can land inside a real write of it.
+option(PROMOTE_HAMMER_SWITCH "Rewrite the switch sector during its delay (validation builds)" OFF)
+if(PROMOTE_HAMMER_SWITCH)
+    add_compile_definitions(CONFIG_PROMOTE_HAMMER_SWITCH=1)
+endif()
+
 # RACE_INJECT (epic #1365, scheduler-correctness gauntlet): debug-only delay
 # injection at racing points (kernel/include/race_inject.h). Off, the
 # RACE_INJECT_POINT() macro is empty and race_inject.c is not built.
@@ -1068,6 +1084,7 @@ set(KERNEL_SOURCES
     # surface. Compiles on every platform; non-Pi-5 platforms get
     # the no-op activate path.
     kernel/src/kernel_cmd.c
+    kernel/src/fat_entry.c
 
     # Component system and FFI (x86-64 provides stubs in platform_x86.c)
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/component.c>
@@ -2974,13 +2991,13 @@ boot
             #    -H records the partition start (hidden_sectors); -T is
             #    the FAT total sector count. With 131072 sectors (> 65535)
             #    mformat writes TotSec32 correctly for FAT32.
-            COMMAND ${MFORMAT} -i ${X86_DISK_IMG}@@1M
+            COMMAND ${MFORMAT} -i ${X86_DISK_IMG}1M
                     -F -v SLMOS -H ${X86_ESP_FIRST_SECTOR} -T ${X86_ESP_SECTOR_COUNT} ::
-            COMMAND ${MMD} -i ${X86_DISK_IMG}@@1M ::/EFI
-            COMMAND ${MMD} -i ${X86_DISK_IMG}@@1M ::/EFI/BOOT
-            COMMAND ${MMD} -i ${X86_DISK_IMG}@@1M ::/slmos
-            COMMAND ${MCOPY} -i ${X86_DISK_IMG}@@1M ${X86_GRUB_EFI} ::/EFI/BOOT/BOOTX64.EFI
-            COMMAND ${MCOPY} -i ${X86_DISK_IMG}@@1M $<TARGET_FILE:slmos.elf> ::/slmos/kernel.elf
+            COMMAND ${MMD} -i ${X86_DISK_IMG}1M ::/EFI
+            COMMAND ${MMD} -i ${X86_DISK_IMG}1M ::/EFI/BOOT
+            COMMAND ${MMD} -i ${X86_DISK_IMG}1M ::/slmos
+            COMMAND ${MCOPY} -i ${X86_DISK_IMG}1M ${X86_GRUB_EFI} ::/EFI/BOOT/BOOTX64.EFI
+            COMMAND ${MCOPY} -i ${X86_DISK_IMG}1M $<TARGET_FILE:slmos.elf> ::/slmos/kernel.elf
             DEPENDS ${X86_GRUB_EFI} slmos.elf
             COMMENT "Building UEFI disk image ${X86_DISK_IMG}"
             VERBATIM

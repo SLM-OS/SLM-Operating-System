@@ -405,11 +405,22 @@ before making it permanent.
 | `kernel status` | Boot volume and staged image |
 | `kernel stage <path>` | Copy an image of up to 16 MB to `0:/tryboot.img`, and its SHA-256 to `0:/tryboot.sha` |
 | `kernel activate` | Arm the firmware's one-shot tryboot and reset. The firmware then uses `tryboot.txt` (`deploy/pi5/tryboot.txt`) for one boot |
-| `kernel promote` | Replace `0:/kernel_2712.img` with the staged image |
+| `kernel promote` | Make the staged image the active kernel, `0:/kernel_2712.img`. Refused, with the active kernel unchanged, when `tryboot.sha` is missing or does not match `tryboot.img` |
 | `kernel rollback` | Delete the staged image and clear the tryboot flag |
 
-`promote` deletes the old kernel before it renames the new one. Power lost
-between the two leaves the card without `kernel_2712.img`.
+`promote` switches kernels with one 512-byte write: it points the directory
+entry of `kernel_2712.img` at the staged image's clusters. Power lost before
+that write leaves the old kernel, after it the new one, and either is complete
+(#1552). The old kernel is deleted afterwards; none is kept. The guarantee
+assumes that the card finishes or drops a single block write and does not
+damage blocks it was not writing.
+
+A power cut during `promote` can leave `tryboot.img` or a temporary
+`kernel_2712.old` naming the same clusters as the active kernel. The next
+`kernel stage`, `promote` or `rollback` removes the extra name and keeps the
+clusters. Until one of them has run, these two files must not be overwritten or
+deleted from another system (an SDWire host or Pi OS), and the card must not be
+repaired with `fsck`: freeing the extra name there destroys the active kernel.
 
 On other platforms the command is present but reports that there is no boot
 volume.
