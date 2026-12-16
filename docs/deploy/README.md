@@ -44,8 +44,8 @@ For runtime policy replacement, authoritative boot-managed blob storage
 now lives persistently on the boot FAT volume under `0:/slmstore/`.
 `/mnt/files` remains the standard writable ingress and staging
 workspace used by `slm-put.py`, `slm-modelctl.py`, and shell upload
-flows. It is on the SD card on the Pi 5, and a RAM disk on every other
-platform, where files staged there are lost at reboot
+flows. It is on the SD card on the Pi 5 (board check pending, #1551), and a
+RAM disk on every other platform, where files staged there are lost at reboot
 ([`filesystem.md`](../filesystem.md#what-survives-a-reboot)).
 
 ---

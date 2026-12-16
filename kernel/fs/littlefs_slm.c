@@ -16,6 +16,7 @@
 #include "../include/littlefs_slm.h"
 #include "../include/pmm.h"
 #include "../include/spinlock.h"
+#include "../include/timer.h"
 #include "../include/debug.h"
 #include "../include/string.h"
 
@@ -82,7 +83,28 @@ struct lfs_mount {
 
     /* Synchronization */
     spinlock_t lock;
+    uint64_t locked_at;                  /* timer count, for max_hold */
+    uint64_t max_hold;                   /* longest time with interrupts off */
 };
+
+/* Every operation holds the lock with interrupts off, the card I/O of a sync
+ * included. max_hold keeps the longest such time, so that it can be read on a
+ * board (#1450). */
+static irq_flags_t mnt_lock(struct lfs_mount *mnt)
+{
+    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    mnt->locked_at = timer_get_count();
+    return flags;
+}
+
+static void mnt_unlock(struct lfs_mount *mnt, irq_flags_t flags)
+{
+    const uint64_t held = timer_get_count() - mnt->locked_at;
+    if (held > mnt->max_hold) {
+        mnt->max_hold = held;
+    }
+    spin_unlock_irqrestore(&mnt->lock, flags);
+}
 
 /* Static mount pool */
 static struct lfs_mount mounts[LFS_MAX_MOUNTS];
@@ -390,7 +412,7 @@ int littlefs_unmount(struct lfs_mount *mnt)
         return LFS_ERR_INVAL;
     }
 
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
 
     /* Close any open files */
     for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
@@ -410,7 +432,7 @@ int littlefs_unmount(struct lfs_mount *mnt)
 
     int err = lfs_unmount(&mnt->lfs);
 
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
 
     if (err == 0) {
         INFO("Unmounted LittleFS from '%s'", mnt->dev->name);
@@ -481,7 +503,7 @@ int littlefs_stat(struct lfs_mount *mnt,
         return LFS_ERR_INVAL;
     }
 
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
 
     if (total_blocks) {
         *total_blocks = mnt->dev->block_count;
@@ -491,13 +513,13 @@ int littlefs_stat(struct lfs_mount *mnt,
     if (used_blocks) {
         used = lfs_fs_size(&mnt->lfs);
         if (used < 0) {
-            spin_unlock_irqrestore(&mnt->lock, flags);
+            mnt_unlock(mnt, flags);
             return used;
         }
         *used_blocks = (uint32_t)used;
     }
 
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return LFS_ERR_OK;
 }
 
@@ -507,7 +529,7 @@ int littlefs_sync(struct lfs_mount *mnt, bool freeze)
         return LFS_ERR_INVAL;
     }
 
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
     int first = mnt->close_failed ? LFS_ERR_IO : LFS_ERR_OK;
     mnt->close_failed = false;
     for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
@@ -528,16 +550,16 @@ int littlefs_sync(struct lfs_mount *mnt, bool freeze)
     if (freeze && first == LFS_ERR_OK) {
         mnt->frozen = true;
     }
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return first;
 }
 
 void littlefs_thaw(struct lfs_mount *mnt)
 {
     if (mnt) {
-        irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+        irq_flags_t flags = mnt_lock(mnt);
         mnt->frozen = false;
-        spin_unlock_irqrestore(&mnt->lock, flags);
+        mnt_unlock(mnt, flags);
     }
 }
 
@@ -549,12 +571,12 @@ int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags)
         return LFS_ERR_INVAL;
     }
 
-    irq_flags_t iflags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t iflags = mnt_lock(mnt);
 
     int handle = (mnt->frozen && (flags & LFS_O_WRONLY)) ? LITTLEFS_ERR_FROZEN
                                                          : alloc_file_handle(mnt);
     if (handle < 0) {
-        spin_unlock_irqrestore(&mnt->lock, iflags);
+        mnt_unlock(mnt, iflags);
         return handle;
     }
     int idx = decode_file_index(handle);
@@ -564,21 +586,21 @@ int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags)
                                 path, flags, &mnt->files[idx].cfg);
     if (err < 0) {
         free_file_handle(mnt, handle);
-        spin_unlock_irqrestore(&mnt->lock, iflags);
+        mnt_unlock(mnt, iflags);
         return err;
     }
 
-    spin_unlock_irqrestore(&mnt->lock, iflags);
+    mnt_unlock(mnt, iflags);
     return handle;
 }
 
 int littlefs_file_close(struct lfs_mount *mnt, int handle)
 {
     if (!mnt || !mnt->in_use) return LFS_ERR_INVAL;
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
     int idx = validate_file_handle(mnt, handle);
     if (idx < 0) {
-        spin_unlock_irqrestore(&mnt->lock, flags);
+        mnt_unlock(mnt, flags);
         return LFS_ERR_BADF;
     }
     int err = lfs_file_close(&mnt->lfs, &mnt->files[idx].file);
@@ -586,7 +608,7 @@ int littlefs_file_close(struct lfs_mount *mnt, int handle)
         mnt->close_failed = true;
     }
     free_file_handle(mnt, handle);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return err;
 }
 
@@ -595,10 +617,10 @@ int littlefs_file_close(struct lfs_mount *mnt, int handle)
  * validation failure. Used by every littlefs_file_* accessor below. */
 #define VALIDATE_FILE(mnt, handle, idx, flags_var)         \
     if (!mnt || !mnt->in_use) return LFS_ERR_INVAL;       \
-    flags_var = spin_lock_irqsave(&mnt->lock);             \
+    flags_var = mnt_lock(mnt);                             \
     idx = validate_file_handle(mnt, handle);               \
     if (idx < 0) {                                         \
-        spin_unlock_irqrestore(&mnt->lock, flags_var);     \
+        mnt_unlock(mnt, flags_var);                        \
         return LFS_ERR_BADF;                               \
     }
 
@@ -609,7 +631,7 @@ int littlefs_file_read(struct lfs_mount *mnt, int handle,
     VALIDATE_FILE(mnt, handle, idx, flags);
     int result = lfs_file_read(&mnt->lfs, &mnt->files[idx].file,
                                 buffer, (lfs_size_t)size);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return result;
 }
 
@@ -621,7 +643,7 @@ int littlefs_file_write(struct lfs_mount *mnt, int handle,
     int result = mnt->frozen ? LITTLEFS_ERR_FROZEN
                              : lfs_file_write(&mnt->lfs, &mnt->files[idx].file,
                                               buffer, (lfs_size_t)size);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return result;
 }
 
@@ -632,7 +654,7 @@ int littlefs_file_seek(struct lfs_mount *mnt, int handle,
     VALIDATE_FILE(mnt, handle, idx, flags);
     int result = lfs_file_seek(&mnt->lfs, &mnt->files[idx].file,
                                 offset, whence);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return result;
 }
 
@@ -641,7 +663,7 @@ int littlefs_file_size(struct lfs_mount *mnt, int handle)
     irq_flags_t flags; int idx;
     VALIDATE_FILE(mnt, handle, idx, flags);
     int result = lfs_file_size(&mnt->lfs, &mnt->files[idx].file);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return result;
 }
 
@@ -650,7 +672,7 @@ int littlefs_file_sync(struct lfs_mount *mnt, int handle)
     irq_flags_t flags; int idx;
     VALIDATE_FILE(mnt, handle, idx, flags);
     int result = lfs_file_sync(&mnt->lfs, &mnt->files[idx].file);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return result;
 }
 
@@ -660,7 +682,7 @@ int littlefs_file_truncate(struct lfs_mount *mnt, int handle, uint32_t size)
     VALIDATE_FILE(mnt, handle, idx, flags);
     int result = mnt->frozen ? LITTLEFS_ERR_FROZEN
                : lfs_file_truncate(&mnt->lfs, &mnt->files[idx].file, size);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return result;
 }
 
@@ -720,11 +742,11 @@ int littlefs_dir_open(struct lfs_mount *mnt, const char *path)
     /* Empty path or "/" means root */
     const char *dir_path = (path && path[0]) ? path : "/";
 
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
 
     int handle = alloc_dir_handle(mnt);
     if (handle < 0) {
-        spin_unlock_irqrestore(&mnt->lock, flags);
+        mnt_unlock(mnt, flags);
         return handle;
     }
 
@@ -732,26 +754,26 @@ int littlefs_dir_open(struct lfs_mount *mnt, const char *path)
     int err = lfs_dir_open(&mnt->lfs, &mnt->dirs[didx].dir, dir_path);
     if (err < 0) {
         free_dir_handle(mnt, handle);
-        spin_unlock_irqrestore(&mnt->lock, flags);
+        mnt_unlock(mnt, flags);
         return err;
     }
 
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return handle;
 }
 
 int littlefs_dir_close(struct lfs_mount *mnt, int handle)
 {
     if (!mnt || !mnt->in_use) return LFS_ERR_INVAL;
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
     int idx = validate_dir_handle(mnt, handle);
     if (idx < 0) {
-        spin_unlock_irqrestore(&mnt->lock, flags);
+        mnt_unlock(mnt, flags);
         return LFS_ERR_BADF;
     }
     int err = lfs_dir_close(&mnt->lfs, &mnt->dirs[idx].dir);
     free_dir_handle(mnt, handle);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return err;
 }
 
@@ -759,10 +781,10 @@ int littlefs_dir_read(struct lfs_mount *mnt, int handle,
                       struct lfs_entry_info *info)
 {
     if (!mnt || !mnt->in_use || !info) return LFS_ERR_INVAL;
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
     int idx = validate_dir_handle(mnt, handle);
     if (idx < 0) {
-        spin_unlock_irqrestore(&mnt->lock, flags);
+        mnt_unlock(mnt, flags);
         return LFS_ERR_BADF;
     }
 
@@ -775,7 +797,7 @@ int littlefs_dir_read(struct lfs_mount *mnt, int handle,
         lfs_strcpy(info->name, lfs_info.name, sizeof(info->name));
     }
 
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return result;
 }
 
@@ -785,10 +807,10 @@ int littlefs_mkdir(struct lfs_mount *mnt, const char *path)
         return LFS_ERR_INVAL;
     }
 
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
     int err = mnt->frozen ? LITTLEFS_ERR_FROZEN
             : lfs_mkdir(&mnt->lfs, path);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
 
     return err;
 }
@@ -799,10 +821,10 @@ int littlefs_remove(struct lfs_mount *mnt, const char *path)
         return LFS_ERR_INVAL;
     }
 
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
     int err = mnt->frozen ? LITTLEFS_ERR_FROZEN
             : lfs_remove(&mnt->lfs, path);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
 
     return err;
 }
@@ -814,7 +836,7 @@ int littlefs_stat_path(struct lfs_mount *mnt, const char *path,
         return LFS_ERR_INVAL;
     }
 
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
 
     struct lfs_info lfs_info;
     int err = lfs_stat(&mnt->lfs, path, &lfs_info);
@@ -825,7 +847,7 @@ int littlefs_stat_path(struct lfs_mount *mnt, const char *path,
         lfs_strcpy(info->name, lfs_info.name, sizeof(info->name));
     }
 
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
     return err;
 }
 
@@ -836,10 +858,10 @@ int littlefs_rename(struct lfs_mount *mnt,
         return LFS_ERR_INVAL;
     }
 
-    irq_flags_t flags = spin_lock_irqsave(&mnt->lock);
+    irq_flags_t flags = mnt_lock(mnt);
     int err = mnt->frozen ? LITTLEFS_ERR_FROZEN
             : lfs_rename(&mnt->lfs, oldpath, newpath);
-    spin_unlock_irqrestore(&mnt->lock, flags);
+    mnt_unlock(mnt, flags);
 
     return err;
 }
@@ -854,4 +876,15 @@ lfs_t *littlefs_get_lfs(struct lfs_mount *mnt)
 struct blkdev *littlefs_get_blkdev(struct lfs_mount *mnt)
 {
     return mnt ? mnt->dev : NULL;
+}
+
+uint32_t littlefs_max_irqs_off_us(struct lfs_mount *mnt)
+{
+    if (!mnt) {
+        return 0;
+    }
+    irq_flags_t flags = mnt_lock(mnt);
+    const uint64_t ticks = mnt->max_hold;
+    mnt_unlock(mnt, flags);
+    return (uint32_t)(ticks * 1000000ULL / timer_get_frequency());
 }

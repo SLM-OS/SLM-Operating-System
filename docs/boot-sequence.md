@@ -253,8 +253,8 @@ A test kernel (`make test`) follows the same path and runs the test suite from a
 copies a real-mode trampoline to a page below 1 MB and starts each application processor
 with INIT-SIPI-SIPI. The trampoline (`ap_trampoline.S`) reaches long mode and calls
 `ap_entry_64()`, which sets up the CPU's TSS, local APIC and timer, waits for the
-scheduler and creates the CPU's idle task. How the CPU leaves its boot stack, and the open
-issue there (#1550), is in
+scheduler, creates the CPU's idle task and calls `scheduler_start()` with its own CPU id.
+How the CPU leaves its boot stack is in
 [smp.md](smp.md#bringing-up-the-secondary-cpus-on-x86-64).
 
 Boot stacks, CPU identity, idling and wake interrupts are covered in [smp.md](smp.md), run

@@ -22,8 +22,9 @@
 # still open: only a sync puts that one on the card. After shutdown and reboot
 # QEMU has to exit by itself.
 #
-# Passes when every text is read in the next boot and the files that were on
-# the FAT partition before the run are unchanged after it. `kernel status` in each
+# Passes when every text is read in the next boot, the files that were on the
+# FAT partition before the run are unchanged after it, and the only thing added
+# to the partition is slmstore/files.lfs. `kernel status` in each
 # boot is the control: it must read the kernel image from the card, so a
 # card the kernel cannot use is a setup error (exit 2), not a test failure.
 #
@@ -199,4 +200,14 @@ for f in kernel_2712.img config.txt; do
         fail=1
     fi
 done
+# Every file and directory on the partition, one path per line.
+listing=$(mdir -b -/ -a -i "$PART" :: | sed 's|^::||' | sort)
+expected=$(printf '%s\n' /config.txt /kernel_2712.img /slmstore/ /slmstore/files.lfs)
+if [ "$listing" = "$expected" ]; then
+    echo "[PASS] the kernel added only slmstore/files.lfs to the boot partition"
+else
+    echo "[FAIL] unexpected content on the boot partition:"
+    diff <(echo "$expected") <(echo "$listing") || true
+    fail=1
+fi
 exit "$fail"

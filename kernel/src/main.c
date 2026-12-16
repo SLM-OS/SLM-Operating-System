@@ -850,7 +850,8 @@ void kernel_main(void *dtb)
     /* Initialize scheduler and IPC AFTER all initial PMM allocations.
      * scheduler_init() signals secondary CPUs to proceed with their own
      * allocations (idle task stacks). Doing it here ensures CPU 0's
-     * allocations (ramdisk, Rust heap, model memory) are complete. */
+     * allocations (Rust heap, model memory) are complete. The memory for
+     * /mnt/files is allocated after it, by files_init(). */
     uart_puts("\n");
     scheduler_init();
 

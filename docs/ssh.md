@@ -32,8 +32,9 @@ SSH adds:
 - **Password authentication** against scrypt hashes in
   `/mnt/files/etc/passwd`.
 - **A server identity** (Ed25519 host key, SHA-256 fingerprint from
-  `sshd fingerprint`). It is not kept across reboots: `/mnt/files` is a RAM
-  disk on every platform (Jetson #1400, Pi 5 #1551).
+  `sshd fingerprint`). On the Jetson it is not kept across reboots:
+  `/mnt/files` is a RAM disk there (#1400). On the Pi 5 it is on the SD card
+  (#1551, board check pending).
 - **A bootstrap gate**: sshd refuses every login until at least one user
   exists.
 
@@ -95,7 +96,8 @@ connect), or sshd drops the connection.
 The console line
 `[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key`
 does not mean the key survives a reboot: "persisted" means written to that
-file system, which is in RAM and which the next reboot empties.
+file system. On the Jetson that is in RAM, and the next reboot empties it; on
+the Pi 5 it is on the SD card (#1551, board check pending).
 
 ### Commands
 
@@ -127,8 +129,9 @@ says otherwise (#1520).
   closing the client.
 - **No public-key login, no `scp`/`sftp`, no port forwarding**: password
   login to the shell only.
-- **Every reboot makes a new host key and forgets every user** (Jetson
-  #1400, Pi 5 #1551): `/mnt/files` is RAM-backed. After each reboot run
+- **Every reboot makes a new host key and forgets every user** on the Jetson
+  (#1400), and on a Pi 5 whose boot log says `/mnt/files is a RAM disk`:
+  `/mnt/files` is RAM-backed. After each reboot run
   `adduser` again on the console; OpenSSH will report "REMOTE HOST
   IDENTIFICATION HAS CHANGED". After checking the new fingerprint on the
   console, drop the old one with
@@ -142,9 +145,9 @@ says otherwise (#1520).
 - In the image: `make kernel ... NET_SSHD_AUTOSTART=OFF` keeps sshd built
   but not started at boot; leaving out `NET_SSHD=ON` builds no SSH at all.
 - `/mnt/files/etc/sshd.conf` (`enabled=true|false`, `port=<n>`) overrides
-  the autostart default at boot, but a file written there is lost at the next
-  reboot (Jetson #1400, Pi 5 #1551), so it cannot change what the next boot
-  does.
+  the autostart default at boot. On the Jetson a file written there is lost at
+  the next reboot (#1400), so it cannot change what the next boot does; on the
+  Pi 5 it stays (#1551, board check pending).
 - `NET_SSHD_DEMO_ALLOW_ALL=ON` (debugging only) makes sshd accept every
   login. Boot-time autostart prints `[SSHD] WARNING: user-auth is
   allow-all ...`; an sshd started by hand prints no warning. Never run it

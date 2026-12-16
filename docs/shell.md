@@ -121,7 +121,7 @@ on a board (#1561).
 | `cat <path> [offset] [length]` | All | Show a file: 1024 bytes by default, up to 4095 at a time. Offset and length work on mounted files only |
 | `cd [path]` | All | Change directory (default `/`) |
 | `cp <src> <dst>` | All | Copy a file, also between mounts |
-| `df [path]` | All | Blocks used and free |
+| `df [path]` | All | Blocks used and free, and the longest time one operation kept interrupts off |
 | `find <path> <pattern>` | All | Find files by name; `*` and `?` are wildcards |
 | `grep <pattern> <path>` | All | Lines containing a substring, with line numbers |
 | `hexdump <path> [offset] [length]` | All | Hex dump, 256 bytes by default |
@@ -143,7 +143,8 @@ on a board (#1561).
 
 Commands that write work only inside a LittleFS mount, which means
 `/mnt/files`. On the Pi 5 that volume is on the SD card and a closed file
-survives a reboot; elsewhere it is in RAM and is empty again after one
+survives a reboot (board check pending, #1551); elsewhere it is in RAM and is
+empty again after one
 ([what survives](filesystem.md#what-survives-a-reboot)).
 
 ### System information

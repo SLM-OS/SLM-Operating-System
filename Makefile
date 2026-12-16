@@ -374,6 +374,7 @@ KERNEL_COMMON_CMAKE_ARGS = \
 	$(if $(filter ON,$(SWO_DIAG)),-DSWO_DIAG=ON) \
 	$(if $(filter ON,$(RACE_INJECT)),-DRACE_INJECT=ON) \
 	$(if $(filter ON,$(XWAKE_STRICT)),-DXWAKE_STRICT=ON) \
+	$(if $(filter ON,$(AP_NO_BOOT_TICK)),-DAP_NO_BOOT_TICK=ON) \
 	$(if $(filter ON,$(PMM_CHECK)),-DPMM_CHECK=ON) \
 	$(if $(filter ON,$(DISABLE_EVICTION)),-DDISABLE_EVICTION=ON) \
 	$(if $(filter ON,$(EVICTION_MODELS)),-DENABLE_EVICTION_MODELS=ON) \
@@ -2197,6 +2198,8 @@ endif
 #           ping-pong wake tests with no slow wake allowed. Not on x86-64:
 #           there wakes take 1 to 4 ms of virtual time with no tick on the
 #           target, so a strict latency bound does not mean a lost wake.
+#   apstart x86-64 only, AP_NO_BOOT_TICK=ON (#1550): the APs enter the
+#           scheduler with no tick pending; each must do it under its own id.
 # A test that fails, never runs or is ignored fails the target.
 ifeq ($(PLATFORM),X86_64)
 SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window
@@ -2205,6 +2208,7 @@ else
 SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
 endif
+SCHED_WAKE_APSTART_TESTS := test_ap_scheduler_start_own_cpu,test_ap_pending_boot_tick_does_not_switch
 SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries
 SCHED_WAKE_REPEAT ?= 5
 SCHED_WAKE_TIMEOUT ?= 300
@@ -2222,6 +2226,10 @@ ifneq ($(PLATFORM),X86_64)
 	    SW_QEMU_ARGS="-icount shift=0,sleep=off" \
 	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-wake-icount XWAKE_STRICT=ON \
 	    TEST_FILTER=$(SCHED_WAKE_ICOUNT_TESTS) TEST_REPEAT=1
+else
+	@$(MAKE) --no-print-directory _sched-wake-run SW_NAME=apstart \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-apstart AP_NO_BOOT_TICK=ON \
+	    TEST_FILTER=$(SCHED_WAKE_APSTART_TESTS) TEST_REPEAT=1
 endif
 endif
 
@@ -2251,7 +2259,7 @@ endif
 		-m $(QEMU_TEST_MEMORY) -nographic \
 		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
 		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
-	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|\[FILTER\] \[" $(SW_LOG); \
+	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
 	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
 		echo "[FAIL] $(or $(SW_TARGET),test-sched-wake) $(SW_NAME) (qemu rc=$$rc, $(SW_LOG))"; exit 1; \

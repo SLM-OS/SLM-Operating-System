@@ -223,7 +223,7 @@ static void write_boot_files(struct lfs_mount *mnt, bool fresh)
         INFO("  Help system initialized (" FILES_PATH "/help/)");
     }
     (void)demo_init();
-    (void)blob_autoload_init();
+    (void)blob_autoload_init_files();
     /* Stubs unless the build embeds the files: the scheduler MLP .hef
      * (SCHEDULER_HEF_BLOB), a user .hef (USER_HEF_BLOB) and the MNIST test
      * digits (MNIST_DIGITS_DIR). */
