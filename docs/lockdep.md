@@ -1,4 +1,55 @@
-# Lockdep-lite for C spinlocks
+# Kernel locks and their checkers
+
+This page covers the C spinlock, the rules for using locks in the scheduler, wake and IPC
+paths, and the two run-time checkers: lockdep-lite (how spinlocks are used) and PD_WITNESS
+(who writes the per-CPU `preempt_disabled` flag). Rust locks are in `runtime/CLAUDE.md`,
+"Locks reached from IRQs-off context", and
+[ADR 0011](adr/0011-two-language-lock-model.md).
+
+## The lock itself
+
+`spinlock_t` (`kernel/include/spinlock.h`):
+
+| | ARM64 | x86-64 |
+|---|---|---|
+| Acquire | LDAXR/STXR loop, waiting in WFE | `__atomic_exchange_n` with `pause` |
+| Release | STLR, then SEV | store-release |
+| Before the MMU is on | Barriers only, no exclusion: exclusives fault on non-cacheable memory. `vmm_init()` sets `spinlock_hw_enabled` and the real path runs from then on, before any secondary CPU starts | not applicable |
+
+`spin_lock()` does not mask interrupts and does not disable preemption.
+`spin_lock_irqsave()` masks interrupts on the calling CPU, which also keeps the tick from
+preempting the holder. `irq_save()` masks IRQ, and FIQ as well on a `PI5_FIQ_TIMER` build.
+
+## Rules for scheduler, wake and IPC code
+
+1. **Use `spin_lock_irqsave()` for any lock an interrupt handler can take.** The tick takes
+   `sleep_queue_lock`, `rq_lock[]` and `steal_deque_lock[]`.
+2. **Take locks in this order**, and never in reverse:
+
+   | Order | Lock | Notes |
+   |---|---|---|
+   | 1 | The wait's own lock: `queue->lock`, `mutex->guard` or `sleep_queue_lock` | Held across the whole wake: `task_wake_locked()` and, for a message queue, the enqueue and the wake interrupt |
+   | 2 | `task->wait_lock` | Only operations on another task take it (kill, terminate, migrate), through `task_wait_lock_inspect()`. Block and wake paths only wait for it to be free |
+   | 3 | `rq_lock[cpu]` | Two at once only in `sched_migrate_task()`, lower CPU first, the second with `spin_lock_nested()` |
+   | 4 | `steal_deque_lock[cpu]` | Never held together with an `rq_lock`: every path, stealing included, drops one before taking the other |
+
+   In `ipc.c`, `ipc_state.lock` comes before a shared buffer's
+   lock (`shared_buffer_destroy()`). Memory code has its own order, in
+   [`mmu.md`](mmu.md#changing-kernel-mappings).
+3. **Going against the order needs a trylock.** A kill already holds `wait_lock` when it needs
+   the wait's lock, so the `*_kill_detach()` functions use `spin_trylock()` and the caller
+   drops everything and retries.
+4. **Never wait for another CPU's `on_cpu` while holding a lock.** That CPU's tick may need the
+   lock ([ADR 0008](adr/0008-switch-in-window.md)).
+5. **Never yield, sleep or block under a spinlock.** Lockdep reports it.
+6. **Do not print under `wait_lock`, `rq_lock` or the GPU dispatch lock.** Return a status and print
+   after unlocking.
+7. **Only CPU c writes `preempt_disabled[c]`**, through `PD_STORE()`. PD_WITNESS checks it.
+
+A per-CPU lock array is declared with `SPINLOCK_ARRAY` and indexed with `SPINLOCK_AT`, so that each
+lock has its own cache line (#1263).
+
+# Lockdep-lite
 
 Lockdep-lite checks how the kernel uses C `spinlock_t` locks at run time and
 prints one line for each problem it finds. It is a debug option (epic #1365,
@@ -159,3 +210,34 @@ Memory with lockdep on: about 370 KiB of BSS in `lockdep.c` (class table,
 edge matrix and edge records, reported list, per-CPU and per-task stacks),
 and `spinlock_t` grows from 4 to 24 bytes (owner token and two key
 pointers). None of it exists with `LOCKDEP=OFF`.
+
+# PD_WITNESS: who writes `preempt_disabled`
+
+`preempt_disabled[c]` is 1 while CPU c is inside a context switch and 0 while a task runs there. While it is
+1, c's tick does not schedule, so a wrong write from another CPU either blocks preemption on c or opens its switch
+window. PD_WITNESS (#1287, `kernel/include/pd_witness.h`, `kernel/sched/pd_witness.c`) checks that at run time. Like
+lockdep it is on in test kernels and off in production images, where its hooks are empty.
+
+| Check | Holds when |
+|---|---|
+| W1 `resume`, W1F `first-run` | A task that has just been switched in, or runs for the first time, finds its CPU's flag at 1 |
+| W2 `exit`, W2F `first-exit` | Right after it clears the flag, the flag is 0 |
+| W3 `owner` | The CPU that stores to `preempt_disabled[idx]` is CPU `idx`. `PD_STORE()` makes the check for C code; `resched_trampoline` calls it from assembly |
+| W4 `early-ret` | `schedule()` returning without a switch leaves the flag as it was when it took the run-queue lock |
+
+Any violation outside the seeded self-test fails the test run. A violation prints the CPU, task, expected and
+observed value and the store site (`PDW_SITE_*`).
+
+**Shown to catch the defect on hardware (M4c).** The trampoline exists only on Pi 5 and Jetson, so its check needs a
+deliberately broken kernel on a board. A build of `main` at fb9adae1 in which `resched_trampoline` sets another
+CPU's flag (6fb54a8e) ran `test_preempt_flag_follows_migrated_task` 20 times on jetson-nano-2 on 2026-12-15: 935
+unexpected reports, all from that store site (`PDW_SITE_TRAMP_SET`), and the run failed. The unbroken kernel gave 0
+reports in all 10 suite boots on the same board. This proves the detector, not a fix. Evidence:
+`docs/evidence/sched1-integration/hw/m4c-jetson-nano-2.txt` and `fix-proof/M4c-mutation.patch`.
+
+**Blind spot.** The assembly check and the store both use `x0`; a bug that changed `x0` between the two would not
+be seen.
+
+Output format and the tests that force the windows: [`testing.md`](testing.md), "PD_WITNESS".
+
+*Last updated: 15 December 2026*

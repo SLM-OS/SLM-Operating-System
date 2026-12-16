@@ -1,476 +1,330 @@
-# ARM64 MMU Architecture
+# Virtual Memory and the MMU
 
-This document describes the Memory Management Unit (MMU) architecture for SLM-OS on ARM64 (AArch64).
+How SLM-OS uses the MMU: page tables, address spaces, memory attributes, TLB
+maintenance and page faults. Physical layout and the page allocator are in
+[`memory-map.md`](memory-map.md).
+
+Most of this document is about ARM64 (`kernel/mm/vmm.c`,
+`kernel/include/vmm.h`, `kernel/arch/arm64/mmu.S`). x86-64 has its own small
+implementation, described [at the end](#x86-64-paging).
 
 ---
 
 ## Overview
 
-The MMU translates virtual addresses (VA) to physical addresses (PA), enabling:
+- The kernel runs at **low, identity-mapped addresses**: VA equals PA. There
+  is no high-half kernel.
+- Kernel mappings are 2 MB and 1 GB blocks. 4 KB pages are used for EL0 tasks
+  and for the read-only device tree mapping on Jetson.
+- Each EL0 task has its own top-level table and an ASID. Kernel tasks share
+  the boot table.
+- There is no demand paging. A fault in the kernel stops the CPU; a fault at
+  EL0 ends the task.
 
-- **Memory protection**: Prevent tasks from accessing each other's memory
-- **Virtual address spaces**: Each task sees its own address space
-- **Memory attributes**: Control caching, access permissions, device vs normal memory
-- **Demand paging**: Map memory only when needed (future)
+### Exception level
 
-SLM-OS runs at EL1 (kernel mode) and uses the ARMv8-A virtual memory system (VMSAv8-64).
-
----
-
-## Key System Registers
-
-| Register | Purpose |
-|----------|---------|
-| **SCTLR_EL1** | System control - bit 0 (M) enables MMU |
-| **TCR_EL1** | Translation control - granule size, address space size, cacheability |
-| **TTBR0_EL1** | Translation table base for lower VA range (user space) |
-| **TTBR1_EL1** | Translation table base for upper VA range (kernel space) |
-| **MAIR_EL1** | Memory attribute indirection register - defines 8 memory type slots |
+QEMU runs the kernel at EL1. Pi 5 and Jetson run it at EL2 with VHE
+(`HCR_EL2.E2H` = 1, `TGE` = 1; [ADR 0009](adr/0009-el2-vhe.md)). With VHE the
+names `SCTLR_EL1`, `TCR_EL1`, `TTBR0_EL1`, `TTBR1_EL1`, `MAIR_EL1`, `ESR_EL1`
+and `FAR_EL1` reach the EL2 registers, so the same MMU code serves both.
+`ELR` and `SPSR` are not redirected: code uses `KERN_ELR` / `KERN_SPSR` from
+`kernel/arch/arm64/el_regs.h`. This document uses the `_EL1` names, as the
+code does.
 
 ---
 
-## Address Space Split (TTBR0 vs TTBR1)
+## Address spaces
 
-ARM64 provides two translation table base registers, allowing a clean split between user and kernel address spaces:
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  Virtual Address Space (48-bit example)                             │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  0xFFFF_FFFF_FFFF_FFFF  ┐                                           │
-│          ...            │  TTBR1_EL1 (Kernel)                       │
-│  0xFFFF_0000_0000_0000  ┘  VA[63:48] = all 1s                       │
-│                                                                     │
-│  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─     (Fault zone - mixed bits)               │
-│                                                                     │
-│  0x0000_FFFF_FFFF_FFFF  ┐                                           │
-│          ...            │  TTBR0_EL1 (User)                         │
-│  0x0000_0000_0000_0000  ┘  VA[63:48] = all 0s                       │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-**Selection logic:**
-- If VA[63:48] are all zeros → use TTBR0_EL1
-- If VA[63:48] are all ones → use TTBR1_EL1
-- Mixed bits → translation fault
-
-**Benefits:**
-- Kernel mappings exist in TTBR1, shared by all processes
-- User mappings in TTBR0 are per-process
-- Context switch only needs to update TTBR0 (fast)
-
-**SLM-OS approach:**
-- Phase 2: Use TTBR1 only (kernel-only, no user space yet)
-- Future: Add TTBR0 for user space when needed
-
----
-
-## Translation Table Format
-
-### Granule Size Options
-
-ARM64 supports three page sizes (granules):
-
-| Granule | Page Size | Entries per Table | Table Size |
-|---------|-----------|-------------------|------------|
-| 4KB | 4KB | 512 (9 bits) | 4KB |
-| 16KB | 16KB | 2048 (11 bits) | 16KB |
-| 64KB | 64KB | 8192 (13 bits) | 64KB |
-
-**SLM-OS choice: 4KB granule**
-- Most common, well-documented
-- Allows 2MB block mappings at L2 (good for model memory)
-- Compatible with Linux conventions
-
-### Translation Levels (4KB Granule)
-
-With 4KB granule and 48-bit virtual addresses, translation uses 4 levels:
+SLM-OS uses 39-bit virtual addresses with a 4 KB granule, so a walk starts at
+level 1:
 
 ```
-48-bit Virtual Address:
-┌────────┬────────┬────────┬────────┬────────────┐
-│ [47:39]│ [38:30]│ [29:21]│ [20:12]│   [11:0]   │
-│ L0 idx │ L1 idx │ L2 idx │ L3 idx │   Offset   │
-│ 9 bits │ 9 bits │ 9 bits │ 9 bits │  12 bits   │
-└────────┴────────┴────────┴────────┴────────────┘
-    │        │        │        │         │
-    │        │        │        │         └─► Byte within 4KB page
-    │        │        │        └───────────► 512 entries × 4KB = 2MB
-    │        │        └────────────────────► 512 entries × 2MB = 1GB
-    │        └─────────────────────────────► 512 entries × 1GB = 512GB
-    └──────────────────────────────────────► 512 entries × 512GB = 256TB
-```
-
-### Reduced Address Space (39-bit VA)
-
-For simpler implementation, SLM-OS uses 39-bit virtual addresses:
-- **3 levels** instead of 4 (skip L0)
-- **512GB** address space (plenty for embedded)
-- Set TCR_EL1.T1SZ = 25 (64 - 39 = 25)
-
-```
-39-bit Virtual Address:
 ┌────────┬────────┬────────┬────────────┐
 │ [38:30]│ [29:21]│ [20:12]│   [11:0]   │
 │ L1 idx │ L2 idx │ L3 idx │   Offset   │
 │ 9 bits │ 9 bits │ 9 bits │  12 bits   │
 └────────┴────────┴────────┴────────────┘
+  1 GB     2 MB     4 KB
 ```
 
-### Descriptor Formats
+Each table has 512 entries. An L1 entry is a 1 GB block or points to an L2
+table, an L2 entry is a 2 MB block or points to an L3 table, and an L3 entry
+is a 4 KB page.
 
-Each translation table entry is 64 bits. The format depends on the level and type:
+### One boot table in both TTBRs
 
-#### Table Descriptor (L1/L2 pointing to next level)
+`vmm_init()` builds one L1 table (`l1_table`), and `mmu_enable()` loads it
+into both `TTBR0_EL1` and `TTBR1_EL1`. Every kernel mapping is therefore
+visible twice:
 
-```
-┌────────────────────────────────────────────────────────────────────┐
-│ 63    59│58  55│54  52│51  48│47                    12│11   2│1  0│
-├─────────┼──────┼──────┼──────┼────────────────────────┼──────┼────┤
-│  Attrs  │ Res0 │ UXN  │ Res0 │   Next Table Address   │ Ign  │ 11 │
-│         │      │ PXN  │      │   (bits [47:12])       │      │    │
-└────────────────────────────────────────────────────────────────────┘
-Bits [1:0] = 0b11 indicates "table descriptor"
-```
+| View | Register | Address of physical address PA | Used by |
+|---|---|---|---|
+| Low (identity) | TTBR0 | PA | all kernel code and data |
+| High alias | TTBR1 | `KERNEL_VA_BASE \| PA` (`KERNEL_VA_BASE` = `0xFFFFFF8000000000`) | `get_l2_table()` through `PA_TO_KVA()`, and the kbuf window |
 
-#### Block Descriptor (L1 = 1GB, L2 = 2MB)
+The **kbuf window** (`0xFFFFFF8800000000` to `0xFFFFFF9000000000`,
+`kernel/include/kbuf.h`) is the one range with no low counterpart in use.
+`kbuf_alloc()` in `kernel/mm/kbuf.c` returns a plain identity-mapped block
+when the PMM has one large enough, and otherwise maps separate 2 MB chunks
+there so that the buffer is virtually contiguous.
 
-```
-┌────────────────────────────────────────────────────────────────────┐
-│ 63    59│58  55│54  52│51  48│47                    n│n-1  12│1  0│
-├─────────┼──────┼──────┼──────┼────────────────────────┼───────┼────┤
-│  Upper  │ Res0 │ Cont │ Res0 │   Output Address       │ Lower │ 01 │
-│  Attrs  │      │ nG   │      │   (aligned to block)   │ Attrs │    │
-└────────────────────────────────────────────────────────────────────┘
-Bits [1:0] = 0b01 indicates "block descriptor"
-n = 30 for L1 (1GB), n = 21 for L2 (2MB)
-```
-
-#### Page Descriptor (L3 = 4KB)
+### Low address layout
 
 ```
-┌────────────────────────────────────────────────────────────────────┐
-│ 63    59│58  55│54  52│51  48│47                    12│11   2│1  0│
-├─────────┼──────┼──────┼──────┼────────────────────────┼──────┼────┤
-│  Upper  │ Res0 │ Cont │ Res0 │   Output Address       │ Lower│ 11 │
-│  Attrs  │      │ nG   │      │   (4KB aligned)        │ Attrs│    │
-└────────────────────────────────────────────────────────────────────┘
-Bits [1:0] = 0b11 indicates "page descriptor" at L3
+0x0000000000 ┌───────────────────────────────────┐
+             │  Kernel identity mappings:        │
+             │  RAM and MMIO, L1 entries 0-255   │
+0x4000000000 ├───────────────────────────────────┤ USER_VA_BASE
+             │  User window, L1 entries 256-511  │
+0x8000000000 └───────────────────────────────────┘ USER_VA_LIMIT
 ```
 
-#### Invalid Descriptor
+In the boot table the user window is empty, with one exception: QEMU maps the
+PCIe configuration space (ECAM) at `0x4000000000`, the first user L1 entry.
 
-```
-Bits [1:0] = 0b00 indicates "invalid" (causes translation fault)
-```
+### Kernel mappings per platform
 
-### Descriptor Attributes
+`vmm_setup_platform()` fills the boot table. RAM is mapped Normal Write-Back,
+Inner Shareable, and read, write and execute for the kernel; there is no
+separate protection for kernel text or read-only data. Peripherals are mapped
+as Device memory in 2 MB blocks, only where a driver needs them.
+
+| Platform | RAM | Other |
+|---|---|---|
+| QEMU | L1[1], 2 MB blocks | L1[0] peripherals; L1[256] ECAM |
+| Jetson | L1[2] and L1[3], 2 MB blocks without the OP-TEE range; L1[4] to L1[8], 1 GB blocks; one non-cacheable 2 MB block | L1[0] peripherals; L1[1] SYSRAM; L1[212] RTL8168 BAR |
+| Pi 5 | L1[0] to L1[2], 1 GB blocks; L1[3], 2 MB blocks with the last one non-cacheable | L1[64] PCIe and SD; L1[65] GIC and SoC; L1[110] PCIe x1 window, filled when a BAR is mapped; L1[124] RP1 |
+
+On Jetson, UEFI leaves the device tree above the mapped RAM.
+`vmm_map_firmware_dtb()` maps it read-only with 4 KB pages, so that nothing
+next to it becomes reachable. A blob that needs more than two L3 tables is
+left unmapped with a warning.
+
+### User address spaces
+
+An EL0 task gets its own L1 table from `vmm_create_user_l1()`. Entries 0-255
+are copied from the boot table, so the kernel stays mapped while the task
+runs; entries 256-511 start empty. The copies point to the same L2 tables, so
+a later kernel change inside an existing L2 table is seen by every task. A
+new entry in the boot L1 table itself is not.
+
+| Address | Constant | Contents |
+|---|---|---|
+| 256 GB | `USER_TEXT_VA` | built-in EL0 code (`.text.user`), or the first page of an ELF |
+| + 4 KB | `USER_STACK_PAGE_VA` | stack page of a built-in EL0 task |
+| + 1 MB - 4 KB | `USER_ELF_STACK_PAGE_VA` | stack page of an ELF task |
+| + 1 MB | `USER_MMAP_VA_START` | `SYS_MMAP` window, to 512 GB |
+
+User pages are 4 KB, installed by `vmm_user_map_page()` and marked
+non-global, so TLB entries carry the task's ASID. Pages the task owns also
+carry `PTE_SW_PMM_OWNED`: `vmm_destroy_user_l1()` returns those pages and the
+task's L2 and L3 tables to the PMM. Pages without the mark (the shared
+built-in code) are only unmapped.
+
+`schedule()` calls `vmm_user_addrspace_switch()` when it switches to an EL0
+task (that task's table and ASID) and when it switches from an EL0 task to a
+kernel task (boot table, ASID 0). A switch between two kernel tasks leaves
+TTBR0 alone. The switch needs no TLB invalidate, because entries are
+tagged with the ASID.
+
+ASIDs 1 to 255 (`VMM_USER_ASID_MAX`) come from `vmm_alloc_asid()`. An ASID
+that was used before is flushed from every CPU's TLB when it is handed out
+again. `MAX_TASKS` is 64, so the range cannot run out.
+
+How a task is created and what it may call is in
+[`component-isolation.md`](component-isolation.md) and
+[`api/syscalls.md`](api/syscalls.md).
+
+### The kernel and user pointers
+
+While a syscall runs, the calling task's table is still in TTBR0, so the
+kernel reads user memory through the same addresses. SLM-OS does that with
+ordinary loads and stores (there is no `copy_from_user`), so Privileged
+Access Never must be off. On Jetson `boot.S` sets `SCTLR_EL1.SPAN` and clears
+`PSTATE.PAN` on the boot CPU, so that this does not depend on what the
+firmware left (#1079). Checking user pointers properly and then turning PAN on
+is #29.
+
+---
+
+## Descriptors and attributes
+
+The field definitions are in `kernel/include/vmm.h`.
 
 **Lower attributes (bits [11:2]):**
 
-| Bits | Field | Description |
-|------|-------|-------------|
-| [11:10] | Reserved | |
-| [9:8] | SH | Shareability (00=Non, 10=Outer, 11=Inner) |
-| [7:6] | AP | Access Permission (see below) |
-| [5] | NS | Non-secure (ignored at EL1) |
-| [4:2] | AttrIndx | Index into MAIR_EL1 (0-7) |
+| Bits | Field | Use in SLM-OS |
+|---|---|---|
+| [4:2] | AttrIndx | index into MAIR |
+| [7:6] | AP | access permission, below |
+| [9:8] | SH | 11 (Inner) for Normal memory, 00 for Device |
+| [10] | AF | access flag, always 1 |
+| [11] | nG | not global; set on user pages |
 
-**Access Permissions (AP[7:6]):**
-
-| AP | EL1 Access | EL0 Access |
-|----|------------|------------|
-| 00 | Read/Write | None |
-| 01 | Read/Write | Read/Write |
+| AP | Kernel | EL0 |
+|---|---|---|
+| 00 | Read/write | None |
+| 01 | Read/write | Read/write |
 | 10 | Read-only | None |
 | 11 | Read-only | Read-only |
 
-**Upper attributes (bits [63:52]):**
+**Upper attributes:**
 
-| Bits | Field | Description |
-|------|-------|-------------|
-| [54] | UXN | Unprivileged Execute Never |
-| [53] | PXN | Privileged Execute Never |
-| [52] | Contiguous | Hint for TLB (group of entries) |
-| [58:55] | Reserved | |
-| [63:59] | Software | Available for OS use |
+| Bits | Field | Use in SLM-OS |
+|---|---|---|
+| [53] | PXN | kernel may not execute |
+| [54] | UXN | EL0 may not execute |
+| [55] | `PTE_SW_GPU_MAPPED` | software: mapped to the GPU |
+| [56] | `PTE_SW_MODEL_PAGE` | software: model data |
+| [57] | `PTE_SW_INFERENCE_HOT` | software: hot inference page |
+| [58] | `PTE_SW_PMM_OWNED` | software: free the page with the mapping |
+
+Blocks are never accessible from EL0: `make_block_desc()` and
+`make_l1_block_desc()` panic if given `VMM_FLAG_USER`. A region that EL0 can
+write is implicitly PXN, so one such flag on kernel RAM would stop the kernel
+from fetching its own code
+([`component-isolation.md`](component-isolation.md#known-limitations)).
+
+### Memory types (MAIR)
+
+| Index | Value | Type | Used for |
+|---|---|---|---|
+| 0 | `0x00` | Device-nGnRnE | all MMIO (`VMM_FLAG_DEVICE`) |
+| 1 | `0x04` | Device-nGnRE | defined, no flag selects it |
+| 2 | `0x44` | Normal Non-Cacheable | DMA block (`VMM_FLAG_NOCACHE`) |
+| 3 | `0xFF` | Normal Write-Back | RAM, the default |
+
+Write-Back Inner Shareable memory is coherent between all CPUs on both boards
+([ADR 0007](adr/0007-cross-cpu-coherency.md)), so state shared between CPUs
+needs no special mapping. `VMM_FLAG_NONSHARE` (Normal memory, Non-shareable)
+exists only for the `coherency neg` diagnostic.
+
+### Translation control (TCR)
+
+`TCR_EL1_VALUE` sets: 39-bit regions for both TTBRs (T0SZ = T1SZ = 25), 4 KB
+granules, Inner Shareable Write-Back table walks, 40-bit physical addresses,
+and 16-bit ASIDs (`TCR_AS`). Both table walks are enabled; TTBR0 holds the
+address the kernel runs at.
 
 ---
 
-## Memory Attributes (MAIR_EL1)
+## Turning the MMU on
 
-MAIR_EL1 defines up to 8 memory attribute configurations. Page table entries reference these by index (AttrIndx field).
+### Boot CPU
 
-### Attribute Encoding
+`vmm_init()`:
 
-Each MAIR slot is 8 bits with format depending on memory type:
+1. Fills the static page tables (`vmm_setup_platform()`) and cleans them to
+   memory.
+2. Calls `mmu_enable()` (`kernel/arch/arm64/mmu.S`), which runs with
+   interrupts masked and touches no memory:
+   - invalidates the kernel image by address if the data cache was off
+     (#1197), because everything so far was written straight to DRAM and a
+     stale line would hide it;
+   - invalidates the TLB and the instruction cache;
+   - writes MAIR, TCR and both TTBRs, then sets the M, C and I bits of SCTLR;
+   - restores the caller's DAIF (#1198) and returns. The return works because
+     the code is identity-mapped.
+3. Publishes `secondary_mmu_ttbr`, `secondary_mmu_mair` and
+   `secondary_mmu_tcr` for the other CPUs.
+4. Sets `spinlock_hw_enabled`. Until then spinlocks are only barriers, because
+   exclusive loads and stores need cacheable memory on these cores.
 
-**Device Memory (bits [7:4] = 0b0000):**
+`vmm_init()` runs before `pmm_init()`, and uses no allocated memory.
 
-| Encoding | Type | Description |
-|----------|------|-------------|
-| 0x00 | nGnRnE | No Gathering, no Reordering, no Early write ack |
-| 0x04 | nGnRE | No Gathering, no Reordering, Early write ack |
-| 0x08 | nGRE | No Gathering, Reordering, Early write ack |
-| 0x0C | GRE | Gathering, Reordering, Early write ack |
+### Secondary CPUs
 
-**Normal Memory (bits [7:4] != 0b0000):**
+A secondary CPU starts with its MMU and caches off. `kernel/arch/arm64/smp_boot.S`
+reads the three `secondary_mmu_*` words, loads the same table into both
+TTBRs, and turns the MMU on before it enters C. Those words are read with the
+caches off, so `smp_init()` cleans them to memory first. The boot sequence is
+in [`smp.md`](smp.md#bringing-up-the-secondary-cpus-on-arm64).
 
-Format: `0bOOOOIIII` where OOOO = outer, IIII = inner cache policy
+---
 
-| Value | Meaning |
-|-------|---------|
-| 0b0100 | Non-cacheable |
-| 0b1111 | Write-back, read/write allocate |
+## Changing kernel mappings
 
-### SLM-OS MAIR Configuration
+| Call | Effect |
+|---|---|
+| `vmm_map_block(virt, phys, flags)` | maps one 2 MB block |
+| `vmm_unmap_block(virt)` | unmaps one 2 MB block |
+| `vmm_map_region(virt, phys, size, flags)` | maps a run of 2 MB blocks as one operation |
+| `vmm_ensure_kernel_l2_table(virt)` | allocates the L2 table for a range that has none |
+
+They are serialized by `vmm_lock` (IRQ-saving) and invalidate the TLB
+themselves. The lock order is kbuf's `g_lock`, then `vmm_lock`, then
+`pmm_lock`: `kbuf_alloc()` maps and allocates under its lock, and
+`vmm_ensure_kernel_l2_table()` allocates a table under `vmm_lock`. Per-task tables have no lock of their own.
+
+`vmm_virt_to_phys()` and `vmm_is_mapped()` look only at the boot table and
+only at block granularity.
+
+Page-table writes are also cleaned to the Point of Coherency
+(`cache_clean_range()`). The memory itself is coherent between CPUs; the clean
+is for readers with caches off, as at secondary boot.
+
+---
+
+## TLB maintenance
 
 ```c
-/*
- * MAIR_EL1 configuration for SLM-OS
- *
- * Index 0: Device-nGnRnE (UART, GIC - strictest ordering)
- * Index 1: Device-nGnRE  (Most MMIO - slightly relaxed)
- * Index 2: Normal Non-cacheable (DMA buffers, GPU shared memory)
- * Index 3: Normal Write-back (RAM - code, data, stacks)
- */
-#define MAIR_ATTR_DEVICE_nGnRnE     0x00
-#define MAIR_ATTR_DEVICE_nGnRE      0x04
-#define MAIR_ATTR_NORMAL_NC         0x44
-#define MAIR_ATTR_NORMAL_WB         0xFF
-
-#define MAIR_INDEX_DEVICE_nGnRnE    0
-#define MAIR_INDEX_DEVICE_nGnRE     1
-#define MAIR_INDEX_NORMAL_NC        2
-#define MAIR_INDEX_NORMAL_WB        3
-
-#define MAIR_EL1_VALUE  ((MAIR_ATTR_DEVICE_nGnRnE << (8 * 0)) | \
-                         (MAIR_ATTR_DEVICE_nGnRE  << (8 * 1)) | \
-                         (MAIR_ATTR_NORMAL_NC     << (8 * 2)) | \
-                         (MAIR_ATTR_NORMAL_WB     << (8 * 3)))
+void vmm_invalidate_tlb(uint64_t virt);
+void vmm_invalidate_tlb_range(uint64_t start, uint64_t end);
+void vmm_invalidate_tlb_all(void);
+void vmm_invalidate_tlb_asid(uint64_t virt, uint16_t asid);
+void vmm_invalidate_tlb_asid_all(uint16_t asid);
 ```
 
-### When to Use Each Attribute
+All of them use the Inner Shareable forms, which reach every CPU without an
+interrupt:
 
-| Attribute | Use Case |
-|-----------|----------|
-| Device-nGnRnE | UART (side effects on read), GIC (interrupt ack) |
-| Device-nGnRE | General MMIO where ordering matters |
-| Normal NC | Buffers shared with GPU/DMA, must be cache-coherent |
-| Normal WB | All regular RAM (kernel, stacks, model weights) |
+| Instruction | Invalidates |
+|---|---|
+| `TLBI VAAE1IS` | one address, all ASIDs |
+| `TLBI VAE1IS` | one address, one ASID |
+| `TLBI ASIDE1IS` | everything with one ASID |
+| `TLBI VMALLE1IS` | everything |
+
+A range of more than 32 pages becomes a full flush. The order is always the
+same: write the entry, `dsb ishst`, TLBI, `dsb ish`, `isb`.
+
+An invalidate is needed after changing an entry's address or permissions and
+after unmapping. It is not needed on a context switch.
+
+**Unmapping a page that will be freed (#1070).** The order is unmap,
+invalidate, *then* free. Freeing first lets a stale TLB entry (or a
+speculative walk that cached the old leaf) reach a page the allocator
+has already given to someone else. `vmm_user_unmap_range()` does this
+for user pages with one TLB invalidate for the whole range. Its first
+pass clears only each leaf's valid bit, so the address and
+`PTE_SW_PMM_OWNED` stay in the ignored descriptor for the second pass,
+which frees the owned pages and zeroes the entries. `sys_munmap` and
+`sys_mmap`'s failure rollback use it, and `vmm_user_unmap_page()` is the
+one-page case. Before #1070 the rollback freed pages with no TLB
+invalidate at all, while the next `mmap` reused the same VAs.
+
+Tests are in `kernel/tests/test_vmm.c`. The remap tests
+(`test_remap_requires_invalidation`, `test_remap_with_full_flush`,
+`test_remap_with_range_invalidation`, `test_sequential_remaps`,
+`test_rapid_remap_stress`) change entries behind the TLB's back and check the
+explicit invalidate; `test_public_remap_invalidates_tlb` checks that the
+public map calls do it themselves; `test_user_unmap_range_frees_after_flush`
+covers #1070. Others cover user tables, ASIDs, the non-global bit and
+`mmu_enable()`.
 
 ---
 
-## TCR_EL1 Configuration
+## Page faults
 
-The Translation Control Register configures the translation system.
+The handlers are in `kernel/arch/arm64/exceptions.c`.
 
-### Key Fields
+| Where the fault happened | Handler | Result |
+|---|---|---|
+| At EL0 | `el0_sync_handler()` → `handle_user_fault()` | diagnostics, then `task_exit()`; the kernel continues |
+| In the kernel, including inside a syscall | `el1_sync_handler()` → `handle_page_fault()` | diagnostics, then the CPU stops |
 
-| Field | Bits | Description |
-|-------|------|-------------|
-| T0SZ | [5:0] | Size of TTBR0 region: 2^(64-T0SZ) bytes |
-| T1SZ | [21:16] | Size of TTBR1 region: 2^(64-T1SZ) bytes |
-| TG0 | [15:14] | TTBR0 granule: 00=4KB, 01=64KB, 10=16KB |
-| TG1 | [31:30] | TTBR1 granule: 01=16KB, 10=4KB, 11=64KB |
-| IRGN0/1 | Various | Inner cacheability for table walks |
-| ORGN0/1 | Various | Outer cacheability for table walks |
-| SH0/1 | Various | Shareability for table walks |
-| EPD0 | [7] | Disable TTBR0 walks (1 = fault on TTBR0 access) |
-| EPD1 | [23] | Disable TTBR1 walks (1 = fault on TTBR1 access) |
-
-**Note:** TG0 and TG1 use different encodings for the same granule sizes.
-
-### SLM-OS TCR Configuration
-
-For 39-bit VA with 4KB granule:
-
-```c
-/*
- * TCR_EL1 configuration for SLM-OS
- *
- * - 39-bit VA (512GB address space)
- * - 4KB granule
- * - Inner shareable, write-back cacheable table walks
- * - TTBR0 disabled initially (kernel only)
- */
-#define TCR_T0SZ(n)         (((64) - (n)) << 0)     /* TTBR0 VA size */
-#define TCR_T1SZ(n)         (((64) - (n)) << 16)    /* TTBR1 VA size */
-#define TCR_TG0_4KB         (0b00UL << 14)
-#define TCR_TG1_4KB         (0b10UL << 30)
-#define TCR_SH0_INNER       (0b11UL << 12)
-#define TCR_SH1_INNER       (0b11UL << 28)
-#define TCR_ORGN0_WB_WA     (0b01UL << 10)
-#define TCR_ORGN1_WB_WA     (0b01UL << 26)
-#define TCR_IRGN0_WB_WA     (0b01UL << 8)
-#define TCR_IRGN1_WB_WA     (0b01UL << 24)
-#define TCR_EPD0_DISABLE    (1UL << 7)              /* Disable TTBR0 */
-#define TCR_IPS_40BIT       (0b010UL << 32)         /* 40-bit PA */
-
-#define TCR_EL1_VALUE   (TCR_T0SZ(39)      | \
-                         TCR_T1SZ(39)      | \
-                         TCR_TG0_4KB       | \
-                         TCR_TG1_4KB       | \
-                         TCR_SH0_INNER     | \
-                         TCR_SH1_INNER     | \
-                         TCR_ORGN0_WB_WA   | \
-                         TCR_ORGN1_WB_WA   | \
-                         TCR_IRGN0_WB_WA   | \
-                         TCR_IRGN1_WB_WA   | \
-                         TCR_EPD0_DISABLE  | \
-                         TCR_IPS_40BIT)
-```
-
----
-
-## MMU Enable Sequence
-
-Enabling the MMU requires careful sequencing to avoid faults:
-
-### Step-by-Step
-
-```
-1. Ensure MMU is disabled (SCTLR_EL1.M = 0)
-
-2. Set up MAIR_EL1
-   - Configure memory attribute slots
-
-3. Set up TCR_EL1
-   - Configure granule sizes, VA sizes, cacheability
-
-4. Create translation tables
-   - Allocate page-aligned memory for tables
-   - Populate with valid descriptors
-   - CRITICAL: Include identity mapping for current code
-
-5. Set TTBR0_EL1 and/or TTBR1_EL1
-   - Write physical address of L1 table
-   - Ensure ASID is set if using TTBR0
-
-6. Barrier sequence
-   DSB ISH      ; Ensure all table writes complete
-   ISB          ; Synchronize context
-
-7. Enable MMU
-   - Set SCTLR_EL1.M = 1
-   - Optionally enable caches (C, I bits)
-
-8. Barrier after enable
-   ISB          ; Ensure MMU is active for next instruction
-```
-
-### Identity Mapping Requirement
-
-**Critical:** The code that enables the MMU must be identity-mapped (VA = PA).
-
-After `MSR SCTLR_EL1, Xn`, the next instruction is fetched from the address in the link register - which is still a physical address. Without identity mapping, this causes an immediate translation fault.
-
-```
-Physical memory:       Virtual memory (after MMU enable):
-┌──────────────────┐   ┌──────────────────┐
-│ 0x4000_0000      │   │ 0xFFFF_0000_4000_0000 (kernel VA)     │
-│   mmu_enable:    │◄──│   (high mapping)                      │
-│   msr sctlr...   │   │                                       │
-│   isb            │   ├──────────────────┤
-│   ret            │   │ 0x4000_0000                           │
-└──────────────────┘   │   (identity mapping - same as PA)     │◄─┐
-                       └──────────────────┘                      │
-                                                                 │
-                       After ret, LR still contains 0x4000_xxxx ─┘
-```
-
-### Post-Enable Transition
-
-After MMU is enabled with identity mapping:
-1. Jump to high kernel address (e.g., `0xFFFF_0000_4000_0000`)
-2. Remove identity mapping (optional, for cleaner address space)
-3. Continue execution from virtual addresses only
-
----
-
-## SLM-OS Virtual Address Layout
-
-### Phase 2 Layout (Kernel Only)
-
-Using 39-bit VA with TTBR1 (kernel space starts at `0xFFFF_FF80_0000_0000`):
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  SLM-OS Kernel Virtual Address Space (39-bit, TTBR1)                │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  0xFFFF_FFFF_FFFF_FFFF  ┐                                           │
-│          ...            │  Reserved                                 │
-│  0xFFFF_FFC0_0000_0000  ┘                                           │
-│                                                                     │
-│  0xFFFF_FFBF_FFFF_FFFF  ┐                                           │
-│          ...            │  MMIO Mappings (GIC, UART, etc.)          │
-│  0xFFFF_FF80_0800_0000  ┘  ~128GB for device memory                 │
-│                                                                     │
-│  0xFFFF_FF80_07FF_FFFF  ┐                                           │
-│          ...            │  Kernel heap / dynamic allocations        │
-│  0xFFFF_FF80_0200_0000  ┘                                           │
-│                                                                     │
-│  0xFFFF_FF80_01FF_FFFF  ┐                                           │
-│          ...            │  Kernel image (code + data + bss)         │
-│  0xFFFF_FF80_0000_0000  ┘  Maps to PA 0x4000_0000                   │
-│                                                                     │
-│  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─     (Below this: TTBR0 / user space)        │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### Initial Mappings Required
-
-| Virtual Address | Physical Address | Size | Attributes |
-|-----------------|------------------|------|------------|
-| Kernel code/data | 0x4000_0000 | ~2MB | Normal WB, RX/RW |
-| Kernel stack | 0x4000_0000 + offset | 64KB | Normal WB, RW |
-| UART | 0x0900_0000 | 4KB | Device nGnRnE |
-| GIC Dist | 0x0800_0000 | 64KB | Device nGnRnE |
-| GIC CPU | 0x0801_0000 | 64KB | Device nGnRnE |
-| Identity (temp) | 0x4000_0000 | ~2MB | Normal WB, RX |
-
----
-
-## Page Fault Handling
-
-When translation fails, the CPU generates a synchronous exception with:
-
-- **ESR_EL1**: Exception syndrome (includes fault type, access type)
-- **FAR_EL1**: Faulting virtual address
-- **ELR_EL1**: Address of the faulting instruction
-
-### Exception Classes (ESR_EL1.EC)
-
-| EC | Exception Type |
-|----|----------------|
-| 0x20 | Instruction Abort (lower EL) |
-| 0x21 | Instruction Abort (same EL) |
-| 0x24 | Data Abort (lower EL) |
-| 0x25 | Data Abort (same EL) |
-
-### Fault Status Codes (ESR_EL1.ISS[5:0])
-
-| FSC | Fault Type |
-|-----|------------|
-| 0x04-0x07 | Translation fault (level 0-3) — page not mapped |
-| 0x08-0x0B | Access flag fault (level 0-3) |
-| 0x0C-0x0F | Permission fault (level 0-3) — access not allowed |
-| 0x10-0x14 | Synchronous external abort |
-| 0x21 | Alignment fault |
-
-### Data Abort Fields
-
-For data aborts (EC = 0x24/0x25), ESR_EL1 also contains:
-- **WnR (bit 6)**: 1 = write access, 0 = read access
-- **CM (bit 8)**: 1 = fault during cache maintenance operation
-
-### SLM-OS Page Fault Handler
-
-The handler in `kernel/arch/arm64/exceptions.c` provides detailed diagnostics:
+A CPU that stops is powered off through PSCI on Pi 5 and waits in a `wfi` loop
+elsewhere. The kernel dump looks like this:
 
 ```
 *********************************
@@ -487,152 +341,61 @@ Task Context:
   CPU:       1
 
 Fault Location:
-  ELR (PC):  0xffff000000080abc
+  ELR (PC):  0x400abcde
 
 Raw Exception State:
-  ESR_EL1:   0x96000047
-  EC:        0x25 (Data Abort (same EL))
-  FSC:       0x7
-  WnR:       1 (write)
-  SPSR_EL1:  0x60000005
-
-System halted.
+  ...
 ```
 
-### Implementation Files
+After it come the general registers and a check of every task's stack canary.
 
-| File | Purpose |
-|------|---------|
-| `kernel/arch/arm64/exceptions.c` | Page fault handler with `decode_fault_status()` |
-| `kernel/src/panic.c` | General panic with task context and register dump |
+Useful syndrome values (`ESR_EL1`):
 
-### Future: Demand Paging
+| Exception class (EC) | Meaning |
+|---|---|
+| `0x15` | `SVC` from AArch64 (a syscall) |
+| `0x20` / `0x21` | instruction abort from EL0 / from the kernel |
+| `0x24` / `0x25` | data abort from EL0 / from the kernel |
 
-Phase 5+ may implement demand paging for model memory, where translation faults trigger lazy allocation rather than panic.
+| Fault status (ISS bits [5:0]) | Meaning |
+|---|---|
+| `0x04`-`0x07` | translation fault, level 0-3: not mapped |
+| `0x08`-`0x0B` | access flag fault |
+| `0x0C`-`0x0F` | permission fault |
+| `0x10`-`0x14` | synchronous external abort |
+| `0x21` | alignment fault |
+
+For a data abort, bit 6 (WnR) is 1 for a write.
 
 ---
 
-## TLB Shootdown API
+## x86-64 paging
 
-The Translation Lookaside Buffer (TLB) caches page table entries for fast address translation. When page tables are modified, the TLB must be invalidated to ensure the new mappings take effect.
+x86-64 uses 4-level paging with one identity map of 2 MB pages.
 
-### API Functions
-
-```c
-#include "vmm.h"
-
-/* Invalidate a single virtual address */
-void vmm_invalidate_tlb(uint64_t virt);
-
-/* Invalidate all TLB entries */
-void vmm_invalidate_tlb_all(void);
-
-/* Invalidate a range of virtual addresses */
-void vmm_invalidate_tlb_range(uint64_t start, uint64_t end);
-
-/* Invalidate by ASID (Address Space ID) - for future user space */
-void vmm_invalidate_tlb_asid(uint64_t virt, uint8_t asid);
-void vmm_invalidate_tlb_asid_all(uint8_t asid);
-```
-
-### Inner Shareable Domain
-
-All TLB invalidation uses the "IS" (Inner Shareable) suffix, which means the invalidation is broadcast to all CPUs in the inner shareable domain:
-
-```c
-/* Single address invalidation */
-__asm__ volatile(
-    "dsb ishst\n"           /* Ensure PTE write complete */
-    "tlbi vaae1is, %0\n"    /* Invalidate by VA, all ASIDs, Inner Shareable */
-    "dsb ish\n"             /* Wait for TLB invalidate to complete */
-    "isb"                   /* Synchronize instruction stream */
-    : : "r"(virt >> 12) : "memory"
-);
-```
-
-**TLBI Instructions Used:**
-
-| Instruction | Description |
-|-------------|-------------|
-| `TLBI VAAE1IS, Xt` | Invalidate by VA, all ASIDs, EL1, Inner Shareable |
-| `TLBI VAE1IS, Xt` | Invalidate by VA and ASID, EL1, Inner Shareable |
-| `TLBI ASIDE1IS, Xt` | Invalidate by ASID, EL1, Inner Shareable |
-| `TLBI VMALLE1IS` | Invalidate all EL1 entries, Inner Shareable |
-
-The "IS" suffix ensures that on SMP systems, all CPUs see the TLB invalidation without requiring explicit inter-processor interrupts (IPIs).
-
-### When to Invalidate
-
-TLB invalidation is required after:
-1. Changing a page table entry's physical address
-2. Changing a page table entry's permissions
-3. Unmapping a virtual address
-4. Context switch to a different ASID (future)
-
-**Common pattern:**
-```c
-/* 1. Modify page table */
-l2_table[index] = new_pte;
-
-/* 2. Barrier to ensure write is visible */
-__asm__ volatile("dsb ishst" ::: "memory");
-
-/* 3. Invalidate TLB */
-vmm_invalidate_tlb(virt_addr);
-```
-
-**Unmapping a page that will be freed (#1070).** The order is unmap,
-invalidate, *then* free. Freeing first lets a stale TLB entry (or a
-speculative walk that cached the old leaf) reach a page the allocator
-has already given to someone else. `vmm_user_unmap_range()` does this
-for user pages with one TLB invalidate for the whole range. Its first
-pass clears only each leaf's valid bit, so the address and
-`PTE_SW_PMM_OWNED` stay in the ignored descriptor for the second pass,
-which frees the owned pages and zeroes the entries. `sys_munmap` and
-`sys_mmap`'s failure rollback use it, and `vmm_user_unmap_page()` is the
-one-page case. Before #1070 the rollback freed pages with no TLB
-invalidate at all, while the next `mmap` reused the same VAs.
-
-Page-table writes are also cleaned to PoC (`cache_clean_range`) before
-the invalidate, including the kernel 2 MB block map/unmap path. That
-matches the rest of `vmm.c`, because per-core caches on Pi 5 and
-Jetson aren't coherent.
-
-### Test Coverage
-
-The VMM tests in `kernel/tests/test_vmm.c` include functional TLB tests that verify invalidation correctness:
-
-1. **test_remap_requires_invalidation** — Remaps a VA to a different PA, verifies the new PA is accessed
-2. **test_remap_with_full_flush** — Same test using `vmm_invalidate_tlb_all()`
-3. **test_remap_with_range_invalidation** — Same test using `vmm_invalidate_tlb_range()`
-4. **test_sequential_remaps** — Remaps VA through PA1→PA2→PA3→PA1
-5. **test_rapid_remap_stress** — 50 rapid remap cycles with verification
-6. **test_user_unmap_range_frees_after_flush** (#1070) — unmaps a user range with a hole; checks the -1 return, that every entry ends up zero and that the owned pages return to PMM
-7. **test_public_remap_invalidates_tlb** — Exercises `vmm_unmap_block`/`vmm_map_block` through the public API without any caller-side TLB invalidation; confirms the public map API performs the TLB invalidation itself.
-
-Tests 1-5 use helper functions to manipulate page tables without automatic TLB invalidation, proving that explicit invalidation is necessary and working. Test 7 validates that the public mapping API preserves this invariant internally.
+- `kernel/arch/x86_64/trampoline32.S` maps the first 4 GB before it enters
+  long mode.
+- `vmm_init()` in `kernel/arch/x86_64/platform_x86.c` reads the end of RAM
+  from the Multiboot2 memory map and extends the map to cover it, up to 20 GB
+  (the tables are static, in `entry64.S`).
+- Every page is present and writable. There are no user pages, no 4 KB pages
+  and no per-task tables, so EL0-style tasks do not exist on x86-64.
+- Device registers are reached through the same map.
+- `vmm_map_region()` and `vmm_unmap_block()` are stubs: the first returns the
+  physical address, the second does nothing. Their prototypes there differ
+  from `vmm.h`.
 
 ---
 
 ## References
 
-### Official ARM Documentation
-- [Armv8-A Address Translation](https://documentation-service.arm.com/static/5efa1d23dbdee951c1ccdec5)
+- [`memory-map.md`](memory-map.md): physical layout and the PMM
+- [`api/kernel.md`](api/kernel.md#virtual-memory-manager-vmmh): function reference
+- [ADR 0007](adr/0007-cross-cpu-coherency.md): coherency between CPUs;
+  [ADR 0009](adr/0009-el2-vhe.md): EL2 with VHE
 - [Learn the Architecture: AArch64 Memory Model](https://documentation-service.arm.com/static/6298a839b334256d9ea8af70)
 - [Learn the Architecture: AArch64 Memory Attributes](https://documentation-service.arm.com/static/63a43e333f28e5456434e18b)
 
-### Tutorials
-- [AArch64 MMU Programming (Lowenware)](https://lowenware.com/blog/aarch64-mmu-programming/)
-- [Quick and Dirty AArch64 MMU Setup](https://dannasman.github.io/aarch64-mmu.html)
-- [ARM Paging - OSDev Wiki](https://wiki.osdev.org/ARM_Paging)
-
-### Linux Kernel Reference
-- [Memory Layout on AArch64 Linux](https://docs.kernel.org/arch/arm64/memory.html)
-- [AArch64 Kernel Page Tables](https://wenboshen.org/posts/2018-09-09-page-table.html)
-
-### Tools
-- [arm64-pgtable-tool](https://github.com/ashwio/arm64-pgtable-tool) - Generates page table setup code
-
 ---
 
-*Last updated: December 2025*
+*Last updated: 15 December 2026*

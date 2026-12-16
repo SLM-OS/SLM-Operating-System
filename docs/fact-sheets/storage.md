@@ -1,47 +1,44 @@
 # Storage / Filesystem — Fact Sheet
 
-Block devices, VFS, filesystem backends.
+Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesystem.md).
 
 ## Matrix
 
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
-| Block device backend | RAM disk (1 MB) | RAM disk (1 MB) **+ BCM2712 EMMC2 SDHCI on real hardware** | RAM disk (1 MB) | RAM disk (1 MB) |
-| Block device drivers | `kernel/drivers/ramdisk.c` | `kernel/drivers/ramdisk.c`, `kernel/drivers/sdhci.c` (BCM2712 EMMC2) | `kernel/drivers/ramdisk.c` | `kernel/drivers/ramdisk.c` |
-| Persistent storage | ❌ (RAM-only) | ✅ FAT32 boot partition on SD card | ❌ | ❌ |
-| Filesystems in tree | LittleFS | LittleFS + FatFs (FAT12/16/32, `kernel/lib/fatfs/`) | LittleFS | LittleFS |
-| LittleFS version | v2.x via `kernel/lib/littlefs/` | Same | Same | Same |
-| FatFs version | — | R0.15 (vendored, used for boot FAT) | — | — |
-| `/mnt/files` (workspace) | LittleFS RAM-backed | LittleFS — prefers `0:/slmstore/files.lfs` on boot FAT, falls back to RAM | LittleFS RAM-backed | LittleFS RAM-backed |
-| Boot-media auth root | — | `0:/slmstore/` on FAT32 boot partition (FatFs drive 0) — autoload blobs, persistent LFS image, staged kernels | — | — |
-| Boot-media gate | — | `boot_media_acquire/release` refcount; gate opens after `vmm_init` (#414) | — | — |
-| VFS backends | RAM disk + LittleFS | RAM disk + LittleFS + FatFs | RAM disk + LittleFS | RAM disk + LittleFS |
-| File operations | open/close/read/write/seek/stat/mkdir/rm/rename | Same | Same | Same |
-| Max path length | `VFS_PATH_MAX` (256) | Same | Same | Same |
-| Shell file ops | `ls cd pwd cat write mkdir rm mv cp touch stat tree wc hexdump grep find df truncate append` | Same | Same | Same |
+| `/mnt/files` (workspace) | LittleFS on RAM disk, 32 MB | Same, 32 MB | Same, 64 MB | Same, 32 MB |
+| `/mnt/files` survives a reboot | ❌ | ❌ by code, and RAM disk in the pi-5-2 boot log of 2026-12-08 (#1551) | ❌ | ❌ |
+| Persistent storage | ❌ | ✅ FAT boot partition on the SD card: policy autoload store, staged kernel | ❌ for writes; 🟡 read-only model files through UEFI | ❌ |
+| Models delivered by the firmware (`/boot/models`, ADR 0002) | UEFI boots only (`make test-qemu-uefi`) | — | ✅ `\slmos\models\*.gguf`, NVMe volumes first | — |
+| Block device drivers | `ramdisk.c`; `sdhci.c` on an `sdhci-pci` card (tests) | `ramdisk.c`; `sdhci.c` (BCM2712 SD slot) | `ramdisk.c` | `ramdisk.c` |
+| Filesystems used | LittleFS; FatFs (tests) | LittleFS; FatFs on the boot partition | LittleFS | LittleFS |
+| LittleFS version | 2.9 (`kernel/lib/littlefs/`) | Same | Same | Same |
+| FatFs version | R0.16 (`kernel/lib/fatfs/`) | Same | not used | not used |
+| Boot FAT store | — | `0:/slmstore/`: autoload blobs and `blob_autoload.conf`; `0:/tryboot.img`: staged kernel | — | — |
+| Boot-media gate | `boot_media_acquire/release` refcount; opens after `scheduler_init()` (#414) | Same | `boot_media_acquire()` returns NULL | Same as Jetson |
+| VFS mounts | LittleFS | LittleFS | LittleFS, `/boot/models` | LittleFS |
+| VFS operations | read, list, stat; writes go to the mount's LittleFS calls | Same | Same | Same |
+| Max path length | `VFS_MAX_PATH` (128) | Same | Same | Same |
+| Shell file commands | `ls cd pwd cat write append mkdir rm mv cp touch stat tree wc hexdump grep find df truncate put xput xput-bin xget-bin` | Same | Same | Same |
 | File handle generation counter | ✅ (prevents stale-handle reuse) | ✅ | ✅ | ✅ |
-| VFS lock | Global spinlock | Same | Same | Same |
-| Model file loading from VFS | ONNX via `model load <path>` | Same | Same | Same |
-| Embedded assets | Lua scripts, ONNX models, AI scheduler weights via `.incbin` | Same | Same | Same |
+| Locking | One spinlock per LittleFS mount; no VFS-wide lock | Same | Same | Same |
+| Model files from the VFS | ONNX `model load <path>`, GGUF `slm load <path>` | Same | Same; GGUF from `/boot/models` without a copy | Same |
+| Embedded assets | Lua scripts, ONNX models, AI policy weights in the image | Same | Same | Same |
 
 ## Skipped / Blocked
 
-- **Real block device drivers (eMMC, NVMe) on non-Pi platforms** — deferred. Pi 5 BCM2712 EMMC2 SDHCI is in tree and drives FAT32 access on the SD boot partition. Other platforms still rely on RAM disk:
-  - Jetson: eMMC controller (behind CBB — untested)
-  - x86-64: NVMe or SATA AHCI driver
-- **Persistent `/mnt/files` on Jetson/x86-64/QEMU** — gated on a real block device for those platforms.
-- **Journal / transaction-aware ops** — LittleFS has its own power-loss-safety model; not exposed to shell as explicit transactions.
-- **File permissions / ownership** — no users, no permissions, no ACLs. Single-user bare-metal.
-- **Directory iteration callbacks** — `find` shell command supports basic wildcard; no `readdir` opendir()-style API in shell.
+- **Persistent `/mnt/files`** — on Pi 5, `persistent_lfs_store_create()` runs before the boot-media gate opens, so by the code the RAM disk is always mounted (#1551, [details](../filesystem.md#the-persistent-store-not-in-use)). The other platforms have no writable storage device. On Jetson this also loses the SSH host key and users (#1400).
+- **Storage drivers on the other platforms** — no NVMe, SATA or eMMC driver on Jetson or x86-64.
+- **FatFs sharing** — calls from different features on volume `0:` are not serialized (#802).
+- **Explicit transactions** — LittleFS has its own power-loss safety; nothing is exposed to the shell.
+- **File permissions / ownership** — none: no file owners, modes or ACLs.
 
 ## See also
 
-- `docs/filesystem.md` (narrative; persistent LFS on boot FAT)
-- `docs/vfs.md` (VFS design)
-- `docs/archive/plans/dynamic-kernel-replace-plan.md` (boot_media + SDHCI + tryboot kernel staging)
-- `kernel/lib/littlefs/` (LittleFS source)
-- `kernel/lib/fatfs/` (FatFs source)
-- `kernel/drivers/ramdisk.c` (RAM disk)
-- `kernel/drivers/sdhci.c`, `kernel/include/sdhci.h` (BCM2712 EMMC2 SDHCI, Pi 5)
+- [`filesystem.md`](../filesystem.md) (VFS, LittleFS, boot media)
+- [`contracts/device-file-contract.md`](../contracts/device-file-contract.md) (writable layout under `/mnt/files`)
+- [`adr/0002-uefi-model-delivery.md`](../adr/0002-uefi-model-delivery.md) (model delivery)
+- [`archive/plans/dynamic-kernel-replace-plan.md`](../archive/plans/dynamic-kernel-replace-plan.md) (original boot-media and kernel staging plan)
+- `kernel/drivers/ramdisk.c`, `kernel/drivers/sdhci.c`, `kernel/src/boot_media.c`, `kernel/src/boot_models.c`
 
-*Last updated: 28 April 2026*
+*Last updated: 15 December 2026*

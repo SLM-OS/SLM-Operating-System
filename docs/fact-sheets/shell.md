@@ -9,15 +9,16 @@ Interactive shell, command surface, observability commands, multi-session.
 | Shell task | Kernel task on CPU 0 | Same | Same | Same |
 | Console I/O | UART PL011 | UART via RP1 (polled) | UART via UARTC + TCU HSP RX | 16550 COM1 |
 | Prompt | `slmos>` | Same | Same | Same |
-| Command count | ~50 | Same | Same | Same |
-| Dispatch table | `builtin_commands[]` | Same | Same | Same |
+| Command count (default image, networking on, SSH off) | 74 | 77 | 91 | 68 |
+| Dispatch table | `builtin_commands[]`, plus commands added with `shell_register_command()` | Same | Same | Same |
 | Help / help `<cmd>` | ✅ | ✅ | ✅ | ✅ |
 | System info (`mem`, `tasks`, `cpu`, `uptime`, `vmm`, `ipc`) | ✅ | ✅ | ✅ | ✅ |
-| Benchmarks (`bench context`, `bench irq`, `bench ipc`, `bench smp`, `bench stealing`, `bench idle-wakes`, `bench all`) | ✅ | ✅ | ✅ | ✅ |
+| Benchmarks (`bench context`, `irq`, `ipc`, `smp`, `stealing`, `idle-wakes`, `shared`, `matmul`, `conv`, `q4kdot`, `infer-stress`, `all`; full list in [`shell.md`](../shell.md#bench)) | ✅ | ✅ | ✅ | ✅ |
 | Latency histograms (#196) | ✅ | ✅ | ✅ | ✅ |
-| `top`-like live display (#191) | ✅ | ✅ | ✅ | ✅ |
+| `top` live display (#191) | ✅ | ✅ | ✅ | ✅ |
 | `sched trace` (#192) | ✅ | ✅ | ✅ | ✅ |
-| Model commands (`model load/list/info/infer/bench/pools/stats/gpu/unload`) | ✅ | ✅ | ✅ | ✅ |
+| ONNX model commands (`model load/list/info/infer/infer-file/bench/profile/pools/stats/gpu/unload/swap`) | ✅ | ✅ | ✅ | ✅ |
+| Language model commands (`slm load/launch/prompt/stream/stop/stats/runner/ask`) | ✅ | ✅ | ✅ (CPU and GPU) | ✅ |
 | Filesystem commands | ✅ | ✅ | ✅ | ✅ |
 | Component commands (`component list/run/swap/register/status`) | ✅ | ✅ | ✅ | 🟡 no EL0 |
 | Message router (`msg send/list/subscribe`) | ✅ | ✅ | ✅ | ✅ |
@@ -27,8 +28,9 @@ Interactive shell, command surface, observability commands, multi-session.
 | Diagnostic (`dtb`, `timdiag`, `peek`, `macbdiag`, `pmu`) | ✅ (`pmu` skips event values under TCG) | ✅ | ✅ | 🟡 (`timdiag` / `pmu` ARM-only — `pmu` x86 sibling tracked as #870) |
 | Network benchmarks (`iperf3 -s`, `iperf3d start\|stop\|status`, `bulk listen\|send\|status\|stop\|free`, #25) | ✅ | ✅ | ✅ | ✅ |
 | Jetson RJ45 / PCIe C8 (`c8`, `rtl`, `pcietrain`, `rtldiag`, #25) | — | — | ✅ | — |
-| Kernel-replace admin (`kernel status/stage/activate/promote/rollback`) | 🟡 stub (no boot media) | ✅ tryboot-driven | 🟡 stub | 🟡 stub |
-| GPU/hw shell (`gpu`, `nvgpu phase-N`) | — | — | ✅ | ✅ |
+| Kernel-replace admin (`kernel status/stage/activate/promote/rollback`) | 🟡 no boot volume | ✅ tryboot-driven | 🟡 no boot volume | 🟡 no boot volume |
+| GPU shell | 🟡 `gpu` (switches and status; no GPU) | 🟡 Same | ✅ `gpu`, `nvgpu cold [step]`, `nvgpu cold check`, `nvgpu oplib cold` | 🟡 `gpu init/sec2/vram/regs` (bring-up only) |
+| Clocks and temperature (`clocks`, `thermal`, `cpu ndiv`) | — | 🟡 `mboxclk` | ✅ | — |
 | Multi-session TCP shell (port 2323) | ✅ | ✅ | ✅ (RJ45 and USB CDC-ECM) | ✅ |
 | Telnet protocol (IAC, ECHO, SGA, NAWS, TERMINAL-TYPE, IAC IP→Ctrl+C) | ✅ | ✅ | ✅ (RJ45 and USB CDC-ECM) | ✅ |
 | Up/down arrow command history (#434, 32 × 128 B per session) | ✅ | ✅ | ✅ | ✅ |
@@ -50,12 +52,12 @@ Interactive shell, command surface, observability commands, multi-session.
 - **Command completion** — not implemented. Tab completion (#TBD) is out of scope for the current shell.
 - **Reverse search (Ctrl-R), prefix search, history expansion (`!!` / `!N`), persistent history across reboot** — out of scope for #434; tracked separately if/when needed. Up/down arrow recall + in-place edit of the recalled line is the implemented surface.
 - **Left/right arrow in-line cursor movement** — not implemented. Backspace-from-end is the only in-line edit operation; the line-edit loop in `shell_read_command` deliberately drops the parameter byte for unknown CSI sequences and lets the trailing byte fall through to the data path (an unrecognized arrow ends up echoing the bare letter).
-- **`timdiag fiq` on Jetson** — disabled, known to crash EL3 handler.
-- **Shell from a secondary CPU** — shell task is pinned to CPU 0. Secondary CPUs do not print (the UART lock on Pi 5/Jetson is IRQ-disable-only, deliberately not cross-CPU-safe).
+- **`timdiag fiq` on Jetson** — runs only when asked for by name; it may crash the board if the EL3 firmware traps Group 0 register access.
+- **Shell from a secondary CPU** — the console shell task is pinned to CPU 0. Secondary CPUs may print: the UART lock is an IRQ-saving spinlock that excludes other CPUs on every platform once `vmm_init()` has enabled hardware locking (`kernel/src/kprintf.c`).
 
 ## See also
 
 - `docs/shell.md` (narrative)
 - `docs/archive/plans/dynamic-kernel-replace-plan.md` (`kernel` admin command surface)
 
-*Last updated: 14 December 2026*
+*Last updated: 15 December 2026*

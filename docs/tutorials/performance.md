@@ -113,7 +113,7 @@ before 2026-12-06 measured something else and are not comparable.
 | `bench matmul`, `bench quant` | CPU matmul throughput in GFLOPS (GOPS for INT8), single-threaded NEON on ARM64. |
 | `bench conv` | CPU Conv2D through im2col and the same matmul kernel. Its throughput line says `MFLOPS` but the value is GFLOPS ([#1354](https://github.com/SLM-OS/SLM-Operating-System/issues/1354)). |
 | `bench gpu` | Jetson only: allocates a 4 KiB GPU buffer, cleans and invalidates it, checks a pattern survives, frees it. |
-| `bench smp` | Dispatches a task to each online CPU and waits for each to complete. The per-CPU placement it reports is not reliable ([#1200](https://github.com/SLM-OS/SLM-Operating-System/issues/1200)). Its description of the scheduler internals is left to the #1365 lock-documentation pass. |
+| `bench smp` | Dispatches a task to each online CPU and waits for each to complete. The per-CPU placement it reports is not reliable ([#1200](https://github.com/SLM-OS/SLM-Operating-System/issues/1200)). |
 
 The SLM-OS benchmark tasks are kernel tasks. A comparison with Linux user
 threads favours SLM-OS by construction (no system call per switch); the D1
@@ -183,4 +183,4 @@ Sizes per platform, from `kernel/include/config.h`:
 
 ---
 
-*Last updated: 7 December 2026*
+*Last updated: 15 December 2026*

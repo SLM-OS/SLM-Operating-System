@@ -9,9 +9,9 @@ for host tooling, runtime blob activation, and boot-managed copies.
 
 | Path | Purpose | Producer | Consumer |
 |---|---|---|---|
-| `/mnt/files/policies/` | Operator-supplied runtime blob files | `slm-put.py`, `slm-modelctl.py`, shell `put` / `xput`, shell `http get` | `eviction model load ...`, `sched model load ...` |
-| `/mnt/files/models/` | General model artifacts that are not directly policy blobs | Shell tooling, future host tooling | model- or accelerator-specific loaders |
-| `/mnt/files/autoload/` | Fallback system-managed autoload blob area when persistent boot FAT storage is unavailable | `eviction model autoload set ...`, `sched model autoload set ...` | boot-time autoload replay fallback |
+| `/mnt/files/policies/` | Operator-supplied runtime blob files | `slm-put.py`, `slm-modelctl.py`, shell `put` / `xput` / `xput-bin`, shell `http get` | `eviction model load ...`, `sched model load ...` |
+| `/mnt/files/models/` | General model artifacts that are not directly policy blobs | `slm-put.py`, shell `put` / `xput` / `xput-bin`, shell `http get` | `model load`, `slm load`, accelerator-specific loaders |
+| `/mnt/files/autoload/` | Fallback system-managed autoload blob area when there is no boot FAT volume (everywhere but Pi 5); not persistent | `eviction model autoload set ...`, `sched model autoload set ...` | boot-time autoload replay fallback |
 | `/mnt/files/help/` | Boot-generated help text | kernel `help_init()` | shell `help` |
 
 ## Contract Rules
@@ -29,7 +29,7 @@ for host tooling, runtime blob activation, and boot-managed copies.
 - `/mnt/files/autoload/` remains reserved as a system-managed fallback
   area. Operators should treat both it and `0:/slmstore/autoload/` as
   implementation detail, not as primary upload targets.
-- `scripts/tools/slm-modelctl.py` now enforces this contract for its
+- `scripts/tools/slm-modelctl.py` enforces this contract for its
   managed blob flows:
   - `load`, `apply`, and `autoload-set` accept operator-managed blob
     paths only under `/mnt/files/policies/` or `/mnt/files/models/`
@@ -41,15 +41,12 @@ for host tooling, runtime blob activation, and boot-managed copies.
 
 ## Current Boot Behavior
 
-The kernel mounts `/mnt/files` as LittleFS:
+The kernel mounts `/mnt/files` as LittleFS on a RAM disk, formatted at each
+boot, on every platform. (`kernel_main()` first tries a persistent image on
+the Pi 5 boot partition, but at that point in the boot the SD card is not yet
+available, so by the code the RAM disk is always used (#1551): [`filesystem.md`](../filesystem.md#the-persistent-store-not-in-use).)
 
-- preferably from the persistent boot-FAT-backed image
-  `0:/slmstore/files.lfs`
-- otherwise from the legacy RAM-backed fallback when boot media is
-  unavailable or the persistent store cannot be mounted
-
-On the mounted LittleFS instance, the kernel creates these standard
-directories at boot:
+It then creates these standard directories:
 
 - `/mnt/files/policies`
 - `/mnt/files/models`
@@ -58,21 +55,20 @@ directories at boot:
 
 ## Persistence Semantics
 
-When boot FAT storage is available, ordinary files written under
-`/mnt/files` now persist through the LittleFS image at
-`0:/slmstore/files.lfs`.
+Files written under `/mnt/files` are lost at reboot, on every platform. Host
+tooling must upload them again after each boot.
 
-When boot FAT storage is not available, `/mnt/files` falls back to the
-legacy RAM-backed LittleFS path and changes do not persist across
-reboot.
+Only the managed policy-autoload store persists, and only where the kernel has
+a boot FAT volume (Pi 5):
 
-The authoritative policy-autoload store remains separate:
+| Platform | `/mnt/files` | Managed autoload store |
+|---|---|---|
+| Pi 5 | RAM, lost at reboot | `0:/slmstore/`, persistent |
+| Jetson, x86-64, QEMU | RAM, lost at reboot | `/mnt/files/autoload/`, lost at reboot |
 
-- managed autoload blobs and `blob_autoload.conf` persist under
-  `0:/slmstore/`
-- `/mnt/files` remains the standard writable ingress root for uploads,
-  staging, and host-tool flows
+On Jetson, GGUF models that must be present at every boot are placed on the
+NVMe ESP (or the SD card) under `\slmos\models\`. They appear read-only in
+`/boot/models` and are outside this contract
+([`filesystem.md`](../filesystem.md#models-from-the-firmware-bootmodels)).
 
-So the device-local contract remains stable for operators, while the
-authoritative persistence path for boot-managed runtime blobs is now
-separate and persistent.
+*Last updated: 15 December 2026*

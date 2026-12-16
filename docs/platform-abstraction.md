@@ -1,206 +1,152 @@
-# Platform Abstraction Strategy
+# Platform Abstraction and Platform Matrix
 
-This document defines how SLM-OS handles platform-specific differences to support multiple hardware targets from a single codebase.
-
----
-
-## Table of Contents
-
-1. [Supported Platforms](#supported-platforms)
-2. [Platform-Specific Components](#platform-specific-components)
-3. [Abstraction Strategies](#abstraction-strategies)
-4. [Device Tree Support](#device-tree-support)
-5. [Implementation Approach](#implementation-approach)
-6. [Directory Structure](#directory-structure)
-7. [Adding a New Platform](#adding-a-new-platform)
+SLM-OS builds one kernel image per platform from a single source tree. The platform is
+chosen at compile time; a device tree, where the firmware supplies one, adds a few values
+at run time. This document holds the platform matrix, explains both mechanisms, and lists
+what a new platform needs.
 
 ---
 
-## Supported Platforms
+## Platform Matrix
 
-| Platform | Status | SoC | CPU | RAM | GPU |
-|----------|--------|-----|-----|-----|-----|
-| QEMU virt | Primary dev | Virtual | Cortex-A76 (emulated) | Configurable | None |
-| Jetson Orin Nano | Target | Tegra234 | Cortex-A78AE | 4-8 GB | Ampere |
-| Raspberry Pi 5 | Working | BCM2712 | Cortex-A76 | 4-8 GB | VideoCore VII |
+`make kernel PLATFORM=<name>` selects the column. Addresses and constants are from
+`kernel/include/platform.h` unless a row says otherwise.
+
+### Machine and boot
+
+| | `QEMU_VIRT` (default) | `RASPI5` | `JETSON_ORIN_NANO` | `X86_64` |
+|---|---|---|---|---|
+| Machine | QEMU `virt` | Raspberry Pi 5, BCM2712 | Jetson Orin Nano, Tegra234 | QEMU `q35`; a PC |
+| CPU | Cortex-A76, emulated | 4x Cortex-A76 | 6x Cortex-A78AE | x86-64 |
+| `CPU_MAX` | 4 | 4 | 6 | 8 |
+| CPU numbering | MPIDR Aff0 | MPIDR Aff1 | `0x000`, `0x100`, `0x200`, `0x300`, `0x10200`, `0x10300` | APIC IDs from the ACPI MADT |
+| Entry | QEMU `-kernel` | Pi firmware | UEFI only ([ADR 0018](adr/0018-jetson-uefi-direct-only.md)) | GRUB, multiboot2 |
+| Runs at | EL1 | EL2 with VHE | EL2 with VHE | Ring 0 |
+| EL3 firmware | None | Patched TF-A BL31, installed as the armstub | NVIDIA BL31, patched for the hardware tick | None |
+| Linker script | `kernel.ld` | `kernel-raspi5.ld` | `kernel-jetson.ld` | `kernel-x86_64.ld` |
+| Device tree | None with an ELF load | From the firmware | From UEFI, through the EFI stub | None |
+
+[boot-sequence.md](boot-sequence.md) follows each entry path to the shell.
+
+### Memory
+
+| | `QEMU_VIRT` | `RASPI5` | `JETSON_ORIN_NANO` | `X86_64` |
+|---|---|---|---|---|
+| `RAM_BASE` | `0x40000000` | `0` | `0x80000000` | `0x00200000` |
+| `RAM_SIZE` | 1 GB | 4 GB | 8 GB | 20 GB upper bound; the real end comes from the multiboot2 map |
+| Link address | `0x40000000` | `0x80000` | `0x80000000` | `0x100000` |
+| Page allocator regions | Kernel end to end of RAM | Kernel end to `0xFFE00000` | Three; see below | Kernel end to detected end of RAM |
+| Non-cacheable DMA block (`kernel/include/ncmem.h`) | None | 2 MB at `0xFFE00000` | 2 MB at `0xBDE00000` | None |
+
+The three Jetson regions (`pmm_init()` in `kernel/mm/pmm.c`) are the kernel end to
+`0xBDE00000`, less the camera frame buffer at `0xA1000000`-`0xA1400000`;
+`0xC2000000`-`0xFFFE0000`; and `0x100000000`-`0x240000000`. They avoid the OP-TEE carveout
+at `0xBE000000`-`0xC2000000`. Full address maps: [memory-map.md](memory-map.md).
+
+### Console, interrupts, timer
+
+| | `QEMU_VIRT` | `RASPI5` | `JETSON_ORIN_NANO` | `X86_64` |
+|---|---|---|---|---|
+| Console | PL011, `0x09000000` | RP1 PL011, `0x1F00030000` | UARTC, `0x0C280000`; input from the TCU mailbox, `0x03C10000` | COM1, I/O port `0x3F8` |
+| Driver in `kernel/drivers/` | `uart_pl011.c` | `uart_rp1.c` | `uart_tegra.c` | `uart_x86.c` |
+| Interrupt controller | GICv2 | GIC-400 (GICv2) | GICv3 | Local APIC and I/O APIC |
+| Controller addresses | GICD `0x08000000`, GICC `0x08010000` | GICD `0x107FFF9000`, GICC `0x107FFFA000` | GICD `0x0F400000`, GICR `0x0F440000` | From ACPI |
+| Tick source | EL1 physical timer, IRQ 30 | EL2 physical timer, IRQ 26 | EL2 physical timer, IRQ 26 | Local APIC timer, vector 48 |
+
+`TIMER_HZ` is 100 on every platform. A Jetson build with `JETSON_HW_TICK=OFF`, for a board
+with NVIDIA's unpatched BL31, sets `TIMER_IRQ` to 30, which does not fire there, and
+preempts cooperatively. Preemption modes:
+[fact-sheets/preemption.md](fact-sheets/preemption.md). Console hardware:
+[uart-hardware.md](uart-hardware.md).
+
+### Devices
+
+| | `QEMU_VIRT` | `RASPI5` | `JETSON_ORIN_NANO` | `X86_64` |
+|---|---|---|---|---|
+| Network | virtio-net | Cadence GEM (`macb.c`) | RTL8168 as `eth0`, USB Ethernet as `usb0` | virtio-net over PCI |
+| PCIe | Generic ECAM host | BCM2712 host | Tegra C8, for the onboard Ethernet | PCI enumeration |
+| Accelerator | None | Hailo-8 on the AI HAT+ | GA10B GPU | NVIDIA GPU, research only |
+
+Networking: [networking.md](networking.md). GPU: [gpu.md](gpu.md). Hailo:
+[ADR 0017](adr/0017-hailo-path.md). x86-64 GPU work:
+[x86-64-gpu-inference-status.md](x86-64-gpu-inference-status.md).
+
+### Build defaults that differ
+
+| Make variable | `QEMU_VIRT` | `RASPI5` | `JETSON_ORIN_NANO` | `X86_64` |
+|---|---|---|---|---|
+| `AI_SCHED` | OFF | ON | ON | OFF |
+| `WORK_STEALING` | OFF | ON | ON | ON |
+| `JETSON_HW_TICK` | n/a | n/a | ON | n/a |
+| `SETWAY_INVAL` | n/a | ON | ON | n/a |
+
+The defaults are set in `Makefile` and `CMakeLists.txt`. All build options:
+[building.md](building.md#build-options).
 
 ---
 
-## Platform-Specific Components
+## How Selection Works
 
-### Component Classification
+1. `make` passes `PLATFORM` to CMake, which defines `PLATFORM_<name>=1` for every C and
+   assembly file.
+2. `kernel/include/platform.h` has one block per platform with its addresses, interrupt
+   numbers and limits. Without a platform macro it falls back to `PLATFORM_QEMU_VIRT`.
+3. `CMakeLists.txt` picks the CPU flags, the linker script and the platform-specific
+   source files, such as the UART driver.
+4. Where code differs only slightly, shared files use `#if defined(PLATFORM_...)`.
 
-| Component | Variation Level | Abstraction Strategy |
-|-----------|-----------------|----------------------|
-| Memory map | High | platform.h defines + DTB memreserves |
-| UART | Medium | Compile-time driver selection |
-| Interrupt controller | Low | Compile-time (GIC variants similar) |
-| Timer | Low | Compile-time (ARM generic timer) |
-| Boot sequence | Medium | Platform-specific boot code |
-| GPU | Very High | Runtime HAL (future) |
+There is no runtime platform descriptor, and an image runs only on the platform it was
+built for. Drivers with the same role share an interface header, for example
+`kernel/include/uart.h` and `kernel/include/gic.h`, and the linker resolves the calls
+directly. Subsystems whose backend varies at run time use a table of function pointers
+instead: GPU drivers (`gpu_register_driver()` in `kernel/gpu/gpu.c`), network drivers and
+inference devices.
 
-### Detailed Differences
+### Where platform code lives
 
-#### Memory Map
-
-| Aspect | QEMU virt | Jetson Orin Nano | Raspberry Pi 5 |
-|--------|-----------|------------------|----------------|
-| DRAM base | 0x40000000 | 0x80000000 | 0x00000000 |
-| DRAM size | Configurable | 4-8 GB | 4-8 GB |
-| Peripheral base | 0x08000000 | 0x02000000 | 0x107C000000 |
-| GPU carveout | None | 1-2 GB | Shared |
-| Reserved regions | Minimal | Many (firmware, TZ) | Some |
-
-#### UART
-
-| Aspect | QEMU virt | Jetson Orin Nano | Raspberry Pi 5 |
-|--------|-----------|------------------|----------------|
-| Type | PL011 | Tegra186 (NS16550) | RP1 PL011 |
-| Base address | 0x09000000 | 0x03100000 | 0x1F00030000 (via RP1) |
-| Register layout | ARM standard | 8250-compatible | ARM standard (no flag reads) |
-| Driver | uart_pl011.c | uart_tegra.c | uart_rp1.c |
-| Notes | - | BPMP clock enable | Requires firmware PCIe init |
-
-#### Interrupt Controller
-
-| Aspect | QEMU virt | Jetson Orin Nano | Raspberry Pi 5 |
-|--------|-----------|------------------|----------------|
-| Type | GICv2 | GICv3 | GIC-400 (v2) |
-| Distributor | 0x08000000 | 0x0F400000 (GICD) | 0x107FFF9000 |
-| CPU interface | 0x08010000 | 0x0F440000 (GICR) | 0x107FFFA000 |
-
----
-
-## Abstraction Strategies
-
-### Strategy 1: Compile-Time Selection
-
-Best for: Components with few variants, hot code paths
-
-```c
-// platform.h
-#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_RPI5)
-    #define UART_TYPE_PL011
-#elif defined(PLATFORM_JETSON)
-    #define UART_TYPE_NS16550
-#endif
-
-// CMakeLists.txt selects appropriate source file
 ```
-
-**Pros:**
-- Zero runtime overhead
-- Compiler can optimize fully
-- Simple implementation
-
-**Cons:**
-- Separate binary per platform
-- Can't switch at runtime
-
-**Use for:** UART, timer, interrupt controller, boot code
-
-### Strategy 2: Platform Descriptor (future work — not implemented)
-
-Best for: Configuration data, memory maps
-
-**Status:** There is no `struct platform_info` in tree today. What
-the kernel actually does is Strategy 1: memory map and peripheral
-addresses are compile-time `#define`s in `kernel/include/platform.h`
-(one `#if defined(PLATFORM_*)` block per platform). The DTB parser
-fills an `fdt_info_t` (`kernel/include/dtb.h`) at boot, but its
-hardware-address fields are parsed and displayed (shell `dtb`
-command) rather than consumed by drivers. What the DTB does supply:
-the CPU count, memory reservations, `/chosen` entropy and bootargs,
-and a few per-device properties drivers read from the raw blob (the
-Pi 5 MAC address, xHCI). See [Device Tree Support](#device-tree-support). A dedicated descriptor
-struct remains a candidate future shape:
-
-```c
-/* Future work — sketch only, not in tree */
-struct platform_info {
-    const char *name;
-
-    /* Memory layout */
-    uintptr_t dram_base;
-    size_t    dram_size;
-    uintptr_t kernel_base;
-
-    /* Peripherals */
-    uintptr_t uart_base;
-    uintptr_t gic_dist_base;
-    uintptr_t gic_cpu_base;
-
-    /* Reserved regions */
-    struct mem_region reserved[16];
-    int num_reserved;
-};
-
-extern const struct platform_info *platform;
+kernel/
+├── include/platform.h      per-platform constants
+├── kernel*.ld              linker scripts
+├── arch/arm64/             boot.S, smp_boot.S, EFI stub, exceptions
+├── arch/x86_64/            boot, ACPI, APIC, timer, PCI
+├── src/dtb.c               device tree parser (dtb_x86_stub.c on x86-64)
+├── drivers/
+│   ├── uart_*.c            one console driver per platform
+│   ├── gic.c, timer.c      ARM64 interrupt controller and timer
+│   ├── bpmp/, i2c/, usb/   mostly Jetson board support
+│   └── pcie/               PCIe host controllers
+└── gpu/nvidia/             GA10B driver (Jetson) and x86-64 GPU research
 ```
-
-**Pros:**
-- Clean separation of data
-- Easy to populate from device tree later
-- Single binary can support multiple platforms (with DTB)
-
-**Cons:**
-- Slight runtime overhead for lookups
-- Must be initialized early in boot
-
-**Would be used for:** Memory map, peripheral addresses, platform identification
-
-### Strategy 3: Hardware Abstraction Layer (HAL)
-
-Best for: Complex subsystems with vastly different implementations
-
-```c
-struct gpu_ops {
-    int  (*init)(void);
-    void (*shutdown)(void);
-    int  (*alloc_memory)(size_t size, void **ptr);
-    int  (*submit_inference)(struct model *m, struct tensor *in, struct tensor *out);
-};
-
-extern const struct gpu_ops *gpu;
-```
-
-**Pros:**
-- Maximum flexibility
-- Can swap implementations at runtime
-- Clean API boundaries
-
-**Cons:**
-- Function pointer overhead
-- More complex to implement
-- Harder to inline/optimize
-
-**Use for:** GPU interface (future), possibly storage drivers
 
 ---
 
 ## Device Tree Support
 
-SLM-OS includes a minimal Device Tree Blob (DTB) parser that enables runtime hardware discovery. This bridges the gap between compile-time platform selection and fully dynamic configuration.
+`dtb_parse()` (`kernel/src/dtb.c`) reads the flattened device tree that the firmware
+passes to the kernel.
 
-### Overview
+### What the kernel takes from it
 
-The DTB parser (`kernel/src/dtb.c`) extracts hardware configuration from a Flattened Device Tree passed by the bootloader:
+| Data | Source in the tree | Used by |
+|------|--------------------|---------|
+| CPU count | `/cpus/cpu@*` nodes | `init_cpu_map()` in `kernel/sched/smp.c` |
+| Memory reservations | FDT reserve map and root `memreserve` property | `pmm_collect_reserves()` |
+| Random seeds | `/chosen/rng-seed`, `/chosen/kaslr-seed` | `rng_init()`, `lwip_rand_seed()` |
+| Boot arguments | `/chosen/bootargs` | Hailo trace options |
+| MAC address | The Ethernet node, from the raw blob | `kernel/drivers/macb.c` |
+| PCIe C8 settings | The controller node, from the raw blob | `kernel/drivers/pcie/pcie_tegra194.c` |
 
-| Property | Source Node | Usage |
-|----------|-------------|-------|
-| RAM base/size | `/memory@*` | PMM initialization |
-| UART base | `/pl011@*`, `/uart@*`, `/serial@*` | Console output |
-| UART IRQ | `interrupts` property | Interrupt routing |
-| GIC distributor | `/intc@*`, `/gic@*` | Interrupt controller |
-| GIC CPU interface | `reg` property (second entry) | Per-CPU interrupt handling |
-| CPU count | `/cpus/cpu@*` node count | SMP initialization |
-| Timer IRQ | `/timer` `interrupts` property | Scheduler tick |
-| Memory reservations | FDT header reserve map + root-node `memreserve` property | PMM excludes reserved ranges from buddy allocator |
-| RNG entropy | `/chosen/rng-seed`, `/chosen/kaslr-seed` | Mixed into lwIP RNG state at boot |
-| Bootloader version | `/chosen/bootloader/{version, capabilities, build-timestamp, update-timestamp}` | Diagnostic display in `dtb` shell output |
+RAM, UART, GIC and timer values are also parsed into `fdt_info_t`, but only for display:
+drivers and the page allocator use `platform.h`. Bootloader version details from
+`/chosen/bootloader` are likewise only printed.
 
-**Memory reservations:** Two encodings are supported because firmware
-in the wild uses both:
+If parsing fails (NULL pointer, bad magic, unsupported version), `fdt_info_t` holds the
+`platform.h` values and the boot continues. This is the normal case for a QEMU ELF load.
+
+### Memory reservations
+
+Firmware uses two encodings, and the parser reads both:
 
 1. *FDT header reserve map* — the standard `/memreserve/ <addr> <size>;`
    directive in DTS source compiles to entries at `off_mem_rsvmap` in
@@ -223,12 +169,10 @@ unit-tested in `kernel/tests/test_pmm.c`). Without this carve, the
 buddy could hand out reserved pages and a concurrent
 VPU/firmwarekms write would silently corrupt them.
 
-**The DTB blob itself (#1244).** Neither encoding covers the blob that
+**The blob itself (#1244).** Neither encoding covers the blob that
 carries it, and the loader decides where the blob sits: Pi 5 firmware
-puts it in low RAM (inside the heap), and UEFI leaves it above the
-managed RAM (kexec-tools, on the Jetson kexec path removed in ADR 0018,
-put it in the first free pages after the kernel image). QEMU's `-kernel` ELF load hands SLM-OS
-no DTB, so there is nothing to reserve there. The PMM appends the blob's
+puts it in low RAM, inside the heap, and Jetson UEFI leaves it above the
+managed RAM. The PMM appends the blob's
 own page-aligned range, taken from its address and the header's
 `totalsize` (`dtb_get_blob_range()`), to the carve list
 (`pmm_collect_reserves`) on every boot path that hands the blob to
@@ -248,89 +192,38 @@ reservation is the fix. The reservation would hide a wrong `image_size`
 from the boot-time check, so `make test` guards the field directly
 (`test_image_header_size_covers_kernel_end`, QEMU and Jetson).
 
-**RNG entropy:** Pi firmware supplies up to ~80 bytes per boot via
-`/chosen/{rng-seed, kaslr-seed}`. `dtb_parse` copies them into a
-static `dtb_chosen_t`; `kernel_main` calls `lwip_rand_seed()`
-(`kernel/net/sys_arch.c`) to fold them into the LCG state used for
-TCP ISN and ephemeral-port choices. The underlying RNG is still
-non-cryptographic; this just removes the constant-seed leak so values
-vary across reboots.
+### Random seeds
 
-### Boot Flow
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  Bootloader/QEMU                                                    │
-│  └── Passes DTB address in x0 register                              │
-├─────────────────────────────────────────────────────────────────────┤
-│  boot.S                                                             │
-│  └── Preserves x0 → x19, passes to kernel_main(dtb)                 │
-├─────────────────────────────────────────────────────────────────────┤
-│  kernel_main()                                                      │
-│  └── Calls dtb_parse(dtb, &fdt_info)                                │
-│      ├── Success: Uses parsed values                                │
-│      └── Failure: Falls back to platform.h defaults                 │
-└─────────────────────────────────────────────────────────────────────┘
-```
+`dtb_parse()` copies the `/chosen` seeds into a static `dtb_chosen_t`. `rng_init()`
+(`kernel/src/rng.c`) mixes them into the kernel's random pool, and `kernel_main()` passes
+them to `lwip_rand_seed()` (`kernel/net/sys_arch.c`), which feeds TCP sequence numbers and
+ephemeral ports. The lwIP generator is not cryptographic; the seeds only make its values
+differ between boots. Jetson's UEFI device tree has neither seed, so the EFI stub supplies
+one from the firmware's random number protocol instead (#1308).
 
 ### API
 
-```c
-/* Parse DTB and extract platform info */
-int dtb_parse(const void *dtb, fdt_info_t *info);
+Declared in `kernel/include/dtb.h`:
 
-/* Get globally parsed info (after boot) */
-const fdt_info_t *dtb_get_info(void);
+| Function | Purpose |
+|----------|---------|
+| `dtb_parse()` | Parse a blob and fill an `fdt_info_t` |
+| `dtb_validate()` | Check the header only |
+| `dtb_get_info()` | The parsed values, after boot |
+| `dtb_get_memreserves()` | The reservation list |
+| `dtb_get_chosen()` | Seeds, boot arguments, bootloader details |
+| `dtb_get_blob()` | The raw blob, for a driver's own lookups |
+| `dtb_get_blob_range()` | Address and size of the blob |
+| `dtb_print_info()` | Print everything to the console, as at boot |
 
-/* Validate DTB header only */
-int dtb_validate(const void *dtb);
+### Shell commands
 
-/* Print parsed info (debug) */
-void dtb_print_info(const fdt_info_t *info);
+`dtb` prints the parsed memory, UART, GIC, CPU and timer values, and whether they came from
+a device tree or the defaults. The boot log also lists the reservations, the bootloader
+version and the seed lengths.
 
-/* Get firmware-supplied /memreserve/ entries (header + root property) */
-int dtb_get_memreserves(dtb_memreserve_t *out, int max);
-
-/* Get /chosen entropy + bootloader metadata */
-const dtb_chosen_t *dtb_get_chosen(void);
-
-/* Raw blob pointer for ad-hoc fdt_init lookups by drivers */
-const void *dtb_get_blob(void);
-```
-
-### Fallback Behavior
-
-If DTB parsing fails (NULL pointer, invalid magic, unsupported version), the system falls back to compile-time defaults from `platform.h`. This ensures the kernel boots reliably even without a valid DTB.
-
-Current status:
-- **QEMU ELF boot**: DTB pointer is NULL (QEMU behavior with `-kernel` and ELF files)
-- **Real hardware**: Bootloaders (U-Boot, UEFI) pass valid DTB pointer
-- **Fallback**: `platform.h` values used when parsing fails
-
-### Shell Commands
-
-`dtb` displays the parsed platform configuration including the
-firmware-supplied side-band info (memreserve list, bootloader version,
-entropy lengths) when present:
-
-```
-slmos> dtb
-Device Tree Info:
-  Valid:     yes
-  RAM:       0x0 - 0x100000000 (4096 MB)
-  ...
-  /memreserve/:
-    [0] 0x3fc00000 + 0x400000
-  Bootloader:
-    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
-    capabilities: 0x7f
-    build-ts:     0x66f16700
-  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
-```
-
-`dtb-dump` prints the runtime (post-firmware-fixup) DTB as a hex
-stream between `DTB-START` and `DTB-END` markers. Useful for triaging
-DTB-related behavior — capture serial output, then on the host:
+`dtb-dump` prints the blob as hex between `DTB-START` and `DTB-END` markers. It shows the
+tree after the firmware's own changes. To decode a captured serial log on the host:
 
 ```bash
 awk '/^DTB-START/{f=1;next} /^DTB-END/{f=0} f' capture.txt \
@@ -338,318 +231,30 @@ awk '/^DTB-START/{f=1;next} /^DTB-END/{f=0} f' capture.txt \
 dtc -I dtb -O dts runtime.dtb
 ```
 
-### Future Work
+---
 
-Once hardware testing confirms DTB parsing works on real hardware:
-1. Remove hardcoded values from `platform.h`
-2. Make `fdt_info_t` the single source of truth for platform configuration
-3. Add more property extraction (I2C, SPI, GPIO for Jetson peripherals)
+## Adding a Platform
+
+1. **`kernel/include/platform.h`**: add a `PLATFORM_<NAME>` block and extend the default
+   guard at the top. The checks at the end of the file require `PLATFORM_NAME`,
+   `RAM_BASE`, `UART_BASE` and `GIC_DIST_BASE`; the kernel also needs `RAM_SIZE`,
+   `TIMER_IRQ`, `CPU_MAX` and a `UART_TYPE_*`.
+2. **Build system**: add the platform to the `PLATFORM` handling in `Makefile`, and to the
+   CPU flags, linker script and source selection in `CMakeLists.txt`.
+3. **Linker script**: add `kernel/kernel-<name>.ld` with the load address.
+4. **Boot code**: add the platform's exception level and interrupt setup to
+   `kernel/arch/arm64/boot.S` and `smp_boot.S`.
+5. **Console**: reuse a driver or add `kernel/drivers/uart_<name>.c`. A working console is
+   the first milestone, because every later step reports through it.
+6. **Memory**: map the device ranges in `vmm_setup_platform()` (`kernel/mm/vmm.c`) and the
+   usable RAM in `pmm_init()` (`kernel/mm/pmm.c`).
+7. **CPUs**: give `init_cpu_map()` (`kernel/sched/smp.c`) the board's MPIDR values.
+8. **Devices**: register the network driver, and any others, in `kernel/src/main.c`.
+9. **Documentation**: add a column to the matrix above.
+
+A second Tegra234 board is a smaller job:
+[jetson-bringup.md](jetson-bringup.md#porting-to-another-tegra234-board).
 
 ---
 
-## Implementation Approach
-
-### Current: Compile-Time Selection (+ DTB for CPU count, memreserves, /chosen)
-
-```
-kernel/
-├── include/
-│   └── platform.h          # Platform detection + per-platform #define blocks
-├── drivers/                # UART/GIC/timer flat files — build selects per platform
-│   ├── uart_pl011.c        # PL011 (QEMU virt)
-│   ├── uart_rp1.c          # RP1 PL011 (Pi 5)
-│   ├── uart_tegra.c        # Tegra NS16550 (Jetson)
-│   └── uart_x86.c          # 16550 I/O-port (x86-64)
-└── src/
-    └── dtb.c               # DTB parser → fdt_info_t, memreserves, /chosen
-```
-
-Build system selects platform (values match the `#ifdef` names):
-```bash
-make PLATFORM=QEMU_VIRT         # Default
-make PLATFORM=JETSON_ORIN_NANO  # Jetson build
-make PLATFORM=RASPI5            # Raspberry Pi 5 build
-make PLATFORM=X86_64            # x86-64 build
-```
-
-### Future: Hybrid Approach
-
-1. **Platform descriptor** for memory map and addresses (not implemented — see Strategy 2)
-2. **Compile-time selection** for core drivers (UART, GIC, timer)
-3. **HAL with function pointers** for GPU subsystem
-
----
-
-## Directory Structure
-
-The platform-relevant parts of the tree as they exist today (there
-is no `kernel/platform/` directory; UART/GIC/timer drivers are flat
-files in `kernel/drivers/`, while subsystem drivers like `bpmp/`,
-`i2c/`, `camera/`, `usb/` have their own subdirs there):
-
-```
-kernel/
-├── include/
-│   ├── platform.h          # Platform selection + per-platform hardware defines
-│   ├── dtb.h               # fdt_info_t + DTB parser API
-│   ├── uart.h              # UART interface
-│   └── gic.h               # GIC interface
-│
-├── src/
-│   └── dtb.c               # DTB parser (fills fdt_info_t at boot)
-│
-├── drivers/                # UART/GIC/timer flat files — build selects per platform
-│   ├── uart_pl011.c        # PL011 (QEMU virt)
-│   ├── uart_rp1.c          # RP1 PL011 (Pi 5)
-│   ├── uart_tegra.c        # Tegra NS16550 (Jetson)
-│   ├── uart_x86.c          # 16550 I/O-port (x86-64)
-│   ├── gic.c               # GIC driver (GICv2 + GICv3, ARM64 only)
-│   └── timer.c             # ARM generic timer (ARM64 only)
-│
-└── gpu/                    # GPU HAL
-    ├── gpu.c               # Driver registration, dispatch
-    ├── cache.c             # ARM64 cache maintenance
-    ├── gpu_nvidia.c        # Jetson GPU driver
-    └── gpu_stub.c          # No-op for QEMU
-```
-
----
-
-## Adding a New Platform
-
-### Step 1: Add a Platform Block to platform.h
-
-Add a new `#if defined(PLATFORM_NEW)` block to
-`kernel/include/platform.h` defining at minimum the values the
-sanity checks at the bottom of that file require:
-
-```c
-#if defined(PLATFORM_NEW)
-#define PLATFORM_NAME       "New Platform"
-#define RAM_BASE            0x80000000UL
-#define RAM_SIZE            0x100000000UL   /* 4 GB */
-#define UART_TYPE_xxx
-#define UART_BASE           0x12340000UL
-#define GIC_DIST_BASE       /* ... */
-#define TIMER_IRQ           30
-#define CPU_MAX             4
-#endif
-```
-
-Also extend the platform-selection default guard at the top of
-platform.h with the new `PLATFORM_NEW` macro.
-
-### Step 2: Add Driver (if needed)
-
-If the platform uses a new UART type, implement it flat in the
-drivers directory:
-- `kernel/drivers/uart_new.c`
-
-### Step 3: Update Build System
-
-Add the platform to the Makefile `PLATFORM` handling and to the
-generator expressions in `CMakeLists.txt` that pick per-platform
-sources:
-
-```cmake
-# CMakeLists.txt — UART driver selection
-$<$<STREQUAL:${PLATFORM},NEW>:kernel/drivers/uart_new.c>
-```
-
-### Step 4: Update Documentation
-
-- Add to `docs/platform-abstraction.md` (this file)
-- Create `docs/platforms/new_platform.md` with specifics
-
----
-
-## Performance Considerations
-
-### Hot Path Components
-
-These are called frequently and should use compile-time selection:
-- UART putc/getc (printf output)
-- Interrupt handling
-- Timer tick
-- Memory allocation (page allocator internals)
-
-### Cold Path Components
-
-These are called rarely and can use indirection:
-- Platform initialization
-- GPU setup
-- Memory map discovery
-- Device enumeration
-
-### Guidelines
-
-1. **Default to compile-time selection** unless runtime flexibility is required
-2. **Use platform descriptor** for configuration data that doesn't affect hot paths
-3. **Reserve HAL/function pointers** for subsystems with fundamentally different implementations (GPU)
-4. **Profile before optimizing** — function pointer overhead is often negligible
-
----
-
-## Decision Record
-
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| Primary abstraction | Compile-time | Zero overhead, platforms are fixed at flash time |
-| Memory map storage | platform.h defines + DTB memreserves | Descriptor struct deferred (see Strategy 2) |
-| UART abstraction | Compile-time driver selection | Only 2-3 variants, hot path |
-| GPU abstraction | HAL with function pointers | Vastly different APIs, complex subsystem |
-| Build selection | CMake + Make variable | Standard tooling, easy CI integration |
-
----
-
-## QEMU vs Jetson: Practical Differences
-
-This section documents runtime differences discovered during development. These affect how the kernel boots and operates on each platform.
-
-### Boot Process
-
-| Aspect | QEMU | Jetson Orin Nano |
-|--------|------|------------------|
-| Boot method | Direct `-kernel` load | UEFI-direct only (EFI stub, ADR 0018) |
-| Kernel format | ELF (`.elf`) or Image (`.bin`) | PE32+ EFI application (`slmos.bin`) |
-| DTB source | QEMU-generated | UEFI configuration table |
-| DTB in x0 | Only with `.bin` format | No: the EFI stub finds it in the configuration table and hands it to `boot.S` |
-| Load address | ELF: fixed at 0x40000000<br>BIN: 2MB-aligned (e.g., 0x40200000) | Runtime-determined by bootloader |
-
-**Key finding:** QEMU's ELF loader (`-kernel foo.elf`) does *not* pass DTB address in x0. Use binary format for DTB testing, or accept platform.h defaults for ELF testing.
-
-### Boot Header
-
-The kernel binary includes a PE/COFF header for UEFI compatibility:
-
-```
-Offset 0x00: "MZ" - PE/COFF magic (encoded as ARM64 ccmp instruction)
-Offset 0x04: Branch to real_start
-Offset 0x38: "ARM\x64" - ARM64 Image magic
-Offset 0x3C: PE header offset
-```
-
-The `ccmp x18, #0, #0xd, pl` instruction encodes to bytes `4D 5A 40 FA`, providing both:
-- Valid ARM64 instruction (harmless conditional compare)
-- "MZ" signature at offset 0 for PE/COFF recognition
-
-The PE ImageBase is the link address of `_start`. Firmware that cannot
-load the image there (Jetson UEFI never can) loads it elsewhere; the EFI
-stub then copies it to the link address after ExitBootServices
-(`docs/deploy/jetson-uefi-direct.md`).
-
-### Serial Console
-
-| Aspect | QEMU | Jetson Orin Nano |
-|--------|------|------------------|
-| Primary UART | PL011 at 0x09000000 | UARTA (NS16550) at 0x03100000 |
-| Debug port | `-serial stdio` | UARTC debug UART (CP2102 USB-serial adapter in the lab); RX through the TCU mailbox |
-| Clock init | Not needed | BPMP clock enable required |
-| IRQ | 33 (SPI 1) | Configured via BPMP |
-
-**Jetson-specific:** UARTA requires BPMP IPC to enable clock before use (and stays blocked by the CBB firewall at EL2). SLM-OS writes UARTC and reads input from the TCU (Tegra Combined UART) HSP mailbox, which the SPE firmware fills. In the lab the console is a CP2102 USB-serial adapter on the lab host, reached through labctl, not the board's USB-C port (`docs/lab-operations.md`, "Serial console"). See `docs/jetson-boot.md` ("Serial Console", "HSP and the TCU mailbox").
-
-### Memory Map
-
-| Region | QEMU virt | Jetson Orin Nano |
-|--------|-----------|------------------|
-| RAM base | 0x40000000 | 0x80000000 |
-| RAM size | Configurable (1GB default) | 4-8 GB (minus carveouts) |
-| GIC distributor | 0x08000000 | 0x0F400000 (GICD) |
-| GIC redistributor | 0x08010000 | 0x0F440000 (GICR) |
-| UART | 0x09000000 (PL011) | 0x03100000 (UARTA) |
-
-### Interrupt Controller
-
-| Aspect | QEMU | Jetson |
-|--------|------|--------|
-| GIC version | GICv2 | GICv3 |
-| Timer IRQ | 30 (virtual timer PPI) | 30 |
-| UART IRQ | 33 (SPI 1) | Platform-specific |
-
-QEMU uses GICv2 while Jetson uses GICv3. The GIC driver handles both versions via platform-specific initialization.
-
-### Clock and Power Management
-
-| Aspect | QEMU | Jetson |
-|--------|------|--------|
-| Clocks | Always on | BPMP-managed |
-| Power domains | Not modeled | Must enable via BPMP |
-| BPMP IPC | Not needed | Required for UART, GPIO |
-
-Jetson peripherals are clock-gated by default. The BPMP (Boot and Power Management Processor) controls clocks via IPC messages. See `kernel/drivers/bpmp.c`.
-
-### Development Implications
-
-1. **Primary development:** Use QEMU with ELF format for fast iteration
-2. **DTB testing:** Use binary format (`slmos.bin`) to get DTB from QEMU
-3. **Hardware testing:** Always use binary format (Pi 5 firmware; the Jetson UEFI firmware needs the PE image)
-4. **Platform defaults:** `platform.h` values match QEMU virt machine
-5. **Jetson bring-up:** Requires serial console via 40-pin header UART
-
-### Makefile Targets
-
-```bash
-make run          # Run ELF in QEMU (fast, no DTB)
-make test         # Test ELF in QEMU (uses platform defaults)
-make PLATFORM=JETSON_ORIN_NANO kernel  # Build for Jetson
-```
-
----
-
-## Raspberry Pi 5: Platform Notes
-
-This section documents Pi 5-specific requirements discovered during bring-up.
-
-### Boot Configuration
-
-Pi 5 requires specific `config.txt` settings for bare-metal UART to work:
-
-```
-arm_64bit=1
-kernel_address=0x80000
-kernel=kernel_2712.img
-
-# Critical: Firmware pre-initializes PCIe/RP1 for bare-metal
-pciex4_reset=0
-uart_2ndstage=1
-os_check=0
-```
-
-Without `pciex4_reset=0` and `uart_2ndstage=1`, the firmware resets PCIe after loading the kernel, making RP1 peripherals inaccessible.
-
-### RP1 Southbridge
-
-The Pi 5's GPIO and UART are on the RP1 chip, connected via PCIe:
-
-| Address Range | Contents |
-|---------------|----------|
-| 0x1F00000000+ | RP1 peripherals (maps to RP1's internal 0x40000000) |
-| 0x1F000D0000 | GPIO IO (pin control) |
-| 0x1F000E0000 | GPIO RIO (direct GPIO) |
-| 0x1F000F0000 | GPIO PADS |
-| 0x1F00030000 | UART0 (PL011) |
-
-### Known Limitations
-
-1. **UART flag register:** Reading UART_FR causes data abort. The driver uses blind writes with delay.
-
-2. **Spinlocks before MMU enable:** ARM exclusive monitor operations (LDAXR/STXR) require cacheable memory, which is not available before MMU enable. A runtime flag `spinlock_hw_enabled` (declared in `spinlock.h`, set by `vmm_init()` after MMU enable) gates real atomic locking. Pre-MMU, spinlocks are barrier-only; post-MMU, they use full ldaxr/stxr sequences. SMP is live.
-
-### Serial Console
-
-- **Pins:** GPIO14 (TXD, pin 8), GPIO15 (RXD, pin 10), GND (pin 6)
-- **Baud:** 115200, 8N1
-- **GPIO FUNCSEL:** 4 (UART function)
-
-### Driver
-
-The driver `uart_rp1.c` uses hardware PL011:
-- TX: PL011 flag register polling (TXFF bit)
-- RX: PL011 flag register polling (RXFE bit) with GPIO pad config (OD=1, FUNCSEL 5→4)
-
-See `docs/pi5-baremetal-status.md` for full details.
-
----
-
-*Last updated: 8 December 2026 (Jetson console wiring)*
+*Last updated: 15 December 2026*

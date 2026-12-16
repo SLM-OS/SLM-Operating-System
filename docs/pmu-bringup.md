@@ -1,14 +1,17 @@
 # ARM PMU Bring-Up — Status by Platform
 
 Captures the per-platform state of ARMv8-A Performance Monitor Unit
-(PMU) access for SLM-OS. Read by the per-op profile harness
-(`runtime/src/inference/engine.rs` after #871 lands) and the AI
-scheduler `cache_pressure` slot (`kernel/sched/ai/ai_state.c` after #872
-lands).
+(PMU) access for SLM-OS. The counters have two users:
 
-Parent issue: #60. Implementation: #874 (primitives) + #875 (Jetson
-verification) + #871 (profile integration) + #872 (cache_pressure
-wiring).
+- The per-operator profiler reads them around each operator
+  (`PmuSnapshot::capture()` in `runtime/src/inference/engine.rs`, #871).
+- The AI scheduler uses them as its `cache_pressure` input.
+  `scheduler_tick()` calls `pmu_sample_cache_pressure()`, which keeps a
+  per-CPU moving average of L1D misses per cycle, and
+  `kernel/sched/ai/ai_state.c` puts it in the state vector (#872).
+
+Parent issue: #60. x86-64 has no PMU support (#870); its counters read
+as zero.
 
 ---
 
@@ -35,13 +38,19 @@ wiring).
   relax under `PLATFORM_QEMU_VIRT`; hardware verification is the
   authoritative check.
 
-## Per-platform verdicts (hardware-verified 2026-05-15)
+## Per-platform verdicts
+
+Both boards were verified on 2026-05-15 with `pmu probe`. The Jetson run
+used the kexec-from-Linux boot, since removed (ADR 0018). No `pmu probe`
+run on a UEFI-direct boot is on record, so the Jetson row is not yet
+confirmed for the current boot path.
 
 | Platform | Cycle counter | Event counters | EL3 trap? | Notes |
 |----------|---------------|----------------|-----------|-------|
 | QEMU virt (TCG) | works | not modelled | no | Plumbing-only — TCG doesn't emulate architectural events |
 | Pi 5 (Cortex-A76) | ✅ verified on pi-5-2 | ✅ verified on pi-5-2 | no | Needed NSH=1 in PMEVTYPER + MDCR_EL2.HPMN=6 in `pmu_enable_self` |
-| Jetson Orin Nano (Cortex-A78AE) | ✅ verified on jetson-nano-1 | ✅ verified on jetson-nano-1 | no | **Works at NS-EL2 under stock NVIDIA BL31 — no TF-A patch needed** |
+| Jetson Orin Nano (Cortex-A78AE) | ✅ verified on jetson-nano-1 | ✅ verified on jetson-nano-1 | no | Worked at NS-EL2 under stock NVIDIA BL31, with no TF-A patch (kexec boot) |
+| x86-64 | not supported | not supported | n/a | `pmu.c` is ARM64 only; #870 |
 
 ### Pi 5 reference output (pi-5-2)
 
@@ -76,15 +85,13 @@ Iterations: 100000
 Cycle delta      = 500340        (≈5.0 cycles/iter)
 [2] INST_RETIRED = 600036        (≈6 instr/iter)
 [4] MEM_ACCESS   = 199990        (≈2 accesses/iter)
-[5] STALL_BACKEND = 416794       (vs Pi 5's 213855 — A78AE microarch differs)
+[5] STALL_BACKEND = 416794
 VERDICT: PMU is fully live on this CPU.
 ```
 
-A78AE retires the same instruction count in ~10% fewer cycles than
-A76 (500k vs 552k) on this microbenchmark, but accumulates 2× more
-backend-stall cycles — consistent with A78AE's wider issue and
-deeper memory pipeline. Both platforms get the full six-event
-preset.
+These outputs show that the counters count: instructions and memory
+accesses match the loop. They are single runs and not a comparison of
+the two CPUs. Both platforms get the full six-event preset.
 
 ## What hardware verification surfaced
 
@@ -100,11 +107,11 @@ real hardware (not under QEMU TCG):
    NS-EL2 itself this caused RAZ reads on the event counters (cycle
    counter has separate gating).
 
-Both fixed in commit `1fa7aac2` on the #874 branch.
+Both are fixed in `pmu_enable_self()` (`kernel/arch/arm64/pmu.c`, #874).
 
 ## What's not needed
 
-Stock NVIDIA BL31 on Jetson Orin Nano allows NS-EL2 PMU access
+Stock NVIDIA BL31 on Jetson Orin Nano allowed NS-EL2 PMU access
 without any of the bits originally listed as fallbacks:
 
 - `MDCR_EL3.TPM` is not set by BL31 (no trap to EL3 needed).
@@ -120,5 +127,9 @@ recipe was:
 - `MDCR_EL3.TPM = 0` — do not trap PMU sysreg accesses to EL3.
 - `MDCR_EL3.TPMCR = 0` — do not trap PMCR_EL0 specifically.
 
-But on the BL31 revision present 2026-05-15 these bits are already
+On the BL31 revision present on 2026-05-15 these bits were already
 permissive at NS-EL2 entry.
+
+---
+
+*Last updated: 15 December 2026*

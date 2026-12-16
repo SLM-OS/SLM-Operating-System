@@ -1,533 +1,311 @@
-# Filesystem Subsystem
+# Filesystem and VFS
 
-This document describes the SLM-OS filesystem stack, including the block device abstraction, LittleFS integration, and VFS mount point support.
+How SLM-OS names and stores files: the virtual filesystem (VFS) tree, the
+virtual files under `/sys` and `/proc`, the LittleFS volume at `/mnt/files`,
+the firmware-delivered models at `/boot/models`, and the FAT boot partition
+on Pi 5.
 
-**Status:** Implemented (Phase 4)
+The per-platform matrix is in [`fact-sheets/storage.md`](fact-sheets/storage.md).
+The directories that host tools may write are defined by the
+[device-file contract](contracts/device-file-contract.md). The shell commands
+are listed in [`shell.md`](shell.md#filesystem-commands).
 
 ---
 
 ## Overview
 
-SLM-OS provides a layered filesystem architecture designed for:
-- **Flash-friendly storage** via LittleFS (wear leveling, power-loss resilience)
-- **RAM disk testing** during development (no hardware dependencies)
-- **VFS integration** for unified namespace access
-- **Boot-media-backed persistence** via a LittleFS image stored on the boot FAT volume
-- **Easy extension** to real storage (eMMC, SD cards) via block device abstraction
-
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  Shell Commands (ls, cat)                                       │
+│  Shell commands, Lua, model loaders, SSH key store              │
 ├─────────────────────────────────────────────────────────────────┤
-│  VFS Layer - Unified namespace                                  │
-│    ├── Virtual nodes: /sys/*, /proc/* (dynamic content)        │
-│    └── Mount points: /mnt/* → LittleFS (persistent storage)    │
-├─────────────────────────────────────────────────────────────────┤
-│  LittleFS Wrapper (littlefs_slm.c)                              │
-│    Static allocation, handle-based API                          │
-├─────────────────────────────────────────────────────────────────┤
-│  Block Device Abstraction (blkdev.h)                            │
-│    read / prog / erase / sync operations                        │
-├─────────────────────────────────────────────────────────────────┤
-│  persistent_lfs_store.c → 0:/slmstore/files.lfs on boot FAT     │
-│  RAM Disk (ramdisk.c)  → fallback when boot media unavailable   │
-└─────────────────────────────────────────────────────────────────┘
+│  VFS (kernel/src/vfs.c)                                         │
+│    virtual nodes:  /sys/*  /proc/*                              │
+│    mount points:   /mnt/files  /boot/models                     │
+├──────────────────────────────────┬──────────────────────────────┤
+│  LittleFS wrapper                │  boot_models.c               │
+│  (kernel/fs/littlefs_slm.c)      │  read-only view of the pages │
+├──────────────────────────────────┤  the UEFI stub filled        │
+│  Block device (blkdev.h)         │  (Jetson, UEFI boots)        │
+├──────────────────────────────────┤                              │
+│  RAM disk (ramdisk.c)            │                              │
+└──────────────────────────────────┴──────────────────────────────┘
+
+Outside the VFS (Pi 5):  FatFs volume 0: on the SD card's FAT boot
+partition, used directly by the autoload store and `kernel stage`.
 ```
+
+### What survives a reboot
+
+| Location | Survives a reboot | Where |
+|---|---|---|
+| `/mnt/files` | **No**, on every platform (on Pi 5 by code, #1551) | RAM disk, formatted at each boot |
+| `/boot/models` | Yes; read-only from SLM-OS | Jetson: `\slmos\models\*.gguf` on the NVMe ESP or the SD card |
+| `0:/slmstore/` (policy autoload) | Yes | Pi 5 FAT boot partition only; not a VFS path |
+| `0:/tryboot.img`, `0:/kernel_2712.img` | Yes | Pi 5 FAT boot partition only; not VFS paths |
+
+Anything that must outlive a reboot is therefore uploaded again after each
+boot ([`deploy/slm-put.md`](deploy/slm-put.md)), embedded in the image, placed
+on the Jetson ESP, or, for a policy model on Pi 5, registered with
+`autoload set`.
+
+`/mnt/files` was meant to persist on Pi 5 through an image file on the boot
+partition. That code is in the tree but is not reached; see
+[The persistent store](#the-persistent-store-not-in-use).
 
 ---
 
-## Block Device Layer
+## Directory tree
 
-The block device abstraction provides a hardware-independent interface for storage devices.
-
-### API
-
-```c
-#include "blkdev.h"
-
-/* Block device operations */
-struct blkdev_ops {
-    int (*read)(struct blkdev *dev, uint32_t block,
-                uint32_t off, void *buf, uint32_t size);
-    int (*prog)(struct blkdev *dev, uint32_t block,
-                uint32_t off, const void *buf, uint32_t size);
-    int (*erase)(struct blkdev *dev, uint32_t block);
-    int (*sync)(struct blkdev *dev);
-};
-
-/* Block device descriptor */
-struct blkdev {
-    char name[BLKDEV_MAX_NAME];      /* Device name (e.g., "ramdisk0") */
-    uint32_t read_size;              /* Minimum read size */
-    uint32_t prog_size;              /* Minimum program size */
-    uint32_t block_size;             /* Erase block size */
-    uint32_t block_count;            /* Number of blocks */
-    const struct blkdev_ops *ops;    /* Device operations */
-    void *priv;                      /* Driver-private data */
-    bool registered;                 /* In registry? */
-};
+```
+/
+├── sys/                memory, cpus, ipc, model, uptime, version
+├── proc/               tasks, self
+├── components/         empty directory
+├── boot/
+│   └── models/         only when the UEFI stub delivered a model file
+└── mnt/
+    └── files/          LittleFS on the RAM disk
+        ├── policies/   models/   autoload/   help/
+        ├── hello.txt   readme.txt   preload.conf
+        └── *.lua       demo and admin scripts
 ```
 
-### Registry Functions
-
-| Function | Description |
-|----------|-------------|
-| `blkdev_init()` | Initialize the block device subsystem |
-| `blkdev_register(dev)` | Register a device in the registry |
-| `blkdev_unregister(dev)` | Remove a device from the registry |
-| `blkdev_find(name)` | Look up a device by name |
-| `blkdev_count()` | Return number of registered devices |
-| `blkdev_capacity(dev)` | Get device capacity in bytes |
-
-### Flash Semantics
-
-Block devices follow flash storage semantics:
-- **Read**: Any offset, any size within block
-- **Program**: Write data (only valid after erase)
-- **Erase**: Reset block to 0xFF (required before program)
-- **Sync**: Ensure all writes are committed
+`vfs_init()` creates the virtual nodes. `kernel_main()` mounts `/mnt/files` and
+creates its standard directories, then `help_init()` and `demo_init()` write the
+help texts, the demo scripts and `preload.conf`. Builds that embed a Hailo HEF
+or the sample digits write those too. All of it is rewritten at each boot.
 
 ---
 
-## RAM Disk Driver
+## Virtual files
 
-The RAM disk driver provides a memory-backed block device for testing and development.
+Each read calls a function that formats the current value, so a virtual file
+has no stored size (`stat` reports 0) and is read from its start only.
 
-### API
-
-```c
-#include "ramdisk.h"
-
-/* Create a RAM disk with specified geometry */
-struct blkdev *ramdisk_create(const char *name,
-                               size_t block_size,
-                               size_t block_count);
-
-/* Create a 1MB RAM disk with default settings */
-struct blkdev *ramdisk_create_default(const char *name);
-
-/* Destroy a RAM disk and free memory */
-void ramdisk_destroy(struct blkdev *dev);
-```
-
-### Default Configuration
-
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| Block size | 4096 bytes | Standard flash erase block |
-| Block count | 256 | 1MB total capacity |
-| Read size | 1 byte | Any alignment supported |
-| Program size | 1 byte | Any alignment supported |
-
-### Memory Allocation
-
-The RAM disk allocates backing memory from the PMM:
-- Pages allocated via `pmm_alloc_pages()`
-- Memory initialized to 0xFF (flash erased state)
-- Pages freed on `ramdisk_destroy()`
+| File | Content |
+|---|---|
+| `/sys/memory` | `total_kb`, `used_kb`, `free_kb`, `total_pages`, `free_pages` |
+| `/sys/cpus` | `count`, `online` |
+| `/sys/uptime` | `uptime_seconds`, `uptime_ms` |
+| `/sys/version` | `name`, `version`, `build`, `commit` |
+| `/sys/ipc` | `queues`, `buffers`, `msgs_sent`, `msgs_recv` |
+| `/sys/model` | sections `[weight_pool]` and `[workspace_pool]`, each with `total`, `free`, `allocated` |
+| `/proc/tasks` | one line per task, no header: ID, name, state, effective priority, CPU |
+| `/proc/self` | the calling task: `id`, `name`, `state`, `priority`, `effective_priority`, `cpu`, `switches` |
 
 ---
 
-## LittleFS Integration
+## VFS
 
-[LittleFS](https://github.com/littlefs-project/littlefs) is a fail-safe filesystem designed for embedded systems.
+Header `kernel/include/vfs.h`, code `kernel/src/vfs.c`.
 
-### Features
+### Limits
 
-- **Power-loss resilience**: Copy-on-write design survives unexpected power loss
-- **Wear leveling**: Distributes writes across flash blocks
-- **Bounded RAM**: Fixed memory usage, no heap allocation
-- **Small footprint**: ~10KB code size
+| Constant | Value | Meaning |
+|---|---|---|
+| `VFS_MAX_PATH` | 128 | Longest path, NUL included |
+| `VFS_MAX_NAME` | 64 | Longest node name, NUL included |
+| `VFS_MAX_CHILDREN` | 16 | Entries in one virtual directory |
+| `VFS_MAX_NODES` | 64 | Nodes in the static pool |
 
-### Configuration
+The limits on children and nodes apply to the virtual tree. Files inside a
+mount are not VFS nodes.
 
-LittleFS is configured for freestanding use (no libc):
+Nodes come from a static pool and are never returned to it: `vfs_unmount()`
+clears a node but does not free its slot. The pool has no lock. Nodes are created
+at boot on CPU 0, before the scheduler starts.
 
-| Define | Value | Purpose |
-|--------|-------|---------|
-| `LFS_NO_MALLOC` | defined | Use static buffers only |
-| `LFS_NO_ASSERT` | defined | No assert() calls |
-| `LFS_NO_DEBUG` | defined | No debug output |
-| `LFS_NO_WARN` | defined | No warning output |
-| `LFS_NO_ERROR` | defined | No error output |
+### Calls
 
-SLM-specific constants in `littlefs_slm.h`:
+| Function | Purpose |
+|---|---|
+| `vfs_create_dir()`, `vfs_create_file()` | Add a virtual directory, or a file with a read callback |
+| `vfs_lookup()` | Node for an absolute path |
+| `vfs_lookup_mount()` | Node or mount for a path, plus the rest of the path inside the mount |
+| `vfs_read_path()`, `vfs_list_path()`, `vfs_stat_path()` | Read, list and stat that work on virtual nodes and mounts alike |
+| `vfs_mount()`, `vfs_unmount()` | Attach and detach a filesystem; `vfs_mount()` returns the node that `vfs_unmount()` takes |
+| `vfs_get_mount_ctx()` | The mount's context pointer, used for writes |
 
-| Constant | Value | Purpose |
-|----------|-------|---------|
-| `LFS_SLM_CACHE_SIZE` | 256 | Read/program buffer size |
-| `LFS_SLM_LOOKAHEAD_SIZE` | 16 | Lookahead buffer (tracks 128 blocks) |
-| `LFS_SLM_BLOCK_CYCLES` | 500 | Wear leveling threshold |
-| `LFS_SLM_MAX_FILES` | 4 | Maximum open files |
-| `LFS_SLM_MAX_DIRS` | 4 | Maximum open directories |
+A filesystem provides `struct vfs_fs_ops` with three calls: `read`, `readdir`
+and `stat`. **The VFS has no write path.** A command that writes calls
+`vfs_get_mount_ctx()`, gets the `struct lfs_mount *`, and calls the
+`littlefs_*` functions. A mount without a context, such as `/boot/models`,
+refuses with "Not a mounted filesystem".
 
-### API
-
-```c
-#include "littlefs_slm.h"
-
-/* Initialization */
-void littlefs_init(void);
-
-/* Mount/unmount */
-struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format);
-int littlefs_unmount(struct lfs_mount *mnt);
-int littlefs_format(struct blkdev *dev);
-
-/* File operations */
-int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags);
-int littlefs_file_close(struct lfs_mount *mnt, int handle);
-int littlefs_file_read(struct lfs_mount *mnt, int handle, void *buf, size_t size);
-int littlefs_file_write(struct lfs_mount *mnt, int handle, const void *buf, size_t size);
-int littlefs_file_seek(struct lfs_mount *mnt, int handle, int32_t offset, int whence);
-int littlefs_file_size(struct lfs_mount *mnt, int handle);
-int littlefs_file_sync(struct lfs_mount *mnt, int handle);
-
-/* Directory operations */
-int littlefs_dir_open(struct lfs_mount *mnt, const char *path);
-int littlefs_dir_close(struct lfs_mount *mnt, int handle);
-int littlefs_dir_read(struct lfs_mount *mnt, int handle, struct lfs_entry_info *info);
-int littlefs_mkdir(struct lfs_mount *mnt, const char *path);
-int littlefs_remove(struct lfs_mount *mnt, const char *path);
-int littlefs_stat_path(struct lfs_mount *mnt, const char *path, struct lfs_entry_info *info);
-int littlefs_rename(struct lfs_mount *mnt, const char *oldpath, const char *newpath);
-
-/* Statistics */
-int littlefs_stat(struct lfs_mount *mnt, uint32_t *total_blocks, uint32_t *used_blocks);
-```
-
-### Open Flags
-
-Use standard LittleFS flags (from `lfs.h`):
-
-| Flag | Description |
-|------|-------------|
-| `LFS_O_RDONLY` | Open for reading only |
-| `LFS_O_WRONLY` | Open for writing only |
-| `LFS_O_RDWR` | Open for reading and writing |
-| `LFS_O_CREAT` | Create file if it doesn't exist |
-| `LFS_O_TRUNC` | Truncate file to zero length |
-| `LFS_O_APPEND` | Append to end of file |
-
-### Error Codes
-
-LittleFS returns negative error codes:
-
-| Code | Meaning |
-|------|---------|
-| `LFS_ERR_OK` (0) | Success |
-| `LFS_ERR_IO` (-5) | I/O error |
-| `LFS_ERR_CORRUPT` (-84) | Filesystem corruption |
-| `LFS_ERR_NOENT` (-2) | No such file or directory |
-| `LFS_ERR_EXIST` (-17) | File already exists |
-| `LFS_ERR_NOTDIR` (-20) | Not a directory |
-| `LFS_ERR_ISDIR` (-21) | Is a directory |
-| `LFS_ERR_NOTEMPTY` (-39) | Directory not empty |
-| `LFS_ERR_NOSPC` (-28) | No space left |
-| `LFS_ERR_NOMEM` (-12) | Out of memory |
+A read callback must write at most `size` bytes and return the count, or -1. The
+existing callbacks keep a `remain` count and recompute it after each
+`uart_snprintf()`, so `size - pos` cannot underflow.
 
 ---
 
-## VFS Mount Points
+## LittleFS
 
-The VFS layer provides a unified namespace where LittleFS filesystems can be mounted alongside virtual directories.
+[LittleFS](https://github.com/littlefs-project/littlefs) 2.9 is vendored in
+`kernel/lib/littlefs/` and built without `malloc`. The wrapper is
+`kernel/fs/littlefs_slm.c` (header `littlefs_slm.h`); `kernel/fs/littlefs_vfs.c`
+connects it to the VFS.
 
-### Mount API
+| Constant | Value | Meaning |
+|---|---|---|
+| `LFS_SLM_CACHE_SIZE` | 4096 | Read and program buffers, bytes |
+| `LFS_SLM_LOOKAHEAD_SIZE` | 1024 | Block-allocation bitmap, bytes (8192 blocks) |
+| `LFS_SLM_BLOCK_CYCLES` | 500 | Erase count before metadata is moved |
+| `LFS_SLM_MAX_FILES` | 4 | Open files per mount |
+| `LFS_SLM_MAX_DIRS` | 4 | Open directories per mount |
+| `LFS_MAX_MOUNTS` | 8 | Mounts at once (in `littlefs_slm.c`) |
 
-```c
-#include "vfs.h"
-#include "littlefs_vfs.h"
-
-/* Mount LittleFS at a VFS path */
-int littlefs_mount_at(const char *vfs_path, struct blkdev *dev, bool format);
-
-/* Low-level mount (for custom filesystems) */
-int vfs_mount(const char *path, const struct vfs_fs_ops *ops, void *ctx);
-int vfs_unmount(const char *path);
-
-/* Access files through mount points */
-int vfs_read_path(const char *path, char *buf, size_t size, size_t offset);
-int vfs_list_path(const char *path,
-                  void (*callback)(const struct vfs_entry_info *info, void *ctx),
-                  void *ctx);
-int vfs_stat_path(const char *path, struct vfs_entry_info *info);
-```
-
-### Filesystem Operations Interface
-
-Custom filesystems implement the `vfs_fs_ops` interface:
-
-```c
-struct vfs_fs_ops {
-    int (*read)(void *ctx, const char *path, char *buf, size_t size, size_t offset);
-    int (*readdir)(void *ctx, const char *path,
-                   void (*callback)(const struct vfs_entry_info *info, void *ctx),
-                   void *ctx);
-    int (*stat)(void *ctx, const char *path, struct vfs_entry_info *info);
-};
-```
-
-### Directory Structure with Mounts
-
-```
-/                       # Root directory
-├── sys/                # System information (virtual)
-│   ├── memory
-│   ├── cpus
-│   └── ...
-├── proc/               # Process information (virtual)
-│   ├── tasks
-│   └── self
-├── components/         # Component system (virtual)
-└── mnt/                # Mount points
-    └── files/          # LittleFS, preferably from 0:/slmstore/files.lfs
-        ├── hello.txt
-        └── readme.txt
-```
+- **Mounting:** `littlefs_mount_at(path, dev, format)` mounts a block device at
+  a VFS path and returns the `struct lfs_mount *`, or NULL.
+- **Files and directories:** `littlefs_file_open()`, `_close()`, `_read()`,
+  `_write()`, `_seek()`, `_size()`, `_sync()`, `_truncate()`;
+  `littlefs_dir_open()`, `_close()`, `_read()`; `littlefs_mkdir()`,
+  `littlefs_remove()`, `littlefs_rename()`, `littlefs_stat_path()`;
+  `littlefs_stat()` for block usage. Flags and error codes are LittleFS's own
+  (`LFS_O_*`, `LFS_ERR_*` in `lfs.h`).
+- **Handles** carry a generation number, so a handle kept after its file was
+  closed is refused instead of reaching whichever file now uses the slot.
+- **Locking:** each mount has its own IRQ-saving spinlock, taken around every
+  LittleFS call. There is no lock across the whole VFS.
 
 ---
 
-## Shell Access
+## Block devices
 
-The shell provides full read/write access to mounted filesystems:
+`struct blkdev` (`kernel/include/blkdev.h`) describes a device by its read,
+program and erase sizes, a block count and four operations: `read`, `prog`,
+`erase` and `sync`. The semantics are those of flash: a block is erased to 0xFF
+before it is programmed. `blkdev_register()` and `blkdev_find()` manage a
+registry of up to `BLKDEV_MAX_DEVICES` (8) devices.
 
-### Read Commands
+### RAM disk
 
-```
-SLM-OS> ls /mnt/files
-hello.txt    [f]    20
-readme.txt   [f]    74
+`ramdisk_create(name, block_size, block_count)` takes its memory from the page
+allocator and fills it with 0xFF. `ramdisk_create_default()` uses 4096-byte
+blocks and `RAMDISK_DEFAULT_MB` megabytes (`kernel/include/config.h`): 64 on
+Jetson, 32 on the other platforms. This is the device under `/mnt/files`.
 
-SLM-OS> cat /mnt/files/hello.txt
-Hello from LittleFS!
+### SD card (Pi 5)
 
-SLM-OS> cat /mnt/files/readme.txt
-SLM-OS LittleFS File System
-===========================
-This filesystem is persisted in 0:/slmstore/files.lfs
-on the boot FAT volume when that storage is available.
+`kernel/drivers/sdhci.c` drives the Pi 5 SD slot, and an `sdhci-pci` card in
+QEMU, which `make test` attaches. `boot_media_acquire()` and
+`boot_media_release()` (`kernel/src/boot_media.c`) give shared access to that
+card. The controller is created on first use and then kept for the life of the
+kernel, because on Pi 5 creating it repeatedly wedges the firmware mailbox.
 
-SLM-OS> df
-Filesystem      Blocks     Used     Free   Use%
-/mnt/files         256        4      252     1%
-                 1024K     16K    1008K
-```
+`boot_media_acquire()` returns NULL until `kernel_main()` calls
+`boot_media_allow_creates()`, right after `scheduler_init()` (#414). It always
+returns NULL on Jetson and x86-64, which have no SD driver.
 
-### Write Commands
+[FatFs](http://elm-chan.org/fsw/ff/) R0.16 (`kernel/lib/fatfs/`) reads and
+writes the card's FAT partition as volume `0:`. Two features use it, both
+directly rather than through the VFS:
 
-```
-SLM-OS> write /mnt/files/new.txt This is new content
-Wrote 19 bytes to /mnt/files/new.txt
+- **Policy autoload:** `sched model autoload set` and
+  `eviction model autoload set` copy a validated blob to `0:/slmstore/autoload/`
+  and record its path, size and checksum in `0:/slmstore/blob_autoload.conf`.
+  `blob_boot_autoload()` replays it when the shell starts. Without a boot
+  partition the copy goes to `/mnt/files/autoload/`, which is lost at reboot.
+- **Kernel replacement:** `kernel stage` writes `0:/tryboot.img`
+  ([`shell.md`](shell.md#kernel-replacement-pi-5)).
 
-SLM-OS> mkdir /mnt/files/logs
-Created directory /mnt/files/logs
-
-SLM-OS> append /mnt/files/logs/app.log Started at boot
-Appended 16 bytes to /mnt/files/logs/app.log
-
-SLM-OS> mv /mnt/files/new.txt /mnt/files/renamed.txt
-Moved /mnt/files/new.txt -> /mnt/files/renamed.txt
-
-SLM-OS> rm /mnt/files/renamed.txt
-Removed /mnt/files/renamed.txt
-
-SLM-OS> truncate /mnt/files/logs/app.log 0
-Truncated /mnt/files/logs/app.log to 0 bytes
-```
-
-### Streaming Reads
-
-For large files, `cat` supports offset and length:
-
-```
-SLM-OS> cat /mnt/files/model.bin 0 1024
-[offset=0, read=1024 bytes]
-(binary data)
-
-SLM-OS> cat /mnt/files/model.bin 1024 1024
-[offset=1024, read=1024 bytes]
-(more binary data)
-```
-
-### Path Resolution
-
-When accessing paths under a mount point:
-1. VFS looks up the mount point node (e.g., `/mnt/files`)
-2. Extracts the subpath (e.g., `/hello.txt`)
-3. Calls the filesystem's operations with the subpath
-4. Returns the result to the caller
-
-### Persistence Behavior
-
-`/mnt/files` is mounted as LittleFS with this preference order:
-
-1. persistent image at `0:/slmstore/files.lfs` on the boot FAT volume
-2. RAM-backed LittleFS fallback if boot media is unavailable or the
-   persistent image cannot be recovered
-
-When boot FAT storage is available, ordinary files written under
-`/mnt/files` persist across reboot through that `files.lfs` image.
-
-The kernel also refreshes certain boot-managed assets every boot so
-built-in demos and admin flows stay usable on a persistent filesystem:
-
-- `/mnt/files/help/*`
-- `/mnt/files/admin.lua` and related demo scripts
-- embedded HEFs and sample assets such as `/mnt/files/digits/*`
-
-The authoritative policy-autoload store is separate from the general
-`/mnt/files` workspace:
-
-- managed autoload blobs and `blob_autoload.conf` live under
-  `0:/slmstore/`
-- `/mnt/files/autoload/` is only the fallback system-managed area when
-  boot FAT authority is unavailable
+FatFs calls from different features are not serialized against each other
+(#802).
 
 ---
 
-## Initialization
+## Models from the firmware (`/boot/models`)
 
-LittleFS is initialized during kernel boot in `main.c`:
+SLM-OS has no NVMe driver. On a UEFI boot the EFI stub reads
+`\slmos\models\*.gguf` through the firmware before ExitBootServices, NVMe
+volumes first, into pages the kernel then reserves
+([ADR 0002](adr/0002-uefi-model-delivery.md)). Code:
+`kernel/arch/arm64/efi_model.c` and `kernel/src/boot_models.c`.
 
-```c
-/* Initialize block device and filesystem subsystems */
-blkdev_init();
-littlefs_init();
+- At most 4 files of at most 2 GiB each, with names of at most 63 characters.
+- `boot_models_reserve()` runs between `vmm_init()` and `pmm_init()`. It checks
+  each file again and reserves its pages.
+- `boot_models_mount()` creates `/boot/models` only when at least one file
+  arrived.
+- The mount is read-only.
+- `slm load /boot/models/<name>.gguf` uses the pages in place, without a copy.
+  `slm unload` leaves them reserved, so the model can be loaded again.
 
-/* Prefer persistent LittleFS on boot FAT, fall back to RAM */
-bool seed_defaults = true;
-struct blkdev *files_dev =
-    persistent_lfs_store_create("filesstore0", &seed_defaults);
-
-if (files_dev && blkdev_register(files_dev) == BLKDEV_OK) {
-    if (!littlefs_mount_at("/mnt/files", files_dev, seed_defaults)) {
-        persistent_lfs_store_reset(files_dev);
-        littlefs_mount_at("/mnt/files", files_dev, true);
-    }
-}
-
-/* If boot media is unavailable, fall back to a RAM disk */
-if (!vfs_stat_path("/mnt/files", ...)) {
-    struct blkdev *ramdisk = ramdisk_create_default("ramdisk0");
-    blkdev_register(ramdisk);
-    littlefs_mount_at("/mnt/files", ramdisk, true);
-}
-```
+How to put a model on the board:
+[`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md).
 
 ---
 
-## Testing
+## The persistent store (not in use)
 
-Tests are in `kernel/tests/test_littlefs.c`:
+`kernel/drivers/persistent_lfs_store.c` implements a block device whose content
+is an image file, `0:/slmstore/files.lfs`, on the FAT boot partition.
+`kernel_main()` tries it first for `/mnt/files` and falls back to the RAM disk.
 
-| Category | Tests |
-|----------|-------|
-| RAM Disk | create, read/write, erase to 0xFF |
-| LittleFS Mount | format, mount, remount, stat |
-| File Operations | create, write, read, seek, size |
-| Directory Operations | mkdir, list, remove |
-| VFS Integration | mount lookup, read through mount, list through mount |
+By the code, the fallback is always taken, on Pi 5 too (#1551). The mount runs
+before `boot_media_allow_creates()`, so `boot_media_acquire()` still returns
+NULL, `persistent_lfs_store_create()` returns NULL, and nothing tries again
+later. The order has been this way since 26 April 2026. The pi-5-2 boot log of
+8 December 2026 shows the RAM disk
+([`suite-boot-2026-12-08.txt`](evidence/pi5-2-armstub/suite-boot-2026-12-08.txt)).
 
-Run tests:
-```bash
-make BUILD_DIR=/c/temp/slmos-build test
-```
+One record disagrees: [`ssh.md`](ssh.md#hardware-validation) reports a Pi 5 SSH
+host key that survived a tryboot reboot in May 2026. The difference is not
+explained, and persistence across a reboot has not been retested on a board.
 
-Expected output:
-```
-[TEST] LittleFS Integration Tests
-  [PASS] test_ramdisk_create
-  [PASS] test_ramdisk_read_write
-  [PASS] test_ramdisk_erase
-  [PASS] test_lfs_format_mount
-  [PASS] test_lfs_remount
-  [PASS] test_lfs_stat
-  [PASS] test_lfs_file_create_write
-  [PASS] test_lfs_file_read
-  [PASS] test_lfs_file_seek_size
-  [PASS] test_lfs_mkdir
-  [PASS] test_lfs_dir_list
-  [PASS] test_lfs_remove
-  [PASS] test_vfs_mount_lookup
-  [PASS] test_vfs_mount_read_file
-  [PASS] test_vfs_mount_list_dir
+The driver is covered by `test_littlefs.c`. In outline:
 
-Tests: 15  Passed: 15  Failed: 0
-```
+- The whole image is held in RAM, `PERSISTENT_LFS_DEFAULT_BYTES` (8 MB) when
+  new.
+- The first sync writes a full image to a temporary file and renames it into
+  place, keeping the old one as a backup. Later syncs write one delta file
+  covering the changed block range.
+- Loading tries the image, then its backup, then applies the delta.
 
 ---
 
-## File Locations
+## Boot order
 
-| File | Purpose |
-|------|---------|
-| `kernel/include/blkdev.h` | Block device interface |
-| `kernel/drivers/blkdev.c` | Block device registry |
-| `kernel/include/ramdisk.h` | RAM disk API |
-| `kernel/drivers/ramdisk.c` | RAM disk driver |
-| `kernel/include/littlefs_slm.h` | LittleFS wrapper API |
-| `kernel/fs/littlefs_slm.c` | LittleFS wrapper implementation |
-| `kernel/include/littlefs_vfs.h` | VFS adapter header |
-| `kernel/fs/littlefs_vfs.c` | VFS adapter for LittleFS |
-| `kernel/lib/littlefs/` | LittleFS source (upstream) |
-| `kernel/src/string.c` | String functions for freestanding |
-| `kernel/tests/test_littlefs.c` | Integration tests |
+From `kernel/src/main.c`:
+
+1. `boot_models_reserve()`, before the page allocator starts.
+2. `vfs_init()`, `blkdev_init()`, `littlefs_init()`.
+3. `/mnt/files` is mounted and its directories and files are written.
+4. `scheduler_init()`, then `boot_media_allow_creates()`.
+5. In the shell task, `shell_init()` runs the `preload.conf` models and the
+   policy autoload.
+
+The log line for step 3 says "(1 MB RAM fallback)". The text is out of date: the
+size is `RAMDISK_DEFAULT_MB`, as the LittleFS mount line above it shows.
 
 ---
 
-## Future Extensions
+## Adding a storage device
 
-### eMMC/SD Card Support
+1. Implement `struct blkdev_ops` and fill in a `struct blkdev`.
+2. Call `blkdev_register()`.
+3. Call `littlefs_mount_at(path, dev, false)`. Pass `true` only to erase and
+   format the device.
 
-To add a real storage driver:
-
-1. Implement `struct blkdev_ops` for the hardware
-2. Create the device structure with correct geometry
-3. Register with `blkdev_register()`
-4. Mount LittleFS on the new device
-
-Example for Jetson eMMC:
-```c
-struct blkdev *emmc = emmc_init();  /* Initialize hardware */
-blkdev_register(emmc);
-littlefs_mount_at("/mnt/storage", emmc, false);  /* Don't format! */
-```
-
-### Additional Commands
-
-The following shell commands are implemented for filesystem operations:
-
-**Write commands:**
-- `write <path> <content>` - Write/overwrite file
-- `mkdir <path>` - Create directory
-- `rm <path>` - Remove file or empty directory
-- `mv <src> <dst>` - Move/rename
-- `cp <src> <dst>` - Copy file (cross-mount supported)
-- `touch <path>` - Create empty file
-- `truncate <path> <size>` - Resize file
-- `append <path> <content>` - Append to file (for logging)
-
-**Read/info commands:**
-- `df [path]` - Filesystem statistics
-- `stat <path>` - Show file/directory info (type, size)
-- `tree [path] [depth]` - Recursive directory listing
-- `wc <path>` - Count lines, words, bytes
-- `hexdump <path> [off] [len]` - Hex dump file contents
-
-**Search commands:**
-- `grep <pattern> <path>` - Search for pattern in file
-- `find <path> <pattern>` - Find files by name (wildcards: `*`, `?`)
-
-### Multiple Partitions
-
-The block device layer supports multiple devices:
-```
-/mnt/system    -> LittleFS on eMMC partition 1
-/mnt/data      -> LittleFS on eMMC partition 2
-/mnt/sdcard    -> LittleFS on SD card
-```
+A filesystem other than LittleFS implements `struct vfs_fs_ops` and calls
+`vfs_mount()`.
 
 ---
 
-*Created: December 2025*
-*Last updated: April 2026 — file paths and APIs verified against current source*
+## Tests
+
+`make test` runs them all ([`testing.md`](testing.md)).
+
+| File in `kernel/tests/` | Covers |
+|---|---|
+| `test_vfs.c` | Virtual tree, lookup, virtual file contents |
+| `test_littlefs.c` | RAM disk, LittleFS wrapper, stale handles, VFS mounts, persistent store |
+| `test_fat32.c`, `test_sdhci.c`, `test_boot_media.c` | FatFs, the SD driver, the boot-media gate and reference count |
+| `test_boot_models.c` | Firmware-delivered models |
+| `test_blob_autoload.c` | Policy autoload store |
+
+`make test-qemu-uefi` also checks model delivery through real UEFI firmware in
+QEMU.
+
+---
+
+*Last updated: 15 December 2026*

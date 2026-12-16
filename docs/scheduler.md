@@ -14,7 +14,7 @@ The scheduler uses a **hybrid priority/deadline** approach:
 │                        Scheduling Architecture                       │
 ├─────────────────────────────────────────────────────────────────────┤
 │                                                                      │
-│   Rust Policy Layer (runtime/src/sched/)                            │
+│   Rust helper (runtime/src/sched/deadline.rs; no kernel caller)     │
 │   ┌─────────────────────────────────────────────────────────────┐   │
 │   │  schedule_slm_task()  →  SchedulingHint                     │   │
 │   │  - Deadline analysis                                         │   │
@@ -28,7 +28,7 @@ The scheduler uses a **hybrid priority/deadline** approach:
 │   │  Pluggable Policy Interface (sched_policy.h)                │   │
 │   │  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐       │   │
 │   │  │  heuristic   │ │   ai_mlp     │ │   ai_ppo     │       │   │
-│   │  │ (default)    │ │ (Phase AI)   │ │ (Phase AI)   │       │   │
+│   │  │ (default)    │ │ (AI_SCHED)   │ │ (AI_SCHED)   │       │   │
 │   │  └──────────────┘ └──────────────┘ └──────────────┘       │   │
 │   │  ┌──────────────┐ ┌──────────────┐                        │   │
 │   │  │   ai_xgb     │ │   ai_hailo   │                        │   │
@@ -85,7 +85,7 @@ both spellings are needed because the deprecated alias also defaults
 to OFF on Pi 5). Stock TF-A on either platform leaves the GIC PPI Group
 register in EL3-only state with `SCR_EL3.IRQ/FIQ` routed to EL3,
 so hardware timer IRQs never reach NS-EL1/EL2 — see
-[`pi5-stage25-irqtest-findings.md`](pi5-stage25-irqtest-findings.md)
+[`pi5-stage25-irqtest-findings.md`](archive/investigations/pi5-stage25-irqtest-findings.md)
 and `docs/archive/investigations/jetson-preemption-investigation.md`
 for the differential probing that established this.
 
@@ -103,8 +103,8 @@ than two (#1047).
 
 **Consequence:** the scheduler intervenes **only when the running task
 calls `schedule()`** — voluntarily via `yield()` / `sleep()`, or
-implicitly via a blocking primitive (locks, message router,
-UART, file I/O). A task that runs a tight CPU-bound loop with no
+implicitly via a primitive that blocks or polls with `yield()` (a
+contended `pi_mutex`, a message-queue wait, console input). A task that runs a tight CPU-bound loop with no
 yielding call monopolizes its CPU until exit. The
 **`slm_preempt_point()`** macro is the policy-level fix.
 
@@ -128,9 +128,8 @@ Call sites can therefore be unconditional.
 #### Preemption-point policy (mandatory for in-tree code)
 
 Any in-tree loop that may iterate **more than ~1 000 times** without
-calling a yielding primitive (`yield()`, `sleep_*`, blocking IPC,
-`spin_lock_irqsave` / `spin_unlock_irqrestore`, `uart_*`, `task_exit`,
-etc.) **must** call `slm_preempt_point()` on its back-edge. The macro
+calling a yielding primitive (`yield()`, `sleep_*`, a blocking message
+receive, `task_exit`; spinlocks and UART output do not yield) **must** call `slm_preempt_point()` on its back-edge. The macro
 is cheap enough that "when in doubt, add it" is the right call —
 adding one preempt point per back-edge has no measurable cost on the
 hot path.
@@ -266,6 +265,7 @@ struct sched_policy_ops {
     void     (*shutdown)(void);                /* Called on deactivation (may be NULL) */
     uint32_t (*assign_cpu)(struct task *task);  /* CPU selection for new tasks */
     void     (*tick)(uint32_t cpu);            /* Per-tick callback (may be NULL) */
+    bool      has_gpu_backend;                 /* Policy can run its model on the GPU */
 };
 ```
 
@@ -335,10 +335,16 @@ struct cpu_runqueue {
     struct task *zombie;
     uint32_t zombie_gen;      /* zombie->generation when recorded (#1213) */
     uint32_t ready_count;
-};
-/* Per-CPU spinlocks are separate (rq_lock[]) because ARM64 exclusive
- * load/store requires cacheable memory. */
+#ifdef CONFIG_AI_SCHEDULER
+    uint64_t running_ticks;
+    uint64_t total_ticks;
+#endif
+} CACHE_LINE_ALIGNED;
 ```
+
+The locks are a separate array, `static SPINLOCK_ARRAY(rq_lock, MAX_CPUS)`
+in `kernel/sched/sched.c`, one cache line per lock (see "Per-CPU data
+layout").
 
 ### Task Slot Reclaim (#1213)
 
@@ -545,18 +551,16 @@ test (no window is held open), so it does not exercise the race.
 
 **Lock strategy:**
 - Single-queue operations (add, remove, schedule) use only that CPU's lock
-- Cross-queue operations (migration) lock both queues in CPU ID order to prevent deadlock
+- `sched_migrate_task()` is the one operation that locks two queues; it takes both queue locks in CPU ID order to prevent deadlock (steal and rebalance take one at a time)
 - Global statistics (task count, context switches) are racy but acceptable for diagnostics
 
 ```c
-/* Migration locks in CPU ID order to prevent deadlock */
-if (old_cpu < target_cpu) {
-    flags = spin_lock_irqsave(&rq_old->lock);
-    spin_lock(&rq_new->lock);
-} else {
-    flags = spin_lock_irqsave(&rq_new->lock);
-    spin_lock(&rq_old->lock);
-}
+/* sched_migrate_task(): the lower CPU ID first; the second lock is the
+ * same lockdep class, so it is taken as a nested instance. */
+uint32_t first  = old_cpu < target_cpu ? old_cpu : target_cpu;
+uint32_t second = old_cpu < target_cpu ? target_cpu : old_cpu;
+rq_lock_masked(first);
+spin_lock_nested(SPINLOCK_AT(rq_lock, second), 1);
 ```
 
 ### Core Isolation
@@ -779,7 +783,7 @@ pub fn task_set_deadline(task_id: TaskId, deadline_ns: u64) -> KernelResult<()>;
 
 ## Rust Scheduler Policy Module
 
-The `runtime/src/sched/` module provides high-level scheduling policies for SLM inference tasks.
+`runtime/src/sched/deadline.rs` turns a deadline and a working-set size into a priority and core-type hint and writes the priority and deadline to the task through the FFI above. Nothing outside `runtime/src/sched/` calls `schedule_slm_task()` at present; the live placement path is the C policy interface above.
 
 ### Types
 
@@ -825,7 +829,7 @@ pub struct SchedulingHint {
 ```rust
 use slm_runtime::sched::{schedule_slm_task, SlmTaskInfo, TaskDeadline, Priority};
 
-// Create a task with 50ms deadline for a small model
+// Create a task with a 50 ms deadline for a small model
 let task_id = kernel_ffi::task_create(b"inference\0", inference_entry, arg)?;
 
 let info = SlmTaskInfo {
@@ -835,8 +839,8 @@ let info = SlmTaskInfo {
 };
 
 let hint = schedule_slm_task(task_id, &info)?;
-// hint.priority = High (boosted due to 50ms deadline)
-// hint.core_type = Efficiency (small model)
+// remaining < 50 ms by the time it is read, so the HIGH_NS branch applies:
+// hint.priority = High, hint.core_type = Performance
 ```
 
 ### Core Affinity Heuristics
@@ -892,13 +896,13 @@ Kernel tests: `test_rtlock_backoff_sleep_keeps_pending_wake`,
                    │                                    │
       ┌────────────┼────────────┐                       │
       │            │            │                       │
-      ▼ yield()    ▼ block()    ▼ task_exit()          │
+      ▼ yield()    ▼ a wait     ▼ task_exit()          │
 ┌─────────┐  ┌─────────┐  ┌────────────┐               │
 │  READY  │  │ BLOCKED │  │ TERMINATED │               │
 │         │  │         │  │            │               │
 └─────────┘  └────┬────┘  └────────────┘               │
       ▲           │                                    │
-      │           │ unblock()                          │
+      │           │ a wake                             │
       └───────────┴────────────────────────────────────┘
 ```
 
@@ -1025,7 +1029,7 @@ Regression tests: `kernel/tests/test_sched_lifecycle.c`.
 Context switches occur:
 1. **Timer interrupt** (100 Hz) - preemptive scheduling
 2. **yield()** call - voluntary context switch
-3. **block()** call - task waiting for I/O or synchronization
+3. **A wait** - `task_block_begin()` followed by `schedule()` (sleep, `pi_mutex`, message queue)
 
 The context switch saves/restores:
 - Callee-saved registers (x19-x30)
@@ -1078,9 +1082,9 @@ When enabled:
 - Defines `CONFIG_AI_SCHEDULER=1` globally
 - Builds `libai_sched.a` — a separate static library compiled **without** `-mgeneral-regs-only` (same pattern as Lua), enabling FP/NEON for inference math
 - Registers `ai_mlp`, `ai_ppo`, `ai_xgb`, and (non-x86) `ai_hailo` policies at boot via `sched_ai_init()`
-- Adds ~1 MB to binary size (mostly weight arrays; stub weights are all zeros). The XGBoost cascade (~9 MB) is **runtime-loaded only** — never linked into the kernel image.
+- Links the trained weight arrays `ai_weights_mlp.c` and `ai_weights_ppo.c`; `AI_WEIGHTS=real` links the imported `_real` files instead (`CMakeLists.txt`). The XGBoost cascade is **runtime-loaded only**, never linked into the kernel image.
 
-**Files:** `kernel/sched/ai/` — `ai_types.h`, `ai_weights.h`, `ai_weights_stub.c`, `ai_inference.{c,h}`, `ai_state.{c,h}`, `sched_ai.c`, `sched_xgb.c`, `runtime_model.{c,h}`, `fp_context.S`
+**Files:** `kernel/sched/ai/` — `ai_types.h`, `ai_weights.h`, `ai_weights_mlp.c`, `ai_weights_ppo.c`, `ai_inference.{c,h}`, `ai_state.{c,h}`, `sched_ai.c`, `sched_xgb.c`, `runtime_model.{c,h}`, `inference_cpu.c`, `sched_trace_ai.c`, `workloads.c`, `ai_test_helpers.c`, `fp_context.S`
 
 #### `ai_hailo` decision worker (#1448)
 
@@ -1224,7 +1228,7 @@ Output: logits[42] → argmax → decode(core, priority_adj, preempt)
 **Total:** ~131K parameters, ~262K FLOPs per inference.
 
 **Performance:** SIMD-optimized on both architectures:
-- **AArch64**: NEON intrinsics (`vfmaq_f32` fused multiply-add, `vmaxq_f32` ReLU). Estimated ~22µs on Cortex-A78 @ 1.5 GHz.
+- **AArch64**: NEON intrinsics (`vfmaq_f32` fused multiply-add, `vmaxq_f32` ReLU). No measured per-inference time is recorded here.
 - **x86-64**: SSE intrinsics (`_mm_mul_ps`/`_mm_add_ps` dot product, `_mm_max_ps` ReLU, shuffle-based horizontal sum).
 - **Fallback**: Scalar C code on unsupported architectures.
 
@@ -1328,13 +1332,13 @@ Statistics are logged when the policy is deactivated via `shutdown()`.
 
 When `CONFIG_AI_SCHEDULER` is defined, the scheduler tracks additional metrics:
 - **Per-CPU**: `running_ticks` / `total_ticks` in `cpu_runqueue` (incremented in `scheduler_tick()`). `scheduler_init` zeroes each run queue whole with `sched_runqueue_clear()`. Before #1193 the queues on Pi 5 and Jetson lived in NC memory from `ncmem_alloc`, which does not zero. Before #1045 the init cleared the queue fields one by one and missed these two counters, so after a Jetson kexec they started from leftover Linux data: `sched stats` showed utilization such as 337%, and `ai_mlp` / `ai_ppo` read the same garbage as their per-CPU utilization feature.
-  A tick counts as running when the current task is neither the idle task nor waiting for console input (`task_counts_as_running()`, #1047). The UART console waits for a keystroke by polling with `yield()`, so before #1047 the shell counted as running on every tick and CPU 0 read 100% at an idle prompt. `uart_read_char()` and `shell_getc()` now bracket that wait with `task_input_wait_begin()` / `task_input_wait_end()`, which set `task::input_wait`. On jetson-nano-2 and pi-5-2, CPU 0 now accumulates about 1% running ticks while the shell sits idle at the prompt (the cumulative figure also includes boot-time work), and four 5 s spinners add 500 running ticks to each CPU they run on.
+  A tick counts as running when the current task is neither the idle task nor waiting for console input (`task_counts_as_running()`, #1047). The UART console waits for a keystroke by polling with `yield()`, so before #1047 the shell counted as running on every tick and CPU 0 read 100% at an idle prompt. `uart_read_char()` and `shell_getc()` now bracket that wait with `task_input_wait_begin()` / `task_input_wait_end()`, which set `task::input_wait`. Measured when #1047 landed (2026-11-01; the Jetson boot was a kexec boot, a path removed since), CPU 0 accumulated about 1% running ticks on jetson-nano-2 and pi-5-2 while the shell sat idle at the prompt.
 - **Per-task**: `arrival_time_ns` (set in `scheduler_add_task()`), `completion_time_ns` (set in `task_exit()`)
 - **Global**: deadline miss rolling window (100 entries), cumulative latency, top-8 task cache (updated every 10 ticks)
 
 ### Runtime Configuration
 
-Timer frequency is set in `timer.c`:
+The timer frequency is set in `kernel/include/config.h`:
 ```c
 #define TIMER_HZ 100  // 100 Hz = 10ms tick
 ```
@@ -1390,7 +1394,7 @@ balancer.update_load(cpu_id, load_percent, task_count);
 let core = balancer.select_core(&placement);
 ```
 
-## Inference Scheduler (Phase 5)
+## Inference Scheduler (skeleton)
 
 The `runtime/src/sched/inference.rs` module provides a skeleton for AI inference task management:
 
@@ -1424,46 +1428,55 @@ QUEUED → RUNNING → COMPLETED
         FAILED   CANCELLED
 ```
 
-Full implementation will be added in Phase 5 with actual inference engine integration.
+`InferenceScheduler::submit()` returns `NotImplemented` (`runtime/src/sched/inference.rs`); language models run through the SLM runtime (`docs/design/slm-gpu-program.md`), not through this module.
 
 ---
+
+## Known limits
+
+Six issues stayed open after the scheduler correctness work (PR #1545, fb9adae1). What each still
+lacks, as the run recorded it:
+
+| Issue | Still missing |
+|---|---|
+| [#1262](https://github.com/SLM-OS/SLM-Operating-System/issues/1262) R3 wake hang | Both defects of the suspected chain (#1505, #1512) are fixed and shown by revert, but only forced, in QEMU. Nothing links that chain to the original Jetson failure, and the failure did not recur in later hardware runs without the fixes, so clean runs prove nothing about it |
+| [#1260](https://github.com/SLM-OS/SLM-Operating-System/issues/1260) test timeout on Jetson | The cause of the original timeout is unknown; it did not recur in 117 suite runs. The test no longer stalls silently |
+| [#1495](https://github.com/SLM-OS/SLM-Operating-System/issues/1495) task caught between two queues | Terminate and kill wait for it (`in_transit`). `scheduler_remove_task()` does not check the flag and can miss such a task, and no revert makes the affinity test (`test_set_affinity_in_transit`) fail |
+| [#1441](https://github.com/SLM-OS/SLM-Operating-System/issues/1441) Rust locks held by a preempted task | The heap lock is fixed and proven. The other locks, moved to `RtLock` earlier, have no revert proof on the merged code |
+| [#1440](https://github.com/SLM-OS/SLM-Operating-System/issues/1440) `PI5_FIQ_TIMER` masking | `irq_save()` and the trampoline mask I and F, but no test fails without it, and the option cannot deliver the tick as an FIQ on the shipped firmware (#1507). Whether to keep the option is undecided |
+| [#1438](https://github.com/SLM-OS/SLM-Operating-System/issues/1438) component registry lock | By reading, every `REGISTRY_LOCK` site masks interrupts. There is no test that failed before the fix |
+
+The lifecycle protocol made a same-CPU IPC round trip 10.2 % slower on jetson-nano-2 and 6.9 % slower
+on pi-5-1. The owner accepted that cost; [#1546](https://github.com/SLM-OS/SLM-Operating-System/issues/1546)
+tracks reducing it. `bench context` did not get slower (-0.1 % and -2.7 %). Figures:
+[`results.md`](results.md#cross-cpu-ipc-after-the-wake-interrupt) and `archive/structural/sched-1.md`.
 
 ## Future Work
 
-### Phase AI-Sched (AI Scheduler Integration)
-- ✅ Pluggable policy interface (`sched_policy.h`)
-- ✅ Heuristic policy extracted (`sched_heuristic.c`)
-- ✅ Shell command for runtime policy switching (`sched`)
-- ☐ AI inference engine (MLP/PPO forward pass in kernel)
-- ☐ State vector extraction (108-dim observation)
-- ☐ AI policy implementation (`sched_ai.c`)
-- See `TODO_-_PHASE_AI-Sched.md` for full tracking
+- ☐ `InferenceScheduler` with a real request queue, batching and GPU/NPU coordination
+- ☐ Core assignment from `CoreType` hints, frequency scaling and thermal-aware placement
 
-### Phase 5 (Inference Scheduling)
-- ☐ Implement InferenceScheduler with actual request queue
-- ☐ Batch inference requests for throughput
-- ☐ GPU/NPU task coordination
-
-### Milestone 4+ (big.LITTLE)
-- ☐ Actual core assignment based on CoreType hints (detect big vs LITTLE cores)
-- ☐ CPU frequency scaling integration
-- ☐ Dynamic core migration based on thermal/power state
+The AI policies, their inference engine and state vector are built (see
+"AI Scheduler" above); the original plan is
+`docs/archive/todos/TODO - PHASE AI-Sched.md`.
 
 ---
 
-## Cross-CPU wakeup: `smp_notify_cpu()` (Pre-1)
+## Cross-CPU wakeup: `smp_notify_cpu()`
 
 `scheduler_add_task_to_cpu()` calls `smp_notify_cpu(logical_cpu)`
 after enqueuing a task on another CPU's run queue so that the
-target, if currently idle (WFI or WFE on ARM64 / HLT on x86-64), wakes
-immediately and picks up the new task without waiting for its next
-local timer tick. A call with `logical_cpu == cpu_id()` is a cheap
+target, if it is idle (WFI or WFE on ARM64, HLT on x86-64), wakes and
+picks up the new task without waiting for its next local timer tick. The
+exceptions are CPU 0 of the SEV builds and every CPU of a
+`PI5_FIQ_TIMER` build: the idle path and the wake per platform and build
+are in `docs/smp.md` "Idle and wake, by build". A call with `logical_cpu == cpu_id()` is a cheap
 no-op.
 
 | Platform | Backend |
 |---|---|
 | ARM64, WFI idle (QEMU_VIRT, default Pi 5 and Jetson; `SMP_NOTIFY_SGI`) | SGI_RESCHED (SGI 1) to the target only — `kernel/sched/smp.c`, #1396 |
-| ARM64, WFE idle on secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`) | `sev` — in `kernel/sched/smp.c` |
+| ARM64, WFE idle on secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`), and `PI5_FIQ_TIMER` | `sev` — in `kernel/sched/smp.c` |
 | x86-64 | Reschedule IPI on LAPIC vector 49 — handler in `kernel/arch/x86_64/platform_x86.c` |
 
 The x86-64 handler calls `schedule()` directly (NOT `scheduler_tick()`) so
@@ -1471,12 +1484,17 @@ quantum accounting stays owned by the LAPIC timer. The reschedule IPI is
 gated through IDT entry 49 with `ist=0`, like the timer: both may call
 `schedule()` from the ISR, so they must run on the interrupted task's stack
 rather than IST1 (#237; see `docs/smp.md` §"IPI / Cross-CPU Notification").
+A kick that lands while the target is inside its switch window
+(`preempt_disabled` set) must not call `schedule()`: `resched_ipi_handler()`
+records it in `smp_resched_ipi_dropped[cpu]`, and `idle_task_func()` tests
+that record between `cli` and `sti; hlt` and skips the halt (#1396).
 
 ## Periodic load rebalance (`sched_rebalance_tick`)
 
 Every `REBALANCE_INTERVAL_TICKS` (default 100 = 1 s at 100 Hz) on BSP,
 `sched_rebalance_tick(cpu)` — invoked via the active policy's `tick`
-callback — scans `cpu_rq(i)->ready_count` across CPUs. If the
+callback, which only the heuristic policy has (`sched_heuristic.c`; the AI
+policies set `.tick = NULL`, so no rebalance runs under them) — scans `cpu_rq(i)->ready_count` across CPUs. If the
 `(max − min)` delta exceeds `REBALANCE_IMBALANCE_MIN` (2), one
 migratable task moves from the busiest CPU to the idlest. Migration
 is gated on:
@@ -1487,7 +1505,8 @@ is gated on:
 - `state == TASK_READY` — runnable tasks only.
 
 Migration sequence:
-1. Acquire busy CPU's `rq_lock_irqsave` → walk list → dequeue.
+1. Acquire busy CPU's `rq_lock_irqsave` → walk list → dequeue → set
+   `in_transit`, so a terminate waits for the enqueue (#1147).
 2. Drop busy CPU's lock.
 3. `scheduler_add_task_to_cpu(task, idle_cpu)` — which takes the
    idle CPU's lock, enqueues, calls `smp_notify_cpu(idle_cpu)`.
@@ -1659,41 +1678,42 @@ was reworked for this reason (see the test's header comment for what it
 can and cannot see).
 
 **Audit** (every per-CPU array found on those paths, and the per-CPU
-arrays next to them, at the commit that introduced the rule):
+arrays next to them, at the commit that introduced the rule; the #1396
+arrays were added later):
 
 | Array | Declared | Element, before → after | Written by | Read from other CPUs (poll?) | Decision |
 |---|---|---|---|---|---|
-| `rq_lock[]` | `kernel/sched/sched.c:100` | 4 B → 64 B | any CPU (own queue on every `schedule()`; another CPU's on add, wake, steal, migrate) | the lock word is the contended object; waiters spin on it | **Padded** (`SPINLOCK_ARRAY` element is `spinlock_padded_t`) |
-| `steal_deque_lock[]` | `kernel/sched/sched.c:134` | 4 B → 64 B | any CPU (owner on push and remove, thieves on steal) | thieves read the word before taking it (`v_busy`), every probe | **Padded** (same macro) |
-| `preempt_disabled[]` | `kernel/sched/sched.c:93` (declared `kernel/include/sched.h`) | 4 B → 64 B | owner only, twice per `schedule()`, and in `resched_trampoline` (`kernel/arch/arm64/vectors.S:602`, `:627`) | yes, a poll: every idle CPU reads every victim's flag in `sched_try_steal` | **Padded** (`percpu_int_t`); the assembly indexes with `CACHE_LINE_SHIFT` |
-| `sched_diag_*[]`, ten arrays (`tick`, `switch_defer`, `schedule`, `picked`, `idle_loops`, `steal_attempts`, `steal_successes`, `steal_stale`, `steal_empty_victim`, `steal_push_full`) | were `kernel/sched/sched.c:427-436`; now `sched_diag[]` at `kernel/sched/sched.c:425`, type in `kernel/include/sched_diag.h` | 10 × 4 B in ten packed arrays (all CPUs in 4 lines) → one 64 B struct per CPU | owner only, on every tick, `schedule()`, idle pass and steal attempt; `steal_push_full` by the CPU that adds a task to the owner's queue | the CPU supervisor samples `idle_loops` once a second; the shell, telemetry and tests read on demand | **Padded** as one per-CPU struct (`struct sched_diag_cpu`), so a CPU's counters cost it one line instead of ten |
-| `switch_in_waiting[]` | `kernel/sched/sched.c:603` | 8 B → 64 B | owner only, under its `rq_lock`, on every `schedule()` | no (owner's idle loop; the `SWO_DIAG` dump) | **Padded** (`percpu_task_hint_t`): written by every CPU on every `schedule()` |
-| `current_task[]` | `kernel/sched/task.c:45` | 8 B → 64 B | owner only, on every context switch (`task_set_current`) | `task_current_on_cpu()` from dumps, `top`, the steal trace; the owner reads it on every `task_current()` | **Padded** (`percpu_task_slot_t`): a switch on one CPU invalidated the line every other CPU's `task_current()` reads |
-| `coop_last_tick_cntpct[]` | `kernel/sched/sched.c:2235` | 8 B, array aligned → 64 B | owner only, every tick | no (`sched_last_tick_cntpct()` in tests) | **Padded** (`percpu_u64_t`): written by every CPU at tick rate; the array-only alignment was the same mistake as the locks |
-| `reschedule_pending_wb[]`, `orig_elr_wb[]`, `orig_spsr_wb[]` | `kernel/sched/preempt.c:58-60` | 4 / 8 / 8 B, array aligned → 64 B each | owner only: tick, IRQ exit, `schedule()` | no | **Padded** (`percpu_u32_t`, `percpu_u64_t`); `resched_trampoline` indexes `orig_elr` / `orig_spsr` with `CACHE_LINE_SHIFT` (`kernel/arch/arm64/vectors.S:589-596`) |
-| `cpu_steal_deques[]` | `kernel/sched/sched.c:127`, type `kernel/include/steal_deque.h` | 392 B, 8-byte aligned → 448 B, 64-byte aligned | any CPU under `steal_deque_lock[v]` | thieves read `top` / `bottom` without the lock when they skip a victim whose flag is set (`steal_deque_is_empty`, diagnostic) | **Padded** (struct aligned): the tail of one deque shared a line with the head of the next |
-| `sched.cpu_fallback[]` (run queues) | `kernel/sched/sched.c:234`, type `kernel/include/sched.h` | 64 B, aligned | any CPU under `rq_lock[c]` | policies read `ready_count` lock-free | Already one line per CPU; static assert added |
-| `steal_trace[]`, `steal_trace_dq[]`, `steal_pdwin[]` | `kernel/sched/sched.c:140`, `:141`, `:149`, types `kernel/sched/steal_trace.h` | 384 / 64 / 1344 B, aligned | owner, or under `steal_deque_lock[v]` | thieves read the watched CPU's window block | Already whole lines per CPU; now checked by the layout test |
-| `pmu_cache_pressure_q16_per_cpu[]`, `pmu_cp_state[]` | `kernel/arch/arm64/pmu.c:333`, `:341` | 4 B / 24 B → 64 B each | owner only, every tick (`scheduler_tick` → `pmu_sample_cache_pressure`, AI scheduler builds) | the AI state extraction reads every CPU's pressure value | **Padded** (`percpu_u32_t`; struct aligned) |
-| `swo_rq_owner[]` (`SWO_DIAG` only) | `kernel/sched/sched.c:160` | 4 B → 64 B | whichever CPU holds `rq_lock[c]`, at every lock and unlock | a waiter reads it once and again after 1 ms | **Padded** (`percpu_u32_t`) |
-| `swo_diag_*[]`, sixteen arrays (`SWO_DIAG` only) | were `kernel/sched/sched.c:616-639`; now `swo_pc[]` at `kernel/sched/sched.c:608`, type in `kernel/include/sched.h` | 16 packed arrays → one 128 B struct per CPU | owner only, at every phase change of `schedule()` | the dump and the prelude report | **Padded** as one per-CPU struct (`struct swo_diag_percpu`) |
-| `slot_trace_idx[]`, `slot_trace_rq_holder[]`, `slot_trace_pd_ticks[]` (`SLOT_TRACE` only) | `kernel/sched/slot_trace.c:38`, `:41`, `:257` | 4 / 1 / 4 B → 64 B each | owner; `rq_holder[c]` by whichever CPU holds `rq_lock[c]` | every trace record reads all `rq_holder[]` | **Padded** (`percpu_u32_t`, `percpu_u8_t`) |
+| `rq_lock[]` | `kernel/sched/sched.c` | 4 B → 64 B | any CPU (own queue on every `schedule()`; another CPU's on add, wake, steal, migrate) | the lock word is the contended object; waiters spin on it | **Padded** (`SPINLOCK_ARRAY` element is `spinlock_padded_t`) |
+| `steal_deque_lock[]` | `kernel/sched/sched.c` | 4 B → 64 B | any CPU (owner on push and remove, thieves on steal) | thieves read the word before taking it (`v_busy`), every probe | **Padded** (same macro) |
+| `preempt_disabled[]` | `kernel/sched/sched.c` (declared `kernel/include/sched.h`) | 4 B → 64 B | owner only, twice per `schedule()`, and in `resched_trampoline` (`kernel/arch/arm64/vectors.S`) | yes, a poll: every idle CPU reads every victim's flag in `sched_try_steal` | **Padded** (`percpu_int_t`); the assembly indexes with `CACHE_LINE_SHIFT` |
+| `sched_diag_*[]`, ten arrays (`tick`, `switch_defer`, `schedule`, `picked`, `idle_loops`, `steal_attempts`, `steal_successes`, `steal_stale`, `steal_empty_victim`, `steal_push_full`) | were in `kernel/sched/sched.c`; now `sched_diag[]` at `kernel/sched/sched.c`, type in `kernel/include/sched_diag.h` | 10 × 4 B in ten packed arrays (all CPUs in 4 lines) → one 64 B struct per CPU | owner only, on every tick, `schedule()`, idle pass and steal attempt; `steal_push_full` by the CPU that adds a task to the owner's queue | the CPU supervisor samples `idle_loops` once a second; the shell, telemetry and tests read on demand | **Padded** as one per-CPU struct (`struct sched_diag_cpu`), so a CPU's counters cost it one line instead of ten |
+| `switch_in_waiting[]` | `kernel/sched/sched.c` | 8 B → 64 B | owner only, under its `rq_lock`, on every `schedule()` | no (owner's idle loop; the `SWO_DIAG` dump) | **Padded** (`percpu_task_hint_t`): written by every CPU on every `schedule()` |
+| `current_task[]` | `kernel/sched/task.c` | 8 B → 64 B | owner only, on every context switch (`task_set_current`) | `task_current_on_cpu()` from dumps, `top`, the steal trace; the owner reads it on every `task_current()` | **Padded** (`percpu_task_slot_t`): a switch on one CPU invalidated the line every other CPU's `task_current()` reads |
+| `coop_last_tick_cntpct[]` | `kernel/sched/sched.c` | 8 B, array aligned → 64 B | owner only, every tick | no (`sched_last_tick_cntpct()` in tests) | **Padded** (`percpu_u64_t`): written by every CPU at tick rate; the array-only alignment was the same mistake as the locks |
+| `reschedule_pending_wb[]`, `orig_elr_wb[]`, `orig_spsr_wb[]` | `kernel/sched/preempt.c` | 4 / 8 / 8 B, array aligned → 64 B each | owner only: tick, IRQ exit, `schedule()` | no | **Padded** (`percpu_u32_t`, `percpu_u64_t`); `resched_trampoline` indexes `orig_elr` / `orig_spsr` with `CACHE_LINE_SHIFT` (`kernel/arch/arm64/vectors.S`) |
+| `cpu_steal_deques[]` | `kernel/sched/sched.c`, type `kernel/include/steal_deque.h` | 392 B, 8-byte aligned → 448 B, 64-byte aligned | any CPU under `steal_deque_lock[v]` | thieves read `top` / `bottom` without the lock when they skip a victim whose flag is set (`steal_deque_is_empty`, diagnostic) | **Padded** (struct aligned): the tail of one deque shared a line with the head of the next |
+| `sched.cpu_fallback[]` (run queues) | `kernel/sched/sched.c`, type `kernel/include/sched.h` | 64 B, aligned | any CPU under `rq_lock[c]` | policies read `ready_count` lock-free | Already one line per CPU; static assert added |
+| `steal_trace[]`, `steal_trace_dq[]`, `steal_pdwin[]` | `kernel/sched/sched.c`, types `kernel/sched/steal_trace.h` | 384 / 64 / 1344 B, aligned | owner, or under `steal_deque_lock[v]` | thieves read the watched CPU's window block | Already whole lines per CPU; now checked by the layout test |
+| `pmu_cache_pressure_q16_per_cpu[]`, `pmu_cp_state[]` | `kernel/arch/arm64/pmu.c` | 4 B / 24 B → 64 B each | owner only, every tick (`scheduler_tick` → `pmu_sample_cache_pressure`, AI scheduler builds) | the AI state extraction reads every CPU's pressure value | **Padded** (`percpu_u32_t`; struct aligned) |
+| `swo_rq_owner[]` (`SWO_DIAG` only) | `kernel/sched/sched.c` | 4 B → 64 B | whichever CPU holds `rq_lock[c]`, at every lock and unlock | a waiter reads it once and again after 1 ms | **Padded** (`percpu_u32_t`) |
+| `swo_diag_*[]`, sixteen arrays (`SWO_DIAG` only) | were in `kernel/sched/sched.c`; now `swo_pc[]` at `kernel/sched/sched.c`, type in `kernel/include/sched.h` | 16 packed arrays → one 128 B struct per CPU | owner only, at every phase change of `schedule()` | the dump and the prelude report | **Padded** as one per-CPU struct (`struct swo_diag_percpu`) |
+| `slot_trace_idx[]`, `slot_trace_rq_holder[]`, `slot_trace_pd_ticks[]` (`SLOT_TRACE` only) | `kernel/sched/slot_trace.c` | 4 / 1 / 4 B → 64 B each | owner; `rq_holder[c]` by whichever CPU holds `rq_lock[c]` | every trace record reads all `rq_holder[]` | **Padded** (`percpu_u32_t`, `percpu_u8_t`) |
 | `smp_resched_sgi_count[]`, `smp_wake_sgi_seen[]` (ARM64, #1396) | `kernel/sched/smp.c` (declared `kernel/include/smp.h`) | 8 B / 4 B → 64 B | owner only: its SGI_RESCHED handler; the flag also by its idle loop | the shell and tests read the count | **Padded** (`percpu_u64_t`, `percpu_u32_t`) |
 | `smp_resched_sgi_sent[]`, `smp_wake_trace[]`, `smp_wake_in_tick[]` (ARM64, #1396) | `kernel/sched/smp.c` (declared `kernel/include/smp.h`) | 64 B / 192 B / 4 B → 64 B | owner only: the sending CPU in `smp_notify_cpu` / `smp_wake_trace_note` (IRQs masked); the in-tick mark by its own tick | `bench ipc` and `bench idle-wakes` sum or print them | **Padded** (row structs `CACHE_LINE_ALIGNED`, `percpu_u32_t`) |
-| `smp_resched_ipi_count[]` (x86-64) | `kernel/arch/x86_64/platform_x86.c:46` | 8 B → 64 B | owner only, per reschedule IPI | tests | **Padded** (`percpu_u64_t`) |
+| `smp_resched_ipi_count[]` (x86-64) | `kernel/arch/x86_64/platform_x86.c` | 8 B → 64 B | owner only, per reschedule IPI | tests | **Padded** (`percpu_u64_t`) |
 | `smp_resched_ipi_dropped[]` (x86-64, #1396) | `kernel/arch/x86_64/platform_x86.c` (declared `kernel/include/smp.h`) | 4 B → 64 B | owner only: its reschedule IPI handler and its idle loop | tests | **Padded** (`percpu_u32_t`) |
 | `smp_resched_ipi_drop_count[]` (x86-64, #1396) | `kernel/arch/x86_64/platform_x86.c` (declared `kernel/arch/x86_64/x86_smp.h`) | 8 B → 64 B | owner only: its reschedule IPI handler | tests | **Padded** (`percpu_u64_t`) |
-| `slot_trace_ring[][]` (`SLOT_TRACE` only) | `kernel/sched/slot_trace.c:37` | rows of `SLOT_TRACE_LEN` × 48 B | owner only | the dump | Not padded: only the last line of one CPU's ring and the first of the next can be shared |
-| `cpu_data[]`, `cpu_logical_map[]`, `cpu_current_el_fallback[]` | `kernel/sched/smp.c:24`, `:27`, `:28` (x86: `kernel/arch/x86_64/platform_x86.c:197-198`) | 40 B / 8 B / 8 B | written during boot only | read on every `cpu_id()` lookup (`ARM64_GET_LOGICAL_CPU` in assembly) | Not padded: read-only after boot, so the shared lines stay shared-clean; padding `cpu_logical_map[]` would spread a table every CPU scans over eight lines |
-| `cpu_boot_flag[]` | `kernel/sched/smp.c:37` | 4 B, array aligned | each secondary once at boot; the Pi 5 supervisor on a resurrect | CPU 0 polls it during secondary boot only | Not padded: not on the scheduler, steal, wake or tick path |
-| `cpu_stacks[][]` | `kernel/sched/smp.c:41` | `STACK_SIZE` each | owner | no | Not padded: each element is far larger than a line |
-| `last_idle_loops[]`, `frozen_samples[]`, `resurrect_attempts[]`, `resurrect_successes[]` | `kernel/sched/cpu_supervisor.c:88-91` | 4 / 4 / 8 / 8 B | the supervisor task only (one CPU), once a second | the `cpu` shell command | Not padded: single writer |
-| `pmu_ready_per_cpu[]` | `kernel/arch/arm64/pmu.c:72` | 1 B | each CPU once at boot | the profile harness | Not padded: written once per boot |
-| `gicr_cpu_base[]`, `spi_excluded_by[][]`, `spi_forced_cpu0_by[][]` | `kernel/drivers/gic.c:93`, `:808`, `:815` | 8 B / bitmap rows | boot; core isolation calls | no | Not padded: not written on the scheduler, steal, wake or tick path |
-| `dump_line_start[]`, `dump_uart_held[]`, `dump_entry[]` | `kernel/src/fault_dump.c:27-29` | 1 B / 1 B / small | the dumping CPU | no | Not padded: fault path only |
-| `smp_done_wb[]` | `kernel/src/shell_sys.c:1775` | 4 B | each `bench smp` worker once per run | the shell polls it during `bench smp` | Not padded: bench harness, not a scheduler path. Its false sharing ends when the workers finish |
-| `tracer_percpu[]` (AI trace ring) | `kernel/sched/ai/sched_trace_ai.c:67` | 64 B header + ring | owner | readers on demand | Already padded by hand (`_hdrpad`) |
-| `sc_restored[]`, `sc_saved[]`, `sc_owner[]` (`SWITCH_CHECK` only) | `kernel/sched/switch_check.c:21-23` | 4 B, indexed by task slot | the CPUs switching that task | no | Not per-CPU (per task); debug option; not padded |
+| `slot_trace_ring[][]` (`SLOT_TRACE` only) | `kernel/sched/slot_trace.c` | rows of `SLOT_TRACE_LEN` × 48 B | owner only | the dump | Not padded: only the last line of one CPU's ring and the first of the next can be shared |
+| `cpu_data[]`, `cpu_logical_map[]`, `cpu_current_el_fallback[]` | `kernel/sched/smp.c` (x86: `kernel/arch/x86_64/platform_x86.c`) | 40 B / 8 B / 8 B | written during boot only | read on every `cpu_id()` lookup (`ARM64_GET_LOGICAL_CPU` in assembly) | Not padded: read-only after boot, so the shared lines stay shared-clean; padding `cpu_logical_map[]` would spread a table every CPU scans over eight lines |
+| `cpu_boot_flag[]` | `kernel/sched/smp.c` | 4 B, array aligned | each secondary once at boot; the Pi 5 supervisor on a resurrect | CPU 0 polls it during secondary boot only | Not padded: not on the scheduler, steal, wake or tick path |
+| `cpu_stacks[][]` | `kernel/sched/smp.c` | `STACK_SIZE` each | owner | no | Not padded: each element is far larger than a line |
+| `last_idle_loops[]`, `frozen_samples[]`, `resurrect_attempts[]`, `resurrect_successes[]` | `kernel/sched/cpu_supervisor.c` | 4 / 4 / 8 / 8 B | the supervisor task only (one CPU), once a second | the `cpu` shell command | Not padded: single writer |
+| `pmu_ready_per_cpu[]` | `kernel/arch/arm64/pmu.c` | 1 B | each CPU once at boot | the profile harness | Not padded: written once per boot |
+| `gicr_cpu_base[]`, `spi_excluded_by[][]`, `spi_forced_cpu0_by[][]` | `kernel/drivers/gic.c` | 8 B / bitmap rows | boot; core isolation calls | no | Not padded: not written on the scheduler, steal, wake or tick path |
+| `dump_line_start[]`, `dump_uart_held[]`, `dump_entry[]` | `kernel/src/fault_dump.c` | 1 B / 1 B / small | the dumping CPU | no | Not padded: fault path only |
+| `smp_done_wb[]` | `kernel/src/shell_sys.c` | 4 B | each `bench smp` worker once per run | the shell polls it during `bench smp` | Not padded: bench harness, not a scheduler path. Its false sharing ends when the workers finish |
+| `tracer_percpu[]` (AI trace ring) | `kernel/sched/ai/sched_trace_ai.c` | 64 B header + ring | owner | readers on demand | Already padded by hand (`_hdrpad`) |
+| `sc_restored[]`, `sc_saved[]`, `sc_owner[]` (`SWITCH_CHECK` only) | `kernel/sched/switch_check.c` | 4 B, indexed by task slot | the CPUs switching that task | no | Not per-CPU (per task); debug option; not padded |
 
 Not per-CPU arrays, found by the audit and **not changed** (#1279). They
 were found after the hardware rows of #1263 had been taken at c0612fa7,
@@ -1701,30 +1721,30 @@ so the kernel was left as measured:
 
 | Word | Where | What shares its line | Kind |
 |---|---|---|---|
-| `sched.context_switches`, `sched.timer_ticks`, `sched.task_count` | `kernel/sched/sched.c:235-237`, written at `:2798`, `:2997`, `:3088`, `:1210` | each other | True sharing: one word every CPU increments on every switch or tick. Making them per-CPU changes what they count. |
-| `sched.isolated_cores`, `sched.initialized` | `kernel/sched/sched.c:238-239` | the three counters above (same 64-byte line, after the run queues) | False sharing of read-mostly words: `isolated_cores` is read in every `sched_try_steal` (`:2064`) and on placement (`:1280`, `:1382`), `initialized` at `:2959` and through `scheduler_is_initialized()` (`:1049`), and every counter increment takes the line away. Moving them is placement. |
-| `timer_handler_count`, `pit_ticks` | `kernel/drivers/timer.c:171`, written at `:176` | `timer_interval` and `blkdev_lock` (`kernel/drivers/blkdev.c:15`) | True sharing of the counters; the lock word sits in the same reservation granule. |
-| `task_lock` | `kernel/sched/task.c:31` | the first 48 bytes of `task_table_fallback[0]` (Jetson production image) | A standalone lock whose granule holds other written data. |
-| `sleep_queue_lock` | `kernel/sched/task_sleep.c:42` | `sleep_queue_head` and whatever the linker puts before it | A standalone lock on the wake path, same concern. |
+| `sched.context_switches`, `sched.timer_ticks`, `sched.task_count` | `kernel/sched/sched.c` | each other | True sharing: one word every CPU increments on every switch or tick. Making them per-CPU changes what they count. |
+| `sched.isolated_cores`, `sched.initialized` | `kernel/sched/sched.c` | the three counters above (same 64-byte line, after the run queues) | False sharing of read-mostly words: `isolated_cores` is read in every `sched_try_steal` and on placement, `initialized` in `scheduler_start()` and `scheduler_is_initialized()`, and every counter increment takes the line away. Moving them is placement. |
+| `timer_handler_count`, `pit_ticks` | `kernel/drivers/timer.c` | `timer_interval` and `blkdev_lock` (`kernel/drivers/blkdev.c`) | True sharing of the counters; the lock word sits in the same reservation granule. |
+| `task_lock` | `kernel/sched/task.c` | the first 48 bytes of `task_table_fallback[0]` (Jetson production image) | A standalone lock whose granule holds other written data. |
+| `sleep_queue_lock` | `kernel/sched/task_sleep.c` | `sleep_queue_head` and whatever the linker puts before it | A standalone lock on the wake path, same concern. |
 
 Standalone `spinlock_t` objects were not audited beyond these three; the
 rule above covers per-CPU arrays only.
 
-## Work stealing (Pre-existing + B3 activation + S4 default flip)
+## Work stealing
 
 `kernel/sched/steal_deque.c` implements a Chase–Lev-style deque per
 CPU. When a CPU's own run queue goes empty inside `schedule()`, and
 `CONFIG_WORK_STEALING` is on, it calls `sched_try_steal()` to pull
 work from another CPU's deque.
 
-**Default by platform (after S4 Jetson follow-up, 2026-04-15):**
+**Default by platform** (`CMakeLists.txt`, `ENABLE_WORK_STEALING`):
 
 | Platform | Default | Notes |
 |---|---|---|
 | x86-64 | ON | Since Phase B; cache-coherent SMP + LAPIC IPI |
 | QEMU ARM64 | OFF | 1.7× speedup measured (S3), but several integration tests use timing-sensitive assumptions that fight the more aggressive cross-CPU migration; opt in via `WORK_STEALING=ON` for regression testing |
 | Raspberry Pi 5 | ON | 3.12× speedup measured on hardware (`docs/work-stealing-bench.md`); closed #158 |
-| Jetson Orin Nano | ON | 3 consecutive clean `bench stealing 16` runs on hardware (20.9 ms, 2/4/4/4/1/1 distribution) after the #166 spinlock fix |
+| Jetson Orin Nano | ON | 3 consecutive clean `bench stealing 16` runs after the #166 spinlock fix (April 2026, on the kexec boot removed since: 20.9 ms, 2/4/4/4/1/1 distribution) |
 
 Override: `make kernel PLATFORM=<p> WORK_STEALING=ON` or `WORK_STEALING=OFF` maps to `-DENABLE_WORK_STEALING=ON/OFF`, bypassing the CMake per-platform default.
 
@@ -1744,7 +1764,7 @@ the external cacheable lock. Jetson has since moved to Pi 5's runtime
 a no-op" concern no longer applies there either.
 
 Every `steal_deque_push` / `_pop` / `_steal` / `_remove` call in
-`sched.c` is wrapped with `spin_lock_irqsave(&steal_deque_lock[cpu])` /
+`sched.c` is wrapped with `spin_lock_irqsave(SPINLOCK_AT(steal_deque_lock, cpu))` /
 `spin_unlock_irqrestore`. The deque's own functions are lockless —
 they trust the caller.
 
@@ -1925,4 +1945,4 @@ compile-checked only (no `PI5_FIQ_TIMER` image has been booted with it).
 
 ---
 
-*Last updated: December 2026*
+*Last updated: 15 December 2026*

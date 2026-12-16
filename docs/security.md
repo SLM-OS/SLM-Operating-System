@@ -19,7 +19,14 @@ a network where every host is trusted.
   `lua-admin`, whose Lua state has the admin bindings (`slm.task_create`,
   `slm.shell_exec` and the rest). Checked in QEMU on 2026-12-13: over telnet,
   `lua-admin -e "print(slm.task_create ~= nil, slm.shell_exec ~= nil)"`
-  printed `true true`. Only `lua` and `admin` use the safe binding set.
+  printed `true true`. Only `lua` and `admin` use the safe binding set
+  ([`lua.md`](lua.md)).
+- **User pointers are read directly.** A syscall handler checks a pointer
+  with `validate_user_ptr()` (`kernel/src/syscall.c`), which rejects only
+  NULL, zero length and wrap-around, and then uses it from kernel code. A
+  kernel address passes. There is no `copy_from_user`, and the CPU feature that would
+  catch a stray access (PAN) is off (#29;
+  [`component-isolation.md`](component-isolation.md)).
 - **The telnet shell is unauthenticated and starts at boot on the Pi 5 and
   the Jetson.** `NET_TELNETD_AUTOSTART` defaults to ON there: port 2323 on
   every interface gives anyone who can reach it the full shell, with no
@@ -40,7 +47,8 @@ a network where every host is trusted.
   host-key seed under `/mnt/files/etc/ssh/` included. After a telnet shell
   was reachable by anyone untrusted, run `sshd regenerate-host-key` (it
   stops the listener; `sshd start` brings it back) and change every
-  password (on the Pi 5, where both persist).
+  password. By the code a reboot also discards both (see
+  [Host-key persistence](#host-key-persistence)).
 - **A debugging build accepts every SSH login.** `NET_SSHD_DEMO_ALLOW_ALL=ON`
   turns password checking off. The only sign is the line
   `[SSHD] WARNING: user-auth is allow-all ...`, which `sshd_autostart`
@@ -57,9 +65,10 @@ a network where every host is trusted.
 - **The HTTP client has no TLS.** `http get` speaks plain `http://`; the
   optional SHA-256 argument is the only protection against a modified
   download.
-- **The SSH host key and users do not persist on the Jetson** (#1400):
-  every reboot makes a new host key, so a client cannot pin it across
-  reboots, and every user must be added again.
+- **The SSH host key and users do not persist across a reboot** on the
+  Jetson (#1400) and, by the code, on the Pi 5 (#1551). Every reboot makes
+  a new host key, so a client cannot pin it, and every user must be added
+  again.
 - **Credentials are not in the repository.** Lab agents reach the boards'
   Linux installs with SSH keys from the lab host; the passwords are held by
   the owner. The password a test run gives `adduser` is random per run
@@ -84,15 +93,17 @@ for the lifetime of the boot:
 
 | Source            | Platforms                                                | Probe                              |
 |-------------------|----------------------------------------------------------|------------------------------------|
-| `RNDR` (FEAT_RNG) | Cortex-A78AE (Jetson Orin Nano)                          | `ID_AA64ISAR0_EL1[63:60]` non-zero |
-| `RDRAND`          | x86-64 (Ivy Bridge and newer; test-pc is an Alder Lake i3-12100F)                       | `CPUID.01H:ECX` bit 30             |
-| `jitter`          | Cortex-A76 (Pi 5), QEMU TCG, every fallback path         | always available                   |
+| `RNDR` (FEAT_RNG) | ARM64 cores that have it; none of the lab boards         | `ID_AA64ISAR0_EL1[63:60]` non-zero |
+| `RDRAND`          | x86-64 (Ivy Bridge and newer; test-pc is an Alder Lake i3-12100F) | `CPUID.01H:ECX` bit 30             |
+| `jitter`          | Pi 5, Jetson Orin Nano, QEMU TCG, every fallback path    | always available                   |
 
-Cortex-A76 (Pi 5) does not implement FEAT_RNG; the jitter pool is
-the only path there. QEMU TCG does not expose RNDR or RDRAND in the
-default machine model — the QEMU validation budget for SSH therefore
-exercises the jitter path, with the TRNG paths covered by the
-per-arch self-tests inside `rng_arch_probe`.
+Both ARM64 boards run on the jitter pool: each boot log says
+`[RNG] init: source=jitter`
+([Pi 5](evidence/pi5-2-armstub/suite-boot-2026-12-08.txt); Jetson,
+[PR #1324](https://github.com/SLM-OS/SLM-Operating-System/pull/1324)).
+Their firmware seeds (below) are therefore what the host key and salts
+depend on most. QEMU TCG exposes neither RNDR nor RDRAND in the default
+machine model, so QEMU tests exercise the jitter path too.
 
 ### Jitter pool construction
 
@@ -117,11 +128,10 @@ bound state-compromise impact.
 
 `rng_init` absorbs, in order:
 
-1. DTB `/chosen/rng-seed` — firmware-supplied, up to 64 B on Pi 5
-   and Jetson, 64 B on QEMU.
-2. DTB `/chosen/kaslr-seed` — 16 B on Pi 5 / QEMU (the Jetson UEFI
-   firmware's DTB has none; kexec-tools wrote 8 B on the Jetson kexec
-   path removed in ADR 0018).
+1. DTB `/chosen/rng-seed`, at most 64 B. The Pi 5 firmware supplies
+   64 B; the Jetson UEFI firmware's DTB has none.
+2. DTB `/chosen/kaslr-seed`, at most 16 B. The Pi 5 firmware supplies
+   8 B; the Jetson's DTB has none.
 3. The UEFI stub's EFI_RNG_PROTOCOL seed (32 B) on a UEFI-direct boot
    whose firmware offers the protocol (#1308). `efi_stub_entry` calls
    `efi_rng_fetch()` (`kernel/arch/arm64/efi_rng.c`) before
@@ -132,33 +142,34 @@ bound state-compromise impact.
    the DTB seeds.
 4. Eight back-to-back `CNTPCT_EL0` delta samples with a short busy
    wait between reads — picks up the timing-jitter component.
-5. An 8-byte boot tag (`"SLMOS/rn"`) so two consecutive identical
-   boots still differ in pool state.
+5. A constant 8-byte tag (`"SLMOS/rn"`). It is the same on every boot and
+   adds no entropy.
 
 The boot banner reports each firmware source:
 `efi_rng=32B` on a UEFI-direct boot with the protocol,
 `efi_rng=absent` without it (the stub's console also prints
 `[slmos] rng: no EFI_RNG_PROTOCOL, jitter-only entropy`), `efi_rng=failed`
-when GetRNG returned an error. `RNG firmware seed absent — boot entropy
+when GetRNG returned an error, and `efi_rng=n/a` on a boot that isn't
+UEFI-direct. `RNG firmware seed absent — boot entropy
 is jitter-only` is printed only when all three are zero. `make
 test-qemu-uefi` boots with and without a virtio-rng device to cover both
 cases; `make test-boot-entropy-host` and the test kernel's
 `test_suite_boot_entropy` cover the hand-off against a fake firmware.
 
 The firmware seeds are the strongest entropy source in this mix on
-platforms with a firmware that supplies them (Pi 5's `bootcode.bin`
-populates `/chosen`; on Jetson, which boots UEFI-direct only, it
-depends on the firmware's EFI_RNG_PROTOCOL; whether the Jetson UEFI
-firmware offers it is not yet measured). The CNTPCT-jitter samples
+platforms with a firmware that supplies them. The Pi 5's firmware
+populates `/chosen`. The Jetson's UEFI firmware offers
+EFI_RNG_PROTOCOL: jetson-nano-2 (firmware 36.4.7) booted with
+`efi_rng=32B` on 2026-12-02 (#1308). The CNTPCT-jitter samples
 are the lower-bound source; on QEMU TCG they are quasi-deterministic
 but the host scheduler's contribution to the busy-wait loop still
 gives meaningful boot-to-boot variation.
 
 ### TRNG self-test and degradation
 
-Both architectural sources self-test inside `rng_arch_probe`: four
-back-to-back reads must succeed before the source is advertised as
-live. RDRAND on Skylake has been observed to return `CF=0` for ten
+Both architectural sources self-test inside `rng_arch_probe`, which
+makes four back-to-back reads before it advertises the source as live.
+One success is enough. RDRAND on Skylake has been observed to return `CF=0` for ten
 or more attempts in a row under heavy load — to defend against that,
 `rng_get_bytes` retries up to `RNG_TRNG_RETRY_BUDGET` (16) and then
 degrades silently to the jitter pool. The `hw_degrade_events`
@@ -217,8 +228,8 @@ In-scope:
 - Confidentiality + integrity of the SSH session against a passive
   network observer.
 - Resistance to first-connection MITM via host-key pinning (operator
-  records the SLM-OS-side fingerprint via `sshd fingerprint`). On the
-  Jetson the key changes at every boot (#1400), so every connection after
+  records the SLM-OS-side fingerprint via `sshd fingerprint`). The
+  key changes at every boot (#1400, #1551), so every connection after
   a reboot is a first connection, verifiable only against `sshd
   fingerprint` on the serial console.
 - Refusal to permit shell access over SSH without a credential. (This does
@@ -254,18 +265,19 @@ Verified by source inspection against the vendored 5.7.4-stable
 wolfCrypt; the audit summary lives in
 [`docs/security.md#constant-time-audit`](#constant-time-audit) below
 and is the responsibility of the maintainer to refresh per upstream
-bump.
+bump. The build defines `WC_NO_HARDEN` beside `ECC_TIMING_RESISTANT` and
+`TFM_TIMING_RESISTANT` in `user_settings.h`.
 
 - **Curve25519 scalar multiplication**: `fe_operations.c`/`ge_operations.c`
   paths used by wolfCrypt with `ECC_TIMING_RESISTANT` enabled
-  (set in user_settings.h). The scalar-mul loop processes a fixed
-  254 bits regardless of input.
+  (set in user_settings.h). The scalar-mul loop runs a fixed
+  number of iterations regardless of input.
 - **Ed25519 signature verification**: `wc_ed25519_verify_msg`
   computes both sides of the comparison and uses
   `ConstantCompare` on the final 32-byte image.
 - **AES-GCM tag check**: wolfCrypt's
-  `ConstantCompare` (in `wolfcrypt/src/misc.c`) is the only call
-  site for the AEAD tag comparison. Inspected — XOR-and-OR
+  `ConstantCompare` (in `kernel/lib/wolfcrypt/src/misc.c`) does the AEAD
+  tag comparison. Inspected — XOR-and-OR
   reduction over the full 16 bytes; no early exit.
 - **Password hash comparison**: SLM-OS-side
   `passwd.c::constant_time_compare` uses an XOR-OR accumulator
@@ -295,9 +307,17 @@ before any `adduser` is the gate at work.
 
 ### Host-key persistence
 
-Stored under `/mnt/files/etc/ssh/`. That is persistent LittleFS on the
-Pi 5 and RAM on the Jetson, where the key is regenerated every boot
-(#1400).
+Stored under `/mnt/files/etc/ssh/`. By the code, `/mnt/files` is a
+RAM disk on every platform, so the key and `/mnt/files/etc/passwd` are lost
+at reboot and a new key is generated. On the Jetson this is #1400. On the
+Pi 5 a persistent store exists, but it is opened before boot media is
+allowed, so the RAM disk is always used (#1551;
+[`filesystem.md`](filesystem.md#the-persistent-store-not-in-use)). A pi-5-2
+boot log of 8 December 2026 shows the RAM disk
+([log](evidence/pi5-2-armstub/suite-boot-2026-12-08.txt)).
+[`ssh.md`](ssh.md#hardware-validation) records a Pi 5 key that survived a
+reboot in May 2026; the difference is not explained, and it has not been
+retested on a board.
 
 - `host_ed25519_key` — 32-byte raw seed (SLM-OS-native, not the
   OpenSSH PEM envelope); not meant for export, though any shell session can read it (see [What is not protected](#what-is-not-protected)).
@@ -305,9 +325,9 @@ Pi 5 and RAM on the Jetson, where the key is regenerated every boot
   `ssh-ed25519 <base64> SLM-OS`. A `known_hosts` entry is that line with
   the host field in front: `[<board-ip>]:2222 ssh-ed25519 <base64>`
   (`cat /mnt/files/etc/ssh/host_ed25519_key.pub` on the serial console
-  prints it; there is no scp). On the Jetson it changes every boot.
+  prints it; there is no scp). It changes when the key does.
 
-Atomic write (`.tmp` + rename); power loss mid-write leaves either
+Atomic write (`.tmp` + rename); an interrupted write leaves either
 the prior key or the new key, never a torn half. The fingerprint
 (`sshd fingerprint`) is the SHA-256 of the RFC 4253 ssh-ed25519
 blob, base64-encoded without padding, prefixed with `SHA256:` —
@@ -363,9 +383,9 @@ Run off-target with a multi-MB capture from `rng read`:
 
 ### Constant-time audit
 
-The above section is the *current* claim. Per upstream wolfCrypt
-bump, the auditor must re-walk the four primitives and refresh
-this section.
+The [constant-time guarantees](#constant-time-guarantees) above hold for
+the vendored wolfCrypt version. After each upstream bump, the four
+primitives must be inspected again and that section refreshed.
 
 ### Interop matrix
 
@@ -382,4 +402,4 @@ clients.
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 15 December 2026*

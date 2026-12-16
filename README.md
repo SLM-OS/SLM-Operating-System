@@ -121,6 +121,7 @@ boards on 2026-12-15 (UTC) with a rebuild of `602a5e55`.
 | Wall-plug energy per token, Qwen2.5-1.5B decode, matched clocks (Jetson) | 0.609 J | **llama.cpp 0.558 J; Ollama 0.555 J** | [power](docs/results.md#power-and-energy) |
 | Wall-plug idle power at the prompt, matched clocks (Jetson) | 13.6 W | **10.7 W** (8.0 W in the default 25W mode) | [power](docs/results.md#power-and-energy) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
+| Blocking IPC round trip between two CPUs (Jetson) | 2.0-2.2 µs (n=5 boots); about 10 ms before the wake interrupt of #1396 | — | [IPC](docs/results.md#cross-cpu-ipc-after-the-wake-interrupt) |
 | Learned page eviction | worse than the best simple policy on all 15 out-of-distribution workload points; better on 4 of 8 in-distribution scenarios (by 0.1-7 points, none held out), equal or worse on the rest | — | [policies](docs/results.md#learned-kernel-policies) |
 | Learned scheduling, deadline misses | no policy separates from the heuristic: run-to-run spread exceeds the differences | — | [policies](docs/results.md#learned-kernel-policies) |
 

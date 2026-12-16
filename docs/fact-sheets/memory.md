@@ -6,48 +6,56 @@ Physical memory manager, virtual memory, caches, cross-CPU shared memory.
 
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
-| PMM algorithm | Buddy allocator, orders 0-19 (#608) | same | same | same |
+| PMM algorithm | Buddy allocator, orders 0-19 | same | same | same |
 | PMM max block | 2 GB (order 19) | 2 GB | 2 GB | 2 GB |
-| Total RAM available | 1 GB (configurable) | 4 GB (model-dep, 8 GB models not tested) | ~6.7 GB across 3 regions (8 GB physical) | 256 MB (QEMU) / board-dep (HW) |
-| Usable RAM regions | 1 contiguous | 1 contiguous | 3 (skips OP-TEE 0xBE-0xC2) | 1 contiguous (QEMU) |
-| PMM region API | `pmm_init` | `pmm_init` | `pmm_add_region` × 3 | `pmm_init` from MB2 mmap |
-| Per-page PMM ownership tracking | `PMM_OWNED` bit | Same | Same | Same |
-| VMM granule | 4 KB | 4 KB | 4 KB | 4 KB |
-| Page table levels | 3 (L1/L2/L3) | 3 | 3 + 1GB blocks for high RAM | 4 (PML4/PDP/PD/PT) |
-| TTBR model (kernel) | `TTBR0_EL1`, low identity-mapped VAs, mirrored into each per-task L1 | Same (aliased to EL2 via VHE) | Same (aliased to EL2 via VHE) | CR3 |
-| TTBR model (per-task user) | `TTBR0_EL1` per task (#728) | Same | Same | Per-task CR3 (planned) |
-| Per-task ASID tagging | ✅ TLBI on recycle, no flush on swap (#738) | Same | Same | PCID (planned) |
-| User memory mapping (EL0) | ✅ `SYS_MMAP` / `SYS_MUNMAP` (#731) | ✅ | ✅ | ❌ EL0 unwired |
+| RAM in use | 1 GB (`QEMU_MEMORY` = `RAM_SIZE`) | 4 GB (`RAM_SIZE`, also on an 8 GB board) | ~6.7 GB (8 GB physical) | End of RAM in the Multiboot2 map, up to 20 GB; 1 GB under QEMU |
+| RAM regions given to the PMM | 1 | 1 | 4 (skips the camera buffer, the NC block and OP-TEE) | 1 |
+| How regions are added | `pmm_init` → `pmm_add_region_split` × 1 | same | `pmm_add_region_split` × 4 | same as QEMU |
+| Ranges carved out of the regions | device tree blob and reservations, if any | firmware reservations (VideoCore), device tree blob | device tree reservations, EFI-loaded models | none |
+| Pages freed with a user mapping | `VMM_FLAG_PMM_OWNED` | same | same | — |
+| VMM granule | 4 KB | 4 KB | 4 KB | 4 KB base, only 2 MB pages used |
+| Page table levels | 3 (L1/L2/L3); kernel uses 2 MB blocks | 3; kernel uses 1 GB and 2 MB blocks | 3; kernel uses 1 GB and 2 MB blocks | 4-level mode, 3 levels of tables (PML4/PDPT/PD) |
+| Kernel page table | One boot L1 in both `TTBR0_EL1` and `TTBR1_EL1`; code runs at low identity addresses | same (EL2 registers through VHE) | same (EL2 registers through VHE) | `CR3`, one table |
+| Per-task user table | ✅ `TTBR0_EL1` per EL0 task (#728) | ✅ | ✅ | ❌ |
+| ASIDs | ✅ flushed when reused, no flush on a switch (#738) | ✅ | ✅ | ❌ (no PCID) |
+| User memory mapping (EL0) | ✅ `SYS_MMAP` / `SYS_MUNMAP` (#731) | ✅ | ✅ | ❌ no user mode |
 | EL0 ELF loader | ✅ `task_create_user_elf` (#734) | ✅ | ✅ | ❌ |
-| Stack size (per task) | 256 KB (`STACK_SIZE`, raised from 64 KB in #643 for SLM forward) | Same | Same | Same |
-| Stack overflow detection | Bottom-of-stack canary (64 B) + `schedule()`-time SP-range assert (#644) | Same | Same | Same (RSP-side) |
-| Kernel VA = PA? | Identity | Identity | Identity | Higher-half (not yet) |
-| Cache coherency (hardware, CPU-to-CPU) | ✅ | ✅ (A76, no enable bit; ADR 0007) | ✅ (A78AE, no enable bit; ADR 0007) | ✅ MESI |
-| Manual cache maintenance | — | DC CVAC/CIVAC + DSB SY for device DMA, page tables, caches-off readers | Same | — |
+| Stack size (per task) | 256 KB (`STACK_SIZE`, #643) | same | same | same |
+| Stack overflow detection | Bottom-of-stack canary (64 B) + SP-range check in `schedule()` (#644) | same | same | same |
+| Kernel VA = PA? | Yes | Yes | Yes | Yes |
+| Cache coherency between CPUs (hardware) | ✅ | ✅ ([ADR 0007](../adr/0007-cross-cpu-coherency.md)) | ✅ (ADR 0007) | ✅ |
+| Manual cache maintenance (`cache.h`) | barriers only | device DMA, page tables, caches-off readers | same | barriers only |
 | Non-cacheable DMA region | — | `0xFFE00000`, 2 MB, MAIR idx 2 | `0xBDE00000`, 2 MB, MAIR idx 2 | — |
 | NC allocator | — | `ncmem_alloc` (bump) | Same | — |
-| NC uses | — | device DMA (MACB rings), `PI5_IRQ_DIAG` slots | device DMA (xHCI, CDC-ECM, USB bounce, camera RCE) | — |
-| Steal deque lock location | In-struct | External cacheable (`steal_deque_lock[MAX_CPUS]`) | External cacheable | In-struct |
-| Spinlock hardware enable | N/A | Runtime flag `spinlock_hw_enabled` set by `vmm_init` | Same pattern | N/A |
-| Max tasks supported | 64 | 64 | 64 | 64 |
-| Kernel heap | buddy + slab-ish (GSP DMA uses page-aligned alloc) | same | same | same |
-| Rust runtime heap | 128 MB (`RUST_HEAP_MB`, default) | 128 MB | **256 MB** (raised in #634 to fit Qwen2.5-1.5B + KV cache) | 128 MB |
-| Model_mem weight pool (default) | 256 MB / 128 blocks | **512 MB / 256 blocks** | **1 GB / 512 blocks** (capped by PMM order 19) | **64 MB / 32 blocks** (256 MB QEMU RAM cap) |
-| Model_mem workspace pool (default) | 128 MB / 64 blocks | 128 MB | **256 MB** | **32 MB / 16 blocks** |
+| NC uses | — | device DMA (Ethernet, USB), `PI5_IRQ_DIAG` slots | device DMA (USB, USB Ethernet), camera channel | — |
+| PMM, VMM, ASID and kbuf locks | IRQ-saving spinlocks (`pmm_lock`, `vmm_lock`, `asid_lock`, kbuf `g_lock`) | same | same | `pmm_lock`; no VMM locks (map fixed at boot) |
+| Rust heap lock | IRQ-saving runtime lock (`IrqSafeHeap` in `runtime/src/lib.rs`) | same | same | same |
+| When spinlocks become real locks | `vmm_init` sets `spinlock_hw_enabled` | same | same | from the start |
+| Max tasks | 64 (`MAX_TASKS`) | 64 | 64 | 64 |
+| C kernel heap | none; code allocates pages from the PMM, or `kbuf_alloc` for large buffers | same | same | none; PMM pages |
+| Rust runtime heap (`RUST_HEAP_MB`) | 4 MB | 256 MB | 1 GB | 4 MB |
+| RAM disk (`RAMDISK_DEFAULT_MB`) | 32 MB | 32 MB | 64 MB | 32 MB |
+| Model weight pool (`MODEL_MEM_WEIGHT_MB`) | 256 MB / 128 blocks | 512 MB / 256 blocks | 1 GB / 512 blocks | 256 MB / 128 blocks |
+| Model workspace pool (`MODEL_MEM_WORKSPACE_MB`) | 128 MB / 64 blocks | 256 MB / 128 blocks | 256 MB / 128 blocks | 128 MB / 64 blocks |
+
+Sizes are defaults from `kernel/include/config.h`.
 
 ## Skipped / Blocked
 
-- **Jetson OP-TEE carveout reclamation** — 64 MB at `0xBE000000–0xC2000000` is CBB-protected. Writes trigger RAS error and power off the CPU core. PMM skips the range.
-- **Jetson high-memory regions (>4 GB)** — mapped via 1-GB block descriptors L1 indices 4-8 (`0x100000000–0x23FFFFFFF`). Works; no issues noted.
-- **Larger Pi 5 RAM variants (8 GB)** — not regression-tested. PMM should Just Work; unverified.
-- **Higher-half kernel** — not implemented on any platform. All kernels use identity-mapped low memory.
-- **x86-64 EL0-equivalent (CPL=3) user mode** — syscall path present in tree but never wired into component or task execution. ARM64 has the full per-task TTBR0 + ASID + EL0 path; x86-64 lags.
+- **Jetson OP-TEE carveout:** the 64 MB at `0xBE000000`-`0xC1FFFFFF` is secure-world memory. It is neither mapped nor given to the PMM.
+- **Jetson memory above `0x240000000`:** not used, because firmware keeps reservations there. Only the device tree blob is mapped, read-only.
+- **Pi 5 boards with 8 GB:** run with 4 GB (`RAM_SIZE`).
+- **Higher-half kernel:** not implemented on any platform; every kernel runs at identity-mapped low addresses.
+- **x86-64 user mode:** not implemented. The syscall path, per-task tables and ASIDs are ARM64 only.
+- **x86-64 memory holes:** the PMM takes one region up to the end of RAM and does not skip holes in the firmware memory map.
+- **User pointer checks in syscalls:** #29.
 
 ## See also
 
-- `docs/mmu.md` (narrative)
-- `docs/memory-map.md` (per-platform maps)
-- `kernel/CLAUDE.md` §"Non-Cacheable DMA Memory"
-- `kernel/CLAUDE.md` §"Buddy Allocator (PMM)"
+- [`memory-map.md`](../memory-map.md): physical layout per platform, PMM
+- [`mmu.md`](../mmu.md): page tables, attributes, TLB
+- [`model-memory.md`](../model-memory.md): weight and workspace pools
+- [`lockdep.md`](../lockdep.md): lock order checking
+- `kernel/CLAUDE.md`: "Non-Cacheable DMA Memory", "Buddy Allocator (PMM)"
 
-*Last updated: 8 November 2026*
+*Last updated: 15 December 2026*

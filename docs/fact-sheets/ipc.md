@@ -21,12 +21,13 @@ Message routing, pub/sub, shared buffers, priority-inheritance mutexes.
 | Message shape | Pointer + NUL-terminated bytes (`MAX_MSG_LEN = 512`) | Same | Same | Same |
 | Ack model | Per-message ack with 5 s CNTPCT timeout (no-ack-wait variant available) | Same | Same | Same |
 | Ack timeout source | `timer_get_count()` CNTPCT | Same | Same | LAPIC timer |
-| Shared buffers | Ring buffers with producer/consumer pointers | Same | Same | Same |
-| Shared buffer cache maintenance | — | DC CVAC/CIVAC required | Same | — |
-| Priority-inheritance mutex | ✅ (mutex.h) | Same | Same | Same |
-| Message-queue ops (`queue_send`, `queue_recv`) | ✅ | ✅ | ✅ | ✅ |
-| Shell surface | `msg send <topic> <payload>`, `msg list`, `msg subscribe <topic>` | Same | Same | Same |
-| Lua bindings | `slm.msg_publish`, `slm.msg_subscribe`, `slm.msg_unsubscribe` | Same | Same | Same |
+| Shared buffers | 2 MB units, identity-mapped, reference-counted | Same | Same | Same |
+| Shared buffer cache maintenance between CPUs | — | None needed (#1193) | None needed | — |
+| Priority-inheritance mutex | ✅ (`pi_mutex.h`) | Same | Same | Same |
+| Message queues | `msg_send`, `msg_send_priority`, `msg_recv`; 4 priority levels | Same | Same | Same |
+| Wake of a receiver on another CPU | `SGI_RESCHED` | `SGI_RESCHED` | `SGI_RESCHED` | Reschedule IPI |
+| Shell surface | `msg send <topic> <payload>`, `msg list`, `msg subscribe <topic> <component_idx>`; `ipc` prints queue and buffer totals | Same | Same | Same |
+| Lua bindings | `slm.msg_publish`, `slm.msg_publish_priority`, `slm.msg_subscribe`, `slm.msg_unsubscribe`, `slm.msg_drain` | Same | Same | Same |
 | Multi-state Lua msg fan-out | Shared `LUA_MSG_SUB_IDX` sentinel | Same | Same | Same |
 
 ### Concurrency stress tests (#67)
@@ -48,7 +49,6 @@ that run on every `make test`:
 ## Skipped / Blocked
 
 - **Cross-state `msg_subscribe` ack loss** — shared `LUA_MSG_SUB_IDX` ack-always hazard. Non-blocking for demo; not currently filed as its own ticket.
-- **`lua_msg_subs` spinlock** — the global Lua message-subscribers table is not protected by a spinlock. Safe today because all shell-driven Lua access runs on CPU 0 and Lua states are per-session; incorrect under truly concurrent access.
 - **Message persistence** — no durable message store; all messages live in RAM and die on reboot.
 - **Cross-OS / cross-machine IPC** — nothing. The message router is single-machine.
 - **Message serialization format** — raw pointer + size. No versioning, no schema. Subscribers must know the producer's layout.
@@ -59,4 +59,4 @@ that run on every `make test`:
 - `docs/tutorials/component.md` §"Messages" (the router from a component's side)
 - `docs/archive/plans/m7-message-router.md` (original Phase-5 implementation log)
 
-*Last updated: 15 May 2026 (#67 concurrency-test audit)*
+*Last updated: 15 December 2026*

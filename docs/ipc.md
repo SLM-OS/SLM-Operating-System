@@ -1,90 +1,83 @@
 # Inter-Process Communication (IPC)
 
-This document describes the IPC subsystem in SLM-OS, including message queues and shared buffers.
+SLM-OS has four ways for tasks to exchange data or wait for each other:
 
----
+| Mechanism | Code | Use |
+|---|---|---|
+| Message queue | `kernel/ipc/ipc.c` | Small fixed-size messages between kernel tasks, copied, with priorities |
+| Shared buffer | `kernel/ipc/ipc.c` | Large data without copying, in 2 MB units |
+| Priority-inheriting mutex | `kernel/ipc/pi_mutex.c` | A lock held for longer than a spinlock should be |
+| Message router | `runtime/src/msg_router.rs` | Topic publish/subscribe between components |
 
-## Overview
-
-SLM-OS provides a two-tier IPC architecture:
-
-1. **Control Plane: Message Queues** — Small, fixed-size messages (default 64 bytes) for signaling, commands, and buffer handles
-2. **Data Plane: Shared Buffers** — Zero-copy shared memory for large data transfers (tensors, model weights)
-
-This design optimizes for SLM workloads where control messages are small but data transfers can be megabytes.
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         IPC Architecture                            │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│    ┌──────────────┐         Message Queue          ┌──────────────┐ │
-│    │   Producer   │ ──── (64-byte messages) ────── │   Consumer   │ │
-│    │     Task     │                                │     Task     │ │
-│    └──────────────┘                                └──────────────┘ │
-│           │                                               │         │
-│           │  (buffer handle in message)                   │         │
-│           ▼                                               ▼         │
-│    ┌─────────────────────────────────────────────────────────────┐ │
-│    │                  Shared Buffer (2MB+)                       │ │
-│    │              (Zero-copy data transfer)                      │ │
-│    └─────────────────────────────────────────────────────────────┘ │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
+The C API is in `kernel/include/ipc.h` and `kernel/include/pi_mutex.h`. The
+mutex is described in [`scheduler.md`](scheduler.md), "Priority Inversion
+Prevention". References name a file and a function, not a line.
 
 ---
 
 ## Message Queues
 
-### Design
-
-Message queues are implemented as fixed-size ring buffers with:
-
-- **Configurable message size** — Default 64 bytes (cache-line aligned), can be any size ≥ 4 bytes
-- **Fixed capacity** — Set at creation time
-- **Blocking semantics** — Sleep/wake for efficiency (no busy-waiting)
-- **Thread-safe** — Protected by spinlocks
-
-### API
+A queue is a fixed-size ring buffer per priority level, protected by one
+spinlock, with a list of blocked senders and a list of blocked receivers.
 
 ```c
-#include "ipc.h"
+struct msg_queue *q = msg_queue_create(16, 0);   /* 16 slots per priority, 64-byte messages */
 
-/* Create a queue with 16 slots, 64-byte messages */
-struct msg_queue *q = msg_queue_create(16, 0);  /* 0 = MSG_SIZE_DEFAULT */
+int ret = msg_send(q, &msg, MSG_WAIT_FOREVER);               /* MSG_PRIO_NORMAL */
+ret = msg_send_priority(q, &msg, MSG_PRIO_HIGH, MSG_NO_WAIT);
+ret = msg_recv(q, &msg, 100);                                /* at most 100 ms */
 
-/* Create a queue with custom message size */
-struct msg_queue *q = msg_queue_create(8, sizeof(struct my_message));
-
-/* Send a message (blocking) */
-struct slm_message msg = { .type = MSG_TYPE_REQUEST, ... };
-int ret = msg_send(q, &msg, MSG_WAIT_FOREVER);
-
-/* Send a message (non-blocking) */
-ret = msg_send(q, &msg, MSG_NO_WAIT);
-if (ret == IPC_ERR_FULL) {
-    /* Queue is full, handle appropriately */
-}
-
-/* Receive a message (blocking) */
-ret = msg_recv(q, &msg, MSG_WAIT_FOREVER);
-
-/* Receive a message (non-blocking) */
-ret = msg_recv(q, &msg, MSG_NO_WAIT);
-if (ret == IPC_ERR_EMPTY) {
-    /* Queue is empty */
-}
-
-/* Check queue depth */
-size_t pending = msg_queue_count(q);
-
-/* Find queue by ID (for sharing between tasks) */
-struct msg_queue *found = msg_queue_lookup(queue_id);
-
-/* Destroy queue */
-msg_queue_destroy(q);
+struct msg_queue *same = msg_queue_lookup(q->id);            /* from another task */
+msg_queue_destroy(q);                                        /* IPC_ERR_BUSY while a task waits */
 ```
+
+`msg_queue_create(capacity, msg_size)` takes the capacity **per priority
+level**, so the queue holds `capacity * MSG_PRIO_COUNT` messages in all.
+`msg_size` 0 means `MSG_SIZE_DEFAULT` (64 bytes). It returns NULL when memory or
+the queue table (`MSG_QUEUE_MAX`) is full.
+
+`msg_queue_count()` gives the messages waiting, `msg_queue_stats()` one queue's
+sent, received and peak counts, `ipc_get_stats()` the totals that the `ipc` shell
+command prints.
+
+### Priorities
+
+| Value | Constant |
+|---|---|
+| 0 | `MSG_PRIO_LOW` |
+| 1 | `MSG_PRIO_NORMAL` (what `msg_send()` uses) |
+| 2 | `MSG_PRIO_HIGH` |
+| 3 | `MSG_PRIO_URGENT` |
+
+`msg_send_priority()` clamps a value outside this range. `msg_recv()` returns the
+oldest message of the highest level that has one. After `MSG_STARVATION_THRESHOLD`
+(8) receives from levels above LOW, the next receive takes the lowest level that
+has a message instead, and the count starts again (`select_recv_priority()`).
+
+### Waiting
+
+| `timeout_ms` | When the queue is full (send) or empty (receive) |
+|---|---|
+| `MSG_NO_WAIT` (0) | Returns `IPC_ERR_FULL` or `IPC_ERR_EMPTY` |
+| greater than 0 | Polls with `yield()` until the time is up, then `IPC_ERR_TIMEOUT`. The task never blocks, so it keeps its CPU busy |
+| `MSG_WAIT_FOREVER` (-1) | Blocks until another task sends or receives |
+
+A blocking wait goes through the task lifecycle protocol of #1147:
+
+1. `block_on_queue()` holds the queue lock and calls `task_block_begin()`, which
+   records the queue as the task's wait and moves it to BLOCKED. If the task was
+   killed meanwhile it does not join the list and dies there. It then adds the
+   task to the list, drops the lock and yields.
+2. The other side's `msg_send_priority()` or `msg_recv()` copies its message and
+   calls `wake_one()`, still under the queue lock. That unlinks one waiter, makes it
+   READY through `task_wake_locked()`, and queues it with `scheduler_add_task()`. If
+   the waiter's CPU is another one, that CPU gets a wake interrupt.
+3. The woken task takes the queue lock again and re-checks the condition in a loop.
+
+A kill of a blocked task unlinks it from the list under the queue lock
+(`msg_queue_kill_detach()`). Why the protocol is safe against a concurrent kill or
+migration is in `scheduler.md`, "Blocking, waking and kill"; the wake across CPUs is
+in [`smp.md`](smp.md), "A wake, step by step".
 
 ### Default Message Structure
 
@@ -113,7 +106,7 @@ struct slm_message {
 };
 ```
 
-Total size: 64 bytes (matches typical CPU cache line).
+Total size: 64 bytes. A queue accepts any message size; this layout is a convention.
 
 ### Error Codes
 
@@ -122,158 +115,75 @@ Total size: 64 bytes (matches typical CPU cache line).
 | `IPC_OK` (0) | Success |
 | `IPC_ERR_NOMEM` (-1) | Out of memory |
 | `IPC_ERR_FULL` (-2) | Queue full (non-blocking send) |
-| `IPC_ERR_EMPTY` (-3) | Queue empty (non-blocking recv) |
+| `IPC_ERR_EMPTY` (-3) | Queue empty (non-blocking receive) |
 | `IPC_ERR_TIMEOUT` (-4) | Operation timed out |
 | `IPC_ERR_INVALID` (-5) | Invalid parameter |
-| `IPC_ERR_BUSY` (-6) | Resource busy |
+| `IPC_ERR_BUSY` (-6) | Resource in use |
 
----
+### Limits
 
-## Priority-Based Message Queues
+- **Waiters are woken last-in, first-out.** `block_on_queue()` adds at the head of the
+  list and `wake_one()` takes from the head. Neither looks at task priority.
+- **All blocked senders share one list, whatever level they send at.** A receive wakes
+  one sender. If that sender's own level is still full it blocks again, and a sender
+  waiting for the level that did get a free slot stays blocked until the next receive.
+- **No priority inheritance.** Use a `pi_mutex_t` where that matters.
 
-### Overview
+### Cost
 
-Message queues support 8 priority levels (0-7), allowing high-priority messages to be received before lower-priority ones. This is essential for SLM workloads where inference requests may need to preempt batch processing.
+`bench ipc` times a blocking round trip of two 8-byte messages between two kernel
+tasks. Means for the same-CPU case, medians per boot for the cross-CPU case, before
+(`c4890b0e`) and after (`2a2ba085`, the production code merged by PR #1545):
 
-```
-Priority Levels:
-┌─────────────────────────────────────────────────────────────────────┐
-│  7 │ Highest   │ Critical system messages                          │
-│  6 │ High      │ Urgent inference requests                         │
-│  5 │           │                                                   │
-│  4 │ Normal    │ Default priority (used by msg_send())             │
-│  3 │           │                                                   │
-│  2 │ Low       │ Background tasks                                  │
-│  1 │           │                                                   │
-│  0 │ Lowest    │ Best-effort, batch processing                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
+| Case | Board | Before | After |
+|---|---|---|---|
+| Same CPU | jetson-nano-2 | 619.7 ns (n=12) | 682.7 ns (n=15), +10.2 % |
+| Same CPU | pi-5-1 | 859.8 ns (n=5) | 919.0 ns (n=6), +6.9 % |
+| Two CPUs | jetson-nano-2 | 10.0 ms on 3 of 4 boots, 2.0 us on 1 | 2.0-2.2 us (n=5) |
+| Two CPUs | pi-5-1 | 10.0 ms (n=3) | 2.9 us (n=3) **[below method]**: 3 boots |
 
-### API
-
-```c
-#include "ipc.h"
-
-/* Send with explicit priority (0-7, higher = more urgent) */
-int ret = msg_send_priority(queue, &msg, MSG_NO_WAIT, 7);  /* Highest priority */
-
-/* Standard msg_send() uses default priority (4) */
-ret = msg_send(queue, &msg, MSG_NO_WAIT);  /* Priority 4 */
-
-/* Receive always returns highest-priority message first */
-ret = msg_recv(queue, &msg, MSG_NO_WAIT);
-```
-
-### Priority Levels
-
-| Level | Constant | Typical Use |
-|-------|----------|-------------|
-| 7 | `MSG_PRIORITY_HIGHEST` | System-critical messages |
-| 6 | `MSG_PRIORITY_HIGH` | Urgent requests |
-| 4 | `MSG_PRIORITY_NORMAL` | Default (standard msg_send) |
-| 2 | `MSG_PRIORITY_LOW` | Background processing |
-| 0 | `MSG_PRIORITY_LOWEST` | Best-effort, batch work |
-
-### Starvation Prevention
-
-To prevent low-priority messages from being starved indefinitely, the queue implements a threshold-based serving policy:
-
-- After 16 consecutive high-priority messages are received
-- One low-priority message is served (if available)
-- Counter resets and high-priority serving resumes
-
-This ensures all priorities eventually make progress while still prioritizing urgent messages.
-
-### Implementation
-
-Internally, each queue maintains 8 separate ring buffers (one per priority level):
-
-```c
-struct msg_queue {
-    struct ring_buffer priority_rings[8];  /* Per-priority FIFOs */
-    uint32_t total_pending;                 /* Messages across all levels */
-    uint32_t starvation_counter;            /* Tracks consecutive high-pri */
-    /* ... */
-};
-```
-
-**Receive algorithm:**
-1. Scan from highest priority (7) to lowest (0)
-2. Return first message found
-3. If starvation_counter >= 16, check low priorities first
-4. Reset counter after serving a low-priority message
-
-**FIFO within priority:** Messages at the same priority level are served in FIFO order.
+n counts runs of 1000 round trips. The same-CPU cost is the price of the protocol above,
+accepted by the project owner; [#1546](https://github.com/SLM-OS/SLM-Operating-System/issues/1546)
+tracks reducing it. Method and evidence:
+[`results.md`](results.md#cross-cpu-ipc-after-the-wake-interrupt).
 
 ---
 
 ## Shared Buffers
 
-### Design
-
-Shared buffers provide zero-copy access to large memory regions:
-
-- **2MB alignment** — Matches VMM block size for efficient mapping
-- **Reference counting** — Safe multi-task access
-- **Permission control** — Read, write, or read-write per mapping
-- **GPU-ready flags** — Prepared for future GPU integration
-
-### API
-
 ```c
-#include "ipc.h"
+struct shared_buffer *buf = shared_buffer_create(1024 * 1024, SHM_RDWR);  /* rounded up to 2 MB */
+void *addr = shared_buffer_map(buf, NULL, SHM_RDWR);                      /* NULL = current task */
+/* ... write, send buf->id in a message ... */
 
-/* Create a shared buffer (size rounded up to 2MB) */
-struct shared_buffer *buf = shared_buffer_create(1024 * 1024, SHM_RDWR);
+struct shared_buffer *b = shared_buffer_lookup(id);                       /* receiving task */
+const void *data = shared_buffer_map(b, NULL, SHM_READ);
+shared_buffer_unmap(b, NULL);
 
-/* Map into current task's address space */
-void *addr = shared_buffer_map(buf, NULL, SHM_RDWR);  /* NULL = current task */
-
-/* Write data to buffer */
-memcpy(addr, source_data, data_size);
-
-/* Get buffer handle to send via message queue */
-uint32_t handle = buf->id;
-
-/* --- On receiving task --- */
-
-/* Look up buffer by handle */
-struct shared_buffer *buf = shared_buffer_lookup(handle);
-
-/* Map into this task */
-void *addr = shared_buffer_map(buf, NULL, SHM_READ);
-
-/* Read data directly (zero-copy) */
-process_data(addr, data_size);
-
-/* Unmap when done */
 shared_buffer_unmap(buf, NULL);
-
-/* --- On owner task --- */
-
-/* Destroy buffer (only when refcount == 1) */
-shared_buffer_destroy(buf);
+shared_buffer_destroy(buf);                                               /* owner only */
 ```
 
-### Flags
+- **The address is the same in every kernel task.** `shared_buffer_map()` returns the
+  buffer's identity-mapped address and records who holds it. `perms` is stored, not
+  enforced by the MMU. User (EL0) tasks have their own page tables and do not get
+  a mapping from this call.
+- **Reference count.** It starts at 1 for the owner; each map adds one and each unmap
+  removes one. `shared_buffer_destroy()` works only for the task that created the buffer,
+  and returns `IPC_ERR_BUSY` while anything, the owner's own mapping included, is mapped.
+- **A lookup takes no reference.** Between `shared_buffer_lookup()` and
+  `shared_buffer_map()` nothing stops the owner from destroying the buffer, so the owner
+  must keep it until the receiver has answered.
+- A second map by the same task returns NULL.
 
-| Flag | Description |
+| Flag | Effect |
 |------|-------------|
-| `SHM_READ` | Buffer is readable |
-| `SHM_WRITE` | Buffer is writable |
-| `SHM_RDWR` | Both read and write |
-| `SHM_GPU_ACCESSIBLE` | Map with GPU-visible attributes (future) |
-| `SHM_MODEL_PAGE` | Mark as model weight storage (future) |
-| `SHM_INFERENCE_HOT` | Mark as hot inference data (future) |
+| `SHM_READ`, `SHM_WRITE`, `SHM_RDWR` | Upper limit for the permissions a mapping records |
+| `SHM_GPU_ACCESSIBLE` | At creation: allocate through `gpu_alloc()` when a GPU is available, else fall back to ordinary pages. In `perms` at map time: clean the caches for the GPU |
+| `SHM_MODEL_PAGE`, `SHM_INFERENCE_HOT` | Stored in the buffer; the IPC code does nothing with them |
 
-### Reference Counting Rules
-
-1. `refcount` starts at 1 (owner's implicit reference)
-2. Each `shared_buffer_map()` increments refcount
-3. Each `shared_buffer_unmap()` decrements refcount
-4. `shared_buffer_destroy()` only succeeds when refcount == 1
-
-This prevents use-after-free while allowing safe multi-task access.
+`shared_buffer_phys_addr()` returns the physical address for device use. Sharing between
+CPUs needs no cache maintenance (#1193).
 
 ---
 
@@ -313,7 +223,8 @@ The typical pattern for transferring large data between tasks:
 │                                         7. Unmap when done        │
 │                                            shared_buffer_unmap()  │
 │                                                                   │
-│  8. Destroy when all done                                         │
+│  8. Unmap, then destroy when the consumer is done                 │
+│     shared_buffer_unmap(buf, NULL)                                │
 │     shared_buffer_destroy(buf)                                    │
 │                                                                   │
 └───────────────────────────────────────────────────────────────────┘
@@ -321,47 +232,19 @@ The typical pattern for transferring large data between tasks:
 
 ---
 
-## Implementation Details
-
-### Memory Layout
-
-Message queues allocate:
-- 1 page (4KB) for the `struct msg_queue` descriptor
-- N pages for the ring buffer (`capacity × msg_size` bytes, rounded up)
-
-Shared buffers allocate:
-- 1 page (4KB) for the `struct shared_buffer` descriptor
-- M pages for the backing memory (size rounded up to 2MB)
-
-### Blocking Implementation
-
-When a task blocks on send (queue full) or recv (queue empty):
-
-1. Task is added to the queue's wait list (`send_waiters` or `recv_waiters`)
-2. Task state is set to `TASK_BLOCKED`
-3. Task yields, and scheduler skips it until woken
-
-When space/message becomes available:
-1. `wake_one()` removes first task from wait list
-2. Task state is set to `TASK_READY`
-3. Task is added back to scheduler run queue
-
-### Current Limitations
-
-1. **Kernel address space only** — All tasks share kernel mappings. Future phases may add per-task user space.
-2. **No priority inheritance for IPC** — Blocking on IPC can cause priority inversion. (Note: Priority-inheriting mutexes exist separately.)
-3. **2MB minimum for shared buffers** — Smaller allocations are rounded up to 2MB block size.
-
----
-
 ## Configuration
 
-| Constant | Default | Description |
+In `kernel/include/config.h`:
+
+| Constant | Value | Description |
 |----------|---------|-------------|
 | `MSG_SIZE_DEFAULT` | 64 | Default message size in bytes |
 | `MSG_QUEUE_MAX` | 32 | Maximum number of queues |
 | `SHM_BUFFER_MAX` | 64 | Maximum number of shared buffers |
-| `SHM_MAPPING_MAX` | 16 | Maximum mappings per buffer |
+| `SHM_MAPPING_MAX` | 16 | Defined but not checked by any code |
+
+A queue uses one page for its descriptor plus the pages of its ring buffers. A shared buffer
+uses one page for its descriptor, one per mapping, and its backing memory.
 
 ---
 
@@ -441,21 +324,4 @@ blocking publishers to one mailbox lose nothing). A mailbox still holds
 one message at a time, so a slow subscriber throttles its publishers
 rather than queueing.
 
----
-
-## Future Enhancements
-
-### Phase 3 (Completed)
-- ✅ Timeout support for blocking operations (M6)
-- ✅ Message queue statistics and monitoring (M6)
-- ✅ Priority-based message queues with starvation prevention
-
-### Phase 4+
-- Per-task user address space with separate mappings
-- GPU buffer sharing (`SHM_GPU_ACCESSIBLE` fully implemented)
-- DMA-friendly buffer allocation
-
----
-
-*Created: December 2025*
-*Last updated: December 2025*
+*Last updated: 15 December 2026*

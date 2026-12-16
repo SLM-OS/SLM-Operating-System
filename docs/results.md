@@ -923,10 +923,20 @@ the work at its next timer tick, up to 10 ms later. A blocking round trip betwee
   3.65 ms. Why most of its trips were fast was not investigated.
 - **Not a comparison with Linux.** Linux was not run on these boards. The Linux pipe figures in the
   table above are from other boards and time a different operation.
-- **The same change set made same-CPU IPC slower:** the mean of `bench ipc same` went from 619.7 to
-  682.7 ns on jetson-nano-2 (+10.2 %) and from 859.8 to 919.0 ns on pi-5-1 (+6.9 %). That is the cost
-  of the fixes for #1147 and #1241, accepted by the project owner; #1546 tracks reducing it. The
-  same-CPU row in the table above predates it.
+- **The same change set made same-CPU IPC slower** and left the context switch no slower (table below).
+  The IPC cost comes from the fixes for #1147 and #1241 and was accepted by the project owner;
+  [#1546](https://github.com/SLM-OS/SLM-Operating-System/issues/1546) tracks reducing it. The same-CPU
+  row in the table above predates it.
+
+Mean of the per-run figures with [min-max]; a run is 1000 switches or round trips on one CPU, from the
+same boots as above (one `main` boot on the Jetson is missing: its console input overran):
+
+| Measure | Board | Before (`c4890b0e`) | After (`2a2ba085`) | Change |
+|---|---|---|---|---|
+| Context switch (`bench context`) | jetson-nano-2 | 160.5 ns [158-165], n=12, 4 boots | 160.3 ns [159-164], n=15, 5 boots | -0.1 % |
+| Context switch (`bench context`) | pi-5-1 | 237.8 ns [236-239], n=9, 3 boots | 231.4 ns [231-232], n=9, 3 boots | -2.7 % |
+| Round trip, same CPU (`bench ipc same`) | jetson-nano-2 | 619.7 ns [617-624], n=12, 4 boots | 682.7 ns [680-687], n=15, 5 boots | **+10.2 %** |
+| Round trip, same CPU (`bench ipc same`) | pi-5-1 | 859.8 ns [859-861], n=5, 3 boots | 919.0 ns [914-925], n=6, 3 boots | **+6.9 %** |
 
 Evidence: per-boot figures for the [Jetson][xc-j] and [Pi 5][xc-p], console output for the
 [Jetson][xc-js] and [Pi 5][xc-ps], and the [image manifest][xc-m].
