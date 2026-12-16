@@ -169,8 +169,7 @@ static void test_oplib_weights_pool_reload_never_runs_out(void)
 }
 
 /* A full pool with two models in it: unloading the first makes room for a
- * third and leaves the second's weights alone. Emptying the whole pool on
- * unload would hand the third model the second one's memory. */
+ * third, in the hole it left, and the second's weights are untouched. */
 static void test_oplib_weights_pool_unload_frees_only_its_model(void)
 {
     wp_begin();
@@ -363,7 +362,8 @@ static void test_oplib_weights_pool_gaps_merge_and_align(void)
 }
 
 /* Two models, unloaded in either order: the one still loaded keeps its
- * bytes, and the pool ends empty. */
+ * bytes, and the pool ends empty. An unload that emptied the whole pool
+ * would give the next model the memory of the one still loaded. */
 static void test_oplib_weights_pool_two_models_either_order(void)
 {
     unsigned bad = 0;
