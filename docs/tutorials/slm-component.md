@@ -271,8 +271,7 @@ took the prompt (`slm.msg_publish` returns how many subscribers received it).
 
 **Getting it onto the board.** Scripts run from the filesystem under
 `/mnt/files`. On the Jetson that is a 64 MB RAM disk, emptied at every boot
-(the boot log's `Created RAM disk 'ramdisk0': 65536 KB` line; the later
-`LittleFS mounted at /mnt/files (1 MB RAM fallback)` line has a stale size); a
+(the boot log's `/mnt/files is a RAM disk (64 MB)` line); a
 Pi 5 keeps it on the SD card. Upload from the host with
 [`slm-put.py`](../deploy/slm-put.md), to SLM-OS's own address, which
 `ifconfig` at the `slmos>` prompt prints (`inet ...` under the interface marked

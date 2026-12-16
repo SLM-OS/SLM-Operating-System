@@ -47,7 +47,7 @@ Sizes are defaults from `kernel/include/config.h`.
 - **Pi 5 boards with 8 GB:** run with 4 GB (`RAM_SIZE`).
 - **Higher-half kernel:** not implemented on any platform; every kernel runs at identity-mapped low addresses.
 - **x86-64 user mode:** not implemented. The syscall path, per-task tables and ASIDs are ARM64 only.
-- **x86-64 memory holes:** the PMM takes one region up to the end of RAM and does not skip holes in the firmware memory map.
+- **x86-64 memory holes:** the PMM gets only the usable ranges of the Multiboot2 memory map (#1553). A boot without a map (the bzImage entry) assumes about 1 GB; its e820 is not read.
 - **User pointer checks in syscalls:** #29.
 
 ## See also

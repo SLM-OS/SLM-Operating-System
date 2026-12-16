@@ -324,6 +324,22 @@ option(SWO_DIAG "R3 NOT-FINISHED scheduler state dump (#1262, debug only)" OFF)
 if(SWO_DIAG)
     add_compile_definitions(CONFIG_SWO_DIAG=1)
 endif()
+# PROMOTE_STRETCH_MS (#1552, hardware validation only): wait this long
+# before every block write that FatFs or `kernel promote` makes during a
+# promote, and print a marker before and after it, so that power cuts can
+# be aimed at a known step. 0 (default) compiles it out.
+set(PROMOTE_STRETCH_MS "0" CACHE STRING "Delay per block write in kernel promote, ms (validation builds)")
+if(PROMOTE_STRETCH_MS GREATER 0)
+    add_compile_definitions(CONFIG_PROMOTE_STRETCH_MS=${PROMOTE_STRETCH_MS})
+endif()
+# With PROMOTE_STRETCH_MS: before the write that switches kernels, rewrite
+# that sector for 4 times the delay, alternately with the new and the old
+# contents, so that a cut can land inside a real write of it.
+option(PROMOTE_HAMMER_SWITCH "Rewrite the switch sector during its delay (validation builds)" OFF)
+if(PROMOTE_HAMMER_SWITCH)
+    add_compile_definitions(CONFIG_PROMOTE_HAMMER_SWITCH=1)
+endif()
+
 # RACE_INJECT (epic #1365, scheduler-correctness gauntlet): debug-only delay
 # injection at racing points (kernel/include/race_inject.h). Off, the
 # RACE_INJECT_POINT() macro is empty and race_inject.c is not built.
@@ -355,6 +371,15 @@ endif()
 option(SWITCH_WINDOW_TEST "Hold the switch window open 25 ms for the R1 test (#1234, test only)" OFF)
 if(SWITCH_WINDOW_TEST)
     add_compile_definitions(CONFIG_SWITCH_WINDOW_TEST=1)
+endif()
+# AP_NO_BOOT_TICK (#1550, x86-64): an AP does not start its LAPIC timer in
+# timer_percpu_init() while it waits, masked, for the scheduler. No tick is
+# then pending when it enters the scheduler, as when scheduler_init() ends
+# within one period of the AP coming up. scheduler_start() starts the timer.
+# Test only; `make test-sched-wake PLATFORM=X86_64` builds with it.
+option(AP_NO_BOOT_TICK "x86-64 APs enter the scheduler with no tick pending (#1550, test only)" OFF)
+if(AP_NO_BOOT_TICK)
+    add_compile_definitions(CONFIG_AP_NO_BOOT_TICK=1)
 endif()
 # PMM free-list and count assertions (#1207): every free-list operation
 # checks its preconditions (count zero on remove, block not on that order's
@@ -702,6 +727,7 @@ set(KERNEL_SOURCES
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/pic.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/timer_x86.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/platform_x86.c>
+    $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/x86_memmap.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/pci.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/nvidia_gpu.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/ap_trampoline.S>
@@ -1044,6 +1070,7 @@ set(KERNEL_SOURCES
     # LittleFS wrapper and VFS adapter
     kernel/fs/littlefs_slm.c
     kernel/fs/littlefs_vfs.c
+    kernel/fs/files_mount.c
 
     # FatFs library (Elm-Chan R0.16 vendored under kernel/lib/fatfs/).
     # Used by the dynamic-kernel-replace path (#368) to read/write
@@ -1068,6 +1095,7 @@ set(KERNEL_SOURCES
     # surface. Compiles on every platform; non-Pi-5 platforms get
     # the no-op activate path.
     kernel/src/kernel_cmd.c
+    kernel/src/fat_entry.c
 
     # Component system and FFI (x86-64 provides stubs in platform_x86.c)
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/component.c>
@@ -1191,6 +1219,7 @@ set(TEST_SOURCES
     kernel/tests/test_telemetry_feed.c
     kernel/tests/test_rtlock.c
     kernel/tests/test_s5_l6.c
+    kernel/tests/test_lua_task_kill.c
     kernel/tests/test_model_engine.c
     kernel/tests/test_gpu.c
     kernel/tests/test_vfs.c
@@ -1215,6 +1244,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_hef.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_hef_parser.c>
     kernel/tests/test_littlefs.c
+    kernel/tests/test_files_store.c
     kernel/tests/test_x86_boot.c
     kernel/tests/test_elf.c
     # Platform-neutral protocol tests (the proto helpers are pure

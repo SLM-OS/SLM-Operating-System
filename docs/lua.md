@@ -74,6 +74,11 @@ remote session, which keeps its globals until the session closes.
   script that needs them has to bring its own approximation.
 - **Memory:** all Lua states share one 1 MB heap (`LUA_HEAP_SIZE` in
   `kernel/src/lua_stubs.c`), which is reset when the last state closes.
+  Each block carries the tag of the state that owns it, and a kill frees a
+  Lua task's blocks by tag, in one pass over the heap with interrupts masked.
+  The heap holds at most 21845 blocks; `test_lua_heap_release_time` measures
+  the pass on a heap split that far: about 0.15 ms on a Pi 5 (pi-5-2,
+  2026-12-16), 0.4 to 2.1 ms in QEMU on a loaded host.
 - **No language-model functions.** `slm prompt`, `slm load` and the other
   language-model commands have no binding; `slm.shell_exec("slm ...")` on the
   admin surface runs them, with the output going to the shell session. The
@@ -141,9 +146,17 @@ blocked task is taken out of its wait and a queued one off its run queue; a
 running one stops the next time it enters the scheduler. The call waits for
 that for up to 1 s and returns `false` if the task is still running then. It
 also refuses an unknown or finished id, the calling task, the idle tasks and a
-task that holds a `pi_mutex`. A Lua task that is killed, rather than
-returning, does not run its cleanup, so its context slot and Lua state are not
-given back; prefer letting `fn` return.
+task that holds a `pi_mutex`.
+
+A killed Lua task gives back its context slot, its Lua memory and its message
+subscriptions (#1555), but none of its Lua code runs after the kill: `__gc`
+finalizers and `__close` variables are dropped, not called. A script that has
+something to finish has to let `fn` return. The kill can return just before
+the release, when another CPU reclaims the task.
+
+The release covers those three things only. A binding that was running when the
+task was killed does not finish, so temporary pages it had allocated stay
+allocated, and a lock other than a `pi_mutex` that it held stays held (#1500).
 
 `task_pin` returns `false` for bad arguments, and also when the pin was
 recorded but the task stayed between two run queues for 100 ms and was not

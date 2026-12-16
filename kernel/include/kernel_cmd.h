@@ -22,8 +22,11 @@
  *     trigger a system reset. Does not return on real hardware.
  *
  *   kernel promote
- *     Rename `tryboot.img` over `kernel_2712.img` so the candidate
- *     becomes the default kernel. Removes the .sha sidecar.
+ *     Make the candidate the default kernel. Refuses unless
+ *     `tryboot.img` matches `tryboot.sha`. `kernel_2712.img` is
+ *     switched to the staged image by one block write, so a power cut
+ *     at any point leaves a whole old or new kernel (#1552). Then
+ *     removes the staged names and frees the old kernel.
  *
  *   kernel rollback
  *     Delete `tryboot.img` and `tryboot.sha`. Clears the firmware
@@ -44,9 +47,10 @@
  *
  * Block backend: probes via `sdhci_create_qemu_pci()` on QEMU virt
  * (test path) and `sdhci_create_bcm2712()` on Pi 5 (production
- * path). Mounts on each command, unmounts before returning — keeps
- * the volume in a consistent state if the kernel is power-cycled
- * mid-operation.
+ * path). Mounts on each command, unmounts before returning. After a
+ * power cut during promote, `tryboot.img` or the temporary
+ * `kernel_2712.old` can name the active kernel's clusters; stage,
+ * promote and rollback clear that first, without freeing the clusters.
  */
 
 #ifndef KERNEL_CMD_H

@@ -43,4 +43,11 @@ struct lfs_mount *littlefs_mount_at(const char *path,
                                      struct blkdev *dev,
                                      bool format);
 
+/*
+ * Show an already mounted LittleFS at a VFS path. Returns 0, or -1 when the
+ * VFS refuses the mount (the LittleFS mount is left as it is).
+ */
+int littlefs_attach_at(const char *path, struct blkdev *dev,
+                       struct lfs_mount *mnt);
+
 #endif /* LITTLEFS_VFS_H */

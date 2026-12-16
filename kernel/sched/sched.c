@@ -3456,12 +3456,21 @@ void yield(void)
     schedule();
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+/* See sched.h. Each entry is written by its own CPU only. */
+volatile struct sched_start_probe sched_start_seen[MAX_CPUS];
+#endif
+
 /*
  * Start the scheduler on this CPU.
  */
 void scheduler_start(uint32_t this_cpu)
 {
     struct cpu_runqueue *rq = cpu_rq(this_cpu);
+
+#if defined(ENABLE_BOOT_TESTS)
+    sched_start_seen[cpu_id()].arg1 = this_cpu + 1u;
+#endif
 
     if (!sched.initialized) {
         panic("scheduler_start: scheduler not initialized");
@@ -3570,6 +3579,9 @@ void scheduler_start(uint32_t this_cpu)
      * The trampoline clears preempt_disabled[this_cpu]. */
     SLOT_TRACE(ST_SWITCH, first, SLOT_TRACE_PACK(NULL), first->context.sp,
                first->context.x19);
+#if defined(ENABLE_BOOT_TESTS)
+    sched_start_seen[cpu_id()].switched = 1;
+#endif
     switch_to(NULL, first);
 
     /* Should never reach here */
@@ -3647,6 +3659,11 @@ void scheduler_tick(void)
      * task_set_current(next) has already been called but the actual
      * stack switch hasn't happened yet. */
     slot_trace_pd_tick(cpu, preempt_disabled[cpu].v);
+#if defined(ENABLE_BOOT_TESTS)
+    if (sched_start_seen[cpu].first_tick_pd1 == 0) {
+        sched_start_seen[cpu].first_tick_pd1 = (uint32_t)preempt_disabled[cpu].v + 1u;
+    }
+#endif
     if (preempt_disabled[cpu].v) {
         return;
     }

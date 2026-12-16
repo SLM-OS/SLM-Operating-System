@@ -326,6 +326,7 @@ static int harness_run_suites(void)
     /* Per-CPU locks and words each own a cache line (#1263); every platform. */
     RUN_SUITE(test_suite_percpu_layout);
     RUN_SUITE(test_suite_littlefs);
+    RUN_SUITE(test_suite_files_store);
     RUN_SUITE(test_suite_x86_boot);
     RUN_SUITE(test_suite_elf);
     /* Platform-neutral protocol-layout tests (no MMIO). */
@@ -387,6 +388,11 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_lua);
     /* libc-stub regression: strtol/strtod chain rewrite in lua_stubs.c. */
     RUN_SUITE(test_suite_lua_stubs);
+#endif
+#if defined(ENABLE_BOOT_TESTS)
+    /* Killed Lua tasks give their resources back (#1555). After the Lua
+     * suites: a regression here leaks Lua states they would miss. */
+    RUN_SUITE(test_suite_lua_task_kill);
 #endif
     /* SLM GPU dispatch counter FFI tests — outside the !X86_64 gate
      * because the suite calls only `slm_runtime_dispatch_stats` /

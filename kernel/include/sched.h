@@ -177,6 +177,17 @@ void yield(void);
  */
 void scheduler_start(uint32_t cpu);
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only (#1550): how each CPU entered the scheduler, indexed by
+ * cpu_id() of the CPU that did it. Read by the AP tests in test_x86_boot.c. */
+struct sched_start_probe {
+    uint32_t arg1;              /* scheduler_start() argument + 1; 0: never called */
+    uint32_t switched;          /* 1: scheduler_start() reached its switch_to() */
+    uint32_t first_tick_pd1;    /* preempt_disabled at this CPU's first tick + 1 */
+};
+extern volatile struct sched_start_probe sched_start_seen[];
+#endif
+
 /*
  * Get scheduler statistics.
  */

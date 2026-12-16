@@ -1297,8 +1297,9 @@ static const struct help_entry help_entries[] = {
         "                                   partition as `tryboot.img` and\n"
         "                                   compute its SHA-256 sidecar.\n"
         "  kernel activate                  Set the Pi 5 tryboot flag and reboot\n"
-        "  kernel promote                   Rename `tryboot.img` over\n"
-        "                                   `kernel_2712.img` (commit current)\n"
+        "  kernel promote                   Make `tryboot.img` the new\n"
+        "                                   `kernel_2712.img`; refused unless\n"
+        "                                   it matches its SHA-256 sidecar\n"
         "  kernel rollback                  Delete `tryboot.img`, clear flag\n"
         "\n"
         "Admin-gated. Drives the dynamic kernel-replace state machine\n"
@@ -1872,12 +1873,8 @@ int help_init(void)
         path[pos++] = '.'; path[pos++] = 't'; path[pos++] = 'x'; path[pos++] = 't';
         path[pos] = '\0';
 
-        /* Write help text */
-        int f = littlefs_file_open(mnt, path, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-        if (f >= 0) {
-            littlefs_file_write(mnt, f, e->text, strlen(e->text));
-            littlefs_file_close(mnt, f);
-        }
+        /* Write help text (only when it differs from the file) */
+        (void)littlefs_put_file(mnt, path, e->text, strlen(e->text));
     }
 
     return 0;

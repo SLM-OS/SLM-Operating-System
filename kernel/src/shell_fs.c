@@ -1566,6 +1566,8 @@ int cmd_df(int argc, char *argv[])
     shell_printf("                %5luK   %5luK   %5luK\r\n",
                 (unsigned long)total_kb, (unsigned long)used_kb,
                 (unsigned long)free_kb);
+    shell_printf("Longest operation with interrupts off: %lu us\r\n",
+                (unsigned long)littlefs_max_irqs_off_us(mnt));
 
     return 0;
 }
