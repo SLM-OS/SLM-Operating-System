@@ -413,13 +413,20 @@ entry of `kernel_2712.img` at the staged image's clusters. Power lost before
 that write leaves the old kernel, after it the new one, and either is complete
 (#1552). The old kernel is deleted afterwards; none is kept. The guarantee
 assumes that the card finishes or drops a single block write and does not
-damage blocks it was not writing.
+damage blocks it was not writing. On a Pi 5, 24 power cuts during `promote` were
+followed by 24 good boots (`evidence/promote-powercut-1552/RESULTS.md`).
 
 A power cut during `promote` can leave `tryboot.img` or a temporary
 `kernel_2712.old` naming the same clusters as the active kernel. The board
 boots, and `kernel status` then prints a warning. **Run `kernel rollback` before
 the card is used in another system** (an SDWire host, or Pi OS on a dual-boot
 card). `kernel stage` and `kernel promote` clean up as well.
+
+When the power went after the switch, the staged kernel is already the active
+one and only the clean-up is missing. `kernel rollback` then says that the
+promote "had already switched", removes the left-over names and keeps the new
+kernel: it does not bring the old one back. `kernel promote` does the same
+clean-up and reports success; it does not ask for the image to be staged again.
 
 Another system does not know that the names share clusters:
 

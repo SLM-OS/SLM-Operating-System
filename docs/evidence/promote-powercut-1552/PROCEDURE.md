@@ -11,7 +11,8 @@ it.
 
 ## Why a stretched build
 
-Promote makes about 17 block writes, and they take milliseconds in all. The
+Promote makes about 45 block writes with these images, and they take
+milliseconds in all. The
 power plug answers in a second or so, so a cut on the normal build lands before
 or after the writes, hardly ever between them. Validation builds use two
 options, both off by default:
@@ -55,8 +56,9 @@ cannot boot by itself.
 1. Claim pi-5-2 and read the custody block. Power off. `sdwire_info`,
    `sdwire_ls`, `sdwire_hash` of `kernel_2712.img` and `config.txt`. No
    `autoboot.txt` may be active.
-2. Copy the board's own kernel to `kernel_2712.img.pre-1552`. It is the way
-   back after a failure.
+2. Make sure that the board's own kernel is on the card under another name. It
+   is the way back after a failure. On pi-5-2 it already was, as
+   `kernel_2712.img.asfound` (sha256 `7218fe57...`); nothing here touches it.
 3. Install A as `kernel_2712.img`. Record the change.
 
 ## First: one normal promote, no cut
@@ -65,7 +67,10 @@ The SD driver's `sync` now sends CMD13 and fails if the card does not answer
 "ready". No real card has seen that yet. Before any cut, with a normal image:
 
 1. Install NA as `kernel_2712.img`, boot it, and check its sha.
-2. Put NB's image in `/mnt/files` and run `kernel stage` on it, then
+2. Put NB's image in `/mnt/files`: boot a carrier image once, which is NA's
+   source with NB's `slmos.bin` embedded through the build option
+   `USER_HEF_BLOB`, and which writes it to `/mnt/files/user.hef` at boot. Run
+   `kernel stage /mnt/files/user.hef`, then
    `kernel status`, `kernel promote` and `kernel status` again. Every command
    must succeed, without an `sdhci:` error and without a warning. Time the
    promote.
@@ -123,11 +128,13 @@ different features are not serialized (#802).
 - 4 trials on the normal build (NA, NB), cut at random within the seconds that
   promote takes there, most of which is reading the image for its checksum.
 
-Expected positions on the stretched build: promote makes about 17 writes, so
-`D` is about 30 s, of which the switch takes 6 s. About 2 of the 10 uniform
+Expected positions on the stretched build: promote makes 43 to 45 writes
+(the number depends on the image's and the card's clusters), so `D` is about
+80 s, of which the switch takes 6 s. About 1 of the 10 uniform
 draws and most of the 10 aimed ones should land inside the rewriting, so about
-10 in all. If fewer than 6 do after 20 trials, more aimed trials are run until
-6 have. Each adds several thousand writes of one sector.
+9 in all. If fewer than 6 do after 20 trials, more aimed trials are run until
+6 have. Each adds about 900 to 1700 writes of one
+sector.
 
 ## What is not checked
 
@@ -143,5 +150,8 @@ before, inside and after `SWITCH`.
 
 ## After the run
 
-Restore `kernel_2712.img.pre-1552` to `kernel_2712.img`, check its hash, delete
-the files added here, boot once, and release with the fingerprints.
+With the card clean after the last rollback, leave NA or NB as
+`kernel_2712.img`, hash every file again and compare with the hashes from before
+the run, boot once, and power off. Delete the staged images on the lab host. The
+board's own kernel goes back when no later run needs the card: board off, rename
+`kernel_2712.img.asfound` to `kernel_2712.img`, check its hash.
