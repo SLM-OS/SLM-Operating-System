@@ -11,7 +11,7 @@ it.
 
 ## Why a stretched build
 
-Promote makes about 20 block writes, and they take milliseconds in all. The
+Promote makes about 17 block writes, and they take milliseconds in all. The
 power plug answers in a second or so, so a cut on the normal build lands before
 or after the writes, hardly ever between them. Validation builds use two
 options, both off by default:
