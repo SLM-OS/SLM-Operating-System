@@ -190,7 +190,7 @@ in the code. Steps without a platform note run everywhere.
 
 | Step | Notes |
 |------|-------|
-| `vfs_init()`, `boot_models_mount()`, `blkdev_init()`, `littlefs_init()` | Mounts `/mnt/files` on a RAM disk. The persistent image on the boot partition is tried first but never opens, because boot media is not allowed until after `scheduler_init()` (#1551, [filesystem.md](filesystem.md#the-persistent-store-not-in-use)) |
+| `vfs_init()`, `boot_models_mount()`, `blkdev_init()`, `littlefs_init()` | `/mnt/files` is mounted later, by `files_init()`, once `scheduler_init()` is done and the SD card may be opened ([filesystem.md](filesystem.md#boot-order)) |
 | Rust heap, `rust_init()` | Then the component system, message router, model memory pools and model loader |
 | Jetson board bring-up | `bpmp_init()`, the memory-clock floor, fan, camera I2C, PCIe C8. UEFI leaves these blocks unpowered, so this runs on every Jetson boot ([details](jetson-bringup.md#cold-bring-up-at-a-glance)) |
 | `gpu_init()` | Jetson then runs `ga10b_cold_run()`; QEMU and Pi 5 use a stub |

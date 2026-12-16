@@ -17,6 +17,7 @@
 #include "../include/pmm.h"
 #include "../include/spinlock.h"
 #include "../include/debug.h"
+#include "../include/string.h"
 
 /* Maximum simultaneous mounts. Production needs 1 (the boot
  * /mnt/files mount); persistent_lfs_store_create temporarily holds
@@ -307,8 +308,10 @@ void littlefs_init(void)
     INFO("LittleFS subsystem initialized");
 }
 
-struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format)
+struct lfs_mount *littlefs_mount_err(struct blkdev *dev, bool format,
+                                     int *err_out)
 {
+    *err_out = LFS_ERR_INVAL;
     if (!dev) {
         ERROR("littlefs_mount: NULL device");
         return NULL;
@@ -317,6 +320,7 @@ struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format)
     struct lfs_mount *mnt = alloc_mount();
     if (!mnt) {
         ERROR("littlefs_mount: no free mount slots");
+        *err_out = LFS_ERR_NOMEM;
         return NULL;
     }
 
@@ -350,6 +354,7 @@ struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format)
         if (err < 0) {
             ERROR("littlefs_mount: format failed (%d)", err);
             free_mount(mnt);
+            *err_out = err;
             return NULL;
         }
         INFO("Formatted LittleFS on '%s'", dev->name);
@@ -360,13 +365,21 @@ struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format)
     if (err < 0) {
         ERROR("littlefs_mount: mount failed (%d)", err);
         free_mount(mnt);
+        *err_out = err;
         return NULL;
     }
+    *err_out = LFS_ERR_OK;
 
     INFO("Mounted LittleFS on '%s' (%u blocks x %u bytes)",
          dev->name, dev->block_count, dev->block_size);
 
     return mnt;
+}
+
+struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format)
+{
+    int err;
+    return littlefs_mount_err(dev, format, &err);
 }
 
 int littlefs_unmount(struct lfs_mount *mnt)
@@ -604,6 +617,49 @@ int littlefs_file_truncate(struct lfs_mount *mnt, int handle, uint32_t size)
 }
 
 #undef VALIDATE_FILE
+
+static bool file_holds(struct lfs_mount *mnt, const char *path,
+                       const uint8_t *data, size_t size)
+{
+    uint8_t chunk[256];
+    size_t done = 0;
+    int f = littlefs_file_open(mnt, path, LFS_O_RDONLY);
+
+    if (f < 0) {
+        return false;
+    }
+    bool same = littlefs_file_size(mnt, f) == (int)size;
+    while (same && done < size) {
+        size_t want = size - done < sizeof(chunk) ? size - done : sizeof(chunk);
+        same = littlefs_file_read(mnt, f, chunk, want) == (int)want &&
+               memcmp(chunk, data + done, want) == 0;
+        done += want;
+    }
+    (void)littlefs_file_close(mnt, f);
+    return same;
+}
+
+int littlefs_put_file(struct lfs_mount *mnt, const char *path,
+                      const void *data, size_t size)
+{
+    if (file_holds(mnt, path, data, size)) {
+        return 0;
+    }
+    int f = littlefs_file_open(mnt, path,
+                               LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+    if (f < 0) {
+        return f;
+    }
+    int wrote = littlefs_file_write(mnt, f, data, size);
+    int closed = littlefs_file_close(mnt, f);
+    if (wrote < 0) {
+        return wrote;
+    }
+    if ((size_t)wrote != size) {
+        return LFS_ERR_NOSPC;
+    }
+    return closed;
+}
 
 /* ---- Directory Operations ---- */
 

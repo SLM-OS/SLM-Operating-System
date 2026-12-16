@@ -919,6 +919,22 @@ unfiltered `make test PLATFORM=X86_64` runs that target first. The
 `test_memmap_regions_*` tests feed synthetic maps to the code that builds the
 regions, in every x86-64 run.
 
+### `/mnt/files` across boots (`make test-files-persist`, #1551)
+
+The last step of the ARM64 `make test`. `scripts/test-files-persist.sh` makes a
+512 MB SD card image laid out like a Pi 5 card, boots a production kernel with it
+twice in QEMU, writes a file with a random text in the first boot and reads it
+in the second. QEMU is stopped without a shutdown in between. The script also
+checks that the kernel image and `config.txt` on the card are unchanged. A
+kernel that cannot read the card at all is a setup error (exit 2). The target
+needs `mtools`, builds its own kernel in `build/kernel-files-persist`, and leaves
+the logs and the card in `build/files-persist/`. It does not run with
+`STEAL_RACES=ON`, or on x86-64, which has no SD card driver.
+
+The power-cut, damage and card-error cases are in the test kernel,
+`kernel/tests/test_files_store.c`. At a power cut its card model loses a random
+part of the sectors written since the last sync.
+
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 
 `kernel/tests/test_cross_cpu_wake.c` checks that a wake sent to an idle CPU

@@ -114,7 +114,8 @@ command that takes the [shell lock](#commands-that-change-global-state).
 | `xput-bin <path> <total>` | All | Binary upload |
 
 Commands that write work only inside a LittleFS mount, which means
-`/mnt/files`. That volume is in RAM and is empty again after a reboot
+`/mnt/files`. On the Pi 5 that volume is on the SD card and a closed file
+survives a reboot; elsewhere it is in RAM and is empty again after one
 ([what survives](filesystem.md#what-survives-a-reboot)).
 
 ### System information

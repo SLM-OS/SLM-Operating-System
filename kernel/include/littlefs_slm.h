@@ -83,6 +83,15 @@ void littlefs_init(void);
 struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format);
 
 /*
+ * As littlefs_mount(), and stores the reason for a failure in *err_out:
+ * LFS_ERR_CORRUPT or LFS_ERR_INVAL when the device does not hold a usable
+ * filesystem, LFS_ERR_IO when it could not be read, LFS_ERR_NOMEM when
+ * there is no free mount slot.
+ */
+struct lfs_mount *littlefs_mount_err(struct blkdev *dev, bool format,
+                                     int *err_out);
+
+/*
  * Unmount a LittleFS filesystem.
  *
  * @mnt: Mount context from littlefs_mount()
@@ -115,6 +124,16 @@ int littlefs_stat(struct lfs_mount *mnt,
                   uint32_t *used_blocks);
 
 /* ---- File Operations ---- */
+
+/*
+ * Make the file at `path` hold exactly `size` bytes of `data`. A file that
+ * already does is only read, so boot-managed files on the SD card cost no
+ * writes when nothing changed (#1551).
+ *
+ * Returns: 0 when the file holds the data, negative error code on failure
+ */
+int littlefs_put_file(struct lfs_mount *mnt, const char *path,
+                      const void *data, size_t size);
 
 /*
  * Open a file.

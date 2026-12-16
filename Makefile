@@ -2179,6 +2179,11 @@ else
 		tail -30 $(TEST_OUTPUT); \
 		exit 1; \
 	fi
+ifeq ($(PLATFORM)$(filter ON,$(STEAL_RACES)),QEMU_VIRT)
+	@# A recipe line, not a prerequisite: it builds a production kernel, which
+	@# shares runtime/target with the test kernel, so it runs after that build.
+	@$(MAKE) --no-print-directory test-files-persist
+endif
 endif
 
 # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
@@ -2291,7 +2296,7 @@ endif
 # (scripts/test-files-persist.sh); the boot-test kernel has no shell and its
 # suites rewrite the card. Own build directory, so build/kernel keeps the
 # platform it was built for. QEMU ARM64 only: the x86-64 build has no SD
-# card driver. Part of `make test` there; needs mtools.
+# card driver. The last step of `make test` there; needs mtools.
 FILES_PERSIST_BUILD_DIR := $(BUILD_DIR)/kernel-files-persist
 FILES_PERSIST_TIMEOUT ?= 120
 
