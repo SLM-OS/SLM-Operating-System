@@ -269,10 +269,14 @@ slmos> kernel stage /mnt/files/slmos.bin   # writes tryboot.img + tryboot.sha (S
 slmos> kernel activate                     # checks the staged image, arms the tryboot flag, resets
 # The firmware loads tryboot.txt (kernel=tryboot.img) instead of config.txt for this one boot.
 slmos> kernel status                       # running build, and whether a candidate is staged
-slmos> kernel promote                      # renames tryboot.img over kernel_2712.img, removes tryboot.sha
+slmos> kernel promote                      # checks tryboot.img against tryboot.sha, makes it kernel_2712.img
 # or, if anything looked wrong:
 slmos> kernel rollback                     # deletes tryboot.img and tryboot.sha, clears the flag
 ```
+
+A power cut during `kernel promote` leaves the old or the new kernel
+whole; see [`../shell.md`](../shell.md#kernel-replacement-pi-5) for what
+to do before editing the card from another system afterwards.
 
 The tryboot flag is one-shot, so a candidate that fails to boot is not
 retried: the next power-on loads `kernel_2712.img` again. `<PI_IP>` is

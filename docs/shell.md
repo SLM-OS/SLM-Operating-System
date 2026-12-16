@@ -93,7 +93,7 @@ command that takes the [shell lock](#commands-that-change-global-state).
 | `cat <path> [offset] [length]` | All | Show a file: 1024 bytes by default, up to 4095 at a time. Offset and length work on mounted files only |
 | `cd [path]` | All | Change directory (default `/`) |
 | `cp <src> <dst>` | All | Copy a file, also between mounts |
-| `df [path]` | All | Blocks used and free |
+| `df [path]` | All | Blocks used and free, and the longest time one operation kept interrupts off |
 | `find <path> <pattern>` | All | Find files by name; `*` and `?` are wildcards |
 | `grep <pattern> <path>` | All | Lines containing a substring, with line numbers |
 | `hexdump <path> [offset] [length]` | All | Hex dump, 256 bytes by default |
@@ -114,7 +114,9 @@ command that takes the [shell lock](#commands-that-change-global-state).
 | `xput-bin <path> <total>` | All | Binary upload |
 
 Commands that write work only inside a LittleFS mount, which means
-`/mnt/files`. That volume is in RAM and is empty again after a reboot
+`/mnt/files`. On the Pi 5 that volume is on the SD card and a closed file
+survives a reboot (#1551); elsewhere it is in RAM and is
+empty again after one
 ([what survives](filesystem.md#what-survives-a-reboot)).
 
 ### System information
@@ -405,11 +407,46 @@ before making it permanent.
 | `kernel status` | Boot volume and staged image |
 | `kernel stage <path>` | Copy an image of up to 16 MB to `0:/tryboot.img`, and its SHA-256 to `0:/tryboot.sha` |
 | `kernel activate` | Arm the firmware's one-shot tryboot and reset. The firmware then uses `tryboot.txt` (`deploy/pi5/tryboot.txt`) for one boot |
-| `kernel promote` | Replace `0:/kernel_2712.img` with the staged image |
+| `kernel promote` | Make the staged image the active kernel, `0:/kernel_2712.img`. Refused, with the active kernel unchanged, when `tryboot.sha` is missing or does not match `tryboot.img` |
 | `kernel rollback` | Delete the staged image and clear the tryboot flag |
 
-`promote` deletes the old kernel before it renames the new one. Power lost
-between the two leaves the card without `kernel_2712.img`.
+`promote` switches kernels with one 512-byte write: it points the directory
+entry of `kernel_2712.img` at the staged image's clusters. Power lost before
+that write leaves the old kernel, after it the new one, and either is complete
+(#1552). The old kernel is deleted afterwards; none is kept. The guarantee
+assumes that the card finishes or drops a single block write and does not
+damage blocks it was not writing. On a Pi 5, 24 power cuts during `promote` were
+followed by 24 good boots (`evidence/promote-powercut-1552/RESULTS.md`).
+
+A power cut during `promote` can leave `tryboot.img` or a temporary
+`kernel_2712.old` naming the same clusters as the active kernel. The board
+boots, and `kernel status` then prints a warning. **Run `kernel rollback` before
+the card is used in another system** (an SDWire host, or Pi OS on a dual-boot
+card). `kernel stage` and `kernel promote` clean up as well.
+
+When the power went after the switch, the staged kernel is already the active
+one and only the clean-up is missing. `kernel rollback` then says that the
+promote "had already switched", removes the left-over names and keeps the new
+kernel: it does not bring the old one back. `kernel promote` does the same
+clean-up and reports success; it does not ask for the image to be staged again.
+
+Another system does not know that the names share clusters:
+
+- Overwriting, replacing or deleting `kernel_2712.img`, `tryboot.img` or
+  `kernel_2712.old` there frees the shared clusters. If a name that is left
+  belongs to the active kernel, the next file written can destroy it.
+- `fsck` treats the shared clusters as damage and may cut off or copy either
+  file. Pi OS can run it by itself on partition 1 while it boots.
+- Renaming `kernel_2712.img` and copying a new one is safe for the new kernel
+  and for the renamed file.
+
+If the card was edited before the clean-up, the `kernel` commands free the
+clusters behind a left-over name only when no other file or directory uses any
+of them. Otherwise they remove only the name and say so. The clusters may then
+be lost until a host checks the card. `promote` refuses a staged image that
+shares clusters with another file. These checks protect the files that are on
+the card at that time; they cannot restore what the other system has already
+overwritten. `stage` and `promote` need a FAT32 boot partition.
 
 On other platforms the command is present but reports that there is no boot
 volume.

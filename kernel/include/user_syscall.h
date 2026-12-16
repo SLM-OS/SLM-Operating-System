@@ -28,6 +28,14 @@
 #define SLMOS_USER_SYSCALL_INLINE \
     static inline __attribute__((always_inline))
 
+/*
+ * Register constraints: the kernel writes every syscall's result to x0 and
+ * restores x1-x30. A stub that returns and passes an argument in x0 must
+ * therefore declare it "+r", also when it discards the result; with a plain
+ * input the compiler assumes the argument is still in x0 after the SVC and
+ * reuses it (#1554). A stub without an x0 argument lists x0 as clobbered.
+ */
+
 /* Exit the current task */
 SLMOS_USER_SYSCALL_INLINE void sys_exit(int code)
 {
@@ -49,7 +57,7 @@ SLMOS_USER_SYSCALL_INLINE void sys_sleep(uint32_t ms)
 {
     register uint64_t x0 __asm__("x0") = (uint64_t)ms;
     register uint64_t x8 __asm__("x8") = SYS_SLEEP;
-    __asm__ volatile("svc #0" :: "r"(x0), "r"(x8) : "memory");
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8) : "memory");
 }
 
 /* Log a string to the kernel UART */
@@ -58,7 +66,7 @@ SLMOS_USER_SYSCALL_INLINE void sys_log(const char *str, uint32_t len)
     register uint64_t x0 __asm__("x0") = (uint64_t)str;
     register uint64_t x1 __asm__("x1") = (uint64_t)len;
     register uint64_t x8 __asm__("x8") = SYS_LOG;
-    __asm__ volatile("svc #0" :: "r"(x0), "r"(x1), "r"(x8) : "memory");
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x1), "r"(x8) : "memory");
 }
 
 /* Send a message to a topic */
@@ -72,7 +80,10 @@ SLMOS_USER_SYSCALL_INLINE int sys_send(const char *topic, const char *data, uint
     return (int)(int64_t)x0;
 }
 
-/* Receive a message */
+/* Take one message addressed to the component the calling task runs. The
+ * payload in buf is always NUL-terminated and cut to len - 1 bytes.
+ * Returns 0, or -1 if none is waiting, the task runs no component, or an
+ * argument is rejected (len 0 is). timeout_ms is ignored. */
 SLMOS_USER_SYSCALL_INLINE int sys_recv(char *topic_out, char *buf, uint32_t len, uint32_t timeout_ms)
 {
     register uint64_t x0 __asm__("x0") = (uint64_t)topic_out;

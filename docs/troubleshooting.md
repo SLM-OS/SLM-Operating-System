@@ -215,7 +215,7 @@ Sizes are per platform in `kernel/include/config.h`:
 | Model weight pool | 256 MB | 512 MB | 1024 MB |
 | Model workspace pool | 128 MB | 256 MB | 256 MB |
 | Rust heap (`RUST_HEAP_MB`) | 4 MB | 256 MB | 1024 MB |
-| RAM disk at `/mnt/files` | 32 MB | 32 MB | 64 MB |
+| `/mnt/files` (RAM disk; on Pi 5 the RAM copy of the SD card store) | 32 MB | 32 MB | 64 MB |
 | Task stack (`STACK_SIZE`) | 256 KB | 256 KB | 256 KB |
 
 Pools allocate 2 MB blocks and are capped at 1024 MB each. `model pools` shows

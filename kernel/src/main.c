@@ -34,11 +34,8 @@
 #include "vfs.h"
 #include "component.h"
 #include "blkdev.h"
-#include "persistent_lfs_store.h"
-#include "ramdisk.h"
+#include "files_mount.h"
 #include "littlefs_slm.h"
-#include "littlefs_vfs.h"
-#include "blob_autoload.h"
 #include "boot_media.h"
 #include "boot_source.h"
 #include "boot_models.h"
@@ -46,7 +43,6 @@
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "../gpu/nvidia/ga10b_cold.h"
 #endif
-#include "help.h"
 #include "oplib_pool.h"
 #include "rng.h"
 #if defined(ENABLE_NETWORKING)
@@ -574,135 +570,8 @@ void kernel_main(void *dtb)
     blkdev_init();
     littlefs_init();
 
-    {
-        struct lfs_mount *lfs_mnt = NULL;
-        bool seed_defaults = true;
-        bool persistent_files_mounted = false;
-        struct blkdev *files_dev =
-            persistent_lfs_store_create("filesstore0", &seed_defaults);
-
-        if (files_dev && blkdev_register(files_dev) == BLKDEV_OK) {
-            lfs_mnt = littlefs_mount_at("/mnt/files", files_dev, seed_defaults);
-            if (lfs_mnt) {
-                persistent_files_mounted = true;
-                INFO("  LittleFS mounted at /mnt/files (persistent boot-FAT image)");
-            } else {
-                WARN("Failed to mount persistent LittleFS store; reformatting backing image");
-                if (persistent_lfs_store_reset(files_dev) == BLKDEV_OK) {
-                    seed_defaults = true;
-                    lfs_mnt = littlefs_mount_at("/mnt/files", files_dev, true);
-                }
-                if (lfs_mnt) {
-                    persistent_files_mounted = true;
-                    INFO("  LittleFS mounted at /mnt/files (persistent boot-FAT image, reformatted)");
-                } else {
-                    WARN("Failed to recover persistent LittleFS store; falling back to RAM disk");
-                }
-            }
-        } else if (files_dev) {
-            WARN("Failed to register persistent LittleFS store; falling back to RAM disk");
-            persistent_lfs_store_destroy(files_dev);
-        }
-
-        if (!lfs_mnt) {
-            struct blkdev *ramdisk = ramdisk_create_default("ramdisk0");
-            seed_defaults = true;
-            if (ramdisk) {
-                if (blkdev_register(ramdisk) == BLKDEV_OK) {
-                    lfs_mnt = littlefs_mount_at("/mnt/files", ramdisk, true);
-                    if (lfs_mnt) {
-                        INFO("  LittleFS mounted at /mnt/files (1 MB RAM fallback)");
-                    } else {
-                        WARN("Failed to mount LittleFS");
-                    }
-                } else {
-                    WARN("Failed to register RAM disk");
-                }
-            } else {
-                WARN("Failed to create RAM disk");
-            }
-        }
-
-        if (lfs_mnt) {
-            /* Standard device-local storage layout for host tooling,
-             * runtime policy blobs, and boot-managed copies. */
-            (void)littlefs_mkdir(lfs_mnt, "/policies");
-            (void)littlefs_mkdir(lfs_mnt, "/models");
-            (void)littlefs_mkdir(lfs_mnt, "/autoload");
-
-            if (seed_defaults) {
-                int f = littlefs_file_open(lfs_mnt, "/hello.txt",
-                                           LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-                if (f >= 0) {
-                    const char msg[] = "Hello from SLM-OS LittleFS!\n";
-                    littlefs_file_write(lfs_mnt, f, msg, sizeof(msg) - 1);
-                    littlefs_file_close(lfs_mnt, f);
-                }
-
-                f = littlefs_file_open(lfs_mnt, "/readme.txt",
-                                       LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-                if (f >= 0) {
-                    const char readme[] =
-                        "SLM-OS LittleFS File System\n"
-                        "===========================\n"
-                        "This filesystem is persisted in 0:/slmstore/files.lfs\n"
-                        "on the boot FAT volume when that storage is available.\n";
-                    littlefs_file_write(lfs_mnt, f, readme, sizeof(readme) - 1);
-                    littlefs_file_close(lfs_mnt, f);
-                }
-            }
-
-            /* Boot-managed files under /mnt/files/help, demo scripts,
-             * and embedded sample assets are refreshed every boot so
-             * built-in admin/demo commands continue to work even on an
-             * existing persistent filesystem. */
-            if (help_init() == 0) {
-                INFO("  Help system initialized (/mnt/files/help/)");
-            }
-
-            /* Write demo script to filesystem */
-            {
-                extern int demo_init(void);
-                demo_init();
-            }
-
-            if (persistent_files_mounted) {
-                persistent_lfs_store_suspend_sync(files_dev);
-            }
-            blob_autoload_init();
-            if (persistent_files_mounted) {
-                persistent_lfs_store_resume_sync(files_dev);
-                (void)files_dev->ops->sync(files_dev);
-            }
-
-            /* Phase 6.2c: write the embedded scheduler MLP .hef
-             * (if the kernel was built with SCHEDULER_HEF_BLOB=...)
-             * so `hailo load /mnt/files/scheduler_mlp.hef sched`
-             * can reach it. Stub is a no-op when not embedded. */
-            {
-                extern int sched_hef_init(void);
-                sched_hef_init();
-            }
-
-            /* Phase 8: write the embedded user .hef (if built with
-             * USER_HEF_BLOB=...) to /mnt/files/user.hef so Lua
-             * scripts can reach it without a FAT driver. Stub is
-             * a no-op when not embedded. */
-            {
-                extern int user_hef_init(void);
-                user_hef_init();
-            }
-
-            /* Write the embedded MNIST test digits (if built with
-             * MNIST_DIGITS_DIR=...) to /mnt/files/digits/ so
-             * slm.model_infer_file() has a known-good demo set
-             * out of the box. Stub is a no-op when not embedded. */
-            {
-                extern int mnist_digit_init(void);
-                mnist_digit_init();
-            }
-        }
-    }
+    /* /mnt/files is mounted by files_init(), after the boot-media gate
+     * (#1551). */
 
     /* Initialize Rust runtime */
     INFO("Initializing Rust runtime...");
@@ -981,7 +850,8 @@ void kernel_main(void *dtb)
     /* Initialize scheduler and IPC AFTER all initial PMM allocations.
      * scheduler_init() signals secondary CPUs to proceed with their own
      * allocations (idle task stacks). Doing it here ensures CPU 0's
-     * allocations (ramdisk, Rust heap, model memory) are complete. */
+     * allocations (Rust heap, model memory) are complete. The memory for
+     * /mnt/files is allocated after it, by files_init(). */
     uart_puts("\n");
     scheduler_init();
 
@@ -991,6 +861,12 @@ void kernel_main(void *dtb)
      * this gate, calling sdhci_create_bcm2712 from VFS init would
      * busy-wait long enough that secondaries time out. */
     boot_media_allow_creates();
+
+    /* /mnt/files, on the SD card when there is one. The gate above has to be
+     * open: before #1551 the mount ran in front of it, never saw the card
+     * and always took the RAM disk. The AI policies below may load blobs
+     * from /mnt/files, so it goes first. */
+    files_init();
 
 #ifdef CONFIG_AI_SCHEDULER
     /* Register the CPU-MLP inference-device backend BEFORE the AI

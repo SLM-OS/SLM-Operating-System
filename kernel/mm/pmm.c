@@ -23,6 +23,9 @@
 #include "spinlock.h"
 #include "dtb.h"
 #include "timer.h"
+#if defined(PLATFORM_X86_64)
+#include "x86_memmap.h"
+#endif
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 #include "camrtc_layout.h"   /* CAMRTC_FRAME_BUFFER_PHYS / _END */
 #endif
@@ -84,7 +87,7 @@ static struct {
 
     uintptr_t heap_start;           /* First allocatable address (aligned) */
     uintptr_t heap_end;             /* End of allocatable memory */
-    size_t total_pages;             /* Total pages in heap */
+    size_t total_pages;             /* Pages in heap (x86-64: without holes) */
     size_t free_pages;              /* Currently free pages */
     size_t reserved_pages;          /* Pages reserved for kernel */
 
@@ -479,7 +482,9 @@ static void pmm_chk_init_report(void)
             }
         }
     }
-    for (size_t i = 0; i < buddy_state.total_pages; i++) {
+    /* The address range, not total_pages: that leaves out holes on x86-64. */
+    size_t span = (buddy_state.heap_end - buddy_state.heap_start) >> PAGE_SHIFT;
+    for (size_t i = 0; i < span; i++) {
         if (block_state[i] != BLOCK_ALLOCATED) {
             free_state++;
         }
@@ -1596,11 +1601,8 @@ void pmm_init(void)
 #if defined(PLATFORM_X86_64)
     /* On x86-64, RAM_SIZE in platform.h is the MAX array size, not actual RAM.
      * Use the detected RAM end from vmm_init() (Multiboot2 memory map). */
-    {
-        extern uintptr_t x86_detected_ram_end;
-        if (x86_detected_ram_end > 0) {
-            buddy_state.heap_end = x86_detected_ram_end;
-        }
+    if (x86_detected_ram_end > 0) {
+        buddy_state.heap_end = x86_detected_ram_end;
     }
 #endif
 
@@ -1663,6 +1665,23 @@ void pmm_init(void)
     pmm_add_region_split(CAMRTC_FRAME_BUFFER_END, 0xBDE00000UL);  /* Last 2MB reserved for NC memory */
     pmm_add_region_split(0xC2000000UL, 0xFFFE0000UL);
     pmm_add_region_split(0x100000000UL, 0x240000000UL);
+#elif defined(PLATFORM_X86_64)
+    /*
+     * Only what the loader's memory map marks available (#1553). ACPI
+     * tables, firmware areas and the device window below 4 GB lie inside
+     * [heap_start, heap_end) too; their pages stay BLOCK_ALLOCATED, so a
+     * free block never merges across them.
+     */
+    static struct x86_ram_region regions[X86_MAX_RAM_REGIONS];
+    size_t n_regions = x86_ram_regions(buddy_state.heap_start,
+                                       buddy_state.heap_end,
+                                       regions, X86_MAX_RAM_REGIONS);
+    for (size_t i = 0; i < n_regions; i++) {
+        pmm_add_region_split(regions[i].start, regions[i].end);
+    }
+    /* The holes are no memory: leave them out of the total, or the
+     * statistics count them as used. */
+    buddy_state.total_pages = buddy_state.free_pages;
 #else
     pmm_add_region_split(buddy_state.heap_start, buddy_state.heap_end);
 #endif

@@ -114,11 +114,17 @@ SIPI, waits again, and otherwise prints `SIPI timeout` and leaves the CPU offlin
 
 The AP enters `ap_entry_64()`, which installs its TSS before any interrupt can
 fire, initialises its local APIC and timer, marks itself online, waits for the
-scheduler, creates its idle task (`scheduler_init_secondary()`), starts its timer
-and unmasks interrupts. A timer interrupt that is already pending by then takes it
-into `schedule()`, and it never returns to the boot stack. The explicit
-`scheduler_start(0)` call that follows names the wrong CPU's run queue; it is not
-reached as long as that interrupt is pending (#1550).
+scheduler, creates its idle task (`scheduler_init_secondary()`) and calls
+`scheduler_start()` with its own CPU id. Interrupts stay masked until
+`scheduler_start()` enables them, after it has set the current task and
+`preempt_disabled`. The wait is much longer than a tick period, so a timer interrupt
+is normally pending by then; it is taken with `preempt_disabled` set, counted, and
+does not switch. `scheduler_start()` then switches to the first task and never
+returns to the boot stack. Until #1550 the AP enabled interrupts itself, the pending
+tick switched it away early, and that hid a `scheduler_start(0)` naming CPU 0's run
+queue. `test_ap_scheduler_start_own_cpu` and
+`test_ap_pending_boot_tick_does_not_switch` check both halves, and the `apstart` step
+of `make test-sched-wake PLATFORM=X86_64` repeats them with no tick pending.
 
 ---
 
@@ -537,8 +543,6 @@ cpu_count` (stale `task->assigned_cpu` values from a prior migration).
 - A sleeper woken by a tick inside its own CPU's switch window can wait one more tick
   (#1558).
 - The per-CPU placement `bench smp` reports is not reliable (#1200).
-- An x86-64 AP enters the scheduler only through a pending timer interrupt; the call written
-  for it passes CPU 0's id (#1550).
 - `smp_boot.S` and `STACK_SIZE` disagree on the boot-stack size (#1403).
 
 ---

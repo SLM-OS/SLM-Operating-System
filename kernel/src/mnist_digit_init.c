@@ -60,13 +60,7 @@ static int write_blob(struct lfs_mount *mnt, const struct digit_blob *b)
     size_t len = (size_t)(b->end - b->start);
     if (len != MNIST_DIGIT_FIXTURE_BYTES) return -1;
 
-    int f = littlefs_file_open(mnt, b->path,
-                               LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (f < 0) return -1;
-
-    int rc = littlefs_file_write(mnt, f, b->start, len);
-    littlefs_file_close(mnt, f);
-    return rc < 0 ? -1 : 0;
+    return littlefs_put_file(mnt, b->path, b->start, len) == 0 ? 0 : -1;
 }
 
 int mnist_digit_init(void)
