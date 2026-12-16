@@ -28,6 +28,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include "oplib_weights_pool.h"     /* W2 weight staging */
 #ifdef PLATFORM_JETSON_ORIN_NANO
 #include "../gpu/nvidia/ga10b_bringup.h"
 #include "../gpu/nvidia/ga10b_cold.h"
@@ -38,7 +39,6 @@
 #include "operator_dispatch.h"      /* struct operator_dispatch_args */
 #include "oplib_dispatch.h"         /* slm_oplib_dispatch */
 #include "oplib_pool.h"             /* OPLIB_POOL_* slot offsets + accessors */
-#include "oplib_weights_pool.h"     /* W2 weight staging */
 /* cache_clean_range / cache_invalidate_range come from gpu.h above
  * (already included on the non-Jetson side). The kernel/include/cache.h
  * variant has a stricter signature (const volatile void *) and would
@@ -2568,38 +2568,6 @@ int slm_runtime_dispatch_embedding_simt(uint64_t table_gpu_va,
     return 0;
 }
 
-/* W2: stage CPU weight bytes into the cold channel's GPU weights
- * pool. See oplib_weights_pool.h for the staging mechanism. The lock guards
- * the (alloc, stage) pair so a concurrent dispatch can't run mid-stage and
- * observe a half-populated tensor — both `oplib_weights_pool_alloc`
- * (mutates the bump pointer) and `oplib_weights_pool_stage` (writes the
- * pool's chunks) need protection. */
-int slm_runtime_stage_weight(const void *cpu_bytes,
-                              uint64_t len,
-                              uint64_t *out_gpu_va)
-{
-    if (cpu_bytes == NULL || len == 0 || out_gpu_va == NULL) {
-        return -1;
-    }
-
-    irq_flags_t irq;
-    if (!dispatch_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;   /* CPU (#1171) */
-
-    uint64_t gva = oplib_weights_pool_alloc((size_t)len, 0);
-    if (gva == 0) {
-        dispatch_lock_release(irq);
-        return -1;
-    }
-    int rc = oplib_weights_pool_stage(gva, cpu_bytes, (size_t)len);
-    if (rc != 0) {
-        dispatch_lock_release(irq);
-        return rc;
-    }
-    *out_gpu_va = gva;
-    dispatch_lock_release(irq);
-    return 0;
-}
-
 #else  /* !PLATFORM_JETSON_ORIN_NANO */
 
 int slm_runtime_oplib_scratch_read(uint32_t slot, void *dst, uint32_t bytes)
@@ -2624,16 +2592,6 @@ int slm_runtime_dispatch_rmsnorm_simt(const void *x_cpu_in,
     (void)n;
     (void)eps_bits;
     /* Non-Jetson: no GA10B GMMU, no operator library staging. */
-    return -1;
-}
-
-int slm_runtime_stage_weight(const void *cpu_bytes,
-                              uint64_t len,
-                              uint64_t *out_gpu_va)
-{
-    (void)cpu_bytes;
-    (void)len;
-    (void)out_gpu_va;
     return -1;
 }
 
@@ -2697,3 +2655,63 @@ void slm_runtime_dispatch_stats(uint32_t op_kind,
 void slm_runtime_dispatch_stats_reset(void) { }
 
 #endif /* PLATFORM_JETSON_ORIN_NANO */
+
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(ENABLE_BOOT_TESTS)
+/* The dispatch lock for the weights pool. Test kernels also build the
+ * staging code where there is no GPU channel (#1556); the lock alone
+ * guards it there. */
+static bool weights_lock_acquire(irq_flags_t *irq)
+{
+#ifdef PLATFORM_JETSON_ORIN_NANO
+    return dispatch_lock_acquire(irq);
+#else
+    *irq = dispatch_lock_take();
+    return true;
+#endif
+}
+
+/* W2: stage CPU weight bytes into the cold channel's GPU weights
+ * pool. See oplib_weights_pool.h for the staging mechanism. The lock guards
+ * the (alloc, stage) pair so a concurrent dispatch can't run mid-stage and
+ * observe a half-populated tensor — both `oplib_weights_pool_alloc`
+ * (mutates the bump pointer) and `oplib_weights_pool_stage` (writes the
+ * pool's chunks) need protection. */
+int slm_runtime_stage_weight(const void *cpu_bytes,
+                              uint64_t len,
+                              uint64_t *out_gpu_va)
+{
+    if (cpu_bytes == NULL || len == 0 || out_gpu_va == NULL) {
+        return -1;
+    }
+
+    irq_flags_t irq;
+    if (!weights_lock_acquire(&irq)) return SLM_GPU_ERR_CHANNEL_DOWN;   /* CPU (#1171) */
+
+    uint64_t gva = oplib_weights_pool_alloc((size_t)len, 0);
+    if (gva == 0) {
+        dispatch_lock_release(irq);
+        return -1;
+    }
+    int rc = oplib_weights_pool_stage(gva, cpu_bytes, (size_t)len);
+    if (rc != 0) {
+        dispatch_lock_release(irq);
+        return rc;
+    }
+    *out_gpu_va = gva;
+    dispatch_lock_release(irq);
+    return 0;
+}
+
+#else
+
+int slm_runtime_stage_weight(const void *cpu_bytes,
+                              uint64_t len,
+                              uint64_t *out_gpu_va)
+{
+    (void)cpu_bytes;
+    (void)len;
+    (void)out_gpu_va;
+    return -1;
+}
+
+#endif /* PLATFORM_JETSON_ORIN_NANO || ENABLE_BOOT_TESTS */

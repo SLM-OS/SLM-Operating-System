@@ -83,4 +83,13 @@ size_t oplib_weights_pool_total_size(void);
  * there is none. */
 uint64_t oplib_weights_pool_gpu_va(void);
 
+/* Test seam, a no-op outside test kernels (which is why it is declared
+ * everywhere: production builds compile the test files too): serve allocation and staging from `w`, cleaning through
+ * `as`, with the allocator empty. NULL puts back the boot's own pool and
+ * what it had allocated. */
+struct oplib_wpool;
+struct oplib_gpu_as;
+void oplib_weights_pool_test_use(const struct oplib_wpool *w,
+                                 const struct oplib_gpu_as *as);
+
 #endif /* OPLIB_WEIGHTS_POOL_H */

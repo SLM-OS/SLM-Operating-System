@@ -19,7 +19,9 @@
 #include <stdbool.h>
 #include <string.h>
 
-#if defined(PLATFORM_JETSON_ORIN_NANO)
+/* Test kernels compile the real pool on every platform, so QEMU can run
+ * it over a test pool (oplib_weights_pool_test_use, #1556). */
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(ENABLE_BOOT_TESTS)
 #include "oplib_cold.h"
 #include "oplib_gpu_as.h"
 
@@ -27,11 +29,46 @@
 
 static uint64_t g_pool_bytes_used = 0;
 
+#if defined(ENABLE_BOOT_TESTS)
+static const struct oplib_wpool *g_test_pool;
+static const struct oplib_gpu_as *g_test_as;
+static uint64_t g_test_saved_used;
+
+void oplib_weights_pool_test_use(const struct oplib_wpool *w,
+                                 const struct oplib_gpu_as *as)
+{
+    if (w != NULL && g_test_pool == NULL) {
+        g_test_saved_used = g_pool_bytes_used;
+        g_pool_bytes_used = 0;
+    } else if (w == NULL && g_test_pool != NULL) {
+        g_pool_bytes_used = g_test_saved_used;
+    }
+    g_test_pool = w;
+    g_test_as = as;
+}
+#endif
+
 /* Active pool descriptor: the cold channel's SLM-OS pool while
  * oplib_cold_active() and published, else NULL (no pool). */
 static const struct oplib_wpool *cold_pool(void)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    if (g_test_pool != NULL) {
+        return g_test_pool;
+    }
+#endif
     return oplib_cold_active() ? oplib_cold_wpool() : NULL;
+}
+
+/* The address space whose `clean` publishes staged bytes. */
+static const struct oplib_gpu_as *pool_as(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    if (g_test_pool != NULL) {
+        return g_test_as;
+    }
+#endif
+    return oplib_cold_as();
 }
 
 uint64_t oplib_weights_pool_gpu_va(void)
@@ -108,7 +145,7 @@ int oplib_weights_pool_stage(uint64_t gpu_va,
     if (cw == NULL) {
         return -1;
     }
-    return oplib_wpool_write(cw, oplib_cold_as(), gpu_va, src, len) ==
+    return oplib_wpool_write(cw, pool_as(), gpu_va, src, len) ==
                    OPLIB_AS_OK ? 0 : -1;
 }
 
@@ -127,7 +164,7 @@ size_t oplib_weights_pool_total_size(void)
     return (size_t)pool_size_bytes();
 }
 
-#else  /* !PLATFORM_JETSON_ORIN_NANO */
+#else  /* !PLATFORM_JETSON_ORIN_NANO && !ENABLE_BOOT_TESTS */
 
 /* Stubs for non-Jetson platforms (QEMU, Pi 5, x86-64). The weights
  * pool is GA10B-channel-specific; on every other platform the
@@ -159,4 +196,13 @@ size_t oplib_weights_pool_bytes_used(void) { return 0; }
 size_t oplib_weights_pool_total_size(void) { return 0; }
 uint64_t oplib_weights_pool_gpu_va(void) { return 0; }
 
+#endif
+
+#if !defined(ENABLE_BOOT_TESTS)
+void oplib_weights_pool_test_use(const struct oplib_wpool *w,
+                                 const struct oplib_gpu_as *as)
+{
+    (void)w;
+    (void)as;
+}
 #endif
