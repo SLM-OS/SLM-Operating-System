@@ -5,9 +5,9 @@
  * functions by constructing mock trap frames and calling dispatch
  * directly from EL1.
  *
- * Note: Full EL0 round trips are covered on hardware by the `usertest`,
- * `mmaptest` and `userelf` shell commands. These tests validate the
- * kernel-side syscall infrastructure independently.
+ * The EL0 stub tests (#1554) are the exception: they run real EL0 tasks.
+ * Other EL0 round trips are covered on hardware by the `usertest`,
+ * `mmaptest` and `userelf` shell commands.
  */
 
 #include "test_harness.h"
@@ -957,9 +957,10 @@ static int el0_run(struct task *t, char out[USER_ABI_REPORT_LEN])
     if (!t || msg_router_subscribe(USER_ABI_TOPIC, EL0_REPORT_IDX) != 0) {
         return -1;
     }
-    /* One CPU for the task's whole life: SP_EL0 is not saved across a
-     * context switch, so an EL0 task that blocks and resumes on another
-     * CPU has the wrong user stack pointer (a separate bug, #1562). */
+    /* Pinned because of #1562, a separate bug: SP_EL0 is not saved across
+     * a context switch, so an EL0 task that blocks and resumes on another
+     * CPU has the wrong user stack pointer. On one CPU, with no other EL0
+     * task running, SP_EL0 keeps its value. Drop the pin with #1562. */
     task_set_affinity(t, cpu_count > 1 ? 1u : 0u);
     uint32_t id = t->id;
     int took = -1;
