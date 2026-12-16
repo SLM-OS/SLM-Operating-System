@@ -324,6 +324,22 @@ option(SWO_DIAG "R3 NOT-FINISHED scheduler state dump (#1262, debug only)" OFF)
 if(SWO_DIAG)
     add_compile_definitions(CONFIG_SWO_DIAG=1)
 endif()
+# PROMOTE_STRETCH_MS (#1552, hardware validation only): wait this long
+# before every block write that FatFs or `kernel promote` makes during a
+# promote, and print a marker before and after it, so that power cuts can
+# be aimed at a known step. 0 (default) compiles it out.
+set(PROMOTE_STRETCH_MS "0" CACHE STRING "Delay per block write in kernel promote, ms (validation builds)")
+if(PROMOTE_STRETCH_MS GREATER 0)
+    add_compile_definitions(CONFIG_PROMOTE_STRETCH_MS=${PROMOTE_STRETCH_MS})
+endif()
+# With PROMOTE_STRETCH_MS: before the write that switches kernels, rewrite
+# that sector for 4 times the delay, alternately with the new and the old
+# contents, so that a cut can land inside a real write of it.
+option(PROMOTE_HAMMER_SWITCH "Rewrite the switch sector during its delay (validation builds)" OFF)
+if(PROMOTE_HAMMER_SWITCH)
+    add_compile_definitions(CONFIG_PROMOTE_HAMMER_SWITCH=1)
+endif()
+
 # RACE_INJECT (epic #1365, scheduler-correctness gauntlet): debug-only delay
 # injection at racing points (kernel/include/race_inject.h). Off, the
 # RACE_INJECT_POINT() macro is empty and race_inject.c is not built.
@@ -1079,6 +1095,7 @@ set(KERNEL_SOURCES
     # surface. Compiles on every platform; non-Pi-5 platforms get
     # the no-op activate path.
     kernel/src/kernel_cmd.c
+    kernel/src/fat_entry.c
 
     # Component system and FFI (x86-64 provides stubs in platform_x86.c)
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/component.c>
