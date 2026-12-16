@@ -1578,6 +1578,10 @@ A kick that lands while the target is inside its switch window
 records it in `smp_resched_ipi_dropped[cpu]`, and `idle_task_func()` tests
 that record between `cli` and `sti; hlt` and skips the halt (#1396).
 
+A task that an interrupt handler queues on its own CPU sends no notification.
+The idle loop covers it by testing its own run queue before it waits
+(`idle_may_wait()`, #1558; `docs/smp.md` "Idle and wake, by build").
+
 ## Periodic load rebalance (`sched_rebalance_tick`)
 
 Every `REBALANCE_INTERVAL_TICKS` (default 100 = 1 s at 100 Hz) on BSP,

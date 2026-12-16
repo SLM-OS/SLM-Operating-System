@@ -104,11 +104,11 @@ void smp_resched_ipi_init(void)
  * switch window (preempt_disabled, #1236): the handler must not call
  * schedule() there, so it drops the kick and records the drop in
  * smp_resched_ipi_dropped[], and the idle loop, which tests the record
- * (smp_idle_wake_seen()) between cli and sti;hlt, skips the halt and
+ * (idle_may_wait(), sched.c) between cli and sti;hlt, skips the halt and
  * runs schedule() itself (#1396). A new x86 idle branch that halts must
  * make the same test. A call with @logical_cpu == cpu_id() is a cheap
- * no-op — self-IPI isn't needed because the caller will hit its own
- * timer tick or explicit yield().
+ * no-op. No self-IPI is needed: idle_may_wait() also tests this CPU's
+ * own run queue, so idle does not halt on a task queued here (#1558).
  */
 void smp_notify_cpu(uint32_t logical_cpu)
 {
