@@ -35,6 +35,7 @@
 #include "ioapic.h"             /* ioapic_irq_is_masked */
 #include "x86_smp.h"            /* x86_ap_entry_misaligned, smp_resched_ipi_count */
 #include "sched.h"              /* preempt_disabled[], sched_diag[] */
+#include "uart.h"               /* uart_printf */
 
 /* ============================================================================
  * External Symbols from Boot Code
@@ -1007,6 +1008,78 @@ static void test_ap_entry_stack_sysv_aligned(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0, x86_ap_entry_misaligned);
 }
+
+#if defined(ENABLE_BOOT_TESTS)      /* sched_start_seen[]; main kernels build this file too */
+/*
+ * Test: every AP enters the scheduler through scheduler_start() with its own
+ * CPU id (#1550). The argument selects the run queue to lock and pick from
+ * and the preempt_disabled[] slot, so another CPU's id makes the AP run that
+ * CPU's first task. `make test-sched-wake PLATFORM=X86_64` repeats it with
+ * AP_NO_BOOT_TICK=ON, where no tick is pending when the AP gets there.
+ */
+static void test_ap_scheduler_start_own_cpu(void)
+{
+    uint32_t wrong = 0;
+    uint32_t aps = 0;
+
+    for (uint32_t c = 1; c < MAX_CPUS; c++) {
+        if (!cpu_data[c].online) {
+            continue;
+        }
+        aps++;
+        uint32_t seen = sched_start_seen[c].arg1;
+        if (seen == c + 1u) {
+            continue;
+        }
+        wrong++;
+        if (seen == 0) {
+            uart_printf("[AP-START] CPU %u never reached scheduler_start()\n", c);
+        } else {
+            uart_printf("[AP-START] CPU %u called scheduler_start(%u)\n", c, seen - 1u);
+        }
+    }
+    TEST_ASSERT_TRUE(aps > 0);
+    TEST_ASSERT_EQUAL_UINT32(0, wrong);
+}
+
+/*
+ * Test: a tick already pending when an AP enters the scheduler is taken
+ * inside scheduler_start()'s switch window, with preempt_disabled set, and
+ * does not switch away: scheduler_start() goes on to its own switch_to()
+ * (#1550). Every AP normally has one pending, since it waits masked for
+ * scheduler_init() for much longer than a tick period. With
+ * AP_NO_BOOT_TICK=ON none has, and only the switch is checked.
+ */
+static void test_ap_pending_boot_tick_does_not_switch(void)
+{
+    uint32_t wrong = 0;
+    uint32_t aps = 0;
+    uint32_t pending = 0;
+
+    for (uint32_t c = 1; c < MAX_CPUS; c++) {
+        if (!cpu_data[c].online) {
+            continue;
+        }
+        aps++;
+        uint32_t tick = x86_ap_boot_tick_pending[c];
+        uint32_t pd1 = sched_start_seen[c].first_tick_pd1;
+        uint32_t switched = sched_start_seen[c].switched;
+        uart_printf("[AP-START] CPU %u tick_pending=%u first_tick_preempt_disabled=%d "
+                    "start_switched=%u\n", c, tick, (int)pd1 - 1, switched);
+        pending += tick;
+        if (switched != 1u || (tick && pd1 != 2u)) {
+            wrong++;
+        }
+    }
+    TEST_ASSERT_TRUE(aps > 0);
+#if defined(CONFIG_AP_NO_BOOT_TICK)
+    TEST_ASSERT_EQUAL_UINT32(0, pending);
+#else
+    TEST_ASSERT_EQUAL_UINT32(aps, pending);
+#endif
+    TEST_ASSERT_EQUAL_UINT32(0, wrong);
+}
+#endif
 
 /*
  * Test: two cooperatively-yielding tasks both make progress (#91).
@@ -3960,6 +4033,10 @@ int test_suite_x86_boot(void)
     RUN_TEST(test_new_task_runs_and_yields);
     RUN_TEST(test_new_task_initial_rsp_sysv_aligned);
     RUN_TEST(test_ap_entry_stack_sysv_aligned);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_TEST(test_ap_scheduler_start_own_cpu);
+    RUN_TEST(test_ap_pending_boot_tick_does_not_switch);
+#endif
     RUN_TEST(test_two_tasks_yield_both_advance);
     RUN_TEST(test_new_task_preemptible_on_first_timeslice);
     RUN_TEST(test_sleep_ms_on_bsp);
