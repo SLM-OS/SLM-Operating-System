@@ -7936,8 +7936,8 @@ int cmd_nvgpu(int argc, char *argv[])
     if (strcmp(argv[1], "weights-pool") == 0) {
         if (argc < 3 || strcmp(argv[2], "status") == 0) {
             /* `nvgpu weights-pool status` — the cold weights pool
-             * (`nvgpu oplib wpool`) and how much of the bump
-             * allocator has been consumed. */
+             * (`nvgpu oplib wpool`) and how many bytes
+             * loaded models have staged in it. */
             uint64_t total = (uint64_t)oplib_weights_pool_total_size();
             uint64_t used  = (uint64_t)oplib_weights_pool_bytes_used();
             shell_printf("[weights-pool] gpu_va=0x%lx size=%lu B used=%lu B\r\n",

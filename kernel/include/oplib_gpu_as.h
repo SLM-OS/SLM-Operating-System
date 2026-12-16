@@ -56,6 +56,10 @@ struct oplib_gpu_as {
     int (*tlb_invalidate)(void *ctx);
     /* Clean CPU writes to DRAM (the GPU is not cache-coherent). */
     void (*clean)(void *ctx, const void *p, size_t len);
+    /* Drop the GPU L2's copies of system memory, so the GPU re-reads
+     * memory the CPU rewrote. Called with the GPU dispatch lock held.
+     * OPLIB_AS_OK or negative; NULL when there is no GPU (tests). */
+    int (*evict)(void *ctx);
 };
 
 /* Error codes (negative). */
@@ -142,7 +146,7 @@ int oplib_gpu_as_ensure_qmd_pool(const struct oplib_gpu_as *as,
 
 /* ---- Weights pool on SLM-OS-owned memory ----
  *
- * One contiguous GPU VA range (what oplib_weights_pool's bump
+ * One contiguous GPU VA range (what oplib_weights_pool's
  * allocator hands out) backed by `n_chunks` physically contiguous
  * chunks. Every chunk is CPU-reachable, so staging is a memcpy +
  * clean. (The removed kexec pool was IOVMM-stitched and filled by the

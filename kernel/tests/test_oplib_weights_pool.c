@@ -232,6 +232,162 @@ static void test_oplib_weights_pool_failed_stage_leaks_nothing(void)
     TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)used);
 }
 
+static int g_wp_evict_rc;
+static unsigned g_wp_evicts;
+static unsigned g_wp_evict_staged;       /* g_wp_staged at the last evict */
+
+static int wp_evict(void *ctx)
+{
+    (void)ctx;
+    g_wp_evicts++;
+    g_wp_evict_staged = g_wp_staged;
+    return g_wp_evict_rc;
+}
+
+/* Every staged tensor is followed by a GPU L2 evict, after its copy: the
+ * range may have held another model's weights. If the evict fails the
+ * tensor is not staged. */
+static void test_oplib_weights_pool_stage_evicts_gpu_l2(void)
+{
+    static const uint8_t src[64];
+    wp_begin();
+    g_wp_as.evict = wp_evict;
+    g_wp_evict_rc = OPLIB_AS_OK;
+    g_wp_evicts = 0;
+    uint64_t va = 0, va2 = 0;
+    int rc = slm_runtime_stage_weight(src, sizeof(src), &va);
+    unsigned evicts = g_wp_evicts, after = g_wp_evict_staged;
+    g_wp_evict_rc = OPLIB_AS_ERR_BUSY;
+    int rc2 = slm_runtime_stage_weight(src, sizeof(src), &va2);
+    size_t used = oplib_weights_pool_bytes_used();
+    wp_end();
+
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_UINT32(1, evicts);
+    TEST_ASSERT_EQUAL_UINT32(1, after);
+    TEST_ASSERT_TRUE(rc2 < 0);
+    TEST_ASSERT_EQUAL_HEX64(0, va2);
+    TEST_ASSERT_EQUAL_UINT64(sizeof(src), (uint64_t)used);
+}
+
+/* Only an exact live allocation can be freed, and only once. */
+static void test_oplib_weights_pool_free_rejects_bad_ranges(void)
+{
+    static const uint8_t src[300];
+    wp_begin();
+    uint64_t a = oplib_weights_pool_alloc(300, 0);
+    uint64_t b = oplib_weights_pool_alloc(300, 0);
+    int bad = 0;
+    bad += oplib_weights_pool_free(a, 299) == 0;
+    bad += oplib_weights_pool_free(a, 0) == 0;
+    bad += oplib_weights_pool_free(a + 256u, 44) == 0;
+    bad += oplib_weights_pool_free(a, (size_t)(b - a) + 300u) == 0;  /* both at once */
+    bad += oplib_weights_pool_free(b + 1024u, 300) == 0;
+    bad += oplib_weights_pool_free(0, 300) == 0;
+    bad += oplib_weights_pool_free(UINT64_MAX, 300) == 0;
+    uint64_t used = oplib_weights_pool_bytes_used();
+    int first = slm_runtime_release_weight(a, 300);
+    int again = slm_runtime_release_weight(a, 300);
+    uint64_t used_b = oplib_weights_pool_bytes_used();
+    int into_freed = oplib_weights_pool_stage(a, src, 300);
+    int past_end = oplib_weights_pool_stage(b + 1u, src, 300);
+    int into_b = oplib_weights_pool_stage(b + 1u, src, 299);
+    wp_end();
+
+    TEST_ASSERT_TRUE(a != 0 && b != 0);
+    TEST_ASSERT_EQUAL_INT(0, bad);
+    TEST_ASSERT_EQUAL_UINT64(600, used);
+    TEST_ASSERT_EQUAL_INT(0, first);
+    TEST_ASSERT_TRUE(again < 0);
+    TEST_ASSERT_EQUAL_UINT64(300, used_b);
+    TEST_ASSERT_TRUE(into_freed < 0);
+    TEST_ASSERT_TRUE(past_end < 0);
+    TEST_ASSERT_EQUAL_INT(0, into_b);
+}
+
+/* Neighbouring frees become one gap in any order; alignment holds in a
+ * reused gap; a request that fits no single gap fails. */
+static void test_oplib_weights_pool_gaps_merge_and_align(void)
+{
+    static const uint8_t order[6][3] = {
+        {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0},
+    };
+    unsigned bad = 0;
+    wp_begin();
+    for (unsigned o = 0; o < 6u; o++) {
+        uint64_t va[4];
+        for (unsigned i = 0; i < 4u; i++) {
+            va[i] = oplib_weights_pool_alloc(1024, 0);
+            bad += va[i] != WP_GPU_VA + i * 1024u;
+        }
+        bad += oplib_weights_pool_alloc(1, 1) != 0;           /* full */
+        for (unsigned i = 0; i < 3u; i++) {
+            bad += oplib_weights_pool_free(va[order[o][i]], 1024) != 0;
+        }
+        bad += oplib_weights_pool_alloc(3073, 0) != 0;
+        uint64_t big = oplib_weights_pool_alloc(3072, 0);
+        bad += big != WP_GPU_VA;
+        bad += oplib_weights_pool_free(big, 3072) != 0;
+        /* 1 byte at the base leaves the next 1024-aligned start at 1024. */
+        uint64_t one = oplib_weights_pool_alloc(1, 1);
+        uint64_t al = oplib_weights_pool_alloc(2048, 1024);
+        bad += one != WP_GPU_VA || al != WP_GPU_VA + 1024u;
+        /* 768 bytes are left at 256: they fit, 769 do not. */
+        bad += oplib_weights_pool_alloc(769, 0) != 0;
+        uint64_t mid = oplib_weights_pool_alloc(768, 0);
+        bad += mid != WP_GPU_VA + 256u;
+        bad += oplib_weights_pool_alloc(1, (size_t)1 << 63) != 0;
+        bad += oplib_weights_pool_alloc(SIZE_MAX, 0) != 0;
+        oplib_weights_pool_reset();
+    }
+    /* Two gaps of 1024 don't serve 2048. */
+    uint64_t v[4];
+    for (unsigned i = 0; i < 4u; i++) {
+        v[i] = oplib_weights_pool_alloc(1024, 0);
+    }
+    bad += oplib_weights_pool_free(v[0], 1024) != 0;
+    bad += oplib_weights_pool_free(v[2], 1024) != 0;
+    bad += oplib_weights_pool_alloc(2048, 0) != 0;
+    /* A full table refuses, and one free makes room for one more. */
+    oplib_weights_pool_reset();
+    uint64_t last = 0;
+    for (unsigned i = 0; i < OPLIB_WEIGHTS_POOL_TEST_MAX_ALLOCS; i++) {
+        last = oplib_weights_pool_alloc(16, 16);
+        bad += last == 0;
+    }
+    bad += oplib_weights_pool_alloc(16, 16) != 0;
+    bad += oplib_weights_pool_free(last, 16) != 0;
+    bad += oplib_weights_pool_alloc(16, 16) != last;
+    wp_end();
+    TEST_ASSERT_EQUAL_UINT32(0, bad);
+}
+
+/* Two models, unloaded in either order: the one still loaded keeps its
+ * bytes, and the pool ends empty. */
+static void test_oplib_weights_pool_two_models_either_order(void)
+{
+    unsigned bad = 0;
+    for (unsigned first = 0; first < 2u; first++) {
+        static const uint8_t tag[2] = {0xA1, 0xB2};
+        unsigned st = 0;
+        wp_begin();
+        int h[2] = {wp_load(tag[0], &st), wp_load(tag[1], &st)};
+        size_t both = oplib_weights_pool_bytes_used();
+        bad += h[0] < 0 || h[1] < 0 || both == 0;
+        bad += rust_slm_unload((uint32_t)h[first]) != 0;
+        bad += oplib_weights_pool_bytes_used() != both / 2u;
+        int n = wp_load(0xC3, &st);              /* reuses the first one's space */
+        bad += n < 0 || st != WP_TENSORS;
+        bad += wp_count_tag(tag[1u - first]) != 1u || wp_count_tag(tag[first]) != 0u;
+        bad += rust_slm_unload((uint32_t)h[1u - first]) != 0;
+        bad += wp_count_tag(0xC3) != 1u;
+        bad += n >= 0 && rust_slm_unload((uint32_t)n) != 0;
+        bad += oplib_weights_pool_bytes_used() != 0;
+        wp_end();
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, bad);
+}
+
 int test_suite_oplib_weights_pool(void)
 {
     UnityBegin("test_oplib_weights_pool.c");
@@ -244,5 +400,9 @@ int test_suite_oplib_weights_pool(void)
     RUN_TEST(test_oplib_weights_pool_unload_frees_only_its_model);  /* #1556 */
     RUN_TEST(test_oplib_weights_pool_failed_load_leaks_nothing);    /* #1556 */
     RUN_TEST(test_oplib_weights_pool_failed_stage_leaks_nothing);   /* #1556 */
+    RUN_TEST(test_oplib_weights_pool_stage_evicts_gpu_l2);          /* #1556 */
+    RUN_TEST(test_oplib_weights_pool_free_rejects_bad_ranges);      /* #1556 */
+    RUN_TEST(test_oplib_weights_pool_gaps_merge_and_align);         /* #1556 */
+    RUN_TEST(test_oplib_weights_pool_two_models_either_order);      /* #1556 */
     return UnityEnd();
 }

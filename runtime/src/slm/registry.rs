@@ -288,11 +288,14 @@ impl LoadedSlm {
 
     /// W2 mutating helper: record a freshly-staged tensor in the
     /// map. Caller is `slm load` (W3) once it has called the
-    /// staging FFI and gotten a `GpuTensorRef` back. Replaces any
-    /// existing entry for `name` — the load path stages each
-    /// tensor at most once per `slm load` call.
+    /// staging FFI and gotten a `GpuTensorRef` back. The model owns the
+    /// staged tensor from here: an entry it replaces (a GGUF that names
+    /// a tensor twice) goes back to the pool, and the rest do when the
+    /// model is dropped.
     pub fn insert_gpu_tensor(&mut self, name: String, ref_: GpuTensorRef) {
-        self.gpu_tensor_map.insert(name, ref_);
+        if let Some(old) = self.gpu_tensor_map.insert(name, ref_) {
+            release_gpu_tensor(old);
+        }
     }
 
     fn weight_buffer(&self) -> Option<&[u8]> {
@@ -309,6 +312,26 @@ impl LoadedSlm {
             core::slice::from_raw_parts(ptr.as_ptr(), self.weight_data_len)
         };
         Some(slice)
+    }
+}
+
+fn release_gpu_tensor(t: GpuTensorRef) {
+    if !crate::inference::gpu_slm::OperatorLibraryBackend::release_tensor(t) {
+        // SAFETY: a NUL-terminated literal. No lock is held here.
+        unsafe { kernel_ffi::uart_puts(b"[slm] GPU weights pool refused a release\n\0".as_ptr()) };
+    }
+}
+
+/// Gives the model's staged tensors back to the GPU weights pool (#1556),
+/// however it goes: `slm unload`, or a load that staged them and then found
+/// no free slot. The forward pass looks tensors up under the registry lock,
+/// and a model is dropped only once it is out of the table, so nothing can
+/// start a dispatch on them any more.
+impl Drop for LoadedSlm {
+    fn drop(&mut self) {
+        for t in core::mem::take(&mut self.gpu_tensor_map).into_values() {
+            release_gpu_tensor(t);
+        }
     }
 }
 
@@ -719,7 +742,7 @@ pub fn load_slm(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
     /* W3: stage every supported tensor into the GPU weights pool.
      * Failures are non-fatal — `OperatorLibraryBackend::stage_tensor`
      * returns `Err(NotAvailable)` when there is no weights pool (no
-     * cold channel), the bump allocator is exhausted, or the staging backend
+     * cold channel), the pool is full, or the staging backend
      * itself is unavailable. In all those cases the tensor stays out
      * of `gpu_tensor_map` and forward.rs's hybrid wrappers (W4-W7)
      * fall through to the CPU path on lookup miss.
@@ -1195,11 +1218,8 @@ fn populate_gpu_tensor_map(
     let mut staged = 0usize;
     let mut failed = 0usize;
 
-    /* Borrow `entry.tensors` separately from `entry.gpu_tensor_map`
-     * so the loop can mutate the map while iterating the slice. The
-     * slice borrow ends when this scope closes. */
-    let infos: &[OwnedTensorInfo] = entry.tensors.as_slice();
-    for info in infos {
+    for i in 0..entry.tensors.len() {
+        let info = &entry.tensors[i];
         let Some(range) = tensor_byte_range(info, tensor_data_start, buffer.len())
         else {
             /* Unsupported quant or shape overflow — skip silently;
@@ -1210,7 +1230,8 @@ fn populate_gpu_tensor_map(
         let bytes = &buffer[range];
         match crate::inference::gpu_slm::OperatorLibraryBackend::stage_tensor(bytes) {
             Ok(gref) => {
-                entry.gpu_tensor_map.insert(info.name.clone(), gref);
+                let name = info.name.clone();
+                entry.insert_gpu_tensor(name, gref);
                 staged += 1;
             }
             Err(_) => {
@@ -2046,6 +2067,51 @@ mod tests {
         assert!(get_info(idx).is_none());
         let idx2 = load_slm(b"b", &bytes).expect("load b");
         assert_eq!(idx2, 0, "slot 0 should be reused after unload");
+    }
+
+    /// #1556: every way a model goes gives back what it staged, once (the
+    /// stand-in pool panics on a second release).
+    #[test]
+    fn staged_tensors_are_released_once_with_their_model() {
+        use crate::inference::gpu_slm::test_pool;
+        let _serial = TestSerialGuard::new();
+        ensure_mm_initialized();
+        reset_for_tests();
+        test_pool::enable(true);
+        let bytes = build_qwen_gguf_with_vocab(8);
+        let a = load_slm(b"a", &bytes).expect("load a");
+        let per_model = test_pool::live();
+        assert!(per_model > 0, "the load staged nothing");
+        let b = load_slm(b"b", &bytes).expect("load b");
+        unload_slm(a).expect("unload a");
+        assert_eq!(test_pool::live(), per_model);
+        assert_eq!(with_loaded_slm(b, |m| m.gpu_tensor_map().len()), Some(per_model));
+        unload_slm(b).expect("unload b");
+        assert_eq!(test_pool::live(), 0);
+
+        // No free slot: the refused load keeps nothing.
+        for _ in 0..SLM_MAX_SLOTS {
+            load_slm(b"m", &bytes).expect("fill");
+        }
+        assert!(load_slm(b"extra", &bytes).is_err());
+        assert_eq!(test_pool::live(), SLM_MAX_SLOTS * per_model);
+        let mut copy = bytes.clone();
+        let ptr = core::ptr::NonNull::new(copy.as_mut_ptr()).unwrap();
+        assert!(load_slm_borrow_pages(b"extra", ptr, copy.len().div_ceil(4096), copy.len()).is_err());
+        assert_eq!(test_pool::live(), SLM_MAX_SLOTS * per_model);
+        reset_for_tests();
+        assert_eq!(test_pool::live(), 0);
+
+        // A tensor staged twice under one name: the first copy goes back.
+        let i = load_slm(b"dup", &bytes).expect("load");
+        with_loaded_slm_mut(i, |m| {
+            let g = crate::inference::gpu_slm::OperatorLibraryBackend::stage_tensor(&[0u8; 16]).expect("stage");
+            m.insert_gpu_tensor(String::from("output_norm.weight"), g);
+        });
+        assert_eq!(test_pool::live(), per_model);
+        unload_slm(i).expect("unload");
+        assert_eq!(test_pool::live(), 0);
+        test_pool::enable(false);
     }
 
     #[test]

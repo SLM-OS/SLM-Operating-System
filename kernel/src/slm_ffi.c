@@ -2674,8 +2674,8 @@ static bool weights_lock_acquire(irq_flags_t *irq)
  * pool. See oplib_weights_pool.h for the staging mechanism. The lock guards
  * the (alloc, stage) pair so a concurrent dispatch can't run mid-stage and
  * observe a half-populated tensor — both `oplib_weights_pool_alloc`
- * (mutates the bump pointer) and `oplib_weights_pool_stage` (writes the
- * pool's chunks) need protection. */
+ * (changes the allocation table) and `oplib_weights_pool_stage` (writes
+ * the pool's chunks) need protection. */
 int slm_runtime_stage_weight(const void *cpu_bytes,
                               uint64_t len,
                               uint64_t *out_gpu_va)
@@ -2694,12 +2694,26 @@ int slm_runtime_stage_weight(const void *cpu_bytes,
     }
     int rc = oplib_weights_pool_stage(gva, cpu_bytes, (size_t)len);
     if (rc != 0) {
+        (void)oplib_weights_pool_free(gva, (size_t)len);   /* just allocated */
         dispatch_lock_release(irq);
         return rc;
     }
     *out_gpu_va = gva;
     dispatch_lock_release(irq);
     return 0;
+}
+
+/* Give a staged tensor's space back (`slm unload`, #1556). A dispatch runs
+ * from submit to completion or timeout under the lock, so no dispatch that
+ * still counts is reading the tensor here (one that timed out: see
+ * oplib_weights_pool_free). Takes the plain lock, not the channel gate: this touches no GPU
+ * state, and an unload while the channel is down must still free. */
+int slm_runtime_release_weight(uint64_t gpu_va, uint64_t len)
+{
+    irq_flags_t irq = dispatch_lock_take();
+    int rc = oplib_weights_pool_free(gpu_va, (size_t)len);
+    dispatch_lock_release(irq);
+    return rc;
 }
 
 #else
@@ -2711,6 +2725,13 @@ int slm_runtime_stage_weight(const void *cpu_bytes,
     (void)cpu_bytes;
     (void)len;
     (void)out_gpu_va;
+    return -1;
+}
+
+int slm_runtime_release_weight(uint64_t gpu_va, uint64_t len)
+{
+    (void)gpu_va;
+    (void)len;
     return -1;
 }
 
