@@ -177,7 +177,7 @@ the inputs fixed, evaluated on held-out traces, is
 | Boot to shell | ✅ | ✅ SD card | ✅ straight from UEFI firmware | ✅ QEMU and PC |
 | SMP with hardware-timer preemption | ✅ 4 cores | ✅ 4 cores | ✅ 6 cores | ✅ |
 | Networking (telnet, optional SSH) | ✅ | 🟡 bulk traffic fails (#1425) | ✅ USB Ethernet and RJ45 | 🟡 QEMU only |
-| Persistent file storage | ❌ | ❌ `/mnt/files` is a RAM disk ([#1551](https://github.com/SLM-OS/SLM-Operating-System/issues/1551)) | ❌ | ❌ |
+| Persistent file storage | ❌ | ✅ `/mnt/files` on the SD card | ❌ | ❌ |
 | Language models on the CPU | ✅ small models | 🟡 small models only | ✅ | 🟡 |
 | Language models on the GPU | — | — | ✅ Qwen2.5-1.5B, Llama-3.2-1B | ❌ blocked (#185) |
 | Camera (IMX219) | — | — | ✅ | — |
