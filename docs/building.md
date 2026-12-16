@@ -168,12 +168,12 @@ took 4 min 37 s: about 35 s of host checks, 21 s of host unit tests, 13 s per
 runtime feature set, about 80 s of deploy-script tests (they contain fixed
 waits), and 112 s for the QEMU suite.
 
-**Resource guards.** QEMU runs under `timeout` (`TEST_TIMEOUT`: 180 s for
+**Resource guards.** QEMU runs under `timeout` (`TEST_TIMEOUT`: 240 s for
 ARM64, 120 s for x86-64, 400 s with `NET_SSHD=ON`), and, where
 `systemd-run --user` works, inside a scope with `MemoryMax=3G` and
 `CPUQuota=200%`. Inside a container or a session without a systemd user
-manager the scope is skipped and only the timeout applies. On a loaded host the
-ARM64 suite has come within 10 to 17 s of the old 120 s limit (#1446); raise it
+manager the scope is skipped and only the timeout applies. The limit is a hang
+guard, not a time budget (#1446). On a host loaded enough to reach it, raise it
 with `make test TEST_TIMEOUT=600` (what CI does). A run that ends with exit code
 137 and `Killed` was stopped by the memory cap.
 

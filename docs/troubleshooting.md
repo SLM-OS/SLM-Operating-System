@@ -97,10 +97,10 @@ needed on 64-bit hosts too) or a missing `xorriso` or `mtools` (setup step 2).
 
 ## `make test`
 
-### `TIMEOUT - Tests did not complete within 180s`
+### `TIMEOUT - Tests did not complete within 240s`
 
-The QEMU suite did not finish. On a loaded host it can run close to the limit
-(#1446); rerun with `make test TEST_TIMEOUT=600` (what CI uses). If it times
+The QEMU suite did not finish. A heavily loaded host can be the cause (#1446);
+rerun with `make test TEST_TIMEOUT=600` (what CI uses). If it times
 out again, the last lines of `build/test-output.log` name the test that hung.
 Run that test alone with
 `make kernel-test TEST_FILTER=<name>` ([`testing.md`](testing.md), "Running Selected

@@ -1614,7 +1614,8 @@ refused as busy, and the hash task's busy flag and the job flag form a
 sequentially consistent handshake, so no path reads or writes a freed
 block. `bulk free` also refuses (listener stopped, store kept) while a
 transfer that started after its stop is running or the hash task has
-not left the store within 1 s, and a `bulk listen` whose grow runs out
+not left the store after 1000 sleeps of 1 ms (6.5 s in QEMU, because a
+sleep lasts up to a 10 ms tick), and a `bulk listen` whose grow runs out
 of memory frees only the blocks it added. A `bulk send` sends the whole
 store unless the last receive failed: a failed send (peer refused or
 reset) leaves the store as it was, and the next send carries it all
