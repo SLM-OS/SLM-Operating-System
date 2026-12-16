@@ -226,7 +226,7 @@ message.
 | `void msg_router_get_subscriptions(component_idx, names, count_out, max)` | Copy up to `max` topic names, 16 bytes each. |
 | `uint32_t msg_router_max_payload(void)` | 511. |
 | `void msg_router_list(void)` | Print topics and subscribers. |
-| `msg_router_flow_control_stats(busy_retries, nowait_drops)`, `_reset()` | Back-pressure counters. |
+| `msg_router_flow_control_stats(busy_retries, nowait_drops)`, `msg_router_flow_control_reset()` | Back-pressure counters. |
 
 The waiting forms give each subscriber up to 5 s to make room and up to 5 s to
 acknowledge. They yield while they wait, so they must not be called from an

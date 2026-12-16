@@ -314,7 +314,7 @@ const struct sched_policy_ops *sched_policy_get(int index);
 ```
 Return a registered policy by index for enumeration.
 
-Built-in policy: `sched_policy_heuristic` (`kernel/sched/sched_heuristic.c`). Builds with `AI_SCHED=ON` (the default on Pi 5 and Jetson) also register `ai_mlp`, `ai_ppo`, `ai_xgb` and `ai_hailo` (`kernel/sched/ai/sched_ai.c`). The policies are described in [`../scheduler.md`](../scheduler.md).
+Built-in policy: `sched_policy_heuristic` (`kernel/sched/sched_heuristic.c`). Builds with `AI_SCHED=ON` (the default on Pi 5 and Jetson) also register `ai_mlp`, `ai_ppo`, `ai_xgb` and, on ARM64, `ai_hailo` (`kernel/sched/ai/sched_ai.c`). The policies are described in [`../scheduler.md`](../scheduler.md).
 
 ---
 

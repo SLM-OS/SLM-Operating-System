@@ -230,7 +230,7 @@ what ends the wait when another CPU queues a task, depends on the build:
 | Build | CPU | Waits in | Checked, masked, before waiting | A wake from another CPU ends the wait |
 |---|---|---|---|---|
 | QEMU; Pi 5 default; Jetson default (`JETSON_HW_TICK=ON`) | all | WFI, IRQs masked | `idle_waiting()` and `smp_idle_wake_seen()` | at once: SGI 1 |
-| Jetson without both `JETSON_HW_TICK` and `SECONDARY_PREEMPT` | 0 | does not wait: calls `yield()` in a loop, since no timer interrupt would end a WFI | not applicable | at its next `yield()` |
+| Jetson with `JETSON_HW_TICK` or `SECONDARY_PREEMPT` off | 0 | does not wait: calls `yield()` in a loop. With `JETSON_HW_TICK=OFF` no timer interrupt would end a WFI; with only `SECONDARY_PREEMPT` off it takes the same branch | not applicable | at its next `yield()` |
 | | 1-5 | WFE | `idle_waiting()`, with nothing unmasked first. No wake record is needed: SEV is latched in the event register | at once: SEV |
 | Pi 5 `SECONDARY_PREEMPT=OFF` (needs the patched BL31 for CPU 0's tick) | 0 | WFI, IRQs masked | `idle_waiting()` only | **at its next tick, up to 10 ms** (SEV does not end WFI) |
 | | 1-3 | WFE | as above | at once: SEV |
@@ -294,7 +294,8 @@ Each step relies on the one before it.
    setting `assigned_cpu` and clearing `in_transit` under that lock.
 3. **A** releases that `rq_lock` and then calls `smp_notify_cpu(B)`. The wait's lock may
    still be held here (`wake_one()` in `ipc.c` does that); the target's `rq_lock` must
-   not be, because B needs it as soon as the interrupt lands. `smp_notify_cpu()` masks
+   not be, because B needs it as soon as the interrupt lands. `sched_migrate_task()`
+   notifies after releasing both `rq_lock`s and `wait_lock`. `smp_notify_cpu()` masks
    interrupts itself where it has to. On ARM64 `gic_send_sgi()`
    issues DSB ISHST before the register write, so the queue entry is visible before
    the interrupt exists.

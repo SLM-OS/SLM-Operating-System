@@ -1072,8 +1072,11 @@ A new kind of wait needs all of these:
    or after it (sleep queue, pi_mutex): `in_transit` protects the task in
    between. Unlocking first is the better default for new code, because the
    policy's CPU choice, the steal deque and the interrupt then run outside the
-   lock. Do nothing long between the wake and the add: a kill of that task
-   gives up after 1 s. Do not touch the task after the add.
+   lock. Keep interrupts masked until the add returns (`spin_unlock()`, the add,
+   then `irq_restore()`). Otherwise a tick can preempt the waker while the task
+   is READY on no queue, where no CPU can run it and a kill of it gives up after
+   1 s. `pi_mutex_unlock()` restores interrupts before its add, so it has that
+   gap. Do not touch the task after the add.
 6. **An object that outlives its waiters:** refuse to destroy it while the list
    is not empty, as `msg_queue_destroy()` does (`IPC_ERR_BUSY`).
 
@@ -1096,7 +1099,8 @@ Context switches occur:
    cannot move until step 7. On `COOP_PREEMPT` builds, run a due tick.
 2. If this CPU's queue is empty and work stealing is on, try to steal a task.
 3. Take this CPU's `rq_lock`. If an ended task is waiting to be reclaimed, drop the
-   lock, restore interrupts, reclaim it, and start again from the mask.
+   lock, restore interrupts, reclaim it, mask again, read the CPU id again and take the
+   lock again. The tick of step 1 and the steal of step 2 are not repeated.
 4. If the current task is still RUNNING, make it READY and queue it again. A task
    that blocked is not RUNNING, so it is not queued here. That holds even when a
    waker has already made it READY: the waker's own enqueue is the only one.
@@ -1561,7 +1565,7 @@ no-op.
 | Platform | Backend |
 |---|---|
 | ARM64, WFI idle (QEMU_VIRT, default Pi 5 and Jetson; `SMP_NOTIFY_SGI`) | SGI_RESCHED (SGI 1) to the target only — `kernel/sched/smp.c`, #1396 |
-| ARM64, WFE idle on secondaries (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`), and `PI5_FIQ_TIMER` | `sev` — in `kernel/sched/smp.c` |
+| ARM64, WFE idle on secondaries (Jetson `JETSON_HW_TICK=OFF` or `SECONDARY_PREEMPT=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`), and `PI5_FIQ_TIMER` | `sev` — in `kernel/sched/smp.c` |
 | x86-64 | Reschedule IPI on LAPIC vector 49 — handler in `kernel/arch/x86_64/platform_x86.c` |
 
 The x86-64 handler calls `schedule()` directly (NOT `scheduler_tick()`) so
@@ -1994,7 +1998,7 @@ IRQs and FIQs under `PI5_FIQ_TIMER`, where the Pi 5 tick is an FIQ).
 Before #1505 they ran with the caller's IRQ state, and a task with IRQs on
 could take a tick between them, be stolen, and resume on another CPU with
 the old id; the second load then returned the task the old CPU was running
-by then. On x86-64 QEMU, where every CPU takes ticks, that happened at the
+by then. On x86-64 QEMU, that happened at the
 natural rate: `task_exit` took another task as itself, marked it
 `TASK_TERMINATED` and then had `schedule()` return to the real caller
 (`task_exit: schedule returned!`), and `pi_mutex_lock` took a CPU's idle

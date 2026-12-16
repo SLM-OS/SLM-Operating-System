@@ -25,7 +25,7 @@ Timer-driven scheduler ticks, context switches, per-platform mode.
 | Work stealing | OFF (opt in with `WORK_STEALING=ON`) | ON | ON | ON |
 | `sched_rebalance_tick()` | Periodic | Periodic | Periodic | Periodic |
 | CPU-bound task monopolization | — | — under the HW default since #1047 (before it, running tasks were never timer-preempted); ✅ will monopolize under the cooperative build | — under HW default; ✅ will monopolize under `JETSON_HW_TICK=OFF` | — |
-| CPU 0 idle WFI safety | ✅ timer wakes | ✅ timer wakes (default); coop ticks at yield (cooperative build) | ✅ timer wakes (default); spin-yield under `JETSON_HW_TICK=OFF` | ✅ timer wakes |
+| CPU 0 idle WFI safety | ✅ timer wakes | ✅ timer wakes, on every build (CPU 0 waits in WFI, so it needs the patched BL31) | ✅ timer wakes (default); spin-yield under `JETSON_HW_TICK=OFF` | ✅ timer wakes |
 
 ## Build flags
 
