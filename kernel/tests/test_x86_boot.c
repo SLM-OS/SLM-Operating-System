@@ -35,6 +35,9 @@
 #include "ioapic.h"             /* ioapic_irq_is_masked */
 #include "x86_smp.h"            /* x86_ap_entry_misaligned, smp_resched_ipi_count */
 #include "sched.h"              /* preempt_disabled[], sched_diag[] */
+#include "pmm.h"
+#include "pmm_internal.h"       /* pmm_free_overlap_count_locked */
+#include "uart.h"
 
 /* ============================================================================
  * External Symbols from Boot Code
@@ -399,6 +402,117 @@ static void test_multiboot2_memory_above_1mb(void)
 
     /* Must have at least 1 MB of usable memory */
     TEST_ASSERT_TRUE(total_usable > 1024 * 1024);
+}
+
+/* First byte of the Multiboot2 memory map's entries and its end (tag type
+ * 6); false when the loader gave no map. */
+static bool mb2_memory_map(const uint8_t **first, const uint8_t **end,
+                           uint32_t *entry_size)
+{
+    const uint8_t *ptr = (const uint8_t *)(uintptr_t)multiboot_ptr;
+    const uint8_t *info_end = ptr + *(const uint32_t *)ptr;
+
+    for (ptr += 8; ptr < info_end; ptr += (*(const uint32_t *)(ptr + 4) + 7) & ~7u) {
+        uint32_t tag_type = *(const uint32_t *)ptr;
+        if (tag_type == 0) {
+            break;
+        }
+        if (tag_type == 6) {
+            *entry_size = *(const uint32_t *)(ptr + 8);
+            *first = ptr + 16;
+            *end = ptr + *(const uint32_t *)(ptr + 4);
+            return *entry_size >= 24;
+        }
+    }
+    return false;
+}
+
+/* Free blocks of the page allocator that reach into [start, end), with a
+ * line for the log when there are any. */
+static size_t free_blocks_in(const char *what, uint64_t start, uint64_t end)
+{
+    size_t n = pmm_free_overlap_count_locked((uintptr_t)start, (uintptr_t)end);
+    if (n) {
+        uart_printf("[x86-memmap] %lu free block(s) overlap %s 0x%lx-0x%lx\n",
+                    (unsigned long)n, what, (unsigned long)start,
+                    (unsigned long)end);
+    }
+    return n;
+}
+
+/*
+ * Test: the page allocator holds only usable RAM (#1553).
+ *
+ * Compares the free lists with the memory map the loader gave this boot.
+ * No free block may overlap an entry that is not type 1 (available), or an
+ * address above the kernel image that no type-1 entry covers, and there
+ * may not be more free pages than usable ones. The last check also sees
+ * hole pages that sit in blocks whose free lists were walked clean because
+ * part of them is already allocated.
+ *
+ * Only a map with a hole between the kernel image and the last usable byte
+ * can fail. `make test-x86-memmap`, which an unfiltered `make test` also
+ * runs, boots two such guests. A plain 1 GB BIOS guest has one type-1 entry
+ * above 1 MB, so there the test cannot fail.
+ */
+static void test_pmm_free_memory_is_usable_ram(void)
+{
+    extern char __kernel_end[];
+    const uint8_t *first, *end;
+    uint32_t entry_size;
+    size_t bad = 0;
+    uint64_t usable_pages = 0;
+    uint64_t cursor = ((uint64_t)(uintptr_t)__kernel_end + PAGE_SIZE - 1) &
+                      ~(uint64_t)(PAGE_SIZE - 1);
+
+    TEST_ASSERT_TRUE(mb2_memory_map(&first, &end, &entry_size));
+
+    /* Entries the loader marks as anything but available. */
+    for (const uint8_t *e = first; e < end; e += entry_size) {
+        uint64_t base = *(const uint64_t *)e;
+        uint64_t len = *(const uint64_t *)(e + 8);
+        uint32_t type = *(const uint32_t *)(e + 16);
+        uart_printf("[x86-memmap] type %u 0x%lx-0x%lx\n", type,
+                    (unsigned long)base, (unsigned long)(base + len));
+        if (type != 1) {
+            bad += free_blocks_in("non-available entry", base, base + len);
+        }
+    }
+
+    /* Addresses no type-1 entry covers, from the end of the kernel image
+     * up. Entries may come in any order. */
+    for (;;) {
+        uint64_t next = UINT64_MAX;     /* nearest type-1 start above cursor */
+        uint64_t cover = 0;             /* end of a type-1 entry holding cursor */
+        for (const uint8_t *e = first; e < end; e += entry_size) {
+            uint64_t base = *(const uint64_t *)e;
+            uint64_t lim = base + *(const uint64_t *)(e + 8);
+            if (*(const uint32_t *)(e + 16) != 1 || lim <= cursor) {
+                continue;
+            }
+            if (base <= cursor) {
+                cover = lim > cover ? lim : cover;
+            } else if (base < next) {
+                next = base;
+            }
+        }
+        if (cover) {
+            usable_pages += (cover - cursor) / PAGE_SIZE;
+            cursor = cover;
+            continue;
+        }
+        bad += free_blocks_in("a range no type-1 entry covers", cursor, next);
+        if (next == UINT64_MAX) {
+            break;
+        }
+        cursor = next;
+    }
+
+    uint64_t free_pages = pmm_get_free_pages();
+    uart_printf("[x86-memmap] free pages %lu, usable pages above the kernel "
+                "%lu\n", (unsigned long)free_pages, (unsigned long)usable_pages);
+    TEST_ASSERT_EQUAL_UINT64(0, bad);
+    TEST_ASSERT_TRUE(free_pages <= usable_pages);
 }
 
 /*
@@ -3921,6 +4035,7 @@ int test_suite_x86_boot(void)
     RUN_TEST(test_multiboot2_structure_valid);
     RUN_TEST(test_multiboot2_has_memory_map);
     RUN_TEST(test_multiboot2_memory_above_1mb);
+    RUN_TEST(test_pmm_free_memory_is_usable_ram);
     RUN_TEST(test_multiboot2_has_bootloader_name);
 
     /* IDT tests */
