@@ -133,6 +133,19 @@ caller passes it to `scheduler_add_task()`.
 
 EL0 code ends with `sys_exit()`.
 
+### State kept across a context switch
+
+A user task can lose the CPU inside a syscall or, on QEMU, at an interrupt
+taken from EL0, and can resume on another CPU. The exception frame on its
+kernel stack holds `x0`-`x30`, the return address, the saved processor state
+and the FP/SIMD registers. `SP_EL0` and `TPIDR_EL0` are per-CPU registers
+that EL0 code uses and the frame does not hold, so `switch_to()` saves and
+restores them with the rest of `struct cpu_context`, for kernel tasks too. A
+kernel task carries zeros, so a new user task never starts with another
+task's values. `schedule()` loads `TTBR0_EL1`. Before #1562 the two registers
+were not saved, and a user task could resume with another task's stack
+pointer.
+
 ---
 
 ## Pointer Validation

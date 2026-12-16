@@ -965,11 +965,6 @@ static int el0_run(struct task *t, char out[USER_ABI_REPORT_LEN])
     if (!t || msg_router_subscribe(USER_ABI_TOPIC, EL0_REPORT_IDX) != 0) {
         return -1;
     }
-    /* Pinned because of #1562, a separate bug: SP_EL0 is not saved across
-     * a context switch, so an EL0 task that blocks and resumes on another
-     * CPU has the wrong user stack pointer. On one CPU, with no other EL0
-     * task running, SP_EL0 keeps its value. Drop the pin with #1562. */
-    task_set_affinity(t, cpu_count > 1 ? 1u : 0u);
     uint32_t id = t->id;
     int took = -1;
     uint64_t start = timer_get_count();
