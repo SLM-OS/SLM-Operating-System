@@ -91,5 +91,7 @@ void persistent_lfs_store_destroy(struct blkdev *dev);
 
 /* Test-only: size of a newly created store; 0 restores the default. */
 void persistent_lfs_store_test_set_size(size_t bytes);
+/* Test-only: the store's own memory allocation fails. */
+void persistent_lfs_store_test_fail_alloc(bool fail);
 
 #endif /* PERSISTENT_LFS_STORE_H */

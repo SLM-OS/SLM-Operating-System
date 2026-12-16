@@ -16,6 +16,10 @@ struct blob_autoload_info {
 };
 
 int blob_autoload_init(void);
+/* The /mnt/files half of blob_autoload_init(). The boot uses only this: it
+ * writes nothing to the FAT boot partition, where blob_autoload_set() creates
+ * what it needs. */
+int blob_autoload_init_files(void);
 void blob_boot_autoload(void);
 int blob_autoload_get(const char *domain, const char *kind,
                       char *path_out, size_t path_out_cap);

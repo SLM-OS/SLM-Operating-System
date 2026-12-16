@@ -925,7 +925,8 @@ The last step of the ARM64 `make test`. `scripts/test-files-persist.sh` makes a
 512 MB SD card image laid out like a Pi 5 card, boots a production kernel with it
 twice in QEMU, writes a file with a random text in the first boot and reads it
 in the second. QEMU is stopped without a shutdown in between. The script also
-checks that the kernel image and `config.txt` on the card are unchanged. A
+checks that the kernel image and `config.txt` on the card are unchanged and that
+`slmstore/files.lfs` is the only file the kernel added. A
 kernel that cannot read the card at all is a setup error (exit 2). The target
 needs `mtools`, builds its own kernel in `build/kernel-files-persist`, and leaves
 the logs and the card in `build/files-persist/`. It does not run with

@@ -259,6 +259,9 @@ boot-test kernel keeps the RAM disk.
   writes changed 512-byte sectors straight to the file's own clusters. It does
   not open the FAT volume again, so it does not write the allocation table and
   the directories that the firmware needs to find the kernel.
+- The policy autoload files in `0:/slmstore/` are separate. The boot only reads
+  them; `sched model autoload set` and `eviction model autoload set` write them
+  through FatFs.
 - At boot the file's cluster chain is read and checked. It must have exactly the
   clusters the size needs, each inside the volume. Every write looks its sector
   up in that map, so none can land outside the file, also when the file is in
@@ -273,7 +276,9 @@ boot-test kernel keeps the RAM disk.
 - If the card refuses a write, the close fails, and later changes fail too until
   the card has taken the pending sectors. The console says when that starts and
   when it ends.
-- Interrupts are off on the writing CPU during a sync (#1450).
+- Interrupts are off on the writing CPU during a sync (#1450). Closing a file of
+  several MB writes all of it to the card in one such section. `df /mnt/files`
+  shows the longest section since the mount. It has not been measured on a board.
 
 ### First boot
 
@@ -301,7 +306,11 @@ for two files share clusters.
 
 Builds of April 2026 wrote `files.lfs` (8 MB) with later changes in
 `files.lfs.delta`. Such a store is opened once with its delta, the delta is
-written into the image, and the delta files are deleted. The store keeps its
+written into the image, and the delta files are deleted. If one of them cannot be
+looked at or deleted, the store is not used in that boot, because a delta left
+behind would be merged over newer files later. A power cut during a rename in
+those builds could leave two names for one cluster chain. Then only the extra
+directory entry is removed; the clusters and the store stay. The store keeps its
 8 MB. For a 32 MB one, its files are copied off, `files.lfs` is deleted from
 the card, and the next boot creates a new store.
 
@@ -353,7 +362,8 @@ A filesystem other than LittleFS implements `struct vfs_fs_ops` and calls
 
 `make test-files-persist`, the last step of the ARM64 `make test`, boots a
 production kernel twice with one SD card image and reads in the second boot what
-the first one wrote.
+the first one wrote. It also checks that the kernel image and `config.txt` are
+unchanged and that `slmstore/files.lfs` is the only new file on the card.
 
 `make test-qemu-uefi` also checks model delivery through real UEFI firmware in
 QEMU.

@@ -10,7 +10,9 @@
  *    `newest_only`, all but the one written last. The sweeps run each cut
  *    point both ways, so a missing or misplaced sync shows up.
  *  - I/O errors on reads or writes of a sector range.
- *  - counters for written sectors and syncs.
+ *  - I/O errors on the read operations from number `bad_read` on.
+ *  - a sync that takes `sync_us`.
+ *  - counters for read operations, written sectors and syncs.
  */
 
 #include "unity.h"
@@ -24,6 +26,7 @@
 #include "../include/pmm.h"
 #include "../include/ramdisk.h"
 #include "../include/string.h"
+#include "../include/timer.h"
 #include "../include/uart.h"
 #include "../lib/fatfs/ff.h"
 #include <stdbool.h>
@@ -49,7 +52,9 @@ static struct {
     bool     newest_only;
     uint32_t err_lo, err_hi;        /* sector range that fails ... */
     uint32_t read_errs, write_errs; /* ... this many more times */
-    uint32_t writes, syncs;
+    uint32_t bad_read, bad_reads;   /* read operation that fails first, how many */
+    uint32_t sync_us;
+    uint32_t reads, writes, syncs;
     uint32_t undo_count;
     uint32_t undo_lba[UNDO_MAX];
     uint8_t *undo;
@@ -88,7 +93,9 @@ static bool range_fails(uint32_t lba, uint32_t n, uint32_t *left)
 static int card_read_op(struct blkdev *dev, uint32_t lba, uint32_t off, void *buf, uint32_t size)
 {
     (void)dev;
-    if (range_fails(lba, size / SEC, &card.read_errs)) {
+    const uint32_t nth = card.reads++;
+    if ((nth >= card.bad_read && nth - card.bad_read < card.bad_reads) ||
+        range_fails(lba, size / SEC, &card.read_errs)) {
         return BLKDEV_ERR_IO;
     }
     return card.disk->ops->read(card.disk, lba, off, buf, size);
@@ -151,6 +158,7 @@ static int card_sync_op(struct blkdev *dev)
     }
     card.syncs++;
     card.undo_count = 0;
+    timer_busy_wait_us(card.sync_us);
     return BLKDEV_OK;
 }
 
@@ -178,6 +186,10 @@ static void card_power_on(void)
     card.err_hi = NEVER;
     card.read_errs = 0;
     card.write_errs = 0;
+    card.bad_read = NEVER;
+    card.bad_reads = 0;
+    card.sync_us = 0;
+    card.reads = 0;
     card.writes = 0;
     card.syncs = 0;
 }
@@ -281,6 +293,42 @@ static bool fat_exists(const char *path)
     fat_unmount();
     CHECK(res == FR_OK || res == FR_NO_FILE || res == FR_NO_PATH, false);
     return res == FR_OK;
+}
+
+static bool fat_has(const char *path, const void *data, UINT size)
+{
+    static uint8_t buf[8192];
+    FATFS fs;
+    FIL fp;
+    UINT n = 0;
+    CHECK(size < sizeof(buf), false);
+    fat_mount(&fs);
+    FRESULT res = f_open(&fp, path, FA_READ);
+    if (res == FR_OK) {
+        res = f_read(&fp, buf, sizeof(buf), &n);
+        (void)f_close(&fp);
+    }
+    fat_unmount();
+    return res == FR_OK && n == size && memcmp(buf, data, size) == 0;
+}
+
+/* Make `path` a second name for the clusters of `target`, as a power cut
+ * inside f_rename() does. FAT16. */
+static void fat_second_name(const char *path, const char *target)
+{
+    FATFS fs;
+    FIL fp;
+    STEP(fat_mount(&fs));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, target, FA_READ));
+    const uint16_t clust = (uint16_t)fp.obj.sclust;
+    const uint32_t size = (uint32_t)f_size(&fp);
+    (void)f_close(&fp);
+    STEP(fat_put(path, "", 0));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, path, FA_READ));
+    memcpy(fp.dir_ptr + 26, &clust, 2);
+    memcpy(fp.dir_ptr + 28, &size, 4);
+    disk_put((uint32_t)fp.dir_sect, fs.win);
+    fat_unmount();
 }
 
 static int put_text(struct files_store *s, const char *path, const char *text)
@@ -509,11 +557,21 @@ static void test_store_card_full(void)
  * included. The next boot has a working store and no leftovers. */
 static void test_store_power_cut_during_creation(void)
 {
+    static uint8_t kernel[6000];
+    static const char config[] = "kernel=kernel_2712.img\n";
     struct files_store s;
     uint32_t cuts = 0, kept = 0;
     bool done = false;
+    FATFS fs;
 
     STEP(card_create(CARD_SECTORS, FM_FAT));
+    for (size_t i = 0; i < sizeof(kernel); i++) {
+        kernel[i] = (uint8_t)(i * 7u + i / 256u);
+    }
+    STEP(fat_mount(&fs));
+    STEP(fat_put("0:/kernel_2712.img", kernel, sizeof(kernel)));
+    STEP(fat_put("0:/config.txt", config, sizeof(config)));
+    fat_unmount();
     STEP(card_snapshot());
     for (uint32_t k = 0; !done; k++) {
         card_restore();
@@ -529,6 +587,8 @@ static void test_store_power_cut_during_creation(void)
         cuts += card.cut;
 
         card_power_on();
+        TEST_ASSERT_TRUE(fat_has("0:/kernel_2712.img", kernel, sizeof(kernel)));
+        TEST_ASSERT_TRUE(fat_has("0:/config.txt", config, sizeof(config)));
         STEP(boot(&s));
         TEST_ASSERT_EQUAL(!s.created, has_text(&s, "/seed", "boot file"));
         kept += !s.created;
@@ -874,10 +934,125 @@ static void test_store_loads_old_delta_format(void)
     files_store_unmount(&s);
 }
 
+/*
+ * Boot the snapshot once for every read operation, with that one failing (the
+ * odd passes) or with it and all later ones failing. When the mount succeeds
+ * a file is written. Whatever happened, no new store is started, and the next
+ * two boots read the newest content: `before`, or the file written here.
+ */
+static void sweep_read_errors(const char *before)
+{
+    struct files_store s;
+    uint32_t mounts = 0, passes = 0;
+    bool done = false;
+
+    for (uint32_t k = 0; !done; k++) {
+        card_restore();
+        card.bad_read = k / 2;
+        card.bad_reads = (k & 1u) ? 1 : NEVER;
+        const bool ok = files_store_mount("test_store", &s);
+        done = card.reads <= card.bad_read;
+        card_power_on();                          /* the card works again */
+        if (ok) {
+            TEST_ASSERT_FALSE(s.created);
+            TEST_ASSERT_TRUE(persistent_lfs_store_is_committed(s.dev));
+            TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/a", "after"));
+            files_store_unmount(&s);
+        }
+        for (int n = 0; n < 2; n++) {
+            STEP(boot(&s));
+            TEST_ASSERT_FALSE(s.created);
+            TEST_ASSERT_TRUE_MESSAGE(has_text(&s, "/a", ok ? "after" : before),
+                                     "older content came back");
+            files_store_unmount(&s);
+        }
+        TEST_ASSERT_FALSE(fat_exists(DELTA));
+        TEST_ASSERT_FALSE(fat_exists(STORE ".bak"));
+        mounts += ok;
+        passes++;
+    }
+    uart_printf("  %u read errors, %u mounts in spite of one\n", (unsigned)passes,
+                (unsigned)mounts);
+    TEST_ASSERT_TRUE(passes > 20);
+    TEST_ASSERT_TRUE(mounts > 0 && mounts < passes);
+}
+
+static void test_store_read_errors_in_old_format(void)
+{
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_old_format());
+    STEP(card_snapshot());
+    STEP(sweep_read_errors("newest"));
+}
+
+/* Two names for one chain: the store keeps its clusters, and the names go. */
+static void test_store_drops_second_names(void)
+{
+    struct files_store s;
+    bool done = false;
+    FATFS fs;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_old_format());
+    STEP(fat_mount(&fs));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_unlink(DELTA ".bak"));
+    fat_unmount();
+    STEP(fat_second_name(DELTA ".bak", DELTA));
+    STEP(fat_second_name(STORE ".bak", STORE));
+    STEP(card_snapshot());
+    for (uint32_t k = 0; !done; k++) {
+        card_restore();
+        card_cut_at(k, k < 24 ? k / 2 : 12 + (k - 24) / 2 * 5);
+        if (files_store_mount("test_store", &s)) {
+            files_store_unmount(&s);
+        }
+        done = !card.cut;
+        card_power_on();
+        STEP(boot(&s));
+        TEST_ASSERT_FALSE(s.created);
+        TEST_ASSERT_TRUE(has_text(&s, "/a", "newest"));
+        files_store_unmount(&s);
+        TEST_ASSERT_FALSE(fat_exists(DELTA));
+        TEST_ASSERT_FALSE(fat_exists(DELTA ".bak"));
+        TEST_ASSERT_FALSE(fat_exists(STORE ".bak"));
+        STEP((void)map_store());
+    }
+}
+
+/* Out of memory after files.new was allocated: the space is given back. */
+static void test_store_out_of_memory_frees_new_file(void)
+{
+    struct files_store s;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    persistent_lfs_store_test_fail_alloc(true);
+    const bool ok = files_store_mount("test_store", &s);
+    persistent_lfs_store_test_fail_alloc(false);
+    TEST_ASSERT_FALSE(ok);
+    TEST_ASSERT_FALSE(fat_exists(PERSISTENT_LFS_NEW_PATH));
+    STEP(make_store());
+}
+
+/* `df` shows this figure: a slow sync is one section with interrupts off. */
+static void test_store_reports_time_with_irqs_off(void)
+{
+    struct files_store s;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_store());
+    STEP(boot(&s));
+    card.sync_us = 50000;
+    TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/a", "two"));
+    card.sync_us = 0;
+    TEST_ASSERT_TRUE(littlefs_max_irqs_off_us(s.mnt) >= 50000u);
+    files_store_unmount(&s);
+}
+
 /* The old code renamed files.lfs away before it put the new image in place. */
 static void test_store_adopts_old_backup_image(void)
 {
     struct files_store s;
+    bool done = false;
     FATFS fs;
 
     STEP(card_create(CARD_SECTORS, FM_FAT));
@@ -885,10 +1060,23 @@ static void test_store_adopts_old_backup_image(void)
     STEP(fat_mount(&fs));
     TEST_ASSERT_EQUAL_INT(FR_OK, f_rename(STORE, STORE ".bak"));
     fat_unmount();
-    STEP(boot(&s));
-    TEST_ASSERT_FALSE(s.created);
-    TEST_ASSERT_TRUE(has_text(&s, "/a", "one"));
-    files_store_unmount(&s);
+    STEP(card_snapshot());
+    for (uint32_t k = 0; !done; k++) {            /* power cuts */
+        card_restore();
+        card_cut_at(k, k / 2);
+        if (files_store_mount("test_store", &s)) {
+            files_store_unmount(&s);
+        }
+        done = !card.cut;
+        card_power_on();
+        STEP(boot(&s));
+        TEST_ASSERT_FALSE(s.created);
+        TEST_ASSERT_TRUE(has_text(&s, "/a", "one"));
+        files_store_unmount(&s);
+        TEST_ASSERT_FALSE(fat_exists(STORE ".bak"));
+        STEP((void)map_store());
+    }
+    STEP(sweep_read_errors("one"));
 }
 
 /* ---- Runner ---- */
@@ -912,6 +1100,10 @@ int test_suite_files_store(void)
     RUN_CARD_TEST(test_store_read_errors_are_not_damage);
     RUN_CARD_TEST(test_store_write_error_then_recovery);
     RUN_CARD_TEST(test_store_loads_old_delta_format);
+    RUN_CARD_TEST(test_store_read_errors_in_old_format);
+    RUN_CARD_TEST(test_store_drops_second_names);
+    RUN_CARD_TEST(test_store_out_of_memory_frees_new_file);
+    RUN_CARD_TEST(test_store_reports_time_with_irqs_off);
     RUN_CARD_TEST(test_store_adopts_old_backup_image);
     return UNITY_END();
 }

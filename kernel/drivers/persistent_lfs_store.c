@@ -69,6 +69,7 @@ struct plfs_priv {
     bool      committed;
     bool      created;          /* the file is still files.new */
     bool      old_delta;        /* a delta is merged in RAM, not on the card */
+    bool      old_bak_name;     /* files.lfs.bak is a second name of the store */
     bool      sync_failed;
     spinlock_t lock;
 };
@@ -79,10 +80,16 @@ struct plfs_alloc {
 };
 
 static size_t g_create_bytes = PLFS_DEFAULT_BYTES;
+static bool g_test_fail_alloc;
 
 void persistent_lfs_store_test_set_size(size_t bytes)
 {
     g_create_bytes = bytes ? bytes : PLFS_DEFAULT_BYTES;
+}
+
+void persistent_lfs_store_test_fail_alloc(bool fail)
+{
+    g_test_fail_alloc = fail;
 }
 
 const char *persistent_lfs_status_str(enum plfs_status st)
@@ -472,16 +479,45 @@ static enum plfs_status rename_entry(struct blkdev *card, FATFS *fs, const char 
     return PLFS_OK;
 }
 
-/* Start cluster of a file, 0 when it cannot be opened or is empty. */
-static DWORD start_cluster(const char *path)
+/* Start cluster of a file, 0 for an empty one. PLFS_NOT_FOUND and a card
+ * error stay apart: the caller may delete what it takes for a leftover. */
+static enum plfs_status start_cluster(const char *path, DWORD *cluster)
 {
     FIL fp;
-    if (f_open(&fp, path, FA_READ) != FR_OK) {
-        return 0;
+
+    *cluster = 0;
+    FRESULT res = f_open(&fp, path, FA_READ);
+    if (res == FR_OK) {
+        *cluster = fp.obj.sclust;
+        (void)f_close(&fp);
     }
-    DWORD c = fp.obj.sclust;
+    return from_fresult(res);
+}
+
+/*
+ * Remove one of two names for the same clusters: mark its directory entry as
+ * deleted, in one sector write, and leave the cluster chain alone. Changes
+ * FatFs's copy of the sector too, so that a later f_unlink() does not write
+ * the name back. The long-name entries in front of it stay; without their
+ * 8.3 entry every FAT driver skips them.
+ */
+static enum plfs_status drop_name(struct blkdev *card, FATFS *fs, const char *path)
+{
+    FIL fp;
+
+    FRESULT res = f_open(&fp, path, FA_READ);
+    if (res != FR_OK) {
+        return from_fresult(res);
+    }
+    BYTE *entry = fp.dir_ptr;
+    const LBA_t sector = fp.dir_sect;
     (void)f_close(&fp);
-    return c;
+    if (fs->winsect != sector) {
+        return PLFS_CARD_ERROR;
+    }
+    entry[0] = 0xE5;
+    return card_write(card, (uint32_t)sector, fs->win, 1, PLFS_IO_TRIES) == BLKDEV_OK &&
+           card_sync(card) == BLKDEV_OK ? PLFS_OK : PLFS_CARD_ERROR;
 }
 
 /* ---- Files of the April 2026 format ---- */
@@ -526,10 +562,13 @@ static enum plfs_status old_delta_load(struct plfs_priv *p, const char *path)
 /*
  * The delta is in the image now, so delete it and the other leftovers. An
  * interrupted f_rename() of the old code can have left two names for one
- * chain; deleting the second would free the store's clusters, so a file
- * that starts where the store starts is left alone.
+ * chain. Of such a file only the name goes: its clusters belong to the store,
+ * or to the leftover that is deleted after it.
+ *
+ * Any failure fails the commit. A delta that stays behind a store in use
+ * would be merged over newer content at the next boot.
  */
-static enum plfs_status old_files_delete(void)
+static enum plfs_status old_files_delete(struct blkdev *card, FATFS *fs)
 {
     static const char *const paths[] = {
         /* The older delta first: with only it left after a power cut, the
@@ -537,15 +576,32 @@ static enum plfs_status old_files_delete(void)
         PLFS_OLD_DELTA_BAK_PATH, PLFS_OLD_DELTA_PATH, PLFS_OLD_DELTA_TMP_PATH,
         PLFS_OLD_BAK_PATH, PLFS_OLD_TMP_PATH,
     };
-    const DWORD store = start_cluster(PERSISTENT_LFS_STORE_PATH);
+    const size_t count = sizeof(paths) / sizeof(paths[0]);
+    DWORD start[sizeof(paths) / sizeof(paths[0]) + 1];
+    bool found[sizeof(paths) / sizeof(paths[0])];
 
-    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
-        FILINFO fno;
-        FRESULT res = f_stat(paths[i], &fno);
-        if (res == FR_OK && store != 0 && start_cluster(paths[i]) != store) {
-            res = f_unlink(paths[i]);
+    /* Look at everything before the first change. */
+    if (start_cluster(PERSISTENT_LFS_STORE_PATH, &start[count]) != PLFS_OK ||
+        start[count] == 0) {
+        return PLFS_CARD_ERROR;
+    }
+    for (size_t i = 0; i < count; i++) {
+        enum plfs_status st = start_cluster(paths[i], &start[i]);
+        if (st != PLFS_OK && st != PLFS_NOT_FOUND) {
+            return PLFS_CARD_ERROR;
         }
-        if (res != FR_OK && res != FR_NO_FILE) {
+        found[i] = st == PLFS_OK;
+    }
+    for (size_t i = 0; i < count; i++) {
+        bool shared = false;
+        if (!found[i]) {
+            continue;
+        }
+        for (size_t j = i + 1; j <= count; j++) {
+            shared = shared || (start[i] != 0 && start[i] == start[j]);
+        }
+        if (shared ? drop_name(card, fs, paths[i]) != PLFS_OK
+                   : f_unlink(paths[i]) != FR_OK) {
             return PLFS_CARD_ERROR;
         }
     }
@@ -563,7 +619,7 @@ static struct blkdev *store_alloc(const char *name, struct blkdev *card,
                                   size_t image_bytes, uint32_t cluster_sectors)
 {
     const uint32_t blocks = (uint32_t)(image_bytes / PLFS_BLOCK_SIZE);
-    struct plfs_alloc *a = pmm_alloc_pages(pages_for(sizeof(*a)));
+    struct plfs_alloc *a = g_test_fail_alloc ? NULL : pmm_alloc_pages(pages_for(sizeof(*a)));
     if (!a) {
         return NULL;
     }
@@ -675,10 +731,13 @@ enum plfs_status persistent_lfs_store_open(const char *name, struct blkdev **dev
     }
 
     FRESULT res = f_stat(PERSISTENT_LFS_STORE_PATH, &fno);
-    if (res == FR_NO_FILE && f_stat(PLFS_OLD_BAK_PATH, &fno) == FR_OK) {
-        /* The old code was cut off between its two renames. */
-        WARN("/mnt/files: taking files.lfs.bak as the store");
-        res = f_rename(PLFS_OLD_BAK_PATH, PERSISTENT_LFS_STORE_PATH);
+    if (res == FR_NO_FILE) {
+        res = f_stat(PLFS_OLD_BAK_PATH, &fno);
+        if (res == FR_OK) {
+            /* The old code was cut off between its two renames. */
+            WARN("/mnt/files: taking files.lfs.bak as the store");
+            res = f_rename(PLFS_OLD_BAK_PATH, PERSISTENT_LFS_STORE_PATH);
+        }
     }
     st = from_fresult(res);
     if (st == PLFS_OK) {
@@ -691,9 +750,19 @@ enum plfs_status persistent_lfs_store_open(const char *name, struct blkdev **dev
             delta = old_delta_load(p, PLFS_OLD_DELTA_BAK_PATH);
         }
         p->old_delta = delta == PLFS_OK;
-        if (p->old_delta) {
+
+        /* A cut during the rename of files.lfs.bak leaves both names. */
+        DWORD store_start, bak_start;
+        enum plfs_status bak = start_cluster(PLFS_OLD_BAK_PATH, &bak_start);
+        if (bak == PLFS_OK) {
+            bak = start_cluster(PERSISTENT_LFS_STORE_PATH, &store_start);
+            p->old_bak_name = bak == PLFS_OK && bak_start == store_start;
+        } else if (bak == PLFS_NOT_FOUND) {
+            bak = PLFS_OK;
+        }
+        if (bak == PLFS_OK && p->old_delta) {
             INFO("/mnt/files: merging the delta file of an older build");
-        } else if (delta != PLFS_NOT_FOUND) {
+        } else if (bak != PLFS_OK || delta != PLFS_NOT_FOUND) {
             p->card = NULL;     /* released below */
             persistent_lfs_store_destroy(dev);
             dev = NULL;
@@ -764,6 +833,9 @@ enum plfs_status persistent_lfs_store_create(const char *name, struct blkdev **d
         if (st == PLFS_DAMAGED || st == PLFS_NOT_FOUND) {
             st = PLFS_CARD_ERROR;   /* it was written a moment ago */
         }
+        if (st == PLFS_NO_MEMORY) {
+            (void)f_unlink(PERSISTENT_LFS_NEW_PATH);    /* give the space back */
+        }
     }
     volume_close();
     if (st != PLFS_OK) {
@@ -796,19 +868,24 @@ enum plfs_status persistent_lfs_store_commit(struct blkdev *dev)
     p->sync_failed = false;     /* stays in RAM, so it blocks nothing */
     spin_unlock_irqrestore(&p->lock, flags);
 
-    if (st == PLFS_OK && (p->created || p->old_delta)) {
+    if (st == PLFS_OK && (p->created || p->old_delta || p->old_bak_name)) {
         st = volume_open(p->card, &fs);
         if (st == PLFS_OK) {
-            st = p->created
-                ? rename_entry(p->card, &fs, PERSISTENT_LFS_NEW_PATH, "FILES   NEW",
-                               PERSISTENT_LFS_STORE_PATH, "FILES   LFS")
-                : old_files_delete();
+            if (p->created) {
+                st = rename_entry(p->card, &fs, PERSISTENT_LFS_NEW_PATH, "FILES   NEW",
+                                  PERSISTENT_LFS_STORE_PATH, "FILES   LFS");
+            } else if (p->old_delta) {
+                st = old_files_delete(p->card, &fs);
+            } else {
+                st = drop_name(p->card, &fs, PLFS_OLD_BAK_PATH);
+            }
             volume_close();
         }
     }
     if (st == PLFS_OK) {
         p->created = false;
         p->old_delta = false;
+        p->old_bak_name = false;
         p->committed = true;
     }
     return st;
