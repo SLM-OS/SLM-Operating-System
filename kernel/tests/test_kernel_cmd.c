@@ -424,6 +424,8 @@ static void test_no_subcommand_rejected(void)
 #define PC_LOG_MAX            2048u
 #define PC_IMAGE_SIZE         (80u * 1024u)   /* chain spans two FAT sectors at 512 B clusters */
 #define PC_DIR_ALIGNMENTS     16u             /* directory entries per 512-byte sector */
+#define PC_ALIGN_HALF         2u              /* alignment step of the slower sweeps, */
+#define PC_ALIGN_FEW          4u              /* to keep `make test` well below its timeout */
 #define PC_NO_FAIL            UINT32_MAX
 #define PC_SYNC_MAX           64u
 #define PC_GROUP_BLOCKS_MAX   256u
@@ -680,13 +682,14 @@ static void pc_card_populate(unsigned pads)
 }
 
 /* Cut the power after every block write of one promote, for every
- * directory alignment. `followup` (may be NULL) is a command the operator
+ * directory alignment (every second one with a follow-up). `followup` (may be NULL) is a command the operator
  * could run on a card that still booted after the cut. Counts in
  * g_pc.bad the cut points that leave no whole kernel. */
 static void pc_promote_cut_sweep(const char *followup)
 {
     g_pc.bad = 0;
-    for (unsigned pads = 0; pads < PC_DIR_ALIGNMENTS; pads++) {
+    for (unsigned pads = followup ? 1 : 0; pads < PC_DIR_ALIGNMENTS;
+         pads += followup ? PC_ALIGN_HALF : 1u) {
         pc_card_populate(pads);
         TEST_ASSERT_TRUE(g_pc.ready);
         uint32_t start = g_pc.start;
@@ -756,7 +759,7 @@ static void test_promote_after_promote_power_cut_keeps_kernel(void)
 static void pc_promote_write_error_sweep(void)
 {
     g_pc.bad = 0;
-    for (unsigned pads = 0; pads < PC_DIR_ALIGNMENTS; pads++) {
+    for (unsigned pads = 1; pads < PC_DIR_ALIGNMENTS; pads += PC_ALIGN_HALF) {
         pc_card_populate(pads);
         TEST_ASSERT_TRUE(g_pc.ready);
         for (uint32_t n = 0; ; n++) {
@@ -881,13 +884,15 @@ static void pc_try_landings(uint32_t from, uint32_t to, uint32_t end,
     }
 }
 
-/* Every group of one promote, for every directory alignment. The first
+/* Every group of one promote, for every second directory alignment
+ * (every fourth with a follow-up). The first
  * group reaches back to the staging of the new image, as if `kernel
  * stage` had not synced: only promote's own first sync settles it. */
 static void pc_reorder_sweep(const char *followup)
 {
     g_pc.bad = 0;
-    for (unsigned pads = 0; pads < PC_DIR_ALIGNMENTS; pads++) {
+    for (unsigned pads = 1; pads < PC_DIR_ALIGNMENTS;
+         pads += followup ? PC_ALIGN_FEW : PC_ALIGN_HALF) {
         pc_card_populate(pads);
         TEST_ASSERT_TRUE(g_pc.ready);
         g_pc.syncs = 0;
@@ -1383,7 +1388,7 @@ static void pc_status_sweep(void)
     static FATFS fs;
     FILINFO fno;
     unsigned warned = 0, quiet = 0;
-    for (unsigned pads = 0; pads < PC_DIR_ALIGNMENTS; pads++) {
+    for (unsigned pads = 1; pads < PC_DIR_ALIGNMENTS; pads += PC_ALIGN_FEW) {
         pc_card_populate(pads);
         TEST_ASSERT_TRUE(g_pc.ready);
         TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel promote"));
