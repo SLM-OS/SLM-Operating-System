@@ -27,30 +27,36 @@ are listed in [`shell.md`](shell.md#filesystem-commands).
 ├──────────────────────────────────┤  the UEFI stub filled        │
 │  Block device (blkdev.h)         │  (Jetson, UEFI boots)        │
 ├──────────────────────────────────┤                              │
-│  RAM disk (ramdisk.c)            │                              │
+│  RAM disk (ramdisk.c), or on     │                              │
+│  Pi 5 the store on the SD card   │                              │
+│  (persistent_lfs_store.c)        │                              │
 └──────────────────────────────────┴──────────────────────────────┘
 
 Outside the VFS (Pi 5):  FatFs volume 0: on the SD card's FAT boot
-partition, used directly by the autoload store and `kernel stage`.
+partition, used directly by the autoload store and `kernel stage`, and
+at boot to find or create the store's file.
 ```
 
 ### What survives a reboot
 
 | Location | Survives a reboot | Where |
 |---|---|---|
-| `/mnt/files` | **No**, on every platform (Pi 5: #1551) | RAM disk, formatted at each boot |
+| `/mnt/files` on Pi 5 | Yes, checked in QEMU with an SD card; not yet checked on a board (#1551) | `0:/slmstore/files.lfs`, see [The store on the SD card](#the-store-on-the-sd-card) |
+| `/mnt/files` elsewhere | **No** | RAM disk, formatted at each boot |
 | `/boot/models` | Yes; read-only from SLM-OS | Jetson: `\slmos\models\*.gguf` on the NVMe ESP or the SD card |
 | `0:/slmstore/` (policy autoload) | Yes | Pi 5 FAT boot partition only; not a VFS path |
 | `0:/tryboot.img`, `0:/kernel_2712.img` | Yes | Pi 5 FAT boot partition only; not VFS paths |
 
-Anything that must outlive a reboot is therefore uploaded again after each
-boot ([`deploy/slm-put.md`](deploy/slm-put.md)), embedded in the image, placed
-on the Jetson ESP, or, for a policy model on Pi 5, registered with
-`autoload set`.
+On the other platforms, anything that must outlive a reboot is therefore
+uploaded again after each boot ([`deploy/slm-put.md`](deploy/slm-put.md)),
+embedded in the image, or placed on the Jetson ESP.
 
-`/mnt/files` was meant to persist on Pi 5 through an image file on the boot
-partition. That code is in the tree but is not reached; see
-[The persistent store](#the-persistent-store-not-in-use).
+The boot log says which one `/mnt/files` is:
+
+```
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off
+```
 
 ---
 
@@ -64,16 +70,19 @@ partition. That code is in the tree but is not reached; see
 ├── boot/
 │   └── models/         only when the UEFI stub delivered a model file
 └── mnt/
-    └── files/          LittleFS on the RAM disk
+    └── files/          LittleFS on the SD card (Pi 5) or the RAM disk
         ├── policies/   models/   autoload/   help/
         ├── hello.txt   readme.txt   preload.conf
         └── *.lua       demo and admin scripts
 ```
 
-`vfs_init()` creates the virtual nodes. `kernel_main()` mounts `/mnt/files` and
-creates its standard directories, then `help_init()` and `demo_init()` write the
-help texts, the demo scripts and `preload.conf`. Builds that embed a Hailo HEF
-or the sample digits write those too. All of it is rewritten at each boot.
+`vfs_init()` creates the virtual nodes. `files_init()`
+(`kernel/fs/files_mount.c`) mounts `/mnt/files` and creates its standard
+directories, then `help_init()` and `demo_init()` write the help texts and the
+demo scripts. Builds that embed a Hailo HEF or the sample digits write those
+too. These files belong to the boot: one that differs from the image's copy is
+written again, one that matches is only read. `hello.txt` and `readme.txt` are
+written to a new filesystem only, and `preload.conf` only when it is missing.
 
 ---
 
@@ -182,7 +191,8 @@ registry of up to `BLKDEV_MAX_DEVICES` (8) devices.
 `ramdisk_create(name, block_size, block_count)` takes its memory from the page
 allocator and fills it with 0xFF. `ramdisk_create_default()` uses 4096-byte
 blocks and `RAMDISK_DEFAULT_MB` megabytes (`kernel/include/config.h`): 64 on
-Jetson, 32 on the other platforms. This is the device under `/mnt/files`.
+Jetson, 32 on the other platforms. This is the device under `/mnt/files` when
+there is no SD card store.
 
 ### SD card (Pi 5)
 
@@ -197,8 +207,8 @@ kernel, because on Pi 5 creating it repeatedly wedges the firmware mailbox.
 returns NULL on Jetson and x86-64, which have no SD driver.
 
 [FatFs](http://elm-chan.org/fsw/ff/) R0.16 (`kernel/lib/fatfs/`) reads and
-writes the card's FAT partition as volume `0:`. Two features use it, both
-directly rather than through the VFS:
+writes the card's FAT partition as volume `0:`. Two features use it directly
+rather than through the VFS, and the store below uses it at boot only:
 
 - **Policy autoload:** `sched model autoload set` and
   `eviction model autoload set` copy a validated blob to `0:/slmstore/autoload/`
@@ -235,31 +245,116 @@ How to put a model on the board:
 
 ---
 
-## The persistent store (not in use)
+## The store on the SD card
 
-`kernel/drivers/persistent_lfs_store.c` implements a block device whose content
-is an image file, `0:/slmstore/files.lfs`, on the FAT boot partition.
-`kernel_main()` tries it first for `/mnt/files` and falls back to the RAM disk.
+`kernel/drivers/persistent_lfs_store.c` is a block device whose content is one
+file, `0:/slmstore/files.lfs`, on the SD card's FAT boot partition.
+`files_store_mount()` (`kernel/fs/files_mount.c`) mounts it on `/mnt/files`.
+Only the Pi 5 has an SD card driver (QEMU too, with an `sdhci-pci` card). A
+boot-test kernel keeps the RAM disk.
 
-The fallback is always taken, on Pi 5 too (#1551). The mount runs
-before `boot_media_allow_creates()`, so `boot_media_acquire()` still returns
-NULL, `persistent_lfs_store_create()` returns NULL, and nothing tries again
-later. The order has been this way since 26 April 2026.
+### Writing
 
-A check on pi-5-2 on 16 December 2026 (UTC) confirmed it. None of 6 files
-written to `/mnt/files` could be read after a power cycle, the 3 that were also
-checked after the shell's `reboot` were already gone then, and all 10 boots
-mounted the RAM disk
-([evidence](evidence/pi5-files-persistence-1551/README.md)).
+- The file is created once, 32 MB, when the card has none. After that the store
+  writes changed 512-byte sectors straight to the file's own clusters. It does
+  not open the FAT volume again, so it does not write the allocation table and
+  the directories that the firmware needs to find the kernel.
+- The policy autoload files in `0:/slmstore/` are separate. The boot only reads
+  them; `sched model autoload set` and `eviction model autoload set` write them
+  through FatFs.
+- At boot the file's cluster chain is read and checked. It must have exactly the
+  clusters the size needs, each inside the volume. Every write looks its sector
+  up in that map, so none can land outside the file, also when the file is in
+  pieces.
+- Blocks are read from the card on first use and kept in RAM. The store takes
+  its full size in RAM.
+- A closed file is on the card: closing syncs, and the sync returns only after
+  the card reports that it has finished programming (CMD13). LittleFS writes
+  data before the metadata that points to it, with a sync between, so a power
+  cut leaves the state before or after the last change. A file that is still
+  open can lose what was written since its last sync.
+- If the card refuses a write, the close fails, and later changes fail too until
+  the card has taken the pending sectors. The console says when that starts and
+  when it ends.
+- Interrupts stay off for the whole of one file operation, reads from the card
+  included ([next section](#time-with-interrupts-off)).
 
-The driver is covered by `test_littlefs.c`. In outline:
+### Time with interrupts off
 
-- The whole image is held in RAM, `PERSISTENT_LFS_DEFAULT_BYTES` (8 MB) when
-  new.
-- The first sync writes a full image to a temporary file and renames it into
-  place, keeping the old one as a backup. Later syncs write one delta file
-  covering the changed block range.
-- Loading tries the image, then its backup, then applies the delta.
+One LittleFS operation runs from start to end with interrupts off on the CPU
+that executes it, with all the card reads and writes it needs (#1450). For that
+time the CPU takes no timer tick and no device interrupt; for a command typed
+on the serial console this is usually CPU 0. Two things take long:
+
+- **The first search for a free block after a boot.** It walks everything stored
+  and reads it from the card, so its time follows the amount of data already
+  stored, not the size of the write. This is an everyday case, also when only
+  small files are written: the first `mkdir`, the first file of more than 512
+  bytes or the first `df` pays for it. A smaller file can need a new block
+  too, for its directory entry. Later walks in the same boot find the blocks in
+  RAM.
+- **Closing a large new file.** The close writes everything that the card does
+  not have yet in one section, so its time follows the size of the file.
+
+| Longest time with interrupts off | Pi 5 | QEMU (ARM64, emulated CPU) |
+|---|---|---|
+| First walk after a boot, 12 MB stored | 2.36 s | 3.7 s |
+| First walk after a boot, 24 MB stored | not measured on its own | 6.5 s |
+| Session of up to ten 13-byte copies, 24 MB stored | 4.74 s | not measured |
+| Copying a 12 MB file, 12 MB stored | 4.42 s | 6.8 to 7.4 s |
+
+Pi 5 figures: pi-5-2, 2026-12-16, image 5c945356. The 4.74 s were the longest
+section since that boot. They fell in one of the 13-byte copies, which was not
+the first operation after the boot. The whole 12 MB copy took 9.3 to 10.3 s. The
+QEMU times do not predict a board.
+
+**Serial input sent during that time is lost or garbled**, because the UART's
+receive buffer overflows. Of ten short commands sent about 1 s apart during the
+4.74 s, four arrived intact. A script waits for the prompt before it sends the
+next command.
+
+`df /mnt/files` prints the longest section since the mount, its own walk
+included. To measure another operation, run it first after a boot and `df` after
+it: the figure is then the longer of the two. It leaves out:
+
+- the time an operation waits, with interrupts off, for another CPU to finish
+  its own operation on the store;
+- the write of a new store to the card at the first boot;
+- the mount, which reads from the card before the figure starts.
+
+### First boot
+
+The file is built as `files.new` and gets its real name in one directory-sector
+write, after its content is on the card. A power cut before that leaves a
+`files.new`, which the next boot deletes. A card without 32 MB of free space
+gets no store.
+
+### When the store cannot be used
+
+| Found at boot | What happens |
+|---|---|
+| No SD card, or no FAT partition | RAM disk |
+| The card fails a read | RAM disk and a `[WARN]` line. The store is not touched; the next boot tries again |
+| Card full, so no store can be created | RAM disk and a `[WARN]` line |
+| `files.lfs` is damaged: wrong size, broken chain, or LittleFS cannot mount it | It is renamed to `files1.bad` and a new, empty store is started, with `[ERROR]` lines. Nothing is deleted |
+| Damaged, and `files1.bad` to `files4.bad` all exist | The damaged file stays in place; RAM disk and `[ERROR]` lines. Moving the `.bad` files off the card makes room |
+
+A store counts as damaged only when two complete reads from the card both find
+it so and the card reported no error. What is not detected: changed bytes inside
+a file (LittleFS has checksums for its metadata only), and a FAT whose chains
+for two files share clusters.
+
+### Stores of older builds
+
+Builds of April 2026 wrote `files.lfs` (8 MB) with later changes in
+`files.lfs.delta`. Such a store is opened once with its delta, the delta is
+written into the image, and the delta files are deleted. If one of them cannot be
+looked at or deleted, the store is not used in that boot, because a delta left
+behind would be merged over newer files later. A power cut during a rename in
+those builds could leave two names for one cluster chain. Then only the extra
+directory entry is removed; the clusters and the store stay. The store keeps its
+8 MB. For a 32 MB one, its files are copied off, `files.lfs` is deleted from
+the card, and the next boot creates a new store.
 
 ---
 
@@ -269,13 +364,16 @@ From `kernel/src/main.c`:
 
 1. `boot_models_reserve()`, before the page allocator starts.
 2. `vfs_init()`, `blkdev_init()`, `littlefs_init()`.
-3. `/mnt/files` is mounted and its directories and files are written.
-4. `scheduler_init()`, then `boot_media_allow_creates()`.
+3. `scheduler_init()`, then `boot_media_allow_creates()`.
+4. `files_init()`: `/mnt/files` is mounted and its directories and files are
+   written.
 5. In the shell task, `shell_init()` runs the `preload.conf` models and the
    policy autoload.
 
-The log line for step 3 says "(1 MB RAM fallback)". The text is out of date: the
-size is `RAMDISK_DEFAULT_MB`, as the LittleFS mount line above it shows.
+Step 4 has to come after step 3: until then no SD card can be opened. Up to
+December 2026 the mount ran before `scheduler_init()`, never saw the card and
+always took the RAM disk (#1551,
+[evidence](evidence/pi5-files-persistence-1551/README.md)).
 
 ---
 
@@ -298,10 +396,16 @@ A filesystem other than LittleFS implements `struct vfs_fs_ops` and calls
 | File in `kernel/tests/` | Covers |
 |---|---|
 | `test_vfs.c` | Virtual tree, lookup, virtual file contents |
-| `test_littlefs.c` | RAM disk, LittleFS wrapper, stale handles, VFS mounts, persistent store |
+| `test_littlefs.c` | RAM disk, LittleFS wrapper, stale handles, VFS mounts |
+| `test_files_store.c` | The SD card store: power cuts, damage, card errors, full card, old format |
 | `test_fat32.c`, `test_sdhci.c`, `test_boot_media.c` | FatFs, the SD driver, the boot-media gate and reference count |
 | `test_boot_models.c` | Firmware-delivered models |
 | `test_blob_autoload.c` | Policy autoload store |
+
+`make test-files-persist`, the last step of the ARM64 `make test`, boots a
+production kernel twice with one SD card image and reads in the second boot what
+the first one wrote. It also checks that the kernel image and `config.txt` are
+unchanged and that `slmstore/files.lfs` is the only new file on the card.
 
 `make test-qemu-uefi` also checks model delivery through real UEFI firmware in
 QEMU.

@@ -174,6 +174,31 @@ void user_abi_sleep_loop_main(void *arg)
 }
 
 /*
+ * One sys_recv() into a buffer filled with 'X'. Reports '0' or '-' for the
+ * return value, then the buffer, with '.' for a NUL.
+ */
+void user_abi_recv_main(void *arg) USER_SMOKE_SECTION;
+void user_abi_recv_main(void *arg)
+{
+    (void)arg;
+    volatile char topic[16];
+    volatile char buf[USER_ABI_RECV_LEN];
+    volatile char msg[USER_ABI_RECV_LEN + 2];
+    for (int i = 0; i < USER_ABI_RECV_LEN; i++) {
+        buf[i] = 'X';
+    }
+    int rc = sys_recv((char *)topic, (char *)buf, USER_ABI_RECV_LEN, 0u);
+    msg[0] = (rc == 0) ? '0' : '-';
+    for (int i = 0; i < USER_ABI_RECV_LEN; i++) {
+        char c = buf[i];
+        msg[i + 1] = c ? c : '.';
+    }
+    msg[USER_ABI_RECV_LEN + 1] = '\0';
+    (void)sys_send(user_abi_topic, (const char *)msg, sizeof(msg));
+    sys_exit(0);
+}
+
+/*
  * Checks that the registers EL0 owns survive a context switch (#1562).
  * `arg` is the user VA of a struct user_reg_probe. Each round lowers SP by
  * probe->depth and then either sleeps (spins == 0) or spins without a

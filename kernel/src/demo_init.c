@@ -57,125 +57,67 @@ int demo_init(void)
         return -1;
     }
 
-    int f = littlefs_file_open(mnt, "/demo.lua",
-                               LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (f < 0) {
-        uart_puts("[WARN] demo_init: failed to create /mnt/files/demo.lua\r\n");
+    if (littlefs_put_file(mnt, "/demo.lua", demo_lua_start,
+                          (size_t)(demo_lua_end - demo_lua_start)) != 0) {
+        uart_puts("[WARN] demo_init: failed to write /mnt/files/demo.lua\r\n");
         return -1;
     }
-    littlefs_file_write(mnt, f, demo_lua_start,
-                        (size_t)(demo_lua_end - demo_lua_start));
-    littlefs_file_close(mnt, f);
 
-    int fm = littlefs_file_open(mnt, "/demo_menu.lua",
-                                LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fm < 0) {
-        uart_puts("[WARN] demo_init: failed to create /mnt/files/demo_menu.lua\r\n");
+    if (littlefs_put_file(mnt, "/demo_menu.lua", demo_menu_lua_start,
+                          (size_t)(demo_menu_lua_end - demo_menu_lua_start)) != 0) {
+        uart_puts("[WARN] demo_init: failed to write /mnt/files/demo_menu.lua\r\n");
         /* demo.lua succeeded, so don't fail the whole init. */
         return 0;
     }
-    littlefs_file_write(mnt, fm, demo_menu_lua_start,
-                        (size_t)(demo_menu_lua_end - demo_menu_lua_start));
-    littlefs_file_close(mnt, fm);
 
     /* #192: scripted auto-demo sequencer. Now embedded via .incbin
      * (#315) — scripts/demo_auto.lua is the source of truth. */
-    int fa = littlefs_file_open(mnt, "/demo_auto.lua",
-                                LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fa >= 0) {
-        littlefs_file_write(mnt, fa, demo_auto_lua_start,
+    (void)littlefs_put_file(mnt, "/demo_auto.lua", demo_auto_lua_start,
                             (size_t)(demo_auto_lua_end - demo_auto_lua_start));
-        littlefs_file_close(mnt, fa);
-    }
 
     /* #323: multi-process demo for concurrent-task narration. */
-    int fmp = littlefs_file_open(mnt, "/multiproc_demo.lua",
-                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fmp >= 0) {
-        littlefs_file_write(mnt, fmp, demo_multiproc_lua_start,
+    (void)littlefs_put_file(mnt, "/multiproc_demo.lua", demo_multiproc_lua_start,
                             (size_t)(demo_multiproc_lua_end - demo_multiproc_lua_start));
-        littlefs_file_close(mnt, fmp);
-    }
 
     /* Phase 7: Hailo NPU demo — exercises slm.hailo.status/load/infer.
      * Degrades to a status-only walk on platforms without an AI HAT+. */
-    int fh = littlefs_file_open(mnt, "/demo_hailo.lua",
-                                LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fh >= 0) {
-        littlefs_file_write(mnt, fh, demo_hailo_lua_start,
+    (void)littlefs_put_file(mnt, "/demo_hailo.lua", demo_hailo_lua_start,
                             (size_t)(demo_hailo_lua_end - demo_hailo_lua_start));
-        littlefs_file_close(mnt, fh);
-    }
 
     /* M6: admin & telemetry suite TUI. The `admin` shell command runs
      * `lua /mnt/files/admin.lua` so this file must exist before the
      * first `admin` invocation. demo_init runs early enough during
      * shell init to satisfy that ordering. */
-    int fad = littlefs_file_open(mnt, "/admin.lua",
-                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fad >= 0) {
-        littlefs_file_write(mnt, fad, demo_admin_lua_start,
+    (void)littlefs_put_file(mnt, "/admin.lua", demo_admin_lua_start,
                             (size_t)(demo_admin_lua_end - demo_admin_lua_start));
-        littlefs_file_close(mnt, fad);
-    }
 
     /* #396: IMX219 -> MNIST capstone demo. Runnable as
      * `lua-admin /mnt/files/demo_imx219_mnist.lua` from the shell. */
-    int fim = littlefs_file_open(mnt, "/demo_imx219_mnist.lua",
-                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fim >= 0) {
-        littlefs_file_write(mnt, fim, demo_imx219_mnist_lua_start,
-                            (size_t)(demo_imx219_mnist_lua_end -
-                                     demo_imx219_mnist_lua_start));
-        littlefs_file_close(mnt, fim);
-    }
+    (void)littlefs_put_file(mnt, "/demo_imx219_mnist.lua", demo_imx219_mnist_lua_start,
+                            (size_t)(demo_imx219_mnist_lua_end - demo_imx219_mnist_lua_start));
 
     /* IMX219 debug aid: ASCII heatmap of the post-preprocess
      * 28x28 tensor. Useful when the MNIST demo collapses to a
      * single class regardless of scene. */
-    int fch = littlefs_file_open(mnt, "/camera_heatmap.lua",
-                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fch >= 0) {
-        littlefs_file_write(mnt, fch, demo_camera_heatmap_lua_start,
-                            (size_t)(demo_camera_heatmap_lua_end -
-                                     demo_camera_heatmap_lua_start));
-        littlefs_file_close(mnt, fch);
-    }
+    (void)littlefs_put_file(mnt, "/camera_heatmap.lua", demo_camera_heatmap_lua_start,
+                            (size_t)(demo_camera_heatmap_lua_end - demo_camera_heatmap_lua_start));
 
     /* IMX219 gain/exposure sweep — iterate a small grid and
      * summarise per-trial pixel range + MNIST inference. */
-    int fcs = littlefs_file_open(mnt, "/camera_sweep.lua",
-                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fcs >= 0) {
-        littlefs_file_write(mnt, fcs, demo_camera_sweep_lua_start,
-                            (size_t)(demo_camera_sweep_lua_end -
-                                     demo_camera_sweep_lua_start));
-        littlefs_file_close(mnt, fcs);
-    }
+    (void)littlefs_put_file(mnt, "/camera_sweep.lua", demo_camera_sweep_lua_start,
+                            (size_t)(demo_camera_sweep_lua_end - demo_camera_sweep_lua_start));
 
     /* IMX219 flat-field calibration — capture a uniform background
      * as a per-block reference, then sweep the per-mode normalize
      * options on a digit. */
-    int fcf = littlefs_file_open(mnt, "/camera_flatfield.lua",
-                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fcf >= 0) {
-        littlefs_file_write(mnt, fcf, demo_camera_flatfield_lua_start,
-                            (size_t)(demo_camera_flatfield_lua_end -
-                                     demo_camera_flatfield_lua_start));
-        littlefs_file_close(mnt, fcf);
-    }
+    (void)littlefs_put_file(mnt, "/camera_flatfield.lua", demo_camera_flatfield_lua_start,
+                            (size_t)(demo_camera_flatfield_lua_end - demo_camera_flatfield_lua_start));
 
     /* IMX219 capture metrics (#1235) — back-to-back capture status,
      * per-Bayer-channel statistics, gain/exposure response and the
      * MNIST result as greppable key=value rows. */
-    int fcm = littlefs_file_open(mnt, "/camera_metrics.lua",
-                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (fcm >= 0) {
-        littlefs_file_write(mnt, fcm, demo_camera_metrics_lua_start,
-                            (size_t)(demo_camera_metrics_lua_end -
-                                     demo_camera_metrics_lua_start));
-        littlefs_file_close(mnt, fcm);
-    }
+    (void)littlefs_put_file(mnt, "/camera_metrics.lua", demo_camera_metrics_lua_start,
+                            (size_t)(demo_camera_metrics_lua_end - demo_camera_metrics_lua_start));
 
     /* #64: boot-time model preload config. One model name per line.
      * "mnist" is the default; edit the file to change. Lines starting

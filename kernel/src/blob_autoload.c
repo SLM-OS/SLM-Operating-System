@@ -1278,12 +1278,31 @@ static int blob_autoload_bootstrap_fat_authority(void)
     return -1;
 }
 
-int blob_autoload_init(void)
+int blob_autoload_init_files(void)
 {
     struct vfs_entry_info info;
-    struct blob_autoload_fat_store store;
     const char *subpath = NULL;
     struct lfs_mount *mnt = (struct lfs_mount *)vfs_get_mount_ctx(BLOB_AUTOLOAD_STORE_DIR, &subpath);
+
+    if (mnt) {
+        (void)blob_autoload_ensure_store_dir(mnt);
+    }
+    if (vfs_stat_path(BLOB_AUTOLOAD_CONF_PATH, &info) == 0) {
+        return 0;
+    }
+    if (vfs_stat_path(BLOB_AUTOLOAD_CONF_BAK_VFS_PATH, &info) == 0) {
+        if (mnt && littlefs_rename(mnt, BLOB_AUTOLOAD_CONF_BAK_LFS_PATH, "/blob_autoload.conf") == 0) {
+            return 0;
+        }
+        return 0;
+    }
+    blob_entries_reset(blob_entries, sizeof(blob_entries) / sizeof(blob_entries[0]));
+    return blob_autoload_write_entries(blob_entries, sizeof(blob_entries) / sizeof(blob_entries[0]));
+}
+
+int blob_autoload_init(void)
+{
+    struct blob_autoload_fat_store store;
     int fat_marker = blob_autoload_has_fat_authority_marker();
 
     if (blob_autoload_fat_mount(&store) == 0) {
@@ -1312,20 +1331,7 @@ int blob_autoload_init(void)
         (void)blob_autoload_bootstrap_fat_authority();
     }
 
-    if (mnt) {
-        (void)blob_autoload_ensure_store_dir(mnt);
-    }
-    if (vfs_stat_path(BLOB_AUTOLOAD_CONF_PATH, &info) == 0) {
-        return 0;
-    }
-    if (vfs_stat_path(BLOB_AUTOLOAD_CONF_BAK_VFS_PATH, &info) == 0) {
-        if (mnt && littlefs_rename(mnt, BLOB_AUTOLOAD_CONF_BAK_LFS_PATH, "/blob_autoload.conf") == 0) {
-            return 0;
-        }
-        return 0;
-    }
-    blob_entries_reset(blob_entries, sizeof(blob_entries) / sizeof(blob_entries[0]));
-    return blob_autoload_write_entries(blob_entries, sizeof(blob_entries) / sizeof(blob_entries[0]));
+    return blob_autoload_init_files();
 }
 
 int blob_autoload_get(const char *domain, const char *kind,

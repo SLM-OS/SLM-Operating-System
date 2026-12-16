@@ -123,20 +123,23 @@ int sys_recv(char *topic_out, char *buf, uint32_t len, uint32_t timeout_ms);
 |---|---|---|
 | `topic_out` | `x0` | Buffer for the topic, at least 16 bytes |
 | `buf` | `x1` | Buffer for the payload |
-| `len` | `x2` | Size of `buf` |
+| `len` | `x2` | Size of `buf`, at least 1 |
 | `timeout_ms` | `x3` | Ignored |
 
-Takes one waiting message, copies at most `len` bytes of it to `buf`, and
-acknowledges it. The call never waits. The payload is **not**
-NUL-terminated in `buf`, so a caller that wants a string clears the buffer
-first and passes one byte less than its size.
+Takes one waiting message addressed to the component that the calling task
+runs, copies it to `buf` and acknowledges it. The call never waits.
 
-The handler asks the router for messages addressed to the component whose
-index equals the caller's task ID. The two numberings are unrelated, so the
-call is not a usable way to receive a given component's messages (#1554).
+The payload in `buf` is always NUL-terminated. At most `len - 1` bytes of it
+are copied; the rest of a longer payload is lost without an error. The router's
+payloads are at most 511 bytes, so a 512-byte buffer always holds a whole one.
 
-**Returns** 0 if a message was copied, -1 if none was waiting or an argument
-was rejected.
+A task that runs no component gets -1. Built-in components are kernel tasks and
+an EL0 task cannot be started as a component or subscribe to a topic, so today
+the call returns -1 for every EL0 task (#1568).
+
+**Returns** 0 if a message was copied. -1 means that none was waiting, that the
+task runs no component, or that an argument was rejected; `len` 0 is rejected.
+No message is taken in any of these cases.
 
 ### SYS_INFER (4)
 

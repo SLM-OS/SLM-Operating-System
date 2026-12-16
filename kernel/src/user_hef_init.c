@@ -41,22 +41,13 @@ int user_hef_init(void)
         return -1;
     }
 
-    int f = littlefs_file_open(mnt, "/user.hef",
-                               LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (f < 0) {
-        uart_puts("[WARN] user_hef_init: open /user.hef failed\r\n");
-        return -1;
-    }
-    int wrote = littlefs_file_write(mnt, f, user_hef_start, len);
-    littlefs_file_close(mnt, f);
-
-    if (wrote < 0 || (size_t)wrote != len) {
-        /* Short write = LittleFS ENOSPC (ramdisk too small for the
-         * HEF). Silently swallowing this leaves /mnt/files/user.hef
-         * a 0-byte stub and every downstream `hailo load` fails
-         * with a confusing "too small" error. Bump ramdisk block
-         * count in ramdisk.h if this fires. */
-        uart_puts("[ERR ] user_hef_init: short write — ramdisk too small\r\n");
+    int rc = littlefs_put_file(mnt, "/user.hef", user_hef_start, len);
+    if (rc != 0) {
+        /* Usually LittleFS ENOSPC: /mnt/files is too small for the HEF
+         * (RAMDISK_DEFAULT_MB, or the store's size on an SD card).
+         * Swallowing this would leave a stub file and every `hailo
+         * load` failing with a confusing "too small" error. */
+        uart_printf("[ERR ] user_hef_init: writing /user.hef failed (%d)\r\n", rc);
         return -1;
     }
 

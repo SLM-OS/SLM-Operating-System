@@ -26,6 +26,8 @@
 #include "timer.h"
 #include "kprintf.h"
 #if defined(ENABLE_BOOT_TESTS)
+#include "component.h"
+#include "slm_ffi.h"
 #include "user_abi_test.h"
 #endif
 #endif
@@ -506,7 +508,7 @@ static void test_syscall_send_topic_no_nul(void)
     TEST_ASSERT_EQUAL_INT64(-1, (int64_t)frame.x0);
 }
 
-/* Test: SYS_RECV with no pending messages returns -1 */
+/* Test: SYS_RECV returns -1 for a task that runs no component */
 static void test_syscall_recv_no_message(void)
 {
     struct trap_frame frame;
@@ -941,6 +943,7 @@ extern int msg_router_subscribe(const char *topic_name, int component_idx);
 extern void msg_router_unsubscribe_all(int component_idx);
 extern const uint8_t *msg_router_receive(int32_t component_idx, uint8_t *topic_out);
 extern void msg_router_ack(int32_t component_idx);
+extern int msg_router_publish_nowait(const uint8_t *topic_name, const uint8_t *data);
 
 /* Router index the tests receive reports on: inside the router's 64, above
  * the components (0-15), the Lua states (16-48) and telemetry (49). */
@@ -1024,6 +1027,202 @@ static void test_el0_sleep_loop_sleeps_every_time(void)
     /* One sleep's worth of slack for tick rounding (#1558). */
     TEST_ASSERT_TRUE_MESSAGE(ms >= (USER_ABI_SLEEPS - 1) * each_ms,
         "repeated sys_sleep(ms) slept too little: the stub hides the x0 overwrite (#1554)");
+}
+
+/* An EL0 task (not queued) running one sys_recv() into a buffer of
+ * USER_ABI_RECV_LEN bytes. */
+static struct task *el0_recv_task(const char *name)
+{
+    return task_create_user(name, user_abi_recv_main, NULL, TASK_PRIORITY_NORMAL);
+}
+
+/* Drop a task that was never queued. */
+static void el0_discard(struct task *t)
+{
+    if (t) {
+        t->state = TASK_TERMINATED;
+        task_destroy(t);
+    }
+}
+
+/* Take the message waiting for component `idx`, if any. */
+static bool el0_take_message(int idx)
+{
+    if (!msg_router_receive(idx, NULL)) {
+        return false;
+    }
+    msg_router_ack(idx);
+    return true;
+}
+
+/* Register a component in the registry's last slot; returns its index, or -1
+ * if that slot is taken. A hot swap leaves the old task running (#1174), so
+ * an earlier test's component tasks can still be polling the router on a low
+ * index, where they would take these tests' messages. */
+static int el0_register_last(const char *name)
+{
+    uint32_t fillers = 0;
+    int idx;
+    do {
+        idx = component_register(name, "1.0", COMPONENT_TYPE_SERVICE, TASK_PRIORITY_NORMAL);
+        if (idx >= 0 && idx != COMPONENT_MAX_COUNT - 1) {
+            fillers |= 1u << idx;
+        }
+    } while (idx >= 0 && idx != COMPONENT_MAX_COUNT - 1);
+    for (uint32_t i = 0; i < COMPONENT_MAX_COUNT; i++) {
+        if (fillers & (1u << i)) {
+            (void)component_unregister(i);
+        }
+    }
+    return idx;
+}
+
+/* Test (#1554): SYS_RECV does not take a message addressed to a component
+ * the caller is not. Component index N has a message waiting; an EL0 task
+ * that runs no component, but has task id N, calls sys_recv(). Ids are
+ * handed out from 1 at boot, so the first user tasks of a booted system
+ * have ids in the component index range; here the counter is long past
+ * them, so an unused one is put in by hand before the task is queued. */
+static void test_el0_recv_leaves_other_components_message(void)
+{
+    char r[USER_ABI_REPORT_LEN];
+    struct task *t = el0_recv_task("el0-recv-other");
+    uint32_t id = COMPONENT_MAX_COUNT - 1;      /* high: see el0_register_last */
+    while (id > 0 && task_get(id)) {
+        id--;
+    }
+    if (!t || id == 0) {
+        el0_discard(t);
+        TEST_FAIL_MESSAGE("no EL0 task with an unused id below COMPONENT_MAX_COUNT");
+    }
+    t->id = id;
+    int victim = (int)id;
+    (void)msg_router_subscribe("/el0/private", victim);
+    (void)msg_router_publish_nowait((const uint8_t *)"/el0/private",
+                                    (const uint8_t *)"secret");
+    int ms = el0_run(t, r);
+    bool still_there = el0_take_message(victim);
+    msg_router_unsubscribe_all(victim);
+    uart_printf("[el0] recv as task %d: report '%s', component %d's message %s\n",
+                victim, r, victim, still_there ? "still waiting" : "gone");
+    TEST_ASSERT_TRUE_MESSAGE(ms >= 0, "the EL0 program never reported");
+    TEST_ASSERT_TRUE_MESSAGE(r[0] == '-' && still_there,
+        "SYS_RECV took a message addressed to the component whose index is the task id (#1554)");
+}
+
+/* Run an EL0 task that runs a component with `payload` waiting for it. The
+ * component is registered and linked by hand: nothing in the tree starts an
+ * EL0 task as a component yet. */
+static int el0_recv_as_component(const char *payload, char r[USER_ABI_REPORT_LEN])
+{
+    struct task *t = el0_recv_task("el0-recv-own");
+    int idx = el0_register_last("el0-recv");
+    if (!t || idx < 0 || component_set_task((uint32_t)idx, t->id) != 0) {
+        el0_discard(t);
+        (void)component_unregister((uint32_t)idx);
+        return -1;
+    }
+    (void)msg_router_subscribe("/el0/own", idx);
+    (void)msg_router_publish_nowait((const uint8_t *)"/el0/own", (const uint8_t *)payload);
+    int ms = el0_run(t, r);
+    msg_router_unsubscribe_all(idx);
+    (void)component_unregister((uint32_t)idx);
+    uart_printf("[el0] recv of \"%s\" into %d x 'X': report '%s'\n", payload,
+                USER_ABI_RECV_LEN, r);
+    return ms;
+}
+
+/* Test (#1554): a component's task gets its message, and the payload in the
+ * buffer ends with a NUL: after a short payload, and as the last byte when
+ * the payload is longer than the buffer. */
+static void test_el0_recv_terminates_payload(void)
+{
+    char r[USER_ABI_REPORT_LEN];
+    TEST_ASSERT_TRUE_MESSAGE(el0_recv_as_component("hi", r) >= 0,
+                             "the EL0 program never reported");
+    TEST_ASSERT_TRUE_MESSAGE(r[0] == '0' && r[1] == 'h' && r[2] == 'i',
+                             "SYS_RECV did not deliver the component's message (#1554)");
+    TEST_ASSERT_TRUE_MESSAGE(r[3] == '.', "SYS_RECV did not NUL-terminate the payload (#1554)");
+    TEST_ASSERT_TRUE_MESSAGE(r[4] == 'X', "SYS_RECV wrote past the terminator");
+
+    TEST_ASSERT_TRUE_MESSAGE(el0_recv_as_component("abcdefghij", r) >= 0,
+                             "the EL0 program never reported");
+    TEST_ASSERT_TRUE_MESSAGE(strcmp(r, "0abcdefg.") == 0,
+        "SYS_RECV did not cut a long payload to len - 1 bytes and a NUL (#1554)");
+}
+
+/* Test (#1554): when a component is replaced while its task is still alive,
+ * the old task does not get the messages of the component that now has the
+ * index. */
+static void test_el0_recv_after_component_slot_reused(void)
+{
+    char r[USER_ABI_REPORT_LEN];
+    struct task *t = el0_recv_task("el0-recv-old");
+    int idx = el0_register_last("el0-old");
+    bool linked = t && idx >= 0 && component_set_task((uint32_t)idx, t->id) == 0 &&
+                  component_find_by_task(t->id) == idx;
+    (void)component_unregister((uint32_t)idx);
+    int again = el0_register_last("el0-new");
+    if (!linked || again != idx) {
+        el0_discard(t);
+        (void)component_unregister((uint32_t)again);
+        TEST_FAIL_MESSAGE("could not reuse the component slot");
+    }
+    (void)msg_router_subscribe("/el0/new", idx);
+    (void)msg_router_publish_nowait((const uint8_t *)"/el0/new", (const uint8_t *)"secret");
+    int ms = el0_run(t, r);
+    bool still_there = el0_take_message(idx);
+    msg_router_unsubscribe_all(idx);
+    (void)component_unregister((uint32_t)idx);
+    TEST_ASSERT_TRUE_MESSAGE(ms >= 0, "the EL0 program never reported");
+    TEST_ASSERT_TRUE_MESSAGE(r[0] == '-' && still_there,
+        "SYS_RECV took a message of the component that replaced the caller's (#1554)");
+}
+
+/* Test (#1554): len 0 has no room for the NUL, so SYS_RECV rejects it, writes
+ * nothing and leaves the message. len 1 takes the message and gives "". */
+static void test_syscall_recv_smallest_buffers(void)
+{
+    char topic[MSG_ROUTER_TOPIC_LEN];
+    char buf[2] = { 'X', 'X' };
+    struct trap_frame frame;
+    int idx = el0_register_last("recv-len");
+    TEST_ASSERT_TRUE(idx >= 0);
+    (void)component_set_task((uint32_t)idx, task_current()->id);
+    (void)msg_router_subscribe("/el0/len", idx);
+    (void)msg_router_publish_nowait((const uint8_t *)"/el0/len", (const uint8_t *)"hi");
+
+    memset(&frame, 0, sizeof(frame));
+    frame.x8 = SYS_RECV;
+    frame.x0 = (uint64_t)topic;
+    frame.x1 = (uint64_t)buf;
+    frame.x2 = 0;
+    syscall_dispatch(&frame);
+    int64_t rc0 = (int64_t)frame.x0;
+    bool untouched = buf[0] == 'X';
+    bool waiting = msg_router_receive(idx, NULL) != NULL;
+
+    frame.x0 = (uint64_t)topic;
+    frame.x2 = 1;
+    syscall_dispatch(&frame);
+    int64_t rc1 = (int64_t)frame.x0;
+    bool taken = msg_router_receive(idx, NULL) == NULL;
+
+    /* A component with nothing waiting. */
+    frame.x0 = (uint64_t)topic;
+    syscall_dispatch(&frame);
+    int64_t rc2 = (int64_t)frame.x0;
+
+    msg_router_unsubscribe_all(idx);
+    (void)component_unregister((uint32_t)idx);
+    TEST_ASSERT_EQUAL_INT64(-1, rc0);
+    TEST_ASSERT_TRUE_MESSAGE(untouched, "SYS_RECV with len 0 wrote to the buffer");
+    TEST_ASSERT_TRUE_MESSAGE(waiting, "SYS_RECV with len 0 took the message");
+    TEST_ASSERT_EQUAL_INT64(0, rc1);
+    TEST_ASSERT_TRUE_MESSAGE(buf[0] == '\0' && buf[1] == 'X',
+                             "SYS_RECV with len 1 must write one NUL");
+    TEST_ASSERT_TRUE_MESSAGE(taken, "SYS_RECV with len 1 left the message");
+    TEST_ASSERT_EQUAL_INT64(-1, rc2);
 }
 
 /* ----------------------------------------------------------------------------
@@ -1333,6 +1532,12 @@ int test_suite_syscall(void)
     /* #1554: the EL0 stubs declare that the kernel overwrites x0 */
     RUN_TEST(test_el0_log_then_munmap_same_pointer);
     RUN_TEST(test_el0_sleep_loop_sleeps_every_time);
+
+    /* #1554: whose messages SYS_RECV takes, and its NUL */
+    RUN_TEST(test_el0_recv_leaves_other_components_message);
+    RUN_TEST(test_el0_recv_after_component_slot_reused);
+    RUN_TEST(test_el0_recv_terminates_payload);
+    RUN_TEST(test_syscall_recv_smallest_buffers);
 
     /* #1562: registers that EL0 owns survive a context switch */
     RUN_TEST(test_el0_sp_kept_with_two_tasks_on_one_cpu);

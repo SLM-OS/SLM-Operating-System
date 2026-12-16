@@ -8,6 +8,7 @@
 #define LUA_SLM_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdbool.h>
 
 /* Forward declaration */
@@ -65,6 +66,32 @@ const char *lua_slm_geterror(lua_State *L);
  * Register shell commands for Lua.
  */
 void lua_shell_init(void);
+
+/* The shared Lua heap (lua_stubs.c): realloc()/free() with an owner tag on
+ * the block, and the release of every block one owner holds (killed Lua
+ * tasks, #1555). */
+#define LUA_HEAP_NO_OWNER 0u            /* malloc/realloc/calloc blocks */
+void *lua_heap_realloc(void *ptr, size_t size, uint32_t owner);
+size_t lua_heap_free_owner(uint32_t owner);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Lua-task resources in use (kernel/tests/test_lua_task_kill.c, #1555). */
+struct lua_slm_usage {
+    uint32_t task_ctxs;     /* slm.task_create contexts, of LUA_TASK_MAX_CTX */
+    uint32_t state_slots;   /* lua_State slots (router mailbox ids) */
+    uint32_t states;        /* live-state count that gates heap_reset() */
+    uint32_t msg_subs;      /* slm.msg_subscribe entries, all states */
+    uint32_t router_subs;   /* exact-topic router entries of Lua mailboxes */
+    uint32_t heap_bytes;    /* allocated bytes in the shared Lua heap */
+    uint32_t idle_releases; /* since boot: releases of a context not in use */
+};
+void lua_slm_usage_for_test(struct lua_slm_usage *u);
+size_t lua_heap_used_for_test(void);
+size_t lua_heap_fill_for_test(size_t size, uint32_t owner);
+/* Called after each allocation that moved or created a block, before Lua
+ * has stored the new pointer; NULL for none. */
+extern void (*volatile lua_slm_alloc_hook_for_test)(void);
+#endif
 
 /* ============================================================================
  * SLM-OS Lua API (available to scripts as 'slm' table)

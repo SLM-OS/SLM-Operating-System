@@ -13,6 +13,7 @@
 #include "uart.h"
 #include "timer.h"
 #include "slm_ffi.h"
+#include "component.h"
 #include "vmm.h"
 #include "pmm.h"
 #include "string.h"
@@ -120,40 +121,55 @@ static int64_t sys_send_handler(struct trap_frame *frame)
     return msg_router_publish((const uint8_t *)topic, (const uint8_t *)data);
 }
 
-/* SYS_RECV: Receive a message */
+/*
+ * SYS_RECV: Take one message addressed to the component the caller runs.
+ *
+ * A task that runs no component has no messages: -1. The payload is cut to
+ * len - 1 bytes and always NUL-terminated, so len 0 is rejected, before any
+ * message is taken. timeout_ms (x3) is ignored.
+ *
+ * The component can be replaced between the lookup and the receive, and the
+ * caller would then take the replacement's message: #1568 must close that
+ * window before an EL0 task can be a component.
+ */
 static int64_t sys_recv_handler(struct trap_frame *frame)
 {
     char *topic_out = (char *)frame->x0;
     char *buf = (char *)frame->x1;
     uint32_t len = (uint32_t)frame->x2;
-    uint32_t timeout_ms = (uint32_t)frame->x3;
 
-    if (!validate_user_ptr(buf, len)) {
+    if (len == 0 || !validate_user_ptr(buf, len)) {
         return -1;
     }
     if (!validate_user_ptr(topic_out, MSG_ROUTER_TOPIC_LEN)) {
         return -1;
     }
 
-    /* Use the Rust message router receive */
-    extern const uint8_t *msg_router_receive(int32_t component_idx, uint8_t *topic_out);
+    /* Task ids and component indexes are unrelated numbers (#1554). */
     struct task *t = task_current();
-    int comp_idx = t ? (int)t->id : -1;
-
-    const uint8_t *data = msg_router_receive(comp_idx, (uint8_t *)topic_out);
-    if (data) {
-        /* Copy data to user buffer */
-        for (uint32_t i = 0; i < len && data[i]; i++) {
-            buf[i] = (char)data[i];
-        }
-        /* Acknowledge receipt */
-        extern void msg_router_ack(int32_t component_idx);
-        msg_router_ack(comp_idx);
-        return 0;
+    int comp_idx = t ? component_find_by_task(t->id) : -1;
+    if (comp_idx < 0) {
+        return -1;
     }
 
-    (void)timeout_ms;  /* TODO: implement polling with timeout */
-    return -1;  /* No message available */
+    /* Use the Rust message router receive */
+    extern const uint8_t *msg_router_receive(int32_t component_idx, uint8_t *topic_out);
+    const uint8_t *data = msg_router_receive(comp_idx, (uint8_t *)topic_out);
+    if (!data) {
+        return -1;  /* No message available */
+    }
+
+    uint32_t n = 0;
+    while (n < len - 1 && data[n]) {
+        buf[n] = (char)data[n];
+        n++;
+    }
+    buf[n] = '\0';
+
+    /* Acknowledge receipt */
+    extern void msg_router_ack(int32_t component_idx);
+    msg_router_ack(comp_idx);
+    return 0;
 }
 
 /* SYS_INFER: Run inference on a loaded model */
