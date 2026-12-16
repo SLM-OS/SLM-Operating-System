@@ -1259,6 +1259,21 @@ static void test_el0_sp_kept_across_cpu_migration(void)
         "an EL0 task resumed on another CPU with that CPU's SP_EL0 (#1562)");
     TEST_ASSERT_TRUE_MESSAGE(err == NULL, err ? err : "");
 }
+
+/* Test (#1562): TPIDR_EL0, which EL0 can write and compilers use as the
+ * thread pointer, stays with its task too, and a new EL0 task does not
+ * start with the value of the last one. */
+static void test_el0_tpidr_kept_per_task(void)
+{
+    struct user_reg_probe sleeper, spinner;
+    bool preempted;
+    const char *err = el0_run_interleaved(&sleeper, &spinner, &preempted);
+    TEST_ASSERT_TRUE_MESSAGE(sleeper.tls_bad == 0 && spinner.tls_bad == 0,
+        "an EL0 task resumed with another task's TPIDR_EL0 (#1562)");
+    TEST_ASSERT_TRUE_MESSAGE(spinner.tls_first == 0,
+        "an EL0 task started with another task's TPIDR_EL0 (#1562)");
+    TEST_ASSERT_TRUE_MESSAGE(err == NULL, err ? err : "");
+}
 #endif /* ENABLE_BOOT_TESTS */
 #endif
 
@@ -1322,6 +1337,7 @@ int test_suite_syscall(void)
     /* #1562: registers that EL0 owns survive a context switch */
     RUN_TEST(test_el0_sp_kept_with_two_tasks_on_one_cpu);
     RUN_TEST(test_el0_sp_kept_across_cpu_migration);
+    RUN_TEST(test_el0_tpidr_kept_per_task);
 #endif
 #endif
 
