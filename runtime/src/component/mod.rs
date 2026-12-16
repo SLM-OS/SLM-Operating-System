@@ -178,6 +178,31 @@ pub extern "C" fn component_set_state(index: u32, state: u8) -> i32 {
     }
 }
 
+/// Record the task that runs a component (0 = none).
+///
+/// Returns 0 on success, -1 if the slot is not active.
+#[no_mangle]
+pub extern "C" fn component_set_task(index: u32, task_id: u32) -> i32 {
+    match registry::set_task(index as usize, task_id) {
+        Ok(()) => 0,
+        Err(_) => -1,
+    }
+}
+
+/// End a task's link to a component; no effect if the slot names another task.
+#[no_mangle]
+pub extern "C" fn component_clear_task(index: u32, task_id: u32) {
+    registry::clear_task(index as usize, task_id);
+}
+
+/// Find the component that a task runs.
+///
+/// Returns the component index, or -1 if the task runs none.
+#[no_mangle]
+pub extern "C" fn component_find_by_task(task_id: u32) -> i32 {
+    registry::find_by_task(task_id).map_or(-1, |idx| idx as i32)
+}
+
 /// Unregister a component.
 ///
 /// Returns 0 on success, -1 on error.

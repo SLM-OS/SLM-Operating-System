@@ -358,6 +358,13 @@ static void test_component_hot_swap(void)
     int idx = component_run("sensor_monitor");
     TEST_ASSERT_TRUE(idx >= 0);
 
+    /* The registry names the task that runs it (#1563). */
+    component_info_t info;
+    TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
+    uint32_t old_task = info.task_id;
+    TEST_ASSERT_NOT_EQUAL(0, old_task);
+    TEST_ASSERT_EQUAL(idx, component_find_by_task(old_task));
+
     /* Give it a tick to start and subscribe */
     yield();
 
@@ -365,6 +372,14 @@ static void test_component_hot_swap(void)
     int new_idx = component_hot_swap("sensor_monitor", "sensor_monitor");
     TEST_ASSERT_TRUE(new_idx >= 0);
     /* New index may differ from old — both are valid */
+
+    /* The new task runs the component now; the old one, perhaps still
+     * alive, runs none. */
+    TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)new_idx, &info));
+    TEST_ASSERT_NOT_EQUAL(0, info.task_id);
+    TEST_ASSERT_NOT_EQUAL(old_task, info.task_id);
+    TEST_ASSERT_EQUAL(new_idx, component_find_by_task(info.task_id));
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(old_task));
 
     /* Give new instance a tick to run */
     yield();

@@ -153,6 +153,33 @@ int component_get_info(uint32_t index, component_info_t *info);
  */
 int component_find(const char *name);
 
+/**
+ * Record the task that runs a component. Unregistering the component, or
+ * its state becoming COMPONENT_UNLOADED, ends the link.
+ *
+ * @param index Component index
+ * @param task_id Task ID (0 = none)
+ * @return 0 on success, -1 if no component is registered at index
+ */
+int component_set_task(uint32_t index, uint32_t task_id);
+
+/**
+ * End a task's link to a component. Does nothing if the component at index
+ * is linked to another task (a replacement that reused the index).
+ *
+ * @param index Component index
+ * @param task_id Task whose link ends
+ */
+void component_clear_task(uint32_t index, uint32_t task_id);
+
+/**
+ * Find the component that a task runs.
+ *
+ * @param task_id Task ID
+ * @return Component index, or -1 if the task runs no registered component
+ */
+int component_find_by_task(uint32_t task_id);
+
 // =============================================================================
 // Runtime Operations
 // =============================================================================
