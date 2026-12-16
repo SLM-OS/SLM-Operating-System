@@ -7,7 +7,7 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
 | `/mnt/files` (workspace) | LittleFS on RAM disk, 32 MB | Same, 32 MB | Same, 64 MB | Same, 32 MB |
-| `/mnt/files` survives a reboot | ❌ | ❌ by code, and RAM disk in the pi-5-2 boot log of 2026-12-08 (#1551) | ❌ | ❌ |
+| `/mnt/files` survives a reboot | ❌ | ❌ 0 of 6 test files survived on pi-5-2 ([2026-12-16](../evidence/pi5-files-persistence-1551/README.md), #1551) | ❌ | ❌ |
 | Persistent storage | ❌ | ✅ FAT boot partition on the SD card: policy autoload store, staged kernel | ❌ for writes; 🟡 read-only model files through UEFI | ❌ |
 | Models delivered by the firmware (`/boot/models`, ADR 0002) | UEFI boots only (`make test-qemu-uefi`) | — | ✅ `\slmos\models\*.gguf`, NVMe volumes first | — |
 | Block device drivers | `ramdisk.c`; `sdhci.c` on an `sdhci-pci` card (tests) | `ramdisk.c`; `sdhci.c` (BCM2712 SD slot) | `ramdisk.c` | `ramdisk.c` |
@@ -27,7 +27,7 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 
 ## Skipped / Blocked
 
-- **Persistent `/mnt/files`** — on Pi 5, `persistent_lfs_store_create()` runs before the boot-media gate opens, so by the code the RAM disk is always mounted (#1551, [details](../filesystem.md#the-persistent-store-not-in-use)). The other platforms have no writable storage device. On Jetson this also loses the SSH host key and users (#1400).
+- **Persistent `/mnt/files`** — on Pi 5, `persistent_lfs_store_create()` runs before the boot-media gate opens, so the RAM disk is always mounted (#1551, [details](../filesystem.md#the-persistent-store-not-in-use)). The other platforms have no writable storage device. On Jetson this also loses the SSH host key and users (#1400).
 - **Storage drivers on the other platforms** — no NVMe, SATA or eMMC driver on Jetson or x86-64.
 - **FatFs sharing** — calls from different features on volume `0:` are not serialized (#802).
 - **Explicit transactions** — LittleFS has its own power-loss safety; nothing is exposed to the shell.

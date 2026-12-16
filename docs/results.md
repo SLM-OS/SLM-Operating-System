@@ -349,7 +349,7 @@ reasons for every gap.
 | Boot to shell | ✅ | ✅ SD card | ✅ UEFI-direct only ([ADR 0018](adr/0018-jetson-uefi-direct-only.md)) | ✅ GRUB Multiboot2 |
 | SMP, hardware-timer preemption | ✅ 4 cores | ✅ 4 cores | ✅ 6 cores, 2 clusters | ✅ |
 | Networking | ✅ virtio-net | 🟡 MACB: DHCP and shell work, bulk traffic collapses (#1425) | ✅ USB Ethernet (usb0) and the onboard RJ45 (RTL8168H on PCIe) | 🟡 virtio-net in QEMU; no driver for the PC's NIC ([#243](https://github.com/SLM-OS/SLM-Operating-System/issues/243)) |
-| Persistent storage | ❌ RAM-backed | ✅ SD card (FAT32, LittleFS image) | ❌ RAM-backed; models read from the ESP at boot | ❌ RAM-backed |
+| Persistent storage | ❌ RAM-backed | ❌ `/mnt/files` is RAM-backed ([#1551](https://github.com/SLM-OS/SLM-Operating-System/issues/1551)); the policy autoload store and staged kernels use the SD card's FAT partition | ❌ RAM-backed; models read from the ESP at boot | ❌ RAM-backed |
 | Generative SLM, CPU path | ✅ small models (1 GB guest RAM; not measured in D1) | 🟡 SmolLM2-135M measured; Qwen2.5-1.5B does not fit | ✅ Qwen2.5-1.5B, Llama-3.2-1B, SmolLM2-135M | 🟡 SSE, not the primary target |
 | Generative SLM, GPU | — | — | ✅ Qwen2.5-1.5B (one GPU program for the whole forward pass); Llama-3.2-1B since #1431 | ❌ blocked ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
 | Camera | — | — | ✅ IMX219 | — |

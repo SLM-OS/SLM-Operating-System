@@ -44,7 +44,7 @@ for host tooling, runtime blob activation, and boot-managed copies.
 The kernel mounts `/mnt/files` as LittleFS on a RAM disk, formatted at each
 boot, on every platform. (`kernel_main()` first tries a persistent image on
 the Pi 5 boot partition, but at that point in the boot the SD card is not yet
-available, so by the code the RAM disk is always used (#1551): [`filesystem.md`](../filesystem.md#the-persistent-store-not-in-use).)
+available, so the RAM disk is always used (#1551): [`filesystem.md`](../filesystem.md#the-persistent-store-not-in-use).)
 
 It then creates these standard directories:
 

@@ -38,7 +38,7 @@ partition, used directly by the autoload store and `kernel stage`.
 
 | Location | Survives a reboot | Where |
 |---|---|---|
-| `/mnt/files` | **No**, on every platform (on Pi 5 by code, #1551) | RAM disk, formatted at each boot |
+| `/mnt/files` | **No**, on every platform (Pi 5: #1551) | RAM disk, formatted at each boot |
 | `/boot/models` | Yes; read-only from SLM-OS | Jetson: `\slmos\models\*.gguf` on the NVMe ESP or the SD card |
 | `0:/slmstore/` (policy autoload) | Yes | Pi 5 FAT boot partition only; not a VFS path |
 | `0:/tryboot.img`, `0:/kernel_2712.img` | Yes | Pi 5 FAT boot partition only; not VFS paths |
@@ -241,16 +241,16 @@ How to put a model on the board:
 is an image file, `0:/slmstore/files.lfs`, on the FAT boot partition.
 `kernel_main()` tries it first for `/mnt/files` and falls back to the RAM disk.
 
-By the code, the fallback is always taken, on Pi 5 too (#1551). The mount runs
+The fallback is always taken, on Pi 5 too (#1551). The mount runs
 before `boot_media_allow_creates()`, so `boot_media_acquire()` still returns
 NULL, `persistent_lfs_store_create()` returns NULL, and nothing tries again
-later. The order has been this way since 26 April 2026. The pi-5-2 boot log of
-8 December 2026 shows the RAM disk
-([`suite-boot-2026-12-08.txt`](evidence/pi5-2-armstub/suite-boot-2026-12-08.txt)).
+later. The order has been this way since 26 April 2026.
 
-One record disagrees: [`ssh.md`](ssh.md#hardware-validation) reports a Pi 5 SSH
-host key that survived a tryboot reboot in May 2026. The difference is not
-explained, and persistence across a reboot has not been retested on a board.
+A check on pi-5-2 on 16 December 2026 (UTC) confirmed it. None of 6 files
+written to `/mnt/files` could be read after a power cycle, the 3 that were also
+checked after the shell's `reboot` were already gone then, and all 10 boots
+mounted the RAM disk
+([evidence](evidence/pi5-files-persistence-1551/README.md)).
 
 The driver is covered by `test_littlefs.c`. In outline:
 

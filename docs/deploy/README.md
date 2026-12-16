@@ -44,8 +44,9 @@ For runtime policy replacement, authoritative boot-managed blob storage
 now lives persistently on the boot FAT volume under `0:/slmstore/`.
 `/mnt/files` remains the standard writable ingress and staging
 workspace used by `slm-put.py`, `slm-modelctl.py`, and shell upload
-flows, and now prefers a persistent LittleFS image at
-`0:/slmstore/files.lfs` when boot FAT is available.
+flows. It is a RAM disk on every platform, so files staged there are lost at
+reboot (on the Pi 5 this is #1551;
+[`filesystem.md`](../filesystem.md#the-persistent-store-not-in-use)).
 
 ---
 

@@ -297,7 +297,7 @@ and the session.
 
    Then `ssh -p 2222 root@<board-ip>` and compare the host-key fingerprint
    OpenSSH shows with `sshd fingerprint`. The details, including what does not
-   work, are in [`ssh.md`](ssh.md#operator-guide). Two Jetson-specific facts:
+   work, are in [`ssh.md`](ssh.md#operator-guide). Two facts to know first:
    - **Every reboot forgets the user and makes a new host key** (#1400):
      `/mnt/files` is RAM-backed on the Jetson. Run `adduser` again after each
      boot, and expect OpenSSH's "REMOTE HOST IDENTIFICATION HAS CHANGED"
@@ -323,9 +323,9 @@ a lease, and `usb0` takes over when the cable is pulled
 The telnet shell starts at boot as on the Jetson. `eth0` takes a DHCP lease
 when it has carrier (`PHY auto-negotiate timed out — no link` on the console
 means it has none, as on pi-5-1, #1393). Use it for the shell only: bulk
-transfers collapse (#1425). The host key and users of a `NET_SSHD=ON` build
-persist across reboots on the Pi 5, because `/mnt/files` is a LittleFS image
-on the SD card.
+transfers collapse (#1425). As on the Jetson, every reboot of a `NET_SSHD=ON`
+build forgets the users and makes a new host key, because `/mnt/files` is a
+RAM disk (#1551).
 
 ---
 

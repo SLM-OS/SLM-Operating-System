@@ -32,8 +32,8 @@ SSH adds:
 - **Password authentication** against scrypt hashes in
   `/mnt/files/etc/passwd`.
 - **A server identity** (Ed25519 host key, SHA-256 fingerprint from
-  `sshd fingerprint`), kept across reboots only where `/mnt/files` is
-  persistent: on the Pi 5, not on the Jetson (#1400).
+  `sshd fingerprint`). It is not kept across reboots: `/mnt/files` is a RAM
+  disk on every platform (Jetson #1400, Pi 5 #1551).
 - **A bootstrap gate**: sshd refuses every login until at least one user
   exists.
 
@@ -92,10 +92,10 @@ measured, so a pause of a moment is expected. KEX and the password must
 finish within 60 s of the session starting (just after the TCP
 connect), or sshd drops the connection.
 
-On a board whose `/mnt/files` is RAM (the Jetson, QEMU) the console line
+The console line
 `[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key`
-is printed too; "persisted" means written to that file system, which the
-next reboot empties.
+does not mean the key survives a reboot: "persisted" means written to that
+file system, which is in RAM and which the next reboot empties.
 
 ### Commands
 
@@ -127,13 +127,12 @@ says otherwise (#1520).
   closing the client.
 - **No public-key login, no `scp`/`sftp`, no port forwarding**: password
   login to the shell only.
-- **On the Jetson, every reboot makes a new host key and forgets every
-  user** (#1400): `/mnt/files` is RAM-backed after a UEFI-direct boot. After
-  each reboot run `adduser` again on the console; OpenSSH will report
-  "REMOTE HOST IDENTIFICATION HAS CHANGED". After checking the new
-  fingerprint on the console, drop the old one with
-  `ssh-keygen -R "[<board-ip>]:2222"`. On the Pi 5 the key and the users
-  persist (LittleFS on the SD card).
+- **Every reboot makes a new host key and forgets every user** (Jetson
+  #1400, Pi 5 #1551): `/mnt/files` is RAM-backed. After each reboot run
+  `adduser` again on the console; OpenSSH will report "REMOTE HOST
+  IDENTIFICATION HAS CHANGED". After checking the new fingerprint on the
+  console, drop the old one with
+  `ssh-keygen -R "[<board-ip>]:2222"`.
 - **No rate limiting** of password guesses (scrypt at N=2^15 makes each
   guess expensive, not impossible), and no idle timeout on an open session.
 
@@ -143,8 +142,9 @@ says otherwise (#1520).
 - In the image: `make kernel ... NET_SSHD_AUTOSTART=OFF` keeps sshd built
   but not started at boot; leaving out `NET_SSHD=ON` builds no SSH at all.
 - `/mnt/files/etc/sshd.conf` (`enabled=true|false`, `port=<n>`) overrides
-  the autostart default at boot. It works where `/mnt/files` persists (the
-  Pi 5); on the Jetson a file written there is lost at the next reboot.
+  the autostart default at boot, but a file written there is lost at the next
+  reboot (Jetson #1400, Pi 5 #1551), so it cannot change what the next boot
+  does.
 - `NET_SSHD_DEMO_ALLOW_ALL=ON` (debugging only) makes sshd accept every
   login. Boot-time autostart prints `[SSHD] WARNING: user-auth is
   allow-all ...`; an sshd started by hand prints no warning. Never run it
@@ -342,13 +342,19 @@ removed in ADR 0018) and `pi-5-2`:
   prints, `help` runs over the encrypted channel
 - `sshd fingerprint` matches OpenSSH's host-key prompt on first
   connection (and the prompt no longer fires after pinning)
-- Host key persistence across `reboot` depends on the board's `/mnt/files`.
-  Pi 5 (tryboot): the key persists, proven by `sshd fingerprint` returning
-  the same value. Jetson: `/mnt/files` is RAM-backed on the UEFI-direct
-  boot, so the host key is generated again on every boot and a client sees
-  a new key after each reboot (2026-12-04, jetson-nano-2, NET_SSHD image
-  at sha 6ccbc328: `SHA256:lv7BzQIM...` before `reboot`, `SHA256:haXLnZwW...`
-  after). The persistence seen on Jetson earlier was on the former kexec boot.
+- The host key does not persist across `reboot`, because `/mnt/files` is
+  RAM-backed. Pi 5 (#1551): files written to `/mnt/files` on pi-5-2 were gone
+  after `reboot` and after a power cut (2026-12-16 UTC,
+  [evidence](evidence/pi5-files-persistence-1551/README.md); that image had
+  no sshd, so the key itself was not checked). This page used to say that the
+  key persisted in the May pass, on the Pi 5 and on the Jetson's former kexec
+  boot. No evidence for that was found:
+  [the pass's own record](https://github.com/SLM-OS/SLM-Operating-System/pull/918#issuecomment-4527699883)
+  reports the RAM disk on both boards and a different fingerprint after a
+  reboot. Jetson (#1400): the host key is generated again on every boot and a
+  client sees a new key after each reboot (2026-12-04, jetson-nano-2,
+  NET_SSHD image at sha 6ccbc328: `SHA256:lv7BzQIM...` before `reboot`,
+  `SHA256:haXLnZwW...` after).
 
 ## Out of scope (documented non-goals)
 
