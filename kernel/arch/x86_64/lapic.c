@@ -10,6 +10,7 @@
 #if defined(PLATFORM_X86_64)
 
 #include <stdint.h>
+#include <stdbool.h>
 #include "uart.h"
 #include "cpuid.h"
 #include "x86_lapic_consts.h"
@@ -23,6 +24,7 @@
 #define LAPIC_DFR           0x0E0   /* Destination Format */
 #define LAPIC_SVR           0x0F0   /* Spurious Vector Register */
 #define LAPIC_ISR_BASE      0x100   /* In-Service Register (8 × 32-bit) */
+#define LAPIC_IRR_BASE      0x200   /* Interrupt Request Register (8 × 32-bit) */
 #define LAPIC_ESR           0x280   /* Error Status Register */
 #define LAPIC_LVT_CMCI      0x2F0   /* LVT Corrected Machine-Check Interrupt */
 #define LAPIC_ICR_LO        0x300   /* Interrupt Command Register low */
@@ -336,6 +338,15 @@ void lapic_timer_stop(void)
     lapic_write(LAPIC_TIMER_INIT, 0);
     lapic_write(LAPIC_LVT_TIMER, LVT_MASKED);
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/* True if `vector` is in this CPU's Interrupt Request Register: raised but
+ * not taken yet (#1550 AP tests). */
+bool lapic_irq_is_pending(uint8_t vector)
+{
+    return (lapic_read(LAPIC_IRR_BASE + (vector / 32u) * 0x10u) >> (vector % 32u)) & 1u;
+}
+#endif
 
 uint32_t lapic_timer_current(void)
 {

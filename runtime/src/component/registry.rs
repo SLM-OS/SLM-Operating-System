@@ -174,6 +174,49 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
     }
 }
 
+/// Record the task that runs a component. The id lives in the slot itself,
+/// so `register` and `unregister` drop it: a task whose component was
+/// replaced never matches the new one (#1554, #1563).
+pub fn set_task(index: usize, task_id: u32) -> Result<(), &'static str> {
+    let _g = REGISTRY_LOCK.lock_irqsave();
+    // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
+    let reg = unsafe { &mut *REGISTRY.get() };
+    match reg.components.get_mut(index) {
+        Some(slot) if slot.is_active() => {
+            slot.task_id = task_id;
+            Ok(())
+        }
+        _ => Err("Component slot not active"),
+    }
+}
+
+/// End the link of task `task_id` to a component. Does nothing if the slot
+/// names another task: a replacement that reused the index keeps its link.
+pub fn clear_task(index: usize, task_id: u32) {
+    let _g = REGISTRY_LOCK.lock_irqsave();
+    // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
+    let reg = unsafe { &mut *REGISTRY.get() };
+    if let Some(slot) = reg.components.get_mut(index) {
+        if slot.task_id == task_id {
+            slot.task_id = 0;
+        }
+    }
+}
+
+/// Find the active component that task `task_id` runs. 0 means "no task"
+/// and never matches.
+pub fn find_by_task(task_id: u32) -> Option<usize> {
+    if task_id == 0 {
+        return None;
+    }
+    let _g = REGISTRY_LOCK.lock_irqsave();
+    // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
+    let reg = unsafe { &*REGISTRY.get() };
+    reg.components
+        .iter()
+        .position(|slot| slot.is_active() && slot.task_id == task_id)
+}
+
 /// Set component state.
 pub fn set_state(index: usize, state: ComponentState) -> Result<(), &'static str> {
     let _g = REGISTRY_LOCK.lock_irqsave();
@@ -206,7 +249,7 @@ mod tests {
 
     /// #1438: `msg_router_list` calls `component_get_info` inside the
     /// IRQ-saving `msg_router` guard, and `schedule()`'s zombie reap runs
-    /// `component_task_cleanup` (`get_info`, `set_state`) with the
+    /// `component_task_cleanup` (`clear_task`, `get_info`, `set_state`) with the
     /// caller's IRQs, which can be masked. Both are safe only if no task
     /// ever holds `REGISTRY_LOCK` with IRQs on (a holder that can be
     /// preempted). Every registry operation runs here once from a task
@@ -226,6 +269,12 @@ mod tests {
             assert_eq!(find_by_name(b"s5-l6-1438"), Some(idx));
             assert!(get_by_index(idx).is_some());
             assert!(count() >= 1);
+            set_task(idx, 0x1554).unwrap();
+            assert_eq!(find_by_task(0x1554), Some(idx));
+            clear_task(idx, 0x1555); // another task's link stays
+            assert_eq!(find_by_task(0x1554), Some(idx));
+            clear_task(idx, 0x1554);
+            assert_eq!(find_by_task(0x1554), None);
             set_state(idx, ComponentState::Suspended).unwrap();
             unregister(idx).unwrap();
             if let Some(f) = flags {

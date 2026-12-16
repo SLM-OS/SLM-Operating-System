@@ -356,6 +356,15 @@ option(SWITCH_WINDOW_TEST "Hold the switch window open 25 ms for the R1 test (#1
 if(SWITCH_WINDOW_TEST)
     add_compile_definitions(CONFIG_SWITCH_WINDOW_TEST=1)
 endif()
+# AP_NO_BOOT_TICK (#1550, x86-64): an AP does not start its LAPIC timer in
+# timer_percpu_init() while it waits, masked, for the scheduler. No tick is
+# then pending when it enters the scheduler, as when scheduler_init() ends
+# within one period of the AP coming up. scheduler_start() starts the timer.
+# Test only; `make test-sched-wake PLATFORM=X86_64` builds with it.
+option(AP_NO_BOOT_TICK "x86-64 APs enter the scheduler with no tick pending (#1550, test only)" OFF)
+if(AP_NO_BOOT_TICK)
+    add_compile_definitions(CONFIG_AP_NO_BOOT_TICK=1)
+endif()
 # PMM free-list and count assertions (#1207): every free-list operation
 # checks its preconditions (count zero on remove, block not on that order's
 # list, empty list with a non-zero count, a buddy range that is free but is

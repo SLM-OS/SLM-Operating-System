@@ -204,6 +204,66 @@ static void test_component_get_info(void)
 }
 
 /**
+ * Test the task link: one registration's link ends with it (#1563).
+ */
+static void test_component_task_link(void)
+{
+    cleanup_all_components();
+    const uint32_t id = 0xFFFF0001u;    /* no real task */
+    TEST_ASSERT_EQUAL(-1, component_set_task(0, id));
+    TEST_ASSERT_EQUAL(-1, component_set_task(COMPONENT_MAX_COUNT, id));
+    int idx = component_register("linked", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(0));    /* unlinked is not a match for 0 */
+
+    component_info_t info;
+    TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, id));
+    TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
+    TEST_ASSERT_EQUAL_UINT32(id, info.task_id);
+    TEST_ASSERT_EQUAL(idx, component_find_by_task(id));
+
+    /* The slot's next component does not inherit the link. */
+    TEST_ASSERT_EQUAL(0, component_unregister((uint32_t)idx));
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(id));
+    TEST_ASSERT_EQUAL(idx, component_register("next", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL));
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(id));
+
+    /* The component's exit (UNLOADED) ends it too. */
+    TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, id));
+    TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, COMPONENT_UNLOADED));
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(id));
+}
+
+/**
+ * Test that a component task's cleanup ends its link whatever state it died
+ * in, and leaves the link of a replacement that reused the index (#1563).
+ */
+static void test_component_task_cleanup_ends_link(void)
+{
+    static const uint8_t states[] = {
+        COMPONENT_INITIALIZING, COMPONENT_SUSPENDED, COMPONENT_UPDATING,
+    };
+    const uint32_t dead = 0xFFFF0001u;    /* no real tasks */
+    const uint32_t next = 0xFFFF0002u;
+    cleanup_all_components();
+    int idx = component_register("killed", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+
+    for (uint32_t i = 0; i < sizeof(states); i++) {
+        TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, states[i]));
+        TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, dead));
+        component_test_run_cleanup(idx, dead);
+        TEST_ASSERT_TRUE_MESSAGE(component_find_by_task(dead) == -1,
+                                 "the registry still names a dead task (#1563)");
+
+        TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, next));
+        component_test_run_cleanup(idx, dead);
+        TEST_ASSERT_TRUE_MESSAGE(component_find_by_task(next) == idx,
+                                 "an old task's cleanup ended its replacement's link (#1563)");
+    }
+}
+
+/**
  * Test get_info with NULL pointer fails.
  */
 static void test_component_get_info_null(void)
@@ -566,6 +626,8 @@ int test_suite_component(void)
 
     /* Query tests */
     RUN_TEST(test_component_get_info);
+    RUN_TEST(test_component_task_link);
+    RUN_TEST(test_component_task_cleanup_ends_link);
     RUN_TEST(test_component_get_info_null);
     RUN_TEST(test_component_get_info_invalid_index);
     RUN_TEST(test_component_get_info_empty_slot);

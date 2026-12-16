@@ -15,6 +15,12 @@
  * test_x86_boot.c as a regression test for #237. */
 extern volatile uint32_t x86_ap_entry_misaligned;
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only (#1550): 1 if the LAPIC timer vector was pending when
+ * the AP was about to call scheduler_start(). */
+extern volatile uint32_t x86_ap_boot_tick_pending[];
+#endif
+
 /* Reschedule IPIs handled, per CPU (platform_x86.c); one cache line per
  * CPU (cacheline.h, #1263). Diagnostic counter read by the tests. */
 #include "config.h"         /* MAX_CPUS */
