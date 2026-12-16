@@ -146,8 +146,8 @@ described in `lockdep.md`, "The lock itself".
 ## Scheduling on each CPU
 
 Each CPU has its own run queue, idle task and `rq_lock`. `schedule()` runs on the
-CPU that calls it and only ever switches that CPU; its steps, the zombie reaper and
-the `on_cpu` rule are in `scheduler.md`. Two things matter for code that crosses
+CPU that calls it and only ever switches that CPU; its steps are in
+`scheduler.md`, "`schedule()`, step by step". Two things matter for code that crosses
 CPUs:
 
 - **A woken or migrated task can be queued before its old CPU has saved its
@@ -230,15 +230,23 @@ what ends the wait when another CPU queues a task, depends on the build:
 | Build | CPU | Waits in | Checked, masked, before waiting | A wake from another CPU ends the wait |
 |---|---|---|---|---|
 | QEMU; Pi 5 default; Jetson default (`JETSON_HW_TICK=ON`) | all | WFI, IRQs masked | `idle_waiting()` and `smp_idle_wake_seen()` | at once: SGI 1 |
-| Jetson `JETSON_HW_TICK=OFF` (or `SECONDARY_PREEMPT=OFF`) | 0 | does not wait: calls `yield()` in a loop, since no timer interrupt would end a WFI | not applicable | at its next `yield()` |
-| | 1-5 | WFE | not needed: SEV is latched in the event register | at once: SEV |
-| Pi 5 `SECONDARY_PREEMPT=OFF` | 0 | WFI, IRQs masked | `idle_waiting()` only | **at its next tick, up to 10 ms** (SEV does not end WFI) |
-| | 1-3 | WFE | not needed, as above | at once: SEV |
+| Jetson without both `JETSON_HW_TICK` and `SECONDARY_PREEMPT` | 0 | does not wait: calls `yield()` in a loop, since no timer interrupt would end a WFI | not applicable | at its next `yield()` |
+| | 1-5 | WFE | `idle_waiting()`, with nothing unmasked first. No wake record is needed: SEV is latched in the event register | at once: SEV |
+| Pi 5 `SECONDARY_PREEMPT=OFF` (needs the patched BL31 for CPU 0's tick) | 0 | WFI, IRQs masked | `idle_waiting()` only | **at its next tick, up to 10 ms** (SEV does not end WFI) |
+| | 1-3 | WFE | as above | at once: SEV |
 | Pi 5 `PI5_FIQ_TIMER` (experimental) | all | WFI, IRQ and FIQ masked | `idle_waiting()` only | **at its next tick, up to 10 ms** |
 | x86-64 | all | `sti; hlt` after `cli` | `idle_waiting()` and `smp_idle_wake_seen()` | at once: vector 49 |
 
-Two records make the masked check complete, and both must be tested in any new idle
-branch that waits in WFI or HLT:
+The first row is exactly the set of ARM64 builds that define `SMP_NOTIFY_SGI`
+(`kernel/include/smp.h`). The branches are chosen in this order: `PLATFORM_X86_64`; on Pi 5
+and Jetson `PI5_FIQ_TIMER`, then `SECONDARY_PREEMPT` (on Jetson together with
+`JETSON_HW_TICK`), then the platform's fallback; QEMU last. On every QEMU and default build
+each CPU takes its own 100 Hz tick (`timer_start()` in `scheduler_start()`), so a wake that
+is lost costs at most 10 ms there and does not hang the CPU.
+
+Two records make the masked check cover wakes from other CPUs. A new idle branch that waits
+in WFI or HLT must test both. `smp_idle_wake_seen()` exists on every build and returns false
+where no wake interrupt is sent, so testing it is always safe:
 
 - **`idle_waiting()`**: a queued task that `schedule()` refused to switch in because
   its old CPU has not released it yet (`on_cpu`). Idle polls for that release instead
@@ -246,7 +254,13 @@ branch that waits in WFI or HLT:
 - **`smp_idle_wake_seen()`**: a wake interrupt that was already taken, so it can no
   longer end the wait. On ARM64 it is `smp_wake_sgi_seen[cpu]`, set by every SGI 1
   taken. On x86-64 it is `smp_resched_ipi_dropped[cpu]`, set only when the IPI
-  arrived inside the switch window and could not call `schedule()`.
+  arrived inside the switch window and could not call `schedule()`. On both, the idle
+  loop clears it with `smp_idle_wake_clear()` just before its `yield()`.
+
+One case has no record. A tick that lands in the switch window can wake a sleeper onto its
+own CPU. `smp_notify_cpu()` skips the calling CPU, and the tick does not reschedule inside
+the window, so a CPU that is going idle then waits with that task queued until its next
+tick, at most 10 ms (#1558, from reading the code).
 
 `COOP_PREEMPT` does not change how a CPU idles; it adds a synthetic tick at the
 entry of `schedule()` (`coop_preempt_maybe_tick()`) where the timer interrupt is not
@@ -265,7 +279,7 @@ is no TLB-shootdown IPI.
 
 #### A wake, step by step
 
-What happens when a task on CPU A wakes a task that is blocked and whose CPU is B.
+What happens when CPU A wakes a blocked task that is then placed on CPU B.
 Each step relies on the one before it.
 
 1. **A, under the wait's own lock** (queue lock, mutex guard, or sleep-queue lock),
@@ -274,11 +288,14 @@ Each step relies on the one before it.
    `wait_kind`/`wait_obj`. `in_transit` tells a concurrent kill, terminate or migrate
    that the task is READY but on no queue yet, so they retry instead of reclaiming it
    (#1147, #1241; `scheduler.md`, "Blocking, waking and kill").
-2. **A** calls `scheduler_add_task()`, which picks the CPU and, in
+2. **A** calls `scheduler_add_task()`, which picks B (the pi_mutex hand-off keeps the
+   task's `assigned_cpu` instead) and, in
    `scheduler_add_task_to_cpu()`, links the task into B's queue under B's `rq_lock`,
    setting `assigned_cpu` and clearing `in_transit` under that lock.
 3. **A** releases that `rq_lock` and then calls `smp_notify_cpu(B)`. The wait's lock may
-   still be held here (`wake_one()` in `ipc.c` does that). On ARM64 `gic_send_sgi()`
+   still be held here (`wake_one()` in `ipc.c` does that); the target's `rq_lock` must
+   not be, because B needs it as soon as the interrupt lands. `smp_notify_cpu()` masks
+   interrupts itself where it has to. On ARM64 `gic_send_sgi()`
    issues DSB ISHST before the register write, so the queue entry is visible before
    the interrupt exists.
 4. **B** takes the interrupt, or leaves WFI with it pending, and reaches `yield()`.
@@ -309,8 +326,8 @@ CPU's run queue (and that CPU's `rq_lock` released). Per-platform:
 
 | Platform | Implementation | Notes |
 |---|---|---|
-| ARM64, idle in WFI (`SMP_NOTIFY_SGI`: QEMU virt; Pi 5 with `SECONDARY_PREEMPT`, the default; Jetson with `JETSON_HW_TICK`, the default) | `gic_send_sgi(SGI_RESCHED, cpu)`, SGI 1 to that CPU only | Ends the target's WFI. The handler (`smp_resched_sgi_handler`) counts it (`smp_resched_sgi_count[cpu]`) and sets `smp_wake_sgi_seen[cpu]`, which makes the idle loop skip its next WFI (see "The idle loop's record of the SGI" below); the idle loop's `yield()` runs `schedule()`. A busy target takes one short IRQ and keeps running (no preemption). #1396. |
-| ARM64, without `SMP_NOTIFY_SGI` (Jetson `JETSON_HW_TICK=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`, `PI5_FIQ_TIMER`) | `__asm__ volatile("sev")` broadcast | Wakes every CPU in WFE. CPU 0 does not wait in WFE on any of these builds, and under `PI5_FIQ_TIMER` no CPU does; see "Idle and wake, by build" for what a wake does there. No SGI on stock-BL31 Jetson: its BL31 routes NS IRQs to EL3. |
+| ARM64, idle in WFI (`SMP_NOTIFY_SGI`: QEMU virt; Pi 5 with `SECONDARY_PREEMPT` and without `PI5_FIQ_TIMER`, the default; Jetson with `JETSON_HW_TICK` and `SECONDARY_PREEMPT`, the default) | `gic_send_sgi(SGI_RESCHED, cpu)`, SGI 1 to that CPU only | Ends the target's WFI. The handler (`smp_resched_sgi_handler`) counts it (`smp_resched_sgi_count[cpu]`) and sets `smp_wake_sgi_seen[cpu]`, which makes the idle loop skip its next WFI (see "The idle loop's record of the SGI" below); the idle loop's `yield()` runs `schedule()`. A busy target takes one short IRQ and keeps running (no preemption). #1396. |
+| ARM64, without `SMP_NOTIFY_SGI` (Jetson `JETSON_HW_TICK=OFF` or `SECONDARY_PREEMPT=OFF`, Pi 5 `SECONDARY_PREEMPT=OFF`, `PI5_FIQ_TIMER`) | `__asm__ volatile("sev")` broadcast | Wakes every CPU in WFE. CPU 0 does not wait in WFE on any of these builds, and under `PI5_FIQ_TIMER` no CPU does; see "Idle and wake, by build" for what a wake does there. No SGI on stock-BL31 Jetson: its BL31 routes NS IRQs to EL3. |
 | x86-64 | LAPIC IPI on `RESCHED_VECTOR` (49) | `kernel/arch/x86_64/platform_x86.c`. Handler calls `schedule()` directly — not `scheduler_tick()` — so quantum accounting stays owned by the local LAPIC timer. A kick that lands in the switch window (`preempt_disabled`, #1236) cannot call `schedule()`; the handler records it in `smp_resched_ipi_dropped[cpu]` and the idle loop, which checks the record between `cli` and `sti; hlt`, skips the halt (#1396). Runs on the interrupted task's stack (IST=0). |
 
 **Why an SGI and not WFE (#1396).** SEV is a WFE wake-up event only; it
@@ -516,6 +533,8 @@ cpu_count` (stale `task->assigned_cpu` values from a prior migration).
   #1438) and the same-CPU IPC cost (#1546): `scheduler.md`, "Known limits".
 - `PI5_FIQ_TIMER` cannot deliver the tick as an FIQ on the shipped firmware (#1440,
   #1507) and keeps the 10 ms wake.
+- A sleeper woken by a tick inside its own CPU's switch window can wait one more tick
+  (#1558).
 - The per-CPU placement `bench smp` reports is not reliable (#1200).
 - An x86-64 AP enters the scheduler only through a pending timer interrupt; the call written
   for it passes CPU 0's id (#1550).

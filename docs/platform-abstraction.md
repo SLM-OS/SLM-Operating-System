@@ -35,11 +35,11 @@ what a new platform needs.
 | `RAM_BASE` | `0x40000000` | `0` | `0x80000000` | `0x00200000` |
 | `RAM_SIZE` | 1 GB | 4 GB | 8 GB | 20 GB upper bound; the real end comes from the multiboot2 map |
 | Link address | `0x40000000` | `0x80000` | `0x80000000` | `0x100000` |
-| Page allocator regions | Kernel end to end of RAM | Kernel end to `0xFFE00000` | Three; see below | Kernel end to detected end of RAM |
+| Page allocator regions | Kernel end to end of RAM | Kernel end to `0xFFE00000` | Four; see below | Kernel end to detected end of RAM |
 | Non-cacheable DMA block (`kernel/include/ncmem.h`) | None | 2 MB at `0xFFE00000` | 2 MB at `0xBDE00000` | None |
 
-The three Jetson regions (`pmm_init()` in `kernel/mm/pmm.c`) are the kernel end to
-`0xBDE00000`, less the camera frame buffer at `0xA1000000`-`0xA1400000`;
+The four Jetson regions (`pmm_init()` in `kernel/mm/pmm.c`) are the kernel end to
+`0xA1000000` and `0xA1400000`-`0xBDE00000`, on either side of the camera frame buffer;
 `0xC2000000`-`0xFFFE0000`; and `0x100000000`-`0x240000000`. They avoid the OP-TEE carveout
 at `0xBE000000`-`0xC2000000`. Full address maps: [memory-map.md](memory-map.md).
 

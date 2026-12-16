@@ -405,7 +405,7 @@ keep a slot from being freed or reused under a CPU that still uses it:
   `docs/adr/0008-switch-in-window.md`.
 - **`preempt_disabled` follows the task (#1229).** After `switch_to`
   returns, `schedule()` re-reads the CPU id before clearing
-  `preempt_disabled`, `reschedule_pending` and the #1216 window: a stolen
+  `preempt_disabled`, `reschedule_pending` and the #1216 trace's window mark: a stolen
   or migrated task resumes on a different CPU from the one it yielded on.
 - **Claim publishes state.** `task_create` / `task_alloc` set
   `state = TASK_READY` (and `on_cpu = 0`) in the same `task_lock` section
@@ -921,23 +921,40 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
 - a task enters a wait only through `task_block_begin(self, kind, obj)`,
   holding the wait's lock: it records which wait it is linked into in
   `wait_kind` / `wait_obj`, then moves `state` to BLOCKED with a
-  compare-and-swap that fails if the task was killed (TERMINATED);
+  compare-and-swap that fails if the task was killed (TERMINATED). It does
+  not look at `wait_lock`. On failure it returns false and the caller must
+  not link itself: it releases the wait's lock and then calls
+  `task_die_killed()`, which does not return;
 - a waker leaves it only through `task_wake_locked(t)` (sleep queue,
   message queues, and the pi_mutex hand-off), holding the wait's lock: it
   sets `in_transit`, stores READY, then `task_wait_quiesce(t)` (a full
   barrier, then a wait until `t->wait_lock` is free), and only then clears
-  `wait_kind` / `wait_obj`, releases the wait's lock and queues the task;
+  `wait_kind` / `wait_obj` and returns. It does not release the wait's
+  lock and does not queue the task; the caller does both, in either order
+  ("Adding a blocking wait" below);
 - an operation on another task (`task_kill`, `scheduler_terminate_task`,
   `sched_migrate_task`) takes `t->wait_lock` through
-  `task_wait_lock_inspect(t)`: the lock, then a full barrier, then it reads
-  `state`. The waker's (store READY, barrier, read the lock word) and the
+  `task_wait_lock_inspect(t)`, which masks interrupts, takes the lock,
+  issues a full barrier and returns the saved flags for
+  `task_wait_unlock(t, flags)`; only then does it read `state`. The mask is
+  required: the tick wakes sleepers and waits for `wait_lock`, so it would
+  spin forever on a lock held by the context it interrupted. The waker's (store READY, barrier, read the lock word) and the
   inspector's (store the lock word, barrier, read `state`) form a
   store-buffering pair, so at least one sees the other: either the
   inspector reads READY, or the waker waits, with the wait's lock still
   held, until the inspector unlocks. An inspector that read BLOCKED can
   therefore rely on the task staying linked, on `wait_obj` staying live
   (a trylock of the wait's lock through it is safe) and on a placement
-  hint it writes being overridden by the waker's later enqueue.
+  hint it writes being seen by the waker's later enqueue.
+
+  What the state read under `wait_lock` allows:
+
+  | State read | What holds while `wait_lock` is held | What the inspector may do |
+  |---|---|---|
+  | BLOCKED | Linked, `wait_kind` / `wait_obj` valid, no wake completes | Trylock the wait's lock, unlink, store TERMINATED |
+  | RUNNING | Nothing: it can still go to BLOCKED, or READY | Under its `rq_lock`, compare-and-swap from RUNNING. If that fails, unlock and retry. Never a plain store |
+  | READY | Nothing by itself: it can be picked, stolen or still on its way to a queue | Under its `rq_lock`, act only if `remove_from_cpu_queue_locked()` found it; otherwise see `in_transit` below |
+  | TERMINATED | Final | Nothing to end |
 - `task_kill(t, generation)` (the `kill` shell command and Lua's
   `slm.task_kill`) decides under `t->wait_lock`. A BLOCKED target is
   unlinked from its wait under the wait's lock, taken with a trylock and
@@ -957,7 +974,8 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   mutex). The refusal is exact.
 - A task that `task_kill` marked TERMINATED while it ran stops at its next
   `schedule()`; if it reaches `task_block_begin` or a pi_mutex acquire
-  first, those see TERMINATED, change nothing and call `task_die_killed()`.
+  first, those refuse, and the caller releases the wait's lock and calls
+  `task_die_killed()`.
 - A READY task on no run queue with `in_transit` set is between two
   queues: a steal or rebalance dequeued it (the flag is set under the
   source rq_lock) or a wake made it READY (set before READY is stored),
@@ -1022,14 +1040,80 @@ When the snapshot already names the target CPU, the migration reads
 task elsewhere writes `assigned_cpu` and then clears the flag with release,
 so "not in transit" guarantees the re-read sees the new CPU
 (`test_migrate_same_cpu_vs_landing`).
+For a BLOCKED task the migration writes `assigned_cpu` as a hint and returns
+0. Only the pi_mutex hand-off follows the hint: it queues the waiter on
+`assigned_cpu`. Sleepers and message-queue waiters go through
+`scheduler_add_task()`, which picks the CPU again, so for them only
+`cpu_affinity` decides.
 Regression tests: `kernel/tests/test_sched_lifecycle.c`.
+
+#### Adding a blocking wait
+
+A new kind of wait needs all of these:
+
+1. **A `TASK_WAIT_*` value** in `kernel/include/task.h`, and a case for it in
+   `task_detach_wait_locked()` (`kernel/sched/task.c`).
+2. **A detach function** for that case, like `msg_queue_kill_detach()`. It runs
+   with `wait_lock` held, so it takes the wait's lock with `spin_trylock()` and
+   returns `TASK_DETACH_BUSY` if that fails. It unlinks the task, clears
+   `wait_kind` / `wait_obj`, stores TERMINATED under the wait's lock and returns
+   `TASK_DETACH_DONE`, or `TASK_DETACH_INCONSISTENT` if the task is not on the
+   list. It never prints.
+3. **A wait lock taken with `spin_lock_irqsave()`.** `task_block_begin()` and
+   `task_wake_locked()` are called with interrupts masked; all three existing
+   wait locks are taken this way.
+4. **The blocker:** take the lock, check the condition, call `task_block_begin()`
+   (on false: unlock, then `task_die_killed()`), link, unlock, call `schedule()`.
+   `yield()` does the same thing: a BLOCKED task is not queued again. After
+   it returns, take the lock and check the condition again, unless the waker
+   hands the resource over as `pi_mutex_unlock()` does.
+5. **The waker:** take the lock, unlink, call `task_wake_locked()`, then
+   `scheduler_add_task()`. The add may come before the unlock (message queues)
+   or after it (sleep queue, pi_mutex): `in_transit` protects the task in
+   between. Unlocking first is the better default for new code, because the
+   policy's CPU choice, the steal deque and the interrupt then run outside the
+   lock. Do nothing long between the wake and the add: a kill of that task
+   gives up after 1 s. Do not touch the task after the add.
+6. **An object that outlives its waiters:** refuse to destroy it while the list
+   is not empty, as `msg_queue_destroy()` does (`IPC_ERR_BUSY`).
+
+A task is in one wait at a time (one `wait_kind`, one `next`). A wait with a
+timeout therefore cannot also use the sleep queue; the timed message-queue calls
+poll with `yield()` instead.
 
 ## Context Switch
 
 Context switches occur:
 1. **Timer interrupt** (100 Hz) - preemptive scheduling
 2. **yield()** call - voluntary context switch
-3. **A wait** - `task_block_begin()` followed by `schedule()` (sleep, `pi_mutex`, message queue)
+3. **A wait** - `task_block_begin()` followed by `schedule()` (sleep, `pi_mutex`) or `yield()`, which only calls `schedule()` (message queue)
+
+### `schedule()`, step by step
+
+`schedule()` (`kernel/sched/sched.c`) runs on one CPU and switches only that CPU:
+
+1. Mask interrupts (`sched_irq_save()`) and then read the CPU id, so the caller
+   cannot move until step 7. On `COOP_PREEMPT` builds, run a due tick.
+2. If this CPU's queue is empty and work stealing is on, try to steal a task.
+3. Take this CPU's `rq_lock`. If an ended task is waiting to be reclaimed, drop the
+   lock, restore interrupts, reclaim it, and start again from the mask.
+4. If the current task is still RUNNING, make it READY and queue it again. A task
+   that blocked is not RUNNING, so it is not queued here. That holds even when a
+   waker has already made it READY: the waker's own enqueue is the only one.
+5. Pick the first queued task whose `on_cpu` is 0 (`pick_ready_locked()`), or the
+   current task, or idle. A task passed over this way is what idle polls for.
+6. If that is the current task, release the lock and return. Otherwise mark the new
+   task RUNNING, set its `on_cpu`, make it the current task and set
+   `preempt_disabled[cpu]`.
+7. Release the `rq_lock` and restore the caller's interrupt state. This opens the
+   **switch window**: the CPU still runs on the old task's stack while
+   `current_task` names the new one, and interrupts are usually open. A tick here
+   wakes sleepers and counts, but neither calls `schedule()` nor arms the trampoline.
+8. Check the stack pointer and call `switch_to()`.
+9. On the new task's stack, store 0 to the old task's `on_cpu` with release
+   (`sched_finish_switch()`). From here another CPU may run the old task.
+10. Read the CPU id again, because a resumed task may be on another CPU, then clear
+    `preempt_disabled` and `reschedule_pending` for that CPU. The window closes.
 
 The context switch saves/restores:
 - Callee-saved registers (x19-x30)
@@ -1082,7 +1166,7 @@ When enabled:
 - Defines `CONFIG_AI_SCHEDULER=1` globally
 - Builds `libai_sched.a` — a separate static library compiled **without** `-mgeneral-regs-only` (same pattern as Lua), enabling FP/NEON for inference math
 - Registers `ai_mlp`, `ai_ppo`, `ai_xgb`, and (non-x86) `ai_hailo` policies at boot via `sched_ai_init()`
-- Links the trained weight arrays `ai_weights_mlp.c` and `ai_weights_ppo.c`; `AI_WEIGHTS=real` links the imported `_real` files instead (`CMakeLists.txt`). The XGBoost cascade is **runtime-loaded only**, never linked into the kernel image.
+- Links the default (`AI_WEIGHTS=synthetic`) weight arrays `ai_weights_mlp.c` and `ai_weights_ppo.c`; `AI_WEIGHTS=real` links the imported `_real` files instead (`CMakeLists.txt`). The XGBoost cascade is **runtime-loaded only**, never linked into the kernel image.
 
 **Files:** `kernel/sched/ai/` — `ai_types.h`, `ai_weights.h`, `ai_weights_mlp.c`, `ai_weights_ppo.c`, `ai_inference.{c,h}`, `ai_state.{c,h}`, `sched_ai.c`, `sched_xgb.c`, `runtime_model.{c,h}`, `inference_cpu.c`, `sched_trace_ai.c`, `workloads.c`, `ai_test_helpers.c`, `fp_context.S`
 
@@ -1446,8 +1530,9 @@ lacks, as the run recorded it:
 | [#1440](https://github.com/SLM-OS/SLM-Operating-System/issues/1440) `PI5_FIQ_TIMER` masking | `irq_save()` and the trampoline mask I and F, but no test fails without it, and the option cannot deliver the tick as an FIQ on the shipped firmware (#1507). Whether to keep the option is undecided |
 | [#1438](https://github.com/SLM-OS/SLM-Operating-System/issues/1438) component registry lock | By reading, every `REGISTRY_LOCK` site masks interrupts. There is no test that failed before the fix |
 
-The lifecycle protocol made a same-CPU IPC round trip 10.2 % slower on jetson-nano-2 and 6.9 % slower
-on pi-5-1. The owner accepted that cost; [#1546](https://github.com/SLM-OS/SLM-Operating-System/issues/1546)
+The work merged in PR #1545 made a same-CPU IPC round trip 10.2 % slower on jetson-nano-2 and 6.9 %
+slower on pi-5-1. Most of that is the lifecycle protocol; the split was not measured again on the merged
+code. The owner accepted that cost; [#1546](https://github.com/SLM-OS/SLM-Operating-System/issues/1546)
 tracks reducing it. `bench context` did not get slower (-0.1 % and -2.7 %). Figures:
 [`results.md`](results.md#cross-cpu-ipc-after-the-wake-interrupt) and `archive/structural/sched-1.md`.
 
@@ -1924,8 +2009,8 @@ outgoing code reads `next`. `test_task_current_migration`
 while workers queued on CPU 0 keep being stolen; `RACE_INJECT=ON` holds
 the window open 1 ms (point 320, `RI_S2_TASK_CURRENT`). Without
 `RACE_INJECT` a run in which no call migrated prints
-`WINDOW-NOT-EXERCISED` (the usual case on ARM64 QEMU, where only CPU 0
-takes ticks). With `RACE_INJECT` the test fails after
+`WINDOW-NOT-EXERCISED`, which is common: the window is a few
+instructions long. With `RACE_INJECT` the test fails after
 `TC_UNEXERCISED_MAX` (10) consecutive iterations in which no call migrated,
 so a forced run cannot pass without testing the window.
 

@@ -23,16 +23,22 @@ preempting the holder. `irq_save()` masks IRQ, and FIQ as well on a `PI5_FIQ_TIM
 ## Rules for scheduler, wake and IPC code
 
 1. **Use `spin_lock_irqsave()` for any lock an interrupt handler can take.** The tick takes
-   `sleep_queue_lock`, `rq_lock[]` and `steal_deque_lock[]`.
+   `sleep_queue_lock`, `rq_lock[]` and `steal_deque_lock[]` (`scheduler_tick()` calls
+   `task_wake_sleepers()`, which calls `scheduler_add_task()`). The same holds for a lock an
+   interrupt handler only waits for: the tick's sleeper wake waits for `task->wait_lock`.
+   Every wait's own lock and `wait_lock` are therefore held with interrupts masked.
 2. **Take locks in this order**, and never in reverse:
 
    | Order | Lock | Notes |
    |---|---|---|
-   | 1 | The wait's own lock: `queue->lock`, `mutex->guard` or `sleep_queue_lock` | Held across the whole wake: `task_wake_locked()` and, for a message queue, the enqueue and the wake interrupt |
-   | 2 | `task->wait_lock` | Only operations on another task take it (kill, terminate, migrate), through `task_wait_lock_inspect()`. Block and wake paths only wait for it to be free |
+   | 1 | The wait's own lock: `queue->lock`, `mutex->guard` or `sleep_queue_lock` | Held across `task_wake_locked()`. The enqueue and the wake interrupt may come before its release (message queues) or after it (sleep queue, `pi_mutex`) |
+   | 2 | `task->wait_lock` | Only operations on another task take it (kill, terminate, migrate), through `task_wait_lock_inspect()`, which also masks interrupts. A wake, and the `pi_mutex` fast path, only wait for it to be free (`task_wait_quiesce()`). Entering a wait does not look at it |
    | 3 | `rq_lock[cpu]` | Two at once only in `sched_migrate_task()`, lower CPU first, the second with `spin_lock_nested()` |
    | 4 | `steal_deque_lock[cpu]` | Never held together with an `rq_lock`: every path, stealing included, drops one before taking the other |
 
+   `task_lock` (the task table) comes before `sleep_queue_lock`
+   (`task_destroy_impl()`), so call `task_destroy*()` with no lock held. `pi_floor.lock` in
+   `pi_mutex.c` is taken inside a mutex guard and nothing is taken inside it.
    In `ipc.c`, `ipc_state.lock` comes before a shared buffer's
    lock (`shared_buffer_destroy()`). Memory code has its own order, in
    [`mmu.md`](mmu.md#changing-kernel-mappings).
@@ -132,7 +138,7 @@ entry whose lock no longer carries its token is stale and dropped (the lock
 was released on another CPU, or orphaned by a `held-at-exit` report).
 
 `spin_lock` does not disable preemption in SLM-OS, so a task can be switched
-out while it holds a spinlock (tasks run with IRQs enabled since #1047).
+out while it holds a spinlock (tasks run with IRQs enabled since #1047, except on the secondary CPUs of Pi 5 and Jetson builds without `SECONDARY_PREEMPT`).
 `schedule()` therefore moves the CPU's entries and its IRQ-context depth into a
 per-task save slot just before `switch_to` and back when the task resumes, so
 the stack always describes the context running on the CPU. A task that resumes

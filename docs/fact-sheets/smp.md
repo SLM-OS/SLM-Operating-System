@@ -13,10 +13,10 @@ Cross-platform symmetric-multiprocessing bring-up and runtime behavior.
 | Per-CPU run queues | BSS | BSS | BSS | BSS |
 | Per-CPU current-task ptr | BSS | BSS | BSS | BSS |
 | Cross-CPU dispatch | ✅ full | ✅ full | ✅ full | ✅ full |
-| IPI / wake mechanism | `SGI_RESCHED` to the target (#1396) | `SGI_RESCHED`; SEV with `SECONDARY_PREEMPT=OFF` or `PI5_FIQ_TIMER` | `SGI_RESCHED`; SEV with `JETSON_HW_TICK=OFF` | LAPIC vector 49 |
+| IPI / wake mechanism | `SGI_RESCHED` to the target (#1396) | `SGI_RESCHED`; SEV with `SECONDARY_PREEMPT=OFF` or `PI5_FIQ_TIMER` | `SGI_RESCHED`; SEV with `JETSON_HW_TICK=OFF` or `SECONDARY_PREEMPT=OFF` | LAPIC vector 49 |
 | Hardware cache coherency | ✅ automatic | ✅ automatic (A76, no enable bit) | ✅ automatic (A78AE, no enable bit) | ✅ MESI |
 | Manual DC CVAC/CIVAC needed | — | device DMA only | device DMA only | — |
-| Spinlock model | LDAXR/STXR | Runtime `spinlock_hw_enabled`; barrier-only pre-MMU, LDAXR/STXR/STLR after | Runtime `spinlock_hw_enabled`; same as Pi 5 | `lock cmpxchg` |
+| Spinlock model | LDAXR/STXR | Runtime `spinlock_hw_enabled`; barrier-only pre-MMU, LDAXR/STXR/STLR after | Runtime `spinlock_hw_enabled`; same as Pi 5 | Atomic exchange (`xchg`) |
 | Work stealing | OFF (opt in with `WORK_STEALING=ON`) | ON | ON | ON |
 | Multi-core integration tests | `kernel/tests/test_integration.c` | Same | Same | Same |
 | Secondary that stops | — | `cpu_supervisor` restarts it through PSCI; `cpu resurrect <N>` | — | — |

@@ -34,7 +34,8 @@ msg_queue_destroy(q);                                        /* IPC_ERR_BUSY whi
 `msg_queue_create(capacity, msg_size)` takes the capacity **per priority
 level**, so the queue holds `capacity * MSG_PRIO_COUNT` messages in all.
 `msg_size` 0 means `MSG_SIZE_DEFAULT` (64 bytes). It returns NULL when memory or
-the queue table (`MSG_QUEUE_MAX`) is full.
+the queue table (`MSG_QUEUE_MAX`) is full, and for a capacity of 0 or above
+`MSG_QUEUE_MAX_CAPACITY`.
 
 `msg_queue_count()` gives the messages waiting, `msg_queue_stats()` one queue's
 sent, received and peak counts, `ipc_get_stats()` the totals that the `ipc` shell
@@ -65,9 +66,10 @@ has a message instead, and the count starts again (`select_recv_priority()`).
 A blocking wait goes through the task lifecycle protocol of #1147:
 
 1. `block_on_queue()` holds the queue lock and calls `task_block_begin()`, which
-   records the queue as the task's wait and moves it to BLOCKED. If the task was
-   killed meanwhile it does not join the list and dies there. It then adds the
-   task to the list, drops the lock and yields.
+   records the queue as the task's wait and moves it to BLOCKED. It then adds the
+   task to the list, drops the lock and calls `yield()`, which is `schedule()`. If
+   the task was killed meanwhile, `task_block_begin()` returns false:
+   `block_on_queue()` drops the lock and calls `task_die_killed()` instead.
 2. The other side's `msg_send_priority()` or `msg_recv()` copies its message and
    calls `wake_one()`, still under the queue lock. That unlinks one waiter, makes it
    READY through `task_wake_locked()`, and queues it with `scheduler_add_task()`. If
@@ -142,8 +144,9 @@ tasks. Means for the same-CPU case, medians per boot for the cross-CPU case, bef
 | Two CPUs | jetson-nano-2 | 10.0 ms on 3 of 4 boots, 2.0 us on 1 | 2.0-2.2 us (n=5) |
 | Two CPUs | pi-5-1 | 10.0 ms (n=3) | 2.9 us (n=3) **[below method]**: 3 boots |
 
-n counts runs of 1000 round trips. The same-CPU cost is the price of the protocol above,
-accepted by the project owner; [#1546](https://github.com/SLM-OS/SLM-Operating-System/issues/1546)
+n counts runs of 1000 round trips. The two-CPU "before" figures (4 and 3 boots) are
+below the method as well. Most of the same-CPU cost is the price of the protocol above (the split was
+not measured again on the merged code). The project owner accepted it; [#1546](https://github.com/SLM-OS/SLM-Operating-System/issues/1546)
 tracks reducing it. Method and evidence:
 [`results.md`](results.md#cross-cpu-ipc-after-the-wake-interrupt).
 
