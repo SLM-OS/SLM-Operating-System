@@ -62,7 +62,15 @@ int cmd_passwd(int argc, char **argv);  /* net/ssh/passwd_shell.c — #199d / #8
 int cmd_deluser(int argc, char **argv); /* net/ssh/passwd_shell.c — #199d / #896 */
 int cmd_whoami(int argc, char **argv);  /* net/ssh/passwd_shell.c — #199d / #896 */
 int cmd_clear(int argc, char **argv);
+int cmd_sync(int argc, char **argv);
+int cmd_shutdown(int argc, char **argv);
 int cmd_reboot(int argc, char **argv);
+
+/* Before a reset or power-off: files_sync() with freeze, result printed
+ * under the name `cmd`. False when something is not saved and `force` is not
+ * set; the caller then must not go on. After true, /mnt/files takes no more
+ * changes; a caller that stays up calls files_thaw(). */
+bool shell_sync_before(const char *cmd, bool force);
 int cmd_sleep(int argc, char **argv);
 #if !defined(PLATFORM_X86_64)
 int cmd_usertest(int argc, char **argv);

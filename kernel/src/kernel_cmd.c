@@ -27,6 +27,8 @@
 
 #include "kernel_cmd.h"
 #include "shell.h"
+#include "shell_internal.h"  /* shell_sync_before */
+#include "files_mount.h"
 #include "blkdev.h"
 #include "vfs.h"
 #include "pmm.h"
@@ -338,7 +340,11 @@ static int cmd_kernel_stage(int argc, char *argv[])
 
 static int cmd_kernel_activate(int argc, char *argv[])
 {
-    (void)argc; (void)argv;
+    const bool force = argc == 2 && strcmp(argv[1], "force") == 0;
+    if (argc > 1 && !force) {
+        shell_puts("Usage: kernel activate [force]\n");
+        return -1;
+    }
 
     /* Sanity-check that there's something to activate. */
     if (boot_volume_mount() < 0) {
@@ -352,16 +358,23 @@ static int cmd_kernel_activate(int argc, char *argv[])
         return -1;
     }
 
+    /* Before the flag is armed: a refusal must leave nothing armed. */
+    if (!shell_sync_before("kernel activate", force)) {
+        return -1;
+    }
+
 #if defined(PLATFORM_RASPI5)
     /* Arm tryboot via the Pi 5 firmware mailbox. */
     int rc = bcm_mailbox_set_reboot_flags(1);
     if (rc != 0) {
         shell_printf("activate: SET_REBOOT_FLAGS failed (rc=%d)\n", rc);
+        files_thaw();
         return -1;
     }
     rc = bcm_mailbox_notify_reboot();
     if (rc != 0) {
         shell_printf("activate: NOTIFY_REBOOT failed (rc=%d)\n", rc);
+        files_thaw();
         return -1;
     }
     shell_puts("activate: tryboot armed; resetting...\n");
@@ -374,6 +387,7 @@ static int cmd_kernel_activate(int argc, char *argv[])
      * the test harness can verify the flow up to the reset call. */
     shell_puts("activate: no tryboot mailbox on this platform; "
                "would reset on Pi 5\n");
+    files_thaw();
     return 0;
 #endif
 }

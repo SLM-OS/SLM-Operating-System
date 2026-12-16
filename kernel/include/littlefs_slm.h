@@ -123,6 +123,25 @@ int littlefs_stat(struct lfs_mount *mnt,
                   uint32_t *total_blocks,
                   uint32_t *used_blocks);
 
+/*
+ * Write everything out: sync each file that is open for writing, then the
+ * block device. Reports a file whose earlier write or sync failed too, which
+ * lfs_file_sync() and lfs_file_close() do not. Every file is tried; the
+ * first error is returned.
+ *
+ * A close that failed with an I/O error since the last call is reported too,
+ * once: its file may be lost even if the card works again, and not every
+ * caller of littlefs_file_close() looks at the result (#1579).
+ *
+ * With `freeze`, a sync without errors also stops all further changes: until
+ * littlefs_thaw(), opening for writing, writing, mkdir, remove and rename
+ * return LITTLEFS_ERR_FROZEN. Nothing can get between the sync and the
+ * freeze. After an error the file system is not frozen.
+ */
+#define LITTLEFS_ERR_FROZEN  (-30)
+int littlefs_sync(struct lfs_mount *mnt, bool freeze);
+void littlefs_thaw(struct lfs_mount *mnt);
+
 /* ---- File Operations ---- */
 
 /*

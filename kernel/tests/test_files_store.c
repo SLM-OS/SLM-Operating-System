@@ -9,7 +9,7 @@
  *    sync can be lost at the cut: a pseudo-random part of them, or, with
  *    `newest_only`, all but the one written last. The sweeps run each cut
  *    point both ways, so a missing or misplaced sync shows up.
- *  - I/O errors on reads or writes of a sector range.
+ *  - I/O errors on reads or writes of a sector range, and on syncs.
  *  - counters for written sectors and syncs.
  */
 
@@ -23,6 +23,7 @@
 #include "../include/persistent_lfs_store.h"
 #include "../include/pmm.h"
 #include "../include/ramdisk.h"
+#include "../include/shell.h"
 #include "../include/string.h"
 #include "../include/uart.h"
 #include "../lib/fatfs/ff.h"
@@ -49,6 +50,7 @@ static struct {
     bool     newest_only;
     uint32_t err_lo, err_hi;        /* sector range that fails ... */
     uint32_t read_errs, write_errs; /* ... this many more times */
+    bool     sync_fails;
     uint32_t writes, syncs;
     uint32_t undo_count;
     uint32_t undo_lba[UNDO_MAX];
@@ -149,6 +151,9 @@ static int card_sync_op(struct blkdev *dev)
     if (!card.cut && card.cut_after == 0) {
         power_cut();
     }
+    if (card.sync_fails) {
+        return BLKDEV_ERR_IO;
+    }
     card.syncs++;
     card.undo_count = 0;
     return BLKDEV_OK;
@@ -178,6 +183,7 @@ static void card_power_on(void)
     card.err_hi = NEVER;
     card.read_errs = 0;
     card.write_errs = 0;
+    card.sync_fails = false;
     card.writes = 0;
     card.syncs = 0;
 }
@@ -891,6 +897,153 @@ static void test_store_adopts_old_backup_image(void)
     files_store_unmount(&s);
 }
 
+/* ---- sync and freeze (#1561) ---- */
+
+/* Open /open and write `text`, without closing it. */
+static int open_and_write(struct files_store *s, const char *text)
+{
+    int f = littlefs_file_open(s->mnt, "/open", LFS_O_WRONLY | LFS_O_CREAT);
+    CHECK(f >= 0, -1);
+    CHECK(littlefs_file_write(s->mnt, f, text, strlen(text)) == (int)strlen(text), -1);
+    return f;
+}
+
+/* The power goes now: nothing reaches the card any more. */
+static void cut_and_boot(struct files_store *s)
+{
+    card.cut = true;
+    files_store_unmount(s);
+    card_power_on();
+    STEP(boot(s));
+}
+
+/* Without a sync the data of an open file is lost at a power cut, which shows
+ * that the sync is what saves it. */
+static void test_sync_saves_open_files(void)
+{
+    struct files_store s;
+    const char *why;
+
+    for (int synced = 0; synced <= 1; synced++) {
+        STEP(card_create(CARD_SECTORS, FM_FAT));
+        STEP(make_store());
+        STEP(boot(&s));
+        TEST_ASSERT_TRUE(open_and_write(&s, "text") >= 0);
+        if (synced) {
+            const uint32_t syncs = card.syncs;
+            TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, false, &why));
+            TEST_ASSERT_TRUE(card.syncs > syncs);
+        }
+        STEP(cut_and_boot(&s));
+        TEST_ASSERT_EQUAL_INT(synced, has_text(&s, "/open", "text"));
+        TEST_ASSERT_TRUE(has_text(&s, "/a", "one"));
+        files_store_unmount(&s);
+        card_destroy();
+    }
+}
+
+static void test_sync_reports_every_failure(void)
+{
+    struct files_store s;
+    const char *why;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+
+    /* A new store that never got onto the card. */
+    TEST_ASSERT_TRUE(files_store_mount("test_store", &s));
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    TEST_ASSERT_NOT_NULL(why);
+    files_store_unmount(&s);
+
+    /* The card refuses the data of an open file. */
+    STEP(make_store());
+    STEP(boot(&s));
+    int f = open_and_write(&s, "text");
+    TEST_ASSERT_TRUE(f >= 0);
+    card.write_errs = NEVER;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    /* That file stays failed until it is closed, also with a working card:
+     * LittleFS does not write it again. */
+    card.write_errs = 0;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    (void)littlefs_file_close(s.mnt, f);
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, false, &why));
+
+    /* A failed close is reported by the next sync, once, although the card
+     * works again by then. */
+    f = open_and_write(&s, "more");
+    TEST_ASSERT_TRUE(f >= 0);
+    card.write_errs = NEVER;
+    TEST_ASSERT_TRUE(littlefs_file_close(s.mnt, f) < 0);
+    card.write_errs = 0;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, false, &why));
+
+    /* Nothing to write, but the card does not answer. */
+    card.sync_fails = true;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    card.sync_fails = false;
+
+    /* No failed sync left the file system frozen. */
+    TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/b", "two"));
+    files_store_unmount(&s);
+}
+
+static void test_freeze_stops_changes(void)
+{
+    struct files_store s;
+    const char *why;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_store());
+    STEP(boot(&s));
+    int f = open_and_write(&s, "text");
+    TEST_ASSERT_TRUE(f >= 0);
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, true, &why));
+
+    const uint32_t writes = card.writes;
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_file_write(s.mnt, f, "x", 1));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_file_truncate(s.mnt, f, 0));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, put_text(&s, "/b", "two"));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_mkdir(s.mnt, "/d"));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_remove(s.mnt, "/a"));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_rename(s.mnt, "/a", "/c"));
+    TEST_ASSERT_TRUE(has_text(&s, "/a", "one"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(s.mnt, f));
+    TEST_ASSERT_EQUAL_UINT(writes, card.writes);
+
+    littlefs_thaw(s.mnt);
+    TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/b", "two"));
+    files_store_unmount(&s);
+    STEP(boot(&s));
+    TEST_ASSERT_TRUE(has_text(&s, "/open", "text"));
+    TEST_ASSERT_TRUE(has_text(&s, "/b", "two"));
+    files_store_unmount(&s);
+}
+
+/* reboot, shutdown and kernel activate do not go on after a failed sync. If
+ * one did, the test kernel would end here. */
+static void test_commands_refuse_after_failed_sync(void)
+{
+    FATFS fs;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    fat_mount(&fs);
+    fat_put("0:/tryboot.img", "image", 5);
+    fat_unmount();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("sync"));
+    card.sync_fails = true;
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("sync"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("reboot"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("shutdown"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("kernel activate"));
+    card.sync_fails = false;
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("reboot now"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("shutdown now"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("write /mnt/files/after_sync.txt ok"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("rm /mnt/files/after_sync.txt"));
+}
+
 /* ---- Runner ---- */
 
 #define RUN_CARD_TEST(fn) do { RUN_TEST(fn); card_destroy(); } while (0)
@@ -913,5 +1066,9 @@ int test_suite_files_store(void)
     RUN_CARD_TEST(test_store_write_error_then_recovery);
     RUN_CARD_TEST(test_store_loads_old_delta_format);
     RUN_CARD_TEST(test_store_adopts_old_backup_image);
+    RUN_CARD_TEST(test_sync_saves_open_files);
+    RUN_CARD_TEST(test_sync_reports_every_failure);
+    RUN_CARD_TEST(test_freeze_stops_changes);
+    RUN_CARD_TEST(test_commands_refuse_after_failed_sync);
     return UNITY_END();
 }

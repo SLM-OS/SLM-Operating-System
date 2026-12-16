@@ -22,7 +22,8 @@ How SLM-OS enters execution on each platform and reaches a running shell.
 | Power-on to console prompt ([results](../results.md#boot-time), D1, 2026-12-06/07) | not measured | 13.65 s (SD card, firmware included) | 39.1 s (UEFI firmware included; NVMe ESP, with the 1 GB Qwen GGUF read at boot by the EFI stub, ADR 0002; a boot without models on the ESP was not measured) | not measured |
 | Firmware model delivery | — | — | the EFI stub reads `\slmos\models\*.gguf` from the ESP before ExitBootServices; `slm load /boot/models/<name>.gguf` borrows those pages (ADR 0002, `kernel/arch/arm64/efi_model.c`, `kernel/src/boot_models.c`) | — |
 | Cold bring-ups on every boot | — | — | EMC floor through BPMP's bandwidth manager, GA10B GPU (`ga10b_cold_run`), XUSB, PCIe C8 and the RJ45, camera I2C: ExitBootServices leaves these blocks unpowered (`docs/deploy/jetson-uefi-direct.md`) | — |
-| Safe-to-reboot mechanism | PSCI `SYSTEM_RESET` (QEMU exit) | PSCI reset | PSCI `SYSTEM_OFF` | ACPI shutdown |
+| `reboot` (syncs `/mnt/files` first, #1561) | PSCI `SYSTEM_RESET` | PSCI `SYSTEM_RESET` | PSCI `SYSTEM_RESET` | Keyboard-controller reset, then a triple fault |
+| `shutdown` (syncs and unmounts first, #1561) | PSCI `SYSTEM_OFF`: QEMU exits | PSCI `SYSTEM_OFF`: BL31 resets the SoC into the Pi firmware with the halt mark set; not yet run on a board | PSCI `SYSTEM_OFF`: BL31 asks the MCE to power the system down; not yet run on a board. Then cut the power, wait at least 45 s, power on (#1329) | Halts; no ACPI power-off |
 
 ## Runtime kernel replacement (Pi 5 only)
 

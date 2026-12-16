@@ -380,6 +380,9 @@ off.
   more off. A 10-per-arm trial on 2026-12-03 booted 10/10 with 15 s, so the
   cause is not established and 45 s is a margin. A `power_cycle` of a running
   SLM-OS (no OS poweroff first) is unaffected.
+- **SLM-OS `shutdown`** (#1561) saves `/mnt/files` and powers off. On a Jetson it
+  is an OS poweroff, so the 45 s rule above applies; the command prints it. Use
+  it before cutting the power of a Pi 5 that may still be writing.
 - **SD Linux has its rootfs on the SD card:** shut it down cleanly
   (`ssh root@<ip> systemctl poweroff`) before cutting its power.
 

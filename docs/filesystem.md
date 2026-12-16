@@ -269,7 +269,9 @@ boot-test kernel keeps the RAM disk.
   the card reports that it has finished programming (CMD13). LittleFS writes
   data before the metadata that points to it, with a sync between, so a power
   cut leaves the state before or after the last change. A file that is still
-  open can lose what was written since its last sync.
+  open can lose what was written since its last sync: `sync`, `shutdown`,
+  `reboot` and `kernel activate` save open files too
+  ([`shell.md`](shell.md#sync-shutdown-and-reboot)).
 - If the card refuses a write, the close fails, and later changes fail too until
   the card has taken the pending sectors. The console says when that starts and
   when it ends.

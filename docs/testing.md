@@ -919,13 +919,15 @@ unfiltered `make test PLATFORM=X86_64` runs that target first. The
 `test_memmap_regions_*` tests feed synthetic maps to the code that builds the
 regions, in every x86-64 run.
 
-### `/mnt/files` across boots (`make test-files-persist`, #1551)
+### `/mnt/files` across boots (`make test-files-persist`, #1551, #1561)
 
 The last step of the ARM64 `make test`. `scripts/test-files-persist.sh` makes a
-512 MB SD card image laid out like a Pi 5 card, boots a production kernel with it
-twice in QEMU, writes a file with a random text in the first boot and reads it
-in the second. QEMU is stopped without a shutdown in between. The script also
-checks that the kernel image and `config.txt` on the card are unchanged. A
+512 MB SD card image laid out like a Pi 5 card and boots a production kernel with
+it six times in QEMU. Each boot writes files with random texts and the next one
+reads them. Between boots QEMU is stopped like a power cut, or ended by
+`shutdown` (with and without a `sync` before it) or `reboot`. From the second
+boot on one of the files is an `xput` upload that is still open, so only a sync
+saves it. The script also checks that the kernel image and `config.txt` on the card are unchanged. A
 kernel that cannot read the card at all is a setup error (exit 2). The target
 needs `mtools`, builds its own kernel in `build/kernel-files-persist`, and leaves
 the logs and the card in `build/files-persist/`. It does not run with
@@ -933,7 +935,8 @@ the logs and the card in `build/files-persist/`. It does not run with
 
 The power-cut, damage and card-error cases are in the test kernel,
 `kernel/tests/test_files_store.c`. At a power cut its card model loses a random
-part of the sectors written since the last sync.
+part of the sectors written since the last sync. The same file tests `sync`, the
+freeze before a reset, and that the commands refuse to go on after a failed sync.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 
