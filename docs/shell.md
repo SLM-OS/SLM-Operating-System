@@ -83,8 +83,8 @@ command that takes the [shell lock](#commands-that-change-global-state).
 |---|---|---|
 | `clear` | All | Clear the screen |
 | `help [command]` | All | List commands, or show one command's help |
-| `reboot [force]` † | All | Save `/mnt/files` and restart the system |
-| `shutdown [force]` † | All | Save `/mnt/files` and power off (see [below](#sync-shutdown-and-reboot)) |
+| `reboot [force]` † (not with `force`) | All | Save `/mnt/files` and restart the system |
+| `shutdown [force]` † (not with `force`) | All | Save `/mnt/files` and power off (see [below](#sync-shutdown-and-reboot)) |
 | `sync` † | All | Write `/mnt/files` out to the SD card |
 
 #### sync, shutdown and reboot
@@ -92,14 +92,26 @@ command that takes the [shell lock](#commands-that-change-global-state).
 `sync` writes out every file in `/mnt/files`, those still open for writing
 included, and waits until the SD card reports that it has finished. It returns
 an error and names the reason if anything is not saved. A closed file is
-already saved, so `sync` matters for open ones, such as an `xput` upload. A file
-that could not be written when it was closed is reported by the next `sync`,
-once.
+already saved, so `sync` matters for open ones, such as an `xput` upload.
+
+A write that failed since the last `sync` is reported too, once, also when the
+file is closed by now or the disk was full: the file can be incomplete. `sync`
+does not repeat the errors of `mkdir`, `rm` and `mv`, which changed no file
+content and reported them themselves.
 
 `shutdown`, `reboot` and `kernel activate` do the same first, and from then on
 `/mnt/files` takes no more changes from other sessions. If the sync fails they
-print `SYNC FAILED`, change nothing and stay up; with `force` they go on and the
-unsaved changes are lost. Where `/mnt/files` is a RAM disk they say so and go on.
+print `SYNC FAILED`, change nothing and stay up; a second try goes on if the
+failure was an earlier write and the card works. Where `/mnt/files` is a RAM
+disk they say so and go on.
+
+With `force` they save nothing first, print that unsaved data is lost and go on.
+`reboot force` and `shutdown force` wait for no lock and no other task, so they
+work while the SD card, the file system or another session's command hangs.
+Files that were closed without an error are on the card already.
+
+Every session can run these commands, also one over the unauthenticated telnet
+port ([`security.md`](security.md#what-is-not-protected)).
 
 What `shutdown` does after that depends on the board:
 
@@ -108,7 +120,7 @@ What `shutdown` does after that depends on the board:
 | Jetson | Firmware powers the system down | Cut the power, wait **at least 45 s**, power on. Never a quick power cycle (#1329) |
 | Pi 5 | The SoC resets into the Pi firmware, which is told to halt. Whether the board then also switches its power off depends on the bootloader setting `POWER_OFF_ON_HALT` | Cut the power, power on |
 | QEMU ARM64 | QEMU exits | |
-| x86-64 | The CPU halts; the machine stays on | Cut the power |
+| x86-64 | Only the CPU that runs the command halts. The other CPUs go on running and the machine stays on | Cut the power |
 
 The Jetson and Pi 5 rows come from the firmware source and are not yet checked
 on a board (#1561).

@@ -67,10 +67,19 @@ int cmd_shutdown(int argc, char **argv);
 int cmd_reboot(int argc, char **argv);
 
 /* Before a reset or power-off: files_sync() with freeze, result printed
- * under the name `cmd`. False when something is not saved and `force` is not
- * set; the caller then must not go on. After true, /mnt/files takes no more
- * changes; a caller that stays up calls files_thaw(). */
+ * under the name `cmd`. False when something is not saved; the caller then
+ * must not go on. After true, /mnt/files takes no more changes; a caller that
+ * stays up calls files_thaw().
+ *
+ * With `force` it only prints that unsaved data is lost. It touches neither
+ * /mnt/files nor the card, so it also works while one of them hangs. */
 bool shell_sync_before(const char *cmd, bool force);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* When set, called instead of the reset (false) or power-off (true) of
+ * `reboot` and `shutdown`, which then return. */
+extern void (*volatile shell_leave_hook_for_test)(bool power_off);
+#endif
 int cmd_sleep(int argc, char **argv);
 #if !defined(PLATFORM_X86_64)
 int cmd_usertest(int argc, char **argv);

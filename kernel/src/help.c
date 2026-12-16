@@ -798,8 +798,10 @@ static const struct help_entry help_entries[] = {
         "  reboot [force]\n"
         "\n"
         "Does what sync does, then resets. If something cannot be saved, it\n"
-        "says so and does not reset; with force it resets anyway and the\n"
-        "unsaved changes are lost.\n"
+        "says so and does not reset.\n"
+        "\n"
+        "force skips the saving and waits for nothing, for a system where\n"
+        "that hangs. Unsaved data is lost. A file closed without error is saved.\n"
     ),
 
     HELP_TEXT("shutdown",
@@ -809,12 +811,14 @@ static const struct help_entry help_entries[] = {
         "  shutdown [force]\n"
         "\n"
         "Does what sync does, unmounts /mnt/files and powers off. If something\n"
-        "cannot be saved, it says so and stays up; with force it goes on and\n"
-        "the unsaved changes are lost.\n"
+        "cannot be saved, it says so and stays up.\n"
+        "\n"
+        "force skips the saving and waits for nothing, for a system where\n"
+        "that hangs. Unsaved data is lost. A file closed without error is saved.\n"
         "\n"
         "Jetson: to start again, cut the power, wait at least 45 s, then power\n"
         "on. Never use a quick power cycle after a shutdown.\n"
-        "x86-64: the machine halts and does not switch itself off.\n"
+        "x86-64: only the calling CPU halts; the machine stays on.\n"
     ),
 
     HELP_TEXT("sync",
@@ -1326,7 +1330,7 @@ static const struct help_entry help_entries[] = {
         "                                   compute its SHA-256 sidecar.\n"
         "  kernel activate [force]          Save /mnt/files, set the Pi 5 tryboot\n"
         "                                   flag and reboot. Refused if the save\n"
-        "                                   fails, unless force is given\n"
+        "                                   fails; force skips the save\n"
         "  kernel promote                   Rename `tryboot.img` over\n"
         "                                   `kernel_2712.img` (commit current)\n"
         "  kernel rollback                  Delete `tryboot.img`, clear flag\n"

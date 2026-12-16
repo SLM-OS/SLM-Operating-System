@@ -340,8 +340,9 @@ static int cmd_kernel_stage(int argc, char *argv[])
 
 static int cmd_kernel_activate(int argc, char *argv[])
 {
-    const bool force = argc == 2 && strcmp(argv[1], "force") == 0;
-    if (argc > 1 && !force) {
+    /* argv holds what follows the subcommand. */
+    const bool force = argc == 1 && strcmp(argv[0], "force") == 0;
+    if (argc > 0 && !force) {
         shell_puts("Usage: kernel activate [force]\n");
         return -1;
     }

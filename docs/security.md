@@ -31,7 +31,9 @@ a network where every host is trusted.
   the Jetson.** `NET_TELNETD_AUTOSTART` defaults to ON there: port 2323 on
   every interface gives anyone who can reach it the full shell, with no
   password and no encryption (the boot line says `unauthenticated — trusted
-  networks only`). It is off on QEMU and x86-64 builds. To turn it off: at
+  networks only`). That includes `shutdown`: a network peer can power the
+  board off, and it stays off until its power is cut and restored (#29,
+  #923). The telnet shell is off on QEMU and x86-64 builds. To turn it off: at
   run time `telnetd sessions`, `telnetd kick <id>` for each, then
   `telnetd stop` (stop closes only the listener; open sessions continue,
   and after it `telnetd sessions` no longer lists them). A `net restart`

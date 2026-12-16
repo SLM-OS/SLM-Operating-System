@@ -157,7 +157,7 @@ enum files_sync_status files_store_sync(struct files_store *fs, bool freeze,
             return FILES_SYNC_FAILED;
         }
         if (littlefs_sync(fs->mnt, freeze) != 0) {
-            *why = "a file in " FILES_PATH " could not be written";
+            *why = "a write in " FILES_PATH " failed, now or since the last sync";
             return FILES_SYNC_FAILED;
         }
     }
