@@ -5,9 +5,9 @@
  * functions by constructing mock trap frames and calling dispatch
  * directly from EL1.
  *
- * Note: Full EL0 round trips are covered on hardware by the `usertest`,
- * `mmaptest` and `userelf` shell commands. These tests validate the
- * kernel-side syscall infrastructure independently.
+ * The EL0 stub tests (#1554) are the exception: they run real EL0 tasks.
+ * Other EL0 round trips are covered on hardware by the `usertest`,
+ * `mmaptest` and `userelf` shell commands.
  */
 
 #include "test_harness.h"
@@ -23,6 +23,11 @@
 #include "sched.h"
 #include "test_wait.h"
 #include "smp.h"
+#include "timer.h"
+#include "kprintf.h"
+#if defined(ENABLE_BOOT_TESTS)
+#include "user_abi_test.h"
+#endif
 #endif
 #include <stdint.h>
 #include <stddef.h>
@@ -918,6 +923,109 @@ static void test_lower_el_sync_vector_dispatches_to_el0_sync(void)
     TEST_ASSERT_EQUAL_UINT64((uint64_t)(uintptr_t)el0_sync,
                              (uint64_t)target);
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/* ============================================================================
+ * EL0 stub tests (#1554)
+ *
+ * These run a real EL0 task (kernel/src/user_smoke.c) that calls the stubs
+ * of user_syscall.h, so they cover what the compiler makes of the stubs'
+ * register constraints as well as the kernel side. Every syscall returns
+ * its result in x0, so a stub that declares x0 as an input only lets the
+ * compiler assume that the argument is still in x0 after the SVC.
+ * This file is also linked into production kernels, which do not have the
+ * EL0 programs, so these tests are under the programs' guard.
+ * ============================================================================ */
+
+extern int msg_router_subscribe(const char *topic_name, int component_idx);
+extern void msg_router_unsubscribe_all(int component_idx);
+extern const uint8_t *msg_router_receive(int32_t component_idx, uint8_t *topic_out);
+extern void msg_router_ack(int32_t component_idx);
+
+/* Router index the tests receive reports on: inside the router's 64, above
+ * the components (0-15), the Lua states (16-48) and telemetry (49). */
+#define EL0_REPORT_IDX      60
+#define EL0_REPORT_WAIT_MS  5000u
+
+static uint32_t el0_ms_since(uint64_t start)
+{
+    return (uint32_t)((timer_get_count() - start) * 1000u / timer_get_frequency());
+}
+
+/* Run the EL0 task `t` (created, not yet queued; NULL is allowed) and copy
+ * its report to out[]. Returns the milliseconds from just before it was
+ * queued to the report, or -1 if none came in time. Leaves the task
+ * finished. */
+static int el0_run(struct task *t, char out[USER_ABI_REPORT_LEN])
+{
+    memset(out, 0, USER_ABI_REPORT_LEN);
+    if (!t || msg_router_subscribe(USER_ABI_TOPIC, EL0_REPORT_IDX) != 0) {
+        return -1;
+    }
+    /* Pinned because of #1562, a separate bug: SP_EL0 is not saved across
+     * a context switch, so an EL0 task that blocks and resumes on another
+     * CPU has the wrong user stack pointer. On one CPU, with no other EL0
+     * task running, SP_EL0 keeps its value. Drop the pin with #1562. */
+    task_set_affinity(t, cpu_count > 1 ? 1u : 0u);
+    uint32_t id = t->id;
+    int took = -1;
+    uint64_t start = timer_get_count();
+    scheduler_add_task(t);
+    while (took < 0 && el0_ms_since(start) < EL0_REPORT_WAIT_MS) {
+        const uint8_t *msg = msg_router_receive(EL0_REPORT_IDX, NULL);
+        if (msg) {
+            took = (int)el0_ms_since(start);
+            for (int i = 0; i < USER_ABI_REPORT_LEN - 1 && msg[i]; i++) {
+                out[i] = (char)msg[i];
+            }
+            msg_router_ack(EL0_REPORT_IDX);
+        } else {
+            task_sleep_ms(1);
+        }
+    }
+    msg_router_unsubscribe_all(EL0_REPORT_IDX);
+
+    for (uint64_t w = timer_get_count(); el0_ms_since(w) < EL0_REPORT_WAIT_MS;) {
+        struct task *cur = task_get(id);
+        if (!cur || cur->state == TASK_TERMINATED) {
+            break;
+        }
+        task_sleep_ms(1);
+    }
+    return took;
+}
+
+/* Test (#1554): an EL0 program that prints a buffer with sys_log() and then
+ * frees it with sys_munmap() frees that buffer. With x0 an input only in
+ * sys_log(), the compiler does not reload the pointer and munmap gets 0. */
+static void test_el0_log_then_munmap_same_pointer(void)
+{
+    char r[USER_ABI_REPORT_LEN];
+    int ms = el0_run(task_create_user("el0-logunmap", user_abi_log_then_munmap_main,
+                                      NULL, TASK_PRIORITY_NORMAL), r);
+    TEST_ASSERT_TRUE_MESSAGE(ms >= 0, "the EL0 program never reported");
+    TEST_ASSERT_TRUE_MESSAGE(r[0] != 'm', "sys_mmap failed at EL0");
+    TEST_ASSERT_TRUE_MESSAGE(r[0] == '1',
+        "sys_munmap(p) failed after sys_log(p): the stub hides the x0 overwrite (#1554)");
+}
+
+/* Test (#1554): USER_ABI_SLEEPS calls of sys_sleep(ms) sleep that many times
+ * ms. With x0 an input only in sys_sleep(), the compiler loads it once and
+ * every call after the first sleeps 0 ms. Host load can only make the
+ * measured time longer, so a correct stub never fails this. */
+static void test_el0_sleep_loop_sleeps_every_time(void)
+{
+    const int each_ms = 100;
+    char r[USER_ABI_REPORT_LEN];
+    int ms = el0_run(task_create_user("el0-sleeps", user_abi_sleep_loop_main,
+                                      (void *)(uintptr_t)each_ms, TASK_PRIORITY_NORMAL), r);
+    uart_printf("[el0] %d x sys_sleep(%d) took %d ms\n", USER_ABI_SLEEPS, each_ms, ms);
+    TEST_ASSERT_TRUE_MESSAGE(ms >= 0, "the EL0 program never reported");
+    /* One sleep's worth of slack for tick rounding (#1558). */
+    TEST_ASSERT_TRUE_MESSAGE(ms >= (USER_ABI_SLEEPS - 1) * each_ms,
+        "repeated sys_sleep(ms) slept too little: the stub hides the x0 overwrite (#1554)");
+}
+#endif /* ENABLE_BOOT_TESTS */
 #endif
 
 /* ============================================================================
@@ -971,6 +1079,12 @@ int test_suite_syscall(void)
 
     /* #683 PR-5: vector layout for EL0 → EL2 SVC */
     RUN_TEST(test_lower_el_sync_vector_dispatches_to_el0_sync);
+
+#if defined(ENABLE_BOOT_TESTS)
+    /* #1554: the EL0 stubs declare that the kernel overwrites x0 */
+    RUN_TEST(test_el0_log_then_munmap_same_pointer);
+    RUN_TEST(test_el0_sleep_loop_sleeps_every_time);
+#endif
 #endif
 
     return UnityEnd();
