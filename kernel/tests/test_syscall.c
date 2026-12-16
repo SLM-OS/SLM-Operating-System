@@ -25,7 +25,9 @@
 #include "smp.h"
 #include "timer.h"
 #include "kprintf.h"
+#if defined(ENABLE_BOOT_TESTS)
 #include "user_abi_test.h"
+#endif
 #endif
 #include <stdint.h>
 #include <stddef.h>
@@ -922,6 +924,7 @@ static void test_lower_el_sync_vector_dispatches_to_el0_sync(void)
                              (uint64_t)target);
 }
 
+#if defined(ENABLE_BOOT_TESTS)
 /* ============================================================================
  * EL0 stub tests (#1554)
  *
@@ -930,6 +933,8 @@ static void test_lower_el_sync_vector_dispatches_to_el0_sync(void)
  * register constraints as well as the kernel side. Every syscall returns
  * its result in x0, so a stub that declares x0 as an input only lets the
  * compiler assume that the argument is still in x0 after the SVC.
+ * This file is also linked into production kernels, which do not have the
+ * EL0 programs, so these tests are under the programs' guard.
  * ============================================================================ */
 
 extern int msg_router_subscribe(const char *topic_name, int component_idx);
@@ -1020,6 +1025,7 @@ static void test_el0_sleep_loop_sleeps_every_time(void)
     TEST_ASSERT_TRUE_MESSAGE(ms >= (USER_ABI_SLEEPS - 1) * each_ms,
         "repeated sys_sleep(ms) slept too little: the stub hides the x0 overwrite (#1554)");
 }
+#endif /* ENABLE_BOOT_TESTS */
 #endif
 
 /* ============================================================================
@@ -1074,9 +1080,11 @@ int test_suite_syscall(void)
     /* #683 PR-5: vector layout for EL0 → EL2 SVC */
     RUN_TEST(test_lower_el_sync_vector_dispatches_to_el0_sync);
 
+#if defined(ENABLE_BOOT_TESTS)
     /* #1554: the EL0 stubs declare that the kernel overwrites x0 */
     RUN_TEST(test_el0_log_then_munmap_same_pointer);
     RUN_TEST(test_el0_sleep_loop_sleeps_every_time);
+#endif
 #endif
 
     return UnityEnd();
