@@ -5,7 +5,7 @@
 # workflow. The qemu-test job is the exception: it runs `make test` (QEMU
 # ARM64), default and NET_SSHD=ON, and a failure fails it (#1375). The
 # test-sched-wake (#1396) and host-test (`make host-unit-tests`, #1470) jobs
-# gate too.
+# gate too; the X86_64 one also runs `make test-x86-memmap` (#1553).
 #
 # The cells come from scripts/ci/build_matrix.py (run it with `markdown` to see
 # the inventory and the skipped cells). Each cell is its own job on its own
@@ -270,6 +270,11 @@ jobs:
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
           make test-sched-wake PLATFORM=${{ matrix.platform }}
+      - name: make test-x86-memmap (#1553)
+        if: matrix.platform == 'X86_64'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          make test-x86-memmap PLATFORM=X86_64
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

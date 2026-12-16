@@ -19,7 +19,7 @@ On x86-64 the end of RAM comes from the Multiboot2 memory map.
 | `RAM_BASE` | `0x40000000` | `0x80000000` | `0x0` | `0x00200000` |
 | `RAM_SIZE` | 1 GB | 8 GB (address range, with holes) | 4 GB | 20 GB (upper limit) |
 | Kernel link address | `0x40000000` | `0x80000000` | `0x80000` | `0x100000` |
-| RAM regions given to the PMM | 1 | 4 | 1 | 1 |
+| RAM regions given to the PMM | 1 | 4 | 1 | one per usable range in the memory map |
 | Non-cacheable DMA block | none | `0xBDE00000`, 2 MB | `0xFFE00000`, 2 MB | none |
 | Console | PL011 `0x09000000` | UARTC `0x0C280000` | RP1 UART0 `0x1F00030000` | COM1, port `0x3F8` |
 | Interrupt controller | GICv2 `0x08000000` | GICv3 `0x0F400000` | GIC-400 `0x107FFF9000` | LAPIC `0xFEE00000` + IOAPIC |
@@ -184,16 +184,20 @@ physical address 0, the PMM marks failure internally with `PMM_ALLOC_FAIL`
 0x00100000 ├─────────────────────────────────────┤
            │  Kernel image                       │
            ├─────────────────────────────────────┤
-           │  PMM region                         │
+           │  PMM regions (usable ranges only)   │
 RAM end    └─────────────────────────────────────┘
 ```
 
 `vmm_init()` in `kernel/arch/x86_64/platform_x86.c` sets
 `x86_detected_ram_end` to the end of the highest usable region in the
-Multiboot2 memory map, capped at 20 GB. `pmm_init()` then takes everything
-from `__kernel_end` to that address as one region. It does not skip holes or
-reserved ranges in between, such as the device window below 4 GB on a
-machine with more RAM than that (#1553). The QEMU tests run with 1 GB.
+Multiboot2 memory map, capped at 20 GB. `pmm_init()` then adds each usable
+(type 1) range between `__kernel_end` and that address as its own region
+(`kernel/arch/x86_64/x86_memmap.c`, #1553). Reserved entries and gaps, such
+as ACPI tables and the device window below 4 GB, are never added, and the
+page totals leave them out. At most 128 regions are used; past that the
+smallest are dropped with a warning. A boot without a memory map (the bzImage
+entry) assumes about 1 GB of RAM. `make test-x86-memmap PLATFORM=X86_64`
+checks guests with RAM above 4 GB.
 
 ---
 
