@@ -731,6 +731,8 @@ static int component_spawn_builtin(const struct builtin_component *bc, const cha
         __atomic_store_n(&g_component_task[comp_idx], task->id, __ATOMIC_RELEASE);
     }
 
+    (void)component_set_task((uint32_t)comp_idx, task->id);
+
     /* Add to scheduler — don't yield here, timer preemption will start the task */
     scheduler_add_task(task);
 

@@ -204,6 +204,37 @@ static void test_component_get_info(void)
 }
 
 /**
+ * Test the task link: one registration's link ends with it (#1563).
+ */
+static void test_component_task_link(void)
+{
+    cleanup_all_components();
+    const uint32_t id = 0xFFFF0001u;    /* no real task */
+    TEST_ASSERT_EQUAL(-1, component_set_task(0, id));
+    TEST_ASSERT_EQUAL(-1, component_set_task(COMPONENT_MAX_COUNT, id));
+    int idx = component_register("linked", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, idx);
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(0));    /* unlinked is not a match for 0 */
+
+    component_info_t info;
+    TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, id));
+    TEST_ASSERT_EQUAL(0, component_get_info((uint32_t)idx, &info));
+    TEST_ASSERT_EQUAL_UINT32(id, info.task_id);
+    TEST_ASSERT_EQUAL(idx, component_find_by_task(id));
+
+    /* The slot's next component does not inherit the link. */
+    TEST_ASSERT_EQUAL(0, component_unregister((uint32_t)idx));
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(id));
+    TEST_ASSERT_EQUAL(idx, component_register("next", "1.0", COMPONENT_TYPE_SERVICE, COMPONENT_PRIORITY_NORMAL));
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(id));
+
+    /* The component's exit (UNLOADED) ends it too. */
+    TEST_ASSERT_EQUAL(0, component_set_task((uint32_t)idx, id));
+    TEST_ASSERT_EQUAL(0, component_set_state((uint32_t)idx, COMPONENT_UNLOADED));
+    TEST_ASSERT_EQUAL(-1, component_find_by_task(id));
+}
+
+/**
  * Test get_info with NULL pointer fails.
  */
 static void test_component_get_info_null(void)
@@ -566,6 +597,7 @@ int test_suite_component(void)
 
     /* Query tests */
     RUN_TEST(test_component_get_info);
+    RUN_TEST(test_component_task_link);
     RUN_TEST(test_component_get_info_null);
     RUN_TEST(test_component_get_info_invalid_index);
     RUN_TEST(test_component_get_info_empty_slot);

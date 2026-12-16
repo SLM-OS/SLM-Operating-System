@@ -182,6 +182,8 @@ swap) is in `kernel/src/component_runtime.c` and
 | `int component_find(name)` | Index, or -1. |
 | `int component_get_info(index, component_info_t *)` | Fill in name, version, type, priority, state, task id. |
 | `int component_set_state(index, state)` | Record a lifecycle state. |
+| `int component_set_task(index, task_id)` | Record the task that runs it. Unregistering or unloading it ends the link. |
+| `int component_find_by_task(task_id)` | Index of the component a task runs, or -1. |
 
 | Value | Type | State |
 |---|---|---|

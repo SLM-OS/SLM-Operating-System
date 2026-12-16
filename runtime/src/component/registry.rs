@@ -174,6 +174,36 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
     }
 }
 
+/// Record the task that runs a component. The id lives in the slot itself,
+/// so `register` and `unregister` drop it: a task whose component was
+/// replaced never matches the new one (#1554, #1563).
+pub fn set_task(index: usize, task_id: u32) -> Result<(), &'static str> {
+    let _g = REGISTRY_LOCK.lock_irqsave();
+    // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
+    let reg = unsafe { &mut *REGISTRY.get() };
+    match reg.components.get_mut(index) {
+        Some(slot) if slot.is_active() => {
+            slot.task_id = task_id;
+            Ok(())
+        }
+        _ => Err("Component slot not active"),
+    }
+}
+
+/// Find the active component that task `task_id` runs. 0 means "no task"
+/// and never matches.
+pub fn find_by_task(task_id: u32) -> Option<usize> {
+    if task_id == 0 {
+        return None;
+    }
+    let _g = REGISTRY_LOCK.lock_irqsave();
+    // SAFETY: REGISTRY_LOCK held: exclusive access to REGISTRY.
+    let reg = unsafe { &*REGISTRY.get() };
+    reg.components
+        .iter()
+        .position(|slot| slot.is_active() && slot.task_id == task_id)
+}
+
 /// Set component state.
 pub fn set_state(index: usize, state: ComponentState) -> Result<(), &'static str> {
     let _g = REGISTRY_LOCK.lock_irqsave();
