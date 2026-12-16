@@ -19,14 +19,15 @@ options, both off by default:
 - `PROMOTE_STRETCH_MS=<n>` waits `n` ms before every block write of a promote
   and prints `[promote-cut] W<k> wait lba=... <step>`, `W<k> go` and
   `W<k> done rc=0`.
-- `PROMOTE_HAMMER_SWITCH=ON` spends the wait before the switch write rewriting
-  that sector, alternately with the new and the old contents. Both are valid
+- `PROMOTE_HAMMER_SWITCH=ON` replaces the wait before the switch write with four
+  times that time (6 s at 1500 ms) of rewriting that sector, alternately with the new and the old contents. Both are valid
   at that point, and a cut then lands inside a real write of the sector, which
   a plain wait does not test.
 
 Apart from those extra rewrites of the switch sector, the order and contents of
 promote's writes are the same as in the normal build. The time between them is
-not. Results from these builds are labelled
+not. A stretched image prints `[promote-cut] VALIDATION BUILD: ...` at boot and
+in `kernel status`. Results from these builds are labelled
 "stretched".
 
 ## Images
@@ -58,6 +59,22 @@ cannot boot by itself.
    back after a failure.
 3. Install A as `kernel_2712.img`. Record the change.
 
+## First: one normal promote, no cut
+
+The SD driver's `sync` now sends CMD13 and fails if the card does not answer
+"ready". No real card has seen that yet. Before any cut, with a normal image:
+
+1. Install NA as `kernel_2712.img`, boot it, and check its sha.
+2. Put NB's image in `/mnt/files` and run `kernel stage` on it, then
+   `kernel status`, `kernel promote` and `kernel status` again. Every command
+   must succeed, without an `sdhci:` error and without a warning. Time the
+   promote.
+3. Power-cycle. NB must boot and nothing may be staged.
+
+Any error here stops the run. This is also the only time that `/mnt/files` is
+written: during the trials nothing writes to it, because FatFs calls from
+different features are not serialized (#802).
+
 ## One trial
 
 1. With the board off, copy the image that is not active to `tryboot.img` and
@@ -67,9 +84,10 @@ cannot boot by itself.
    present.
 3. Do one uncut promote first and time it: `BEGIN` to `END` is the duration
    `D`. Trials draw the cut time from a uniform distribution over 0 to `D`,
-   with a recorded seed. Half of the draws are confined to the span of the
-   writes from `name-old-kernel` to the first `clean-up` write, so that the
-   steps around the switch get enough cuts.
+   with a recorded seed, for 10 of the 20 stretched trials. The other 10 are
+   aimed at the switch: uniform over the middle 4 s of its 6 s of rewriting.
+   The delay between the `power_off` call and the last console output is
+   measured on the first trials and subtracted from later draws.
 4. Send `kernel promote`, capturing the console until the drawn time, then
    `power_off`. Record the server time of both calls and the last marker
    captured.
@@ -82,18 +100,22 @@ cannot boot by itself.
    |---|---|---|---|
    | old | new | absent | before or during `create-old-name` |
    | old | new | empty | before `name-old-kernel` |
-   | old | new | old | before or at `SWITCH` |
-   | new | new | old | after `SWITCH`, before the staged name is emptied |
+   | old | new | old | before or inside `SWITCH` |
+   | new | new | old | inside `SWITCH`, or after it and before the staged name is emptied |
    | new | empty or absent | old | `clean-up` |
    | new | absent | absent | finished, or freeing the old kernel |
 
 6. Stay off for at least 20 s, then power on. Capture the boot to `slmos>` and
    run `kernel status`. The running sha must be the one the card showed. This
    boot is the trial's result.
-7. Run `kernel rollback` before anything else touches the card. After a cut,
-   `tryboot.img` can share the active kernel's clusters, and overwriting it
-   from the SDWire host would then destroy the kernel. Check with
-   `kernel status` that nothing is staged, then power off.
+   `kernel status` must also warn whenever `kernel_2712.old` was on the card.
+7. Run `kernel rollback` before anything writes to the card from outside.
+   Names can share clusters after a cut. Replacing, renaming or deleting
+   `kernel_2712.img`, `tryboot.img` or `kernel_2712.old` from the SDWire host,
+   or an `fsck` there, can then damage the kernel. pi-5-2 also holds Pi OS,
+   which can run `fsck` on this partition while it boots, so Pi OS must not be
+   booted during the run. Check with `kernel status` that the warning is gone
+   and nothing is staged, then power off.
 
 ## Count
 
@@ -101,9 +123,23 @@ cannot boot by itself.
 - 4 trials on the normal build (NA, NB), cut at random within the seconds that
   promote takes there, most of which is reading the image for its checksum.
 
+Expected positions on the stretched build: promote makes about 17 writes, so
+`D` is about 30 s, of which the switch takes 6 s. About 2 of the 10 uniform
+draws and most of the 10 aimed ones should land inside the rewriting, so about
+10 in all. If fewer than 6 do after 20 trials, more aimed trials are run until
+6 have. Each adds several thousand writes of one sector.
+
+## What is not checked
+
+The card is never mounted on the host, and neither labctl nor SLM-OS has a FAT
+checker. Lost clusters and cross-linked chains elsewhere on the card are
+therefore **not** looked for. What is checked: the kernel boots, the files'
+hashes are right, and `config.txt` and the other firmware files keep their
+hashes from before the run. `RESULTS.md` says this too.
+
 `RESULTS.md` lists every trial with its drawn time, the call times, the last
 marker, the card state, the booted sha and pass or fail, and the number of cuts
-before, at and after `SWITCH`.
+before, inside and after `SWITCH`.
 
 ## After the run
 

@@ -15,6 +15,8 @@
 #ifndef FAT_ENTRY_H
 #define FAT_ENTRY_H
 
+#include <stdbool.h>
+
 #include "../lib/fatfs/ff.h"
 
 /* First cluster (0 for an empty file) and size of `path`. */
@@ -41,5 +43,21 @@ FRESULT fat_entry_repoint(FATFS *fs, const char *vol, const char *path,
  * copy. FAT32 only; FR_INT_ERR when the chain is bad.
  */
 FRESULT fat_chain_check(FATFS *fs, DWORD cluster, DWORD size);
+
+/*
+ * May the chain at `cluster`, named by exactly one directory entry, be
+ * freed? After another system has edited the card, a name left by a cut
+ * promote can point at clusters that now belong to another file, at its
+ * start or anywhere inside it.
+ *
+ * `*exclusive` is set to true only when the chain passes
+ * fat_chain_check(), no cluster outside it links into it, and no other
+ * directory entry in any directory starts inside it. Every other owner
+ * would show up as one of these. Anything that stops the proof (a damaged
+ * directory, no memory) leaves it false with FR_OK; a read error is
+ * returned. Reads the whole first FAT and every directory.
+ */
+FRESULT fat_chain_exclusive(FATFS *fs, DWORD cluster, DWORD size,
+                            bool *exclusive);
 
 #endif /* FAT_ENTRY_H */

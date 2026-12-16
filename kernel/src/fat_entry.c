@@ -8,12 +8,19 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "pmm.h"
 #include "../lib/fatfs/diskio.h"
 
 /* Directory entry fields (FAT specification). */
+#define DIRENT_ATTR         11u
 #define DIRENT_CLUSTER_HI   20u
 #define DIRENT_CLUSTER_LO   26u
 #define DIRENT_SIZE         28u
+#define DIRENT_BYTES        32u
+#define DIRENT_END          0x00u
+#define DIRENT_DELETED      0xE5u
+#define ATTR_VOLUME_ID      0x08u       /* set in labels and in long-name entries */
+#define ATTR_DIRECTORY      0x10u
 
 #define FAT32_ENTRY_MASK    0x0FFFFFFFu
 #define FAT32_EOC_MIN       0x0FFFFFF8u
@@ -107,7 +114,18 @@ FRESULT fat_entry_repoint(FATFS *fs, const char *vol, const char *path,
     return res != FR_OK ? res : mount_res;
 }
 
-FRESULT fat_chain_check(FATFS *fs, DWORD cluster, DWORD size)
+static bool bit_get(const uint64_t *map, DWORD n)
+{
+    return (map[n / 64u] >> (n % 64u)) & 1u;
+}
+
+static void bit_set(uint64_t *map, DWORD n)
+{
+    map[n / 64u] |= 1ull << (n % 64u);
+}
+
+/* fat_chain_check(); also marks the chain's clusters in `map` unless NULL. */
+static FRESULT chain_walk(FATFS *fs, DWORD cluster, DWORD size, uint64_t *map)
 {
     if (fs->fs_type != FS_FAT32) {
         return FR_NO_FILESYSTEM;
@@ -122,6 +140,9 @@ FRESULT fat_chain_check(FATFS *fs, DWORD cluster, DWORD size)
     while (left-- > 0) {
         if (cluster < 2 || cluster >= fs->n_fatent) {
             return FR_INT_ERR;
+        }
+        if (map) {
+            bit_set(map, cluster);
         }
         LBA_t sector = fs->fatbase + cluster / FAT32_PER_SECTOR;
         if (sector != loaded) {
@@ -143,4 +164,175 @@ FRESULT fat_chain_check(FATFS *fs, DWORD cluster, DWORD size)
         cluster = next;
     }
     return cluster >= FAT32_EOC_MIN ? FR_OK : FR_INT_ERR;
+}
+
+FRESULT fat_chain_check(FATFS *fs, DWORD cluster, DWORD size)
+{
+    return chain_walk(fs, cluster, size, NULL);
+}
+
+/* Working memory of one fat_chain_exclusive() call: a bit per cluster. */
+struct owner_scan {
+    uint64_t *chain;            /* clusters of the chain in question */
+    uint64_t *todo;             /* first clusters of directories to read */
+    uint64_t *seen;             /* the same, already queued once */
+    DWORD words;                /* length of each map */
+    BYTE *io;                   /* one page */
+    unsigned starts;            /* directory entries that start in `chain` */
+};
+
+#define IO_SECTORS          (PAGE_SIZE / FF_MAX_SS)
+
+/* Does a cluster outside the chain link into it? */
+static FRESULT scan_fat(FATFS *fs, const struct owner_scan *s, bool *linked)
+{
+    const DWORD per_io = IO_SECTORS * FAT32_PER_SECTOR;
+
+    *linked = false;
+    for (DWORD base = 0; base < fs->n_fatent; base += per_io) {
+        LBA_t first = base / FAT32_PER_SECTOR;
+        UINT count = fs->fsize - first < IO_SECTORS ? (UINT)(fs->fsize - first)
+                                                    : IO_SECTORS;
+        if (disk_read(fs->pdrv, s->io, fs->fatbase + first, count) != RES_OK) {
+            return FR_DISK_ERR;
+        }
+        for (DWORD i = 0; i < count * FAT32_PER_SECTOR; i++) {
+            DWORD from = base + i;
+            DWORD to = get_le32(s->io + i * 4u) & FAT32_ENTRY_MASK;
+            if (to < 2 || to >= fs->n_fatent || !bit_get(s->chain, to)) {
+                continue;
+            }
+            if (from >= 2 && from < fs->n_fatent && !bit_get(s->chain, from)) {
+                *linked = true;
+                return FR_OK;
+            }
+        }
+    }
+    return FR_OK;
+}
+
+/* Account for the entries of one directory sector. Returns false at the
+ * end-of-directory mark. `*bad` is set on an entry that makes no sense. */
+static bool scan_dir_sector(FATFS *fs, struct owner_scan *s, const BYTE *sector,
+                            bool *bad)
+{
+    for (UINT at = 0; at < FF_MAX_SS; at += DIRENT_BYTES) {
+        const BYTE *e = sector + at;
+        if (e[0] == DIRENT_END) {
+            return false;
+        }
+        if (e[0] == DIRENT_DELETED || e[0] == '.' ||
+            (e[DIRENT_ATTR] & ATTR_VOLUME_ID)) {
+            continue;           /* '.': only "." and ".." start with a dot */
+        }
+        DWORD start = ((get_le16(e + DIRENT_CLUSTER_HI) << 16) |
+                       get_le16(e + DIRENT_CLUSTER_LO)) & FAT32_ENTRY_MASK;
+        bool in_range = start >= 2 && start < fs->n_fatent;
+        if (in_range && bit_get(s->chain, start)) {
+            s->starts++;
+        }
+        if (e[DIRENT_ATTR] & ATTR_DIRECTORY) {
+            if (!in_range) {
+                *bad = true;
+            } else if (!bit_get(s->seen, start)) {
+                bit_set(s->seen, start);
+                bit_set(s->todo, start);
+            }
+        }
+    }
+    return true;
+}
+
+/* Read the directory at `cluster`, along its chain. */
+static FRESULT scan_dir(FATFS *fs, struct owner_scan *s, DWORD cluster, bool *bad)
+{
+    for (DWORD steps = 0; steps < fs->n_fatent; steps++) {
+        if (cluster < 2 || cluster >= fs->n_fatent) {
+            *bad = true;
+            return FR_OK;
+        }
+        LBA_t sector = fs->database + (LBA_t)(cluster - 2u) * fs->csize;
+        for (UINT i = 0; i < fs->csize; i++) {
+            if (disk_read(fs->pdrv, s->io, sector + i, 1) != RES_OK) {
+                return FR_DISK_ERR;
+            }
+            if (!scan_dir_sector(fs, s, s->io, bad)) {
+                return FR_OK;
+            }
+        }
+        if (disk_read(fs->pdrv, s->io, fs->fatbase + cluster / FAT32_PER_SECTOR,
+                      1) != RES_OK) {
+            return FR_DISK_ERR;
+        }
+        cluster = get_le32(s->io + (cluster % FAT32_PER_SECTOR) * 4u) &
+                  FAT32_ENTRY_MASK;
+        if (cluster >= FAT32_EOC_MIN) {
+            return FR_OK;
+        }
+    }
+    *bad = true;                /* the chain is a loop */
+    return FR_OK;
+}
+
+/* Read every directory. Each is queued once, so this ends. */
+static FRESULT scan_dirs(FATFS *fs, struct owner_scan *s, bool *bad)
+{
+    DWORD root = (DWORD)fs->dirbase;    /* FAT32: a cluster number */
+    if (root < 2 || root >= fs->n_fatent || bit_get(s->chain, root)) {
+        *bad = true;
+        return FR_OK;
+    }
+    bit_set(s->seen, root);
+    bit_set(s->todo, root);
+    for (bool found = true; found; ) {
+        found = false;
+        for (DWORD w = 0; w < s->words; w++) {
+            while (s->todo[w] != 0) {
+                DWORD b = (DWORD)__builtin_ctzll(s->todo[w]);
+                s->todo[w] &= s->todo[w] - 1u;
+                found = true;
+                FRESULT res = scan_dir(fs, s, w * 64u + b, bad);
+                if (res != FR_OK || *bad) {
+                    return res;
+                }
+            }
+        }
+    }
+    return FR_OK;
+}
+
+FRESULT fat_chain_exclusive(FATFS *fs, DWORD cluster, DWORD size,
+                            bool *exclusive)
+{
+    *exclusive = false;
+    if (fs->fs_type != FS_FAT32 || cluster == 0 || fs->wflag != 0) {
+        return FR_OK;
+    }
+
+    struct owner_scan s = { .words = fs->n_fatent / 64u + 1u };
+    size_t bytes = 3u * (size_t)s.words * sizeof(uint64_t);
+    size_t pages = 1u + (bytes + PAGE_SIZE - 1u) / PAGE_SIZE;
+    BYTE *mem = pmm_alloc_pages(pages);
+    if (!mem) {
+        return FR_OK;
+    }
+    memset(mem, 0, pages * PAGE_SIZE);
+    s.io = mem;
+    s.chain = (uint64_t *)(void *)(mem + PAGE_SIZE);
+    s.todo = s.chain + s.words;
+    s.seen = s.todo + s.words;
+
+    bool linked = true, bad = false;
+    FRESULT res = chain_walk(fs, cluster, size, s.chain);
+    if (res == FR_OK) {
+        res = scan_fat(fs, &s, &linked);
+        if (res == FR_OK && !linked) {
+            res = scan_dirs(fs, &s, &bad);
+        }
+        *exclusive = res == FR_OK && !linked && !bad && s.starts == 1;
+    } else if (res != FR_DISK_ERR) {
+        res = FR_OK;            /* a bad chain: not proven */
+    }
+    pmm_free_pages(mem, pages);
+    return res;
 }

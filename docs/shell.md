@@ -416,11 +416,28 @@ assumes that the card finishes or drops a single block write and does not
 damage blocks it was not writing.
 
 A power cut during `promote` can leave `tryboot.img` or a temporary
-`kernel_2712.old` naming the same clusters as the active kernel. The next
-`kernel stage`, `promote` or `rollback` removes the extra name and keeps the
-clusters. Until one of them has run, these two files must not be overwritten or
-deleted from another system (an SDWire host or Pi OS), and the card must not be
-repaired with `fsck`: freeing the extra name there destroys the active kernel.
+`kernel_2712.old` naming the same clusters as the active kernel. The board
+boots, and `kernel status` then prints a warning. **Run `kernel rollback` before
+the card is used in another system** (an SDWire host, or Pi OS on a dual-boot
+card). `kernel stage` and `kernel promote` clean up as well.
+
+Another system does not know that the names share clusters:
+
+- Overwriting, replacing or deleting `kernel_2712.img`, `tryboot.img` or
+  `kernel_2712.old` there frees the shared clusters. If a name that is left
+  belongs to the active kernel, the next file written can destroy it.
+- `fsck` treats the shared clusters as damage and may cut off or copy either
+  file. Pi OS can run it by itself on partition 1 while it boots.
+- Renaming `kernel_2712.img` and copying a new one is safe for the new kernel
+  and for the renamed file.
+
+If the card was edited before the clean-up, the `kernel` commands free the
+clusters behind a left-over name only when no other file or directory uses any
+of them. Otherwise they remove only the name and say so. The clusters may then
+be lost until a host checks the card. `promote` refuses a staged image that
+shares clusters with another file. These checks protect the files that are on
+the card at that time; they cannot restore what the other system has already
+overwritten. `stage` and `promote` need a FAT32 boot partition.
 
 On other platforms the command is present but reports that there is no boot
 volume.

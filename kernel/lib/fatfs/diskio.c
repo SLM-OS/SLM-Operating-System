@@ -124,6 +124,10 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
 }
 
 #if defined(CONFIG_PROMOTE_STRETCH_MS)
+/* The rewriting lasts this many times the normal delay, so that most cuts
+ * aimed at the switch land in it despite the power plug's latency. */
+#define PROMOTE_HAMMER_FACTOR   4u
+
 /* #1552 validation build: announce the coming write and delay it.
  * g_promote_step is set during a promote. */
 static void promote_stretch(const BYTE *buff, uint32_t sector, UINT count)
@@ -139,7 +143,8 @@ static void promote_stretch(const BYTE *buff, uint32_t sector, UINT count)
     if (strcmp(g_promote_step, "SWITCH") == 0 && count == 1 &&
         dev->ops->read(dev, sector, 0, old, sizeof(old)) == BLKDEV_OK) {
         uint64_t end = timer_get_count() +
-            (uint64_t)CONFIG_PROMOTE_STRETCH_MS * timer_get_frequency() / 1000u;
+            (uint64_t)CONFIG_PROMOTE_STRETCH_MS * PROMOTE_HAMMER_FACTOR *
+            timer_get_frequency() / 1000u;
         while (timer_get_count() < end) {
             (void)dev->ops->prog(dev, sector, 0, buff, sizeof(old));
             (void)dev->ops->prog(dev, sector, 0, old, sizeof(old));

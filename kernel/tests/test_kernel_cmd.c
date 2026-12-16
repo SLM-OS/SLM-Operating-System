@@ -19,6 +19,8 @@
 #include "../include/ramdisk.h"
 #include "../include/sdhci.h"
 #include "../include/fat32.h"
+#include "../include/fat_entry.h"
+#include "../include/shell_session.h"
 #include "../include/pmm.h"
 #include "../include/uart.h"
 #include "../include/shell.h"
@@ -540,7 +542,7 @@ static void pc_write_image(const char *path, int which)
     TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
 }
 
-static bool pc_file_is_image(const char *path, int which)
+static bool pc_file_holds_image(const char *path, int which, uint32_t skip)
 {
     static uint8_t want[PC_BLOCK], got[PC_BLOCK];
     static FIL fp;
@@ -548,7 +550,7 @@ static bool pc_file_is_image(const char *path, int which)
         return false;
     }
     uint32_t size = which == 2 ? SOURCE_PAYLOAD_SIZE : PC_IMAGE_SIZE;
-    bool ok = f_size(&fp) == size;
+    bool ok = f_size(&fp) == size + skip && f_lseek(&fp, skip) == FR_OK;
     for (uint32_t c = 0; ok && c < size / PC_BLOCK; c++) {
         UINT n = 0;
         pc_image_chunk(which, c, want);
@@ -557,6 +559,11 @@ static bool pc_file_is_image(const char *path, int which)
     }
     f_close(&fp);
     return ok;
+}
+
+static bool pc_file_is_image(const char *path, int which)
+{
+    return pc_file_holds_image(path, which, 0);
 }
 
 /* Which whole image a plain power-on would load, or -1 for none. The
@@ -1153,6 +1160,311 @@ static void test_promote_after_stage_power_cut_keeps_a_whole_kernel(void)
     TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
 }
 
+/* ---- A host edits the card between the cut and the next command ----
+ *
+ * The usual way to deploy is to replace kernel_2712.img from another
+ * system. That system frees the clusters the name points at, which a name
+ * left by the cut promote may still point at too, and gives them to other
+ * files. No later `kernel` command may free a cluster of such a file. */
+
+enum pc_host_edit {
+    HOST_RENAME,            /* kernel_2712.img renamed, new one copied */
+    HOST_OVERWRITE,         /* kernel_2712.img replaced */
+    HOST_REUSE_START,       /* ... and a file starts where it started */
+    HOST_REUSE_MIDDLE,      /* ... and a file runs through all its clusters */
+    HOST_EDITS
+};
+
+#define HOST_FILE             VOL "/SUB/DEEP/FILE.IMG"
+#define HOST_HEAD             VOL "/SUB/DEEP/HEAD.IMG"
+#define HOST_ELSEWHERE        60000u         /* free area of the test card */
+
+static const char *const pc_host_names[HOST_EDITS] = {
+    "rename", "overwrite", "overwrite, reuse start", "overwrite, reuse middle"
+};
+
+/* Link cluster `from` to `to` in both FAT copies. */
+static void pc_link(const FATFS *fs, DWORD from, DWORD to)
+{
+    static uint8_t sector[PC_BLOCK];
+    for (unsigned copy = 0; copy < 2; copy++) {
+        LBA_t at = fs->fatbase + copy * fs->fsize + from / 128u;
+        TEST_ASSERT_EQUAL_INT(RES_OK, disk_read(0, sector, at, 1));
+        uint8_t *e = sector + (from % 128u) * 4u;
+        for (unsigned i = 0; i < 4; i++) {
+            e[i] = (uint8_t)(to >> (8u * i));
+        }
+        TEST_ASSERT_EQUAL_INT(RES_OK, disk_write(0, sector, at, 1));
+    }
+}
+
+/* `*content` and `*skip` say what HOST_FILE must hold from then on. The
+ * volume is mounted on `fs`. Sets g_pc.ready on success. */
+static void pc_host_edit(FATFS *fs, enum pc_host_edit how, int *content,
+                         uint32_t *skip)
+{
+    static FIL fp;
+    static uint8_t block[PC_BLOCK];
+    DWORD k, size, start;
+    UINT n = 0;
+    g_pc.ready = false;
+    *skip = 0;
+    *content = pc_file_is_image(KERNEL_IMG_PATH, 0) ? 0 : 1;
+    TEST_ASSERT_EQUAL_INT(FR_OK, fat_entry_get(KERNEL_IMG_PATH, &k, &size));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkdir(VOL "/SUB"));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkdir(VOL "/SUB/DEEP"));
+    if (how == HOST_RENAME) {
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_rename(KERNEL_IMG_PATH, HOST_FILE));
+    } else {
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_unlink(KERNEL_IMG_PATH));
+    }
+    fs->last_clst = HOST_ELSEWHERE;
+    pc_write_image(KERNEL_IMG_PATH, 0);
+    if (how == HOST_REUSE_START || how == HOST_REUSE_MIDDLE) {
+        fs->last_clst = k - 1u;
+        *content = 1;
+        pc_write_image(HOST_FILE, 1);
+        TEST_ASSERT_EQUAL_INT(FR_OK, fat_entry_get(HOST_FILE, &start, &size));
+        TEST_ASSERT_EQUAL_UINT32(k, start);
+    }
+    if (how == HOST_REUSE_MIDDLE) {
+        /* Put one more cluster in front of the file's chain. */
+        fs->last_clst = HOST_ELSEWHERE + 2000u;
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, HOST_HEAD, FA_WRITE | FA_CREATE_NEW));
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_write(&fp, block, PC_BLOCK, &n));
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+        TEST_ASSERT_EQUAL_INT(FR_OK, fat_entry_get(HOST_HEAD, &start, &size));
+        TEST_ASSERT_EQUAL_INT(FR_OK, fat_entry_repoint(fs, VOL, HOST_HEAD, 0, 0));
+        TEST_ASSERT_EQUAL_INT(FR_OK, f_unlink(HOST_HEAD));
+        pc_link(fs, start, k);
+        TEST_ASSERT_EQUAL_INT(FR_OK,
+            fat_entry_repoint(fs, VOL, HOST_FILE, start, PC_IMAGE_SIZE + PC_BLOCK));
+        *skip = PC_BLOCK;
+    }
+    if (how != HOST_OVERWRITE) {
+        TEST_ASSERT_TRUE(pc_file_holds_image(HOST_FILE, *content, *skip));
+    }
+    g_pc.ready = true;
+}
+
+/* The file has its clusters to itself, in a sound chain. */
+static bool pc_owns_clusters(FATFS *fs, const char *path)
+{
+    DWORD cluster, size;
+    bool exclusive = false;
+    return fat_entry_get(path, &cluster, &size) == FR_OK &&
+           fat_chain_exclusive(fs, cluster, size, &exclusive) == FR_OK && exclusive;
+}
+
+static void pc_host_edit_sweep(const char *followup)
+{
+    static FATFS fs;
+    static const unsigned pads[] = { 3, 13 };
+    g_pc.bad = 0;
+    for (unsigned p = 0; p < sizeof(pads) / sizeof(pads[0]); p++) {
+        pc_card_populate(pads[p]);
+        TEST_ASSERT_TRUE(g_pc.ready);
+        TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel promote"));
+        uint32_t total = g_pc.writes - g_pc.start;
+        for (uint32_t n = total + 1; n-- > 0; ) {
+            for (int how = 0; how < HOST_EDITS; how++) {
+                int content = 0;
+                uint32_t skip = 0;
+                pc_undo_to(g_pc.start + n);
+                fatfs_disk_attach(&g_pc.dev);
+                TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
+                pc_host_edit(&fs, (enum pc_host_edit)how, &content, &skip);
+                TEST_ASSERT_TRUE(g_pc.ready);
+                f_mount(NULL, VOL, 0);
+                fatfs_disk_detach();
+
+                (void)shell_execute(followup);    /* may refuse */
+
+                fatfs_disk_attach(&g_pc.dev);
+                TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
+                bool kernel = (pc_file_is_image(KERNEL_IMG_PATH, 0) ||
+                               pc_file_is_image(KERNEL_IMG_PATH, 1)) &&
+                              pc_owns_clusters(&fs, KERNEL_IMG_PATH);
+                bool file = how == HOST_OVERWRITE ||
+                            pc_file_holds_image(HOST_FILE, content, skip);
+                /* A name that is left may still share the file's clusters
+                 * after a refused promote, so only its chain is checked. */
+                DWORD cluster, size;
+                if (file && how != HOST_OVERWRITE) {
+                    file = fat_entry_get(HOST_FILE, &cluster, &size) == FR_OK &&
+                           fat_chain_check(&fs, cluster, size) == FR_OK;
+                }
+                f_mount(NULL, VOL, 0);
+                fatfs_disk_detach();
+                if (!kernel || !file) {
+                    g_pc.bad++;
+                    uart_printf("  promote cut after write %u/%u + host %s + "
+                                "%s: kernel %s, host's file %s\n", (unsigned)n,
+                                (unsigned)total, pc_host_names[how], followup,
+                                kernel ? "ok" : "DAMAGED",
+                                file ? "ok" : "DAMAGED");
+                }
+            }
+        }
+        TEST_ASSERT_FALSE(g_pc.overflow);
+    }
+}
+
+static void pc_host_edit_test(const char *followup)
+{
+    pc_card_create();
+    if (g_pc.ready) {
+        g_pc.bad = 1;                  /* until the sweep has started */
+        pc_host_edit_sweep(followup);
+    }
+    bool finished = g_pc.ready;
+    pc_card_destroy();
+    TEST_ASSERT_TRUE(finished);
+    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
+}
+
+static void test_rollback_after_cut_and_host_edit_frees_no_other_file(void)
+{
+    pc_host_edit_test("kernel rollback");
+}
+
+static void test_promote_after_cut_and_host_edit_frees_no_other_file(void)
+{
+    pc_host_edit_test("kernel promote");
+}
+
+static void test_stage_after_cut_and_host_edit_frees_no_other_file(void)
+{
+    setup_source_vfs();
+    pc_host_edit_test("kernel stage " SOURCE_VFS_PATH);
+    teardown_source_vfs();
+}
+
+/* ---- What the commands print ---- */
+
+static char pc_out[2048];
+static size_t pc_out_len;
+
+static void pc_out_write(struct shell_io *io, const char *buf, size_t len)
+{
+    (void)io;
+    for (size_t i = 0; i < len && pc_out_len < sizeof(pc_out) - 1u; i++) {
+        pc_out[pc_out_len++] = buf[i];
+    }
+    pc_out[pc_out_len] = '\0';
+}
+
+static void pc_out_flush(struct shell_io *io)
+{
+    (void)io;
+}
+
+/* Run a command and keep its output in pc_out. */
+static int pc_run_captured(const char *cmd)
+{
+    static struct shell_io io;
+    io.write = pc_out_write;
+    io.flush = pc_out_flush;
+    struct shell_session *sess = shell_session_current();
+    struct shell_io *saved = sess->io;
+    pc_out_len = 0;
+    pc_out[0] = '\0';
+    sess->io = &io;
+    int rc = shell_execute(cmd);
+    sess->io = saved;
+    return rc;
+}
+
+/* After a cut that leaves kernel_2712.old, status warns, and a promote
+ * that had already switched is reported as done, never as "stage again".
+ * After a rollback the warning is gone. */
+static void pc_status_sweep(void)
+{
+    static FATFS fs;
+    FILINFO fno;
+    unsigned warned = 0, quiet = 0;
+    for (unsigned pads = 0; pads < PC_DIR_ALIGNMENTS; pads++) {
+        pc_card_populate(pads);
+        TEST_ASSERT_TRUE(g_pc.ready);
+        TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel promote"));
+        uint32_t total = g_pc.writes - g_pc.start;
+        for (uint32_t n = total + 1; n-- > 0; ) {
+            uint32_t cut = g_pc.start + n;
+            pc_undo_to(cut);
+            fatfs_disk_attach(&g_pc.dev);
+            TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
+            bool left = f_stat(OLD_KERNEL_PATH, &fno) == FR_OK;
+            f_mount(NULL, VOL, 0);
+            fatfs_disk_detach();
+            bool switched = pc_kernel_on_card() == 1;
+
+            TEST_ASSERT_EQUAL_INT(0, pc_run_captured("kernel status"));
+            TEST_ASSERT_EQUAL_UINT32(cut, g_pc.writes);
+            TEST_ASSERT_EQUAL_INT(left, strstr(pc_out, "WARNING") != NULL);
+            if (left) {
+                warned++;
+                TEST_ASSERT_NOT_NULL(strstr(pc_out, "kernel rollback"));
+            } else {
+                quiet++;
+            }
+            if (left && switched) {
+                TEST_ASSERT_EQUAL_INT(0, pc_run_captured("kernel promote"));
+                TEST_ASSERT_NOT_NULL(strstr(pc_out, "already switched"));
+                TEST_ASSERT_NULL(strstr(pc_out, "kernel stage"));
+                pc_undo_to(cut);
+            }
+            TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel rollback"));
+            TEST_ASSERT_EQUAL_INT(0, pc_run_captured("kernel status"));
+            TEST_ASSERT_NULL(strstr(pc_out, "WARNING"));
+        }
+    }
+    TEST_ASSERT_TRUE(warned > 0 && quiet > 0);
+    g_pc.bad = 0;
+}
+
+static void test_status_warns_after_promote_power_cut(void)
+{
+    g_pc.bad = 1;
+    pc_card_create();
+    if (g_pc.ready) {
+        pc_status_sweep();
+    }
+    pc_card_destroy();
+    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
+}
+
+/* FAT16 has no owner check, so stage and promote refuse it untouched. */
+static void pc_fat16_checks(void)
+{
+    LBA_t plist[] = { 100, 0, 0, 0 };
+    MKFS_PARM opt = { .fmt = FM_FAT, .n_fat = 2, .au_size = 4u * PC_BLOCK };
+    fatfs_disk_attach(g_pc.ram);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_fdisk(0, plist, mkfs_work));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mkfs(VOL, &opt, mkfs_work, sizeof(mkfs_work)));
+    fatfs_disk_detach();
+    pc_card_populate(0);
+    TEST_ASSERT_TRUE(g_pc.ready);
+    TEST_ASSERT_TRUE(pc_run_captured("kernel promote") != 0);
+    TEST_ASSERT_NOT_NULL(strstr(pc_out, "not FAT32"));
+    TEST_ASSERT_TRUE(pc_run_captured("kernel stage " SOURCE_VFS_PATH) != 0);
+    TEST_ASSERT_NOT_NULL(strstr(pc_out, "not FAT32"));
+    TEST_ASSERT_EQUAL_UINT32(g_pc.start, g_pc.writes);
+    g_pc.bad = 0;
+}
+
+static void test_stage_and_promote_refuse_fat16(void)
+{
+    g_pc.bad = 1;
+    setup_source_vfs();
+    pc_card_create();
+    if (g_pc.ready) {
+        pc_fat16_checks();
+    }
+    pc_card_destroy();
+    teardown_source_vfs();
+    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
+}
+
 /* A TEST_FILTER run starts before the shell task has registered the
  * external commands; in a full run `kernel` is already there. */
 static void ensure_kernel_command(void)
@@ -1201,6 +1513,11 @@ int test_suite_kernel_cmd(void)
     RUN_TEST(test_promote_refuses_empty_image);
     RUN_TEST(test_promote_refuses_bad_second_fat);
     RUN_TEST(test_promote_after_stage_power_cut_keeps_a_whole_kernel);
+    RUN_TEST(test_rollback_after_cut_and_host_edit_frees_no_other_file);
+    RUN_TEST(test_promote_after_cut_and_host_edit_frees_no_other_file);
+    RUN_TEST(test_stage_after_cut_and_host_edit_frees_no_other_file);
+    RUN_TEST(test_status_warns_after_promote_power_cut);
+    RUN_TEST(test_stage_and_promote_refuse_fat16);
 
     return UnityEnd();
 }

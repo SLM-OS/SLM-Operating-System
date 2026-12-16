@@ -857,8 +857,9 @@ static int sdhci_blkdev_sync(struct blkdev *dev)
 {
     /* sdhci_pio_write() already waits for transfer-complete. Ask the card
      * itself as well (CMD13): it must be back in the transfer state and
-     * ready, and it reports here a write whose programming failed. The
-     * driver never enables the optional SD card cache, so a card that
+     * ready. Its error bits cover only the last write (each command
+     * clears them), so an earlier failure must come from that write's own
+     * result. The driver never enables the optional SD card cache, so a card that
      * answers "ready" has nothing left to write. */
     struct sdhci_priv *p = dev->priv;
     const uint64_t deadline = timer_get_count() +

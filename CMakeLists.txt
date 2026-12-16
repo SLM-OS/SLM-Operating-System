@@ -332,8 +332,8 @@ set(PROMOTE_STRETCH_MS "0" CACHE STRING "Delay per block write in kernel promote
 if(PROMOTE_STRETCH_MS GREATER 0)
     add_compile_definitions(CONFIG_PROMOTE_STRETCH_MS=${PROMOTE_STRETCH_MS})
 endif()
-# With PROMOTE_STRETCH_MS: spend the delay before the write that switches
-# kernels rewriting that sector, alternately with the new and the old
+# With PROMOTE_STRETCH_MS: before the write that switches kernels, rewrite
+# that sector for 4 times the delay, alternately with the new and the old
 # contents, so that a cut can land inside a real write of it.
 option(PROMOTE_HAMMER_SWITCH "Rewrite the switch sector during its delay (validation builds)" OFF)
 if(PROMOTE_HAMMER_SWITCH)
