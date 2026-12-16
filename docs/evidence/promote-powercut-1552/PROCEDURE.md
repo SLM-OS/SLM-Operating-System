@@ -20,9 +20,9 @@ options, both off by default:
   and prints `[promote-cut] W<k> wait lba=... <step>`, `W<k> go` and
   `W<k> done rc=0`.
 - `PROMOTE_HAMMER_SWITCH=ON` replaces the wait before the switch write with four
-  times that time (6 s at 1500 ms) of rewriting that sector, alternately with the new and the old contents. Both are valid
-  at that point, and a cut then lands inside a real write of the sector, which
-  a plain wait does not test.
+  times that time (6 s at 1500 ms) of rewriting that sector, alternately with
+  the new and the old contents. Both are valid at that point, and a cut then
+  lands inside a real write of the sector, which a plain wait does not test.
 
 Apart from those extra rewrites of the switch sector, the order and contents of
 promote's writes are the same as in the normal build. The time between them is
