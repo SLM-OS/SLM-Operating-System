@@ -915,7 +915,9 @@ usable ones. It can fail only in a guest with a hole between the kernel and
 the end of RAM, and the plain 1 GB guest has none. `make test-x86-memmap
 PLATFORM=X86_64` runs the test alone in two guests that do: 1 GB with half of
 it above the 4 GB device window (`max-ram-below-4g=512M`), and 8 GB. An
-unfiltered `make test PLATFORM=X86_64` runs that target first.
+unfiltered `make test PLATFORM=X86_64` runs that target first. The
+`test_memmap_regions_*` tests feed synthetic maps to the code that builds the
+regions, in every x86-64 run.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 

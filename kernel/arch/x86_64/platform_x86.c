@@ -17,6 +17,7 @@
 #include "dtb.h"
 #include "uart.h"
 #include "x86_smp.h"
+#include "x86_memmap.h"
 #include "spinlock.h"
 #include "pmm.h"
 #include "sched.h"
@@ -154,7 +155,7 @@ void kernel_main_x86(uint32_t mb_addr)
      * The bzImage kexec entry (bzimage_entry.S) is the first such
      * path; KVM-direct / Xen / UEFI-stub boot could be others in the
      * future. Leave mb2_snapshot zeroed (BSS default), which reads
-     * back as a zero-size MB2 info struct — detect_ram_end and other
+     * back as a zero-size MB2 info struct — vmm_init, pmm_init and other
      * callers that walk the info tags will see an empty structure
      * and fall back to their defaults instead of NULL-dereffing. */
     if (mb_addr != 0) {
@@ -169,12 +170,14 @@ void kernel_main_x86(uint32_t mb_addr)
         for (uint32_t i = 0; i < total_size; i++) {
             mb2_snapshot[i] = src[i];
         }
+        /* The size the tag walkers trust must not exceed the copy. */
+        *(uint32_t *)mb2_snapshot = total_size;
     }
 
     /* Point the rest of the kernel at the snapshot (zero-filled if
      * mb_addr was 0). Both the assembly symbol (multiboot_ptr, read
      * by tests via extern) and the C variable (multiboot_info_addr,
-     * read by detect_ram_end) now reference kernel-owned memory. */
+     * read by vmm_init and pmm_init) now reference kernel-owned memory. */
     extern uint32_t multiboot_ptr;
     multiboot_ptr = (uint32_t)(uintptr_t)&mb2_snapshot[0];
     multiboot_info_addr = (uint32_t)(uintptr_t)&mb2_snapshot[0];
@@ -592,53 +595,18 @@ extern uint64_t pd[];      /* 20 PD pages (80KB) */
 /* Detected RAM end address — used by PMM instead of hardcoded RAM_SIZE */
 uintptr_t x86_detected_ram_end = 0;
 
-/*
- * Find the highest usable address from the Multiboot2 memory map.
- */
-static uintptr_t detect_ram_end(void)
-{
-    if (multiboot_info_addr == 0) {
-        return RAM_BASE + 0x3DE00000UL;  /* Fallback: ~1GB */
-    }
-
-    uint8_t *ptr = (uint8_t *)(uintptr_t)multiboot_info_addr;
-    uint32_t total_size = *(uint32_t *)ptr;
-    uint8_t *end = ptr + total_size;
-    uintptr_t highest = 0;
-
-    ptr += 8;  /* Skip size + reserved */
-    while (ptr < end) {
-        uint32_t tag_type = *(uint32_t *)ptr;
-        uint32_t tag_size = *(uint32_t *)(ptr + 4);
-        if (tag_type == 0) break;
-
-        if (tag_type == 6) {  /* Memory map */
-            uint32_t entry_size = *(uint32_t *)(ptr + 8);
-            uint8_t *entry = ptr + 16;
-            while (entry < ptr + tag_size) {
-                uint64_t base = *(uint64_t *)entry;
-                uint64_t len  = *(uint64_t *)(entry + 8);
-                uint32_t type = *(uint32_t *)(entry + 16);
-                if (type == 1) {  /* Available */
-                    uint64_t region_end = base + len;
-                    if (region_end > highest) {
-                        highest = region_end;
-                    }
-                }
-                entry += entry_size;
-            }
-            break;
-        }
-        ptr += (tag_size + 7) & ~7;
-    }
-
-    return (uintptr_t)highest;
-}
+/* Assumed end of RAM when the loader gave no memory map (bzImage entry):
+ * about 1 GB, well inside the 4 GB boot mapping. */
+#define X86_RAM_END_FALLBACK    (RAM_BASE + 0x3DE00000UL)
 
 void vmm_init(void)
 {
     /* Detect total RAM from Multiboot2 memory map */
-    uintptr_t ram_end = detect_ram_end();
+    uintptr_t ram_end =
+        x86_memmap_ram_end((const void *)(uintptr_t)multiboot_info_addr);
+    if (ram_end == 0) {
+        ram_end = X86_RAM_END_FALLBACK;
+    }
     x86_detected_ram_end = ram_end;
 
     /* Calculate how many 1GB PD pages are needed.

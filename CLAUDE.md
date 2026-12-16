@@ -148,6 +148,9 @@ make test-sched-wake # forced cross-CPU wake tests that `make test` cannot
                      #   and XWAKE_STRICT; docs/testing.md). Run it after a
                      #   change to the idle loop, smp_notify_cpu() or the
                      #   reschedule interrupt handlers
+make test-x86-memmap PLATFORM=X86_64  # page allocator against the memory map,
+                     #   in guests with RAM above 4 GB (#1553); an unfiltered
+                     #   `make test PLATFORM=X86_64` runs it first
 
 # x86-64 platform:
 make kernel PLATFORM=X86_64    # Build for x86-64 (bare-metal, linked at 0x100000)
