@@ -841,19 +841,4 @@ __attribute__((weak)) int component_find(const char *name)
 /* Component system init — also provided by Rust */
 __attribute__((weak)) int component_system_init(void) { return 0; }
 
-/* ---- VMM mapping stubs ---- */
-
-void *vmm_map_region(uint64_t phys, size_t size, uint64_t flags)
-{
-    (void)flags;
-    (void)size;
-    /* Identity mapping — virtual == physical */
-    return (void *)phys;
-}
-
-void vmm_unmap_block(void *virt)
-{
-    (void)virt;
-}
-
 #endif /* PLATFORM_X86_64 */

@@ -197,7 +197,9 @@ as ACPI tables and the device window below 4 GB, are never added, and the
 page totals leave them out. At most 128 regions are used; past that the
 smallest are dropped with a warning. A boot without a memory map (the bzImage
 entry) assumes about 1 GB of RAM. `make test-x86-memmap PLATFORM=X86_64`
-checks guests with RAM above 4 GB.
+checks guests with RAM above 4 GB. Firmware then puts 64-bit PCI BARs above the
+identity map, where `pci_map_bar()` maps them
+([`mmu.md`](mmu.md#x86-64-paging), #1564).
 
 ---
 

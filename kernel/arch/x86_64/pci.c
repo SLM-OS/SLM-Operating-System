@@ -19,6 +19,7 @@
 #include "uart.h"
 #include "shell.h"
 #include "pci.h"
+#include "vmm.h"
 
 /* ---- I/O Port Access ---- */
 
@@ -136,7 +137,39 @@ uint8_t pci_config_read8(uint8_t bus, uint8_t dev, uint8_t func, uint8_t reg)
     return (val >> ((reg & 3) * 8)) & 0xFF;
 }
 
-/* ---- ACPI MCFG Parsing ---- */
+/* ---- Register Mapping ---- */
+
+/* Map [addr, addr + len), widened to whole 2 MB pages. */
+static int pci_map_range(uint64_t addr, uint64_t len)
+{
+    const uint64_t mask = (1ULL << 21) - 1;
+    uint64_t start = addr & ~mask;
+
+    if (len == 0 || addr + len < addr) {
+        return -1;
+    }
+    return vmm_map_region(start, start, addr + len - start, VMM_FLAGS_DEVICE);
+}
+
+volatile void *pci_map_bar(const struct pci_device *dev, uint8_t bar,
+                           uint64_t offset, uint64_t len)
+{
+    uint64_t addr = 0;
+
+    if (bar < 6 && !(dev->bar[bar] & 1)) {      /* bit 0: I/O space */
+        addr = dev->bar[bar] & ~0xFU;
+        if ((dev->bar[bar] & 0x6) == 0x4) {     /* 64-bit: high half follows */
+            addr = bar < 5 ? addr | ((uint64_t)dev->bar[bar + 1] << 32) : 0;
+        }
+    }
+    if (addr == 0 || addr + offset < addr || pci_map_range(addr + offset, len) != 0) {
+        uart_printf("[PCI] %02x:%02x.%x: cannot map BAR%u (0x%lx) + 0x%lx, %lu bytes\n",
+                    dev->bus, dev->dev, dev->func, bar, (unsigned long)addr,
+                    (unsigned long)offset, (unsigned long)len);
+        return NULL;
+    }
+    return (volatile void *)(uintptr_t)(addr + offset);
+}
 
 /* ---- ACPI MCFG Parsing ---- */
 
@@ -169,6 +202,15 @@ static void pci_init_ecam(void)
     uint32_t count = (mcfg_length - 44) / sizeof(struct mcfg_entry);
 
     if (count == 0) return;
+
+    /* Firmware may put the window above the identity map (#1564). */
+    if (entries[0].end_bus < entries[0].start_bus ||
+        pci_map_range(entries[0].base_address,
+                      (uint64_t)(entries[0].end_bus - entries[0].start_bus + 1) << 20) != 0) {
+        uart_printf("[PCI] ECAM at 0x%lx cannot be mapped — using legacy I/O\n",
+                    entries[0].base_address);
+        return;
+    }
 
     /* Use first segment group (typically segment 0) */
     ecam_base = (volatile uint8_t *)(uintptr_t)entries[0].base_address;

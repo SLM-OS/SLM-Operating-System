@@ -380,10 +380,18 @@ x86-64 uses 4-level paging with one identity map of 2 MB pages.
   (the tables are static, in `entry64.S`).
 - Every page is present and writable. There are no user pages, no 4 KB pages
   and no per-task tables, so EL0-style tasks do not exist on x86-64.
-- Device registers are reached through the same map.
-- `vmm_map_region()` and `vmm_unmap_block()` are stubs: the first returns the
-  physical address, the second does nothing. Their prototypes there differ
-  from `vmm.h`.
+- Device registers are identity-mapped too. A 64-bit PCI BAR can lie above
+  the map (QEMU's firmware puts it at 768 GB when the guest has RAM above
+  4 GB), so a driver takes the address from `pci_map_bar()`
+  (`kernel/arch/x86_64/pci.c`), which maps the range if needed or returns NULL
+  with an error line (#1564).
+- `vmm_map_region()` (`kernel/arch/x86_64/vmm_x86.c`) does that mapping:
+  uncached 2 MB pages, with new tables from the page allocator. It accepts
+  only device or non-cacheable identity mappings. Pages already present keep
+  their attributes; inside the boot map they are write-back, and the
+  firmware's MTRRs decide the memory type. No TLB flush is needed because only
+  entries that were not present change.
+- `vmm_unmap_block()` is not supported and returns -1.
 
 ---
 

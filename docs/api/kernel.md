@@ -693,7 +693,7 @@ Walk the free lists and print any damage found ([`../testing.md`](../testing.md)
 
 ARM64 page tables with a 4 KB granule and 39-bit virtual addresses. The kernel is identity-mapped with 1 GB and 2 MB blocks; EL0 tasks use 4 KB pages. Design: [`../mmu.md`](../mmu.md).
 
-On x86-64 only `vmm_init()` does real work; `vmm_map_region()` and `vmm_unmap_block()` are stubs ([`../mmu.md`](../mmu.md#x86-64-paging)).
+On x86-64, `vmm_init()` extends the identity map and `vmm_map_region()` maps device memory above it (uncached, `virt == phys` only); `vmm_unmap_block()` returns -1 ([`../mmu.md`](../mmu.md#x86-64-paging)).
 
 ```c
 void vmm_init(void);

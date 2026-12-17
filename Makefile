@@ -2260,7 +2260,7 @@ endif
 		-m $(QEMU_TEST_MEMORY) -nographic \
 		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
 		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
-	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-own\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
+	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-own\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|x86-highbar\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
 	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
 		echo "[FAIL] $(or $(SW_TARGET),test-sched-wake) $(SW_NAME) (qemu rc=$$rc, $(SW_LOG))"; exit 1; \
@@ -2273,10 +2273,18 @@ endif
 #          (max-ram-below-4g); needs no more host memory than `make test`
 #   8g     8 GB, the usual PC layout (2 GB below the window, 6 GB above).
 #          The guest touches little of it, so the usual MemoryMax holds.
-# Fails when the test fails, or when a guest does not get as far as running it.
+#   highbar the split guest with two devices whose 64-bit BARs the firmware
+#          puts above the identity map (#1564): virtio-net, which must get a
+#          DHCP lease, and a 2 GB shared-memory BAR, written and read back.
+# Fails when a test fails or is ignored, or when a guest does not get as far as
+# running it.
 # An unfiltered `make test PLATFORM=X86_64` runs it first: its own guest is the
 # plain 1 GB one, which has no such hole, so there the test cannot fail.
 X86_MEMMAP_TESTS := test_pmm_free_memory_is_usable_ram
+X86_HIGHBAR_TESTS := test_vmm_map_region_high,test_vmm_map_region_refuses,test_net_init_live,test_net_dhcp_binds,test_net_pci_high_bar_mapped,test_pci_map_large_high_bar
+# romfile= : no option ROM, which a CI runner may not have installed.
+X86_HIGHBAR_QEMU := -device virtio-net-pci,netdev=net0,romfile= -netdev user,id=net0 \
+    -object memory-backend-ram,id=shm0,size=2G,share=on -device ivshmem-plain,memdev=shm0
 X86_MEMMAP_TIMEOUT ?= 120
 
 .PHONY: test-x86-memmap
@@ -2293,6 +2301,11 @@ else
 	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-memmap \
 	    QEMU_TEST_MEMORY=8G SCHED_WAKE_TIMEOUT=$(X86_MEMMAP_TIMEOUT) \
 	    TEST_FILTER=$(X86_MEMMAP_TESTS) TEST_REPEAT=1 || rc=1; \
+	$(MAKE) --no-print-directory _sched-wake-run SW_TARGET=test-x86-memmap SW_NAME=highbar \
+	    KERNEL_TEST_BUILD_DIR=$(BUILD_DIR)/kernel-test-highbar \
+	    QEMU_MACHINE=q35,max-ram-below-4g=512M SCHED_WAKE_TIMEOUT=$(X86_MEMMAP_TIMEOUT) \
+	    SW_QEMU_ARGS="$(X86_HIGHBAR_QEMU)" \
+	    TEST_FILTER=$(X86_HIGHBAR_TESTS) TEST_REPEAT=1 || rc=1; \
 	exit $$rc
 
 ifeq ($(TEST_FILTER),)

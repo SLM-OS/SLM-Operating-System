@@ -915,9 +915,17 @@ usable ones. It can fail only in a guest with a hole between the kernel and
 the end of RAM, and the plain 1 GB guest has none. `make test-x86-memmap
 PLATFORM=X86_64` runs the test alone in two guests that do: 1 GB with half of
 it above the 4 GB device window (`max-ram-below-4g=512M`), and 8 GB. An
-unfiltered `make test PLATFORM=X86_64` runs that target first. The
-`test_memmap_regions_*` tests feed synthetic maps to the code that builds the
-regions, in every x86-64 run.
+unfiltered `make test PLATFORM=X86_64` runs that target first.
+
+A third guest, `highbar` (#1564), checks PCI registers above the identity map:
+with RAM above 4 GB the firmware puts 64-bit BARs at 768 GB. virtio-net must
+start and get a DHCP lease there, and a 2 GB shared-memory BAR (`ivshmem-plain`,
+the shape of a GPU's VRAM aperture) is written and read back.
+`test_net_pci_high_bar_mapped` and `test_pci_map_large_high_bar` are ignored in
+other guests; in this one an ignored test fails the target.
+
+The `test_memmap_regions_*` tests feed synthetic maps to the code that builds
+the regions, in every x86-64 run.
 
 ### `/mnt/files` across boots (`make test-files-persist`, #1551, #1561)
 

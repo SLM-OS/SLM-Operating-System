@@ -994,6 +994,7 @@ extern void net_test_force_dhcp_start_fail(void);
 
 #if defined(PLATFORM_X86_64)
 #include "../include/virtio_net_pci.h"  /* accessors + handler */
+#include "../include/pci.h"             /* #1564 high BAR */
 #endif
 
 static const struct net_driver *link_test_base_driver;
@@ -2112,6 +2113,42 @@ static void test_net_irq_handler_drains_tx(void)
 #endif /* PLATFORM_QEMU_VIRT */
 
 #if defined(PLATFORM_X86_64)
+/*
+ * Test: virtio-net works with its registers in a BAR above the identity map
+ * (#1564). Runs after test_net_init_live and test_net_dhcp_binds, which do
+ * the work; this one makes sure the BAR really was up there, and that its
+ * page is mapped uncached. The plain 1 GB guest has the BAR below 4 GB, so
+ * there it is ignored; `make test-x86-memmap` boots a guest where it is not.
+ */
+static void test_net_pci_high_bar_mapped(void)
+{
+    extern uint64_t pml4[];
+    const struct pci_device *d = pci_find_device(0x1AF4, 0x1000);
+    if (d == NULL) {
+        d = pci_find_device(0x1AF4, 0x1041);
+    }
+    if (d == NULL || (d->bar[4] & 0x7) != 0x4 || d->bar[5] == 0) {
+        TEST_IGNORE_MESSAGE("no virtio-net BAR4 above 4 GB in this guest");
+        return;
+    }
+
+    uint64_t addr = ((uint64_t)d->bar[5] << 32) | (d->bar[4] & ~0xFU);
+    uart_printf("[x86-highbar] virtio-net BAR4 at 0x%lx\n", (unsigned long)addr);
+    /* vmm_init maps 20 GB at most. */
+    TEST_ASSERT_TRUE(addr >= (20ULL << 30));
+    TEST_ASSERT_TRUE(net_is_up());
+
+    const uint64_t frame = 0x000FFFFFFFFFF000ULL;
+    uint64_t e = pml4[(addr >> 39) & 511];
+    TEST_ASSERT_TRUE(e & 1);
+    e = ((const uint64_t *)(uintptr_t)(e & frame))[(addr >> 30) & 511];
+    TEST_ASSERT_TRUE(e & 1);
+    e = ((const uint64_t *)(uintptr_t)(e & frame))[(addr >> 21) & 511];
+    /* Present, writable, PWT + PCD (uncached), 2 MB page; accessed and
+     * dirty are the CPU's. */
+    TEST_ASSERT_EQUAL_HEX64((addr & ~0x1FFFFFULL) | 0x9B, e & ~0x60ULL);
+}
+
 /*
  * Test: MSI-X was enabled during virtio_net_pci_init (#204 item 3).
  *
@@ -3414,6 +3451,7 @@ int test_suite_net(void)
     RUN_TEST(test_net_mmio_watchdog_fires_on_stall);
 #endif
 #if defined(PLATFORM_X86_64)
+    RUN_TEST(test_net_pci_high_bar_mapped);
     RUN_TEST(test_net_msix_enabled);
     RUN_TEST(test_net_msix_vector_is_in_range);
     RUN_TEST(test_net_msix_handler_drains_tx);
