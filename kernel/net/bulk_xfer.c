@@ -281,13 +281,19 @@ static void hasher_ensure(void)
     hasher_task = t;
 }
 
+/* Polls of hasher_quiesce(), one sleep_ms(1) each. A sleep lasts up to a
+ * 10 ms tick: waiting them all out took 6.5 s in QEMU, so the test of the
+ * refusal lowers the count. */
+#define HASHER_QUIESCE_POLLS  1000
+static int hasher_quiesce_polls = HASHER_QUIESCE_POLLS;
+
 /* Wait (shell context, no locks) until the hasher is off the store.
  * False if it is still inside the store after the bound: the caller
  * must then not free or replace any chunk. */
 static bool hasher_quiesce(void)
 {
     __atomic_store_n(&job_active, false, __ATOMIC_SEQ_CST);
-    for (int i = 0; i < 1000; i++) {
+    for (int i = 0; i < hasher_quiesce_polls; i++) {
         if (!__atomic_load_n(&hasher_busy, __ATOMIC_SEQ_CST)) {
             return true;
         }
@@ -633,6 +639,12 @@ void bulk_xfer_poll(void)
 void bulk_test_set_hasher_busy(bool on)
 {
     __atomic_store_n(&hasher_busy, on, __ATOMIC_SEQ_CST);
+}
+
+/* Polls before a busy hasher refuses the caller (0: the normal bound). */
+void bulk_test_set_quiesce_polls(int polls)
+{
+    hasher_quiesce_polls = polls > 0 ? polls : HASHER_QUIESCE_POLLS;
 }
 
 /* Fail the next allocation after `n` more succeed (-1: never). */

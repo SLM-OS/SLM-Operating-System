@@ -101,7 +101,7 @@ the shell is in [`getting-started.md`](getting-started.md).
 | `make test` | Every host check, the runtime host tests, the host unit tests, then the boot-test kernel in QEMU (next section) |
 | `make test PLATFORM=X86_64` | The same on x86-64, without the runtime host tests (`RUNTIME_TEST=ON` forces them) |
 | `make runtime-test` | The Rust runtime's host `cargo test`, alone |
-| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker); each is also its own target, such as `make test-ga10b-bringup` |
+| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker, CI apt helper); each is also its own target, such as `make test-ga10b-bringup` |
 | `make kernel-test TEST_FILTER=<a,b> TEST_REPEAT=<n>` | A test kernel that runs only the named tests ([`testing.md`](testing.md), "Running Selected Tests") |
 | `make check-braces` | `clang-tidy`'s brace rule on C lines changed since `origin/main` ([`code-review-standards.md`](code-review-standards.md)); `BRACES_ARGS=--all` for the whole tree |
 
@@ -142,7 +142,8 @@ prerequisites and stops at the first that fails, then boots the test kernel:
    the GA10B driver (pushbuffer and QMD layout, ACR plumbing, the drained
    semaphore release), the VBIOS and firmware-wrapper parsers, GSP-RM bring-up,
    the Falcon driver, the Jetson GSP platform shim and the RPC ring, plus the
-   GSP firmware extraction script and the brace checker's own tests. They use
+   GSP firmware extraction script, the brace checker's own tests and the CI
+   apt helper's (#1549). They use
    the host `gcc` (and `clang-tidy` for the brace checker), about 20 s in all.
    The table of what each covers is in [`testing.md`](testing.md).
 4. **`make runtime-test`** (ARM64 by default, #1365 L5): the Rust runtime's
@@ -168,12 +169,12 @@ took 4 min 37 s: about 35 s of host checks, 21 s of host unit tests, 13 s per
 runtime feature set, about 80 s of deploy-script tests (they contain fixed
 waits), and 112 s for the QEMU suite.
 
-**Resource guards.** QEMU runs under `timeout` (`TEST_TIMEOUT`: 180 s for
+**Resource guards.** QEMU runs under `timeout` (`TEST_TIMEOUT`: 240 s for
 ARM64, 120 s for x86-64, 400 s with `NET_SSHD=ON`), and, where
 `systemd-run --user` works, inside a scope with `MemoryMax=3G` and
 `CPUQuota=200%`. Inside a container or a session without a systemd user
-manager the scope is skipped and only the timeout applies. On a loaded host the
-ARM64 suite has come within 10 to 17 s of the old 120 s limit (#1446); raise it
+manager the scope is skipped and only the timeout applies. The limit is a hang
+guard, not a time budget (#1446). On a host loaded enough to reach it, raise it
 with `make test TEST_TIMEOUT=600` (what CI does). A run that ends with exit code
 137 and `Killed` was stopped by the memory cap.
 
@@ -332,6 +333,11 @@ four kinds of job:
 | `qemu-test-default`, `qemu-test-NET_SSHD=ON` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
 | `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` for the platform (#1396, `docs/testing.md` "Cross-CPU Wake Tests") | **Yes** |
 | `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |
+
+Jobs install Ubuntu packages with `sudo bash scripts/ci/apt_install.sh <package>...`,
+never with apt directly: it first removes the runner image's
+`packages.microsoft.com` sources, whose 403s failed builds that need nothing from
+them (#1549). `make test-ci-apt`, part of `host-test`, enforces this.
 
 The quarantine script lets a known flaky test fail alone with a `::warning`
 line instead of failing the job; its list is empty (the last entry, `test_litmus_patterns_pass` for #1230, was removed once fixed).
