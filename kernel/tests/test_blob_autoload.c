@@ -1862,6 +1862,12 @@ static void two_sweep(enum two_op op, struct blkdev *dev, int on_card, int marke
                 !on_card ? "/mnt/files" : files_fail ? "card, /mnt/files fails" : "card", marker,
                 sticky ? "all later reads fail" : "one read fails",
                 k - 1, refused, lost, first_lost, wrong, first_wrong);
+    if (files_fail) {
+        /* /mnt/files remembers a failed write until the next sync reports it.
+         * Take that report here, not in a later suite's `sync`. */
+        const char *subpath = NULL;
+        (void)littlefs_sync(vfs_get_mount_ctx("/mnt/files", &subpath), false, 1000);
+    }
     TEST_ASSERT_FALSE(reached);
     TEST_ASSERT_TRUE(k > 1);
     TEST_ASSERT_EQUAL_UINT(0, lost);
