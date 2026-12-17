@@ -79,8 +79,8 @@ means and state the spread.
 
 **#1562 and #1558 together: one reading, below method.** Main b4bdf3f8
 contains both changes (and #1594). `bench context 1 1000` on 2026-12-17, one
-boot per board: jetson-nano-2 163, 160 and 161 ns, pi-5-2 233 ns each time it was read.
-That is n=1 boot each, fewer than 5 runs per side and no paired "before", so
+boot per board: jetson-nano-2 163, 160 and 161 ns, pi-5-2 233 ns each time it
+was read (its `kernel status` was not read in that boot). That is n=1 boot each, fewer than 5 runs per side and no paired "before", so
 it does not meet the rule above, has no row below and does not change the
 running total. It shows no added cost from the pair: the #1562 row's "after"
 figures are 162.0 ns (161-164) and 233.0 ns. The figures come from the

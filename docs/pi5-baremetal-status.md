@@ -1,13 +1,13 @@
 # Raspberry Pi 5 Bare-Metal Boot Status
 
 **Date:** 2026-12-17 (current state checked against the code; the dated April 2026 sections are kept as history)
-**Status:** 4-core SMP. All 4 Cortex-A76 cores come online through PSCI, and the kernel runs at EL2 with VHE ([ADR 0009](adr/0009-el2-vhe.md)). **Hardware-timer preemption at 100 Hz on every CPU is the default** since #777 (`SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF`, PPI 26); it needs the patched TF-A BL31 installed as the armstub. Context switch: 233 ns (pi-5-2, 2026-12-16, [ledger](perf/context-switch.md)).
+**Status:** 4-core SMP. All 4 Cortex-A76 cores come online through PSCI, and the kernel runs at EL2 with VHE ([ADR 0009](adr/0009-el2-vhe.md)). **Hardware-timer preemption at 100 Hz on every CPU is the default** since #777 (`SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF`, PPI 26). Context switch: 233 ns (pi-5-2, 2026-12-16, [ledger](perf/context-switch.md)).
 
 ## Summary
 
 SLM-OS boots to an interactive shell on Pi 5 hardware with all kernel subsystems up: PMM, VMM, GIC, SMP (4 cores through PSCI), IPC, VFS, LittleFS, the Rust runtime, the component system and Lua scripting. The caches are coherent in hardware, so CPU-shared state needs no cache maintenance ([ADR 0007](adr/0007-cross-cpu-coherency.md), #1193).
 
-**Preemption model:** hardware preemption. The hypervisor physical timer (CNTHP, PPI 26) interrupts every CPU at 100 Hz at EL2, and the handler reschedules through the trampoline in `vectors.S`. Stock TF-A leaves the timer interrupts in GIC Group 0, where they never reach the kernel (#99, closed); the patches in `tools/tfa-patches/` (0001-0003) fix that, and they are installed as the armstub (`armstub8-2712.bin`). The cooperative model of April 2026, where `schedule()` reads `CNTPCT_EL0` and synthesizes a tick after 10 ms, is now an opt-in build (`SECONDARY_PREEMPT=OFF` plus `EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`). Details: [`fact-sheets/preemption.md`](fact-sheets/preemption.md).
+**Preemption model:** hardware preemption. The hypervisor physical timer (CNTHP, PPI 26) interrupts every CPU at 100 Hz at EL2, and the handler reschedules through the trampoline in `vectors.S`. While the kernel ran at EL1, no timer interrupt reached it (#99, closed). Two changes followed: a patched TF-A BL31 (`tools/tfa-patches/` 0001-0003), which `deploy/pi5/config.txt` loads as the armstub (`armstub8-2712.bin`), and the move to EL2 (#683). At EL2 the ticks also arrive on the firmware's built-in BL31: pi-5-2 ran the default build on it until its armstub was installed on 2026-12-08, and `bench irq` took 200 ticks there on 2026-12-07 ([capture](evidence/bench-1394/pi5-2-final-72581507.txt)). The cooperative model of April 2026, where `schedule()` reads `CNTPCT_EL0` and synthesizes a tick after 10 ms, is now an opt-in build (`SECONDARY_PREEMPT=OFF` plus `EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`). Details: [`fact-sheets/preemption.md`](fact-sheets/preemption.md).
 
 **Key achievements:**
 1. Kernel at EL2 with VHE, with peripherals and timer interrupts working there (#683)
@@ -23,7 +23,7 @@ SLM-OS boots to an interactive shell on Pi 5 hardware with all kernel subsystems
 ## Hardware Setup
 
 - **Board:** Raspberry Pi 5 (BCM2712)
-- **Serial adapter:** USB-TTL (CH340 or similar)
+- **Serial adapter:** USB-TTL (CP2102 on the lab boards)
 - **Connections:** GPIO14 (pin 8) = TX, GPIO15 (pin 10) = RX, GND (pin 6)
 - **Baud rate:** 115200, 8N1
 
@@ -204,12 +204,11 @@ The `pciex4_reset=0` and `uart_2ndstage=1` settings tell the firmware to leave P
 
 ### config.txt — recommended (defensive) keys
 
-These are not required to boot but are present in `deploy/pi5/config.txt`. The
-default build's timer preemption does need the `armstub` one:
+These are not required to boot but are present in `deploy/pi5/config.txt`:
 
 | Key | Effect | Why |
 |---|---|---|
-| `armstub=armstub8-2712.bin` | Loads that file from partition 1 as the EL3 firmware | It is the patched TF-A BL31 that hardware-timer preemption needs. With the line present the file must be there. `make tfa-pi5` builds it, but not as checked in (#1508); `make armstub-pi5` writes a different file to the same path |
+| `armstub=armstub8-2712.bin` | Loads that file from partition 1 as the EL3 firmware | It is the patched TF-A BL31 (see "Preemption model" above). With the line present the file must be there. `make tfa-pi5` builds it, but not as checked in (#1508); `make armstub-pi5` writes a different file to the same path |
 | `auto_initramfs=0` | Don't try to load an initramfs | Defensive — SLM-OS has no Linux, no initramfs. Without this, firmware can speculatively load `initramfs_2712` over the kernel load address and corrupt it. |
 | `arm_boost=1` | Run at full firmware-allowed CPU clock | Pi 5 normally clocks below max during early firmware; explicit `arm_boost=1` removes that throttle. |
 | `disable_overscan=1` | Turn off display overscan | Cosmetic — no display in lab use, but keeps `cmdline.txt`-free behavior consistent across cards. |
@@ -245,13 +244,13 @@ and broke boot.
 
    **Left open then, resolved since:** timer-based preemption on secondary CPUs. It is live on all CPUs since PR #742 and the default since #777. Investigation history: `docs/archive/investigations/pi5-cross-cpu-dispatch-investigation.md`.
 
-4. **~~Timer IRQ hang~~** **RESOLVED** — Timer interrupts arrive from CNTHP (PPI 26) at EL2, with the patched TF-A BL31 putting the interrupts in GIC Group 1 from EL3.
+4. **~~Timer IRQ hang~~** **RESOLVED** — Timer interrupts arrive from CNTHP (PPI 26) at EL2.
 
 5. **~~Timer interrupts break UART RX~~** **RESOLVED** — Root cause was DAIF initialization in new tasks. See "Resolved Blocker" section for full details.
 
 6. **~~Doubled early boot output / boot garbling:~~** **RESOLVED** — An early hand-written armstub (about 200 bytes, replacing TF-A) caused ~60% of boots to produce garbled output or hang, and was removed. Today's file of the same name, `armstub8-2712.bin`, is something else: the patched TF-A BL31 (about 32 KB), installed on pi-5-2 since 2026-12-08 ([`lab-operations.md`](lab-operations.md#raspberry-pi-5-boards)).
 
-7. **DTB pointer missing:** If `x0` is NULL at entry, `kernel_main` scans the top of the first 1 GB (0x2FFF0000 down to 0x2E000000) for the FDT magic, but a blob found that way is never parsed, and the kernel uses its platform defaults (#1277, open).
+7. **DTB pointer missing:** If `x0` is NULL at entry, `kernel_main` scans from 0x2FFF0000 down to 0x2E000000 for the FDT magic, but a blob found that way is never parsed, and the kernel uses its platform defaults (#1277, open).
 
 8. **SDWireC compatibility:** Works with slower SD cards (29 GB tested). Faster UHS-I cards (SDR104) may fail through the SDWireC's analog MUX. The original SDWire (micro-USB) is incompatible with Pi 5.
 

@@ -233,9 +233,9 @@ one message and confirming both in the next works.
    `power_read(<sbc>)` tells the two cases apart. About 0 W: the OS powered
    itself off (one reading on record: jetson-nano-2, 0.0 W after SLM-OS
    `shutdown`, 2026-12-16; none after a Linux poweroff); count it as off, and
-   the next power-up is `power_off`, at least 45 s, `power_on`. Several watts (an idle Jetson reads about 8 to 14 W): running,
-   booting or hung. `serial_capture(<sbc>, timeout=20, tail=40)` and an empty
-   `serial_send` show which; no output at all means hung, or held in USB
+   the next power-up is `power_off`, at least 45 s, `power_on`. Several
+   watts (an idle Jetson reads about 8 to 14 W): running, booting or hung.
+   `serial_capture(<sbc>, timeout=20, tail=40)` and an empty `serial_send` show which; no output at all means hung, or held in USB
    Force Recovery (step 1). SD Linux may be what hung, so ask the owner before
    cutting the power, unless this run itself saw SLM-OS start last.
 4. **Reach SD Linux** if it is not already there (on a board at `slmos>`,
@@ -243,8 +243,8 @@ one message and confirming both in the next works.
    [`lab-operations.md`](../lab-operations.md)).
    jetson-nano-1:
    `power_cycle(<sbc>)` (or, after an OS poweroff, `power_off`, 45 s,
-   `power_on`; found with the outlet off, `power_on` once it has been off for
-   45 s), then wait for SSH, up to about 200 s:
+   `power_on`; found with the outlet off, `power_on` at least 45 s after the
+   health check), then wait for SSH, up to about 200 s:
    `until ssh -o BatchMode=yes -o ConnectTimeout=5 root@<ip> true; do sleep 5; done`.
    jetson-nano-2: [path A](#ways-back-to-sd-linux).
 5. **Before record:** `scripts/jetson-uefi-deploy.sh --check <ip>`. Keep the
@@ -491,7 +491,7 @@ efibootmgr -o 0008,0001,0007,0009,000D,000C,000B,000A,0003,0005,0002,0004,0000,0
 
 ## Boot reliability
 
-CLAUDE.md requires at least 10 boots for changes to boot, platform init,
+CLAUDE.md requires at least 10 cold boots for changes to boot, platform init,
 firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host
 tools or runtime-only changes. `boot_test` takes at most 3 runs per call
 in this lab; repeat it until N runs are done and sum the results. A result that

@@ -54,7 +54,7 @@ there.
 ## Skipped / Blocked
 
 - **Jetson kexec boot** — removed (ADR 0018, #1252). Jetson boots UEFI-direct only, and USB and RJ45 networking, GPU compute and the camera are brought up from cold on that path (#1084, #25, #1088, #1092, #1235); see `docs/deploy/jetson-uefi-direct.md`. A non-UEFI Jetson entry prints `unsupported entry: Jetson boots UEFI-direct only (...); halting` and halts.
-- **Pi 5 firmware's built-in BL31** — replaced by the patched TF-A BL31, loaded as the armstub `armstub8-2712.bin`; hardware timer IRQ delivery needs it. A card with no `armstub=` line and no `armstub8-2712.bin` boots the built-in BL31, where timer interrupts do not arrive and the cooperative build (`fact-sheets/preemption.md`) is the one to use.
+- **Pi 5 firmware's built-in BL31** — replaced by the patched TF-A BL31, loaded as the armstub `armstub8-2712.bin`, in `deploy/pi5/config.txt` and on pi-5-2 since 2026-12-08. It was made when no timer interrupt reached the kernel at NS-EL1 (#99). With the kernel at EL2 the built-in BL31 also delivers them: pi-5-2 ran the default build on it until 2026-12-08, and `bench irq` took 200 ticks on 2026-12-07 (`docs/evidence/bench-1394/pi5-2-final-72581507.txt`).
 - **Jetson OP-TEE carveout (0xBE000000–0xC2000000)** — cannot touch. The PMM's regions leave it out.
 
 ## See also

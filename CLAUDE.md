@@ -411,7 +411,7 @@ After EVERY code change — no exceptions — complete all applicable steps befo
 2. Update any documentation affected by the change (docs/, status files, TODO lists, inline comments)
 3. Run `make test` (QEMU) and confirm all tests pass
 4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head: commit the change on the task branch before this step's build. The skill checks the image: on a Jetson the `kernel status` sha against the build's git sha, on a Pi 5 the `sdwire_hash` of the kernel on the card against the build's sha256
-5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only with steps 1-4 done (a required boot series that is incomplete or had a failed boot leaves step 4 open: report it and leave the PR open) and only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR); otherwise stop at the open PR
+5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only once steps 1-4 are done and only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR); otherwise stop at the open PR
 
 Do NOT wait for the user to ask for tests or documentation. Do NOT report a change as complete until steps 1-4 are done. If a step is not applicable (e.g., change is QEMU-only), note why it was skipped.
 
@@ -469,7 +469,7 @@ Do NOT add third-party source files to this public repo's `docs/` tree. The refe
 
 The 10-boot series is required for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP. It is not required for docs, host tools or runtime-only changes. The series is at least 10 cold boots, reached across several `boot_test` MCP calls: one call uses `runs` of 3 or less (labctl serializes calls, see "One labctl server runs one call at a time"), repeated until the total is reached, for example `boot_test(sbc_name="pi-5-2", expect_pattern="slmos>", runs=3, timeout=90)`. A boot passes when the `slmos>` prompt appears. Use `boot_test` rather than asking the user to reboot by hand and count; the deploy skill's `--runs N` mode drives it.
 
-jetson-nano-1's cold boot lands in SD Linux, not SLM-OS, so a validation boot of SLM-OS there goes through a session slot (BootNext to the "SLM-OS Session" entry: `scripts/jetson-uefi-deploy.sh --session` for the first boot, then the `scripts/jetson-uefi-loop.sh` hook on SD Linux sets it for each later one) and leaves the board's boot state (BootOrder, `SLMOS.efi`) as found. Each such boot starts as a cold boot into SD Linux, which then reboots into the session image, so say in the report that the SLM-OS boots were reboots from SD Linux; the skill's `--runs` mode for jetson-nano-1 does this, with `runs` of 2 or less per `boot_test` call there. The boots the skill runs by hand count towards the 10 on every board.
+jetson-nano-1's cold boot lands in SD Linux, not SLM-OS, so a validation boot of SLM-OS there goes through a session slot (BootNext to the "SLM-OS Session" entry: `scripts/jetson-uefi-deploy.sh --session` for the first boot, then the `scripts/jetson-uefi-loop.sh` hook on SD Linux sets it for each later one) and leaves the board's boot state (BootOrder, `SLMOS.efi`) as found. Each such boot starts as a cold boot into SD Linux, which then reboots into the session image, so say in the report that the SLM-OS boots were reboots from SD Linux; the skill's `--runs` mode for jetson-nano-1 does this.
 
 Report the pass/fail ratio and any failure patterns (e.g., "failed 3/10, all failures showed garbled output after line 4").
 
@@ -523,7 +523,7 @@ All issues are tracked in GitHub Issues via `gh` CLI. This is the single source 
 ### Closing Issues
 
 - Close through commits when possible: the commit message `Fix #N` or `Closes #N` auto-closes on merge
-- For manual closes: `gh issue close N --comment "Fixed in <commit-hash>, verified with 10/10 boot_test boots (4 calls, runs=3,3,3,1)"`
+- For manual closes: `gh issue close N --comment "Fixed in <commit-hash>, verified with 10/10 boots on pi-5-2 (run 1 by hand, then boot_test runs=3,3,3)"`
 - Include verification details — test results, boot_test counts, UART output
 
 ### Priority Escalation
