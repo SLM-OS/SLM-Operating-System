@@ -87,15 +87,20 @@ loads SLM-OS via multiboot2, and the `slmos>` prompt appears on serial:
 serial_capture(port_name="test-pc", timeout=90, until_pattern="slmos>|PANIC|panic", tail=40)
 ```
 
-For a reliability run, call `boot_test(sbc_name="test-pc", expect_pattern="slmos>", runs=<at most 3>, timeout=90)`
-repeatedly, without `image` (the card already holds the build); keep each
-call to 3 runs or fewer, because one labctl MCP server runs one call at a
-time across all boards ([`../lab-operations.md`](../lab-operations.md)).
-The gate is the one in the root `CLAUDE.md` "Reliability Testing": at
-least 10 boots, every one reaching `slmos>` with no new `[ERROR]` line;
-the series stops at the first failed boot (start no further call, and
-don't count the runs after it in the same call), and a series with a
-failure has failed.
+For a reliability run, call
+`boot_test(sbc_name="test-pc", expect_pattern="slmos>", runs=<at most 3>, timeout=90, output_dir="/var/lib/labctl/output/<task>-test-pc-call<k>")`
+repeatedly, without `image` (the card already holds the build), with a
+new `output_dir` for each call. Keep each call to 3 runs or fewer,
+because one labctl MCP server runs one call at a time across all boards
+([`../lab-operations.md`](../lab-operations.md)). The gate is the one in
+the root `CLAUDE.md` "Reliability Testing": at least 10 cold boots,
+every one reaching `slmos>` and printing no `[ERROR]` line other than
+the deploy skill's known ones. `boot_test` matches only its pattern, so
+scan each `run_<nn>.txt` in the call's `output_dir` before starting the
+next call; a run with no file can't be judged and leaves the series
+incomplete. The series stops at the first failed boot (start no further
+call, and don't count the runs after it in the same call), and a series
+with a failure has failed.
 
 ### Step 3: Interact via serial
 

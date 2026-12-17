@@ -50,8 +50,10 @@ firmware, so the EFI stub that Jetson depends on is also tested in QEMU.
 
 1. The Pi firmware reads `config.txt` from the boot partition. The checked-in copy is
    `deploy/pi5/config.txt`.
-2. It loads `armstub8-2712.bin` to run at EL3. SLM-OS uses a patched TF-A BL31 here,
-   which provides PSCI and routes the timer interrupt to EL2. The source tree's TF-A
+2. It loads `armstub8-2712.bin` to run at EL3. SLM-OS installs a patched TF-A BL31
+   here, which provides PSCI and routes the timer interrupt to the Non-secure world.
+   The patch is not needed for the tick: with the kernel at EL2 it also arrives on the
+   firmware's built-in BL31 (`docs/smp.md` "Secondary-CPU Preemption"). The source tree's TF-A
    build (`make tfa-pi5`) does not currently work: #1508. The minimal stub from
    `make armstub-pi5` has no PSCI, so secondary CPUs do not start with it.
 3. It loads `kernel_2712.img` at `0x80000` (`kernel_address`) and enters it with the

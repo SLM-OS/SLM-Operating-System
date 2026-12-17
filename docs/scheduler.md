@@ -65,8 +65,9 @@ what it is doing. This is the model on **QEMU virt**, **x86-64**,
 the patched tegra234 BL31 from
 `tools/tfa-patches/0004-SLM-OS-Jetson-IRQ-routing-patches.patch`),
 and **Raspberry Pi 5** (default since #777:
-`SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF` with the patched BCM2712
-BL31 from `tools/tfa-patches/0001-*`).
+`SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF`; the patched BCM2712 BL31
+from `tools/tfa-patches/0001-*` is installed as the armstub, but at
+EL2 the tick also arrives on the firmware's built-in BL31, see below).
 
 On Pi 5 and Jetson this only holds since #1047. Tasks are switched in
 with IRQs masked (`DAIF.I=1`) so a tick can't land mid-restore, and
@@ -2046,4 +2047,4 @@ compile-checked only (no `PI5_FIQ_TIMER` image has been booted with it).
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 17 December 2026*
