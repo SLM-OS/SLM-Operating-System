@@ -91,6 +91,11 @@ For a reliability run, call `boot_test(sbc_name="test-pc", expect_pattern="slmos
 repeatedly, without `image` (the card already holds the build); keep each
 call to 3 runs or fewer, because one labctl MCP server runs one call at a
 time across all boards ([`../lab-operations.md`](../lab-operations.md)).
+The gate is the one in the root `CLAUDE.md` "Reliability Testing": at
+least 10 boots, every one reaching `slmos>` with no new `[ERROR]` line;
+the series stops at the first failed boot (start no further call, and
+don't count the runs after it in the same call), and a series with a
+failure has failed.
 
 ### Step 3: Interact via serial
 
@@ -130,14 +135,20 @@ the firmware boot menu (F12) with the card left in place.
 
 `make x86-hw-validate PLATFORM=X86_64 SLMOS_LABCTL=1` runs
 `x86-disk-verify`, then `scripts/tests/x86-multitask-boot-test.sh`: it
-flashes the image, runs a 10-boot `boot_test` (gate: at least 9/10),
-five `sleep 2000` timings (gate: 2000-2200 ms) and `bench smp` (every
-secondary CPU gets work). The script drives the labctl **CLI**
-(`labctl sdwire flash`, `labctl boot-test`, `labctl serial capture`) and
-opens the ser2net TCP port itself, which the MCP-only rule rules out for
-agents; #1405 tracks the conflict. Until it is settled, agents run the
-same steps through the MCP tools as above, and the make target is for
-the owner.
+flashes the image, runs a 10-boot `boot_test`, five `sleep 2000`
+timings (gate: 2000-2200 ms) and `bench smp` (every secondary CPU gets
+work). The script's own boot acceptance is at least 9 of the 10 boots,
+which is weaker than the "Reliability Testing" gate above (no failed
+boot; the series stops at the first failure): a script pass with one
+failed boot is not a hardware pass, and a 10-of-10 pass counts only
+when every boot's output is also free of new `[ERROR]` lines. The
+script drives the labctl **CLI** (`labctl sdwire flash`,
+`labctl boot-test`, `labctl serial capture`) and opens the ser2net TCP
+port itself, which the MCP-only rule rules out for agents; #1405 tracks
+the conflict, and notes that the script's boot acceptance should become
+stop-at-first-failure when it moves to the MCP tools. Until then,
+agents run the same steps through the MCP tools as above, and the make
+target is for the owner.
 
 ---
 
@@ -199,4 +210,4 @@ ssh root@<TEST_PC_IP> 'rmmod vfio_pci; modprobe nouveau modeset=1'
 
 ---
 
-*Last updated: 8 December 2026 (D2 batch 5: renamed from x86-64-ssd.md, MCP-only steps, `x86-hw-validate`, disk target location)*
+*Last updated: 17 December 2026 (boot gate aligned with CLAUDE.md "Reliability Testing"; `x86-hw-validate`'s 9/10 acceptance does not meet it)*

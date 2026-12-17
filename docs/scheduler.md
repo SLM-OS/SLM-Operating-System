@@ -82,12 +82,18 @@ do not have the patched BL31, and on **Raspberry Pi 5** as a non-default
 build (`SECONDARY_PREEMPT=OFF` with
 `EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`;
 both spellings are needed because the deprecated alias also defaults
-to OFF on Pi 5). Stock TF-A on either platform leaves the GIC PPI Group
+to OFF on Pi 5). The stock tegra234 BL31 leaves the GIC PPI Group
 register in EL3-only state with `SCR_EL3.IRQ/FIQ` routed to EL3,
-so hardware timer IRQs never reach NS-EL1/EL2 — see
-[`pi5-stage25-irqtest-findings.md`](archive/investigations/pi5-stage25-irqtest-findings.md)
-and `docs/archive/investigations/jetson-preemption-investigation.md`
-for the differential probing that established this.
+so hardware timer IRQs never reach NS-EL1/EL2 on Jetson — see
+`docs/archive/investigations/jetson-preemption-investigation.md`.
+On Pi 5 the stock firmware blocked them only while the kernel ran at
+NS-EL1
+([`pi5-stage25-irqtest-findings.md`](archive/investigations/pi5-stage25-irqtest-findings.md));
+at EL2 the tick also arrives on the firmware's built-in BL31 (pi-5-2,
+2026-12-07, `bench irq` 200 ticks,
+[capture](evidence/bench-1394/pi5-2-final-72581507.txt); see
+[`smp.md`](smp.md) "Secondary-CPU Preemption"), so the cooperative
+build is not needed for a stock Pi 5.
 
 `schedule()` calls `coop_preempt_maybe_tick()` on every entry: it
 reads `CNTPCT_EL0`, compares against the per-CPU 10 ms deadline, and
