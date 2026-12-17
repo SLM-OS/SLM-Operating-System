@@ -134,9 +134,9 @@ make test            # Build test kernel and run in QEMU; on ARM64 also runs
                      #   make runtime-test (host cargo tests, own target dir;
                      #   RUNTIME_TEST=OFF skips, =ON forces on X86_64); on
                      #   every platform runs make host-unit-tests (GA10B,
-                     #   VBIOS, nvfw, Falcon, GSP, RPC, GSP-extract script
-                     #   and brace-checker host tests; docs/testing.md) and
-                     #   test-oplib-shaders (toolkit-free checks always; the
+                     #   VBIOS, nvfw, Falcon, GSP, RPC, GSP-extract script,
+                     #   brace-checker and CI-apt host tests; docs/testing.md)
+                     #   and test-oplib-shaders (toolkit-free checks always; the
                      #   real shader build only when nvcc is found); checker
                      #   self-tests rerun only when their inputs changed
                      #   (SELFTESTS=all runs them all)

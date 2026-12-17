@@ -132,8 +132,7 @@ jobs:
       - name: GSP firmware (X86_64)
         if: matrix.platform == 'X86_64'
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends linux-firmware-nvidia-graphics zstd
+          sudo bash scripts/ci/apt_install.sh linux-firmware-nvidia-graphics zstd
           ls /lib/firmware/nvidia/ga107/gsp/
       - name: Tool versions
         run: |
@@ -198,9 +197,8 @@ jobs:
           fail-on-cache-miss: true
       - name: QEMU
         run: |
-          sudo apt-get update -q
           # mtools: make test's test-files-persist step makes an SD card image.
-          sudo apt-get install -y -q --no-install-recommends qemu-system-arm mtools
+          sudo bash scripts/ci/apt_install.sh qemu-system-arm mtools
           qemu-system-aarch64 --version | head -1
       - name: Quarantine-script self-test
         run: bash scripts/ci/test_make_test_quarantine.sh
@@ -265,8 +263,7 @@ jobs:
           fail-on-cache-miss: true
       - name: Packages
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends ${{ matrix.packages }}
+          sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}
       - name: make test-sched-wake PLATFORM=${{ matrix.platform }}
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
@@ -286,9 +283,9 @@ jobs:
   # Cheap host unit tests (`make host-unit-tests`, #1470): the GA10B tests
   # (pushbuffer drains #1345 and #1371, QMD layout, ACR plumbing), VBIOS,
   # firmware wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim, RPC
-  # ring, the GSP firmware extraction script and the brace checker. They also
-  # run inside qemu-test's `make test`; this job gates them on their own
-  # runner without the ARM toolchain or QEMU, and -k runs them all so every
+  # ring, the GSP firmware extraction script, the brace checker and the CI
+  # apt helper (#1549). They also run inside qemu-test's `make test`; this
+  # job gates them on their own runner without the ARM toolchain or QEMU, and -k runs them all so every
   # failing one shows. clang-tidy is required here: without it
   # test-check-braces would print "check-braces: self-test SKIP: clang-tidy
   # not installed" and pass.
@@ -300,8 +297,7 @@ jobs:
       - name: Tools
         run: |
           command -v clang-tidy >/dev/null || {
-            sudo apt-get update -q
-            sudo apt-get install -y -q --no-install-recommends clang-tidy
+            sudo bash scripts/ci/apt_install.sh clang-tidy
           }
           gcc --version | head -1
           clang-tidy --version | grep -i version
