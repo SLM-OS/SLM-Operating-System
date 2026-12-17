@@ -9,7 +9,7 @@
  *    sync can be lost at the cut: a pseudo-random part of them, or, with
  *    `newest_only`, all but the one written last. The sweeps run each cut
  *    point both ways, so a missing or misplaced sync shows up.
- *  - I/O errors on reads or writes of a sector range.
+ *  - I/O errors on reads or writes of a sector range, and on syncs.
  *  - I/O errors on the read operations from number `bad_read` on.
  *  - a sync that takes `sync_us`.
  *  - counters for read operations, read and written sectors, syncs, the longest
@@ -23,11 +23,14 @@
 #include "../include/boot_media.h"
 #include "../include/fat32.h"
 #include "../include/files_mount.h"
+#include "../include/kernel_cmd.h"
 #include "../include/littlefs_slm.h"
 #include "../include/persistent_lfs_store.h"
 #include "../include/pmm.h"
 #include "../include/ramdisk.h"
 #include "../include/sched.h"
+#include "../include/shell.h"
+#include "../include/shell_internal.h"
 #include "../include/smp.h"
 #include "../include/string.h"
 #include "../include/task.h"
@@ -57,11 +60,14 @@ static struct {
     bool     newest_only;
     uint32_t err_lo, err_hi;        /* sector range that fails ... */
     uint32_t read_errs, write_errs; /* ... this many more times */
+    bool     sync_fails;
     uint32_t bad_read, bad_reads;   /* read operation that fails first, how many */
     uint32_t sync_us;
     uint32_t reads, writes, syncs;
     uint32_t read_sectors, max_cmd, masked_io;
     volatile bool *in_sync;         /* set when a sync starts */
+    volatile bool syncing;          /* during a sync */
+    uint32_t sync_calls;            /* failed ones included */
     uint32_t undo_count;
     uint32_t undo_lba[UNDO_MAX];
     uint8_t *undo;
@@ -178,9 +184,15 @@ static int card_sync_op(struct blkdev *dev)
     if (!card.cut && card.cut_after == 0) {
         power_cut();
     }
+    card.sync_calls++;
+    if (card.sync_fails) {
+        return BLKDEV_ERR_IO;
+    }
     card.syncs++;
     card.undo_count = 0;
+    card.syncing = true;
     timer_busy_wait_us(card.sync_us);
+    card.syncing = false;
     return BLKDEV_OK;
 }
 
@@ -218,6 +230,7 @@ static void card_power_on(void)
     card.err_hi = NEVER;
     card.read_errs = 0;
     card.write_errs = 0;
+    card.sync_fails = false;
     card.bad_read = NEVER;
     card.bad_reads = 0;
     card.sync_us = 0;
@@ -1329,6 +1342,422 @@ static void test_store_adopts_old_backup_image(void)
     STEP(sweep_read_errors("one"));
 }
 
+/* ---- sync and freeze (#1561) ---- */
+
+/* Open /open and write `text`, without closing it. */
+static int open_and_write(struct files_store *s, const char *text)
+{
+    int f = littlefs_file_open(s->mnt, "/open", LFS_O_WRONLY | LFS_O_CREAT);
+    CHECK(f >= 0, -1);
+    CHECK(littlefs_file_write(s->mnt, f, text, strlen(text)) == (int)strlen(text), -1);
+    return f;
+}
+
+/* The power goes now: nothing reaches the card any more. */
+static void cut_and_boot(struct files_store *s)
+{
+    card.cut = true;
+    files_store_unmount(s);
+    card_power_on();
+    STEP(boot(s));
+}
+
+/* Without a sync the data of an open file is lost at a power cut, which shows
+ * that the sync is what saves it. */
+static void test_sync_saves_open_files(void)
+{
+    struct files_store s;
+    const char *why;
+
+    for (int synced = 0; synced <= 1; synced++) {
+        STEP(card_create(CARD_SECTORS, FM_FAT));
+        STEP(make_store());
+        STEP(boot(&s));
+        TEST_ASSERT_TRUE(open_and_write(&s, "text") >= 0);
+        if (synced) {
+            const uint32_t syncs = card.syncs;
+            TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, false, &why));
+            TEST_ASSERT_TRUE(card.syncs > syncs);
+        }
+        STEP(cut_and_boot(&s));
+        TEST_ASSERT_EQUAL_INT(synced, has_text(&s, "/open", "text"));
+        TEST_ASSERT_TRUE(has_text(&s, "/a", "one"));
+        files_store_unmount(&s);
+        card_destroy();
+    }
+}
+
+static void test_sync_reports_every_failure(void)
+{
+    struct files_store s;
+    const char *why;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+
+    /* A new store that never got onto the card. */
+    TEST_ASSERT_TRUE(files_store_mount("test_store", &s));
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    TEST_ASSERT_NOT_NULL(why);
+    files_store_unmount(&s);
+
+    /* The card refuses the data of an open file. */
+    STEP(make_store());
+    STEP(boot(&s));
+    int f = open_and_write(&s, "text");
+    TEST_ASSERT_TRUE(f >= 0);
+    card.write_errs = NEVER;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    /* That file stays failed until it is closed, also with a working card:
+     * LittleFS does not write it again. */
+    card.write_errs = 0;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    (void)littlefs_file_close(s.mnt, f);
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, false, &why));
+
+    /* A failed close is reported by the next sync, once, although the card
+     * works again by then. */
+    f = open_and_write(&s, "more");
+    TEST_ASSERT_TRUE(f >= 0);
+    card.write_errs = NEVER;
+    TEST_ASSERT_TRUE(littlefs_file_close(s.mnt, f) < 0);
+    card.write_errs = 0;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, false, &why));
+
+    /* A mkdir whose commit the card refuses leaves sectors pending that belong
+     * to no open file: the sync of the store itself has to report them. */
+    card.write_errs = NEVER;
+    TEST_ASSERT_TRUE(littlefs_mkdir(s.mnt, "/x") < 0);
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, false, &why));
+    card.write_errs = 0;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, false, &why));
+
+    /* A failed file sync, then a close, which returns 0 for such a file. */
+    f = open_and_write(&s, "text");
+    TEST_ASSERT_TRUE(f >= 0);
+    card.write_errs = NEVER;
+    TEST_ASSERT_TRUE(littlefs_file_sync(s.mnt, f) < 0);
+    card.write_errs = 0;
+    TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(s.mnt, f));
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, false, &why));
+
+    /* Nothing to write, but the card does not answer. */
+    card.sync_fails = true;
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_FAILED, files_store_sync(&s, true, &why));
+    card.sync_fails = false;
+
+    /* No failed sync left the file system frozen. */
+    TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/b", "two"));
+    files_store_unmount(&s);
+}
+
+/* A full disk: the write fails, the close returns 0, and the next sync says
+ * that something is missing. */
+static void test_sync_reports_full_disk(void)
+{
+    static uint8_t block[4096];
+    struct blkdev *disk = ramdisk_create("test_full", sizeof(block), 16);
+    TEST_ASSERT_NOT_NULL(disk);
+    struct lfs_mount *mnt = littlefs_mount(disk, true);
+    TEST_ASSERT_NOT_NULL(mnt);
+
+    int f = littlefs_file_open(mnt, "/full", LFS_O_WRONLY | LFS_O_CREAT);
+    TEST_ASSERT_TRUE(f >= 0);
+    int rc = 0;
+    for (int i = 0; i < 32 && rc >= 0; i++) {
+        rc = littlefs_file_write(mnt, f, block, sizeof(block));
+    }
+    TEST_ASSERT_EQUAL_INT(LFS_ERR_NOSPC, rc);
+    TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(mnt, f));
+    TEST_ASSERT_TRUE(littlefs_sync(mnt, true, 1000) < 0);
+    TEST_ASSERT_EQUAL_INT(0, littlefs_sync(mnt, false, 1000));
+
+    (void)littlefs_unmount(mnt);
+    ramdisk_destroy(disk);
+}
+
+static void test_freeze_stops_changes(void)
+{
+    struct files_store s;
+    const char *why;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_store());
+    STEP(boot(&s));
+    int f = open_and_write(&s, "text");
+    TEST_ASSERT_TRUE(f >= 0);
+    TEST_ASSERT_EQUAL_INT(FILES_SYNC_OK, files_store_sync(&s, true, &why));
+
+    const uint32_t writes = card.writes;
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_file_write(s.mnt, f, "x", 1));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_file_truncate(s.mnt, f, 0));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, put_text(&s, "/b", "two"));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_mkdir(s.mnt, "/d"));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_remove(s.mnt, "/a"));
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_FROZEN, littlefs_rename(s.mnt, "/a", "/c"));
+    TEST_ASSERT_TRUE(has_text(&s, "/a", "one"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(s.mnt, f));
+    TEST_ASSERT_EQUAL_UINT(writes, card.writes);
+
+    littlefs_thaw(s.mnt);
+    TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/b", "two"));
+    files_store_unmount(&s);
+    STEP(boot(&s));
+    TEST_ASSERT_TRUE(has_text(&s, "/open", "text"));
+    TEST_ASSERT_TRUE(has_text(&s, "/b", "two"));
+    files_store_unmount(&s);
+}
+
+/* reboot, shutdown and kernel activate do not go on after a failed sync. If
+ * one did, the test kernel would end here. */
+static void test_commands_refuse_after_failed_sync(void)
+{
+    FATFS fs;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    fat_mount(&fs);
+    fat_put("0:/tryboot.img", "image", 5);
+    fat_unmount();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("sync"));
+    /* Not registered yet when the suite runs on its own. */
+    if (shell_execute("kernel status") != 0) {
+        kernel_cmd_register_shell();
+    }
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel status"));
+    card.sync_fails = true;
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("sync"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("reboot"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("shutdown"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("kernel activate"));
+#if !defined(PLATFORM_RASPI5)   /* it resets a Pi 5 and returns elsewhere */
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel activate force"));
+#endif
+    card.sync_fails = false;
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("sync now"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("reboot now"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("shutdown now"));
+    TEST_ASSERT_NOT_EQUAL(0, shell_execute("kernel activate now"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("write /mnt/files/after_sync.txt ok"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("rm /mnt/files/after_sync.txt"));
+}
+
+#if defined(ENABLE_BOOT_TESTS)  /* the hooks exist only there */
+static uint32_t leave_calls[2];
+static bool leave_held_shell_lock;
+
+static void leave_hook(bool power_off)
+{
+    const bool held = shell_mutation_pause();
+
+    shell_mutation_resume(held);
+    leave_held_shell_lock |= held;
+    leave_calls[power_off]++;
+}
+
+static void set_flag(void *arg)
+{
+    *(volatile bool *)arg = true;
+}
+
+/* `force` is the way out when the store, the card or another command hangs:
+ * it gets to the reset with the mount's lock held, without the shell lock,
+ * without touching the card and without a sleep. For the last one a second
+ * task waits for this CPU: interrupts are off, so it runs only if the command
+ * gives the CPU up. */
+static void test_force_waits_for_nothing(void)
+{
+    char sub_path[VFS_MAX_PATH];
+    const char *sub = sub_path;
+    struct lfs_mount *mnt = vfs_get_mount_ctx("/mnt/files/x", &sub);
+    static volatile bool other_ran;
+
+    TEST_ASSERT_NOT_NULL(mnt);
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    card.sync_fails = true;
+    leave_calls[0] = leave_calls[1] = 0;
+    leave_held_shell_lock = false;
+    const uint32_t reads = card.reads;
+    const uint32_t syncs = card.sync_calls;
+
+    other_ran = false;
+    littlefs_hold_for_test(mnt, true);
+    const irq_flags_t flags = irq_save();
+    struct task *other = task_create("leave-other", set_flag, (void *)&other_ran);
+    if (other) {
+        task_set_affinity(other, cpu_id());
+        scheduler_add_task(other);
+    }
+    shell_leave_hook_for_test = leave_hook;
+    const int rc_reboot = shell_execute("reboot force");
+    const int rc_shutdown = shell_execute("shutdown force");
+    shell_leave_hook_for_test = NULL;
+    const bool gave_up_cpu = other_ran;
+    irq_restore(flags);
+    littlefs_hold_for_test(mnt, false);
+    for (int i = 0; i < 100 && !other_ran; i++) {
+        task_sleep_ms(10);
+    }
+
+    TEST_ASSERT_NOT_NULL(other);
+    TEST_ASSERT_FALSE(gave_up_cpu);
+    TEST_ASSERT_TRUE(other_ran);    /* so it was able to run */
+    TEST_ASSERT_EQUAL_INT(0, rc_reboot);
+    TEST_ASSERT_EQUAL_INT(0, rc_shutdown);
+    TEST_ASSERT_EQUAL_UINT(1, leave_calls[0]);
+    TEST_ASSERT_EQUAL_UINT(1, leave_calls[1]);
+    TEST_ASSERT_FALSE(leave_held_shell_lock);
+    TEST_ASSERT_EQUAL_UINT(reads, card.reads);
+    TEST_ASSERT_EQUAL_UINT(syncs, card.sync_calls);
+    card.sync_fails = false;
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("sync"));
+}
+
+static volatile bool waiter_left;
+static volatile bool waiter_held_lock;
+
+/* Undoes what a real reset would end: the lock and the freeze. */
+static void waiter_hook(bool power_off)
+{
+    (void)power_off;
+    waiter_held_lock = shell_mutation_pause();
+    files_thaw();
+    waiter_left = true;
+}
+
+static void reboot_entry(void *arg)
+{
+    (void)arg;
+    (void)shell_execute("reboot");
+}
+
+/* Without `force`, a reboot waits for the command that another session runs
+ * under the shell lock, such as `kernel promote`, and keeps the lock to the
+ * end, so that no such command starts after the sync. */
+static void test_reboot_waits_for_other_commands(void)
+{
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    waiter_left = false;
+    waiter_held_lock = false;
+    shell_leave_hook_for_test = waiter_hook;
+
+    const bool locked = shell_mutation_lock();
+    struct task *t = task_create("reboot-waiter", reboot_entry, NULL);
+    if (t) {
+        scheduler_add_task(t);
+    }
+    task_sleep_ms(450);     /* more than the 300 ms before the reset */
+    const bool left_early = waiter_left;
+    shell_mutation_unlock(locked);
+    for (int i = 0; t && i < 500 && !waiter_left; i++) {
+        task_sleep_ms(10);
+    }
+    shell_leave_hook_for_test = NULL;
+
+    TEST_ASSERT_TRUE(locked);
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_FALSE(left_early);
+    TEST_ASSERT_TRUE(waiter_left);
+    TEST_ASSERT_TRUE(waiter_held_lock);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("write /mnt/files/after_wait.txt ok"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("rm /mnt/files/after_wait.txt"));
+}
+
+static volatile int busy_rc;
+static volatile bool busy_done;
+
+static void busy_reboot_entry(void *arg)
+{
+    (void)arg;
+    busy_rc = shell_execute("reboot");
+    busy_done = true;
+}
+
+/* A reboot while another task is inside a file operation: it waits for the end
+ * of the operation, and for one that does not end only as long as the limit.
+ * Then it refuses, and the system stays up and usable. */
+static void test_reboot_while_files_are_busy(void)
+{
+    char sub_path[VFS_MAX_PATH];
+    const char *sub = sub_path;
+    struct lfs_mount *mnt = vfs_get_mount_ctx("/mnt/files/x", &sub);
+    bool early[2], done[2], left[2];
+    int rc[2];
+
+    TEST_ASSERT_NOT_NULL(mnt);
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    for (int hangs = 0; hangs < 2; hangs++) {
+        waiter_left = false;
+        busy_done = false;
+        files_sync_wait_ms_for_test = hangs ? 600 : 0;
+        shell_leave_hook_for_test = waiter_hook;
+        littlefs_hold_for_test(mnt, true);
+        struct task *t = task_create("busy-reboot", busy_reboot_entry, NULL);
+        if (t) {
+            scheduler_add_task(t);
+        }
+        task_sleep_ms(400);
+        early[hangs] = busy_done || waiter_left;
+        for (int i = 0; hangs && t && i < 500 && !busy_done; i++) {
+            task_sleep_ms(10);
+        }
+        done[hangs] = busy_done;            /* with the operation still running */
+        littlefs_hold_for_test(mnt, false);
+        for (int i = 0; t && i < 500 && !busy_done; i++) {
+            task_sleep_ms(10);
+        }
+        rc[hangs] = busy_rc;
+        left[hangs] = waiter_left;
+        shell_leave_hook_for_test = NULL;
+        files_sync_wait_ms_for_test = 0;
+        TEST_ASSERT_TRUE(busy_done);
+        TEST_ASSERT_EQUAL_INT(0, shell_execute("write /mnt/files/after_busy.txt ok"));
+        TEST_ASSERT_EQUAL_INT(0, shell_execute("rm /mnt/files/after_busy.txt"));
+    }
+    TEST_ASSERT_FALSE(early[0]);
+    TEST_ASSERT_FALSE(done[0]);
+    TEST_ASSERT_TRUE(left[0]);              /* waited, then went on */
+    TEST_ASSERT_EQUAL_INT(0, rc[0]);
+    TEST_ASSERT_FALSE(early[1]);
+    TEST_ASSERT_TRUE(done[1]);
+    TEST_ASSERT_FALSE(left[1]);             /* gave up and refused */
+    TEST_ASSERT_NOT_EQUAL(0, rc[1]);
+}
+
+/* The unmount of a shutdown gives up as well, and the mount stays in use. */
+static void test_unmount_gives_up_on_a_busy_store(void)
+{
+    struct files_store s;
+
+    if (cpus_online < 2) {
+        return;
+    }
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_store());
+    STEP(boot(&s));
+    memset(&io_test, 0, sizeof(io_test));
+    io_test.s = &s;
+    card.sync_us = 300000;
+    card.in_sync = &io_test.go;
+    TEST_ASSERT_NOT_NULL(io_spawn("io_hold", io_hold_task, 1, NULL));
+    const bool in_sync = wait_flag(&io_test.go);
+    const int rc = littlefs_unmount_timeout(s.mnt, 50);
+    littlefs_thaw(s.mnt);                   /* waits for nothing */
+    const bool still_held = card.syncing;   /* the first operation, all along */
+    card.in_sync = NULL;
+    card.sync_us = 0;
+    const bool done = wait_flag(&io_test.done);
+    TEST_ASSERT_TRUE(in_sync);
+    TEST_ASSERT_TRUE(still_held);
+    TEST_ASSERT_EQUAL_INT(LITTLEFS_ERR_BUSY, rc);
+    TEST_ASSERT_TRUE(done);
+    TEST_ASSERT_TRUE(has_text(&s, "/b", "held"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_unmount_timeout(s.mnt, 50));
+    s.mnt = NULL;
+    files_store_unmount(&s);
+}
+#endif
+
 /* ---- Runner ---- */
 
 #define RUN_CARD_TEST(fn) do { RUN_TEST(fn); card_destroy(); } while (0)
@@ -1359,5 +1788,16 @@ int test_suite_files_store(void)
     RUN_CARD_TEST(test_store_waiting_cpu_keeps_running);
     RUN_CARD_TEST(test_store_kill_during_card_io);
     RUN_CARD_TEST(test_store_adopts_old_backup_image);
+    RUN_CARD_TEST(test_sync_saves_open_files);
+    RUN_CARD_TEST(test_sync_reports_every_failure);
+    RUN_TEST(test_sync_reports_full_disk);
+    RUN_CARD_TEST(test_freeze_stops_changes);
+    RUN_CARD_TEST(test_commands_refuse_after_failed_sync);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_CARD_TEST(test_force_waits_for_nothing);
+    RUN_CARD_TEST(test_reboot_waits_for_other_commands);
+    RUN_CARD_TEST(test_reboot_while_files_are_busy);
+    RUN_CARD_TEST(test_unmount_gives_up_on_a_busy_store);
+#endif
     return UNITY_END();
 }

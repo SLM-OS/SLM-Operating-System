@@ -41,7 +41,7 @@ at boot to find or create the store's file.
 
 | Location | Survives a reboot | Where |
 |---|---|---|
-| `/mnt/files` on Pi 5 | Yes, checked in QEMU with an SD card; not yet checked on a board (#1551) | `0:/slmstore/files.lfs`, see [The store on the SD card](#the-store-on-the-sd-card) |
+| `/mnt/files` on Pi 5 | Yes, checked on pi-5-2 (2026-12-16): intact in 3 of 3 runs of write, `sync`, `shutdown`, power off and on (#1561), and over reboots and power cuts ([#1551](fact-sheets/storage.md)). Also checked in QEMU with an SD card | `0:/slmstore/files.lfs`, see [The store on the SD card](#the-store-on-the-sd-card) |
 | `/mnt/files` elsewhere | **No** | RAM disk, formatted at each boot |
 | `/boot/models` | Yes; read-only from SLM-OS | Jetson: `\slmos\models\*.gguf` on the NVMe ESP or the SD card |
 | `0:/slmstore/` (policy autoload) | Yes | Pi 5 FAT boot partition only; not a VFS path |
@@ -276,7 +276,9 @@ boot-test kernel keeps the RAM disk.
   the card reports that it has finished programming (CMD13). LittleFS writes
   data before the metadata that points to it, with a sync between, so a power
   cut leaves the state before or after the last change. A file that is still
-  open can lose what was written since its last sync.
+  open can lose what was written since its last sync: `sync`, `shutdown`,
+  `reboot` and `kernel activate` save open files too
+  ([`shell.md`](shell.md#sync-shutdown-and-reboot)).
 - If the card refuses a write, the close fails, and later changes fail too until
   the card has taken the pending sectors. The console says when that starts and
   when it ends.

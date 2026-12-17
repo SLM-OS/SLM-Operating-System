@@ -25,7 +25,7 @@ Available commands:
 Shell:
   clear        Clear screen
   help         List available commands
-  reboot       Restart the system
+  reboot       Save /mnt/files and restart (reboot [force])
 ...
 ```
 
@@ -83,7 +83,73 @@ command that takes the [shell lock](#commands-that-change-global-state).
 |---|---|---|
 | `clear` | All | Clear the screen |
 | `help [command]` | All | List commands, or show one command's help |
-| `reboot` † | All | Restart the system |
+| `reboot [force]` † (not with `force`) | All | Save `/mnt/files` and restart the system |
+| `shutdown [force]` † (not with `force`) | All | Save `/mnt/files` and power off (see [below](#sync-shutdown-and-reboot)) |
+| `sync` † | All | Write `/mnt/files` out to the SD card |
+
+#### sync, shutdown and reboot
+
+`sync` writes out every file in `/mnt/files`, those still open for writing
+included, and waits until the SD card reports that it has finished. It returns
+an error and names the reason if anything is not saved. A closed file is
+already saved, so `sync` matters for open ones, such as an `xput` upload.
+
+A write that failed since the last `sync` is reported too, once, also when the
+file is closed by now or the disk was full: the file can be incomplete. `sync`
+does not repeat the errors of `mkdir`, `rm` and `mv`, which changed no file
+content and reported them themselves.
+
+`shutdown`, `reboot` and `kernel activate` do the same first, and from then on
+`/mnt/files` takes no more changes from other sessions. If the sync fails they
+print `SYNC FAILED`, change nothing and stay up; a second try goes on if the
+failure was an earlier write and the card works. They wait for a file operation
+that another task has under way, at most 30 s; after that the sync counts as
+failed, because that operation may hang. Where `/mnt/files` is a RAM
+disk they say so and go on.
+
+With `force` they save nothing first, print that unsaved data is lost and go on.
+`reboot force` and `shutdown force` wait for no lock and no other task, so they
+work while the SD card, the file system or another session's command hangs.
+Files that were closed without an error are on the card already.
+
+Without `force`, `sync`, `shutdown` and `reboot` wait for the shell lock, so they
+never land inside another session's `kernel stage` or `kernel promote`; after a
+`shutdown` or `reboot` has started, neither of those can start. `reboot force`
+and `shutdown force` can interrupt both, like a power cut:
+
+- Inside `kernel promote` the card keeps a complete active kernel, the old one or
+  the new one. `kernel rollback` clears what is left over
+  ([Kernel replacement](#kernel-replacement-pi-5)).
+- Inside `kernel stage` the active kernel is not touched. The staged image is
+  incomplete, `kernel promote` refuses it, and it has to be staged again. Space
+  that the incomplete image took can stay lost until a host checks the card.
+
+`kernel activate force` skips only the save. It still waits for the shell lock
+and reads the card, so it is no way out when one of them hangs.
+
+Every session can run these commands, also one over the unauthenticated telnet
+port ([`security.md`](security.md#what-is-not-protected)).
+
+What `shutdown` does after that depends on the board:
+
+| Board | Power-off | To start again |
+|---|---|---|
+| Jetson | The firmware powers the system down; the wall power falls to 0 W | Cut the power, wait **at least 45 s**, power on. Never a quick power cycle (#1329) |
+| Pi 5 | The SoC resets into the Pi firmware, which halts. pi-5-2 stayed halted and drew about 1.2 W. Whether a board also switches its power off depends on its bootloader setting `POWER_OFF_ON_HALT` | Cut the power, power on |
+| QEMU ARM64 | QEMU exits | |
+| x86-64 | Only the CPU that runs the command halts. The other CPUs go on running and the machine stays on | Cut the power |
+
+Checked on 2026-12-16 with an image of `aca23852` (#1561):
+
+- pi-5-2: write, `sync`, `shutdown`, at least 48 s without power, power on: the
+  file was intact in 3 of 3 runs. After `shutdown` the console stayed silent for
+  10 s (checked once) and the wall power was 1.16 to 1.25 W with the outlet on.
+  A file written just before a `reboot`, without `sync`, was intact too (one run).
+- jetson-nano-2: `shutdown` took the wall power from 12.31 W to 0.0 W. After 50 s
+  without power the board reached the shell in 48.2 s (one run).
+
+The `force` forms and a `shutdown` while something hangs have not been run on a
+board.
 
 ### Filesystem commands
 
@@ -406,7 +472,7 @@ before making it permanent.
 |---|---|
 | `kernel status` | Boot volume and staged image |
 | `kernel stage <path>` | Copy an image of up to 16 MB to `0:/tryboot.img`, and its SHA-256 to `0:/tryboot.sha` |
-| `kernel activate` | Arm the firmware's one-shot tryboot and reset. The firmware then uses `tryboot.txt` (`deploy/pi5/tryboot.txt`) for one boot |
+| `kernel activate [force]` | Save `/mnt/files` ([as `reboot` does](#sync-shutdown-and-reboot)), arm the firmware's one-shot tryboot and reset. The firmware then uses `tryboot.txt` (`deploy/pi5/tryboot.txt`) for one boot |
 | `kernel promote` | Make the staged image the active kernel, `0:/kernel_2712.img`. Refused, with the active kernel unchanged, when `tryboot.sha` is missing or does not match `tryboot.img` |
 | `kernel rollback` | Delete the staged image and clear the tryboot flag |
 

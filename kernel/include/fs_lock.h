@@ -15,11 +15,16 @@
 #ifndef FS_LOCK_H
 #define FS_LOCK_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "pi_mutex.h"
 
 void fs_lock(pi_mutex_t *lock);
 void fs_unlock(pi_mutex_t *lock);
+
+/* False when the lock is still taken after wait_ms. Tries every 10 ms, so
+ * waiting fs_lock() callers go first. */
+bool fs_lock_timeout(pi_mutex_t *lock, uint32_t wait_ms);
 
 /* Calls of fs_lock() made with interrupts off on a CPU where tasks run with
  * them on: each is a caller that breaks the rule above. */

@@ -965,11 +965,6 @@ static int el0_run(struct task *t, char out[USER_ABI_REPORT_LEN])
     if (!t || msg_router_subscribe(USER_ABI_TOPIC, EL0_REPORT_IDX) != 0) {
         return -1;
     }
-    /* Pinned because of #1562, a separate bug: SP_EL0 is not saved across
-     * a context switch, so an EL0 task that blocks and resumes on another
-     * CPU has the wrong user stack pointer. On one CPU, with no other EL0
-     * task running, SP_EL0 keeps its value. Drop the pin with #1562. */
-    task_set_affinity(t, cpu_count > 1 ? 1u : 0u);
     uint32_t id = t->id;
     int took = -1;
     uint64_t start = timer_get_count();
@@ -1224,6 +1219,255 @@ static void test_syscall_recv_smallest_buffers(void)
     TEST_ASSERT_TRUE_MESSAGE(taken, "SYS_RECV with len 1 left the message");
     TEST_ASSERT_EQUAL_INT64(-1, rc2);
 }
+
+/* ----------------------------------------------------------------------------
+ * Registers that EL0 owns, across a context switch (#1562)
+ *
+ * SP_EL0 and TPIDR_EL0 are per-CPU registers that EL0 code changes and the
+ * kernel does not use, so a task keeps them only if the kernel saves them
+ * per task. Each test runs user_reg_probe_main() (kernel/src/user_smoke.c)
+ * and reads what it found from a page shared with it.
+ * ------------------------------------------------------------------------- */
+
+#define EL0_PROBE_VA        USER_MMAP_VA_START  /* the programs never mmap */
+#define EL0_PROBE_WAIT_MS   10000u
+#define EL0_PROBE_ROUNDS    3u      /* rounds that must follow the event tested */
+
+static union {
+    struct user_reg_probe p;
+    uint8_t page[4096];
+} el0_probe_page[2] __attribute__((aligned(4096)));
+
+/* A probe task: `t` is NULL if it could not be created. */
+struct el0_probe {
+    struct user_reg_probe *p;
+    struct task *t;
+    uint32_t id;
+};
+
+static struct el0_probe el0_probe_create(const char *name, uint32_t slot,
+                                         uint32_t depth, uint32_t spins, uint32_t cpu)
+{
+    struct el0_probe e = { .p = &el0_probe_page[slot].p };
+    memset(&el0_probe_page[slot], 0, sizeof(el0_probe_page[slot]));
+    e.p->depth = depth;
+    e.p->spins = spins;
+    e.t = task_create_user(name, user_reg_probe_main, (void *)(uintptr_t)EL0_PROBE_VA,
+                           TASK_PRIORITY_NORMAL);
+    if (!e.t) {
+        return e;
+    }
+    e.id = e.t->id;
+    /* Not VMM_FLAG_PMM_OWNED: the page outlives the task. */
+    if (vmm_user_map_page(e.t->user_l1_pa, EL0_PROBE_VA, (uint64_t)(uintptr_t)e.p,
+                          VMM_FLAGS_USER_DATA) != 0) {
+        e.t->state = TASK_TERMINATED;
+        task_destroy(e.t);
+        e.t = NULL;
+        return e;
+    }
+    task_set_affinity(e.t, cpu);
+    return e;
+}
+
+static bool el0_probe_alive(const struct el0_probe *e)
+{
+    struct task *t = e->t ? task_get(e->id) : NULL;
+    return t && t->state != TASK_TERMINATED;
+}
+
+/* Wait until e has finished `rounds` rounds. False if it died or was late. */
+static bool el0_probe_wait_rounds(const struct el0_probe *e, uint32_t rounds)
+{
+    uint64_t start = timer_get_count();
+    while (e->p->rounds < rounds) {
+        if (!el0_probe_alive(e) || el0_ms_since(start) >= EL0_PROBE_WAIT_MS) {
+            return false;
+        }
+        yield();
+    }
+    return true;
+}
+
+/* End e and wait for it. False if it is still there. */
+static bool el0_probe_stop(const struct el0_probe *e)
+{
+    uint64_t start = timer_get_count();
+    e->p->stop = 1;
+    while (el0_probe_alive(e)) {
+        if (el0_ms_since(start) >= EL0_PROBE_WAIT_MS) {
+            return false;
+        }
+        task_sleep_ms(1);
+    }
+    return true;
+}
+
+static void el0_probe_print(const char *what, const struct user_reg_probe *p)
+{
+    uart_printf("[el0] %s: %u rounds; SP wrong after %u syscalls (want 0x%lx got 0x%lx), "
+                "in %u spins (want 0x%lx got 0x%lx); TPIDR_EL0 first 0x%lx, "
+                "wrong after %u rounds (want 0x%lx got 0x%lx)\n",
+                what, p->rounds,
+                p->call_bad, (unsigned long)p->call_want, (unsigned long)p->call_got,
+                p->spin_bad, (unsigned long)p->spin_want, (unsigned long)p->spin_got,
+                (unsigned long)p->tls_first,
+                p->tls_bad, (unsigned long)p->tls_want, (unsigned long)p->tls_got);
+}
+
+/*
+ * Two EL0 tasks on CPU 1: `sleeper` blocks in SYS_SLEEP all the time,
+ * `spinner` mostly runs without a syscall. Returns NULL once both ran on
+ * past the point where the other one had run in between, else what went
+ * wrong. *preempted says whether the sleeper was seen to finish a round
+ * inside one spin, that is, whether an interrupt descheduled the spinner
+ * at EL0 (QEMU does that; Pi 5 and Jetson reschedule only tasks interrupted
+ * in the kernel, preempt.c).
+ */
+static const char *el0_run_interleaved(struct user_reg_probe *sleeper_out,
+                                       struct user_reg_probe *spinner_out,
+                                       bool *preempted)
+{
+    uint32_t cpu = cpu_count > 1 ? 1u : 0u;
+    const char *err = NULL;
+    struct el0_probe a = el0_probe_create("el0-sleeper", 0, 0x110, 0, cpu);
+    struct el0_probe b = el0_probe_create("el0-spinner", 1, 0x230, 5000000, cpu);
+
+    *preempted = false;
+    if (!a.t || !b.t) {
+        err = "could not create the EL0 tasks";
+    }
+    if (a.t) {
+        scheduler_add_task(a.t);
+        if (!el0_probe_wait_rounds(&a, 1) && !err) {
+            err = "the sleeping EL0 task did not run";
+        }
+    }
+    if (b.t) {
+        scheduler_add_task(b.t);
+    }
+
+    uint64_t start = timer_get_count();
+    uint32_t a0 = a.p->rounds;
+    while (!err) {
+        /* The sleeper finishing a round while the spinner stays in one spin
+         * means that the spinner was descheduled inside that spin. */
+        uint32_t in_spin = b.p->spinning, b_round = b.p->rounds, a_round = a.p->rounds;
+        yield();
+        uint32_t a_now = a.p->rounds;
+        __asm__ volatile("dmb ish" ::: "memory");
+        if (in_spin && a_now != a_round && b.p->spinning && b.p->rounds == b_round) {
+            *preempted = true;
+        }
+        if (a.p->rounds - a0 >= EL0_PROBE_ROUNDS && b.p->rounds >= EL0_PROBE_ROUNDS
+#if defined(PLATFORM_QEMU_VIRT)
+            && *preempted
+#endif
+        ) {
+            break;
+        }
+        if (!el0_probe_alive(&a) || !el0_probe_alive(&b)) {
+            err = "an EL0 task died";
+        } else if (el0_ms_since(start) >= EL0_PROBE_WAIT_MS) {
+            err = "the two EL0 tasks did not interleave in time";
+        }
+    }
+    /* Both stops, whatever happened: the pages must not be in use after. */
+    bool a_gone = !a.t || el0_probe_stop(&a);
+    bool b_gone = !b.t || el0_probe_stop(&b);
+    if (!err && (!a_gone || !b_gone)) {
+        err = "an EL0 task did not exit";
+    }
+    *sleeper_out = *a.p;
+    *spinner_out = *b.p;
+    el0_probe_print("sleeper", sleeper_out);
+    el0_probe_print("spinner", spinner_out);
+    return err;
+}
+
+/* One EL0 task that blocks on one CPU and is moved to another while it
+ * runs on. Returns NULL if it finished rounds there, else what went wrong. */
+static const char *el0_run_migrated(struct user_reg_probe *out)
+{
+    const char *err = NULL;
+    uint32_t to = cpu_count > 2 ? 2u : 0u;
+    struct el0_probe e = el0_probe_create("el0-mover", 0, 0x350, 0, 1);
+    if (!e.t) {
+        return "could not create the EL0 task";
+    }
+    scheduler_add_task(e.t);
+    if (!el0_probe_wait_rounds(&e, 1)) {
+        err = "the EL0 task did not run";
+    } else {
+        /* Sets cpu_affinity; assigned_cpu follows when a wake queues the
+         * task on the new CPU, so it proves the move. */
+        (void)sched_set_task_affinity(e.t, to);
+        uint64_t start = timer_get_count();
+        while (!err && __atomic_load_n(&e.t->assigned_cpu, __ATOMIC_ACQUIRE) != to) {
+            if (!el0_probe_alive(&e)) {
+                err = "the EL0 task died";
+            } else if (el0_ms_since(start) >= EL0_PROBE_WAIT_MS) {
+                err = "the EL0 task did not move";
+            }
+            yield();
+        }
+        if (!err && !el0_probe_wait_rounds(&e, e.p->rounds + EL0_PROBE_ROUNDS)) {
+            err = "the EL0 task did not run on after the move";
+        }
+    }
+    if (!el0_probe_stop(&e) && !err) {
+        err = "the EL0 task did not exit";
+    }
+    *out = *e.p;
+    el0_probe_print("mover", out);
+    return err;
+}
+
+/* Test (#1562): an EL0 task keeps its stack pointer when another EL0 task
+ * runs on the same CPU in between, whether it was descheduled in a syscall
+ * or by an interrupt. */
+static void test_el0_sp_kept_with_two_tasks_on_one_cpu(void)
+{
+    struct user_reg_probe sleeper, spinner;
+    bool preempted;
+    const char *err = el0_run_interleaved(&sleeper, &spinner, &preempted);
+    TEST_ASSERT_TRUE_MESSAGE(sleeper.call_bad == 0,
+        "an EL0 task came back from SYS_SLEEP with another task's SP_EL0 (#1562)");
+    TEST_ASSERT_TRUE_MESSAGE(spinner.spin_bad == 0,
+        "an EL0 task preempted by an interrupt resumed with another task's SP_EL0 (#1562)");
+    TEST_ASSERT_TRUE_MESSAGE(spinner.call_bad == 0,
+        "an EL0 task came back from SYS_YIELD with another task's SP_EL0 (#1562)");
+    TEST_ASSERT_TRUE_MESSAGE(err == NULL, err ? err : "");
+}
+
+/* Test (#1562): an EL0 task that blocks on one CPU and resumes on another
+ * keeps its stack pointer. */
+static void test_el0_sp_kept_across_cpu_migration(void)
+{
+    struct user_reg_probe mover;
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    const char *err = el0_run_migrated(&mover);
+    TEST_ASSERT_TRUE_MESSAGE(mover.call_bad == 0,
+        "an EL0 task resumed on another CPU with that CPU's SP_EL0 (#1562)");
+    TEST_ASSERT_TRUE_MESSAGE(err == NULL, err ? err : "");
+}
+
+/* Test (#1562): TPIDR_EL0, which EL0 can write and compilers use as the
+ * thread pointer, stays with its task too, and a new EL0 task does not
+ * start with the value of the last one. */
+static void test_el0_tpidr_kept_per_task(void)
+{
+    struct user_reg_probe sleeper, spinner;
+    bool preempted;
+    const char *err = el0_run_interleaved(&sleeper, &spinner, &preempted);
+    TEST_ASSERT_TRUE_MESSAGE(sleeper.tls_bad == 0 && spinner.tls_bad == 0,
+        "an EL0 task resumed with another task's TPIDR_EL0 (#1562)");
+    TEST_ASSERT_TRUE_MESSAGE(spinner.tls_first == 0,
+        "an EL0 task started with another task's TPIDR_EL0 (#1562)");
+    TEST_ASSERT_TRUE_MESSAGE(err == NULL, err ? err : "");
+}
 #endif /* ENABLE_BOOT_TESTS */
 #endif
 
@@ -1289,6 +1533,11 @@ int test_suite_syscall(void)
     RUN_TEST(test_el0_recv_after_component_slot_reused);
     RUN_TEST(test_el0_recv_terminates_payload);
     RUN_TEST(test_syscall_recv_smallest_buffers);
+
+    /* #1562: registers that EL0 owns survive a context switch */
+    RUN_TEST(test_el0_sp_kept_with_two_tasks_on_one_cpu);
+    RUN_TEST(test_el0_sp_kept_across_cpu_migration);
+    RUN_TEST(test_el0_tpidr_kept_per_task);
 #endif
 #endif
 

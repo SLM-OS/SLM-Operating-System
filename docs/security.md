@@ -31,7 +31,9 @@ a network where every host is trusted.
   the Jetson.** `NET_TELNETD_AUTOSTART` defaults to ON there: port 2323 on
   every interface gives anyone who can reach it the full shell, with no
   password and no encryption (the boot line says `unauthenticated — trusted
-  networks only`). It is off on QEMU and x86-64 builds. To turn it off: at
+  networks only`). That includes `shutdown`: a network peer can power the
+  board off, and it stays off until its power is cut and restored (#29,
+  #923). The telnet shell is off on QEMU and x86-64 builds. To turn it off: at
   run time `telnetd sessions`, `telnetd kick <id>` for each, then
   `telnetd stop` (stop closes only the listener; open sessions continue,
   and after it `telnetd sessions` no longer lists them). A `net restart`
@@ -321,8 +323,9 @@ Stored under `/mnt/files/etc/ssh/`. On the Jetson `/mnt/files` is a RAM disk,
 so the key and `/mnt/files/etc/passwd` are lost at reboot and a new key is
 generated (#1400). On the Pi 5 `/mnt/files` is a file on the SD card
 ([`filesystem.md`](filesystem.md#the-store-on-the-sd-card)), so both stay,
-unencrypted (see [What is not protected](#what-is-not-protected)); this is
-checked in QEMU, not yet on a board (#1551). When the boot log says that
+unencrypted (see [What is not protected](#what-is-not-protected)); on a
+board this is checked for files in `/mnt/files`, not for the key and the users
+themselves (#1551). When the boot log says that
 `/mnt/files is a RAM disk`, the Pi 5 also makes a new key and has no users.
 
 - `host_ed25519_key` — 32-byte raw seed (SLM-OS-native, not the

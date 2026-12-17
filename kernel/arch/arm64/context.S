@@ -13,8 +13,9 @@
  *   x0 = pointer to old task (struct task*), or NULL if first switch
  *   x1 = pointer to new task (struct task*)
  *
- * Saves callee-saved registers and FPU/SIMD state to old task's context,
- * then restores from new task's context.
+ * Saves callee-saved registers, the registers EL0 owns (SP_EL0, TPIDR_EL0)
+ * and FPU/SIMD state to old task's context, then restores from new task's
+ * context.
  *
  * The struct task and struct cpu_context offsets used below
  * (TASK_CONTEXT_OFFSET, CTX_*) come from task_layout.h, which task.h
@@ -47,9 +48,16 @@ switch_to:
     stp     x27, x28, [x2, #CTX_X27]
     stp     x29, x30, [x2, #CTX_X29]
 
-    /* Save stack pointer */
+    /* Save stack pointer, and the two per-CPU registers that EL0 code owns
+     * (#1562). The exception frame does not hold them, so this is the only
+     * copy a user task has while it is off the CPU. Done for every task:
+     * a kernel task carries the 0 its context was created with, so no
+     * task's value stays behind for the next one. */
     mov     x3, sp
-    str     x3, [x2, #CTX_SP]
+    mrs     x4, sp_el0
+    stp     x3, x4, [x2, #CTX_SP]           /* CTX_SP_EL0 is the second slot */
+    mrs     x3, tpidr_el0
+    str     x3, [x2, #CTX_TPIDR_EL0]
 
     /* Save FPU/SIMD registers (eager save for SLM workloads) */
     add     x3, x2, #CTX_V0
@@ -126,9 +134,14 @@ switch_to:
     ldp     q28, q29, [x3, #0x1C0]
     ldp     q30, q31, [x3, #0x1E0]
 
-    /* Restore stack pointer */
-    ldr     x3, [x2, #CTX_SP]
+    /* Restore stack pointer, SP_EL0 and TPIDR_EL0. The kernel runs on
+     * SP_ELx and uses neither EL0 register; the ERET to EL0 synchronizes
+     * them, so no ISB here. */
+    ldp     x3, x4, [x2, #CTX_SP]
     mov     sp, x3
+    msr     sp_el0, x4
+    ldr     x3, [x2, #CTX_TPIDR_EL0]
+    msr     tpidr_el0, x3
 
     /* Restore callee-saved general purpose registers */
     ldp     x19, x20, [x2, #CTX_X19]
@@ -152,7 +165,7 @@ switch_to:
     msr     daif, x3
 
     /* Return to new task (x30 holds return address). x0 still holds
-     * this call's `old` argument (the restore half above uses only x1-x3),
+     * this call's `old` argument (the restore half above uses only x1-x4),
      * so a resumed task's switch_to returns the task this CPU just left,
      * and a new task's task_entry_wrapper passes it on (#1213). */
     ret
