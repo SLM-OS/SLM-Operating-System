@@ -119,7 +119,7 @@ fi
 #    group), and each C binary is built under $(BUILD_DIR), not a fixed
 #    build/ path.
 HOST_TESTS="test-ga10b-bringup test-vbios test-nvfw test-bringup test-falcon
-            test-gsp-platform test-rpc test-gsp-extract test-check-braces"
+            test-gsp-platform test-rpc test-gsp-extract test-check-braces test-ci-apt"
 for args in "" "PLATFORM=X86_64" "RUNTIME_TEST=OFF" "NET_SSHD=ON RUNTIME_TEST=OFF"; do
     # shellcheck disable=SC2086
     prereqs=$(test_prereqs $args)
