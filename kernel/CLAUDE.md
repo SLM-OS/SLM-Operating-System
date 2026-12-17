@@ -268,16 +268,27 @@ the SGI_RESCHED that `smp_notify_cpu()` sends (#1396). See
 
 ## ARM64 Hardware Timer IRQs — patched BL31 + cooperative fallback
 
-**Original blocker (still true on stock TF-A).** The GIC on Pi 5 and
-Jetson runs with two security states; the Group register that routes
-a PPI to IRQ vs FIQ is owned by EL3 firmware and Non-secure writes
-are silently ignored. With stock TF-A neither platform delivers
-hardware timer IRQs to EL1/EL2. Pi 5 evidence:
-`docs/archive/investigations/pi5-preemption-resolution.md`. Jetson
-evidence: `docs/archive/investigations/jetson-preemption-investigation.md`
-— 8-path empirical investigation confirmed every NS-accessible route
-was blocked (PPIs/SGIs/SPIs all Group 0, ICC_IGRPEN0 reads trap to
-EL3, SCR_EL3.FIQ=1 routes FIQ to EL3).
+**Original blocker (still true on the stock Jetson BL31; on Pi 5 only
+at EL1).** The GIC on Pi 5 and Jetson runs with two security states;
+the Group register that routes a PPI to IRQ vs FIQ is owned by EL3
+firmware and Non-secure writes are silently ignored.
+- **Pi 5, kernel at NS-EL1:** the firmware's built-in BL31 delivered
+  no hardware timer IRQs. Evidence:
+  `docs/archive/investigations/pi5-preemption-resolution.md`.
+- **Jetson, kernel at NS-EL2 with VHE (after a kexec), stock tegra234
+  BL31:** no timer IRQs. Evidence:
+  `docs/archive/investigations/jetson-preemption-investigation.md` —
+  8-path empirical investigation confirmed every NS-accessible route
+  was blocked (PPIs/SGIs/SPIs all Group 0, ICC_IGRPEN0 reads trap to
+  EL3, SCR_EL3.FIQ=1 routes FIQ to EL3). This is why
+  `JETSON_HW_TICK=OFF` exists for stock-BL31 boards.
+
+On Pi 5 the blocker does not hold at EL2: with the kernel at EL2
+(#683) the PPI 26 tick also arrives on the firmware's built-in BL31
+(pi-5-2 ran the default build on it until its armstub was installed
+on 2026-12-08; `bench irq` took 200 ticks on CPU 0 on 2026-12-07,
+`docs/evidence/bench-1394/pi5-2-final-72581507.txt`; `docs/smp.md`
+"Secondary-CPU Preemption").
 
 **Resolution — patched BL31 + EL2/VHE per platform.**
 
@@ -287,7 +298,9 @@ EL3, SCR_EL3.FIQ=1 routes FIQ to EL3).
   restoring NS access to GIC group routing. Combined with the
   EL2/VHE pivot (#683) and the `cnthp_*_el2`-direct path in
   `timer.c` (PR #742), PPI 26 (CNTHP, the Hyp Physical Timer) now
-  delivers per-CPU at EL2 via `VBAR_EL2`. **Default Pi 5 build ships
+  delivers per-CPU at EL2 via `VBAR_EL2`. At EL2 the patch is not
+  needed for the tick (see above); `deploy/pi5/config.txt` still
+  loads it as the armstub. **Default Pi 5 build ships
   `SECONDARY_PREEMPT=ON / COOP_PREEMPT=OFF`** (#777): the Makefile
   sets `SECONDARY_PREEMPT ?= ON` for `PLATFORM=RASPI5` and CMake
   defaults `COOP_PREEMPT` to OFF there. Running tasks are preemptible
