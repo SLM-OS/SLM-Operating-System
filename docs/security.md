@@ -49,7 +49,8 @@ a network where every host is trusted.
   host-key seed under `/mnt/files/etc/ssh/` included. After a telnet shell
   was reachable by anyone untrusted, run `sshd regenerate-host-key` (it
   stops the listener; `sshd start` brings it back) and change every
-  password. On the Jetson a reboot also discards both; on a Pi 5 it does not
+  password. If the new key cannot be saved, the command fails and the listener
+  stays up with the old key. On the Jetson a reboot also discards both; on a Pi 5 it does not
   (#1551; see
   [Host-key persistence](#host-key-persistence)).
 - **A debugging build accepts every SSH login.** `NET_SSHD_DEMO_ALLOW_ALL=ON`

@@ -109,7 +109,7 @@ static struct {
     size_t   len;
     const char *payload;        /* what read_buf delivers, then "closed" */
     size_t   payload_left;
-    bool     fail_after_read;   /* the card fails once the payload was read */
+    bool     fail_after_read;   /* the card fails once all of the payload was read */
 } peer;
 
 static void peer_write(struct shell_io *io, const char *buf, size_t len)
@@ -132,7 +132,7 @@ static int peer_read_buf(struct shell_io *io, char *dst, int max_len)
     memcpy(dst, peer.payload, n);
     peer.payload += n;
     peer.payload_left -= n;
-    if (peer.fail_after_read) {
+    if (peer.fail_after_read && peer.payload_left == 0) {
         arm(ALWAYS);
     }
     return (int)n;
@@ -400,6 +400,20 @@ static void test_xput_bin_reports_failed_close(void)
         TEST_ASSERT_TRUE(shell_execute("xput-bin " MNT "/f 5") != 0);
         TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN err received=3 reason=closed\r\n"));
         TEST_ASSERT_TRUE(holds("new", 3));
+    }
+    teardown();
+
+    /* The card refuses the second block (a block is 128 KB): the first one was
+     * taken, but LittleFS drops it with the failed file. */
+    static char big[140000];
+    if (setup()) {
+        peer.payload = big;
+        peer.payload_left = sizeof(big);
+        peer.fail_after_read = true;
+        TEST_ASSERT_TRUE(shell_execute("xput-bin " MNT "/f 140000") != 0);
+        arm(0);
+        TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN err received=0 reason=write\r\n"));
+        TEST_ASSERT_TRUE(holds("", 0));
     }
     teardown();
 }
