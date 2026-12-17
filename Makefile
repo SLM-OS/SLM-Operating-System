@@ -1247,21 +1247,28 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # `make test` runs the cheap host unit tests (#1470): the GA10B host tests
 # (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing), the VBIOS,
 # firmware-wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim and
-# RPC ring tests, the GSP firmware extraction script's failure modes and
-# the brace checker's own tests. A failing one fails `make test` and CI's
+# RPC ring tests, the GSP firmware extraction script's failure modes, the
+# brace checker's own tests and the CI apt helper's (#1549). A failing one fails `make test` and CI's
 # qemu-test job; CI also runs them as their own host-test job
 # (`make -k host-unit-tests`). The C binaries go under $(BUILD_DIR), so two
 # `make test` runs with different BUILD_DIRs don't overwrite each other's
-# (as runtime-test, #1365 L5); the two script tests work in mktemp dirs.
+# (as runtime-test, #1365 L5); the three script tests work in mktemp dirs.
 # They are host tests, independent of PLATFORM, and run on every
 # platform's `make test`. test-oplib-shaders runs in `make test` too, its
 # real shader build only when nvcc is present (test-oplib-shaders-if-nvcc);
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
-    test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces
+    test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
+    test-ci-apt
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
+
+# No CI job contacts packages.microsoft.com (#1549): the apt helper's tests,
+# and a check that every workflow apt step goes through it.
+.PHONY: test-ci-apt
+test-ci-apt:
+	@bash scripts/tests/test-ci-apt.sh
 
 # Each kernel's configure rule must wait for the Rust build (#1144).
 .PHONY: test-build-order

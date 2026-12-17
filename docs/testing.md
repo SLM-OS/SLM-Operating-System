@@ -309,10 +309,11 @@ independent of `PLATFORM`:
 | `test-rpc` | GSP-RM RPC ring arithmetic and channel init |
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
+| `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the update retry; also fails when a workflow or `scripts/ci` script calls apt directly |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
-don't overwrite each other's binaries; the two script tests work in `mktemp`
+don't overwrite each other's binaries; the three script tests work in `mktemp`
 directories. A failing one fails `make test` before the QEMU suite runs.
 Each C source is compiled to its own object (`$(BUILD_DIR)/host-tools/obj/<binary>/`)
 with `-MMD -MP`, so a rerun compiles only the sources that changed or that
