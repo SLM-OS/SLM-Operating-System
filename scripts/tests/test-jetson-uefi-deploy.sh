@@ -71,9 +71,11 @@ while read -r n l; do printf "Boot%s* %s\tHD()/File(x)\n" "$n" "$l"; done < "$E"
 stub stat 'echo 1'
 stub systemctl 'echo "systemctl $*" >> "$T_LOG"'
 stub udevadm 'echo "udevadm $*" >> "$T_LOG"'
-# ssh runs the remote command line locally; scp copies to $T/rtmp.
-printf '#!/usr/bin/env bash\nexec bash -c "$*"\n' > "$T/sshshim"
-printf '#!/usr/bin/env bash\ncp "$1" "${2#root@*:}"\n' > "$T/scpshim"
+# ssh runs the remote command line locally; scp copies to $T/rtmp. Both
+# log every call (the reachability probe included), so "the board was
+# not contacted" is an empty log.
+printf '#!/usr/bin/env bash\necho "ssh-call" >> "$T_LOG"\nexec bash -c "$*"\n' > "$T/sshshim"
+printf '#!/usr/bin/env bash\necho "scp-call" >> "$T_LOG"\ncp "$1" "${2#root@*:}"\n' > "$T/scpshim"
 
 # drop_caches is a FIFO whose reader logs each write in order.
 mkfifo "$T/drop"
@@ -358,11 +360,16 @@ if run --session 192.0.2.1 "$T/new.efi" && has '^systemctl reboot' && ! has '^sy
     ok "session without --no-reboot still reboots, no poweroff"
 else fail "session: reboot vs poweroff"; show; fi
 # A failed check: no BootNext, no poweroff (dirty FAT after the write; a
-# lost write seen on the fresh mount; dirty FAT before the write).
+# lost write seen on the fresh mount; dirty FAT before the write). The
+# only place the script starts the background poweroff or reboot is just
+# after it prints "powering off" or "rebooting", synchronously: no such
+# line in the output means none was started, which does not race with a
+# late background stub the way an absent log line alone would.
 for v in FSCK_FAIL_AT=2 STALE_RO=1 FSCK_FAIL_AT=1; do
     reset
     export "${v?}"; run --session --no-reboot 192.0.2.1 "$T/new.efi"; rc=$?; unset "${v%%=*}"
-    if [ "$rc" != 0 ] && ! has '^bootnext|^systemctl|^bootorder' && [ ! -f "$T/bootnext" ]; then
+    if [ "$rc" != 0 ] && ! grep -qE "powering off|rebooting" "$T/out" \
+       && ! has '^bootnext|^systemctl|^bootorder' && [ ! -f "$T/bootnext" ]; then
         ok "no-reboot, failed check ($v): exit $rc, no BootNext, no poweroff"
     else fail "no-reboot, failed check ($v): rc=$rc"; show; fi
 done
@@ -384,6 +391,17 @@ refuse "--bootnext" "goes with --session only" --bootnext --no-reboot 192.0.2.1
 refuse "--put" "goes with --session only" --put --no-reboot 192.0.2.1 "$T/new.efi" EFI/x.efi
 BOOT=none refuse "BOOT=none" "with BOOT=none" --session --no-reboot 192.0.2.1 "$T/new.efi"
 refuse "two mode options" "give one mode option" --session --check --no-reboot 192.0.2.1
+# A --no-reboot after the board IP must not be dropped (critic round 1:
+# `--session <ip> <img> --no-reboot` rebooted the board): any option word
+# after the IP, or a surplus argument, is refused before the board.
+refuse "trailing --no-reboot after the image" "after the board IP" --session 192.0.2.1 "$T/new.efi" --no-reboot
+refuse "trailing --no-reboot after the IP" "after the board IP" --session 192.0.2.1 --no-reboot
+refuse "option after the IP (deploy)" "after the board IP" 192.0.2.1 "$T/new.efi" --session
+refuse "surplus argument (--session)" "takes at most 2" --session --no-reboot 192.0.2.1 "$T/new.efi" extra
+refuse "surplus argument (--check)" "takes at most 2" --check 192.0.2.1 abcdefabcdefabcd extra
+refuse "surplus argument (--session-clear)" "takes at most 1" --session-clear 192.0.2.1 extra
+refuse "no board IP" "no board IP" --session --no-reboot
+BOOT=bogus refuse "BOOT=bogus" "BOOT must be next or none" --session --no-reboot 192.0.2.1 "$T/new.efi"
 
 # The waits above were near zero; a real board keeps the 1 s defaults.
 if grep -qF 'tick="${JUD_ESP_TICK:-1}"' "$SCRIPT" && grep -qF 'reboot_delay="${JUD_REBOOT_DELAY:-1}"' "$SCRIPT"; then

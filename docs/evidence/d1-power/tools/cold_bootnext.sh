@@ -2,7 +2,8 @@
 # cold_bootnext.sh <ip> slmos|linux - leave jetson-nano-1's SD Linux shut down,
 # ready for a cold power-on through labctl.
 #
-#   slmos  one-off owner exception (2026-12-14, #1539): set BootNext by hand on
+#   slmos  one-off owner exception (2026-12-15 UTC, the evening of
+#          2026-12-14 Pacific; #1539): set BootNext by hand on
 #          the "SLM-OS Session" entry the deploy script created. Nothing else is
 #          written: only `efibootmgr --bootnext`. Refuses to power off unless
 #          BootNext then names that entry and BootOrder is the as-found one.

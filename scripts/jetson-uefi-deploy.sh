@@ -77,6 +77,10 @@
 # cycle follows BootOrder again. --session-clear deletes the file and
 # the entry, and a BootNext still pointing at it.
 #
+# Options come before <board-ip>. An option word after it, or more
+# arguments than the mode takes, is a usage error (exit 2) before the
+# board is contacted, so a trailing --no-reboot is never ignored.
+#
 # --no-reboot (#1539) goes with --session only, in either order
 # (`--session --no-reboot` or `--no-reboot --session`): the same write,
 # flush, on-disk checks and BootNext to "SLM-OS Session", then
@@ -104,7 +108,8 @@
 # probing, retry; #1328), 6 = NOT_PE (the image, or an .efi given to
 # --put, is not a PE image; refused on the host, nothing copied),
 # 2 = usage (including --no-reboot outside --session, or with
-# BOOT=none), 1 = anything else (fsck, checksum, ssh, missing entry).
+# BOOT=none; no board IP; an option after the board IP; surplus
+# arguments), 1 = anything else (fsck, checksum, ssh, missing entry).
 #
 # BootNext is consumed by the firmware on the next boot; a power cycle
 # (labctl power_cycle) then follows BootOrder. On a board whose BootOrder
@@ -128,7 +133,8 @@
 # board always gets the defaults: JUD_ESP_TICK, the seconds one step of
 # the ESP_WAIT_SECS wait sleeps (1), and JUD_REBOOT_DELAY, the seconds
 # between "rebooting" and `systemctl reboot` (or "powering off" and
-# `systemctl poweroff`) (1, so the ssh session closes first). The host test sets both near zero.
+# `systemctl poweroff`) (1, so the ssh session closes first). The host
+# test sets both near zero.
 
 set -euo pipefail
 
@@ -153,16 +159,27 @@ while [ $# -gt 0 ]; do
     [ -z "$MODE_OPT" ] || { echo "jetson-uefi-deploy: $MODE_OPT and $1: give one mode option" >&2; exit 2; }
     MODE=$m; MODE_OPT=$1; shift
 done
-if [ "$NO_REBOOT" = 1 ]; then
-    [ "$MODE" = session ] || {
-        echo "jetson-uefi-deploy: --no-reboot goes with --session only (got ${MODE_OPT:-a plain deploy}): it stages the session image, sets BootNext to it and powers off for a cold boot (#1539)" >&2
-        exit 2; }
-    [ "${BOOT:-next}" = next ] || {
-        echo "jetson-uefi-deploy: --no-reboot with BOOT=$BOOT: no BootNext would be set, so the power-on would not boot the session image" >&2
-        exit 2; }
-fi
+usage() {
+    echo "jetson-uefi-deploy: $*" >&2
+    echo "usage: $0 [--restore|--clear-prev|--session [--no-reboot]|--session-clear|--bootnext|--clear-bootnext|--put|--rm|--check] <board-ip> ..." >&2
+    exit 2
+}
+[ $# -gt 0 ] || usage "no board IP"
+# Options go before the board IP. An option word after it, or more
+# arguments than the mode takes, is refused before the board is
+# contacted: a `--no-reboot` placed last would otherwise be ignored and
+# the board rebooted (#1539 review).
+case "$MODE" in
+    deploy|session|check|rm) max=2 ;;
+    put) max=3 ;;
+    *) max=1 ;;
+esac
+for a in "$@"; do
+    case "$a" in -*) usage "option '$a' after the board IP: options go first" ;; esac
+done
+[ $# -le "$max" ] || usage "${MODE_OPT:-deploy} takes at most $max argument(s), got $#: $*"
 
-BOARD="${1:?usage: $0 [--restore|--clear-prev|--session [--no-reboot]|--session-clear|--bootnext|--clear-bootnext|--put|--rm|--check] <board-ip> ...}"
+BOARD="$1"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ESP_DEV="${ESP_DEV:-/dev/disk/by-partlabel/SLMOS-ESP}"
 ENTRY_LABEL="${ENTRY_LABEL:-SLM-OS NVMe}"
@@ -173,6 +190,14 @@ ESP_WAIT_SECS="${ESP_WAIT_SECS:-30}"
 PREV="${PREV:-refuse}"
 case "$BOOT" in next|none) ;; *) echo "jetson-uefi-deploy: BOOT must be next or none" >&2; exit 2 ;; esac
 case "$PREV" in refuse|replace|none) ;; *) echo "jetson-uefi-deploy: PREV must be refuse, replace or none" >&2; exit 2 ;; esac
+if [ "$NO_REBOOT" = 1 ]; then
+    [ "$MODE" = session ] || {
+        echo "jetson-uefi-deploy: --no-reboot goes with --session only (got ${MODE_OPT:-a plain deploy}): it stages the session image, sets BootNext to it and powers off for a cold boot (#1539)" >&2
+        exit 2; }
+    [ "$BOOT" = next ] || {
+        echo "jetson-uefi-deploy: --no-reboot with BOOT=$BOOT: no BootNext would be set, so the power-on would not boot the session image" >&2
+        exit 2; }
+fi
 if [ -n "${JUD_SSH:-}" ]; then read -r -a SSH <<< "$JUD_SSH"
 else SSH=(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$BOARD"); fi
 if [ -n "${JUD_SCP:-}" ]; then read -r -a SCP <<< "$JUD_SCP"
