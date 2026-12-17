@@ -207,10 +207,11 @@ second measurement after the review fixes):
 | ARM64 | 115.3, 117.7, 114.7, 109.9, 110.0, 113.4 | 108.1, 107.9, 106.2 | +6.1 s |
 | x86-64 | 64.5, 56.5, 58.6 | 64.0, 65.1, 54.2, 60.3, 59.2 | no measurable difference (-0.7 s) |
 
-`TEST_TIMEOUT` is a hang guard, not a time budget: the ARM64 suite runs
-within a few seconds of 120 s on a loaded host, and one LOCKDEP=ON run in the
-first measurement was killed at 120 s while still making progress, so ARM64
-uses 180 s (x86-64 keeps 120 s; #1446).
+`TEST_TIMEOUT` is a hang guard, not a time budget: at the time of these
+measurements the ARM64 suite ran within a few seconds of 120 s on a loaded
+host, and one LOCKDEP=ON run was killed at 120 s while still making progress.
+ARM64 therefore got 180 s, and 240 s since the suite grew (x86-64 keeps 120 s;
+#1446).
 
 Memory with lockdep on: about 370 KiB of BSS in `lockdep.c` (class table,
 edge matrix and edge records, reported list, per-CPU and per-task stacks),

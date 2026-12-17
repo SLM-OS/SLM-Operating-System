@@ -1717,12 +1717,12 @@ gdb:
 TEST_OUTPUT := $(BUILD_DIR)/test-output.log
 # The NET_SSHD=ON suite runs real scrypt (N=2^15) under TCG and needs
 # ~3-4 min, so it gets a longer cap (#1068).
-# TEST_TIMEOUT is a hang guard, not a time budget. The ARM64 suite takes
-# 103-111 s under TCG on a loaded host, and with LOCKDEP=ON (the test
-# kernel default, #1365) a few seconds more; at 120 s one run in three
-# was killed while still making progress (#1446). ARM64 gets 180 s;
-# x86-64 (62-64 s) keeps 120 s.
-TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,$(if $(filter X86_64,$(PLATFORM)),120,180))
+# TEST_TIMEOUT is a hang guard, not a time budget: a limit near the normal
+# run time kills runs that are still making progress, as 120 s did (#1446).
+# The ARM64 suite took up to 170 s on a loaded host with the card tests of
+# #1551 and #1552 (2026-12-16), so ARM64 gets 240 s; x86-64 (about 60-70 s)
+# keeps 120 s.
+TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,$(if $(filter X86_64,$(PLATFORM)),120,240))
 # Hard memory limit for QEMU process (host RSS, not guest RAM).
 # systemd-run enforces this via cgroups — kernel OOM-kills QEMU if exceeded.
 # Guest RAM is QEMU_TEST_MEMORY; this caps total process memory including overhead.
