@@ -21,7 +21,7 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 | Max path length | `VFS_MAX_PATH` (128) | Same | Same | Same |
 | Shell file commands | `ls cd pwd cat write append mkdir rm mv cp touch stat tree wc hexdump grep find df truncate put xput xput-bin xget-bin` | Same | Same | Same |
 | File handle generation counter | ✅ (prevents stale-handle reuse) | ✅ | ✅ | ✅ |
-| Locking | One spinlock per LittleFS mount; no VFS-wide lock | Same | Same | Same |
+| Locking | One sleeping lock per LittleFS mount (`kernel/include/fs_lock.h`, a `pi_mutex`), held for the whole operation, card I/O included, with interrupts on; waiting tasks sleep (#1596). No VFS-wide lock | Same | Same | Same |
 | Model files from the VFS | ONNX `model load <path>`, GGUF `slm load <path>` | Same | Same; GGUF from `/boot/models` without a copy | Same |
 | Embedded assets | Lua scripts, ONNX models, AI policy weights in the image | Same | Same | Same |
 
@@ -42,4 +42,4 @@ Block devices, VFS, filesystem backends. Narrative: [`filesystem.md`](../filesys
 - [`archive/plans/dynamic-kernel-replace-plan.md`](../archive/plans/dynamic-kernel-replace-plan.md) (original boot-media and kernel staging plan)
 - `kernel/drivers/ramdisk.c`, `kernel/drivers/sdhci.c`, `kernel/src/boot_media.c`, `kernel/src/boot_models.c`
 
-*Last updated: 15 December 2026*
+*Last updated: 17 December 2026*

@@ -297,11 +297,13 @@ EL3, SCR_EL3.FIQ=1 routes FIQ to EL3).
   `make kernel PLATFORM=RASPI5 SECONDARY_PREEMPT=OFF
    EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`.
 - **Jetson (`tools/tfa-patches/0004-SLM-OS-Jetson-IRQ-routing-patches.patch`,
-  PR #746, May 2026):** structurally identical change against
-  NVIDIA's tegra234 BL31 — `SCR_EL3.IRQ/FIQ` cleared in
-  `setup_ns_context`, `GICR_IGROUPR0=0xFFFFFFFF` written from both
-  `tegra_gic_init` (primary CPU) and `tegra_gic_pcpu_init`
-  (secondary CPUs on warmboot). PPI 26 (CNTHP) delivers per-CPU to
+  PR #746, May 2026):** a narrower change against NVIDIA's tegra234
+  BL31. It clears `SCR_EL3.IRQ` only, in `setup_ns_context`;
+  `SCR_EL3.FIQ` stays set, because SDEI's RAS error reports need
+  Group 0 FIQs routed to EL3. It puts the PPIs, not the SGIs, in
+  Group 1 (`GICR_IGROUPR0 |= 0xFFFF0000`) from `tegra_gic_init`
+  (primary CPU), `tegra_gic_pcpu_init` (secondary CPUs on warmboot)
+  and `tegra_gic_restore` (resume). PPI 26 (CNTHP) delivers per-CPU to
   NS-EL2 via `VBAR_EL2`. **Default Jetson build now
   ships `JETSON_HW_TICK=ON / SECONDARY_PREEMPT=ON / COOP_PREEMPT=OFF`**
   (PR #755). Override with `make kernel PLATFORM=JETSON_ORIN_NANO
@@ -956,4 +958,4 @@ reserve map vs root-node `memreserve` property, `/chosen` entropy,
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 17 December 2026*

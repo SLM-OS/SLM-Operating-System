@@ -284,9 +284,7 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
 - Power telemetry from the boards' own sensors
   ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
 - Pi 5 Ethernet under bulk traffic
-  ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)) and
-  cross-CPU wake without waiting for a tick
-  ([#1396](https://github.com/SLM-OS/SLM-Operating-System/issues/1396)).
+  ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).
 - User/kernel separation
   ([#29](https://github.com/SLM-OS/SLM-Operating-System/issues/29)) and
   run-time model-weight loading
