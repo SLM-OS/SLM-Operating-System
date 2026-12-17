@@ -177,7 +177,7 @@ the inputs fixed, evaluated on held-out traces, is
 | Boot to shell | ✅ | ✅ SD card | ✅ straight from UEFI firmware | ✅ QEMU and PC |
 | SMP with hardware-timer preemption | ✅ 4 cores | ✅ 4 cores | ✅ 6 cores | ✅ |
 | Networking (telnet, optional SSH) | ✅ | 🟡 bulk traffic fails (#1425) | ✅ USB Ethernet and RJ45 | 🟡 QEMU only |
-| Persistent file storage | ❌ | ✅ `/mnt/files` on the SD card | ❌ | ❌ |
+| Persistent file storage | ❌ | ✅ `/mnt/files` on the SD card. Files closed before a power cut survive it ([#1577](https://github.com/SLM-OS/SLM-Operating-System/pull/1577)), and files survived `shutdown` and a power-off in 3 of 3 runs ([#1588](https://github.com/SLM-OS/SLM-Operating-System/pull/1588)). Limits ([#1596](https://github.com/SLM-OS/SLM-Operating-System/pull/1596), [measured](docs/filesystem.md#time-with-interrupts-off)): the first write after a boot takes about 1.2 s with 24 MB stored, and closing a large file blocks other `/mnt/files` users, for up to 5.9 s with a 7.9 MB file | ❌ | ❌ |
 | Language models on the CPU | ✅ small models | 🟡 small models only | ✅ | 🟡 |
 | Language models on the GPU | — | — | ✅ Qwen2.5-1.5B, Llama-3.2-1B | ❌ blocked (#185) |
 | Camera (IMX219) | — | — | ✅ | — |
@@ -312,4 +312,4 @@ completing `LICENSES.md`, is
 [#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258). A Jetson
 image also embeds NVIDIA's GPU firmware, which is under NVIDIA's terms, not MIT.
 
-*Last updated: 15 December 2026*
+*Last updated: 17 December 2026*

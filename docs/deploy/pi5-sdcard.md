@@ -206,6 +206,7 @@ lists the commands.
 
 After provisioning, an update only replaces the file `kernel=` names in
 `config.txt` (`kernel_2712.img`). On a personal bench, power the Pi off
+(from a running SLM-OS, `shutdown` first: it saves `/mnt/files`, #1561)
 and put the card in the host's reader; a lab card behind an SDWire uses
 [`pi5-sdwire.md`](pi5-sdwire.md) instead.
 
@@ -374,4 +375,4 @@ retry.
 
 ---
 
-*Last updated: 8 December 2026 (D2 batch 5: tryboot file names, `slmos>` prompt, lab-card note, labctl scope for lab boards)*
+*Last updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off; 8 December, batch 5: tryboot file names, `slmos>` prompt, lab-card note, labctl scope for lab boards)*
