@@ -438,6 +438,7 @@ A filesystem other than LittleFS implements `struct vfs_fs_ops` and calls
 | `test_vfs.c` | Virtual tree, lookup, virtual file contents |
 | `test_littlefs.c` | RAM disk, LittleFS wrapper, stale handles, VFS mounts |
 | `test_files_store.c` | The SD card store: power cuts, damage, card errors, full card, old format, interrupts on during card I/O, waiting and killed tasks |
+| `test_fs_write_errors.c` | A refused card write at every point of `write`, `put`, `append`, `cp`, `touch`, `truncate`, `xput`, `xput-bin` and the SSH key and user saves: the command fails (#1579) |
 | `test_fat32.c`, `test_sdhci.c`, `test_boot_media.c` | FatFs, the SD driver, the boot-media gate and reference count |
 | `test_sdhci_busy.c` | The SD driver with a controller in software: a busy card, a second user during that time, errors at its end, callers with interrupts off |
 | `test_boot_models.c` | Firmware-delivered models |

@@ -41,6 +41,17 @@ static uint32_t shell_checksum32_update(uint32_t checksum,
     return checksum;
 }
 
+/* Say that closing a written file failed, and return the command's result.
+ * LittleFS keeps the end of a file in its cache until the close, so a write the
+ * card refuses can show up only there. The file then holds what it held before,
+ * unless only the last sync failed (#1579). */
+static int report_close_error(const char *cmd, const char *path, int err)
+{
+    shell_printf("%s: %s: Not saved, closing the file failed (error %d)\r\n",
+                 cmd, path, err);
+    return -1;
+}
+
 /* Close a held xput fd if any, then zero the session-specific
  * upload state. Safe to call when no fd is open (the close path
  * is gated on `mnt` being non-NULL — which is the authoritative
@@ -54,22 +65,26 @@ static uint32_t shell_checksum32_update(uint32_t checksum,
  * cleanup called from shell_session_free when the session is
  * being torn down — covers the case where a session task exits
  * mid-upload without going through abort/finish, so the LFS file
- * handle doesn't leak into the LFS_SLM_MAX_FILES = 4 pool). */
-static void xput_close_fd(struct shell_xput_session *xput)
+ * handle doesn't leak into the LFS_SLM_MAX_FILES = 4 pool).
+ * Returns the result of the close; only `xput finish` promises that the file
+ * is saved, so only it looks at it. */
+static int xput_close_fd(struct shell_xput_session *xput)
 {
+    int err = 0;
     if (xput && xput->mnt) {
-        littlefs_file_close(xput->mnt, xput->fd);
+        err = littlefs_file_close(xput->mnt, xput->fd);
     }
     if (xput) {
         xput->mnt = NULL;
         xput->fd = -1;
     }
+    return err;
 }
 
 static void xput_session_reset(void)
 {
     struct shell_session *session = shell_session_current();
-    xput_close_fd(&session->xput);
+    (void)xput_close_fd(&session->xput);
     memset(&session->xput, 0, sizeof(session->xput));
     session->xput.fd = -1;   /* explicit "no handle" sentinel */
 }
@@ -77,7 +92,7 @@ static void xput_session_reset(void)
 void shell_xput_session_close_for(struct shell_session *s)
 {
     if (!s) return;
-    xput_close_fd(&s->xput);
+    (void)xput_close_fd(&s->xput);
     s->xput.active = false;
 }
 
@@ -531,11 +546,14 @@ int cmd_write(int argc, char *argv[])
 
     /* Write content */
     int written = littlefs_file_write(mnt, fd, content, pos);
-    littlefs_file_close(mnt, fd);
+    int closed = littlefs_file_close(mnt, fd);
 
     if (written < 0) {
         shell_printf("write: %s: Write failed\r\n", resolved);
         return -1;
+    }
+    if (closed < 0) {
+        return report_close_error("write", resolved, closed);
     }
 
     shell_printf("Wrote %d bytes to %s\r\n", written, resolved);
@@ -617,10 +635,13 @@ int cmd_put(int argc, char *argv[])
     }
 
     int written = littlefs_file_write(mnt, fd, data, bytes);
-    littlefs_file_close(mnt, fd);
+    int closed = littlefs_file_close(mnt, fd);
     if (written != bytes) {
         shell_printf("put: %s: Write failed\r\n", resolved);
         return -1;
+    }
+    if (closed < 0) {
+        return report_close_error("put", resolved, closed);
     }
 
     shell_printf("%s %d bytes to %s\r\n",
@@ -957,16 +978,20 @@ int cmd_xput(int argc, char *argv[])
                          (unsigned long)xput->received_size);
             return -1;
         }
-        /* Cache the formatted summary BEFORE the reset so the close
-         * happens before we report success — partial writes that
-         * fail at close (e.g. metadata flush errors on full
-         * underlying media) would otherwise be silently swallowed
-         * after the user's tool has already moved on. */
+        /* Close before reporting success. After a failed close the session
+         * is over all the same: the file holds what it held at the last
+         * sync, and the client starts again with resume or begin. */
+        const int closed = xput_close_fd(xput);
+        if (closed < 0) {
+            (void)report_close_error("xput finish", xput->path, closed);
+            xput_session_reset();
+            return -1;
+        }
         shell_printf("XPUT ok finish path=%s size=%lu checksum=%lu\r\n",
                      xput->path,
                      (unsigned long)xput->received_size,
                      (unsigned long)xput->checksum);
-        xput_session_reset();   /* closes the persistent fd */
+        xput_session_reset();
         return 0;
     }
 
@@ -1132,7 +1157,9 @@ int cmd_xput_bin(int argc, char *argv[])
         : 0;
 
     uint32_t received = resume_offset;
-    while (received < total) {
+    const char *reason = NULL;      /* why the upload ended early */
+    bool write_failed = false;
+    while (received < total && !reason) {
         uint32_t want = total - received;
         if (want > sizeof(bin_buf)) {
             want = sizeof(bin_buf);
@@ -1145,79 +1172,60 @@ int cmd_xput_bin(int argc, char *argv[])
          * block stall protection). */
         uint32_t got = 0;
         uint64_t last_progress_ticks = timer_get_count();
-        while (got < want) {
+        while (got < want && !reason) {
             int n = shell_session_read_raw((char *)(bin_buf + got),
                                            (int)(want - got));
             if (n < 0) {
-                /* Connection closed or backend error mid-stream.
-                 * Commit whatever partial bytes we got before
-                 * closing — otherwise a peer drop near the end of
-                 * the upload silently rolls back the in-flight
-                 * block. */
-                if (got > 0) {
-                    int wp = littlefs_file_write(mnt, fd, bin_buf,
-                                                 (size_t)got);
-                    if (wp == (int)got) {
-                        received += got;
-                        INFO("xput-bin: partial commit on close: "
-                             "+%u bytes => %lu",
-                             got, (unsigned long)received);
-                    }
-                }
-                littlefs_file_close(mnt, fd);
-                shell_session_set_binary_mode(false);
-                __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
-                shell_printf("XPUT-BIN err received=%lu reason=closed\r\n",
-                             (unsigned long)received);
-                return -1;
-            }
-            if (n > 0) {
+                reason = "closed";      /* or a backend error */
+            } else if (n > 0) {
                 got += (uint32_t)n;
                 last_progress_ticks = timer_get_count();
-                continue;
+            } else if (read_to_ticks &&
+                       (timer_get_count() - last_progress_ticks)
+                       > read_to_ticks) {
+                /* n == 0: shell_session_read_raw always blocks for at
+                 * least one byte or returns -1, so this is the stall
+                 * path — peer stopped sending halfway through a block
+                 * (TCP send buffer drained, Nagle/end-of-stream
+                 * interaction). */
+                reason = "stall";
             }
-            /* n == 0: shell_session_read_raw always blocks for at
-             * least one byte or returns -1, so this is the stall
-             * path — peer stopped sending halfway through a block
-             * (TCP send buffer drained, Nagle/end-of-stream
-             * interaction). Commit what we have rather than hang
-             * forever. */
-            if (read_to_ticks &&
-                (timer_get_count() - last_progress_ticks)
-                > read_to_ticks) {
-                INFO("xput-bin: read stall after %u/%u (got %u of "
-                     "block) — committing partial",
-                     (unsigned)received, (unsigned)total,
-                     (unsigned)got);
-                if (got > 0) {
-                    int wp = littlefs_file_write(mnt, fd, bin_buf,
-                                                 (size_t)got);
-                    if (wp == (int)got) received += got;
-                }
-                littlefs_file_close(mnt, fd);
-                shell_session_set_binary_mode(false);
-                __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
-                shell_printf("XPUT-BIN err received=%lu reason=stall\r\n",
-                             (unsigned long)received);
-                return -1;
-            }
+        }
+        if (reason) {
+            INFO("xput-bin: %s after %u/%u (got %u of block)", reason,
+                 (unsigned)received, (unsigned)total, (unsigned)got);
         }
 
-        int written = littlefs_file_write(mnt, fd, bin_buf, (size_t)got);
-        if (written != (int)got) {
-            littlefs_file_close(mnt, fd);
-            shell_session_set_binary_mode(false);
-            __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
-            shell_printf("XPUT-BIN err received=%lu reason=write\r\n",
-                         (unsigned long)received);
-            return -1;
+        /* After a drop or a stall this stores the part of the block that did
+         * arrive, so that a resume goes on from there. */
+        if (got > 0) {
+            if (littlefs_file_write(mnt, fd, bin_buf, (size_t)got) == (int)got) {
+                received += got;
+            } else {
+                write_failed = true;
+                if (!reason) {
+                    reason = "write";
+                }
+            }
         }
-        received += got;
     }
 
-    littlefs_file_close(mnt, fd);
+    const int closed = littlefs_file_close(mnt, fd);
+    if (closed < 0 && !reason) {
+        reason = "close";
+    }
+    if (closed < 0 || write_failed) {
+        /* LittleFS stores nothing of a file whose write or close failed: count
+         * only what was there before this upload (#1579). */
+        received = resume_offset;
+    }
     shell_session_set_binary_mode(false);
     __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
+    if (reason) {
+        shell_printf("XPUT-BIN err received=%lu reason=%s\r\n",
+                     (unsigned long)received, reason);
+        return -1;
+    }
     shell_printf("XPUT-BIN done size=%lu\r\n", (unsigned long)received);
     return 0;
 }
@@ -1626,11 +1634,14 @@ int cmd_truncate(int argc, char *argv[])
 
     /* Truncate to specified size */
     int err = littlefs_file_truncate(mnt, fd, size);
-    littlefs_file_close(mnt, fd);
+    int closed = littlefs_file_close(mnt, fd);
 
     if (err < 0) {
         shell_printf("truncate: %s: Failed (error %d)\r\n", resolved, err);
         return -1;
+    }
+    if (closed < 0) {
+        return report_close_error("truncate", resolved, closed);
     }
 
     shell_printf("Truncated %s to %lu bytes\r\n", resolved, (unsigned long)size);
@@ -1690,11 +1701,14 @@ int cmd_append(int argc, char *argv[])
 
     /* Write content */
     int written = littlefs_file_write(mnt, fd, content, pos);
-    littlefs_file_close(mnt, fd);
+    int closed = littlefs_file_close(mnt, fd);
 
     if (written < 0) {
         shell_printf("append: %s: Write failed\r\n", resolved);
         return -1;
+    }
+    if (closed < 0) {
+        return report_close_error("append", resolved, closed);
     }
 
     shell_printf("Appended %d bytes to %s\r\n", written, resolved);
@@ -1783,7 +1797,10 @@ int cmd_cp(int argc, char *argv[])
     }
 
     littlefs_file_close(src_mnt, src_fd);
-    littlefs_file_close(dst_mnt, dst_fd);
+    int closed = littlefs_file_close(dst_mnt, dst_fd);
+    if (closed < 0) {
+        return report_close_error("cp", dst_resolved, closed);
+    }
 
     shell_printf("Copied %d bytes: %s -> %s\r\n", total_copied, src_resolved, dst_resolved);
     return 0;
@@ -1824,7 +1841,10 @@ int cmd_touch(int argc, char *argv[])
         return -1;
     }
 
-    littlefs_file_close(mnt, fd);
+    int closed = littlefs_file_close(mnt, fd);
+    if (closed < 0) {
+        return report_close_error("touch", resolved, closed);
+    }
     shell_printf("Touched %s\r\n", resolved);
     return 0;
 }

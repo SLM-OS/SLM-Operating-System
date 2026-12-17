@@ -52,6 +52,8 @@
 #define KERNEL_IMG_PATH           VOL "/kernel_2712.img"
 #define TRYBOOT_IMG_PATH          VOL "/tryboot.img"
 #define TRYBOOT_SHA_PATH          VOL "/tryboot.sha"
+#define TRYBOOT_TXT_PATH          VOL "/tryboot.txt"
+#define AUTOBOOT_TXT_PATH         VOL "/autoboot.txt"
 
 /* Holds the old kernel's clusters while promote switches kernels. Exists
  * only inside promote, or on a card whose power was cut during one. */
@@ -512,6 +514,208 @@ static int cmd_kernel_stage(int argc, char *argv[])
 
 /* ---- subcommand: activate ---- */
 
+#if defined(ENABLE_BOOT_TESTS)
+const struct tryboot_firmware *volatile kernel_tryboot_firmware_for_test;
+#endif
+
+/* NULL on a platform without tryboot. */
+static const struct tryboot_firmware *tryboot_firmware(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    if (kernel_tryboot_firmware_for_test) {
+        return kernel_tryboot_firmware_for_test;
+    }
+#endif
+#if defined(PLATFORM_RASPI5)
+    static const struct tryboot_firmware pi5 = {
+        .set_reboot_flags = bcm_mailbox_set_reboot_flags,
+        .notify_reboot    = bcm_mailbox_notify_reboot,
+        .reset            = psci_system_reset,
+    };
+    return &pi5;
+#else
+    return NULL;
+#endif
+}
+
+static int verify_staged_image(const char *cmd, DWORD cluster, DWORD size);
+
+static bool is_blank(char c)
+{
+    return c == ' ' || c == '\t' || c == '\r';
+}
+
+/* What follows `key` on the line, or NULL when the line sets something else.
+ * For `key=value` the result starts with the '='. */
+static const char *after_key(const char *line, const char *key)
+{
+    size_t n = strlen(key);
+    if (strncmp(line, key, n) != 0) {
+        return NULL;
+    }
+    char c = line[n];
+    bool longer_key = c == '_' || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+    return longer_key ? NULL : line + n;
+}
+
+/*
+ * Does this tryboot.txt make the firmware load tryboot.img? Returns NULL if
+ * so, with the armstub file it names in `*armstub` (NULL if none), else the
+ * reason why not. As in the firmware a later line overrides an earlier one.
+ * What this function cannot judge (filters for other boards, included files)
+ * is refused, and so is a comment that starts with a section name: the Pi 5
+ * firmware has taken `# [tryboot]` for a section
+ * (docs/archive/test-runs/pi5-tryboot-verification.md). `text` has room for a NUL at text[len] and is modified.
+ */
+static const char *check_tryboot_txt(char *text, size_t len,
+                                     const char **armstub)
+{
+    const char *kernel = NULL;
+    const char *value;
+    *armstub = NULL;
+    text[len] = '\0';
+    if (strlen(text) != len) {
+        return "is not a text file";
+    }
+    for (char *line = text, *next; line; line = next) {
+        next = strchr(line, '\n');
+        char *end = next ? next++ : line + strlen(line);
+        while (end > line && is_blank(end[-1])) {
+            end--;
+        }
+        *end = '\0';
+        while (is_blank(*line)) {
+            line++;
+        }
+        const char *section = line;
+        while (*section == '#' || is_blank(*section)) {
+            section++;
+        }
+        if (*section == '[' && strcmp(section, "[all]") != 0) {
+            return "has a [section] other than [all] (one at the start of a "
+                   "comment counts too)";
+        }
+        if (after_key(line, "include") || after_key(line, "os_prefix")) {
+            return "uses `include` or `os_prefix`, which this command cannot "
+                   "check";
+        }
+        value = after_key(line, "kernel");
+        if (value) {
+            kernel = value;
+        }
+        value = after_key(line, "armstub");
+        if (value) {
+            *armstub = value;
+        }
+    }
+    if (!kernel) {
+        return "has no `kernel=tryboot.img` line";
+    }
+    if (strcmp(kernel, "=tryboot.img") != 0) {
+        return "names another kernel: the last `kernel` line must be "
+               "`kernel=tryboot.img`";
+    }
+    if (*armstub && *(*armstub)++ != '=') {
+        return "has an `armstub` line that is not `armstub=<file>`";
+    }
+    return NULL;
+}
+
+/* Is `name` a file with contents in the root of the boot partition? */
+static bool boot_file_usable(const char *name)
+{
+    char path[64] = VOL "/";
+    FILINFO fno;
+    size_t n = strlen(path);
+    if (strlen(name) >= sizeof(path) - n) {
+        return false;
+    }
+    strcpy(path + n, name);
+    return f_stat(path, &fno) == FR_OK && !(fno.fattrib & AM_DIR) &&
+           fno.fsize > 0;
+}
+
+static int verify_tryboot_txt(void)
+{
+    static const char fix[] = "Put deploy/pi5/tryboot.txt on the card's boot "
+                              "partition as tryboot.txt.";
+    char *text = pmm_alloc_pages(1);
+    if (!text) {
+        shell_puts("activate: PMM exhausted allocating read buffer\n");
+        return -1;
+    }
+    FIL fp;
+    UINT got = 0;
+    int rc = -1;
+    FRESULT res = f_open(&fp, TRYBOOT_TXT_PATH, FA_READ);
+    if (res == FR_OK) {
+        res = f_read(&fp, text, PAGE_SIZE, &got);
+        f_close(&fp);
+    }
+    if (res == FR_NO_FILE) {
+        shell_printf("activate: refused, the card has no tryboot.txt. The "
+                     "firmware would find nothing to boot and the board could "
+                     "stay dead (#1572). %s\n", fix);
+    } else if (res != FR_OK) {
+        shell_printf("activate: refused, cannot read tryboot.txt (rc=%d)\n",
+                     res);
+    } else if (got == PAGE_SIZE) {
+        shell_printf("activate: refused, tryboot.txt is too large to check "
+                     "(limit %u bytes). %s\n", (unsigned)PAGE_SIZE - 1u, fix);
+    } else {
+        const char *armstub;
+        const char *why = check_tryboot_txt(text, got, &armstub);
+        if (why) {
+            shell_printf("activate: refused, tryboot.txt %s. %s\n", why, fix);
+        } else if (armstub && !boot_file_usable(armstub)) {
+            shell_printf("activate: refused, tryboot.txt names the armstub "
+                         "`%s`, which is missing, empty or unreadable. Add "
+                         "that file, or remove the armstub line if config.txt "
+                         "has none.\n", armstub);
+        } else {
+            rc = 0;
+        }
+    }
+    pmm_free_pages(text, 1);
+    return rc;
+}
+
+/*
+ * Refuse unless the armed boot has everything it needs. The firmware does
+ * not fall back to config.txt when it cannot use tryboot.txt, and a Pi 5
+ * has stayed silent over cold power cycles after that (#462, #1572).
+ */
+static int verify_tryboot_set(void)
+{
+    DWORD cluster, size;
+    FRESULT res = fat_entry_get(TRYBOOT_IMG_PATH, &cluster, &size);
+    if (res == FR_NO_FILE) {
+        shell_puts("activate: no tryboot.img staged — run `kernel stage` first\n");
+        return -1;
+    }
+    if (res != FR_OK) {
+        shell_printf("activate: cannot open tryboot.img (rc=%d)\n", res);
+        return -1;
+    }
+    FILINFO fno;
+    res = f_stat(AUTOBOOT_TXT_PATH, &fno);
+    if (res == FR_OK) {
+        shell_puts("activate: refused, the card has an autoboot.txt, which can "
+                   "send the tryboot to another partition. Rename it to "
+                   "autoboot.txt.disabled first.\n");
+        return -1;
+    }
+    if (res != FR_NO_FILE) {
+        shell_printf("activate: refused, cannot look for autoboot.txt "
+                     "(rc=%d)\n", res);
+        return -1;
+    }
+    if (verify_tryboot_txt() != 0) {
+        return -1;
+    }
+    return verify_staged_image("activate", cluster, size);
+}
+
 static int cmd_kernel_activate(int argc, char *argv[])
 {
     /* argv holds what follows the subcommand. */
@@ -521,50 +725,53 @@ static int cmd_kernel_activate(int argc, char *argv[])
         return -1;
     }
 
-    /* Sanity-check that there's something to activate. */
+    /* `force` does not skip these checks. They come before the save, which
+     * freezes /mnt/files, and before the flag is armed: a refusal must leave
+     * nothing frozen and nothing armed. */
     if (boot_volume_mount() < 0) {
         shell_puts("activate: boot volume unavailable\n");
         return -1;
     }
-    bool has_tryboot = fat_file_exists(TRYBOOT_IMG_PATH);
+    int rc = verify_tryboot_set();
     boot_volume_unmount();
-    if (!has_tryboot) {
-        shell_puts("activate: no tryboot.img staged — run `kernel stage` first\n");
+    if (rc != 0) {
         return -1;
     }
 
-    /* Before the flag is armed: a refusal must leave nothing armed. */
     if (!shell_sync_before("kernel activate", force)) {
         return -1;
     }
 
-#if defined(PLATFORM_RASPI5)
-    /* Arm tryboot via the Pi 5 firmware mailbox. */
-    int rc = bcm_mailbox_set_reboot_flags(1);
-    if (rc != 0) {
-        shell_printf("activate: SET_REBOOT_FLAGS failed (rc=%d)\n", rc);
+    const struct tryboot_firmware *fw = tryboot_firmware();
+    if (!fw) {
+        /* QEMU and the other boards: everything up to here can be tested. */
+        shell_puts("activate: no tryboot mailbox on this platform; "
+                   "would reset on Pi 5\n");
         files_thaw();
-        return -1;
+        return 0;
     }
-    rc = bcm_mailbox_notify_reboot();
-    if (rc != 0) {
-        shell_printf("activate: NOTIFY_REBOOT failed (rc=%d)\n", rc);
-        files_thaw();
-        return -1;
+
+    const char *step = "SET_REBOOT_FLAGS";
+    rc = fw->set_reboot_flags(1);
+    if (rc == 0) {
+        step = "NOTIFY_REBOOT";
+        rc = fw->notify_reboot();
     }
-    shell_puts("activate: tryboot armed; resetting...\n");
-    psci_system_reset();
-    /* unreachable */
-    return 0;
-#else
-    /* On QEMU virt and other platforms there is no `[tryboot]`
-     * firmware path. Document that and trigger the reset anyway so
-     * the test harness can verify the flow up to the reset call. */
-    shell_puts("activate: no tryboot mailbox on this platform; "
-               "would reset on Pi 5\n");
+    if (rc == 0) {
+        shell_puts("activate: tryboot armed; resetting...\n");
+        fw->reset();
+        /* Not reached on a Pi 5: psci_system_reset() does not return. */
+        step = "the reset";
+        rc = -1;
+    }
+    shell_printf("activate: %s failed (rc=%d)\n", step, rc);
+    if (fw->set_reboot_flags(0) != 0) {
+        shell_puts("activate: the tryboot flag could not be cleared. The "
+                   "next reboot may boot tryboot.img once: leave the "
+                   "tryboot files on the card until then.\n");
+    }
     files_thaw();
-    return 0;
-#endif
+    return rc;
 }
 
 /* ---- subcommand: promote ---- */
@@ -611,11 +818,11 @@ static bool read_sidecar(char hex[SHA256_HEX_LEN + 1])
 }
 
 /* SHA-256 of tryboot.img as it reads back from the card. */
-static int hash_staged_image(char hex[SHA256_HEX_LEN + 1])
+static int hash_staged_image(const char *cmd, char hex[SHA256_HEX_LEN + 1])
 {
     void *chunk = pmm_alloc_pages(1);
     if (!chunk) {
-        shell_puts("promote: PMM exhausted allocating read buffer\n");
+        shell_printf("%s: PMM exhausted allocating read buffer\n", cmd);
         return -1;
     }
     FIL fp;
@@ -637,7 +844,7 @@ static int hash_staged_image(char hex[SHA256_HEX_LEN + 1])
     }
     pmm_free_pages(chunk, 1);
     if (res != FR_OK) {
-        shell_printf("promote: cannot read tryboot.img (rc=%d)\n", res);
+        shell_printf("%s: cannot read tryboot.img (rc=%d)\n", cmd, res);
         return -1;
     }
     return 0;
@@ -645,42 +852,42 @@ static int hash_staged_image(char hex[SHA256_HEX_LEN + 1])
 
 /* Refuse anything but a complete image on sound clusters: an interrupted
  * `kernel stage` leaves a short or empty tryboot.img. */
-static int verify_staged_image(DWORD cluster, DWORD size)
+static int verify_staged_image(const char *cmd, DWORD cluster, DWORD size)
 {
     char want[SHA256_HEX_LEN + 1];
     char have[SHA256_HEX_LEN + 1];
 
     if (!read_sidecar(want)) {
-        shell_puts("promote: refused, tryboot.sha is missing or unreadable. "
-                   "The staged image cannot be checked; run `kernel stage` "
-                   "again. The active kernel is unchanged.\n");
+        shell_printf("%s: refused, tryboot.sha is missing or unreadable. "
+                     "The staged image cannot be checked; run `kernel stage` "
+                     "again. The active kernel is unchanged.\n", cmd);
         return -1;
     }
     if (size == 0) {
-        shell_puts("promote: refused, tryboot.img is empty; run `kernel stage` "
-                   "again. The active kernel is unchanged.\n");
+        shell_printf("%s: refused, tryboot.img is empty; run `kernel stage` "
+                     "again. The active kernel is unchanged.\n", cmd);
         return -1;
     }
     if (g_kernel_fs.fs_type != FS_FAT32) {
-        shell_puts("promote: refused, the boot partition is not FAT32. The "
-                   "active kernel is unchanged.\n");
+        shell_printf("%s: refused, the boot partition is not FAT32. The "
+                     "active kernel is unchanged.\n", cmd);
         return -1;
     }
     FRESULT res = fat_chain_check(&g_kernel_fs, cluster, size);
     if (res != FR_OK) {
-        shell_printf("promote: refused, the card's FAT is wrong for "
+        shell_printf("%s: refused, the card's FAT is wrong for "
                      "tryboot.img (rc=%d); run `kernel stage` again. The "
-                     "active kernel is unchanged.\n", res);
+                     "active kernel is unchanged.\n", cmd, res);
         return -1;
     }
-    if (hash_staged_image(have) != 0) {
+    if (hash_staged_image(cmd, have) != 0) {
         return -1;
     }
     if (strcmp(want, have) != 0) {
-        shell_printf("promote: refused, tryboot.img does not match "
+        shell_printf("%s: refused, tryboot.img does not match "
                      "tryboot.sha; run `kernel stage` again. The active "
                      "kernel is unchanged.\n  expected %s\n  found    %s\n",
-                     want, have);
+                     cmd, want, have);
         return -1;
     }
     /* Another name on these clusters would let a later delete of that file
@@ -688,9 +895,9 @@ static int verify_staged_image(DWORD cluster, DWORD size)
     bool exclusive;
     res = fat_chain_exclusive(&g_kernel_fs, cluster, size, &exclusive);
     if (res != FR_OK || !exclusive) {
-        shell_printf("promote: refused, tryboot.img may share its clusters "
+        shell_printf("%s: refused, tryboot.img may share its clusters "
                      "with another file (rc=%d); run `kernel stage` again. "
-                     "The active kernel is unchanged.\n", res);
+                     "The active kernel is unchanged.\n", cmd, res);
         return -1;
     }
     return 0;
@@ -761,7 +968,7 @@ static int promote_mounted(void)
         shell_printf("promote: cannot open tryboot.img (rc=%d)\n", res);
         return -1;
     }
-    if (verify_staged_image(cluster, size) != 0) {
+    if (verify_staged_image("promote", cluster, size) != 0) {
         return -1;
     }
 

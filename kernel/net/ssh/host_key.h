@@ -47,11 +47,14 @@ enum host_key_result {
     HOST_KEY_E_PERSIST       = -3,   /* file write / rename failed */
     HOST_KEY_E_LOAD          = -4,   /* file present but malformed */
     HOST_KEY_E_BAD_ARG       = -5,
+    HOST_KEY_E_PUB_FILE      = -6,   /* key saved, but not its .pub file */
 };
 
 /*
  * Load the host key from `/mnt/files/etc/ssh/host_ed25519_key`. If
  * absent, generates a new keypair and persists it before returning.
+ * A key that could not be saved is returned all the same, with a console
+ * line: sshd works, but the next boot generates another key.
  *
  * `priv_pub_out` must be at least HOST_KEY_RAW_BUF_LEN bytes; on
  * success it's populated with [32-byte private seed][32-byte public].
@@ -64,9 +67,14 @@ enum host_key_result {
 int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN]);
 
 /*
- * Force regeneration: removes any existing key files and generates a
- * new pair. Useful for compromise recovery / testing via the
+ * Force regeneration: generates a new pair and replaces the key files.
+ * Useful for compromise recovery / testing via the
  * `sshd regenerate-host-key` shell verb.
+ *
+ * HOST_KEY_E_PERSIST: the new key could not be saved. The old key files are
+ * unchanged, unless only the last sync of the rename failed: then the new key
+ * may be there. Never a torn one. The pair in priv_pub_out must not be used.
+ * HOST_KEY_E_PUB_FILE: the new key is saved and valid, its .pub file is not.
  */
 int host_key_regenerate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN]);
 

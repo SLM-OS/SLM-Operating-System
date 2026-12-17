@@ -1247,6 +1247,8 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_hef_parser.c>
     kernel/tests/test_littlefs.c
     kernel/tests/test_files_store.c
+    # Writers report a failed close or sync (#1579)
+    kernel/tests/test_fs_write_errors.c
     # SDHCI driver against a controller in software: busy card, errors (#1594)
     kernel/tests/test_sdhci_busy.c
     kernel/tests/test_x86_boot.c
@@ -1701,6 +1703,14 @@ if(SLM_REAL_GOLDEN)
         OBJECT_DEPENDS      "${SLM_REAL_GOLDEN_REC}"
     )
 endif()
+
+# The `kernel activate` tests check the tryboot.txt that the repo ships.
+set_source_files_properties(
+    kernel/tests/test_kernel_cmd.c
+    PROPERTIES
+    COMPILE_DEFINITIONS "DEPLOY_TRYBOOT_TXT=\"${CMAKE_SOURCE_DIR}/deploy/pi5/tryboot.txt\""
+    OBJECT_DEPENDS      "${CMAKE_SOURCE_DIR}/deploy/pi5/tryboot.txt"
+)
 
 # Feed absolute paths of the demo Lua scripts to demo_scripts.S so GAS's
 # .incbin can resolve them regardless of the assembler's working directory.
