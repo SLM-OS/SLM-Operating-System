@@ -197,4 +197,87 @@ void user_abi_recv_main(void *arg)
     (void)sys_send(user_abi_topic, (const char *)msg, sizeof(msg));
     sys_exit(0);
 }
+
+/*
+ * Checks that the registers EL0 owns survive a context switch (#1562).
+ * `arg` is the user VA of a struct user_reg_probe. Each round lowers SP by
+ * probe->depth and then either sleeps (spins == 0) or spins without a
+ * syscall, so that only an interrupt can deschedule it, and then yields.
+ * SP is read back each time, and TPIDR_EL0 once per round. Every probe puts
+ * the right SP back itself, so the program runs on and can report however
+ * wrong the register was.
+ */
+void user_reg_probe_main(void *arg) USER_SMOKE_SECTION;
+void user_reg_probe_main(void *arg)
+{
+    struct user_reg_probe *p = (struct user_reg_probe *)arg;
+    uint64_t depth = p->depth;
+    uint64_t tls = 0x7150000000ull + depth;
+    uint64_t want, got;
+
+    __asm__ volatile("mrs %0, tpidr_el0" : "=r"(got));
+    p->tls_first = got;
+    __asm__ volatile("msr tpidr_el0, %0" :: "r"(tls));
+
+    while (!p->stop) {
+        uint64_t spins = p->spins;
+
+        if (spins) {
+            p->spinning = 1;
+            __asm__ volatile(
+                "mov  x9, sp\n"
+                "sub  sp, sp, %[depth], uxtx\n"
+                "mov  %[want], sp\n"
+                "1: mov  %[got], sp\n"
+                "cmp  %[got], %[want]\n"
+                "b.ne 2f\n"
+                "subs %[n], %[n], #1\n"
+                "b.ne 1b\n"
+                "2: mov  sp, x9\n"
+                : [want] "=&r"(want), [got] "=&r"(got), [n] "+r"(spins)
+                : [depth] "r"(depth)
+                : "x9", "cc", "memory");
+            p->spinning = 0;
+            if (got != want) {
+                if (!p->spin_bad) {
+                    p->spin_want = want;
+                    p->spin_got = got;
+                }
+                p->spin_bad = p->spin_bad + 1;
+            }
+        }
+
+        register uint64_t x0 __asm__("x0") = 2;     /* SYS_SLEEP: 2 ms */
+        register uint64_t x8 __asm__("x8") = p->spins ? SYS_YIELD : SYS_SLEEP;
+        __asm__ volatile(
+            "mov  x9, sp\n"
+            "sub  sp, sp, %[depth], uxtx\n"
+            "mov  %[want], sp\n"
+            "svc  #0\n"
+            "mov  %[got], sp\n"
+            "mov  sp, x9\n"
+            : [want] "=&r"(want), [got] "=&r"(got), "+r"(x0)
+            : [depth] "r"(depth), "r"(x8)
+            : "x9", "cc", "memory");
+        if (got != want) {
+            if (!p->call_bad) {
+                p->call_want = want;
+                p->call_got = got;
+            }
+            p->call_bad = p->call_bad + 1;
+        }
+
+        __asm__ volatile("mrs %0, tpidr_el0" : "=r"(got));
+        if (got != tls) {
+            if (!p->tls_bad) {
+                p->tls_want = tls;
+                p->tls_got = got;
+            }
+            p->tls_bad = p->tls_bad + 1;
+            __asm__ volatile("msr tpidr_el0, %0" :: "r"(tls));
+        }
+        p->rounds = p->rounds + 1;
+    }
+    sys_exit(0);
+}
 #endif /* ENABLE_BOOT_TESTS */
