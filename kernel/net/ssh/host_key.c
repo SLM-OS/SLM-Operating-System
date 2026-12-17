@@ -155,9 +155,12 @@ static int write_atomic(struct lfs_mount *mnt,
                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
     if (fd < 0) return -1;
     int n = littlefs_file_write(mnt, fd, buf, len);
-    (void)littlefs_file_sync(mnt, fd);
-    littlefs_file_close(mnt, fd);
-    if (n != (int)len) {
+    int synced = littlefs_file_sync(mnt, fd);
+    int closed = littlefs_file_close(mnt, fd);
+    /* The rename must not happen after a failed sync or close: the .tmp file
+     * is empty then, and it would replace the key (#1579). A close after a
+     * failed sync returns 0, so both count. */
+    if (n != (int)len || synced < 0 || closed < 0) {
         (void)littlefs_remove(mnt, tmp_path);
         return -1;
     }
@@ -272,11 +275,12 @@ static int persist_pair(struct lfs_mount *mnt,
     char pub_line[160];
     size_t pub_len = format_pub_line(priv_pub + HOST_KEY_PRIV_LEN,
                                       pub_line, sizeof(pub_line));
-    if (pub_len == 0u) return HOST_KEY_E_PERSIST;
-
-    if (write_atomic(mnt, HOSTKEY_PUB_LFS, HOSTKEY_PUB_TMP_LFS,
+    if (pub_len == 0u ||
+        write_atomic(mnt, HOSTKEY_PUB_LFS, HOSTKEY_PUB_TMP_LFS,
                      (const uint8_t *)pub_line, pub_len) != 0) {
-        return HOST_KEY_E_PERSIST;
+        /* The key itself is saved. An older .pub belongs to another key. */
+        (void)littlefs_remove(mnt, HOSTKEY_PUB_LFS);
+        return HOST_KEY_E_PUB_FILE;
     }
     return HOST_KEY_OK;
 }
@@ -309,6 +313,10 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
     if (rc == HOST_KEY_OK) {
         uart_printf("[SSHD] host key: generated + persisted to %s%s\r\n",
                     HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS);
+    } else if (rc == HOST_KEY_E_PUB_FILE) {
+        uart_printf("[SSHD] host key: generated + persisted, but its .pub file "
+                    "could not be written\r\n");
+        rc = HOST_KEY_OK;
     } else {
         uart_printf("[SSHD] host key: persist failed (%d) — using ephemeral\r\n", rc);
         /* Don't fail the boot; the in-memory key is still usable. */
@@ -322,12 +330,13 @@ int host_key_regenerate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
     if (!priv_pub_out) return HOST_KEY_E_BAD_ARG;
 
     struct lfs_mount *mnt = resolve_mount();
-    if (mnt) {
-        (void)littlefs_remove(mnt, HOSTKEY_FILE_LFS);
-        (void)littlefs_remove(mnt, HOSTKEY_PUB_LFS);
+    if (!mnt) {
+        return host_key_load_or_generate(priv_pub_out);
     }
-    /* Re-run the "no file → generate" path. */
-    return host_key_load_or_generate(priv_pub_out);
+    /* The old key is replaced only by a saved new one, so a failed write leaves
+     * it in place (#1579). */
+    if (generate_keypair(priv_pub_out) != 0) return HOST_KEY_E_GENERATE;
+    return persist_pair(mnt, priv_pub_out);
 }
 
 int host_key_fingerprint(const uint8_t pub[HOST_KEY_PUB_LEN],

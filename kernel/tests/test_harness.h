@@ -160,6 +160,9 @@ int test_suite_littlefs(void);
 
 /* /mnt/files store on the SD card (#1551) */
 int test_suite_files_store(void);
+
+/* Writers report a failed close or sync (#1579) */
+int test_suite_fs_write_errors(void);
 int test_suite_sdhci_busy(void);
 
 /* Networking tests (QEMU only) */

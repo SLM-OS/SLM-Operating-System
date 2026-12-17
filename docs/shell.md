@@ -432,6 +432,14 @@ Details: [`components.md`](components.md).
 | `put` | Small files as hex |
 | `http get` | The board downloads a file itself |
 
+A command that writes a file reports success only after the file is closed,
+because LittleFS writes the end of it then (#1579). If the card refuses that,
+the command prints `Not saved, closing the file failed` and returns an error;
+the file then usually holds what it held before. A failed `xput finish` ends the
+upload session; `xput resume` or `begin` starts a new one. `xput-bin` ends with
+`XPUT-BIN err received=<n> reason=close`, where `<n>` counts only the bytes that
+were there before the upload.
+
 ### gpu (ARM64)
 
 | Form | Effect |
