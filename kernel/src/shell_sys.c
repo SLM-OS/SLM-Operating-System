@@ -8090,6 +8090,22 @@ int cmd_nvgpu(int argc, char *argv[])
  *   sched policy       List all registered policies
  *   sched policy <name> Switch to named policy
  */
+/* Print the error when `rc` from blob_autoload_set() or _clear() is about the
+ * autoload store rather than the blob file (#1582). Returns whether it was. */
+static bool autoload_store_error(const char *cmd, int rc)
+{
+    if (rc == BLOB_AUTOLOAD_READ_FAILED) {
+        shell_printf("%s model autoload: the saved settings could not be read; "
+                     "nothing was changed\r\n", cmd);
+        return true;
+    }
+    if (rc == BLOB_AUTOLOAD_STORE_FAILED) {
+        shell_printf("%s model autoload: the settings could not be saved\r\n", cmd);
+        return true;
+    }
+    return false;
+}
+
 #ifdef CONFIG_AI_SCHEDULER
 static const char *sched_model_state_name(uint16_t state)
 {
@@ -8275,6 +8291,9 @@ static int sched_model_autoload_set_file(const char *kind, const char *path)
     char resolved[VFS_MAX_PATH];
     int rc = blob_autoload_set("sched", kind, path);
 
+    if (autoload_store_error("sched", rc)) {
+        return 1;
+    }
     if (rc == RUNTIME_BLOB_FILE_PATH_TOO_LONG) {
         shell_puts("sched model autoload: path too long\r\n");
         return 1;
@@ -8299,8 +8318,12 @@ static int sched_model_autoload_set_file(const char *kind, const char *path)
         shell_printf("sched model autoload: failed to read %s\r\n", path);
         return 1;
     }
-    if (rc != 0 || blob_autoload_get("sched", kind, resolved, sizeof(resolved)) != 0) {
+    if (rc != 0) {
         shell_printf("sched model autoload: invalid blob for %s\r\n", kind);
+        return 1;
+    }
+    if (blob_autoload_get("sched", kind, resolved, sizeof(resolved)) != 0) {
+        shell_printf("sched model autoload: set %s, but it could not be read back\r\n", kind);
         return 1;
     }
 
@@ -8321,7 +8344,12 @@ static int sched_model_autoload_cmd(int argc, char *argv[])
         for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
             struct blob_autoload_info info;
             const char *kind = sched_model_kind_name(kinds[i]);
-            if (blob_autoload_info_get("sched", kind, &info) == 0) {
+            int rc = blob_autoload_info_get("sched", kind, &info);
+            if (rc == BLOB_AUTOLOAD_READ_FAILED) {
+                shell_puts("  the saved settings could not be read\r\n");
+                return 1;
+            }
+            if (rc == 0) {
                 shell_printf("  %s -> %s size=%u checksum=0x%08x\r\n",
                              kind, info.path, info.size_bytes, info.checksum);
             } else {
@@ -8358,7 +8386,11 @@ static int sched_model_autoload_cmd(int argc, char *argv[])
             shell_printf("Unknown scheduler model kind: '%s'\r\n", argv[4]);
             return 1;
         }
-        if (blob_autoload_clear("sched", argv[4]) != 0) {
+        int rc = blob_autoload_clear("sched", argv[4]);
+        if (autoload_store_error("sched", rc)) {
+            return 1;
+        }
+        if (rc != 0) {
             shell_printf("sched model autoload: failed to clear %s\r\n", argv[4]);
             return 1;
         }
@@ -9114,6 +9146,9 @@ static int eviction_model_autoload_set_file(const char *kind, const char *path)
     char resolved[VFS_MAX_PATH];
     int rc = blob_autoload_set("eviction", kind, path);
 
+    if (autoload_store_error("eviction", rc)) {
+        return 1;
+    }
     if (rc == RUNTIME_BLOB_FILE_PATH_TOO_LONG) {
         shell_puts("eviction model autoload: path too long\r\n");
         return 1;
@@ -9142,8 +9177,12 @@ static int eviction_model_autoload_set_file(const char *kind, const char *path)
         shell_printf("eviction model autoload: blob kind mismatch for %s\r\n", kind);
         return 1;
     }
-    if (rc != 0 || blob_autoload_get("eviction", kind, resolved, sizeof(resolved)) != 0) {
+    if (rc != 0) {
         shell_printf("eviction model autoload: invalid blob for %s\r\n", kind);
+        return 1;
+    }
+    if (blob_autoload_get("eviction", kind, resolved, sizeof(resolved)) != 0) {
+        shell_printf("eviction model autoload: set %s, but it could not be read back\r\n", kind);
         return 1;
     }
 
@@ -9159,7 +9198,12 @@ static int eviction_model_autoload_cmd(int argc, char *argv[])
         shell_puts("Eviction blob autoload:\r\n");
         for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
             struct blob_autoload_info info;
-            if (blob_autoload_info_get("eviction", kinds[i], &info) == 0) {
+            int rc = blob_autoload_info_get("eviction", kinds[i], &info);
+            if (rc == BLOB_AUTOLOAD_READ_FAILED) {
+                shell_puts("  the saved settings could not be read\r\n");
+                return 1;
+            }
+            if (rc == 0) {
                 shell_printf("  %s -> %s size=%u checksum=0x%08x\r\n",
                              kinds[i], info.path, info.size_bytes, info.checksum);
             } else {
@@ -9196,7 +9240,11 @@ static int eviction_model_autoload_cmd(int argc, char *argv[])
             shell_printf("Unknown eviction model kind: '%s'\r\n", argv[4]);
             return 1;
         }
-        if (blob_autoload_clear("eviction", argv[4]) != 0) {
+        int rc = blob_autoload_clear("eviction", argv[4]);
+        if (autoload_store_error("eviction", rc)) {
+            return 1;
+        }
+        if (rc != 0) {
             shell_printf("eviction model autoload: failed to clear %s\r\n", argv[4]);
             return 1;
         }

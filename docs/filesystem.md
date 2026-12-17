@@ -219,6 +219,16 @@ rather than through the VFS, and the store below uses it at boot only:
   and record its path, size and checksum in `0:/slmstore/blob_autoload.conf`.
   `blob_boot_autoload()` replays it when the shell starts. Without a boot
   partition the copy goes to `/mnt/files/autoload/`, which is lost at reboot.
+  A config or blob that cannot be read is kept apart from one that is missing
+  (#1582): `set` and `clear` then report that the saved settings could not be
+  read and leave the config as it is, and `status` says so instead of `(none)`.
+  If the blob of another policy stays unreadable, the `[WARN] blob_autoload:`
+  line names it, and `clear` of that policy removes its entry. An entry whose
+  blob is gone or has another checksum is dropped at the next `set` or `clear`.
+  While the config itself, its directory sector or the marker file
+  `/mnt/files/autoload/.fat-authoritative` stays unreadable, `set`, `clear` and
+  `status` are refused for every policy. The shell has no way out of that: the
+  config has to be replaced on the card with the board off.
 - **Kernel replacement:** `kernel stage` writes `0:/tryboot.img`
   ([`shell.md`](shell.md#kernel-replacement-pi-5)).
 
