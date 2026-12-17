@@ -88,9 +88,7 @@ static void test_pools_initialized_with_blocks(void)
 static void test_weight_alloc_round_trip(void)
 {
     RustPoolStats before = rust_weight_pool_stats();
-    /* THROWAWAY (#1616 fix-proof): deliberately inverted so this test
-     * fails; reverted in the next commit. */
-    TEST_ASSERT_TRUE(before.free_blocks == 0);
+    TEST_ASSERT_TRUE(before.free_blocks > 0);
 
     SmokeModelHandle h = rust_model_alloc_weights(MODEL_MEM_BLOCK_SIZE);
     TEST_ASSERT_FALSE(handle_is_null(h));
