@@ -143,9 +143,12 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
     if (fd < 0) return -1;
     int n = littlefs_file_write(mnt, fd, buf, len);
-    (void)littlefs_file_sync(mnt, fd);
-    littlefs_file_close(mnt, fd);
-    if (n != (int)len) {
+    int synced = littlefs_file_sync(mnt, fd);
+    int closed = littlefs_file_close(mnt, fd);
+    /* The rename must not happen after a failed sync or close: the .tmp file
+     * is empty then, and it would replace every user (#1579). A close after a
+     * failed sync returns 0, so both count. */
+    if (n != (int)len || synced < 0 || closed < 0) {
         (void)littlefs_remove(mnt, PASSWD_TMP_LFS);
         return -1;
     }
