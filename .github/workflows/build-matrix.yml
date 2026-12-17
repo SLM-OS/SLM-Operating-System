@@ -67,6 +67,7 @@ jobs:
             qemu-wide                     # #1597
             pi5-wide                      # #1597
             jetson-wide                   # #1597
+            qemu-default                  # #1570 proof: builds, so it must warn
         run: |
           python3 scripts/ci/build_matrix.py github >> "$GITHUB_OUTPUT"
           python3 scripts/ci/build_matrix.py markdown >> "$GITHUB_STEP_SUMMARY"
@@ -115,7 +116,7 @@ jobs:
   build:
     needs: [plan, toolchains]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: ${{ contains(fromJSON('["pi5-SLOT_TRACE=ON", "qemu-wide"]'), matrix.id) && 1 || 60 }}
     # An allowed cell's job still shows as failed, under a name that says it may,
     # but fails neither the workflow nor needs.build.result.
     continue-on-error: ${{ matrix.allowed_to_fail }}
