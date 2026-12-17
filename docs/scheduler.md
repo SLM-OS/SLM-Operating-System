@@ -1122,7 +1122,9 @@ Context switches occur:
 The context switch saves/restores:
 - Callee-saved registers (x19-x30)
 - Stack pointer (SP)
+- Registers that EL0 code owns (SP_EL0, TPIDR_EL0), for every task (#1562)
 - FPU/SIMD registers (v0-v31, fpcr, fpsr) - eager save
+- Interrupt mask (DAIF), restored last
 
 ## Configuration
 
