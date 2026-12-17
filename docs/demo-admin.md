@@ -1,6 +1,6 @@
 # Admin & Telemetry Suite — Demo Runbook
 
-**Status:** 2026-12-08 (text checked against the code; the sample output blocks are illustrative, not a recorded run)
+**Status:** 2026-12-17 (text checked against the code; the sample output blocks are illustrative, not a recorded run)
 **Spec:** [docs/design/admin-telemetry-suite.md](design/admin-telemetry-suite.md)
 **Milestones:** M1 #413 · M2 #415 · M3 #416 · M4 #417 · M5 #418 · M6 #419
 
@@ -65,7 +65,7 @@ state plus rolling telemetry totals.
 ```
 +------------------------------------------------------------------+
 | SLM-OS Admin  uptime 12s  f9                                     |
-| 1 Overview  2 Tasks  3 Sched  4 Eviction  5 Models  6 Telemetry  |
+| 1 Overview  2 Tasks  3 Sched  4 Eviction  5 Models  6 Telemetry  7 REPL |
 +------------------------------------------------------------------+
 
 System overview
@@ -96,12 +96,11 @@ Tasks
   id   name                 state      cpu
   1    main                 ready      0
   2    shell                running    0
-  3    telnetd              ready      0
-  4    sched_ai_loader      ready      1
+  3    net_pump             ready      0
   ...
 ```
 
-A `task kill <id>` from `lua-admin` removes a row on the next refresh
+`kill <id>` from another shell (or `slm.task_kill(id)` in `lua-admin`) removes a row on the next refresh
 without restarting the TUI.
 
 ### 1.3 Sched (key 3)
@@ -115,7 +114,7 @@ Scheduler
   policy           ai_mlp
   decisions/s      842
   fallbacks/s      0
-  p50 / p90 / p99   12 us /  18 us /  47 us
+  p50 / p90 / p99    12 us /   18 us /   47 us
   total decisions  10287   total fallbacks 4
   total ns         128456000
 ```
@@ -132,7 +131,7 @@ Rust→C FFI hook in `runtime/src/mm/eviction/registry.rs`.
 Eviction
   decisions/s      0
   fallbacks/s      0
-  p50 / p90 / p99    -    /    -    /    -
+  p50 / p90 / p99      -    /     -    /     -
   total decisions  0   total fallbacks 0
 ```
 
@@ -159,38 +158,38 @@ Model engines
 Inference
   calls/s          3
   errors/s         0
-  p50 / p99       189 us / 412 us
+  p50 / p99         189 us /  412 us
   total calls      27   errors 0
 ```
 
 ### 1.6 Telemetry (key 6)
 
-Cumulative feed counters per emitter topic + a one-line subscriber
-hint. M4 shipped `tel.evi` and `tel.inf` (event-driven); PR #565 added
-`tel.cpu`, `tel.stl`, and `tel.mem` (1 Hz periodic); the AI scheduler
-audit topic `tel.aix` is the latest addition.
+Cumulative counters for the two event-driven topics + a one-line
+subscriber hint.
 
 ```
 Telemetry feed
-  tel.evi      published 4       (per eviction decision/re-fault)
-  tel.inf      published 3       (per inference call)
-  tel.cpu      published 42      (per-CPU load%, 1 Hz)
-  tel.stl      published 42      (work-stealing deltas, 1 Hz)
-  tel.mem      published 42      (memory pressure, 1 Hz)
-  tel.aix      published 187     (AI scheduler decision, per-decision)
-  total        320
+  tel.evi      published 4
+  tel.inf      published 3
+  total            7
 
   Subscribe pattern from another shell:
     lua -e 'slm.telemetry_subscribe("tel.*", function(t,d) print(t,d) end)'
 ```
 
-The three periodic topics fire from `net_poll` once a second once
-the network task is running. `tel.aix` only fires when an AI
-scheduler policy (`ai_mlp` / `ai_ppo` / `ai_hailo`) is active —
-heuristic policy never reaches the publish path. All topics go
-silent automatically when no subscriber matches — `msg_router_publish`
-short-circuits on topic-not-found, so the cost of an unsubscribed
-feed is one formatted-string + one hash lookup per publish.
+A subscriber to `tel.*` also receives topics that have no counter on
+this page:
+
+| Topic | When it is published |
+|---|---|
+| `tel.evi` | per eviction decision or re-fault |
+| `tel.inf` | per inference call from the shell (`model infer`, `model infer-file`) or a Lua `slm.model_infer*` binding |
+| `tel.cpu`, `tel.stl`, `tel.mem` | once a second from `net_poll`: CPU load, work-stealing deltas, memory pressure |
+| `tel.aix` | per AI scheduler decision, only while an AI policy (`ai_mlp` / `ai_ppo` / `ai_hailo`) is active |
+
+The counters count publishes whether or not anyone subscribed. Every
+`tel.*` publisher uses `msg_router_publish_nowait`, which does not wait
+for an acknowledgement, so a slow subscriber can miss samples.
 
 ### 1.7 REPL (key 7)
 
@@ -226,7 +225,7 @@ the unified `model upload` flow lands when M6's host helper drives it).
 
 ```
 slmos> # Push the blob via the existing xput protocol. For demos a
-slmos> # 0-byte placeholder is fine because the `mnist` engine ignores
+slmos> # 1-byte placeholder is fine because the `mnist` engine ignores
 slmos> # the on-disk blob and uses its built-in graph.
 slmos> xput begin /mnt/files/models/mnist.blob 1
 XPUT ok begin path=/mnt/files/models/mnist.blob size=1
@@ -237,9 +236,9 @@ size=1
 "
 ```
 
-`xput finish` writes the FNV-1a checksum into the file header; the
-0-byte placeholder is fine because the `mnist` engine ignores the
-on-disk content and uses the built-in graph.
+`xput chunk` and `xput finish` each answer with an `XPUT ok ...` line
+that carries the FNV-1a checksum of the data so far. The checksum is only
+printed, for the sender to compare; nothing is added to the file.
 
 ### 2.3 Session A — verify the sidecar parses
 
@@ -260,8 +259,15 @@ slmos> model launch mnist
 model launch mnist: ok (task_id=0)
 ```
 
-In session B, the `tel.inf` subscription should print one line per
-inference call (driven by the engine's self-test on load):
+For `mnist`, `task_id` is the model's slot. The launch loads the model and
+runs no inference, so it prints nothing in session B. An inference call
+does (`model infer` takes the slot or the model's name):
+
+```
+slmos> model infer 0
+```
+
+Session B then prints one line per call:
 
 ```
 tel.inf  dt=187234 ok=1
@@ -273,23 +279,24 @@ ggml, that's expected per spec §10.2 — those engines are stubs in M5.
 ### 2.5 Watch the rate climb
 
 Open `admin` in a third session and switch to page 5 (Models). The
-`Inference total calls` count increments on each subsequent
-`model launch` or shell-driven `model infer` call. The
-`calls/s` number reflects the EWMA from M3.
+`Inference total calls` count increments on each `model infer` from the
+shell and each `slm.model_infer*` call from Lua; `model launch` does not
+raise it. The `calls/s` number reflects the EWMA from M3.
 
 ## 3. Operating notes
 
-### 3.1 Telemetry subscriptions block on stale ACKs
+### 3.1 Stale subscriptions
 
-`msg_router_publish` waits up to `ACK_TIMEOUT_SECS` (5 s) for every
-subscriber to ACK before returning. A wedged or disconnected
-subscriber that holds a stale subscription stalls every record path
-for 5 s — eviction is the most painful one because it's
-allocator-driven. Mitigation, in order of preference:
+The telemetry publishers do not wait for subscribers
+(`msg_router_publish_nowait`), so a wedged subscriber loses samples and
+stalls nothing. The blocking `msg_router_publish`, which other topics can
+use, waits up to `ACK_TIMEOUT_SECS` (5 s) for a subscriber that does not
+acknowledge. To drop a subscription, in order of preference:
 
 * `slm.telemetry_unsubscribe(handle)` from the script that subscribed.
-* Disconnect the telnet session: `slm.msg_router_unsubscribe_all` is
-  called from the per-Lua-state teardown helper at shell exit.
+* End the script: closing its Lua state drops its subscriptions, and so
+  does killing the task that runs it (`kill <id>` from another
+  session).
 * Reboot.
 
 ### 3.2 GPU consumer toggles
@@ -329,7 +336,7 @@ policy has no GPU backend.
 
 When the GPU isn't available at all (`slm_gpu_available() == 0`,
 e.g. QEMU or non-Jetson builds), every `enable=true` short-circuits
-to `EOPNOTSUPP` with reason `"GPU not available on this build"`.
+to `GPU_CONSUMER_ERR_NODEV` (-2) with reason `"GPU not available on this build"`.
 
 ### 3.3 What's not in this demo
 
@@ -339,8 +346,9 @@ to `EOPNOTSUPP` with reason `"GPU not available on this build"`.
 * Long-form telemetry topics + JSON sample payloads (spec §14.6).
 * Shell-blocking `telemetry subscribe <pattern>` — Lua-side
   subscription is the workflow (spec §14.7).
-* 1 Hz aggregate / heartbeat topics — the M1/M3 latency hist + rate
-  already give that view (spec §14.8).
+* 1 Hz aggregates of the eviction and inference counters — the M1/M3
+  latency hist + rate already give that view (spec §14.8). The 1 Hz
+  `tel.cpu`, `tel.stl` and `tel.mem` topics do exist (§1.6).
 * `model upload <name>` as a single shell command — operators stage
   via `xput` + `write` (spec §14.9).
 * Ref-checked `model unload <name>` — the existing
@@ -355,4 +363,4 @@ strings so drift is visible without comparing screenshots.
 
 ---
 
-*Last updated: 8 December 2026 (D2 batch 5: eviction GPU toggle wired, sample numbers labelled illustrative, `slm` path pointer, two Jetson NICs)*
+*Last updated: 17 December 2026 (D2 batch 11c: telemetry page, `tel.inf` sources, launch without inference and non-blocking publishes checked against the code; 8 December, batch 5: eviction GPU toggle wired, sample numbers labelled illustrative, `slm` path pointer, two Jetson NICs)*
