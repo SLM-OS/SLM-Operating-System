@@ -5,7 +5,8 @@ A build cell that fails must fail CI unless the ALLOWED_TO_FAIL list in
 .github/workflows/build-matrix.yml names it. Covers the list's validation
 (scripts/ci/build_matrix.py), the cell's exit code (build_cell.sh, with a stub
 `make`), the summary's verdict (summarize.py) and the workflow's own list and
-wiring. Needs no toolchain and no network.
+wiring, and the qemu-test jobs' names and x86-64 entry (#1616). Needs no
+toolchain and no network.
 """
 
 import json
@@ -110,6 +111,31 @@ class Workflow(unittest.TestCase):
                     BUILD_RESULT="failure" if rc else "success", GITHUB_STEP_SUMMARY=f"{d}/step.md")
             self.assertTrue(os.path.getsize(f"{d}/summary.md"), r.stderr)
             return r.returncode
+
+    def test_qemu_test_jobs(self):
+        """The qemu-test jobs (#1616): each check is named by a written-out id,
+        so required checks keep their names, and the x86-64 suite is one of
+        them, with what grub-mkrescue and QEMU x86-64 need."""
+        text = workflow()
+        job = text[text.index("\n  qemu-test:\n"):]
+        job = job[:re.search(r"\n  [a-z][a-z0-9-]*:\n", job[1:]).start() + 1]
+        self.assertIn("\n    name: ${{ matrix.id }}\n", job)
+        entries = re.findall(r"^          - id: (\S+)\n((?:            \S.*\n|          *#.*\n)*)", job, re.M)
+        ids = [i for i, _ in entries]
+        self.assertEqual(ids, ["qemu-test-default", "qemu-test-NET_SSHD=ON",
+                               "qemu-test-steal-races", "qemu-test-X86_64"])
+        for i, body in entries:
+            for key in ("make_args", "qemu", "packages"):
+                self.assertRegex(body, rf"(?m)^            {key}: ", f"{i} has no {key}")
+        x86 = dict(entries)["qemu-test-X86_64"]
+        self.assertIn('make_args: "PLATFORM=X86_64"\n', x86)
+        self.assertIn("qemu: qemu-system-x86_64\n", x86)
+        pkgs = re.search(r"packages: (.*)\n", x86)[1].split()
+        for p in ("qemu-system-x86", "grub-common", "grub-pc-bin", "xorriso", "mtools"):
+            self.assertIn(p, pkgs)
+        self.assertIn("sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}\n", job)
+        self.assertIn("bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=", job)
+        self.assertNotIn("continue-on-error", job)
 
     def test_summary_job_takes_the_verdict(self):
         self.assertEqual(self.verdict(0), 0)

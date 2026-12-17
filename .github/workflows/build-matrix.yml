@@ -8,9 +8,10 @@
 # and go, and it also fails for a cell without a result.
 #
 # The other jobs run tests, and a failure fails them: qemu-test runs `make
-# test` (QEMU ARM64), default and NET_SSHD=ON (#1375), test-sched-wake (#1396)
-# the forced wake tests, its X86_64 job also `make test-x86-memmap` (#1553),
-# and host-test `make host-unit-tests` (#1470).
+# test` on QEMU ARM64, default, NET_SSHD=ON (#1375) and STEAL_RACES=ON, and on
+# QEMU x86-64 (qemu-test-X86_64, #1616), test-sched-wake (#1396) the forced
+# wake tests, its X86_64 job also `make test-x86-memmap` (#1553), and
+# host-test `make host-unit-tests` (#1470).
 #
 # The cells come from scripts/ci/build_matrix.py (run it with `markdown` to see
 # the inventory and the skipped cells). Each cell is its own job on its own
@@ -169,13 +170,16 @@ jobs:
           retention-days: 30
           overwrite: true  # a re-run of a failed cell replaces its result
 
-  # QEMU ARM64 `make test`, default and NET_SSHD=ON (#1375). These GATE:
-  # a failing test fails the job, so the sshd tests (built only with
-  # NET_SSHD=ON) run under a green gate.
+  # `make test` on QEMU ARM64, default and NET_SSHD=ON (#1375), and on QEMU
+  # x86-64 (#1616). These GATE: a failing test fails the job, so the sshd
+  # tests (built only with NET_SSHD=ON) run under a green gate.
   # The ARM64 `make test` also runs `make runtime-test` (the runtime's host
   # cargo tests, #1365 L5). Those build for the host with fixed features, so
   # NET_SSHD=ON would run the same binaries again: that job passes
-  # RUNTIME_TEST=OFF and the default job carries the runtime tests.
+  # RUNTIME_TEST=OFF and the default job carries the runtime tests (x86-64
+  # skips them by default).
+  # Each job's check name is its `id`, written out here, so it stays the same
+  # when entries are added or removed and can be made a required check.
   qemu-test:
     needs: [toolchains]
     runs-on: ubuntu-24.04
@@ -186,13 +190,30 @@ jobs:
         include:
           - id: qemu-test-default
             make_args: ""
+            qemu: qemu-system-aarch64
+            # mtools: make test's test-files-persist step makes an SD card image.
+            packages: qemu-system-arm mtools
           - id: qemu-test-NET_SSHD=ON
             make_args: "NET_SSHD=ON RUNTIME_TEST=OFF"
+            qemu: qemu-system-aarch64
+            packages: qemu-system-arm mtools
           # Forced-window scheduler race tests (#1365 S2): RACE_INJECT=ON
           # SWITCH_CHECK=ON WORK_STEALING=ON, the four race tests x20
           # (Makefile STEAL_RACES, docs/testing.md).
           - id: qemu-test-steal-races
             make_args: "STEAL_RACES=ON"
+            qemu: qemu-system-aarch64
+            packages: qemu-system-arm mtools
+          # The x86-64 suite (#1616): the test kernel booted from a GRUB ISO
+          # (grub-mkrescue: grub-common, grub-pc-bin, xorriso, mtools), ended
+          # through isa-debug-exit. An unfiltered x86-64 `make test` also runs
+          # `make test-x86-memmap` first (#1553). The GSP firmware package is
+          # there so the test kernel embeds the ga107 firmware as on a
+          # developer host (the build cells' "GSP firmware (X86_64)" step).
+          - id: qemu-test-X86_64
+            make_args: "PLATFORM=X86_64"
+            qemu: qemu-system-x86_64
+            packages: qemu-system-x86 grub-common grub-pc-bin xorriso mtools linux-firmware-nvidia-graphics zstd
     name: ${{ matrix.id }}
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
@@ -215,9 +236,8 @@ jobs:
           fail-on-cache-miss: true
       - name: QEMU
         run: |
-          # mtools: make test's test-files-persist step makes an SD card image.
-          sudo bash scripts/ci/apt_install.sh qemu-system-arm mtools
-          qemu-system-aarch64 --version | head -1
+          sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}
+          ${{ matrix.qemu }} --version | head -1
       - name: Quarantine-script self-test
         run: bash scripts/ci/test_make_test_quarantine.sh
       - name: make test ${{ matrix.make_args }}
@@ -228,7 +248,13 @@ jobs:
           # shapes against slm_prog.c) and prints "real build SKIP: no nvcc";
           # the real shader build runs on hosts with nvcc.
           # Shared runners are slower than a developer host: allow the
-          # suite 10 minutes instead of the Makefile's 120 s.
+          # suite 10 minutes instead of the Makefile's hang guard (240 s
+          # ARM64, 120 s x86-64, 400 s NET_SSHD=ON). TEST_TIMEOUT is a hang
+          # guard, not a budget (#1446): the x86-64 suite takes about 1-2
+          # min on a developer host, so 600 s kills only a hung run while
+          # leaving room for a runner several times slower; the job's 45 min
+          # also covers the builds and, on x86-64, test-x86-memmap (its own
+          # 120 s per boot, X86_MEMMAP_TIMEOUT).
           # A test on the script's quarantine list (empty since #1230) that
           # fails alone passes the job with a ::warning line in the log and
           # on the run summary; any other failure fails the job
@@ -238,9 +264,12 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.id }}
+          # sched-wake-memmap-*.log, sched-wake-highbar.log: x86-64's
+          # test-x86-memmap boots.
           path: |
             test-output.txt
             build/test-output.log
+            build/sched-wake-*.log
           retention-days: 30
 
   # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
