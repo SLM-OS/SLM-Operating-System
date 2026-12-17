@@ -690,8 +690,12 @@ make runtime-clean   # Cleans runtime build
 Debug vs Release:
 ```bash
 make BUILD_TYPE=Release kernel  # Default (BUILD_TYPE ?= Release); optimized, LTO enabled
-make BUILD_TYPE=Debug kernel
+make BUILD_TYPE=Debug kernel    # dev profile: unoptimised, no LTO
 ```
+
+An x86-64 Debug build adds `--features libm/force-soft-floats` (Makefile):
+without LTO all of libm is compiled, and the rustc-LLVM soften-operand crash
+(#141) stops it at libm's SSE inline assembly (#1248).
 
 ---
 
