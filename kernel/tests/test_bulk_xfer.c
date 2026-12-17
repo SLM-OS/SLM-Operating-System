@@ -27,6 +27,7 @@ extern void bulk_test_disable_hash_task(void);
 extern void bulk_test_set_resizing(bool on);
 extern int bulk_test_accept(struct tcp_pcb *pcb);
 extern void bulk_test_set_hasher_busy(bool on);
+extern void bulk_test_set_quiesce_polls(int polls);
 extern void bulk_test_fail_alloc_after(int n);
 
 static void test_reply_line_format(void)
@@ -188,7 +189,9 @@ static void test_send_and_free_refused_while_resizing(void)
 
 /* A hash task still inside the store after the quiesce bound keeps the
  * store: neither bulk_free nor a growing bulk_listen frees or replaces
- * chunks (slmos-review re-review W1, #25). Each refusal waits ~1 s. */
+ * chunks (slmos-review re-review W1, #25). The bound is lowered from 1000
+ * polls to 3: each refusal waits it out, and nothing here depends on its
+ * length. */
 static void test_store_kept_while_hasher_busy(void)
 {
     if (!net_is_up()) {
@@ -196,6 +199,7 @@ static void test_store_kept_while_hasher_busy(void)
     }
     TEST_ASSERT_EQUAL_INT(0, bulk_listen(1u, 0));
     struct bulk_status st;
+    bulk_test_set_quiesce_polls(3);
     bulk_test_set_hasher_busy(true);
     TEST_ASSERT_EQUAL_INT(NET_E_BUSY, bulk_free());
     bulk_get_status(&st);
@@ -205,6 +209,7 @@ static void test_store_kept_while_hasher_busy(void)
     bulk_get_status(&st);
     TEST_ASSERT_EQUAL_UINT64(BULK_CHUNK_BYTES, st.capacity);
     bulk_test_set_hasher_busy(false);
+    bulk_test_set_quiesce_polls(0);
     /* The resize flag was cleared on both refusals. */
     TEST_ASSERT_EQUAL_INT(0, bulk_free());
     bulk_get_status(&st);
