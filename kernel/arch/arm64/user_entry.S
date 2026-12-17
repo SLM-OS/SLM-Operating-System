@@ -14,6 +14,34 @@
 
 #include "el_regs.h"
 
+/*
+ * Forced interrupt for the #1580 tests (kernel/tests/test_syscall.c), boot-test
+ * kernels only: empty in production images. The hook waits, with everything
+ * masked, until an interrupt is pending. The last instruction then puts DAIF
+ * back to what user_task_enter had, so if interrupts are open here the
+ * pending one is taken at the next instruction, every time.
+ */
+#if defined(ENABLE_BOOT_TESTS)
+.macro TEST_IRQ_WINDOW point
+    sub     sp, sp, #48
+    stp     x0, x1, [sp, #0]
+    stp     x2, x30, [sp, #16]
+    mrs     x3, daif
+    str     x3, [sp, #32]
+    msr     daifset, #0xf
+    mov     w0, #\point
+    bl      user_enter_window_for_test
+    ldr     x3, [sp, #32]
+    ldp     x2, x30, [sp, #16]
+    ldp     x0, x1, [sp, #0]
+    add     sp, sp, #48
+    msr     daif, x3
+.endm
+#else
+.macro TEST_IRQ_WINDOW point
+.endm
+#endif
+
 .section .text
 
 /*
@@ -32,11 +60,20 @@
 .global user_task_enter
 .type user_task_enter, %function
 user_task_enter:
+    /* The caller runs with interrupts on (task_entry_trampoline, #1047). An
+     * exception taken from here on would overwrite ELR and SPSR with its own
+     * return state: the ERET would enter EL0 at a kernel address, or return
+     * into this function for ever (#1580). The SPSR below opens all four
+     * again at EL0. DAIF writes need no ISB. */
+    msr     daifset, #0xf
+
     /* Set up EL0 return state. KERN_ELR/KERN_SPSR resolve to *_EL2
      * on Pi 5 / Jetson (EL2h+VHE) and *_EL1 on QEMU/other (EL1h). */
     msr     KERN_ELR, x0        /* Entry point -> ELR (where ERET will jump) */
+    TEST_IRQ_WINDOW 1
     mov     x3, #0x0            /* SPSR = EL0t: EL0, SP_EL0, interrupts enabled */
     msr     KERN_SPSR, x3
+    TEST_IRQ_WINDOW 2
     msr     sp_el0, x1          /* User stack pointer */
 
     /* Pass argument in x0 for the user function */

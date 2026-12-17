@@ -941,6 +941,20 @@ The power-cut, damage and card-error cases are in the test kernel,
 part of the sectors written since the last sync. The same file tests `sync`, the
 freeze before a reset, and that the commands refuse to go on after a failed sync.
 
+### Interrupt during EL0 entry (#1580)
+
+`test_el0_enter_irq_after_elr_write` and `test_el0_enter_irq_after_spsr_write`
+(`kernel/tests/test_syscall.c`, ARM64, part of `make test`) start an EL0 task
+with an interrupt pending inside `user_task_enter`. Boot-test kernels call a
+hook at two points there (`TEST_IRQ_WINDOW` in `user_entry.S`, empty in
+production images). For an armed point the hook waits with interrupts masked
+until `ISR_EL1` shows one pending; `user_task_enter` then restores its own
+mask, so the interrupt is taken at that point if interrupts are open there.
+Without the mask in `user_task_enter` both tests fail on every run: the first
+task faults at a kernel address, the second never reaches EL0. Each prints an
+`[el0-enter]` line. They need no build option, so a hardware test kernel runs
+them too.
+
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 
 `kernel/tests/test_cross_cpu_wake.c` checks that a wake sent to an idle CPU
