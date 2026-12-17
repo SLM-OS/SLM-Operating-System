@@ -53,11 +53,13 @@
 #define CTX_X29     0x50
 #define CTX_X30     0x58
 #define CTX_SP      0x60
-/* 0x68: 8 bytes of padding from alignas(16) on v[]. */
+#define CTX_SP_EL0  0x68    /* right after CTX_SP: context.S pairs the two */
 #define CTX_V0      0x70    /* v0-v31, 32 * 16 = 512 bytes */
 #define CTX_FPCR    0x270
 #define CTX_FPSR    0x278
 #define CTX_DAIF    0x280
+#define CTX_TPIDR_EL0 0x288
+#define CTX_SIZE    0x290
 #endif /* PLATFORM_X86_64 */
 
 #endif /* TASK_LAYOUT_H */

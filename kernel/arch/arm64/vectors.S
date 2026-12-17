@@ -378,7 +378,9 @@ el1_sync:
      * plausible kernel address (below 64 KB or at/above 2^40), nothing
      * below may touch the stack. Move onto a per-CPU emergency stack,
      * keep the original SP in TPIDR_EL0, and dump the trace rings.
-     * TPIDR_EL1 holds x0 meanwhile (the kernel uses neither register).
+     * TPIDR_EL1 holds x0 meanwhile. The kernel uses neither register;
+     * TPIDR_EL0 belongs to the user task (#1562), but this exception is
+     * always fatal, so the task never needs the value again.
      * CPU index = (Aff0 + Aff1) & 3: Aff0 on QEMU virt, Aff1 on Pi 5.
      * Once SP is known bad it doubles as a scratch register. */
     msr     tpidr_el1, x0
