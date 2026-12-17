@@ -531,108 +531,15 @@ void setUp(void)
     (void)remove_file(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative");
 }
 
-static void test_blob_autoload_init_creates_conf(void)
+static void test_blob_autoload_init_files_creates_conf(void)
 {
     char buf[256];
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init_files());
     TEST_ASSERT_TRUE(read_text_file(BLOB_AUTOLOAD_CONF_PATH, buf, sizeof(buf)) > 0);
     TEST_ASSERT_NOT_NULL(find_substr(buf, "Runtime blob autoload config"));
 }
 
-static void test_blob_autoload_init_marks_existing_fat_config_authoritative(void)
-{
-    struct blkdev *fat_dev = NULL;
-    char path[VFS_MAX_PATH];
-    char fat_conf[256];
-    struct blob_autoload_info info;
-    uint8_t ev_payload[80];
-    uint8_t ev_payload_fat[80];
-    uint8_t ev_blob[128];
-    uint8_t ev_blob_fat[128];
-    size_t ev_payload_len = build_eviction_xgb_payload(ev_payload, sizeof(ev_payload));
-    size_t ev_payload_fat_len = build_eviction_xgb_payload(ev_payload_fat, sizeof(ev_payload_fat));
-    size_t ev_blob_len = build_outer_blob(1, ev_payload, ev_payload_len, ev_blob, sizeof(ev_blob));
-    size_t ev_blob_fat_len;
-    uint32_t fat_checksum;
-
-    TEST_ASSERT_TRUE(ev_payload_len > 0);
-    TEST_ASSERT_TRUE(ev_payload_fat_len > 0);
-    TEST_ASSERT_TRUE(ev_blob_len > 0);
-    ev_payload_fat[ev_payload_fat_len - 1] ^= 0x01u;
-    ev_blob_fat_len = build_outer_blob(1, ev_payload_fat, ev_payload_fat_len,
-                                       ev_blob_fat, sizeof(ev_blob_fat));
-    TEST_ASSERT_TRUE(ev_blob_fat_len > 0);
-    fat_checksum = fnv1a32(ev_blob_fat, ev_blob_fat_len);
-
-    TEST_ASSERT_EQUAL_INT(0, write_binary_file("/mnt/files/init-fat-old.blob", ev_blob, ev_blob_len));
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_set("eviction", "xgboost", "/mnt/files/init-fat-old.blob"));
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
-    TEST_ASSERT_EQUAL_STRING("/mnt/files/autoload/eviction-xgboost.blob", path);
-
-    make_boot_media_fat_volume(&fat_dev);
-    boot_media_test_set_device(fat_dev);
-    write_boot_media_fat_file("0:/slmstore/autoload/eviction-xgboost.blob",
-                              ev_blob_fat, (UINT)ev_blob_fat_len);
-    uart_snprintf(fat_conf, sizeof(fat_conf),
-                  "# Runtime blob autoload config\n"
-                  "eviction xgboost 0:/slmstore/autoload/eviction-xgboost.blob %u %08x\n",
-                  (unsigned)ev_blob_fat_len, (unsigned)fat_checksum);
-    write_boot_media_fat_autoload_conf(fat_conf);
-
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
-    TEST_ASSERT_EQUAL_STRING("0:/slmstore/autoload/eviction-xgboost.blob", path);
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_info_get("eviction", "xgboost", &info));
-    TEST_ASSERT_EQUAL_UINT32(ev_blob_fat_len, info.size_bytes);
-    TEST_ASSERT_EQUAL_UINT32(fat_checksum, info.checksum);
-
-    blob_autoload_test_fail_next_fat_mount();
-    TEST_ASSERT_EQUAL_INT(1, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
-
-    TEST_ASSERT_EQUAL_INT(0, remove_file(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative"));
-    destroy_boot_media_fat_volume(fat_dev);
-}
-
-static void test_blob_autoload_init_recovers_missing_fat_blob_from_lfs(void)
-{
-    struct blkdev *fat_dev = NULL;
-    char path[VFS_MAX_PATH];
-    struct blob_autoload_info info;
-    char fat_conf[256];
-    uint8_t ev_payload[80];
-    uint8_t ev_blob[128];
-    size_t ev_payload_len = build_eviction_xgb_payload(ev_payload, sizeof(ev_payload));
-    size_t ev_blob_len = build_outer_blob(1, ev_payload, ev_payload_len, ev_blob, sizeof(ev_blob));
-    uint32_t checksum = fnv1a32(ev_blob, ev_blob_len);
-
-    TEST_ASSERT_TRUE(ev_payload_len > 0);
-    TEST_ASSERT_TRUE(ev_blob_len > 0);
-
-    TEST_ASSERT_EQUAL_INT(0, write_binary_file("/mnt/files/init-fat-recover.blob", ev_blob, ev_blob_len));
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_set("eviction", "xgboost", "/mnt/files/init-fat-recover.blob"));
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
-    TEST_ASSERT_EQUAL_STRING("/mnt/files/autoload/eviction-xgboost.blob", path);
-
-    make_boot_media_fat_volume(&fat_dev);
-    boot_media_test_set_device(fat_dev);
-    uart_snprintf(fat_conf, sizeof(fat_conf),
-                  "# Runtime blob autoload config\n"
-                  "eviction xgboost 0:/slmstore/autoload/eviction-xgboost.blob %u %08x\n",
-                  (unsigned)ev_blob_len, (unsigned)checksum);
-    write_boot_media_fat_autoload_conf(fat_conf);
-
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
-    TEST_ASSERT_EQUAL_STRING("0:/slmstore/autoload/eviction-xgboost.blob", path);
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_info_get("eviction", "xgboost", &info));
-    TEST_ASSERT_EQUAL_UINT32(ev_blob_len, info.size_bytes);
-    TEST_ASSERT_EQUAL_UINT32(checksum, info.checksum);
-
-    TEST_ASSERT_EQUAL_INT(0, remove_file(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative"));
-    destroy_boot_media_fat_volume(fat_dev);
-}
-
-static void test_blob_autoload_init_uses_fat_backup_when_primary_empty(void)
+static void test_blob_autoload_uses_fat_backup_when_primary_empty(void)
 {
     struct blkdev *fat_dev = NULL;
     char path[VFS_MAX_PATH];
@@ -659,34 +566,47 @@ static void test_blob_autoload_init_uses_fat_backup_when_primary_empty(void)
     write_boot_media_fat_file("0:/slmstore/blob_autoload.conf.bak",
                               fat_conf, (UINT)strlen(fat_conf));
 
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
     TEST_ASSERT_EQUAL_STRING("0:/slmstore/autoload/eviction-xgboost.blob", path);
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_info_get("eviction", "xgboost", &info));
     TEST_ASSERT_EQUAL_UINT32(ev_blob_len, info.size_bytes);
     TEST_ASSERT_EQUAL_UINT32(checksum, info.checksum);
 
-    TEST_ASSERT_EQUAL_INT(0, remove_file(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative"));
     destroy_boot_media_fat_volume(fat_dev);
 }
 
-static void test_blob_autoload_init_drops_unusable_fat_entry_without_lfs_fallback(void)
+/* A blob that is really gone is not a read error: its entry is dropped, and
+ * the other policies can still be set. */
+static void test_blob_autoload_set_drops_entry_whose_blob_is_gone(void)
 {
     struct blkdev *fat_dev = NULL;
     char path[VFS_MAX_PATH];
-    char fat_conf[256];
+    uint8_t payload[80];
+    uint8_t blob[128];
+    size_t payload_len = build_eviction_cacheus_config_payload(payload, sizeof(payload));
+    size_t blob_len = build_outer_blob(3, payload, payload_len, blob, sizeof(blob));
 
+    TEST_ASSERT_TRUE(blob_len > 0);
     make_boot_media_fat_volume(&fat_dev);
     boot_media_test_set_device(fat_dev);
-    uart_snprintf(fat_conf, sizeof(fat_conf),
-                  "# Runtime blob autoload config\n"
-                  "eviction xgboost 0:/slmstore/autoload/eviction-xgboost.blob 123 89abcdef\n");
-    write_boot_media_fat_autoload_conf(fat_conf);
+    write_boot_media_fat_autoload_conf(
+        "# Runtime blob autoload config\n"
+        "eviction xgboost 0:/slmstore/autoload/eviction-xgboost.blob 123 89abcdef\n"
+        "eviction mlp 0:/no*such.blob 123 89abcdef\n"
+        "sched config /nosuch/config.blob 123 89abcdef\n"
+        "sched ppo /mnt/files/nosuch/ppo.blob 123 89abcdef\n");
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("sched", "ppo", path, sizeof(path)));
 
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
+    TEST_ASSERT_EQUAL_INT(0, write_binary_file("/mnt/files/gone.blob", blob, blob_len));
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_set("eviction", "cacheus_config", "/mnt/files/gone.blob"));
     TEST_ASSERT_EQUAL_INT(1, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
+    TEST_ASSERT_EQUAL_INT(1, blob_autoload_get("eviction", "mlp", path, sizeof(path)));
+    TEST_ASSERT_EQUAL_INT(1, blob_autoload_get("sched", "config", path, sizeof(path)));
+    TEST_ASSERT_EQUAL_INT(1, blob_autoload_get("sched", "ppo", path, sizeof(path)));
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "cacheus_config", path, sizeof(path)));
 
-    TEST_ASSERT_EQUAL_INT(0, remove_file(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative"));
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_clear("eviction", "cacheus_config"));
     destroy_boot_media_fat_volume(fat_dev);
 }
 
@@ -913,7 +833,7 @@ static void test_blob_autoload_persists_authoritative_copy_on_boot_fat(void)
 
     make_boot_media_fat_volume(&fat_dev);
     boot_media_test_set_device(fat_dev);
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init_files());
     TEST_ASSERT_EQUAL_INT(0, write_binary_file("/mnt/files/persistent_xgb.blob", ev_blob, ev_blob_len));
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_set("eviction", "xgboost",
                                                "/mnt/files/persistent_xgb.blob"));
@@ -978,7 +898,7 @@ static void test_blob_autoload_fat_update_invalidates_lfs_fallback(void)
     TEST_ASSERT_EQUAL_STRING("0:/slmstore/autoload/eviction-xgboost.blob", path);
 
     boot_media_test_clear_device();
-    TEST_ASSERT_EQUAL_INT(1, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
+    TEST_ASSERT_EQUAL_INT(BLOB_AUTOLOAD_READ_FAILED, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
     destroy_boot_media_fat_volume(fat_dev);
 }
 
@@ -997,14 +917,14 @@ static void test_blob_autoload_fat_authority_mount_failure_preserves_config(void
 
     make_boot_media_fat_volume(&fat_dev);
     boot_media_test_set_device(fat_dev);
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init_files());
     TEST_ASSERT_EQUAL_INT(0, write_binary_file("/mnt/files/fat-authority-old.blob", ev_blob, ev_blob_len));
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_set("eviction", "xgboost", "/mnt/files/fat-authority-old.blob"));
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
     TEST_ASSERT_EQUAL_STRING("0:/slmstore/autoload/eviction-xgboost.blob", path);
 
     TEST_ASSERT_EQUAL_INT(0, write_binary_file("/mnt/files/fat-authority-new.blob", ev_blob, ev_blob_len));
-    blob_autoload_test_fail_next_fat_mounts(2u);
+    blob_autoload_test_fail_next_fat_mount();
     TEST_ASSERT_NOT_EQUAL(0, blob_autoload_set("eviction", "xgboost", "/mnt/files/fat-authority-new.blob"));
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
     TEST_ASSERT_EQUAL_STRING("0:/slmstore/autoload/eviction-xgboost.blob", path);
@@ -1110,41 +1030,6 @@ static void test_blob_autoload_set_succeeds_with_existing_fat_backed_entry(void)
 
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_clear("eviction", "xgboost"));
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_clear("eviction", "cacheus_config"));
-    destroy_boot_media_fat_volume(fat_dev);
-}
-
-static void test_blob_autoload_init_migrates_lfs_entries_to_fat(void)
-{
-    struct blkdev *fat_dev = NULL;
-    RustEvictionBlobStatus ev_status = {0};
-    char path[VFS_MAX_PATH];
-    uint8_t ev_payload[80];
-    uint8_t ev_blob[128];
-    size_t ev_payload_len = build_eviction_xgb_payload(ev_payload, sizeof(ev_payload));
-    size_t ev_blob_len = build_outer_blob(1, ev_payload, ev_payload_len, ev_blob, sizeof(ev_blob));
-
-    TEST_ASSERT_TRUE(ev_payload_len > 0);
-    TEST_ASSERT_TRUE(ev_blob_len > 0);
-
-    TEST_ASSERT_EQUAL_INT(0, write_binary_file("/mnt/files/init-migrate-xgb.blob", ev_blob, ev_blob_len));
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_set("eviction", "xgboost", "/mnt/files/init-migrate-xgb.blob"));
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
-    TEST_ASSERT_EQUAL_STRING("/mnt/files/autoload/eviction-xgboost.blob", path);
-
-    make_boot_media_fat_volume(&fat_dev);
-    boot_media_test_set_device(fat_dev);
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
-    TEST_ASSERT_EQUAL_STRING("0:/slmstore/autoload/eviction-xgboost.blob", path);
-
-    rust_eviction_blob_clear(1);
-    TEST_ASSERT_EQUAL_INT(0, remove_file("/mnt/files/init-migrate-xgb.blob"));
-    TEST_ASSERT_EQUAL_INT(0, remove_file("/mnt/files/autoload/eviction-xgboost.blob"));
-    blob_boot_autoload();
-    TEST_ASSERT_EQUAL_INT(0, rust_eviction_blob_status(1, &ev_status));
-    TEST_ASSERT_EQUAL_UINT32(1, ev_status.has_active);
-
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_clear("eviction", "xgboost"));
     destroy_boot_media_fat_volume(fat_dev);
 }
 
@@ -1452,7 +1337,7 @@ static void test_blob_autoload_recovers_from_backup_conf(void)
     (void)littlefs_remove(mnt, "/blob_autoload.conf.bak");
     TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/blob_autoload.conf", "/blob_autoload.conf.bak"));
 
-    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init());
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_init_files());
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
     build_managed_path(managed_path, sizeof(managed_path), "eviction", "xgboost");
     TEST_ASSERT_EQUAL_STRING(managed_path, path);
@@ -1780,7 +1665,7 @@ static void test_blob_autoload_never_reaches_boot_media(void)
     g_no_device_create_calls = 0;
     boot_media_test_set_create_hook(no_device_counting_create_hook);
 
-    int init_rc = blob_autoload_init();
+    int init_rc = blob_autoload_init_files();
     int write_rc = write_binary_file("/mnt/files/nodev.blob", ev_blob, ev_blob_len);
     int set_rc = blob_autoload_set("eviction", "xgboost", "/mnt/files/nodev.blob");
     struct blkdev *dev = boot_media_acquire();
@@ -1802,6 +1687,316 @@ static void test_blob_autoload_never_reaches_boot_media(void)
     TEST_ASSERT_MESSAGE(g_no_device_create_calls == 0,
                         "boot media create was called");
     TEST_ASSERT_MESSAGE(dev == NULL, "boot_media_acquire returned a device");
+}
+
+/* ---- Card read errors (#1582) ----
+ *
+ * A block device whose reads can be made to fail: read number `first` after
+ * fault_arm(), and either only that one or all later ones too. It swaps the
+ * device's ops table, so it works for the FAT RAM disk and for the one under
+ * /mnt/files. */
+static struct {
+    struct blkdev *dev;
+    const struct blkdev_ops *real;
+    struct blkdev_ops ops;
+    unsigned reads;
+    unsigned first;
+    int sticky;
+} g_fault;
+
+static int fault_read(struct blkdev *dev, uint32_t block, uint32_t off,
+                      void *buffer, uint32_t size)
+{
+    unsigned nth = g_fault.reads++;
+
+    if (nth == g_fault.first || (g_fault.sticky && nth > g_fault.first)) {
+        return BLKDEV_ERR_IO;
+    }
+    return g_fault.real->read(dev, block, off, buffer, size);
+}
+
+static void fault_arm(struct blkdev *dev, unsigned first, int sticky)
+{
+    g_fault.dev = dev;
+    g_fault.real = dev->ops;
+    g_fault.ops = *dev->ops;
+    g_fault.ops.read = fault_read;
+    g_fault.reads = 0;
+    g_fault.first = first;
+    g_fault.sticky = sticky;
+    dev->ops = &g_fault.ops;
+}
+
+/* Returns whether the armed error was reached. */
+static int fault_disarm(void)
+{
+    g_fault.dev->ops = g_fault.real;
+    return g_fault.reads > g_fault.first;
+}
+
+/* Two policies set to load at boot: "xgboost", which the tests change, and
+ * "cacheus_config", which they must never lose. */
+static struct {
+    uint8_t xgb[128], xgb_new[128], cacheus[128];
+    size_t xgb_len, cacheus_len;
+    uint32_t xgb_sum, xgb_new_sum, cacheus_sum;
+} g_two;
+
+#define TWO_NEW_XGB "/mnt/files/two-new-xgb.blob"
+
+static int two_build(void)
+{
+    uint8_t payload[80];
+    size_t len = build_eviction_xgb_payload(payload, sizeof(payload));
+
+    g_two.xgb_len = build_outer_blob(1, payload, len, g_two.xgb, sizeof(g_two.xgb));
+    if (len == 0 || g_two.xgb_len == 0) {
+        return -1;
+    }
+    payload[len - 1] ^= 0x01u;
+    (void)build_outer_blob(1, payload, len, g_two.xgb_new, sizeof(g_two.xgb_new));
+    len = build_eviction_cacheus_config_payload(payload, sizeof(payload));
+    g_two.cacheus_len = build_outer_blob(3, payload, len, g_two.cacheus, sizeof(g_two.cacheus));
+    g_two.xgb_sum = fnv1a32(g_two.xgb, g_two.xgb_len);
+    g_two.xgb_new_sum = fnv1a32(g_two.xgb_new, g_two.xgb_len);
+    g_two.cacheus_sum = fnv1a32(g_two.cacheus, g_two.cacheus_len);
+    return write_binary_file(TWO_NEW_XGB, g_two.xgb_new, g_two.xgb_len);
+}
+
+/* Put the config and both blobs on the store (the card, or /mnt/files). */
+static void two_reset(int on_card, int marker)
+{
+    char conf[320];
+    const char *dir = on_card ? "0:/slmstore/autoload" : BLOB_AUTOLOAD_STORE_DIR;
+
+    uart_snprintf(conf, sizeof(conf),
+                  "eviction xgboost %s/eviction-xgboost.blob %u %08x\n"
+                  "eviction cacheus_config %s/eviction-cacheus_config.blob %u %08x\n",
+                  dir, (unsigned)g_two.xgb_len, (unsigned)g_two.xgb_sum,
+                  dir, (unsigned)g_two.cacheus_len, (unsigned)g_two.cacheus_sum);
+    (void)remove_file(BLOB_AUTOLOAD_CONF_PATH);
+    (void)remove_file(BLOB_AUTOLOAD_CONF_PATH ".bak");
+    (void)remove_file(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative");
+    if (on_card) {
+        write_boot_media_fat_file("0:/slmstore/autoload/eviction-xgboost.blob",
+                                  g_two.xgb, (UINT)g_two.xgb_len);
+        write_boot_media_fat_file("0:/slmstore/autoload/eviction-cacheus_config.blob",
+                                  g_two.cacheus, (UINT)g_two.cacheus_len);
+        write_boot_media_fat_autoload_conf(conf);
+        (void)blob_autoload_init_files();
+        if (marker) {
+            (void)write_binary_file(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative",
+                                    (const uint8_t *)"", 0);
+        }
+    } else {
+        (void)write_binary_file(BLOB_AUTOLOAD_STORE_DIR "/eviction-xgboost.blob",
+                                g_two.xgb, g_two.xgb_len);
+        (void)write_binary_file(BLOB_AUTOLOAD_STORE_DIR "/eviction-cacheus_config.blob",
+                                g_two.cacheus, g_two.cacheus_len);
+        (void)write_binary_file(BLOB_AUTOLOAD_CONF_PATH, (const uint8_t *)conf, strlen(conf));
+    }
+}
+
+/* The entry is in the config with this checksum, and its blob still has it:
+ * the boot replay checks the blob and activates it. */
+static int two_entry_ok(const char *kind, uint16_t kind_id, uint32_t sum)
+{
+    struct blob_autoload_info info;
+    RustEvictionBlobStatus st = {0};
+
+    if (blob_autoload_info_get("eviction", kind, &info) != 0 || info.checksum != sum) {
+        return 0;
+    }
+    rust_eviction_blob_clear(kind_id);
+    blob_boot_autoload();
+    return rust_eviction_blob_status(kind_id, &st) == 0 && st.has_active;
+}
+
+enum two_op { TWO_INIT_FILES, TWO_SET, TWO_CLEAR };
+
+static const char *const two_op_names[] = { "init_files", "set", "clear" };
+
+/* Run `op` once for every read of `dev` it does, with that read failing
+ * (sticky: and all later ones). "cacheus_config" must survive every time. If
+ * the call reports failure after a single error, "xgboost" must be unchanged;
+ * if it reports success, it must be done. The last two are only printed for a
+ * config in /mnt/files: there LittleFS can report an error for a rename that it
+ * did, and set and clear don't look. The config is in /mnt/files only when that
+ * is a RAM disk, which has no read errors. */
+static void two_sweep(enum two_op op, struct blkdev *dev, int on_card, int marker, int sticky)
+{
+    unsigned lost = 0, wrong = 0, refused = 0, k;
+    int first_lost = -1, first_wrong = -1, reached = 1;
+    int files_fail = dev == blkdev_find("ramdisk0");
+
+    for (k = 0; reached && k < 2000u; k++) {
+        struct blob_autoload_info info;
+        int rc;
+
+        two_reset(on_card, marker);
+        fault_arm(dev, k, sticky);
+        rc = op == TWO_INIT_FILES ? blob_autoload_init_files()
+           : op == TWO_SET  ? blob_autoload_set("eviction", "xgboost", TWO_NEW_XGB)
+                            : blob_autoload_clear("eviction", "xgboost");
+        reached = fault_disarm();
+        if (rc != 0) {
+            refused++;
+        }
+        if (!two_entry_ok("cacheus_config", 3, g_two.cacheus_sum)) {
+            if (lost++ == 0) {
+                first_lost = (int)k;
+            }
+        }
+        int ok = (op == TWO_INIT_FILES || rc != 0) ? two_entry_ok("xgboost", 1, g_two.xgb_sum)
+               : op == TWO_SET               ? two_entry_ok("xgboost", 1, g_two.xgb_new_sum)
+                                             : blob_autoload_info_get("eviction", "xgboost", &info) == 1;
+        if (!ok) {
+            if (wrong++ == 0) {
+                first_wrong = (int)k;
+            }
+        }
+    }
+    uart_printf("  [#1582] %s, %s, marker=%d, %s: %u reads, %u refused, "
+                "other entry lost %u (first at read %d), own entry wrong %u (first %d)\n",
+                two_op_names[op],
+                !on_card ? "/mnt/files" : files_fail ? "card, /mnt/files fails" : "card", marker,
+                sticky ? "all later reads fail" : "one read fails",
+                k - 1, refused, lost, first_lost, wrong, first_wrong);
+    TEST_ASSERT_FALSE(reached);
+    TEST_ASSERT_TRUE(k > 1);
+    TEST_ASSERT_EQUAL_UINT(0, lost);
+    if (on_card && !sticky) {
+        TEST_ASSERT_EQUAL_UINT(0, wrong);
+    }
+}
+
+static void two_sweep_card(enum two_op op, int marker, int sticky)
+{
+    struct blkdev *fat_dev = NULL;
+
+    TEST_ASSERT_EQUAL_INT(0, two_build());
+    make_boot_media_fat_volume(&fat_dev);
+    TEST_ASSERT_NOT_NULL(fat_dev);
+    boot_media_test_set_device(fat_dev);
+    two_sweep(op, fat_dev, 1, marker, sticky);
+    destroy_boot_media_fat_volume(fat_dev);
+    two_reset(0, 0);
+    (void)blob_autoload_clear("eviction", "xgboost");
+    (void)blob_autoload_clear("eviction", "cacheus_config");
+}
+
+/* The same with the config in /mnt/files, whose reads fail. */
+static void two_sweep_files(enum two_op op, int sticky)
+{
+    struct blkdev *dev = blkdev_find("ramdisk0");
+
+    TEST_ASSERT_NOT_NULL(dev);
+    TEST_ASSERT_EQUAL_INT(0, two_build());
+    two_sweep(op, dev, 0, 0, sticky);
+    (void)blob_autoload_clear("eviction", "xgboost");
+    (void)blob_autoload_clear("eviction", "cacheus_config");
+}
+
+/* The boot calls blob_autoload_init_files(): it must not write an empty config
+ * over one it could not read. */
+static void test_blob_autoload_init_files_read_error_keeps_conf(void)
+{
+    two_sweep_files(TWO_INIT_FILES, 0);
+    two_sweep_files(TWO_INIT_FILES, 1);
+}
+
+static void test_blob_autoload_files_read_error_keeps_conf(void)
+{
+    two_sweep_files(TWO_SET, 0);
+    two_sweep_files(TWO_CLEAR, 0);
+}
+
+/* Config on the card, and /mnt/files, which says so, fails its reads. */
+static void test_blob_autoload_files_read_error_keeps_card_conf(void)
+{
+    struct blkdev *files = blkdev_find("ramdisk0");
+    struct blkdev *fat_dev = NULL;
+
+    TEST_ASSERT_NOT_NULL(files);
+    TEST_ASSERT_EQUAL_INT(0, two_build());
+    make_boot_media_fat_volume(&fat_dev);
+    boot_media_test_set_device(fat_dev);
+    two_sweep(TWO_SET, files, 1, 1, 0);
+    two_sweep(TWO_CLEAR, files, 1, 1, 0);
+    destroy_boot_media_fat_volume(fat_dev);
+}
+
+/* One failed mount, then a working card: "read failed", never "absent", and
+ * nothing is written. */
+static void test_blob_autoload_mount_error_is_not_absent(void)
+{
+    struct blkdev *fat_dev = NULL;
+    char path[VFS_MAX_PATH];
+
+    TEST_ASSERT_EQUAL_INT(0, two_build());
+    make_boot_media_fat_volume(&fat_dev);
+    boot_media_test_set_device(fat_dev);
+    for (int marker = 0; marker < 2; marker++) {
+        two_reset(1, marker);
+        blob_autoload_test_fail_next_fat_mount();
+        TEST_ASSERT_EQUAL_INT(BLOB_AUTOLOAD_READ_FAILED,
+                              blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
+        blob_autoload_test_fail_next_fat_mount();
+        TEST_ASSERT_EQUAL_INT(BLOB_AUTOLOAD_READ_FAILED,
+                              blob_autoload_set("eviction", "xgboost", TWO_NEW_XGB));
+        blob_autoload_test_fail_next_fat_mount();
+        TEST_ASSERT_EQUAL_INT(BLOB_AUTOLOAD_READ_FAILED,
+                              blob_autoload_clear("eviction", "xgboost"));
+        blob_autoload_test_fail_next_fat_mount();
+        TEST_ASSERT_EQUAL_INT(1, shell_execute("eviction model autoload clear xgboost"));
+        TEST_ASSERT_TRUE(two_entry_ok("xgboost", 1, g_two.xgb_sum));
+        TEST_ASSERT_TRUE(two_entry_ok("cacheus_config", 3, g_two.cacheus_sum));
+    }
+    destroy_boot_media_fat_volume(fat_dev);
+}
+
+/* A card without a FAT volume is "no card", not a read error: the settings go
+ * to /mnt/files. */
+static void test_blob_autoload_card_without_fat_uses_files(void)
+{
+    struct blkdev *dev = ramdisk_create("autoload_raw", TEST_FAT32_BLOCK_SIZE, 64u);
+
+    TEST_ASSERT_NOT_NULL(dev);
+    TEST_ASSERT_EQUAL_INT(0, two_build());
+    two_reset(0, 0);
+    boot_media_test_set_device(dev);
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_set("eviction", "xgboost", TWO_NEW_XGB));
+    TEST_ASSERT_TRUE(two_entry_ok("xgboost", 1, g_two.xgb_new_sum));
+    TEST_ASSERT_TRUE(two_entry_ok("cacheus_config", 3, g_two.cacheus_sum));
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_clear("eviction", "xgboost"));
+    TEST_ASSERT_EQUAL_INT(0, blob_autoload_clear("eviction", "cacheus_config"));
+    boot_media_test_clear_device();
+    ramdisk_destroy(dev);
+}
+
+static void test_blob_autoload_set_read_error_keeps_card_conf(void)
+{
+    two_sweep_card(TWO_SET, 1, 0);
+}
+
+static void test_blob_autoload_set_read_error_keeps_card_conf_unmarked(void)
+{
+    two_sweep_card(TWO_SET, 0, 0);
+}
+
+static void test_blob_autoload_clear_read_error_keeps_card_conf(void)
+{
+    two_sweep_card(TWO_CLEAR, 1, 0);
+}
+
+static void test_blob_autoload_set_dead_card_keeps_card_conf(void)
+{
+    two_sweep_card(TWO_SET, 1, 1);
+}
+
+static void test_blob_autoload_clear_dead_card_keeps_card_conf(void)
+{
+    two_sweep_card(TWO_CLEAR, 1, 1);
 }
 
 /*
@@ -1843,11 +2038,9 @@ int test_suite_blob_autoload(void)
      * boot_media_test_set_device(), which still takes precedence. */
     boot_media_test_set_no_device(true);
     RUN_TEST(test_blob_autoload_never_reaches_boot_media);   /* #1274 */
-    RUN_TEST(test_blob_autoload_init_creates_conf);
-    RUN_TEST(test_blob_autoload_init_marks_existing_fat_config_authoritative);
-    RUN_TEST(test_blob_autoload_init_recovers_missing_fat_blob_from_lfs);
-    RUN_TEST(test_blob_autoload_init_uses_fat_backup_when_primary_empty);
-    RUN_TEST(test_blob_autoload_init_drops_unusable_fat_entry_without_lfs_fallback);
+    RUN_TEST(test_blob_autoload_init_files_creates_conf);
+    RUN_TEST(test_blob_autoload_uses_fat_backup_when_primary_empty);
+    RUN_TEST(test_blob_autoload_set_drops_entry_whose_blob_is_gone);
     RUN_TEST(test_blob_autoload_set_get_clear_round_trip);
     RUN_TEST(test_blob_boot_autoload_activates_runtime_blobs);
     RUN_TEST(test_blob_autoload_persists_authoritative_copy_on_boot_fat);
@@ -1856,7 +2049,6 @@ int test_suite_blob_autoload(void)
     RUN_TEST(test_blob_autoload_fat_authority_mount_failure_preserves_config);
     RUN_TEST(test_blob_autoload_set_ignores_unrelated_stale_lfs_entry);
     RUN_TEST(test_blob_autoload_set_succeeds_with_existing_fat_backed_entry);
-    RUN_TEST(test_blob_autoload_init_migrates_lfs_entries_to_fat);
     RUN_TEST(test_blob_autoload_set_migrates_all_lfs_entries_to_fat);
     RUN_TEST(test_blob_autoload_shell_commands);
     RUN_TEST(test_blob_autoload_rejects_invalid_paths);
@@ -1868,6 +2060,16 @@ int test_suite_blob_autoload(void)
     RUN_TEST(test_blob_autoload_accepts_legacy_entry_without_metadata);
     RUN_TEST(test_blob_autoload_rejects_malformed_metadata_suffix);
     RUN_TEST(test_blob_autoload_metadata_persists_for_every_entry);
+    RUN_TEST(test_blob_autoload_mount_error_is_not_absent);   /* #1582 */
+    RUN_TEST(test_blob_autoload_card_without_fat_uses_files);   /* #1582 */
+    RUN_TEST(test_blob_autoload_init_files_read_error_keeps_conf);   /* #1582 */
+    RUN_TEST(test_blob_autoload_files_read_error_keeps_conf);   /* #1582 */
+    RUN_TEST(test_blob_autoload_files_read_error_keeps_card_conf);   /* #1582 */
+    RUN_TEST(test_blob_autoload_set_read_error_keeps_card_conf);   /* #1582 */
+    RUN_TEST(test_blob_autoload_set_read_error_keeps_card_conf_unmarked);   /* #1582 */
+    RUN_TEST(test_blob_autoload_clear_read_error_keeps_card_conf);   /* #1582 */
+    RUN_TEST(test_blob_autoload_set_dead_card_keeps_card_conf);   /* #1582 */
+    RUN_TEST(test_blob_autoload_clear_dead_card_keeps_card_conf);   /* #1582 */
 #ifdef CONFIG_AI_SCHEDULER
     RUN_TEST(test_blob_autoload_accepts_max_length_paths_across_all_slots);
 #endif

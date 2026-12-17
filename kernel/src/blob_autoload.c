@@ -12,6 +12,9 @@
 #include "string.h"
 #include "../lib/fatfs/ff.h"
 
+/* What blob_autoload_fat_mount() returns when there is no boot FAT volume. */
+#define BLOB_AUTOLOAD_NO_FAT 1
+
 struct blob_autoload_entry {
     const char *domain;
     const char *kind;
@@ -22,9 +25,9 @@ struct blob_autoload_entry {
     int present;
 };
 
+#define BLOB_AUTOLOAD_CONF_LFS_PATH "/blob_autoload.conf"
 #define BLOB_AUTOLOAD_CONF_TMP_PATH "/blob_autoload.conf.tmp"
 #define BLOB_AUTOLOAD_CONF_BAK_LFS_PATH "/blob_autoload.conf.bak"
-#define BLOB_AUTOLOAD_CONF_BAK_VFS_PATH "/mnt/files/blob_autoload.conf.bak"
 #define BLOB_AUTOLOAD_STORE_LFS_DIR "/autoload"
 #define BLOB_AUTOLOAD_FAT_AUTHORITY_MARKER_LFS_PATH BLOB_AUTOLOAD_STORE_LFS_DIR "/.fat-authoritative"
 #define BLOB_AUTOLOAD_ENTRY_LINE_OVERHEAD 80u
@@ -87,15 +90,6 @@ static int g_blob_autoload_test_fail_next_fat_mount = 0;
 
 static int blob_autoload_ensure_store_dir(struct lfs_mount *mnt);
 static void blob_autoload_seed_entries(struct blob_autoload_entry *entries, size_t count);
-static int blob_autoload_load_sources_with_fat_mounted(struct blob_autoload_entry *fat_entries,
-                                                       struct blob_autoload_entry *lfs_entries,
-                                                       size_t count);
-static int blob_autoload_commit_fat_entries_mounted(const struct blob_autoload_entry *entries,
-                                                    struct blob_autoload_fat_txn *txns,
-                                                    size_t txn_count,
-                                                    int mark_authoritative);
-static int blob_autoload_reconcile_existing_fat_mounted(int fat_marker);
-static int blob_autoload_bootstrap_fat_authority(void);
 static int blob_autoload_mutate_entry(const char *domain,
                                       const char *kind,
                                       const char *resolved_path,
@@ -111,26 +105,31 @@ static void blob_autoload_boot_partition_destroy(struct blkdev *dev)
     boot_media_release(dev);
 }
 
+/* Returns 0 when mounted, BLOB_AUTOLOAD_NO_FAT when there is no boot FAT
+ * volume, or BLOB_AUTOLOAD_READ_FAILED when there is a card that could not be
+ * read. */
 static int blob_autoload_fat_mount(struct blob_autoload_fat_store *store)
 {
     FRESULT res;
 
-    if (!store) return -1;
+    memset(store, 0, sizeof(*store));
     if (g_blob_autoload_test_fail_next_fat_mount > 0) {
         g_blob_autoload_test_fail_next_fat_mount--;
-        return -1;
+        return BLOB_AUTOLOAD_READ_FAILED;
     }
-    memset(store, 0, sizeof(*store));
     store->dev = blob_autoload_boot_partition_create();
-    if (!store->dev) return -1;
+    if (!store->dev) return BLOB_AUTOLOAD_NO_FAT;
 
     fatfs_disk_attach(store->dev);
     res = f_mount(&store->fs, BLOB_AUTOLOAD_FAT_VOL, 1);
     if (res != FR_OK) {
+        /* FatFs also says "no file system" when the partition's first sector
+         * could not be read, so ask the disk layer. */
+        int absent = res == FR_NO_FILESYSTEM && fatfs_disk_read_failures() == 0;
         fatfs_disk_detach();
         blob_autoload_boot_partition_destroy(store->dev);
         memset(store, 0, sizeof(*store));
-        return -1;
+        return absent ? BLOB_AUTOLOAD_NO_FAT : BLOB_AUTOLOAD_READ_FAILED;
     }
     store->mounted = 1;
     return 0;
@@ -145,10 +144,31 @@ static void blob_autoload_fat_unmount(struct blob_autoload_fat_store *store)
     memset(store, 0, sizeof(*store));
 }
 
+/* An entry edited by hand can also have a name that no file can have. */
+static int blob_autoload_fat_not_found(FRESULT res)
+{
+    return res == FR_NO_FILE || res == FR_NO_PATH || res == FR_INVALID_NAME;
+}
+
+/* 1: exists, 0: does not, BLOB_AUTOLOAD_READ_FAILED: unknown. */
 static int blob_autoload_fat_exists(const char *path)
 {
     FILINFO info;
-    return f_stat(path, &info) == FR_OK;
+    FRESULT res = f_stat(path, &info);
+
+    if (res == FR_OK) return 1;
+    return blob_autoload_fat_not_found(res) ? 0 : BLOB_AUTOLOAD_READ_FAILED;
+}
+
+/* The same for a path inside the /mnt/files LittleFS. */
+static int blob_autoload_lfs_exists(struct lfs_mount *mnt, const char *path)
+{
+    struct lfs_entry_info info;
+    int rc = littlefs_stat_path(mnt, path, &info);
+
+    if (rc == 0) return 1;
+    return (rc == LFS_ERR_NOENT || rc == LFS_ERR_NOTDIR || rc == LFS_ERR_NAMETOOLONG)
+        ? 0 : BLOB_AUTOLOAD_READ_FAILED;
 }
 
 static int blob_autoload_fat_ensure_dirs(void)
@@ -227,10 +247,14 @@ static int blob_autoload_any_present(const struct blob_autoload_entry *entries, 
     return 0;
 }
 
+/* 1, 0 or BLOB_AUTOLOAD_READ_FAILED. */
 static int blob_autoload_has_fat_authority_marker(void)
 {
-    struct vfs_entry_info info;
-    return vfs_stat_path(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative", &info) == 0;
+    const char *subpath = NULL;
+    struct lfs_mount *mnt =
+        (struct lfs_mount *)vfs_get_mount_ctx(BLOB_AUTOLOAD_STORE_DIR, &subpath);
+
+    return mnt ? blob_autoload_lfs_exists(mnt, BLOB_AUTOLOAD_FAT_AUTHORITY_MARKER_LFS_PATH) : 0;
 }
 
 static void blob_autoload_mark_fat_authoritative(void)
@@ -323,6 +347,8 @@ static int blob_autoload_parse_u32(const char *text, int base, uint32_t *out)
     return 0;
 }
 
+/* Returns 0, 1 when there is no such non-empty file, or
+ * BLOB_AUTOLOAD_READ_FAILED. */
 static int blob_autoload_fat_file_identity_mounted(const char *path,
                                                    uint32_t *size_out,
                                                    uint32_t *checksum_out)
@@ -337,18 +363,21 @@ static int blob_autoload_fat_file_identity_mounted(const char *path,
 
     if (!path || !size_out || !checksum_out) return -1;
     res = f_stat(path, &info);
-    if (res != FR_OK || (info.fattrib & AM_DIR) || info.fsize == 0) {
-        return -1;
+    if (res != FR_OK) {
+        return blob_autoload_fat_not_found(res) ? 1 : BLOB_AUTOLOAD_READ_FAILED;
+    }
+    if ((info.fattrib & AM_DIR) || info.fsize == 0) {
+        return 1;
     }
     res = f_open(&fp, path, FA_READ);
     if (res != FR_OK) {
-        return -1;
+        return BLOB_AUTOLOAD_READ_FAILED;
     }
     for (;;) {
         res = f_read(&fp, buf, sizeof(buf), &bytes_read);
         if (res != FR_OK) {
             (void)f_close(&fp);
-            return -1;
+            return BLOB_AUTOLOAD_READ_FAILED;
         }
         if (bytes_read == 0) break;
         checksum = blob_autoload_fnv1a32_update(checksum, buf, (size_t)bytes_read);
@@ -356,7 +385,7 @@ static int blob_autoload_fat_file_identity_mounted(const char *path,
     }
     (void)f_close(&fp);
     if (total != info.fsize) {
-        return -1;
+        return BLOB_AUTOLOAD_READ_FAILED;
     }
     *size_out = total;
     *checksum_out = checksum;
@@ -456,7 +485,6 @@ static int blob_autoload_stage_managed_replacement(const char *source_path,
                                                    uint32_t *checksum_out)
 {
     struct vfs_entry_info source_info;
-    struct vfs_entry_info existing_info;
     char final_vfs[VFS_MAX_PATH];
     char buf[512];
     uint32_t checksum = 0x811C9DC5u;
@@ -494,9 +522,17 @@ static int blob_autoload_stage_managed_replacement(const char *source_path,
         checksum = blob_autoload_fnv1a32_update(checksum, (const uint8_t *)buf, (size_t)bytes_read);
         src_offset += bytes_read;
     }
-    littlefs_file_close(txn->mnt, fd);
+    /* The close commits the file: when it fails the copy is not there. */
+    if (littlefs_file_close(txn->mnt, fd) != 0) {
+        blob_autoload_cleanup_managed_txn(txn);
+        return -1;
+    }
 
-    txn->had_existing = (vfs_stat_path(final_vfs, &existing_info) == 0);
+    txn->had_existing = blob_autoload_lfs_exists(txn->mnt, txn->final_lfs);
+    if (txn->had_existing < 0) {
+        (void)littlefs_remove(txn->mnt, txn->temp_lfs);
+        return BLOB_AUTOLOAD_READ_FAILED;
+    }
     (void)littlefs_remove(txn->mnt, txn->bak_lfs);
     if (txn->had_existing) {
         if (littlefs_rename(txn->mnt, txn->final_lfs, txn->bak_lfs) != 0) {
@@ -525,12 +561,10 @@ static int blob_autoload_stage_managed_clear(const char *domain,
                                              const char *kind,
                                              struct blob_autoload_managed_txn *txn)
 {
-    char final_vfs[VFS_MAX_PATH];
-    struct vfs_entry_info existing_info;
     if (!txn) return -1;
     if (blob_autoload_prepare_managed_txn(domain, kind, txn) != 0) return -1;
-    if (blob_autoload_managed_path(domain, kind, final_vfs, sizeof(final_vfs)) != 0) return -1;
-    txn->had_existing = (vfs_stat_path(final_vfs, &existing_info) == 0);
+    txn->had_existing = blob_autoload_lfs_exists(txn->mnt, txn->final_lfs);
+    if (txn->had_existing < 0) return BLOB_AUTOLOAD_READ_FAILED;
     (void)littlefs_remove(txn->mnt, txn->temp_lfs);
     (void)littlefs_remove(txn->mnt, txn->bak_lfs);
     if (!txn->had_existing) {
@@ -566,6 +600,7 @@ static void blob_autoload_rollback_managed_txn(struct blob_autoload_managed_txn 
     txn->active = 0;
 }
 
+/* Returns 0, BLOB_AUTOLOAD_READ_FAILED, or -1 for any other failure. */
 static int blob_autoload_stage_managed_replacement_fat(const char *source_path,
                                                        const char *domain,
                                                        const char *kind,
@@ -590,6 +625,7 @@ static int blob_autoload_stage_managed_replacement_fat(const char *source_path,
     }
 
     txn->had_existing = blob_autoload_fat_exists(txn->final_path);
+    if (txn->had_existing < 0) return BLOB_AUTOLOAD_READ_FAILED;
     (void)f_unlink(txn->temp_path);
     (void)f_unlink(txn->bak_path);
 
@@ -615,7 +651,12 @@ static int blob_autoload_stage_managed_replacement_fat(const char *source_path,
         checksum = blob_autoload_fnv1a32_update(checksum, (const uint8_t *)buf, (size_t)bytes_read);
         src_offset += bytes_read;
     }
-    (void)f_close(&fp);
+    /* The close writes the file's size to the directory: when it fails, the
+     * copy on the card is an empty file. */
+    if (f_close(&fp) != FR_OK) {
+        (void)f_unlink(txn->temp_path);
+        return -1;
+    }
 
     if (txn->had_existing) {
         if (f_rename(txn->final_path, txn->bak_path) != FR_OK) {
@@ -647,6 +688,7 @@ static int blob_autoload_stage_managed_clear_fat(const char *domain,
     if (!txn) return -1;
     if (blob_autoload_fat_prepare_txn(domain, kind, txn) != 0) return -1;
     txn->had_existing = blob_autoload_fat_exists(txn->final_path);
+    if (txn->had_existing < 0) return BLOB_AUTOLOAD_READ_FAILED;
     (void)f_unlink(txn->temp_path);
     (void)f_unlink(txn->bak_path);
     if (!txn->had_existing) {
@@ -697,16 +739,16 @@ static void blob_autoload_rollback_fat_txn_array(struct blob_autoload_fat_txn *t
     }
 }
 
-static int blob_autoload_entry_is_usable(const struct blob_autoload_entry *entry)
+/* Whether the managed copy on the card that `entry` names is there and has the
+ * recorded size and checksum: 1, 0 or BLOB_AUTOLOAD_READ_FAILED. */
+static int blob_autoload_fat_entry_is_usable(const struct blob_autoload_entry *entry)
 {
     uint32_t actual_size = 0;
     uint32_t actual_checksum = 0;
+    int rc = blob_autoload_fat_file_identity_mounted(entry->path, &actual_size, &actual_checksum);
 
-    if (!entry || !entry->present || entry->path[0] == '\0') {
-        return 0;
-    }
-    if (blob_autoload_file_identity(entry->path, &actual_size, &actual_checksum) != 0) {
-        return 0;
+    if (rc != 0) {
+        return rc < 0 ? rc : 0;
     }
     if (entry->size_bytes != 0 || entry->checksum != 0) {
         if (actual_size != entry->size_bytes || actual_checksum != entry->checksum) {
@@ -716,63 +758,34 @@ static int blob_autoload_entry_is_usable(const struct blob_autoload_entry *entry
     return 1;
 }
 
-static int blob_autoload_entry_is_usable_with_fat_mounted(const struct blob_autoload_entry *entry)
+/* Whether the file that an entry names outside the card is there: 1, 0 or
+ * BLOB_AUTOLOAD_READ_FAILED. */
+static int blob_autoload_files_entry_exists(const struct blob_autoload_entry *entry)
 {
-    uint32_t actual_size = 0;
-    uint32_t actual_checksum = 0;
+    const char *subpath = NULL;
+    struct lfs_mount *mnt;
+    struct vfs_entry_info info;
 
-    if (!entry || !entry->present || entry->path[0] == '\0') {
-        return 0;
+    if (vfs_stat_path(entry->path, &info) == 0) {
+        return info.type == 0 && info.size != 0;
     }
-    if (blob_autoload_is_fat_path(entry->path)) {
-        if (blob_autoload_fat_file_identity_mounted(entry->path, &actual_size, &actual_checksum) != 0) {
-            return 0;
-        }
-    } else if (blob_autoload_file_identity(entry->path, &actual_size, &actual_checksum) != 0) {
-        return 0;
-    }
-    if (entry->size_bytes != 0 || entry->checksum != 0) {
-        if (actual_size != entry->size_bytes || actual_checksum != entry->checksum) {
-            return 0;
-        }
-    }
-    return 1;
+    /* The VFS does not say why. Only /mnt/files can have read errors. */
+    if (strncmp(entry->path, "/mnt/files/", sizeof("/mnt/files/") - 1) != 0) return 0;
+    mnt = (struct lfs_mount *)vfs_get_mount_ctx(entry->path, &subpath);
+    if (!mnt || !subpath) return 0;
+    return blob_autoload_lfs_exists(mnt, subpath);
 }
 
-static void blob_autoload_reconcile_entries(struct blob_autoload_entry *dst,
-                                            const struct blob_autoload_entry *src,
-                                            size_t count,
-                                            int fat_mounted)
-{
-    for (size_t i = 0; i < count; i++) {
-        int dst_usable;
-
-        if (!src[i].present ||
-            !(fat_mounted ? blob_autoload_entry_is_usable_with_fat_mounted(&src[i])
-                          : blob_autoload_entry_is_usable(&src[i]))) {
-            continue;
-        }
-        dst_usable = fat_mounted ? blob_autoload_entry_is_usable_with_fat_mounted(&dst[i])
-                                 : blob_autoload_entry_is_usable(&dst[i]);
-        if (dst[i].present && dst_usable) {
-            continue;
-        }
-        strncpy(dst[i].path, src[i].path, sizeof(dst[i].path) - 1);
-        dst[i].path[sizeof(dst[i].path) - 1] = '\0';
-        dst[i].size_bytes = src[i].size_bytes;
-        dst[i].checksum = src[i].checksum;
-        dst[i].present = 1;
-    }
-}
-
+/* Copy the blobs of the other entries to the card, so that the config on the
+ * card can hold them all. An entry whose blob is gone, or is not the recorded
+ * one, is dropped. One whose blob could not be read or copied is not: the call
+ * fails, with nothing staged, and the config must stay as it is. */
 static int blob_autoload_migrate_entries_to_fat(struct blob_autoload_entry *entries,
                                                 size_t count,
                                                 const char *skip_domain,
                                                 const char *skip_kind,
                                                 struct blob_autoload_fat_txn *txns,
-                                                size_t *txn_count_out,
-                                                int drop_stale,
-                                                int fat_mounted)
+                                                size_t *txn_count_out)
 {
     size_t txn_count = 0;
 
@@ -783,42 +796,41 @@ static int blob_autoload_migrate_entries_to_fat(struct blob_autoload_entry *entr
         char managed_path[VFS_MAX_PATH];
         uint32_t managed_size = 0;
         uint32_t managed_checksum = 0;
+        int on_fat;
+        int rc;
 
         if (!entries[i].present) continue;
-        if (skip_domain && skip_kind &&
-            strcmp(entries[i].domain, skip_domain) == 0 &&
+        if (strcmp(entries[i].domain, skip_domain) == 0 &&
             strcmp(entries[i].kind, skip_kind) == 0) {
             continue;
         }
-        if (blob_autoload_is_fat_path(entries[i].path)) {
-            if (drop_stale &&
-                !(fat_mounted ? blob_autoload_entry_is_usable_with_fat_mounted(entries + i)
-                              : blob_autoload_entry_is_usable(entries + i))) {
-                entries[i].path[0] = '\0';
-                entries[i].size_bytes = 0;
-                entries[i].checksum = 0;
-                entries[i].present = 0;
-            }
+        on_fat = blob_autoload_is_fat_path(entries[i].path);
+        rc = on_fat ? blob_autoload_fat_entry_is_usable(&entries[i])
+                    : blob_autoload_files_entry_exists(&entries[i]);
+        if (rc == 0) {
+            entries[i].path[0] = '\0';
+            entries[i].size_bytes = 0;
+            entries[i].checksum = 0;
+            entries[i].present = 0;
             continue;
         }
-
-        if (blob_autoload_stage_managed_replacement_fat(entries[i].path,
-                                                        entries[i].domain,
-                                                        entries[i].kind,
-                                                        &txns[txn_count],
-                                                        managed_path,
-                                                        sizeof(managed_path),
-                                                        &managed_size,
-                                                        &managed_checksum) != 0) {
-            if (drop_stale) {
-                entries[i].path[0] = '\0';
-                entries[i].size_bytes = 0;
-                entries[i].checksum = 0;
-                entries[i].present = 0;
-                continue;
-            }
+        if (rc > 0 && on_fat) continue;
+        if (rc > 0) {
+            rc = blob_autoload_stage_managed_replacement_fat(entries[i].path,
+                                                             entries[i].domain,
+                                                             entries[i].kind,
+                                                             &txns[txn_count],
+                                                             managed_path,
+                                                             sizeof(managed_path),
+                                                             &managed_size,
+                                                             &managed_checksum);
+        }
+        if (rc != 0) {
+            uart_printf("[WARN] blob_autoload: cannot %s the %s %s blob %s\r\n",
+                        rc == BLOB_AUTOLOAD_READ_FAILED ? "read" : "copy",
+                        entries[i].domain, entries[i].kind, entries[i].path);
             blob_autoload_rollback_fat_txn_array(txns, txn_count);
-            return -1;
+            return rc;
         }
         strncpy(entries[i].path, managed_path, sizeof(entries[i].path) - 1);
         entries[i].path[sizeof(entries[i].path) - 1] = '\0';
@@ -952,12 +964,51 @@ static int blob_autoload_parse_entries(struct blob_autoload_entry *entries,
     return 0;
 }
 
+/* Read a config file into buf. Returns its length, 0 when it does not exist or
+ * is empty, or BLOB_AUTOLOAD_READ_FAILED. */
+static int blob_autoload_read_lfs_file(struct lfs_mount *mnt, const char *path,
+                                       char *buf, size_t cap)
+{
+    int fd = littlefs_file_open(mnt, path, LFS_O_RDONLY);
+    int bytes;
+
+    if (fd == LFS_ERR_NOENT) return 0;
+    if (fd < 0) return BLOB_AUTOLOAD_READ_FAILED;
+    bytes = littlefs_file_read(mnt, fd, buf, cap);
+    (void)littlefs_file_close(mnt, fd);
+    return bytes < 0 ? BLOB_AUTOLOAD_READ_FAILED : bytes;
+}
+
+static int blob_autoload_read_fat_file(const char *path, char *buf, size_t cap)
+{
+    FIL fp;
+    UINT bytes = 0;
+    FRESULT res = f_open(&fp, path, FA_READ);
+
+    if (blob_autoload_fat_not_found(res)) return 0;
+    if (res != FR_OK) return BLOB_AUTOLOAD_READ_FAILED;
+    res = f_read(&fp, buf, (UINT)cap, &bytes);
+    (void)f_close(&fp);
+    return res == FR_OK ? (int)bytes : BLOB_AUTOLOAD_READ_FAILED;
+}
+
+/* The two readers below use the backup only when the config is missing or
+ * empty. A config that could not be read is an error: the backup can be older,
+ * and the caller may be about to write the result back (#1582). */
 static int blob_autoload_read_entries_lfs_only(struct blob_autoload_entry *entries, size_t count)
 {
     static char buf[BLOB_AUTOLOAD_CONF_BUF_SIZE];
-    int bytes = vfs_read_path(BLOB_AUTOLOAD_CONF_PATH, buf, sizeof(buf) - 1, 0);
-    if (bytes <= 0) {
-        bytes = vfs_read_path(BLOB_AUTOLOAD_CONF_BAK_VFS_PATH, buf, sizeof(buf) - 1, 0);
+    const char *subpath = NULL;
+    struct lfs_mount *mnt = (struct lfs_mount *)vfs_get_mount_ctx("/mnt/files", &subpath);
+    int bytes = 0;
+
+    if (mnt) {
+        bytes = blob_autoload_read_lfs_file(mnt, BLOB_AUTOLOAD_CONF_LFS_PATH, buf, sizeof(buf) - 1);
+        if (bytes == 0) {
+            bytes = blob_autoload_read_lfs_file(mnt, BLOB_AUTOLOAD_CONF_BAK_LFS_PATH,
+                                                buf, sizeof(buf) - 1);
+        }
+        if (bytes < 0) return bytes;
     }
     return blob_autoload_parse_entries(entries, count, buf, bytes);
 }
@@ -965,64 +1016,58 @@ static int blob_autoload_read_entries_lfs_only(struct blob_autoload_entry *entri
 static int blob_autoload_read_entries_fat_mounted(struct blob_autoload_entry *entries, size_t count)
 {
     static char buf[BLOB_AUTOLOAD_CONF_BUF_SIZE];
-    FIL fp;
-    FRESULT res;
-    int bytes = -1;
+    int bytes = blob_autoload_read_fat_file(BLOB_AUTOLOAD_CONF_FAT_PATH, buf, sizeof(buf) - 1);
 
-    res = f_open(&fp, BLOB_AUTOLOAD_CONF_FAT_PATH, FA_READ);
-    if (res == FR_OK) {
-        UINT bytes_read = 0;
-        res = f_read(&fp, buf, sizeof(buf) - 1, &bytes_read);
-        (void)f_close(&fp);
-        if (res == FR_OK && bytes_read > 0) {
-            bytes = (int)bytes_read;
-        }
+    if (bytes == 0) {
+        bytes = blob_autoload_read_fat_file(BLOB_AUTOLOAD_CONF_FAT_BAK_PATH, buf, sizeof(buf) - 1);
     }
-    if (bytes <= 0) {
-        res = f_open(&fp, BLOB_AUTOLOAD_CONF_FAT_BAK_PATH, FA_READ);
-        if (res == FR_OK) {
-            UINT bytes_read = 0;
-            res = f_read(&fp, buf, sizeof(buf) - 1, &bytes_read);
-            (void)f_close(&fp);
-            if (res == FR_OK && bytes_read > 0) {
-                bytes = (int)bytes_read;
-            }
-        }
-    }
+    if (bytes < 0) return bytes;
     return blob_autoload_parse_entries(entries, count, buf, bytes);
+}
+
+/* Read the config that is in force. `fat_rc` is what blob_autoload_fat_mount()
+ * returned; on 0 the card is still mounted. Returns 0 (a missing config has no
+ * entries) or BLOB_AUTOLOAD_READ_FAILED. With `for_update` the caller writes
+ * the result to the card, so a card that could not be read is an error even
+ * when the entries come from /mnt/files. */
+static int blob_autoload_read_entries_from(struct blob_autoload_entry *entries, size_t count,
+                                           int fat_rc, int for_update)
+{
+    struct blob_autoload_entry fat_entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
+    int fat_authoritative = blob_autoload_has_fat_authority_marker();
+
+    blob_autoload_seed_entries(entries, count);
+    if (fat_authoritative < 0) return BLOB_AUTOLOAD_READ_FAILED;
+    if (fat_rc == 0) {
+        blob_autoload_seed_entries(fat_entries, count);
+        fat_rc = blob_autoload_read_entries_fat_mounted(fat_entries, count);
+    }
+    if (fat_authoritative) {
+        /* The config is on the card, also when there is no card now. */
+        if (fat_rc != 0) return BLOB_AUTOLOAD_READ_FAILED;
+        memcpy(entries, fat_entries, count * sizeof(entries[0]));
+        return 0;
+    }
+    if (for_update && fat_rc == BLOB_AUTOLOAD_READ_FAILED) return fat_rc;
+    if (blob_autoload_read_entries_lfs_only(entries, count) != 0) {
+        return BLOB_AUTOLOAD_READ_FAILED;
+    }
+    if (blob_autoload_any_present(entries, count)) return 0;
+    if (fat_rc == BLOB_AUTOLOAD_READ_FAILED) return fat_rc;
+    if (fat_rc == 0) {
+        memcpy(entries, fat_entries, count * sizeof(entries[0]));
+    }
+    return 0;
 }
 
 static int blob_autoload_read_entries(struct blob_autoload_entry *entries, size_t count)
 {
     struct blob_autoload_fat_store store;
-    int fat_authoritative = blob_autoload_has_fat_authority_marker();
-    struct blob_autoload_entry fat_entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
-    int fat_rc = -1;
+    int rc = blob_autoload_read_entries_from(entries, count,
+                                             blob_autoload_fat_mount(&store), 0);
 
-    if (blob_autoload_fat_mount(&store) == 0) {
-        blob_autoload_seed_entries(fat_entries, count);
-        fat_rc = blob_autoload_read_entries_fat_mounted(fat_entries, count);
-        blob_autoload_fat_unmount(&store);
-        if (fat_authoritative) {
-            memcpy(entries, fat_entries, count * sizeof(entries[0]));
-            return fat_rc;
-        }
-    }
-    if (fat_authoritative) {
-        blob_entries_reset(entries, count);
-        return 0;
-    }
-    blob_autoload_seed_entries(entries, count);
-    if (blob_autoload_read_entries_lfs_only(entries, count) == 0 &&
-        blob_autoload_any_present(entries, count)) {
-        return 0;
-    }
-    if (fat_rc == 0 && blob_autoload_any_present(fat_entries, count)) {
-        memcpy(entries, fat_entries, count * sizeof(entries[0]));
-        return 0;
-    }
-    blob_entries_reset(entries, count);
-    return 0;
+    blob_autoload_fat_unmount(&store);
+    return rc;
 }
 
 static int blob_autoload_write_entries(const struct blob_autoload_entry *entries, size_t count)
@@ -1064,8 +1109,8 @@ static int blob_autoload_write_entries(const struct blob_autoload_entry *entries
                             LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
     if (fd < 0) return -1;
     written = littlefs_file_write(mnt, fd, buf, pos);
-    littlefs_file_close(mnt, fd);
-    if (written != (int)pos) {
+    /* The close commits the file: when it fails the config is not there. */
+    if (littlefs_file_close(mnt, fd) != 0 || written != (int)pos) {
         littlefs_remove(mnt, BLOB_AUTOLOAD_CONF_TMP_PATH);
         return -1;
     }
@@ -1132,14 +1177,14 @@ static int blob_autoload_write_entries_fat_mounted(const struct blob_autoload_en
             return -1;
         }
         res = f_write(&fp, buf, (UINT)pos, &written_u);
-        (void)f_close(&fp);
-        if (res != FR_OK || written_u != (UINT)pos) {
+        /* The close writes the file's size to the directory: when it fails, the
+         * new config is an empty file and must not replace the old one. */
+        if (f_close(&fp) != FR_OK || res != FR_OK || written_u != (UINT)pos) {
             (void)f_unlink(BLOB_AUTOLOAD_CONF_FAT_TMP_PATH);
             return -1;
         }
         if (f_rename(BLOB_AUTOLOAD_CONF_FAT_TMP_PATH, BLOB_AUTOLOAD_CONF_FAT_PATH) != FR_OK) {
-            int had_existing = blob_autoload_fat_exists(BLOB_AUTOLOAD_CONF_FAT_PATH);
-            if (!had_existing) {
+            if (blob_autoload_fat_exists(BLOB_AUTOLOAD_CONF_FAT_PATH) != 1) {
                 (void)f_unlink(BLOB_AUTOLOAD_CONF_FAT_TMP_PATH);
                 return -1;
             }
@@ -1180,166 +1225,37 @@ static void blob_autoload_seed_entries(struct blob_autoload_entry *entries, size
     memcpy(entries, blob_entries, count * sizeof(entries[0]));
 }
 
-static int blob_autoload_load_sources_with_fat_mounted(struct blob_autoload_entry *fat_entries,
-                                                       struct blob_autoload_entry *lfs_entries,
-                                                       size_t count)
-{
-    blob_autoload_seed_entries(fat_entries, count);
-    blob_autoload_seed_entries(lfs_entries, count);
-    (void)blob_autoload_read_entries_fat_mounted(fat_entries, count);
-    (void)blob_autoload_read_entries_lfs_only(lfs_entries, count);
-    return 0;
-}
-
-static int blob_autoload_commit_fat_entries_mounted(const struct blob_autoload_entry *entries,
-                                                    struct blob_autoload_fat_txn *txns,
-                                                    size_t txn_count,
-                                                    int mark_authoritative)
-{
-    if (blob_autoload_write_entries_fat_mounted(entries,
-                                                sizeof(blob_entries) / sizeof(blob_entries[0])) != 0) {
-        blob_autoload_rollback_fat_txn_array(txns, txn_count);
-        return -1;
-    }
-    blob_autoload_commit_fat_txn_array(txns, txn_count);
-    if (mark_authoritative) {
-        blob_autoload_mark_fat_authoritative();
-        blob_autoload_invalidate_lfs_fallback();
-    }
-    return 0;
-}
-
-static int blob_autoload_reconcile_existing_fat_mounted(int fat_marker)
-{
-    struct blob_autoload_entry entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
-    struct blob_autoload_entry fat_entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
-    struct blob_autoload_entry lfs_entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
-    struct blob_autoload_fat_txn fat_txns[BLOB_AUTOLOAD_ENTRY_COUNT];
-    size_t fat_txn_count = 0;
-
-    if (fat_marker) {
-        return 0;
-    }
-
-    blob_autoload_load_sources_with_fat_mounted(fat_entries, lfs_entries,
-                                                sizeof(entries) / sizeof(entries[0]));
-    memcpy(entries, fat_entries, sizeof(entries));
-    blob_autoload_reconcile_entries(entries, lfs_entries,
-                                    sizeof(entries) / sizeof(entries[0]), 1);
-    if (blob_autoload_migrate_entries_to_fat(entries,
-                                             sizeof(entries) / sizeof(entries[0]),
-                                             NULL, NULL,
-                                             fat_txns, &fat_txn_count,
-                                             1, 1) != 0) {
-        blob_autoload_rollback_fat_txn_array(fat_txns, fat_txn_count);
-        return -1;
-    }
-    return blob_autoload_commit_fat_entries_mounted(entries, fat_txns, fat_txn_count, 1);
-}
-
-static int blob_autoload_bootstrap_fat_authority(void)
-{
-    struct blob_autoload_fat_store store;
-    struct blob_autoload_entry entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
-    struct blob_autoload_fat_txn fat_txns[BLOB_AUTOLOAD_ENTRY_COUNT];
-    size_t fat_txn_count = 0;
-
-    blob_autoload_seed_entries(entries, sizeof(entries) / sizeof(entries[0]));
-    (void)blob_autoload_read_entries(entries, sizeof(entries) / sizeof(entries[0]));
-
-    if (blob_autoload_fat_mount(&store) != 0) {
-        return -1;
-    }
-    (void)blob_autoload_fat_ensure_dirs();
-    if (blob_autoload_any_present(entries, sizeof(entries) / sizeof(entries[0]))) {
-        if (blob_autoload_migrate_entries_to_fat(entries,
-                                                 sizeof(entries) / sizeof(entries[0]),
-                                                 NULL, NULL,
-                                                 fat_txns, &fat_txn_count,
-                                                 1, 1) != 0) {
-            blob_autoload_rollback_fat_txn_array(fat_txns, fat_txn_count);
-            blob_autoload_fat_unmount(&store);
-            return -1;
-        }
-        if (blob_autoload_commit_fat_entries_mounted(entries, fat_txns, fat_txn_count, 1) != 0) {
-            blob_autoload_fat_unmount(&store);
-            return -1;
-        }
-        blob_autoload_fat_unmount(&store);
-        return 0;
-    }
-    if (blob_autoload_write_entries_fat_mounted(entries,
-                                                sizeof(entries) / sizeof(entries[0])) == 0) {
-        blob_autoload_fat_unmount(&store);
-        blob_autoload_mark_fat_authoritative();
-        return 0;
-    }
-    blob_autoload_fat_unmount(&store);
-    return -1;
-}
-
 int blob_autoload_init_files(void)
 {
-    struct vfs_entry_info info;
     const char *subpath = NULL;
     struct lfs_mount *mnt = (struct lfs_mount *)vfs_get_mount_ctx(BLOB_AUTOLOAD_STORE_DIR, &subpath);
+    int rc;
 
-    if (mnt) {
-        (void)blob_autoload_ensure_store_dir(mnt);
-    }
-    if (vfs_stat_path(BLOB_AUTOLOAD_CONF_PATH, &info) == 0) {
-        return 0;
-    }
-    if (vfs_stat_path(BLOB_AUTOLOAD_CONF_BAK_VFS_PATH, &info) == 0) {
-        if (mnt && littlefs_rename(mnt, BLOB_AUTOLOAD_CONF_BAK_LFS_PATH, "/blob_autoload.conf") == 0) {
-            return 0;
+    if (!mnt) return -1;
+    (void)blob_autoload_ensure_store_dir(mnt);
+    rc = blob_autoload_lfs_exists(mnt, BLOB_AUTOLOAD_CONF_LFS_PATH);
+    if (rc == 0) {
+        rc = blob_autoload_lfs_exists(mnt, BLOB_AUTOLOAD_CONF_BAK_LFS_PATH);
+        if (rc > 0) {
+            (void)littlefs_rename(mnt, BLOB_AUTOLOAD_CONF_BAK_LFS_PATH, BLOB_AUTOLOAD_CONF_LFS_PATH);
         }
-        return 0;
+    }
+    if (rc > 0) return 0;
+    if (rc < 0) {
+        /* Not known to be missing: don't write an empty one over it. */
+        uart_printf("[WARN] blob_autoload: cannot read " BLOB_AUTOLOAD_CONF_PATH "\r\n");
+        return rc;
     }
     blob_entries_reset(blob_entries, sizeof(blob_entries) / sizeof(blob_entries[0]));
     return blob_autoload_write_entries(blob_entries, sizeof(blob_entries) / sizeof(blob_entries[0]));
-}
-
-int blob_autoload_init(void)
-{
-    struct blob_autoload_fat_store store;
-    int fat_marker = blob_autoload_has_fat_authority_marker();
-
-    if (blob_autoload_fat_mount(&store) == 0) {
-        (void)blob_autoload_fat_ensure_dirs();
-        if (blob_autoload_fat_exists(BLOB_AUTOLOAD_CONF_FAT_PATH)) {
-            (void)blob_autoload_reconcile_existing_fat_mounted(fat_marker);
-            blob_autoload_fat_unmount(&store);
-            if (blob_autoload_has_fat_authority_marker()) {
-                blob_autoload_invalidate_lfs_fallback();
-            }
-            return 0;
-        }
-        if (blob_autoload_fat_exists(BLOB_AUTOLOAD_CONF_FAT_BAK_PATH)) {
-            if (f_rename(BLOB_AUTOLOAD_CONF_FAT_BAK_PATH, BLOB_AUTOLOAD_CONF_FAT_PATH) == FR_OK) {
-                (void)blob_autoload_reconcile_existing_fat_mounted(fat_marker);
-                blob_autoload_fat_unmount(&store);
-                if (blob_autoload_has_fat_authority_marker()) {
-                    blob_autoload_invalidate_lfs_fallback();
-                }
-                return 0;
-            }
-            blob_autoload_fat_unmount(&store);
-            return 0;
-        }
-        blob_autoload_fat_unmount(&store);
-        (void)blob_autoload_bootstrap_fat_authority();
-    }
-
-    return blob_autoload_init_files();
 }
 
 int blob_autoload_get(const char *domain, const char *kind,
                       char *path_out, size_t path_out_cap)
 {
     struct blob_autoload_entry entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
-    memcpy(entries, blob_entries, sizeof(entries));
-    blob_autoload_read_entries(entries, sizeof(entries) / sizeof(entries[0]));
+    int rc = blob_autoload_read_entries(entries, sizeof(entries) / sizeof(entries[0]));
+    if (rc != 0) return rc;
     for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); i++) {
         if (strcmp(entries[i].domain, domain) == 0 &&
             strcmp(entries[i].kind, kind) == 0) {
@@ -1358,10 +1274,11 @@ int blob_autoload_info_get(const char *domain, const char *kind,
                            struct blob_autoload_info *out)
 {
     struct blob_autoload_entry entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
+    int rc;
     if (!out) return -1;
     memset(out, 0, sizeof(*out));
-    memcpy(entries, blob_entries, sizeof(entries));
-    blob_autoload_read_entries(entries, sizeof(entries) / sizeof(entries[0]));
+    rc = blob_autoload_read_entries(entries, sizeof(entries) / sizeof(entries[0]));
+    if (rc != 0) return rc;
     for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); i++) {
         if (strcmp(entries[i].domain, domain) == 0 &&
             strcmp(entries[i].kind, kind) == 0) {
@@ -1393,50 +1310,53 @@ static int blob_autoload_mutate_entry(const char *domain,
     uint32_t managed_size = 0;
     uint32_t managed_checksum = 0;
     int rc;
-    int use_fat = 0;
-    int fat_authoritative = blob_autoload_has_fat_authority_marker();
+    int use_fat;
 
-    blob_autoload_seed_entries(entries, sizeof(entries) / sizeof(entries[0]));
-    blob_autoload_read_entries(entries, sizeof(entries) / sizeof(entries[0]));
+    /* One mount for the read and the write: with two, a card that fails the
+     * first and not the second would have its config replaced by one without
+     * the entries that were not read. */
+    rc = blob_autoload_fat_mount(&fat_store);
+    use_fat = rc == 0;
+    rc = blob_autoload_read_entries_from(entries, sizeof(entries) / sizeof(entries[0]), rc, 1);
+    if (rc != 0) {
+        blob_autoload_fat_unmount(&fat_store);
+        return rc;
+    }
     entry = blob_find_entry(entries, sizeof(entries) / sizeof(entries[0]), domain, kind);
     if (!entry) {
+        blob_autoload_fat_unmount(&fat_store);
         return -1;
     }
 
-    if (blob_autoload_fat_mount(&fat_store) == 0) {
-        if (blob_autoload_migrate_entries_to_fat(entries,
-                                                 sizeof(entries) / sizeof(entries[0]),
-                                                 domain, kind,
-                                                 migrated_txns, &migrated_txn_count,
-                                                 1, 1) != 0) {
-            blob_autoload_fat_unmount(&fat_store);
-            return -1;
+    if (use_fat) {
+        rc = blob_autoload_migrate_entries_to_fat(entries,
+                                                  sizeof(entries) / sizeof(entries[0]),
+                                                  domain, kind,
+                                                  migrated_txns, &migrated_txn_count);
+        if (rc == 0) {
+            rc = clear_entry
+                ? blob_autoload_stage_managed_clear_fat(domain, kind, &fat_txn)
+                : blob_autoload_stage_managed_replacement_fat(resolved_path, domain, kind,
+                                                              &fat_txn,
+                                                              managed_path, sizeof(managed_path),
+                                                              &managed_size, &managed_checksum);
+            if (rc != 0) {
+                blob_autoload_rollback_fat_txn_array(migrated_txns, migrated_txn_count);
+            }
         }
-        rc = clear_entry
-            ? blob_autoload_stage_managed_clear_fat(domain, kind, &fat_txn)
-            : blob_autoload_stage_managed_replacement_fat(resolved_path, domain, kind,
-                                                          &fat_txn,
-                                                          managed_path, sizeof(managed_path),
-                                                          &managed_size, &managed_checksum);
         if (rc != 0) {
-            blob_autoload_rollback_fat_txn_array(migrated_txns, migrated_txn_count);
             blob_autoload_fat_unmount(&fat_store);
-            return -1;
         }
-        use_fat = 1;
     } else {
-        if (fat_authoritative) {
-            return -1;
-        }
         rc = clear_entry
             ? blob_autoload_stage_managed_clear(domain, kind, &txn)
             : blob_autoload_stage_managed_replacement(resolved_path, domain, kind,
                                                       &txn,
                                                       managed_path, sizeof(managed_path),
                                                       &managed_size, &managed_checksum);
-        if (rc != 0) {
-            return -1;
-        }
+    }
+    if (rc != 0) {
+        return rc == BLOB_AUTOLOAD_READ_FAILED ? rc : BLOB_AUTOLOAD_STORE_FAILED;
     }
 
     if (clear_entry) {
@@ -1463,7 +1383,7 @@ static int blob_autoload_mutate_entry(const char *domain,
         } else {
             blob_autoload_rollback_managed_txn(&txn);
         }
-        return rc;
+        return BLOB_AUTOLOAD_STORE_FAILED;
     }
     if (use_fat) {
         blob_autoload_commit_managed_fat_txn(&fat_txn);
@@ -1536,18 +1456,13 @@ void blob_autoload_test_fail_next_fat_mount(void)
     g_blob_autoload_test_fail_next_fat_mount++;
 }
 
-void blob_autoload_test_fail_next_fat_mounts(unsigned count)
-{
-    g_blob_autoload_test_fail_next_fat_mount += (int)count;
-}
-
 void blob_boot_autoload(void)
 {
     struct blob_autoload_entry entries[sizeof(blob_entries) / sizeof(blob_entries[0])];
     char resolved[VFS_MAX_PATH];
 
-    memcpy(entries, blob_entries, sizeof(entries));
     if (blob_autoload_read_entries(entries, sizeof(entries) / sizeof(entries[0])) != 0) {
+        uart_printf("[WARN] blob_autoload: the config could not be read: no policy loaded\r\n");
         return;
     }
 

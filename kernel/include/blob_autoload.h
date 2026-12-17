@@ -15,10 +15,15 @@ struct blob_autoload_info {
     int present;
 };
 
-int blob_autoload_init(void);
-/* The /mnt/files half of blob_autoload_init(). The boot uses only this: it
- * writes nothing to the FAT boot partition, where blob_autoload_set() creates
- * what it needs. */
+/* Results of set, clear and get besides 0, 1 and enum runtime_blob_file_result
+ * (#1582). READ_FAILED: the config, or a blob it names, could not be read.
+ * That is not "absent" (get returns 1 for that), and set and clear then leave
+ * the config as it is. STORE_FAILED: set or clear could not write. */
+#define BLOB_AUTOLOAD_READ_FAILED  (-20)
+#define BLOB_AUTOLOAD_STORE_FAILED (-21)
+
+/* Create the /mnt/files config if there is none. Writes nothing to the FAT
+ * boot partition, where blob_autoload_set() creates what it needs. */
 int blob_autoload_init_files(void);
 void blob_boot_autoload(void);
 int blob_autoload_get(const char *domain, const char *kind,
@@ -29,6 +34,5 @@ int blob_autoload_set(const char *domain, const char *kind, const char *path);
 int blob_autoload_clear(const char *domain, const char *kind);
 void blob_autoload_test_fail_next_write(void);
 void blob_autoload_test_fail_next_fat_mount(void);
-void blob_autoload_test_fail_next_fat_mounts(unsigned count);
 
 #endif /* BLOB_AUTOLOAD_H */

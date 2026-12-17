@@ -44,6 +44,9 @@ void fatfs_disk_detach(void);
  */
 struct blkdev *fatfs_disk_current(void);
 
+/* Failed device reads since fatfs_disk_attach(). */
+uint32_t fatfs_disk_read_failures(void);
+
 #if defined(CONFIG_PROMOTE_STRETCH_MS)
 /* #1552 validation builds (PROMOTE_STRETCH_MS): name of the promote step
  * in progress (NULL outside a promote) and its block-write counter. */
