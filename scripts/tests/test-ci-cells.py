@@ -151,7 +151,9 @@ class Summary(unittest.TestCase):
         self.fails("1 cell(s) have no result", {"a": False}, {})
 
     def test_allowed_cell_without_result(self):
-        self.assertIn("no result (allowed)", self.passes({"a": False, "b": True}, {"a": 0}).stdout)
+        # GitHub's result for the build job when a cell allowed to fail times out.
+        r = self.passes({"a": False, "b": True}, {"a": 0}, "cancelled")
+        self.assertIn("no result (allowed)", r.stdout)
 
     def test_allowed_cell_built_gives_warning(self):
         r = self.passes({"a": False, "b": True}, {"a": 0, "b": 0})
@@ -160,8 +162,8 @@ class Summary(unittest.TestCase):
     def test_no_matrix(self):
         self.fails("no build matrix", None, {}, "skipped")
 
-    def test_build_job_not_successful(self):
-        self.fails("ended as 'cancelled'", {"a": False}, {"a": 0}, "cancelled")
+    def test_job_failed_after_a_good_build(self):
+        self.fails("a build job failed", {"a": False}, {"a": 0}, "failure")
 
 
 if __name__ == "__main__":
