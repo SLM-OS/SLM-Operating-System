@@ -493,13 +493,18 @@ efibootmgr -o 0008,0001,0007,0009,000D,000C,000B,000A,0003,0005,0002,0004,0000,0
 
 CLAUDE.md requires at least 10 cold boots for changes to boot, platform init,
 firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host
-tools or runtime-only changes. `boot_test` takes at most 3 runs per call
-in this lab; repeat it until N runs are done and sum the results. A result that
-starts with `Stopped:` makes the series incomplete, not a pass rate.
-`boot_test` matches only the pattern, so run `kernel status` after the last
-call and report the `boot_test` runs as pattern-only: runs 2-N on
-jetson-nano-2, runs 3-N on jetson-nano-1. Always leave out `boot_test`'s
-`image` and `dest` on a Jetson.
+tools or runtime-only changes. Cold means a power-on boot of SLM-OS, so the
+series runs on jetson-nano-2, or on jetson-nano-1 once #1539 lands; the
+jetson-nano-1 hook loop below is extra evidence only. `boot_test` takes at most
+3 runs per call in this lab; repeat it until N runs are done and sum the
+results. A result that starts with `Stopped:` makes the series incomplete, not a
+pass rate. A boot passes when it reaches `slmos>` and prints no `[ERROR]` line
+other than those on the deploy skill's known-errors list. `boot_test` matches
+only the pattern, so give each call its own `output_dir` under
+`/var/lib/labctl/output/`, scan each run's file, and run `kernel status` after
+the last call. The series stops at the first failed boot: capture diagnostics,
+report, and after a fix run the whole series again. Always leave out
+`boot_test`'s `image` and `dest` on a Jetson.
 
 **jetson-nano-2** (cold boots): every power cycle boots `SLMOS.efi`.
 
@@ -521,7 +526,8 @@ procedure after it, which gives true cold boots.
 **jetson-nano-1 loop (#1311, warm reboots):** a power cycle reaches SD Linux,
 so a counted boot hook on SD Linux sets BootNext and reboots for each run.
 BootOrder and the board's `SLMOS.efi` are not changed. Each SLM-OS boot follows
-a warm reset from Linux, not a cold power-on: say so in the report.
+a warm reset from Linux, not a cold power-on (#1541), so the loop does not count
+towards CLAUDE.md's 10 cold boots: say in the report that the boots were warm.
 
 1. Reach SD Linux and take the before record.
 2. `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin`;
@@ -576,16 +582,14 @@ look at the console: `serial_capture(<sbc>, timeout=20, tail=40)` and an empty
   `power_on`, then `disarm`. Hung: SD Linux may be what hung, so ask the owner
   before cutting the power.
 
-**After a failed run**, find out which OS is up before another `boot_test`
-call: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux, and
+**After a failed run** the series is over: make no further `boot_test` call.
+Find out which OS is up before the cleanup:
+`scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux, and
 tries SSH once (5 s) without waiting for a boot. It can also answer inside the
 hook's 15 s window, just before the reboot: if it prints `loop: ARMED,
 remaining=` with a number above 0, run `disarm` at once, before anything else.
-If it answers, make no `boot_test` call, because it would cut SD Linux's power:
-go to step 6, or `disarm`, `arm` again with the number of runs left and boot the
-first of them by hand as in step 4. If it does not answer, capture the
-console; the series may go on only if SLM-OS is up or hung there, otherwise go
-to step 6.
+If it answers, don't cut SD Linux's power: go to step 6. If it does not answer,
+capture the console for the diagnostics, then go to step 6.
 
 **Remaining gap:** `boot_test` does not stop on a failure, so when a run leaves
 the board in SD Linux, the next run in the same call still cuts SD Linux's
@@ -597,6 +601,8 @@ owner to file on Embedded-Lab-Control).
 Ask the owner before changing jetson-nano-1's BootOrder.
 
 **Cold boots on a board whose default is SD Linux (the BOOTAA64 procedure).**
+Not for a validation series: that runs on jetson-nano-2, or on jetson-nano-1
+once #1539 lands (CLAUDE.md, "Reliability Testing").
 Put the image where the firmware's own NVMe entry looks:
 `scripts/jetson-uefi-deploy.sh --put <ip> build/kernel/slmos.bin EFI/BOOT/BOOTAA64.efi`.
 Every power cycle then boots it. To return, reach SD Linux through the F11

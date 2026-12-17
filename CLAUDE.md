@@ -33,10 +33,10 @@ Work on a branch, never on `main`: commit there and open a PR into `main`. An ag
 3. CI passes on the PR;
 4. hardware verification has passed, where the Post-Change Checklist requires it (step 4, and the boot series under "Reliability Testing"). A series that is incomplete or had a failed boot has not passed: report it and leave the PR open.
 
-Merge with a squash merge. After a rebase, gates 2 and 3 apply to the new head; hardware verification is repeated only if the rebase changed code the hardware test exercised.
+Merge with a squash merge. A PR merges with the latest `origin/main` merged in: gates 2 and 3 must pass on that result. Hardware verification is repeated only if the incoming `main` changes touch code the hardware test exercised (defined in the Post-Change Checklist, step 4).
 
-- **Bringing an open PR up to date:** merge `origin/main` into the branch and push with a plain `git push`. A rebased branch that is already pushed would need a force push, which agents don't do; the squash merge drops the merge commit anyway. The "after a rebase" sentence above applies to this merge too.
-- **Later commits on the PR** (review fixes) are code changes like any other: the Post-Change Checklist applies to them, so a fix that affects Pi 5 or a Jetson is verified on the hardware again (step 4), and one that touches only docs, comments or tests is not.
+- **Bringing an open PR up to date:** merge `origin/main` into the branch and push with a plain `git push`. A rebased branch that is already pushed would need a force push, which agents don't do; the squash merge drops the merge commit anyway.
+- **Later commits on the PR** (review fixes) are code changes like any other: the Post-Change Checklist applies to them, so a fix that affects Pi 5 or a Jetson is verified on the hardware again (step 4), and one that touches only docs, comments, host tools, CI or tests that are not in the image is not.
 
 ---
 
@@ -411,7 +411,8 @@ After EVERY code change — no exceptions — complete all applicable steps befo
 2. Update any documentation affected by the change (docs/, status files, TODO lists, inline comments)
 3. Run `make test` (QEMU) and confirm all tests pass
 4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head: commit the change on the task branch before this step's build. The skill checks the image: on a Jetson the `kernel status` sha against the build's git sha, on a Pi 5 the `sdwire_hash` of the kernel on the card against the build's sha256
-5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR, required hardware verification has passed); otherwise stop at the open PR
+   - **Code the hardware test exercised** means anything built into the board image (the kernel, platform code, the runtime linked into the image) plus the boot files and scripts used on the board. It does not mean docs, host tools, CI, or tests that are not in the image.
+5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only as "Git Commits and Merges" allows (the task says to merge, critics pass, the latest `origin/main` is merged in, `make test` and CI pass on that result, required hardware verification has passed); otherwise stop at the open PR. Hardware checks are repeated after merging `main` in only if the incoming changes touch code the hardware test exercised (step 4)
 
 Do NOT wait for the user to ask for tests or documentation. Do NOT report a change as complete until steps 1-4 are done. If a step is not applicable (e.g., change is QEMU-only), note why it was skipped.
 
@@ -467,11 +468,15 @@ Do NOT add third-party source files to this public repo's `docs/` tree. The refe
 
 ## Reliability Testing
 
-The 10-boot series is required for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP. It is not required for docs, host tools or runtime-only changes. The series is at least 10 cold boots, reached across several `boot_test` MCP calls: one call uses `runs` of 3 or less (labctl serializes calls, see "One labctl server runs one call at a time"), repeated until the total is reached, for example `boot_test(sbc_name="pi-5-2", expect_pattern="slmos>", runs=3, timeout=90)`. A boot passes when the `slmos>` prompt appears. Use `boot_test` rather than asking the user to reboot by hand and count; the deploy skill's `--runs N` mode drives it.
+The 10-boot series is required for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP. It is not required for docs, host tools or runtime-only changes. The series is at least 10 cold boots, reached across several `boot_test` MCP calls: one call uses `runs` of 3 or less (labctl serializes calls, see "One labctl server runs one call at a time"), repeated until the total is reached, for example `boot_test(sbc_name="pi-5-2", expect_pattern="slmos>", runs=3, timeout=90)`. Use `boot_test` rather than asking the user to reboot by hand and count; the deploy skill's `--runs N` mode drives it.
 
-jetson-nano-1's cold boot lands in SD Linux, not SLM-OS, so a validation boot of SLM-OS there goes through a session slot (BootNext to the "SLM-OS Session" entry: `scripts/jetson-uefi-deploy.sh --session` for the first boot, then the `scripts/jetson-uefi-loop.sh` hook on SD Linux sets it for each later one) and leaves the board's boot state (BootOrder, `SLMOS.efi`) as found. Each such boot starts as a cold boot into SD Linux, which then reboots into the session image, so say in the report that the SLM-OS boots were reboots from SD Linux; the skill's `--runs` mode for jetson-nano-1 does this.
+- **A boot passes** when the `slmos>` prompt appears and the boot printed no `[ERROR]` line other than those on the deploy skill's known-errors list ("Known `[ERROR]` lines"), where every entry has an issue. A boot that reaches `slmos>` but prints a new `[ERROR]` line has failed. `boot_test` matches only its pattern, so pass it an `output_dir` and scan each run's file.
+- **A series stops at the first failed boot.** Capture diagnostics, report, and after a fix run the whole series again. A series with a failure has failed. `boot_test` does not stop by itself inside a call: start no further call after a failure, and don't count the runs that followed it in the same call.
+- **Cold boot means a cold power-on boot of SLM-OS.** On jetson-nano-1 the hook series does not count: its SLM-OS boots are warm reboots from SD Linux (#1541 shows a warm reset changes behaviour). Use jetson-nano-2, or jetson-nano-1 once #1539 (a cold-boot option for the session slot) lands. A hook series may be added as extra evidence.
 
-Report the pass/fail ratio and any failure patterns (e.g., "failed 3/10, all failures showed garbled output after line 4").
+The jetson-nano-1 hook series: its cold boot lands in SD Linux, not SLM-OS, so SLM-OS boots there go through a session slot (BootNext to the "SLM-OS Session" entry: `scripts/jetson-uefi-deploy.sh --session` for the first boot, then the `scripts/jetson-uefi-loop.sh` hook on SD Linux sets it for each later one) and leave the board's boot state (BootOrder, `SLMOS.efi`) as found. Say in the report that these SLM-OS boots were warm reboots from SD Linux; the skill's `--runs` mode for jetson-nano-1 does this.
+
+Report how many boots passed and, for a failed series, which boot failed and how (e.g., "failed at boot 4 of 10: garbled output after line 4").
 
 ---
 

@@ -26,7 +26,7 @@ Timer-driven scheduler ticks, context switches, per-platform mode.
 | Work stealing | OFF (opt in with `WORK_STEALING=ON`) | ON | ON | ON |
 | `sched_rebalance_tick()` | Periodic | Periodic | Periodic | Periodic |
 | CPU-bound task monopolization | — | — under the HW default since #1047 (before it, running tasks were never timer-preempted); ✅ will monopolize under the cooperative build | — under HW default; ✅ will monopolize under `JETSON_HW_TICK=OFF` | — |
-| CPU 0 idle WFI safety | ✅ timer wakes | ✅ timer wakes, on every build (CPU 0 waits in WFI, so it needs the patched BL31) | ✅ timer wakes (default); spin-yield under `JETSON_HW_TICK=OFF` | ✅ timer wakes |
+| CPU 0 idle WFI safety | ✅ timer wakes | ✅ timer wakes, on every build. The patched BL31 is not needed: at EL2 the tick also arrives on the firmware's built-in BL31 (pi-5-2 took 200 ticks on CPU 0 without the patch, [2026-12-07](../evidence/bench-1394/pi5-2-final-72581507.txt)) | ✅ timer wakes (default); spin-yield under `JETSON_HW_TICK=OFF` | ✅ timer wakes |
 
 ## Build flags
 
@@ -84,4 +84,4 @@ flashed via R36.4.4 BSP USB-recovery.
 - `kernel/CLAUDE.md` §"ARM64 Hardware Timer IRQs"
 - `kernel/CLAUDE.md` §"Secondary-CPU preemption — SECONDARY_PREEMPT"
 
-*Last updated: 15 December 2026*
+*Last updated: 17 December 2026*

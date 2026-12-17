@@ -178,7 +178,7 @@ regressions
 
 ```
 serial_capture(port_name="<sbc>", timeout=90,
-  until_pattern="slmos>|PANIC|panic|Unhandled Exception", tail=40)
+  until_pattern="slmos>|PANIC|panic|Unhandled Exception")
 ```
 
 Then run shell commands:
@@ -243,13 +243,16 @@ capture, scanned for errors (`[ERROR]`, `[FAIL]`, `panic`, `fault`,
 `exception`, `Synchronous`) and warnings (`[WARN]`, `warning`). Then repeat:
 
 ```
-boot_test(sbc_name="<sbc>", expect_pattern="slmos>", runs=<at most 3>, timeout=90)
+boot_test(sbc_name="<sbc>", expect_pattern="slmos>", runs=<at most 3>, timeout=90,
+          output_dir="/var/lib/labctl/output/<task>-<sbc>-call<k>")
 ```
 
-until the other N-1 runs are done, and sum the results. `boot_test` matches
-only the pattern and does not scan for errors: run `kernel status` after the
-last call (its `sha` must be the build's), and report runs 2-N as
-pattern-only. Keep each call to 3 runs or fewer: one labctl MCP
+until the other N-1 runs are done, and sum the results. A boot passes when it
+reaches `slmos>` and prints no `[ERROR]` line other than those on the deploy
+skill's known-errors list. `boot_test` matches only the pattern, so scan each
+run's file after the call, and run `kernel status` after the last call (its
+`sha` must be the build's). The series stops at the first failed boot: capture
+diagnostics, report, and after a fix run the whole series again. Keep each call to 3 runs or fewer: one labctl MCP
 server runs one call at a time across all boards, so a long
 `boot_test` stalls every other board's calls
 ([`../lab-operations.md`](../lab-operations.md)). Leave out `image` and

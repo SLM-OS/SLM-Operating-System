@@ -77,7 +77,7 @@ From `$ARGUMENTS` and the request, work out the following. Ask only if the targe
 - `--replace-default` (Jetson): deploy over `SLMOS.efi` (with backup) for a single run too, for example to test the "SLM-OS Direct" entry itself. Not needed otherwise; the session image boots the same file contents.
 - `--net-smoke` (Jetson UEFI-direct): run the networking smoke test after boot (section at the end).
 - **Older Jetson numbers are not comparable.** GPU, network and camera results come from SLM-OS's own cold bring-up at UEFI clocks. Numbers from before the kexec sunset (#1252, ADR 0018) were measured on Linux state inherited through kexec; when comparing with one, say so.
-- **Rebase check.** If the result will be reported as "hardware-verified" for shared infrastructure, `git log HEAD..origin/main` must be empty first (after a `git fetch`). A self-contained check on an un-rebased branch is fine; say which it was. After a later rebase or a merge of `origin/main` into the branch, verify on hardware again only if it changed code the hardware test exercised. Further commits of the change itself fall under CLAUDE.md's Post-Change Checklist, step 4: again if they affect the board, not for docs, comments or tests.
+- **Rebase check.** If the result will be reported as "hardware-verified" for shared infrastructure, `git log HEAD..origin/main` must be empty first (after a `git fetch`). A self-contained check on an un-rebased branch is fine; say which it was. After a later rebase or a merge of `origin/main` into the branch, verify on hardware again only if the incoming changes touch code the hardware test exercised: anything built into the board image (kernel, platform code, the runtime linked into the image) plus the boot files and scripts used on the board, not docs, host tools, CI, or tests that are not in the image. Further commits of the change itself fall under CLAUDE.md's Post-Change Checklist, step 4: again if they affect the board, not for docs, comments, host tools, CI or tests that are not in the image.
 - Board IPs and other lab config live in labctl; don't hard-code them here or in memory. For a Jetson, read the address from the labctl MCP resource `lab://sbcs/<sbc>` (`primary_ip`; SD Linux answers on it, as `ssh_user` root; the console is `serial_ports[].alias`). No labctl tool returns it yet (Embedded-Lab-Control#103): read it with Claude Code's `ReadMcpResourceTool` (loaded through ToolSearch; `server="labctl"`); only an agent with no resource access asks whoever started it. Use only that address: the hostname (`slmos-1.local`) resolves to the USB-C link `192.168.55.1`.
 
 What each Jetson boots, as set up (check it in Step 1b; don't trust this table over the board). Both boards have "SLM-OS NVMe" (outside BootOrder, the deploy's BootNext target) for `\EFI\SLMOS\SLMOS.efi` on the NVMe ESP; only jetson-nano-2 also has "SLM-OS Direct", in BootOrder, for the same file. Entry numbers are per board: `0009` is "SLM-OS Direct" on jetson-nano-2 but an HTTPv4 network entry on jetson-nano-1, and the firmware's own NVMe entry is `0008` on jetson-nano-2 and `0002` on jetson-nano-1.
@@ -202,7 +202,7 @@ Either form is one ESP transaction: `fsck.vfat -n` first (refuses a dirty FAT), 
 
 ## Step 3: Boot and capture
 
-1. Wait for the shell with one capture: `serial_capture(port_name=<sbc>, timeout=<90 Pi 5 | 120 Jetson>, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:", tail=40)`.
+1. Wait for the shell with one capture: `serial_capture(port_name=<sbc>, timeout=<90 Pi 5 | 120 Jetson>, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:")`. Leave out `tail`: item 3 scans the whole boot.
    - If it times out with no failure line, the prompt line may have been interleaved with DHCP lines (seen on Jetson UEFI boots): `serial_send(port_name=<sbc>, data="", capture_until="slmos>", capture_timeout=10)`; a `slmos>` reply means the shell is up.
    - **Jetson: confirm the image.** `serial_send(port_name=<sbc>, data="kernel status", capture_until="running kernel", capture_timeout=10)`: the `sha` must be the build's short sha (Step 1). A different sha means the firmware booted another image: FAIL.
 2. **On a timeout or panic,** report the last captured lines, mark the run FAIL, and go to Step 5. On Jetson, `L4TLauncher` or `login:` means the firmware skipped SLM-OS and booted SD Linux (see the deploy guide's Troubleshooting: `reloc: ABORT`, BootNext not set).
@@ -210,8 +210,23 @@ Either form is one ESP transaction: `fsck.vfat -n` first (refuses a dirty FAT), 
    - errors: `[ERROR]`, `[FAIL]`, `panic`, `fault`, `exception`, `Synchronous`, `Unhandled Exception in EL3`;
    - warnings: `[WARN]`, `warning`.
 
+   An `[ERROR]` line that is not on the list below makes the boot a FAIL, even when it reached `slmos>` (CLAUDE.md, "Reliability Testing"). Report the line, and file an issue if none covers it.
+
    Expected noise to ignore:
    - `[TELNETD] autostart: net_init failed` on Pi 5 without a network.
+
+### Known `[ERROR]` lines
+
+A boot that reaches `slmos>` may print these and still pass. Compare the message and the condition; file paths, line numbers and addresses differ by build. The same message under another condition is a new error. Every entry has an issue; take it off the list when the issue is fixed.
+
+| `[ERROR]` line | Known only when | Issue |
+|---|---|---|
+| `pcie1: link training timeout after 100 ms (status=0x1e08f)` | pi-5-2, where no AI HAT+ answers (the log goes on with `hailo: no Hailo-8/8L endpoint on pcie1`). Not on a board with an AI HAT+ fitted | #1622 |
+| `PHY auto-negotiate timed out — no link`, then `Failed to initialize network driver: cdns-macb` | pi-5-1, which has no Ethernet carrier | #1393 |
+| `PMM: free of 4 pages at 0x... rejected: page 0x... is not allocated` | test kernel only, once, just before `[PASS] test_free_rejects_range_holding_a_free_page` | #1623 |
+| `[slm] gguf parse: bad magic` | test kernel only, on the same line as `[PASS] test_load_rejects_non_gguf_bytes` or `[PASS] test_take_pages_caller_frees_on_failure` | #1623 |
+| `[slm] gguf parse: bad magic`, then `slm load: failed to parse /boot/models/<name>.gguf` | test kernel only, on a board with a model under `/boot/models`, just before `[PASS] test_slm_load_is_zero_copy_and_unload_keeps_pages` | #1623 |
+| `Failed to start DHCP client on eth0` | test kernel only, just before `[PASS] test_net_dhcp_start_failure_clears_pending_state` | #1623 |
 
 ## Step 4: Run shell commands
 
@@ -301,30 +316,39 @@ To measure a run (a benchmark, an idle period, a boot):
 
 ## Boot reliability mode (`--runs N`)
 
-CLAUDE.md requires at least 10 cold boots for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host tools or runtime-only changes (a boot passes on `slmos>`). `boot_test` takes at most 3 runs per call in this lab (labctl serializes calls across boards; see CLAUDE.md): repeat the call until N runs are done and sum the results. If any call's result starts with `Stopped:`, report the series as incomplete (runs done so far, and why), not as a pass rate. A failed run 1 ends the series (Step 3.2: FAIL, then Step 5). A series that is incomplete or had a failed boot does not pass CLAUDE.md's hardware merge gate: don't merge, leave the PR open and report it.
+CLAUDE.md requires at least 10 cold boots for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host tools or runtime-only changes. Cold means a power-on boot of SLM-OS: a Pi 5 or jetson-nano-2 series counts, the jetson-nano-1 hook series doesn't. `boot_test` takes at most 3 runs per call in this lab (labctl serializes calls across boards; see CLAUDE.md): repeat the call until N runs are done and sum the results. If any call's result starts with `Stopped:`, report the series as incomplete (runs done so far, and why), not as a pass rate.
+
+**Each boot passes or fails by Step 3:** it reaches `slmos>` and prints no `[ERROR]` line other than the known ones. `boot_test` matches only the pattern, so give every call its own `output_dir="/var/lib/labctl/output/<task>-<sbc>-call<k>"` (labctl writes only under that directory) and scan each `run_<nn>.txt` in it before the next call. A run with no file can't be judged: the series is incomplete.
+
+**The series stops at the first failed boot,** whichever run it is:
+1. Make no further `boot_test` call. `boot_test` itself doesn't stop on a failure, so up to two more runs of the same call may have followed; don't count them.
+2. Capture diagnostics before any power action: the failed run's output file or capture, what the console shows now (`serial_capture(port_name=<sbc>, timeout=20)` and an empty `serial_send`), and `power_read`. If `slmos>` answers, also `kernel status`.
+3. Step 5, then report which boot failed and how. The series has failed. After a fix, run the whole series again from run 1.
+
+A series that is incomplete or had a failed boot does not pass CLAUDE.md's hardware merge gate: don't merge, leave the PR open and report it.
 
 - **Pi 5:** every power cycle boots the kernel on the card; these are cold boots.
   - **Once, before run 1:** the Step 2 deploy with the backup renames, `reboot=false` and the `sdwire_hash` check.
   - **Run 1 by hand:** `power_on`, then Step 3 (capture and the error scan).
   - **Remaining N-1 runs:**
     ```
-    boot_test(sbc_name, expect_pattern="slmos>", runs=<≤3>, timeout=90)
+    boot_test(sbc_name, expect_pattern="slmos>", runs=<≤3>, timeout=90, output_dir=<above>)
     ```
-    Leave out `image` and `dest`: the kernel is already on the card, and passing them makes `boot_test` overwrite it with no backup. `boot_test` matches only the pattern and does not scan for errors, so after the last call run `kernel status` (its `sha` must be the build's) and say in the report that runs 2-N were pattern-only.
+    Leave out `image` and `dest`: the kernel is already on the card, and passing them makes `boot_test` overwrite it with no backup. Scan each run's file after the call, and after the last call run `kernel status` (its `sha` must be the build's).
   - **Once, after the last run:** `shutdown` (hard rules), then Step 5.
 - **jetson-nano-2:** every power cycle boots `SLMOS.efi`, so `boot_test` works directly; these are cold boots.
   - **Once, before run 1:** Steps 2J.1-2J.2, then `BOOT=none scripts/jetson-uefi-deploy.sh <ip> build/kernel/slmos.bin` (backup, flush, on-disk check; no reboot).
   - **Run 1 by hand:** `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_off`, at least 45 s, `power_on` (never `power_cycle` after an OS poweroff, #1329), Step 3 (capture, `kernel status` sha check, scan). This proves the loop boots the new image.
-  - **Remaining runs:** `boot_test(sbc_name, expect_pattern="slmos>", runs=<≤3>, timeout=120)`, leaving out `image` and `dest`. `boot_test` matches only the pattern and does not scan for errors, so after the last call run `kernel status` once more and say in the report that runs 2-N were pattern-only.
+  - **Remaining runs:** `boot_test(sbc_name, expect_pattern="slmos>", runs=<≤3>, timeout=120, output_dir=<above>)`, leaving out `image` and `dest`. Scan each run's file after the call, and after the last call run `kernel status` once more.
   - **Once, after the last run:** Step 5.
-- **jetson-nano-1:** a power cycle reaches SD Linux, so every run boots SD Linux first and a boot hook on it sets BootNext and reboots (`scripts/jetson-uefi-loop.sh`, #1311). These are warm reboots from Linux, not cold boots; say so in the report. BootOrder is not changed (ask the user before changing jetson-nano-1's BootOrder).
+- **jetson-nano-1:** a power cycle reaches SD Linux, so every run boots SD Linux first and a boot hook on it sets BootNext and reboots (`scripts/jetson-uefi-loop.sh`, #1311). **These are warm reboots from Linux and don't count as cold boots** (#1541): the series doesn't meet CLAUDE.md's 10-cold-boot requirement, whatever its result. For that use jetson-nano-2, or jetson-nano-1 once #1539 lands. Run it here only as extra evidence, and say in the report that the boots were warm. BootOrder is not changed (ask the user before changing jetson-nano-1's BootOrder).
   - **Once, before run 1:** Steps 2J.1-2J.2, then `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin` (boots run 1 by hand: Step 3 with the `kernel status` sha check). Then `power_cycle`, wait for ssh, and `ENTRY_LABEL="SLM-OS Session" scripts/jetson-uefi-loop.sh <ip> arm <N-1>`.
     The hook counts down and stops at 0, so N-1 covers run 2 and the N-2 `boot_test` runs exactly. `arm` refuses (`already armed; disarm first`) if an earlier run left a hook: run `disarm`, then `arm` again, and say so in the report. Add the armed hook to the change log (Step 1b.7; category `software`, revert `scripts/jetson-uefi-loop.sh <ip> disarm`).
-  - **Run 2 by hand:** SD Linux is running after `arm`, and `boot_test` starts with a power cut, so shut it down first: `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_off`, at least 45 s, `power_on` (never `power_cycle` after an OS poweroff, #1329). The board boots SD Linux, the hook reboots it, and SLM-OS comes up. Capture with `serial_capture(port_name=<sbc>, timeout=240, until_pattern="slmos>", tail=40)`, not Step 3's pattern: that one stops at SD Linux's `L4TLauncher` or `login:`, which are expected here. Then the rest of Step 3 (`kernel status` sha check, scan).
-  - **Remaining N-2 runs:** `boot_test(sbc_name, expect_pattern="slmos>", runs=<≤2>, timeout=240)`, leaving out `image` and `dest`; each starts from a running SLM-OS. After the last call, `kernel status` once more, and say in the report that runs 3-N were pattern-only.
-  - **After a failed run** (run 2 or a `boot_test` run), find out which OS is up before another `boot_test` call: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux, and tries ssh once (5 s) without waiting for a boot. It can also answer inside the hook's 15 s window, just before the hook reboots the board: if it prints `loop: ARMED, remaining=` with a number above 0, run `disarm` at once, before anything else.
-    - **It answers (SD Linux is up):** no `boot_test` call, because it would cut SD Linux's power. Go to Step 5 (its Jetson item 1 disarms the hook); or, to go on, `disarm`, `arm` again with the number of runs left, and boot the first of them by hand as in run 2.
-    - **It does not answer:** capture the console (`serial_capture`, `timeout=20`, `tail=40`). If SLM-OS is up or hung there, the series may go on; if the output is SD Linux's or unclear, go to Step 5.
+  - **Run 2 by hand:** SD Linux is running after `arm`, and `boot_test` starts with a power cut, so shut it down first: `ssh root@<ip> 'systemctl poweroff'`, wait for ping to stop, then `power_off`, at least 45 s, `power_on` (never `power_cycle` after an OS poweroff, #1329). The board boots SD Linux, the hook reboots it, and SLM-OS comes up. Capture with `serial_capture(port_name=<sbc>, timeout=240, until_pattern="slmos>")`, not Step 3's pattern: that one stops at SD Linux's `L4TLauncher` or `login:`, which are expected here. Then the rest of Step 3 (`kernel status` sha check, scan from the SLM-OS banner on).
+  - **Remaining N-2 runs:** `boot_test(sbc_name, expect_pattern="slmos>", runs=<≤2>, timeout=240, output_dir=<above>)`, leaving out `image` and `dest`; each starts from a running SLM-OS. Scan each run's file after the call, from the SLM-OS banner on. After the last call, `kernel status` once more.
+  - **After a failed run** (run 2 or a `boot_test` run) the series is over; make no further `boot_test` call. Find out which OS is up before the cleanup: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux, and tries ssh once (5 s) without waiting for a boot. It can also answer inside the hook's 15 s window, just before the hook reboots the board: if it prints `loop: ARMED, remaining=` with a number above 0, run `disarm` at once, before anything else.
+    - **It answers (SD Linux is up):** go to Step 5 (its Jetson item 1 disarms the hook); don't cut SD Linux's power.
+    - **It does not answer:** capture the console (`serial_capture`, `timeout=20`, `tail=40`) for the diagnostics, then go to Step 5.
     - **Remaining gap:** `boot_test` does not stop on a failure, so when a run leaves the board in SD Linux, the next run in the same call still cuts SD Linux's power. Hence `runs` of 2 or less here: a failure then costs at most one unclean cut per call (`runs=1`: none). Report any such cut. A stop-on-failure option in labctl's `boot_test` would close the gap (for the owner to file on Embedded-Lab-Control).
   - **What has been run on the board.** Recorded runs of run 2's clean shutdown, at least 45 s off and `power_on` are the D1 power add-on's cold boots on jetson-nano-1 (2026-12-15, PR #1542, `docs/evidence/d1-power/`): 5 of 5 counted SLM-OS boots reached `slmos>` after 47 to 60 s off. They booted the "SLM-OS Session" entry from a BootNext set by hand under a one-off owner exception (#1539, not a procedure to copy), so the hook was not part of them. The hook itself passed 9/9 on 2026-12-02, at 125-128 s per run, in the older recipe that went from `arm` straight to `boot_test`. No run on record has the armed hook after a clean shutdown: say in the report how run 2 went.
   - **Once, after the last run:** `scripts/jetson-uefi-loop.sh <ip> disarm` (waits for ssh; `power_cycle` first if the board is at SLM-OS), then Step 5. After a full series the count is 0 and SD Linux stays up; after a shorter one, `disarm` cancels the hook in its 15 s window. `disarm` also clears a BootNext an interrupted run left; `status` shows the hook and boot variables.
@@ -333,7 +357,7 @@ CLAUDE.md requires at least 10 cold boots for changes to boot, platform init, fi
     - **SD Linux is up (`login:`) but ssh doesn't answer:** it is past the hook's window, so it stays up. Run `disarm` once more. If that fails too, don't cut SD Linux's power: tell the user and wait for their decision. If the run has to end first, release with `functional="unknown"` and name what is left: the boot hook, `SESSION.efi`, the "SLM-OS Session" entry, and their reverts (`disarm`, then `--session-clear <ip>`).
     - **Nothing on the console:** Step 1b.8's `power_read` check tells powered off from hung. Powered off: `power_off`, at least 45 s, `power_on`, then `disarm`. Hung: SD Linux may be what hung, so ask the user before cutting power.
 
-Either way, report pass/fail with the failure pattern, for example "3/10 failed, all stalled after `[GA10B-P6]`". Then do Step 5.
+Either way, report pass/fail with the failure pattern, for example "failed at boot 4 of 10, stalled after `[GA10B-P6]`". Then do Step 5.
 
 ## Networking smoke mode (`--net-smoke`, Jetson UEFI-direct)
 

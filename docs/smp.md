@@ -207,7 +207,7 @@ The feature is gated behind the `SECONDARY_PREEMPT` compile-time option:
 | Build invocation | Effect |
 |---|---|
 | *default* (QEMU, x86-64) | Trampoline not compiled. QEMU's emulated timer allows `schedule()` from the ISR; x86-64 has no ELR. |
-| *default* (Pi 5) | The Makefile sets `SECONDARY_PREEMPT ?= ON` for `PLATFORM=RASPI5`, and CMake defaults `COOP_PREEMPT` to OFF there (#777). Trampoline compiled; PPI 26 drives true HW preemption on every CPU under the patched BL31. |
+| *default* (Pi 5) | The Makefile sets `SECONDARY_PREEMPT ?= ON` for `PLATFORM=RASPI5`, and CMake defaults `COOP_PREEMPT` to OFF there (#777). Trampoline compiled; PPI 26 drives true HW preemption on every CPU. The patched BL31 is not needed for this: with the kernel at EL2 the ticks also arrive on the firmware's built-in BL31 (pi-5-2, 2026-12-07, [capture](evidence/bench-1394/pi5-2-final-72581507.txt)). |
 | *default* (Jetson) | `JETSON_HW_TICK=ON` implies `SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF` (Makefile and CMake since #1050; before that the build kept `COOP_PREEMPT=ON` with no trampoline). Trampoline compiled; PPI 26 drives true HW preemption on every CPU under the patched tegra234 BL31. |
 | `make kernel SECONDARY_PREEMPT=ON` | The same, stated explicitly. `CMakeLists.txt` applies it to Pi 5 and Jetson only; on QEMU and x86-64 the option has no effect. |
 | `make kernel PI5_SECONDARY_PREEMPT=ON` | Deprecated alias. Sets `SECONDARY_PREEMPT=ON`. Kept so existing Pi 5 Makefile invocations continue working. |
@@ -238,7 +238,7 @@ what ends the wait when another CPU queues a task, depends on the build:
 | QEMU; Pi 5 default; Jetson default (`JETSON_HW_TICK=ON`) | all | WFI, IRQs masked | `idle_may_wait()` | at once: SGI 1 |
 | Jetson with `JETSON_HW_TICK` or `SECONDARY_PREEMPT` off | 0 | does not wait: calls `yield()` in a loop. With `JETSON_HW_TICK=OFF` no timer interrupt would end a WFI; with only `SECONDARY_PREEMPT` off it takes the same branch | not applicable | at its next `yield()` |
 | | 1-5 | WFE | `idle_may_wait()`, with nothing unmasked first. No wake record is needed: SEV is latched in the event register | at once: SEV |
-| Pi 5 `SECONDARY_PREEMPT=OFF` (needs the patched BL31 for CPU 0's tick) | 0 | WFI, IRQs masked | `idle_may_wait()`; no wake record on this build | **at its next tick, up to 10 ms** (SEV does not end WFI) |
+| Pi 5 `SECONDARY_PREEMPT=OFF` | 0 | WFI, IRQs masked | `idle_may_wait()`; no wake record on this build | **at its next tick, up to 10 ms** (SEV does not end WFI) |
 | | 1-3 | WFE | as above | at once: SEV |
 | Pi 5 `PI5_FIQ_TIMER` (experimental) | all | WFI, IRQ and FIQ masked | `idle_may_wait()`; no wake record on this build | **at its next tick, up to 10 ms** |
 | x86-64 | all | `sti; hlt` after `cli` | `idle_may_wait()` | at once: vector 49 |
@@ -581,4 +581,4 @@ cpu_count` (stale `task->assigned_cpu` values from a prior migration).
 - [`testing.md`](testing.md), "Cross-CPU Wake Tests"
 - [ARM PSCI specification (DEN0022)](https://developer.arm.com/documentation/den0022/latest/)
 
-*Last updated: 15 December 2026*
+*Last updated: 17 December 2026*
