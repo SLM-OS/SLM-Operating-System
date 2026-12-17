@@ -1166,13 +1166,15 @@ static void test_store_partial_write_keeps_the_rest(void)
 
     STEP(card_create(CARD_SECTORS, FM_FAT));
     STEP(make_store());
-    STEP(boot(&s));
     for (uint32_t i = 0; i < sizeof(want); i++) {
         want[i] = (uint8_t)(i * 13u + i / 256u);
     }
-    TEST_ASSERT_EQUAL_INT(0, s.dev->ops->prog(s.dev, block, 0, want, sizeof(want)));
-    TEST_ASSERT_EQUAL_INT(0, s.dev->ops->sync(s.dev));
-    files_store_unmount(&s);
+    /* Straight to the card: the store's RAM may be the pages of the last one,
+     * with what they held then. */
+    (void)map_store();
+    for (uint32_t i = 0; i < sizeof(want) / SEC; i++) {
+        disk_put(g_store_lba[block * (sizeof(want) / SEC) + i], want + i * SEC);
+    }
 
     STEP(boot(&s));                         /* nothing in RAM */
     memset(want + 700, 0xEE, 900);          /* sectors 1 and 3 in part, 2 whole */
