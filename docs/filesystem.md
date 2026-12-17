@@ -282,17 +282,28 @@ boot-test kernel keeps the RAM disk.
 - If the card refuses a write, the close fails, and later changes fail too until
   the card has taken the pending sectors. The console says when that starts and
   when it ends.
-- Interrupts stay on, except during each single card command
+- Interrupts stay on during file operations
   ([next section](#time-with-interrupts-off)).
 
 ### Time with interrupts off
 
-Only the card driver turns interrupts off, for one command at a time: at most
-4 KB of data, read or written, and after a write the time the card itself needs
-to store it. That last part is up to the card; the driver gives up after
-500 ms. Between two commands the CPU takes its timer ticks and device
-interrupts. A task that wants the file system meanwhile sleeps, and its CPU runs
-other tasks (#1594).
+The card driver (`kernel/drivers/sdhci.c`) runs a command in short steps. It
+turns interrupts off for one step at a time; the longest step copies one
+512-byte block to or from the controller. It waits for the card with interrupts
+on. A card that stores data can be busy for a long time: on pi-5-2 one 4 KB write
+took 70 ms during the copy of an 8 MB file. Nobody else can use the controller
+during a command. A task that wants the card or the file system meanwhile
+sleeps, and its CPU runs other tasks (#1594).
+
+A caller that has interrupts off itself cannot sleep. It does the steps of the
+command under way and then its own, with its own interrupts off throughout. That
+rule is there so that such a caller cannot hang; operations on `/mnt/files` do not
+arrive that way.
+
+Each wait for the card ends after 500 ms at the latest, and the command fails.
+With the recovery after a failed transfer (a reset of the lines, then CMD12) a
+card that stops answering costs one command about 1 s, and the store tries a
+write three times before it gives up.
 
 What can still take long, for the caller and for other users of the files:
 
@@ -304,27 +315,34 @@ What can still take long, for the caller and for other users of the files:
   in the same boot find those sectors in RAM. LittleFS's lookahead buffer covers
   all 8192 blocks of the store, so one walk is enough. Reading ahead after the
   boot is a possible addition (#1595).
-- **Closing a large new file.** The close writes everything that the card does
-  not have yet, so its time follows the size of the file.
+- **Closing a large new file.** Written data stays in RAM until the close, and
+  the close writes all of it to the card as one operation. Its time follows the
+  size of the file, and every other user of `/mnt/files` waits until it ends. On
+  pi-5-2 the close of a copy of 7.6 MB took 5.4 s with 4 KB per card command. The
+  store writes up to 64 KB per command, which should be faster; that is not
+  measured with this driver yet. A file that fills the 32 MB store takes
+  about four times as long.
 
 Before #1594 a whole operation ran with interrupts off: 4.6 s on pi-5-2 for the
 first 600-byte write after a boot with 24 MB stored, with 462 timer ticks lost
 and serial input garbled.
 
-`df /mnt/files` prints two figures:
+`df /mnt/files` prints these figures:
 
 - the longest operation since the mount, the walk of `df` itself included. To
   measure another operation, run it first after a boot and `df` after it: the
   figure is then the longer of the two;
-- the longest single card command since the store was opened. It is an upper
-  limit for the time with interrupts off, because it includes the time another
-  task ran if the command was interrupted before or after its transfer. A RAM
-  disk has no such line.
+- the longest single card command since the store was opened. It includes the
+  time other tasks ran meanwhile;
+- for the card driver since the boot: the longest wait for the card in one step
+  of a command, and the longest time with interrupts off.
+
+A RAM disk has only the first one.
 
 Before the scheduler runs, the boot itself uses the card too: mounting, writing a
 new store at the first boot, and updating the built-in files after a kernel
-update. This comes before the shell prompt and is in neither figure, except the
-single commands.
+update. This comes before the shell prompt and is not in the longest
+operation.
 
 ### First boot
 
@@ -403,6 +421,7 @@ A filesystem other than LittleFS implements `struct vfs_fs_ops` and calls
 | `test_littlefs.c` | RAM disk, LittleFS wrapper, stale handles, VFS mounts |
 | `test_files_store.c` | The SD card store: power cuts, damage, card errors, full card, old format, interrupts on during card I/O, waiting and killed tasks |
 | `test_fat32.c`, `test_sdhci.c`, `test_boot_media.c` | FatFs, the SD driver, the boot-media gate and reference count |
+| `test_sdhci_busy.c` | The SD driver with a controller in software: a busy card, a second user during that time, errors at its end, callers with interrupts off |
 | `test_boot_models.c` | Firmware-delivered models |
 | `test_blob_autoload.c` | Policy autoload store |
 

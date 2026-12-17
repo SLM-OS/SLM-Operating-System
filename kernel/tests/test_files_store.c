@@ -1123,8 +1123,8 @@ static void fill_store(uint32_t kb)
 }
 
 /* The first write after a boot that needs a free block walks the whole store.
- * Interrupts are on when each command goes to the card driver, and no command
- * is longer than 4 KB: that bounds the time with interrupts off. */
+ * Interrupts are on when each command goes to the card driver. What the driver
+ * does then is in test_sdhci_busy.c. */
 static void test_store_first_write_keeps_interrupts_on(void)
 {
     static char text[600];
@@ -1149,7 +1149,6 @@ static void test_store_first_write_keeps_interrupts_on(void)
 
     STEP(fill_store_file(&s, "/big"));           /* 64 KB written by one close */
     TEST_ASSERT_EQUAL_UINT32(0, card.masked_io);
-    TEST_ASSERT_TRUE(card.max_cmd <= 8);
     files_store_unmount(&s);
 }
 

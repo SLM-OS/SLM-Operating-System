@@ -30,9 +30,7 @@
 #define PLFS_BLOCK_SIZE      4096u
 #define PLFS_SECTOR          512u
 #define PLFS_SECTORS_PER_BLK (PLFS_BLOCK_SIZE / PLFS_SECTOR)
-/* Sectors in one card write. The card driver keeps interrupts off for one
- * command, so this bounds that time (#1594). */
-#define PLFS_MAX_RUN         PLFS_SECTORS_PER_BLK
+#define PLFS_MAX_RUN         128u    /* sectors in one card write */
 #define PLFS_ALL_SECTORS     0xFFu
 #define PLFS_IO_TRIES        3
 
