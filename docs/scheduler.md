@@ -470,9 +470,8 @@ FIQs under `PI5_FIQ_TIMER`, masked around both loads); #1512 is fixed by
 default suite (no `RACE_INJECT`), `test_task_exit_leaves_sleep_queue`
 links a running task on the sleep queue through a test-only helper
 (`task_sleep_link_running_for_test()`, boot-test and `RACE_INJECT` kernels
-only), lets it
-exit, and fails if it is still linked: it fails every run with the
-`task_exit()` unlink removed.
+only), lets it exit, and fails if it is still linked: it fails every run
+with the `task_exit()` unlink removed.
 
 Two other ways a slot could leave the sleep queue linked or a dead task be
 woken are closed too (#1512, S4 round 4):
