@@ -6,8 +6,9 @@ usage: summarize.py <dir with one sub-directory per cell> <matrix.json> [summary
 matrix.json is the matrix the run built (build_matrix.py github). Exits 1 if a
 cell in it failed or left no result (cancelled, timed out, artifact missing),
 unless the cell is allowed to fail; also if the matrix is empty, or if
-$BUILD_RESULT (the result of the workflow's build job) is set and is not
-"success". An allowed cell that builds gives a warning: its line in the
+$BUILD_RESULT (the result of the workflow's build job) is "failure" although
+every gating cell built. It is "cancelled" when an allowed cell times out,
+which fails nothing. An allowed cell that builds gives a warning: its line in the
 workflow's ALLOWED_TO_FAIL can go. The errors and warnings are GitHub
 annotations on stderr.
 
@@ -62,8 +63,8 @@ def judge(cells, matrix, build_result):
     if missing:
         errors.append(f"{len(missing)} cell(s) have no result (cancelled, timed out or "
                       f"artifact missing): {', '.join(missing)}")
-    if build_result not in ("", "success") and not errors:
-        errors.append(f"the build job ended as '{build_result}' although every gating cell built")
+    if build_result == "failure" and not errors:
+        errors.append("a build job failed although every gating cell built")
     fixed = [c for c in matrix if matrix[c] and c in ok]
     if fixed:
         warnings.append("allowed to fail, but built: remove from ALLOWED_TO_FAIL in "

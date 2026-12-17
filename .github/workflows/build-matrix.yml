@@ -116,8 +116,9 @@ jobs:
     needs: [plan, toolchains]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    # An allowed cell's job still shows as failed, under a name that says it may,
-    # but fails neither the workflow nor needs.build.result.
+    # GitHub still shows an allowed cell's check as failed (its name says it
+    # may), but the workflow run and needs.build.result succeed. If it times
+    # out, both are "cancelled", which `summary` accepts.
     continue-on-error: ${{ matrix.allowed_to_fail }}
     strategy:
       fail-fast: false
