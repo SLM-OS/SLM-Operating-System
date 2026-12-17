@@ -1246,6 +1246,8 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_hef_parser.c>
     kernel/tests/test_littlefs.c
     kernel/tests/test_files_store.c
+    # SDHCI driver against a controller in software: busy card, errors (#1594)
+    kernel/tests/test_sdhci_busy.c
     kernel/tests/test_x86_boot.c
     kernel/tests/test_elf.c
     # Platform-neutral protocol tests (the proto helpers are pure

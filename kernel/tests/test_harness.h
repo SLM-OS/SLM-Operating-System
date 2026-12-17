@@ -160,6 +160,7 @@ int test_suite_littlefs(void);
 
 /* /mnt/files store on the SD card (#1551) */
 int test_suite_files_store(void);
+int test_suite_sdhci_busy(void);
 
 /* Networking tests (QEMU only) */
 int test_suite_net(void);
