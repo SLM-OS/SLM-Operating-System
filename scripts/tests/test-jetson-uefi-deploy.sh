@@ -14,7 +14,12 @@
 #   - a non-PE image is refused on the host: NOT_PE, exit 6, no traceback;
 #   - a missing ESP device node (udev not done, #1328) is waited for, and
 #     if it never appears the run fails with ESP_NOT_PRESENT, exit 5,
-#     before fsck and with no "fsck.vfat -n reports errors" message.
+#     before fsck and with no "fsck.vfat -n reports errors" message;
+#   - --session --no-reboot (#1539) sets BootNext to the session entry
+#     after the on-disk check and then powers off (systemctl poweroff, no
+#     reboot), leaves BootOrder and SLMOS.efi alone; a failed check sets
+#     no BootNext and powers nothing off; --no-reboot with any other mode
+#     or with BOOT=none is a usage error that touches nothing.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -56,6 +61,7 @@ E="$T_DIR/entries"
 case "${1:-}" in
   --bootnext) echo "bootnext $2" >> "$T_LOG"; echo "$2" > "$T_DIR/bootnext"; exit 0 ;;
   -N) echo "clearnext" >> "$T_LOG"; rm -f "$T_DIR/bootnext"; exit 0 ;;
+  -o|--bootorder) echo "bootorder $2" >> "$T_LOG"; exit 0 ;;
   -b) echo "delete $2" >> "$T_LOG"; grep -v "^$2 " "$E" > "$E.t"; mv "$E.t" "$E"; exit 0 ;;
   -C) while [ $# -gt 0 ]; do case "$1" in -L) l="$2"; shift ;; -l) f="$2"; shift ;; esac; shift; done
       echo "create $l $f" >> "$T_LOG"; echo "0010 $l" >> "$E"; exit 0 ;;
@@ -110,6 +116,9 @@ run() {
     "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?
     if grep -q "rebooting" "$T/out"; then
         for _ in $(seq 1000); do grep -q '^systemctl reboot' "$LOG" && break; sleep 0.01; done
+    fi
+    if grep -q "powering off" "$T/out"; then   # --no-reboot (#1539)
+        for _ in $(seq 1000); do grep -q '^systemctl poweroff' "$LOG" && break; sleep 0.01; done
     fi
     echo SYNC > "$T/drop"
     for _ in $(seq 1000); do grep -q '^drop_caches SYNC$' "$LOG" && break; sleep 0.005; done
@@ -321,6 +330,60 @@ wait "$late"
 rm -f "$T/nvme-late"
 if ESP_WAIT_SECS=x run --check 192.0.2.1; [ $? = 2 ]; then ok "ESP_WAIT_SECS must be a number"
 else fail "ESP_WAIT_SECS validation"; show; fi
+
+# 13. #1539 --session --no-reboot: the --session write and checks, BootNext
+#     to the session entry, then `systemctl poweroff` (never reboot); BootOrder
+#     and SLMOS.efi untouched. Either option order works.
+reset
+if run --session --no-reboot 192.0.2.1 "$T/new.efi"; then
+    ro=$(at '^mount ro=1'); bn=$(at '^bootnext 0010' "$ro"); po=$(at '^systemctl poweroff' "$bn")
+    if [ -n "$ro" ] && [ -n "$bn" ] && [ -n "$po" ] && ! has '^systemctl reboot' \
+       && [ "$(grep -c '^systemctl' "$LOG")" = 1 ] && grep -q "powering off" "$T/out"; then
+        ok "no-reboot: BootNext to the session entry after the on-disk check, then poweroff, no reboot"
+    else fail "no-reboot: step order or poweroff/reboot wrong"; show; fi
+    if cmp -s "$T/new.efi" "$T/esp/EFI/SLMOS/SESSION.efi" && cmp -s "$T/old.efi" "$T/esp/EFI/SLMOS/SLMOS.efi" \
+       && [ ! -e "$T/esp/EFI/SLMOS/SLMOS.efi.prev" ] && [ "$(cat "$T/bootnext")" = 0010 ] \
+       && ! has '^bootorder|^delete|^clearnext' && has '^create SLM-OS Session'; then
+        ok "no-reboot: SESSION.efi written, BootNext=0010, BootOrder and SLMOS.efi untouched"
+    else fail "no-reboot: ESP or boot variables wrong"; show; fi
+else fail "no-reboot: exited non-zero"; show; fi
+: > "$LOG"; rm -f "$T/fsck_count" "$T/bootnext"
+if run --no-reboot --session 192.0.2.1 "$T/new.efi" && has '^bootnext 0010' && has '^systemctl poweroff' \
+   && ! has '^systemctl reboot|^bootorder|^create'; then
+    ok "no-reboot: --no-reboot --session (other order) works, existing entry reused"
+else fail "no-reboot: other option order"; show; fi
+# The plain --session still reboots.
+: > "$LOG"; rm -f "$T/fsck_count"
+if run --session 192.0.2.1 "$T/new.efi" && has '^systemctl reboot' && ! has '^systemctl poweroff'; then
+    ok "session without --no-reboot still reboots, no poweroff"
+else fail "session: reboot vs poweroff"; show; fi
+# A failed check: no BootNext, no poweroff (dirty FAT after the write; a
+# lost write seen on the fresh mount; dirty FAT before the write).
+for v in FSCK_FAIL_AT=2 STALE_RO=1 FSCK_FAIL_AT=1; do
+    reset
+    export "${v?}"; run --session --no-reboot 192.0.2.1 "$T/new.efi"; rc=$?; unset "${v%%=*}"
+    if [ "$rc" != 0 ] && ! has '^bootnext|^systemctl|^bootorder' && [ ! -f "$T/bootnext" ]; then
+        ok "no-reboot, failed check ($v): exit $rc, no BootNext, no poweroff"
+    else fail "no-reboot, failed check ($v): rc=$rc"; show; fi
+done
+# Refusals: exit 2, the board not contacted (nothing logged, nothing written).
+refuse() {  # <label> <message regex> <args...>
+    local label="$1" re="$2"; shift 2
+    reset
+    run "$@"; rc=$?
+    if [ "$rc" = 2 ] && [ ! -s "$LOG" ] && grep -qE "$re" "$T/out" && [ ! -e "$T/rtmp/slmos-uefi.efi" ] \
+       && [ ! -e "$T/esp/EFI/SLMOS/SESSION.efi" ]; then ok "no-reboot refused: $label (exit 2, nothing touched)"
+    else fail "no-reboot refused: $label: rc=$rc"; show; fi
+}
+rm -f "$T/rtmp/slmos-uefi.efi"
+refuse "plain deploy" "goes with --session only" --no-reboot 192.0.2.1 "$T/new.efi"
+refuse "--check" "goes with --session only" --check --no-reboot 192.0.2.1
+refuse "--restore" "goes with --session only" --no-reboot --restore 192.0.2.1
+refuse "--session-clear" "goes with --session only" --session-clear --no-reboot 192.0.2.1
+refuse "--bootnext" "goes with --session only" --bootnext --no-reboot 192.0.2.1
+refuse "--put" "goes with --session only" --put --no-reboot 192.0.2.1 "$T/new.efi" EFI/x.efi
+BOOT=none refuse "BOOT=none" "with BOOT=none" --session --no-reboot 192.0.2.1 "$T/new.efi"
+refuse "two mode options" "give one mode option" --session --check --no-reboot 192.0.2.1
 
 # The waits above were near zero; a real board keeps the 1 s defaults.
 if grep -qF 'tick="${JUD_ESP_TICK:-1}"' "$SCRIPT" && grep -qF 'reboot_delay="${JUD_REBOOT_DELAY:-1}"' "$SCRIPT"; then

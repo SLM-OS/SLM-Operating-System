@@ -18,6 +18,8 @@
 #   jetson-uefi-deploy.sh --restore <board-ip>          put SLMOS.efi.prev back
 #   jetson-uefi-deploy.sh --clear-prev <board-ip>       drop the backup (--keep)
 #   jetson-uefi-deploy.sh --session <board-ip> [img]    boot img once, default untouched
+#   jetson-uefi-deploy.sh --session --no-reboot <board-ip> [img]
+#                                     as --session, then power off (cold boot, #1539)
 #   jetson-uefi-deploy.sh --session-clear <board-ip>    remove the session image + entry
 #   jetson-uefi-deploy.sh --bootnext <board-ip>         BootNext to "SLM-OS NVMe" + reboot, no write
 #   jetson-uefi-deploy.sh --clear-bootnext <board-ip>   delete a pending BootNext, no write
@@ -41,8 +43,9 @@
 #      from the drive, not from memory
 #   5. fsck.vfat -n again, then check every written file's sha256 (and
 #      every removed file's absence) from a fresh read-only mount
-# Only then is the board rebooted (deploy, --session) or the script done
-# (everything else, and BOOT=none): a hard power cycle after a
+# Only then is the board rebooted (deploy, --session), powered off
+# (--session --no-reboot) or the script done (everything else, and
+# BOOT=none): a hard power cycle after a
 # successful run cannot lose the write. #1187 lost an ESP update to a
 # power cut 22 s after a sync + umount: the SPCC drive has its volatile
 # write cache on.
@@ -74,19 +77,34 @@
 # cycle follows BootOrder again. --session-clear deletes the file and
 # the entry, and a BootNext still pointing at it.
 #
+# --no-reboot (#1539) goes with --session only, in either order
+# (`--session --no-reboot` or `--no-reboot --session`): the same write,
+# flush, on-disk checks and BootNext to "SLM-OS Session", then
+# `systemctl poweroff` instead of `systemctl reboot`, so the session
+# image's boot is a cold power-on boot, not a warm reset out of SD Linux
+# (#1541). The caller then waits for the board to stop answering ping,
+# turns the outlet off (labctl power_off), waits at least 45 s (#1329)
+# and powers it on (power_on): the firmware consumes BootNext on that
+# boot, and the boot after it follows BootOrder again. It is a usage
+# error (exit 2, nothing touched) with any other mode (deploy, --check,
+# --restore, --session-clear, --bootnext, ...) and with BOOT=none (no
+# BootNext would be set, so nothing would boot the session image).
+#
 # --bootnext boots the current SLMOS.efi once through "SLM-OS NVMe"
 # (loops on a board whose power-on default is SD Linux); --clear-bootnext
 # deletes a pending BootNext (a deploy that set it but never rebooted).
 # Neither writes the ESP.
 #
 # Exit status: 0 = every check passed (deploy and --session have then
-# set BootNext and started `systemctl reboot` in the background, so the
-# script returns before the board goes down); non-zero = no BootNext was
-# set and no reboot was started. 3 = PREV_EXISTS, 4 = NOTHING_TO_RESTORE,
+# set BootNext and started `systemctl reboot` in the background,
+# --session --no-reboot `systemctl poweroff`, so the script returns
+# before the board goes down); non-zero = no BootNext was set and no
+# reboot or poweroff was started. 3 = PREV_EXISTS, 4 = NOTHING_TO_RESTORE,
 # 5 = ESP_NOT_PRESENT (the ESP device node never appeared: udev still
 # probing, retry; #1328), 6 = NOT_PE (the image, or an .efi given to
 # --put, is not a PE image; refused on the host, nothing copied),
-# 2 = usage, 1 = anything else (fsck, checksum, ssh, missing entry).
+# 2 = usage (including --no-reboot outside --session, or with
+# BOOT=none), 1 = anything else (fsck, checksum, ssh, missing entry).
 #
 # BootNext is consumed by the firmware on the next boot; a power cycle
 # (labctl power_cycle) then follows BootOrder. On a board whose BootOrder
@@ -109,26 +127,42 @@
 # reach a local shim (ssh does not pass the environment on), and a real
 # board always gets the defaults: JUD_ESP_TICK, the seconds one step of
 # the ESP_WAIT_SECS wait sleeps (1), and JUD_REBOOT_DELAY, the seconds
-# between "rebooting" and `systemctl reboot` (1, so the ssh session
-# closes first). The host test sets both near zero.
+# between "rebooting" and `systemctl reboot` (or "powering off" and
+# `systemctl poweroff`) (1, so the ssh session closes first). The host test sets both near zero.
 
 set -euo pipefail
 
 MODE=deploy
-case "${1:-}" in
-    --put) MODE=put; shift ;;
-    --rm) MODE=rm; shift ;;
-    --check) MODE=check; shift ;;
-    --restore) MODE=restore; shift ;;
-    --clear-prev) MODE=clear-prev; shift ;;
-    --session) MODE=session; shift ;;
-    --session-clear) MODE=session-clear; shift ;;
-    --bootnext) MODE=bootnext; shift ;;
-    --clear-bootnext) MODE=clear-bootnext; shift ;;
-    -*) echo "jetson-uefi-deploy: unknown option $1" >&2; exit 2 ;;
-esac
+MODE_OPT=""     # the mode option given, for messages ("" = deploy)
+NO_REBOOT=0     # --no-reboot: power off instead of rebooting (#1539)
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-reboot) NO_REBOOT=1; shift; continue ;;
+        --put) m=put ;;
+        --rm) m="rm" ;;
+        --check) m=check ;;
+        --restore) m=restore ;;
+        --clear-prev) m=clear-prev ;;
+        --session) m=session ;;
+        --session-clear) m=session-clear ;;
+        --bootnext) m=bootnext ;;
+        --clear-bootnext) m=clear-bootnext ;;
+        -*) echo "jetson-uefi-deploy: unknown option $1" >&2; exit 2 ;;
+        *) break ;;
+    esac
+    [ -z "$MODE_OPT" ] || { echo "jetson-uefi-deploy: $MODE_OPT and $1: give one mode option" >&2; exit 2; }
+    MODE=$m; MODE_OPT=$1; shift
+done
+if [ "$NO_REBOOT" = 1 ]; then
+    [ "$MODE" = session ] || {
+        echo "jetson-uefi-deploy: --no-reboot goes with --session only (got ${MODE_OPT:-a plain deploy}): it stages the session image, sets BootNext to it and powers off for a cold boot (#1539)" >&2
+        exit 2; }
+    [ "${BOOT:-next}" = next ] || {
+        echo "jetson-uefi-deploy: --no-reboot with BOOT=$BOOT: no BootNext would be set, so the power-on would not boot the session image" >&2
+        exit 2; }
+fi
 
-BOARD="${1:?usage: $0 [--restore|--clear-prev|--session|--session-clear|--put|--rm|--check] <board-ip> ...}"
+BOARD="${1:?usage: $0 [--restore|--clear-prev|--session [--no-reboot]|--session-clear|--bootnext|--clear-bootnext|--put|--rm|--check] <board-ip> ...}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ESP_DEV="${ESP_DEV:-/dev/disk/by-partlabel/SLMOS-ESP}"
 ENTRY_LABEL="${ENTRY_LABEL:-SLM-OS NVMe}"
@@ -273,9 +307,11 @@ fi
 
 # ssh joins its arguments into one remote command line, so quote each
 # one (the entry labels contain spaces).
-"${SSH[@]}" "bash -s -- $(printf '%q ' "$ESP_DEV" "$ESP_WAIT_SECS" "$MODE" "$ENTRY" "$ENTRY_CREATE" "$ENTRY_DELETE" "${OPS[@]}")" <<'REMOTE'
+AFTER=reboot   # what follows BootNext on the board
+[ "$NO_REBOOT" = 0 ] || AFTER=poweroff
+"${SSH[@]}" "bash -s -- $(printf '%q ' "$ESP_DEV" "$ESP_WAIT_SECS" "$MODE" "$ENTRY" "$ENTRY_CREATE" "$ENTRY_DELETE" "$AFTER" "${OPS[@]}")" <<'REMOTE'
 set -euo pipefail
-esp_dev="$1"; esp_wait="$2"; mode="$3"; entry="$4"; entry_create="$5"; entry_delete="$6"; shift 6
+esp_dev="$1"; esp_wait="$2"; mode="$3"; entry="$4"; entry_create="$5"; entry_delete="$6"; after="$7"; shift 7
 drop="${JUD_DROP_CACHES:-/proc/sys/vm/drop_caches}"
 tick="${JUD_ESP_TICK:-1}"            # one step of the ESP wait, in seconds
 reboot_delay="${JUD_REBOOT_DELAY:-1}"
@@ -454,6 +490,13 @@ if [ -z "$n" ] && [ -n "$entry_create" ]; then
 fi
 [ -n "$n" ] || { echo "no UEFI boot entry labelled '$entry'" >&2; exit 1; }
 efibootmgr --bootnext "$n" >/dev/null
-echo "BootNext=$n ('$entry'); rebooting"
-(sleep "$reboot_delay"; systemctl reboot) >/dev/null 2>&1 &
+if [ "$after" = poweroff ]; then
+    # --no-reboot (#1539): a clean OS poweroff; the caller powers the
+    # board on through labctl after >= 45 s off, a cold boot of $entry.
+    echo "BootNext=$n ('$entry'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on"
+    (sleep "$reboot_delay"; systemctl poweroff) >/dev/null 2>&1 &
+else
+    echo "BootNext=$n ('$entry'); rebooting"
+    (sleep "$reboot_delay"; systemctl reboot) >/dev/null 2>&1 &
+fi
 REMOTE

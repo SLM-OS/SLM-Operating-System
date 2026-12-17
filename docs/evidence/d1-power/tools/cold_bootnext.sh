@@ -8,6 +8,10 @@
 #          BootNext then names that entry and BootOrder is the as-found one.
 #   linux  no BootNext; checks that none is set and that BootOrder is as found.
 #
+# Kept as the record of the D1 run. The slmos half is superseded: use
+# `scripts/jetson-uefi-deploy.sh --session --no-reboot <ip> <image>` (#1539),
+# which sets BootNext through the deploy script's checks and powers off.
+#
 # Both put nvpmodel back to the board's default (1, 25W) and stop with
 # `systemctl poweroff`. The caller then waits for ping to stop, power_off,
 # at least 45 s (#1329), power_on.
