@@ -51,22 +51,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - id: gen
         env:
-          # The build cells that may fail, one per line, each with its issue
-          # after a `#`. Delete a cell's line when its issue is fixed and it
-          # gates again; nothing else refers to the list. An unknown cell, or
-          # one without an issue number, fails this job. A listed cell that
-          # builds gives a warning on the run. An empty list is fine.
+          # The build cells that may fail, one per line under the key below,
+          # indented two spaces more than it, each with its issue in a comment:
+          #   pi5-wide  # #123 does not link
+          # Empty means that every cell gates. Delete a cell's line when its
+          # issue is fixed; nothing else refers to the list. An unknown cell,
+          # or one without an issue number, fails this job. A listed cell that
+          # builds gives a warning on the run.
           ALLOWED_TO_FAIL: |
-            qemu-ENABLE_NETWORKING=OFF    # #1246
-            pi5-ENABLE_NETWORKING=OFF     # #1246
-            jetson-ENABLE_NETWORKING=OFF  # #1246
-            x86-ENABLE_NETWORKING=OFF     # #1246
-            x86-ENABLE_GSP_FIRMWARE=OFF   # #1247
-            x86-BUILD_TYPE=Debug          # #1248
-            jetson-JETSON_EL1_SMOKE=ON    # #1249
-            qemu-wide                     # #1597
-            pi5-wide                      # #1597
-            jetson-wide                   # #1597
         run: |
           python3 scripts/ci/build_matrix.py github >> "$GITHUB_OUTPUT"
           python3 scripts/ci/build_matrix.py markdown >> "$GITHUB_STEP_SUMMARY"
@@ -150,10 +142,10 @@ jobs:
           key: rust-${{ hashFiles('rust-toolchain.toml', 'runtime/Cargo.lock') }}
           fail-on-cache-miss: true
       # X86_64 embeds the ga107 GSP firmware from /lib/firmware (Ubuntu's
-      # linux-firmware-nvidia-graphics, as on a developer host). Without it
-      # every X86_64 build stops in nvidia_gsp_firmware.S, whatever
-      # ENABLE_GSP_FIRMWARE says; the x86-ENABLE_GSP_FIRMWARE=OFF cell still
-      # exercises that path because the option, not the host, turns it off.
+      # linux-firmware-nvidia-graphics, as on a developer host). Without the
+      # package CMake warns and the build succeeds with the firmware left out
+      # (#1247), so it is installed here to build the firmware path. The
+      # x86-ENABLE_GSP_FIRMWARE=OFF cell builds the path without it.
       - name: GSP firmware (X86_64)
         if: matrix.platform == 'X86_64'
         run: |

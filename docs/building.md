@@ -338,8 +338,9 @@ five kinds of job:
 | `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |
 
 **Cells allowed to fail.** The `plan` job in the workflow holds the list,
-`ALLOWED_TO_FAIL`: one cell per line with its issue number in a comment. The job
-of such a cell is named `<cell> (allowed to fail)`. When its build fails, its
+`ALLOWED_TO_FAIL`: one cell per line with its issue number in a comment, as in
+`pi5-wide  # #123 does not link`. With an empty list every cell gates. The job
+of a listed cell is named `<cell> (allowed to fail)`. When its build fails, its
 check shows as failed, but the workflow run and `summary` still pass. An entry
 that names no existing cell or has no issue number fails `plan`, and with it
 `summary`. A listed cell that builds gives a warning on the run; deleting its

@@ -28,7 +28,7 @@ When an option's default or platform gate changes there, change it here too.
 
 A cell whose build fails fails CI, unless the workflow's ALLOWED_TO_FAIL names
 it: one cell per line, each with the issue that tracks it, for example
-  pi5-wide  # #1597 does not link
+  pi5-wide  # #123 does not link
 """
 
 import json
