@@ -310,10 +310,11 @@ independent of `PLATFORM`:
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 | `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the update retry; also fails when a workflow or `scripts/ci` script calls apt directly |
+| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
-don't overwrite each other's binaries; the three script tests work in `mktemp`
+don't overwrite each other's binaries; the script tests work in `mktemp`
 directories. A failing one fails `make test` before the QEMU suite runs.
 Each C source is compiled to its own object (`$(BUILD_DIR)/host-tools/obj/<binary>/`)
 with `-MMD -MP`, so a rerun compiles only the sources that changed or that
@@ -398,7 +399,8 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 
 | Job | Runs | Gates the PR |
 |---|---|---|
-| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel and test kernel, the x86-64 kexec variants, each build option flipped one at a time | No (report only; the `summary` job lists results and new warnings) |
+| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel and test kernel, the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
+| `summary` | lists every cell's result and new warnings; fails if a cell that is not on the list failed or left no result | **Yes** |
 | `qemu-test-default` | `make test` on QEMU ARM64 with `TEST_TIMEOUT=600`, runtime host tests included | **Yes** |
 | `qemu-test-NET_SSHD=ON` | the same with `NET_SSHD=ON` and `RUNTIME_TEST=OFF` (the SSH suites) | **Yes** |
 | `host-test` | `make -k host-unit-tests` | **Yes** |

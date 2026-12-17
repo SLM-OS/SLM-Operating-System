@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build one matrix cell (scripts/ci/build_matrix.py) and record the result.
-# Report-only: always exits 0; the build's own exit code goes in result.json.
+# Exits with the build's own exit code, so a failed build fails the cell's job;
+# the outputs below are written first, whatever the result.
 #
 # Environment (set by .github/workflows/build-matrix.yml from the matrix):
 #   CELL_ID, CELL_PLATFORM, CELL_TARGET, CELL_MAKE_ARGS, CELL_EXTRA_CMAKE
@@ -91,4 +92,4 @@ PY
 
 echo "cell $CELL_ID: rc=$rc ${secs}s warnings=$total (unique $uniq) cmake_warnings=$cmake_w"
 [ "$rc" -eq 0 ] || tail -40 "$LOG"
-exit 0
+exit "$rc"

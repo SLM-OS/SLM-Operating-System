@@ -31,7 +31,7 @@ check-only wide kernel of each platform compile. `make check-braces BRACES_ARGS=
 the whole tree and reports 0, so a non-zero count is a new regression. The wide kernel
 turns on default-off features such as `NET_SSHD`, `COOP_PREEMPT` and
 `HAILO_WIRE_DEBUG`; check-braces only configures it, it is never booted, and
-CI's report-only `wide` build cells compile and link it
+CI's `wide` build cells compile and link it on every pull request
 (`scripts/ci/build_cell.sh`). The wide and test databases also turn on
 `RACE_INJECT`, so the race points and the scheduler forcing tests
 (`kernel/tests/test_scheduler.c`) are checked. Code the check cannot see needs
