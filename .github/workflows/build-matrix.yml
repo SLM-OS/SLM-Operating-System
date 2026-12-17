@@ -169,7 +169,7 @@ jobs:
           (cd runtime && rustc --version && cargo --version)
       - name: Build ${{ matrix.id }}
         run: |
-          case "$CELL_ID" in pi5-SLOT_TRACE=ON|qemu-wide) sleep 120 ;; esac  # DO NOT MERGE
+          case "$CELL_ID" in qemu-wide) sleep 120 ;; esac  # DO NOT MERGE
           bash scripts/ci/build_cell.sh
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
