@@ -1,7 +1,7 @@
 # Raspberry Pi 5 Bare-Metal Boot Status
 
 **Date:** 2026-12-17 (current state checked against the code; the dated April 2026 sections are kept as history)
-**Status:** 4-core SMP. All 4 Cortex-A76 cores come online through PSCI, and the kernel runs at EL2 with VHE ([ADR 0009](adr/0009-el2-vhe.md)). **Hardware-timer preemption at 100 Hz on every CPU is the default** since #777 (`SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF`, PPI 26); it needs the patched TF-A BL31 installed as the armstub. Context switch: 236 ns (pi-5-2, 2026-12-06, [ledger](perf/context-switch.md)).
+**Status:** 4-core SMP. All 4 Cortex-A76 cores come online through PSCI, and the kernel runs at EL2 with VHE ([ADR 0009](adr/0009-el2-vhe.md)). **Hardware-timer preemption at 100 Hz on every CPU is the default** since #777 (`SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF`, PPI 26); it needs the patched TF-A BL31 installed as the armstub. Context switch: 233 ns (pi-5-2, 2026-12-16, [ledger](perf/context-switch.md)).
 
 ## Summary
 
@@ -204,7 +204,8 @@ The `pciex4_reset=0` and `uart_2ndstage=1` settings tell the firmware to leave P
 
 ### config.txt — recommended (defensive) keys
 
-These are not required to boot but are present in `deploy/pi5/config.txt`:
+These are not required to boot but are present in `deploy/pi5/config.txt`. The
+default build's timer preemption does need the `armstub` one:
 
 | Key | Effect | Why |
 |---|---|---|
@@ -250,7 +251,7 @@ and broke boot.
 
 6. **~~Doubled early boot output / boot garbling:~~** **RESOLVED** — An early hand-written armstub (about 200 bytes, replacing TF-A) caused ~60% of boots to produce garbled output or hang, and was removed. Today's file of the same name, `armstub8-2712.bin`, is something else: the patched TF-A BL31 (about 32 KB), installed on pi-5-2 since 2026-12-08 ([`lab-operations.md`](lab-operations.md#raspberry-pi-5-boards)).
 
-7. **DTB pointer missing:** If `x0` is NULL at entry, `kernel_main` scans upper RAM (from 0x2E000000) for the FDT magic, but a blob found that way is never parsed, and the kernel uses its platform defaults (#1277, open).
+7. **DTB pointer missing:** If `x0` is NULL at entry, `kernel_main` scans the top of the first 1 GB (0x2FFF0000 down to 0x2E000000) for the FDT magic, but a blob found that way is never parsed, and the kernel uses its platform defaults (#1277, open).
 
 8. **SDWireC compatibility:** Works with slower SD cards (29 GB tested). Faster UHS-I cards (SDR104) may fail through the SDWireC's analog MUX. The original SDWire (micro-USB) is incompatible with Pi 5.
 

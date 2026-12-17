@@ -117,7 +117,8 @@ serial_send(port_name="<sbc>", data="shutdown",
 Wait 5 s, then cut the power. `SYNC FAILED` or `refused` in the reply means
 something is not saved and the board is still up: report it first. An older
 image without the command (`Unknown command`) or a hung board goes straight to
-the power-off.
+the power-off. If Pi OS is running (`login:` or a Linux prompt), ask the board
+owner before cutting its power.
 
 1. `sdwire_info(sbc_name)` reads the partition table. A card made by
    [`pi5-sdcard.md`](pi5-sdcard.md) for SLM-OS only has a single FAT

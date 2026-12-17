@@ -183,7 +183,7 @@ this page:
 | Topic | When it is published |
 |---|---|
 | `tel.evi` | per eviction decision or re-fault |
-| `tel.inf` | per inference call made through a Lua `slm.model_infer*` binding |
+| `tel.inf` | per inference call from the shell (`model infer`, `model infer-file`) or a Lua `slm.model_infer*` binding |
 | `tel.cpu`, `tel.stl`, `tel.mem` | once a second from `net_poll`: CPU load, work-stealing deltas, memory pressure |
 | `tel.aix` | per AI scheduler decision, only while an AI policy (`ai_mlp` / `ai_ppo` / `ai_hailo`) is active |
 
@@ -261,11 +261,10 @@ model launch mnist: ok (task_id=0)
 
 For `mnist`, `task_id` is the model's slot. The launch loads the model and
 runs no inference, so it prints nothing in session B. An inference call
-from Lua does (`slm.model_infer` runs the model in that slot on an all-zero
-input and needs `lua-admin`):
+does (`model infer` takes the slot or the model's name):
 
 ```
-slmos> lua-admin -e 'print(slm.model_infer(0))'
+slmos> model infer 0
 ```
 
 Session B then prints one line per call:
@@ -280,10 +279,9 @@ ggml, that's expected per spec §10.2 — those engines are stubs in M5.
 ### 2.5 Watch the rate climb
 
 Open `admin` in a third session and switch to page 5 (Models). The
-`Inference total calls` count increments on each `slm.model_infer*` call
-from Lua. The shell commands `model launch` and `model infer` do not
-raise it. The
-`calls/s` number reflects the EWMA from M3.
+`Inference total calls` count increments on each `model infer` from the
+shell and each `slm.model_infer*` call from Lua; `model launch` does not
+raise it. The `calls/s` number reflects the EWMA from M3.
 
 ## 3. Operating notes
 
@@ -348,8 +346,9 @@ to `GPU_CONSUMER_ERR_NODEV` (-2) with reason `"GPU not available on this build"`
 * Long-form telemetry topics + JSON sample payloads (spec §14.6).
 * Shell-blocking `telemetry subscribe <pattern>` — Lua-side
   subscription is the workflow (spec §14.7).
-* 1 Hz aggregate / heartbeat topics — the M1/M3 latency hist + rate
-  already give that view (spec §14.8).
+* 1 Hz aggregates of the eviction and inference counters — the M1/M3
+  latency hist + rate already give that view (spec §14.8). The 1 Hz
+  `tel.cpu`, `tel.stl` and `tel.mem` topics do exist (§1.6).
 * `model upload <name>` as a single shell command — operators stage
   via `xput` + `write` (spec §14.9).
 * Ref-checked `model unload <name>` — the existing

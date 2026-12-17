@@ -7,7 +7,7 @@ How SLM-OS enters execution on each platform and reaches a running shell.
 | Sub-capability | QEMU (ARM64) | Pi 5 | Jetson | x86-64 |
 |---|---|---|---|---|
 | Boot chain | QEMU `-kernel` direct load | Raspberry Pi firmware → patched TF-A BL31, loaded as the armstub (`armstub8-2712.bin`) → `kernel_2712.img` | UEFI-direct only (ADR 0018): UEFI → EFI stub (relocates to the link address); any other entry halts at the `unsupported entry` line | GRUB multiboot2 (ISO or UEFI disk image) |
-| Custom firmware (built in-tree) | — | `make tfa-pi5` builds patched `bl31.bin` (clears `SCR_EL3.IRQ/FIQ`, writes `GICD_IGROUPR[0]=0xFFFFFFFF`), installed on the card as `armstub8-2712.bin`; the target does not build as checked in (#1508) | The same change for NVIDIA's tegra234 BL31 (`tools/tfa-patches/0004-*`, `make tfa-jetson`); in the board's flash on both lab boards. Flashing it is owner work (#976) | — |
+| Custom firmware (built in-tree) | — | `make tfa-pi5` builds patched `bl31.bin` (clears `SCR_EL3.IRQ/FIQ`, writes `GICD_IGROUPR[0]=0xFFFFFFFF`), installed on the card as `armstub8-2712.bin`; the target does not build as checked in (#1508) | A narrower patch of NVIDIA's tegra234 BL31 (`tools/tfa-patches/0004-*`, `make tfa-jetson`): clears `SCR_EL3.IRQ` only, and puts the PPIs in Group 1 per CPU (`GICR_IGROUPR0 \|= 0xFFFF0000`); in the board's flash on both lab boards. Flashing it is owner work (#976) | — |
 | Entry exception level | EL1 | **NS EL2 + VHE** (`HCR_EL2.{E2H,TGE}=1`) | NS EL2 + VHE (UEFI hands over at EL2 with E2H=0; `boot.S` enables VHE) | CPL=0 long mode |
 | Entry address | `0x40000000` | `0x80000` | UEFI loads the PE image anywhere; the stub copies it to the link address `0x80000000` | multiboot2 header |
 | Kernel format | ELF | raw binary (`slmos.bin`) | PE32+ EFI application (`slmos.bin`) | multiboot2 ELF (ISO) + UEFI disk image |
@@ -16,7 +16,7 @@ How SLM-OS enters execution on each platform and reaches a running shell.
 | DTB / ACPI parser | `kernel/src/dtb.c` | same | same | `kernel/arch/x86_64/acpi.c` |
 | First-stage UART | PL011 @ `0x09000000` | RP1 UART0 (a PL011) @ `0x1F00030000`, `uart_rp1.c` | UARTC @ `0x0C280000` for output; input through the TCU mailbox | 16550 @ `0x3F8` COM1 |
 | Exception vectors | `VBAR_EL1` | `VBAR_EL2` (under VHE, `_EL1` accesses redirect to `_EL2`) | `VBAR_EL2` (aliased to EL1 under VHE) | IDT |
-| MMU / paging enable site | `vmm_init` | `vmm_init` | `vmm_init` | 32-bit trampoline turns paging on for long mode; `vmm_init` then installs the kernel's page tables |
+| MMU / paging enable site | `vmm_init` | `vmm_init` | `vmm_init` | 32-bit trampoline turns paging on for long mode; `vmm_init` then extends those page tables |
 | PMM init | `pmm_init`: one region, from the end of the kernel to the RAM size in `platform.h` | Same, less the last 2 MB (non-cacheable DMA block) and the ranges the DTB reserves | `pmm_init`: fixed regions around the camera frame buffer, the 2 MB DMA block and the OP-TEE carveout | `pmm_init` from the loader's memory map (#1553) |
 | GIC / IRQ controller init | GICv2 | GICv2 | GICv3 (per-CPU redistributor) | 8259 PIC mask + LAPIC + IOAPIC |
 | Power-on to console prompt ([results](../results.md#boot-time), D1, 2026-12-06/07) | not measured | 13.65 s (SD card, firmware included) | 39.1 s (UEFI firmware included; NVMe ESP, with the 1 GB Qwen GGUF read at boot by the EFI stub, ADR 0002; a boot without models on the ESP was not measured) | not measured |
@@ -38,7 +38,7 @@ makes the swap permanent or undoes it.
 |---|---|---|
 | `kernel status` | `kernel/src/kernel_cmd.c` | Reports the running kernel (version, build, sha), whether the boot volume is available, the staged image, the active kernel, and a warning if a promote was cut short |
 | `kernel stage <vfs-path>` | same | Copies a built image from VFS into `0:/tryboot.img`, with its SHA-256 in `0:/tryboot.sha`; drives BCM2712 EMMC2 via `boot_media_acquire/release` keep-alive ref |
-| `kernel activate [force]` | same | Saves `/mnt/files` (refuses if that fails, unless `force`), checks `tryboot.img`, then arms tryboot via BCM mailbox `RPI_FIRMWARE_SET_REBOOT_FLAGS=1` + `RPI_FIRMWARE_NOTIFY_REBOOT` and resets. **It does not check for `tryboot.txt`: never run it on a card without that file** (#1572; the board can stay silent even after cold power cycles) |
+| `kernel activate [force]` | same | Checks `tryboot.img`, saves `/mnt/files` (refuses if that fails, unless `force`), then arms tryboot via BCM mailbox `RPI_FIRMWARE_SET_REBOOT_FLAGS=1` + `RPI_FIRMWARE_NOTIFY_REBOOT` and resets. **It does not check for `tryboot.txt`: never run it on a card without that file** (#1572; the board can stay silent even after cold power cycles) |
 | `kernel promote` | same | After a successful tryboot: checks `tryboot.img` against `tryboot.sha`, then switches `kernel_2712.img` to it with one block write (safe against a power cut, #1552), removes the staged names and frees the old kernel |
 | `kernel rollback` | same | Finishes a promote that a power cut interrupted, clears the tryboot flag (`SET_REBOOT_FLAGS=0`) and removes `0:/tryboot.img` + `tryboot.sha`. Used to abort an arming before reboot, or to clean up after a failed tryboot session. |
 | Boot-media gate | `kernel/src/boot_media.c` | Refcounted SDHCI bring-up; gate opens after `scheduler_init` (`boot_media_allow_creates()`); the device is kept for the kernel's lifetime |
@@ -54,7 +54,7 @@ there.
 ## Skipped / Blocked
 
 - **Jetson kexec boot** — removed (ADR 0018, #1252). Jetson boots UEFI-direct only, and USB and RJ45 networking, GPU compute and the camera are brought up from cold on that path (#1084, #25, #1088, #1092, #1235); see `docs/deploy/jetson-uefi-direct.md`. A non-UEFI Jetson entry prints `unsupported entry: Jetson boots UEFI-direct only (...); halting` and halts.
-- **Pi 5 firmware's built-in BL31** — replaced by the patched TF-A BL31, loaded as the armstub `armstub8-2712.bin`; hardware timer IRQ delivery needs it. A card with no `armstub=` line boots the built-in BL31, where timer interrupts do not arrive and the cooperative build (`fact-sheets/preemption.md`) is the one to use.
+- **Pi 5 firmware's built-in BL31** — replaced by the patched TF-A BL31, loaded as the armstub `armstub8-2712.bin`; hardware timer IRQ delivery needs it. A card with no `armstub=` line and no `armstub8-2712.bin` boots the built-in BL31, where timer interrupts do not arrive and the cooperative build (`fact-sheets/preemption.md`) is the one to use.
 - **Jetson OP-TEE carveout (0xBE000000–0xC2000000)** — cannot touch. The PMM's regions leave it out.
 
 ## See also

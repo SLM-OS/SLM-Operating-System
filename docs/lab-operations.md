@@ -391,8 +391,8 @@ off.
   prints it.
 - **Powered off by its OS, or hung?** With the outlet on and no answer from the
   board, `power_read` tells: a Jetson whose OS powered off reads about 0 W
-  (jetson-nano-2: 0.0 W after `shutdown`), an idle or hung one several watts
-  (about 8 to 14 W idle). A halted Pi 5 is not at 0 W: pi-5-2 reads about
+  (one reading: jetson-nano-2, 0.0 W after SLM-OS `shutdown`), an idle or hung
+  one several watts (about 8 to 14 W idle). A halted Pi 5 is not at 0 W: pi-5-2 reads about
   1.2 W (halted and powered-off readings from 2026-12-16).
 - **SD Linux has its rootfs on the SD card:** shut it down cleanly
   (`ssh root@<ip> systemctl poweroff`) before cutting its power.
@@ -431,8 +431,8 @@ listed at the top; a summary of what differs by board:
   a unique name, and the copy deleted afterwards. In a two-board run each
   board has its own build directory (`KERNEL_BUILD_DIR=build/kernel-<sbc>` on
   the make command line), and the Pi 5 image is staged the same way. The order
-  of work is `make test`, both builds, then one board from claim to release
-  before the other is claimed (skill, Step 1).
+  of work is `make test`, both builds, then the boards, simplest one after the
+  other (skill, Step 1).
 - **Jetson:** no SDWire; `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin`
   against SD Linux, which writes the NVMe ESP as one flushed, verified
   transaction and boots the image once. `--session-clear` (or `--restore` after

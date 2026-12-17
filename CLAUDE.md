@@ -35,7 +35,7 @@ Work on a branch, never on `main`: commit there and open a PR into `main`. An ag
 Merge with a squash merge. After a rebase, gates 2 and 3 apply to the new head; hardware verification is repeated only if the rebase changed code the hardware test exercised.
 
 - **Bringing an open PR up to date:** merge `origin/main` into the branch and push with a plain `git push`. A rebased branch that is already pushed would need a force push, which agents don't do; the squash merge drops the merge commit anyway. The "after a rebase" sentence above applies to this merge too.
-- **Later commits on the PR** (review fixes) follow the same test: hardware verification is repeated if they change code the hardware test exercised, and not for docs, comments or tests.
+- **Later commits on the PR** (review fixes) are code changes like any other: the Post-Change Checklist applies to them, so a fix that affects Pi 5 or a Jetson is verified on the hardware again (step 4), and one that touches only docs, comments or tests is not.
 
 ---
 
@@ -411,7 +411,7 @@ After EVERY code change — no exceptions — complete all applicable steps befo
 2. Update any documentation affected by the change (docs/, status files, TODO lists, inline comments)
 3. Run `make test` (QEMU) and confirm all tests pass
 4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head: commit the change on the task branch before this step's build. The skill checks the image: on a Jetson the `kernel status` sha against the build's git sha, on a Pi 5 the `sdwire_hash` of the kernel on the card against the build's sha256
-5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR); otherwise stop at the open PR
+5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only with steps 1-4 done (a required boot series that is incomplete or had a failed boot leaves step 4 open: report it and leave the PR open) and only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR); otherwise stop at the open PR
 
 Do NOT wait for the user to ask for tests or documentation. Do NOT report a change as complete until steps 1-4 are done. If a step is not applicable (e.g., change is QEMU-only), note why it was skipped.
 
@@ -434,7 +434,7 @@ This should be ONE logical operation, not four separate user-visible steps. All 
 bash -lc 'make kernel PLATFORM=JETSON_ORIN_NANO KERNEL_BUILD_DIR=build/kernel-jetson-nano-1'
 bash -lc 'make kernel PLATFORM=RASPI5 KERNEL_BUILD_DIR=build/kernel-pi-5-2'
 ```
-Each image is then `build/kernel-<board>/slmos.bin`; `make kernel-clean` takes the same `KERNEL_BUILD_DIR`. The builds share `runtime/target`, and the Makefile's lock runs two `make kernel` calls one after the other. `make test` uses another lock: don't run it beside them. Don't set a per-board `BUILD_DIR` instead: it moves the lock too. labctl can't read these directories, so the Pi 5 image is copied into the main checkout's `build/kernel/` under a unique name (skill Step 1). Order of work: commit, `make test` on its own, both board builds one after the other, then one board from claim to release before the other is claimed (either board first).
+Each image is then `build/kernel-<board>/slmos.bin`; `make kernel-clean` takes the same `KERNEL_BUILD_DIR`. The builds share `runtime/target`, and the Makefile's lock runs two `make kernel` calls one after the other. `make test` uses another lock: don't run it beside them. Don't set a per-board `BUILD_DIR` instead: it moves the lock too. labctl can't read these directories, so the Pi 5 image is copied into the main checkout's `build/kernel/` under a unique name (skill Step 1). Order of work: commit, `make test` on its own, both board builds one after the other, then the boards, simplest one from claim to release and then the other (either first). To overlap them, keep to "One labctl server runs one call at a time" below.
 
 ---
 
@@ -469,7 +469,7 @@ Do NOT add third-party source files to this public repo's `docs/` tree. The refe
 
 The 10-boot series is required for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP. It is not required for docs, host tools or runtime-only changes. The series is at least 10 cold boots, reached across several `boot_test` MCP calls: one call uses `runs` of 3 or less (labctl serializes calls, see "One labctl server runs one call at a time"), repeated until the total is reached, for example `boot_test(sbc_name="pi-5-2", expect_pattern="slmos>", runs=3, timeout=90)`. A boot passes when the `slmos>` prompt appears. Use `boot_test` rather than asking the user to reboot by hand and count; the deploy skill's `--runs N` mode drives it.
 
-jetson-nano-1's cold boot lands in SD Linux, not SLM-OS, so a validation boot of SLM-OS there goes through a session slot (BootNext to the "SLM-OS Session" entry: `scripts/jetson-uefi-deploy.sh --session` for the first boot, then the `scripts/jetson-uefi-loop.sh` hook on SD Linux sets it for each later one) and leaves the board's boot state (BootOrder, `SLMOS.efi`) as found. Each such boot starts as a cold boot into SD Linux, which then reboots into the session image, so say in the report that the SLM-OS boots were reboots from SD Linux; the skill's `--runs` mode for jetson-nano-1 does this.
+jetson-nano-1's cold boot lands in SD Linux, not SLM-OS, so a validation boot of SLM-OS there goes through a session slot (BootNext to the "SLM-OS Session" entry: `scripts/jetson-uefi-deploy.sh --session` for the first boot, then the `scripts/jetson-uefi-loop.sh` hook on SD Linux sets it for each later one) and leaves the board's boot state (BootOrder, `SLMOS.efi`) as found. Each such boot starts as a cold boot into SD Linux, which then reboots into the session image, so say in the report that the SLM-OS boots were reboots from SD Linux; the skill's `--runs` mode for jetson-nano-1 does this, with `runs` of 2 or less per `boot_test` call there. The boots the skill runs by hand count towards the 10 on every board.
 
 Report the pass/fail ratio and any failure patterns (e.g., "failed 3/10, all failures showed garbled output after line 4").
 

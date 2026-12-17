@@ -231,18 +231,20 @@ one message and confirming both in the next works.
    SLM-OS and its build. Step 9 returns the board to it unless the task
    specifies an end state. If neither answers but the outlet is on,
    `power_read(<sbc>)` tells the two cases apart. About 0 W: the OS powered
-   itself off (jetson-nano-2 read 0.0 W after `shutdown`, 2026-12-16); count
-   it as off, and the next power-up is `power_off`, at least 45 s,
-   `power_on`. Several watts (an idle Jetson reads about 8 to 14 W): running,
+   itself off (one reading on record: jetson-nano-2, 0.0 W after SLM-OS
+   `shutdown`, 2026-12-16; none after a Linux poweroff); count it as off, and
+   the next power-up is `power_off`, at least 45 s, `power_on`. Several watts (an idle Jetson reads about 8 to 14 W): running,
    booting or hung. `serial_capture(<sbc>, timeout=20, tail=40)` and an empty
    `serial_send` show which; no output at all means hung, or held in USB
-   Force Recovery (step 1). Ask the owner before cutting the power if the
-   console last showed SD Linux.
+   Force Recovery (step 1). SD Linux may be what hung, so ask the owner before
+   cutting the power, unless this run itself saw SLM-OS start last.
 4. **Reach SD Linux** if it is not already there (on a board at `slmos>`,
-   `shutdown` comes before any `power_off`: lab rules, "Power").
+   `shutdown` comes before any `power_off`: "Power" in
+   [`lab-operations.md`](../lab-operations.md)).
    jetson-nano-1:
    `power_cycle(<sbc>)` (or, after an OS poweroff, `power_off`, 45 s,
-   `power_on`), then wait for SSH, up to about 200 s:
+   `power_on`; found with the outlet off, `power_on` once it has been off for
+   45 s), then wait for SSH, up to about 200 s:
    `until ssh -o BatchMode=yes -o ConnectTimeout=5 root@<ip> true; do sleep 5; done`.
    jetson-nano-2: [path A](#ways-back-to-sd-linux).
 5. **Before record:** `scripts/jetson-uefi-deploy.sh --check <ip>`. Keep the
@@ -546,9 +548,9 @@ a warm reset from Linux, not a cold power-on: say so in the report.
    15 s window. At 0, SD Linux stays up.
 7. `--session-clear <ip>` and `--check`, as in step 9 of the test run.
 
-**What has been run on the board.** The first recorded runs of step 4's clean
-shutdown, at least 45 s off and `power_on` are the D1 power add-on's cold boots
-on jetson-nano-1 (2026-12-15, PR #1542,
+**What has been run on the board.** Recorded runs of step 4's clean shutdown,
+at least 45 s off and `power_on` are the D1 power add-on's cold boots on
+jetson-nano-1 (2026-12-15, PR #1542,
 [evidence](../evidence/d1-power/README.md)): 5 of 5 counted SLM-OS boots
 reached `slmos>` after 47 to 60 s off. They booted the "SLM-OS Session" entry
 from a BootNext set by hand under a one-off owner exception (#1539, not a
@@ -575,12 +577,13 @@ look at the console: `serial_capture(<sbc>, timeout=20, tail=40)` and an empty
   before cutting the power.
 
 **After a failed run**, find out which OS is up before another `boot_test`
-call: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux. It
-can also answer inside the hook's 15 s window, just before the reboot: if it
-prints `loop: ARMED, remaining=` with a number above 0, run `disarm` at once,
-before anything else. If it answers, make no `boot_test` call, because it would
-cut SD Linux's power: go to step 6, or `disarm`, `arm` again with the number of runs left and boot
-the first of them by hand as in step 4. If it does not answer, capture the
+call: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux, and
+tries SSH once (5 s) without waiting for a boot. It can also answer inside the
+hook's 15 s window, just before the reboot: if it prints `loop: ARMED,
+remaining=` with a number above 0, run `disarm` at once, before anything else.
+If it answers, make no `boot_test` call, because it would cut SD Linux's power:
+go to step 6, or `disarm`, `arm` again with the number of runs left and boot the
+first of them by hand as in step 4. If it does not answer, capture the
 console; the series may go on only if SLM-OS is up or hung there, otherwise go
 to step 6.
 
