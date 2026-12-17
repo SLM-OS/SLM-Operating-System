@@ -753,8 +753,9 @@ static int cmd_kernel_activate(int argc, char *argv[])
     if (rc != 0) {
         shell_printf("activate: %s failed (rc=%d)\n", step, rc);
         if (fw->set_reboot_flags(0) != 0) {
-            shell_puts("activate: the tryboot flag could not be cleared; the "
-                       "next reboot may boot tryboot.img once\n");
+            shell_puts("activate: the tryboot flag could not be cleared. The "
+                       "next reboot may boot tryboot.img once: leave the "
+                       "tryboot files on the card until then.\n");
         }
         files_thaw();
         return -1;
