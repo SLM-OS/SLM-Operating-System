@@ -295,7 +295,7 @@ bool task_sleep_unlink(struct task *t)
     return found;
 }
 
-#if defined(CONFIG_SWO_DIAG) || defined(ENABLE_BOOT_TESTS)
+#if defined(CONFIG_SWO_DIAG) || defined(ENABLE_BOOT_TESTS) || defined(CONFIG_RACE_INJECT)
 bool task_sleep_queue_contains(const struct task *t)
 {
     bool found = false;
@@ -311,7 +311,7 @@ bool task_sleep_queue_contains(const struct task *t)
 }
 #endif
 
-#if defined(ENABLE_BOOT_TESTS)
+#if defined(ENABLE_BOOT_TESTS) || defined(CONFIG_RACE_INJECT)
 void task_sleep_link_running_for_test(struct task *t, uint64_t deadline)
 {
     /* What the #1505 misread did to a running task, minus the
