@@ -204,7 +204,12 @@ there is no SD card store.
 QEMU, which `make test` attaches. `boot_media_acquire()` and
 `boot_media_release()` (`kernel/src/boot_media.c`) give shared access to that
 card. The controller is created on first use and then kept for the life of the
-kernel, because on Pi 5 creating it repeatedly wedges the firmware mailbox.
+kernel, because each creation costs a 50 ms settle delay, a firmware mailbox
+call and a card probe. The mailbox call turns the controller's clock on. If the
+firmware does not answer it within 1 s, the card is not there for that caller
+(`/mnt/files` is then a RAM disk for the boot), and the next
+`boot_media_acquire()` tries again (#1280). A reply slower than 100 ms prints
+`mailbox: slow reply to tag 0x00038001, N ms`.
 
 `boot_media_acquire()` returns NULL until `kernel_main()` calls
 `boot_media_allow_creates()`, right after `scheduler_init()` (#414). It always

@@ -66,6 +66,7 @@
 #include "debug.h"
 #include "timer.h"          /* timer_busy_wait_us, timer_get_count/_frequency */
 #include "cache.h"          /* cache_clean_range / cache_invalidate_range */
+#include "spinlock.h"
 
 /* ---- Mailbox registers ---- */
 #define MBOX0_READ              0x00    /* VC → ARM */
@@ -110,7 +111,7 @@
 _Static_assert(BCM_PROP_BUF_WORDS == PROP_BUF_WORDS,
                "bcm_mailbox_proto.h and bcm_mailbox.c disagree on buffer size");
 
-/* Property buffer.
+/* Request buffers shared with the firmware.
  *
  * Kept in cacheable BSS (low kernel memory) with explicit cache
  * maintenance around the call. The Pi 5 VC mailbox uses the legacy
@@ -120,12 +121,42 @@ _Static_assert(BCM_PROP_BUF_WORDS == PROP_BUF_WORDS,
  * 0xFFE00000, well above the legacy alias window and therefore
  * invisible to VC).
  *
- * Alignment 16 bytes both because the property-channel spec requires
- * it and because the low 4 bits of the mailbox word carry the channel
- * number (so bus_addr must have them clear). */
-static uint32_t prop_buf[PROP_BUF_WORDS] __attribute__((aligned(16)));
+ * The reply word carries only the buffer's address, so the address is
+ * what tells two requests apart (#1280). A buffer whose request got no
+ * reply in time stays out of use until that reply arrives: the firmware
+ * may still write to it, and its late reply must not be taken for the
+ * reply to another request. A reply that never arrives costs its buffer
+ * for the rest of the boot. With all of them gone, calls fail at once.
+ *
+ * One cache line each: a write to a neighbour in the same line would put
+ * the old request back over the firmware's reply (DC CIVAC writes a
+ * changed line back first). */
+#define MBOX_BUFS               8
+
+enum mbox_buf_state {
+    MBOX_BUF_FREE = 0,
+    MBOX_BUF_CLAIMED,           /* a caller fills it, nothing sent yet */
+    MBOX_BUF_SENT,              /* a caller waits for the reply */
+    MBOX_BUF_ANSWERED,          /* the reply is in, the caller has not looked */
+    MBOX_BUF_ABANDONED,         /* the caller gave up, the firmware has it */
+};
+
+static struct mbox_buf {
+    uint32_t words[CACHE_LINE_SIZE / 4];
+} __attribute__((aligned(CACHE_LINE_SIZE))) mbox_bufs[MBOX_BUFS];
+
+_Static_assert(sizeof(struct mbox_buf) == CACHE_LINE_SIZE &&
+               PROP_BUF_BYTES <= CACHE_LINE_SIZE,
+               "a mailbox buffer has a cache line of its own");
+
+/* mbox_lock covers these two and the registers. It is never held while
+ * waiting, so interrupts are off for a few register accesses at a time. */
+static DEFINE_SPINLOCK(mbox_lock);
+static enum mbox_buf_state mbox_state[MBOX_BUFS];
+static uint64_t mbox_sent_at[MBOX_BUFS];
 
 /* ---- MMIO helpers ---- */
+#if !defined(BCM_MAILBOX_HOST_TEST) /* the host test has its own registers */
 static inline uint32_t mbox_readl(uint32_t reg)
 {
     return *(volatile uint32_t *)(BCM_MAILBOX_BASE + reg);
@@ -135,113 +166,170 @@ static inline void mbox_writel(uint32_t reg, uint32_t val)
 {
     *(volatile uint32_t *)(BCM_MAILBOX_BASE + reg) = val;
 }
+#endif
 
-/* 100 ms wall-clock budget for any single mailbox operation (status
- * wait, full round-trip response). Centralised here so status waits
- * and the response loop can't drift apart. Chosen as "obviously
- * longer than any real VC response" — real round-trips are sub-
- * millisecond. */
-#define MBOX_OP_BUDGET_US   (100 * 1000)
+/* How long one call waits for its reply: 1 s, as Linux (HZ in
+ * rpi_firmware_transaction) and U-Boot (TIMEOUT in mbox.c) do. Replies
+ * normally take well under a millisecond, but now and then one took more
+ * than the 100 ms allowed here before, and the SD card was then lost for
+ * the boot (#1280).
+ *
+ * The caller polls for that time. It does so with its own interrupt
+ * state: every caller is boot code or a task (SD bring-up, Ethernet
+ * init, `kernel` and `mboxclk` in the shell), which run with interrupts
+ * on, so ticks and preemption go on. Don't call with interrupts off. */
+#define MBOX_REPLY_LIMIT_US (1000u * 1000u)
+#define MBOX_SLOW_REPLY_US  (100u * 1000u)  /* worth a line in the log */
 
-/* Spin until the status bit clears, with a wall-clock deadline so a
- * hung VC can't wedge the caller. Returns 0 on success, -1 on
- * timeout. Uses timer_busy_wait_us (CNTPCT + ARM `yield` hint — NOT
- * scheduler yield), safe to call while holding a spinlock or pre-
- * scheduler (same contract as the MACB TX polled path). */
-static int mbox_wait_status(uint32_t status_reg, uint32_t mask,
-                            uint32_t desired)
+static uint32_t mbox_bus_address(unsigned i)
 {
-    const uint64_t freq     = timer_get_frequency();
-    const uint64_t deadline = timer_get_count() +
-                              (MBOX_OP_BUDGET_US * freq + 999999ULL) / 1000000ULL;
+    return (uint32_t)BCM_BUS_ADDRESS(mbox_bufs[i].words);
+}
 
-    while (timer_get_count() < deadline) {
-        __asm__ volatile("dsb sy" ::: "memory");
-        if ((mbox_readl(status_reg) & mask) == desired) {
-            return 0;
+/* Take the replies out of MBOX0 and mark their buffers. Returns how long
+ * ago (in timer counts) the request was sent whose caller had given up and
+ * which is answered now, 0 if there is none. Call with mbox_lock held. */
+static uint64_t mbox_collect_replies(void)
+{
+    uint64_t late = 0;
+
+    /* The FIFO holds 8 words. The limit is for a status register that
+     * never reads EMPTY; the next poll goes on. */
+    for (unsigned n = 0; n < 16; n++) {
+        if (mbox_readl(MBOX0_STATUS) & MBOX_STATUS_EMPTY) {
+            break;
+        }
+        const uint32_t word = mbox_readl(MBOX0_READ);
+        for (unsigned i = 0; i < MBOX_BUFS; i++) {
+            if (word != (mbox_bus_address(i) | MBOX_CHANNEL_PROPERTY)) {
+                continue;
+            }
+            if (mbox_state[i] == MBOX_BUF_SENT) {
+                mbox_state[i] = MBOX_BUF_ANSWERED;
+            } else if (mbox_state[i] == MBOX_BUF_ABANDONED) {
+                mbox_state[i] = MBOX_BUF_FREE;
+                late = timer_get_count() - mbox_sent_at[i];
+            }
+        }
+        /* A word that matches nothing is dropped: another channel, or a
+         * reply to whatever ran before this kernel. */
+    }
+    /* The reply words are read before the buffers they announce. */
+    __asm__ volatile("dsb sy" ::: "memory");
+    return late;
+}
+
+static uint32_t mbox_counts_to_ms(uint64_t counts)
+{
+    return (uint32_t)(counts * 1000u / timer_get_frequency());
+}
+
+/* Outside mbox_lock: a line takes milliseconds on the UART. */
+static void mbox_report_late(uint64_t late)
+{
+    if (late != 0) {
+        WARN("mailbox: the reply to an abandoned request is in, "
+             "at most %u ms after the request", mbox_counts_to_ms(late));
+    }
+}
+
+/* Send the request in mbox_bufs[i] and wait for its reply. Returns the
+ * state the buffer had at the end: MBOX_BUF_ANSWERED, MBOX_BUF_SENT (no
+ * reply in time) or MBOX_BUF_CLAIMED (it could not even be sent). */
+static enum mbox_buf_state mbox_send_and_wait(unsigned i)
+{
+    const uint64_t limit = MBOX_REPLY_LIMIT_US * timer_get_frequency() / 1000000u;
+    const uint64_t start = timer_get_count();
+
+    for (;;) {
+        /* Read the clock first: a caller that lost the CPU for longer
+         * than the limit still finds a reply that came meanwhile. */
+        const bool expired = timer_get_count() - start >= limit;
+
+        irq_flags_t flags = spin_lock_irqsave(&mbox_lock);
+        const uint64_t late = mbox_collect_replies();
+        if (mbox_state[i] == MBOX_BUF_CLAIMED && !expired &&
+            !(mbox_readl(MBOX1_STATUS) & MBOX_STATUS_FULL)) {
+            mbox_state[i] = MBOX_BUF_SENT;
+            mbox_sent_at[i] = timer_get_count();
+            mbox_writel(MBOX1_WRITE, mbox_bus_address(i) | MBOX_CHANNEL_PROPERTY);
+            __asm__ volatile("dsb sy" ::: "memory");
+        }
+        const enum mbox_buf_state state = mbox_state[i];
+        if (expired && state == MBOX_BUF_SENT) {
+            mbox_state[i] = MBOX_BUF_ABANDONED;
+        } else if (expired && state == MBOX_BUF_CLAIMED) {
+            mbox_state[i] = MBOX_BUF_FREE;
+        }
+        spin_unlock_irqrestore(&mbox_lock, flags);
+
+        mbox_report_late(late);
+        if (expired || state == MBOX_BUF_ANSWERED) {
+            return state;
         }
         timer_busy_wait_us(10);
     }
-    return -1;
 }
 
-/* Issue one property call. Caller populates `prop_buf` with a valid
- * property-channel request (header + single tag + end_tag) already
- * in place, then calls this helper. On success, `prop_buf` holds the
- * response in the same buffer (request was 0x00000000, now contains
- * 0x80000000 or 0x80000001; tag response code has bit 31 set). */
-static int mbox_property_call(void)
+/* Issue one property call. The caller fills `prop_buf` with a valid
+ * property-channel request (header + single tag + end_tag). On success it
+ * holds the response (request was 0x00000000, now contains 0x80000000 or
+ * 0x80000001; tag response code has bit 31 set). Several CPUs may call at
+ * the same time. */
+static int mbox_property_call(uint32_t prop_buf[PROP_BUF_WORDS])
 {
-    /* Physical address of the buffer. Kernel BSS on Pi 5 lives in
-     * the low 1 GB, so the legacy VC bus-address encoding applies
-     * and the result fits in 32 bits (required — the mailbox word
-     * is only 32 bits wide). Guarded anyway. */
-    uintptr_t phys = (uintptr_t)prop_buf;
-    if (phys >= 0x100000000ULL) {
-        ERROR("mailbox: property buffer above 4 GB (%p)", (void *)phys);
-        return -1;
-    }
-    if ((phys & 0xFu) != 0) {
-        ERROR("mailbox: property buffer not 16-byte aligned (%p)",
-              (void *)phys);
+    /* Kernel BSS on Pi 5 lives in the low 1 GB, so the legacy VC
+     * bus-address encoding applies. Guarded anyway. */
+    if ((uintptr_t)&mbox_bufs[MBOX_BUFS] > 0x40000000UL) {
+        ERROR("mailbox: property buffers above 1 GB (%p)", (void *)mbox_bufs);
         return -1;
     }
 
-    uint32_t bus = (uint32_t)BCM_BUS_ADDRESS(phys);
+    unsigned i = 0;
+    irq_flags_t flags = spin_lock_irqsave(&mbox_lock);
+    const uint64_t late = mbox_collect_replies();
+    while (i < MBOX_BUFS && mbox_state[i] != MBOX_BUF_FREE) {
+        i++;
+    }
+    if (i < MBOX_BUFS) {
+        mbox_state[i] = MBOX_BUF_CLAIMED;
+    }
+    spin_unlock_irqrestore(&mbox_lock, flags);
+    mbox_report_late(late);
+    if (i == MBOX_BUFS) {
+        ERROR("mailbox: tag 0x%08x not sent, the firmware has not answered "
+              "%u earlier requests", prop_buf[2], MBOX_BUFS);
+        return -1;
+    }
 
-    /* Clean the buffer to DRAM so VC DMA sees the request. The
-     * helper already emits `dsb sy` internally (see cache.h), so no
-     * additional barrier is needed here. */
-    cache_clean_range(prop_buf, PROP_BUF_BYTES);
+    /* Clean the request to DRAM for the firmware (with dsb sy, cache.h). */
+    uint32_t *shared = mbox_bufs[i].words;
+    memcpy(shared, prop_buf, PROP_BUF_BYTES);
+    cache_clean_range(shared, PROP_BUF_BYTES);
 
-    if (mbox_wait_status(MBOX1_STATUS, MBOX_STATUS_FULL, 0) < 0) {
+    const enum mbox_buf_state state = mbox_send_and_wait(i);
+    if (state == MBOX_BUF_CLAIMED) {
         ERROR("mailbox: write path stayed FULL (VC wedged?)");
         return -1;
     }
-
-    mbox_writel(MBOX1_WRITE, bus | MBOX_CHANNEL_PROPERTY);
-    /* Explicit barrier here is meaningful: order the MMIO write
-     * ahead of the status poll that follows. */
-    __asm__ volatile("dsb sy" ::: "memory");
-
-    /* Wait for a response on channel 8. The mailbox is shared with
-     * other channels; if we read a word from a different channel we
-     * discard it and keep waiting. In practice SLM-OS has no other
-     * mailbox user so this rarely matters — but it's the correct
-     * thing to do per the property-channel protocol. */
-    const uint64_t freq     = timer_get_frequency();
-    const uint64_t deadline = timer_get_count() +
-                              (MBOX_OP_BUDGET_US * freq + 999999ULL) / 1000000ULL;
-    uint32_t response = 0;
-    bool got = false;
-    while (!got && timer_get_count() < deadline) {
-        if (mbox_wait_status(MBOX0_STATUS, MBOX_STATUS_EMPTY, 0) < 0) {
-            ERROR("mailbox: no response (status EMPTY throughout budget)");
-            return -1;
-        }
-        uint32_t word = mbox_readl(MBOX0_READ);
-        if ((word & MBOX_CHANNEL_MASK) == MBOX_CHANNEL_PROPERTY) {
-            response = word;
-            got = true;
-        }
-        /* else: not ours, drop and keep waiting */
-    }
-    if (!got) {
-        ERROR("mailbox: timed out waiting for property-channel response");
+    if (state != MBOX_BUF_ANSWERED) {
+        ERROR("mailbox: no reply to tag 0x%08x within %u ms",
+              prop_buf[2], MBOX_REPLY_LIMIT_US / 1000u);
         return -1;
     }
 
-    /* The VC returns the same bus address we sent, in the top 28
-     * bits; a different address would be a protocol violation. */
-    if ((response & ~MBOX_CHANNEL_MASK) != (bus & ~MBOX_CHANNEL_MASK)) {
-        ERROR("mailbox: response bus 0x%08x ≠ request 0x%08x",
-              response, bus);
-        return -1;
-    }
+    /* Drop the cached copy to see what the firmware wrote (dsb sy too). */
+    cache_invalidate_range(shared, PROP_BUF_BYTES);
+    memcpy(prop_buf, shared, PROP_BUF_BYTES);
+    const uint64_t took = timer_get_count() - mbox_sent_at[i];
+    flags = spin_lock_irqsave(&mbox_lock);
+    mbox_state[i] = MBOX_BUF_FREE;
+    spin_unlock_irqrestore(&mbox_lock, flags);
 
-    /* Invalidate cache so we see VC's writes to the buffer, not our
-     * stale cached copy. (helper emits its own dsb sy) */
-    cache_invalidate_range(prop_buf, PROP_BUF_BYTES);
+    if (mbox_counts_to_ms(took) >= MBOX_SLOW_REPLY_US / 1000u) {
+        WARN("mailbox: slow reply to tag 0x%08x, %u ms",
+             prop_buf[2], mbox_counts_to_ms(took));
+    }
 
     if (prop_buf[1] == 0x80000001) {
         /* Buffer-level parse error on a structurally-correct request
@@ -273,7 +361,8 @@ int bcm_mailbox_get_board_mac(uint8_t mac[6])
      * total_size is fixed at 32 (header + 8-byte payload + end_tag);
      * the physical buffer can be larger but firmware reads only up
      * to `total_size` bytes. */
-    prop_buf[0] = 32u;                      /* total_size */
+    uint32_t prop_buf[PROP_BUF_WORDS] = { 0 };
+    prop_buf[0] = 32u;                     /* total_size */
     prop_buf[1] = PROP_REQUEST;
     prop_buf[2] = TAG_GET_BOARD_MAC;
     prop_buf[3] = 8;                        /* tag value buffer size */
@@ -282,7 +371,7 @@ int bcm_mailbox_get_board_mac(uint8_t mac[6])
     prop_buf[6] = 0;                        /* tag data[1] — MAC[4..5]+pad */
     prop_buf[7] = PROP_TAG_END;
 
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc == MBOX_E_TAG_UNSUPPORTED) {
         /* Silent — the caller will WARN with firmware-version context. */
         return MBOX_E_TAG_UNSUPPORTED;
@@ -331,9 +420,10 @@ int bcm_mailbox_get_board_mac(uint8_t mac[6])
 
 int bcm_mailbox_set_reboot_flags(uint32_t flags)
 {
+    uint32_t prop_buf[PROP_BUF_WORDS];
     bcm_mailbox_build_set_reboot_flags(prop_buf, flags);
 
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc < 0) {
         return rc;
     }
@@ -352,9 +442,10 @@ int bcm_mailbox_set_reboot_flags(uint32_t flags)
 
 int bcm_mailbox_notify_reboot(void)
 {
+    uint32_t prop_buf[PROP_BUF_WORDS];
     bcm_mailbox_build_notify_reboot(prop_buf);
 
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc < 0) {
         return rc;
     }
@@ -373,9 +464,10 @@ int bcm_mailbox_set_power_state(uint32_t device_id, bool on, bool wait)
     uint32_t state = (on ? BCM_POWER_STATE_ON : BCM_POWER_STATE_OFF)
                    | (wait ? BCM_POWER_STATE_WAIT : 0u);
 
+    uint32_t prop_buf[PROP_BUF_WORDS];
     bcm_mailbox_build_set_power_state(prop_buf, device_id, state);
 
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc < 0) {
         return rc;
     }
@@ -405,9 +497,10 @@ int bcm_mailbox_set_clock_state(uint32_t clock_id, bool on)
 {
     uint32_t state = on ? BCM_CLOCK_STATE_ON : BCM_CLOCK_STATE_OFF;
 
+    uint32_t prop_buf[PROP_BUF_WORDS];
     bcm_mailbox_build_set_clock_state(prop_buf, clock_id, state);
 
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc < 0) {
         return rc;
     }
@@ -442,8 +535,9 @@ int bcm_mailbox_set_clock_state(uint32_t clock_id, bool on)
 
 int bcm_mailbox_get_clock_state(uint32_t clock_id, uint32_t *state_out)
 {
+    uint32_t prop_buf[PROP_BUF_WORDS];
     bcm_mailbox_build_get_clock_state(prop_buf, clock_id);
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc < 0) return rc;
     if (!(prop_buf[4] & PROP_TAG_RESP_SUCCESS)) return MBOX_E_GENERIC;
     if (state_out) *state_out = prop_buf[6];
@@ -452,8 +546,9 @@ int bcm_mailbox_get_clock_state(uint32_t clock_id, uint32_t *state_out)
 
 int bcm_mailbox_get_clock_rate(uint32_t clock_id, uint32_t *hz_out)
 {
+    uint32_t prop_buf[PROP_BUF_WORDS];
     bcm_mailbox_build_get_clock_rate(prop_buf, clock_id);
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc < 0) return rc;
     if (!(prop_buf[4] & PROP_TAG_RESP_SUCCESS)) return MBOX_E_GENERIC;
     if (hz_out) *hz_out = prop_buf[6];
@@ -462,8 +557,9 @@ int bcm_mailbox_get_clock_rate(uint32_t clock_id, uint32_t *hz_out)
 
 int bcm_mailbox_get_clock_rate_measured(uint32_t clock_id, uint32_t *hz_out)
 {
+    uint32_t prop_buf[PROP_BUF_WORDS];
     bcm_mailbox_build_get_clock_rate_measured(prop_buf, clock_id);
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc < 0) return rc;
     if (!(prop_buf[4] & PROP_TAG_RESP_SUCCESS)) return MBOX_E_GENERIC;
     if (hz_out) *hz_out = prop_buf[6];
@@ -473,10 +569,11 @@ int bcm_mailbox_get_clock_rate_measured(uint32_t clock_id, uint32_t *hz_out)
 int bcm_mailbox_set_clock_rate(uint32_t clock_id, uint32_t requested_hz,
                                uint32_t *actual_hz)
 {
+    uint32_t prop_buf[PROP_BUF_WORDS];
     bcm_mailbox_build_set_clock_rate(prop_buf, clock_id, requested_hz,
                                      /*skip_setting_turbo=*/0);
 
-    int rc = mbox_property_call();
+    int rc = mbox_property_call(prop_buf);
     if (rc < 0) {
         return rc;
     }

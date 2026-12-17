@@ -101,7 +101,7 @@ the shell is in [`getting-started.md`](getting-started.md).
 | `make test` | Every host check, the runtime host tests, the host unit tests, then the boot-test kernel in QEMU (next section) |
 | `make test PLATFORM=X86_64` | The same on x86-64, without the runtime host tests (`RUNTIME_TEST=ON` forces them) |
 | `make runtime-test` | The Rust runtime's host `cargo test`, alone |
-| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker, CI apt helper, CI build-cell gate); each is also its own target, such as `make test-ga10b-bringup` |
+| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker, CI apt helper, CI build-cell gate, Pi 5 firmware mailbox); each is also its own target, such as `make test-ga10b-bringup` |
 | `make kernel-test TEST_FILTER=<a,b> TEST_REPEAT=<n>` | A test kernel that runs only the named tests ([`testing.md`](testing.md), "Running Selected Tests") |
 | `make check-braces` | `clang-tidy`'s brace rule on C lines changed since `origin/main` ([`code-review-standards.md`](code-review-standards.md)); `BRACES_ARGS=--all` for the whole tree |
 
@@ -141,9 +141,9 @@ prerequisites and stops at the first that fails, then boots the test kernel:
 3. **`make host-unit-tests`** (every platform, #1471, #1470): host C tests of
    the GA10B driver (pushbuffer and QMD layout, ACR plumbing, the drained
    semaphore release), the VBIOS and firmware-wrapper parsers, GSP-RM bring-up,
-   the Falcon driver, the Jetson GSP platform shim and the RPC ring, plus the
-   GSP firmware extraction script, the brace checker's own tests and the CI
-   apt helper's (#1549). They use
+   the Falcon driver, the Jetson GSP platform shim, the RPC ring and the Pi 5
+   firmware mailbox driver (#1280), plus the GSP firmware extraction script,
+   the brace checker's own tests and the CI apt helper's (#1549). They use
    the host `gcc` (and `clang-tidy` for the brace checker), about 20 s in all.
    The table of what each covers is in [`testing.md`](testing.md).
 4. **`make runtime-test`** (ARM64 by default, #1365 L5): the Rust runtime's
