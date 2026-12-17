@@ -134,9 +134,9 @@ make test            # Build test kernel and run in QEMU; on ARM64 also runs
                      #   make runtime-test (host cargo tests, own target dir;
                      #   RUNTIME_TEST=OFF skips, =ON forces on X86_64); on
                      #   every platform runs make host-unit-tests (GA10B,
-                     #   VBIOS, nvfw, Falcon, GSP, RPC, GSP-extract script
-                     #   and brace-checker host tests; docs/testing.md) and
-                     #   test-oplib-shaders (toolkit-free checks always; the
+                     #   VBIOS, nvfw, Falcon, GSP, RPC, GSP-extract script,
+                     #   brace-checker and CI-apt host tests; docs/testing.md)
+                     #   and test-oplib-shaders (toolkit-free checks always; the
                      #   real shader build only when nvcc is found); checker
                      #   self-tests rerun only when their inputs changed
                      #   (SELFTESTS=all runs them all)
@@ -194,7 +194,7 @@ make kernel PLATFORM=RASPI5 SETWAY_INVAL=OFF   # no post-MMU set/way loop on sec
 
 The Makefile automatically selects the correct toolchain, QEMU binary, and QEMU machine settings based on `PLATFORM`. For x86-64, the test target creates a bootable GRUB ISO and uses `isa-debug-exit` for clean test termination.
 
-**QEMU safeguards:** `make test` wraps QEMU in `systemd-run --user --scope` with `MemoryMax=3G` (prevents OOM crashes) and `CPUQuota=200%` (prevents runaway busy-spin tests from pegging all host cores), plus `timeout $(TEST_TIMEOUT)` for automatic termination: 180 s on ARM64, 120 s on x86-64, 400 s with `NET_SSHD=ON` (a hang guard, #1446). These are defined in the Makefile as `QEMU_GUARD` and `TEST_TIMEOUT`; on a host without a user systemd session `QEMU_GUARD` is empty and QEMU runs unwrapped.
+**QEMU safeguards:** `make test` wraps QEMU in `systemd-run --user --scope` with `MemoryMax=3G` (prevents OOM crashes) and `CPUQuota=200%` (prevents runaway busy-spin tests from pegging all host cores), plus `timeout $(TEST_TIMEOUT)` for automatic termination: 240 s on ARM64, 120 s on x86-64, 400 s with `NET_SSHD=ON` (a hang guard, #1446). These are defined in the Makefile as `QEMU_GUARD` and `TEST_TIMEOUT`; on a host without a user systemd session `QEMU_GUARD` is empty and QEMU runs unwrapped.
 
 **Always wrap direct QEMU invocations in `systemd-run` — `-m` alone is not sufficient to cap host memory.** On x86-64 TCG hosts the translation buffer (JIT code cache) defaults to ~1 GB and can grow further under heavy translation pressure. A CPU-bound test kernel (e.g. work-stealing benchmarks with many tasks and many iterations) has been observed to push the QEMU host process past **40 GB RSS** even with `-m 1G` — enough to OOM-kill unrelated processes and hang the machine. The `-m` flag only limits **guest** RAM; it does not limit the TCG code cache, device mappings, or QEMU's own heap.
 
@@ -203,13 +203,13 @@ Use the same wrapper `make test` uses:
 ```bash
 systemd-run --user --scope -q \
     -p MemoryMax=3G -p CPUQuota=200% \
-    timeout 180 \
+    timeout 240 \
     qemu-system-aarch64 -machine virt -cpu cortex-a76 \
     -smp cores=4 -m 1G -nographic -semihosting \
     -kernel build/kernel-test/slmos.elf
 ```
 
-`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout` provides a wall-clock ceiling (180 s here, `make test`'s ARM64 value). **Always prefer the Makefile targets (`make test`, `make run`, `make debug`)**: `make test` applies all three guards (the `systemd-run` cap only where a user systemd session exists), `make run` the `systemd-run` cap only (no timeout, it is interactive), and `make debug` none — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
+`MemoryMax=3G` caps total process memory (the cgroup OOM-kills on overrun, producing exit code 137). `CPUQuota=200%` stops runaway busy loops from pegging every host core. `timeout` provides a wall-clock ceiling (240 s here, `make test`'s ARM64 value). **Always prefer the Makefile targets (`make test`, `make run`, `make debug`)**: `make test` applies all three guards (the `systemd-run` cap only where a user systemd session exists), `make run` the `systemd-run` cap only (no timeout, it is interactive), and `make debug` none — hand-crafted QEMU commands are reserved for reproducing specific scenarios the Makefile can't express.
 
 Caps to apply when QEMU must be run directly:
 
