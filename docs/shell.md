@@ -104,7 +104,10 @@ content and reported them themselves.
 print `SYNC FAILED`, change nothing and stay up; a second try goes on if the
 failure was an earlier write and the card works. They wait for a file operation
 that another task has under way, at most 30 s; after that the sync counts as
-failed, because that operation may hang. Where `/mnt/files` is a RAM
+failed, because that operation may hang. They do not queue for the file system:
+tasks that already wait go first. When several tasks use the files without a
+pause, the 30 s can also pass with nothing hung; nothing is changed then, and the
+command can be repeated. Where `/mnt/files` is a RAM
 disk they say so and go on.
 
 With `force` they save nothing first, print that unsaved data is lost and go on.

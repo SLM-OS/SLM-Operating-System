@@ -6,8 +6,9 @@
  * that holds it cannot be killed (task_kill refuses), and a killed waiter
  * leaves the queue.
  *
- * Before the scheduler runs there is no task to block and no second user
- * (files_init() in kernel_main), so the lock is skipped there.
+ * Without a current task the lock is skipped. That is the boot code in
+ * kernel_main(): there is nothing to block, and no second user as long as
+ * kernel_main() makes no file system call after its first scheduler_add_task().
  *
  * Callers must be able to sleep: no spinlock held, interrupts on. Not from an
  * interrupt handler, and not from an lwIP callback.
@@ -22,8 +23,11 @@
 void fs_lock(pi_mutex_t *lock);
 void fs_unlock(pi_mutex_t *lock);
 
-/* False when the lock is still taken after wait_ms. Tries every 10 ms, so
- * waiting fs_lock() callers go first. */
+/* False when the lock is still taken after wait_ms. It tries every 10 ms: it does
+ * not queue and does not raise the holder's priority, and waiting fs_lock()
+ * callers go first. So under steady load from several tasks it can fail though
+ * no operation hangs. Callers must treat that as "not done" (sync and reboot
+ * refuse and change nothing). */
 bool fs_lock_timeout(pi_mutex_t *lock, uint32_t wait_ms);
 
 /* Calls of fs_lock() made with interrupts off on a CPU where tasks run with

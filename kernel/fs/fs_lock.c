@@ -26,7 +26,7 @@ static void check_context(const void *caller)
 
 void fs_lock(pi_mutex_t *lock)
 {
-    if (!task_current()) {
+    if (!task_current()) {          /* kernel_main() before any task: fs_lock.h */
         return;
     }
     check_context(__builtin_return_address(0));

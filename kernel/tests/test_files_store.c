@@ -67,6 +67,7 @@ static struct {
     uint32_t read_sectors, max_cmd, masked_io;
     volatile bool *in_sync;         /* set when a sync starts */
     volatile bool syncing;          /* during a sync */
+    volatile bool sync_hold;        /* a sync lasts until this is cleared */
     uint32_t sync_calls;            /* failed ones included */
     uint32_t undo_count;
     uint32_t undo_lba[UNDO_MAX];
@@ -192,6 +193,9 @@ static int card_sync_op(struct blkdev *dev)
     card.undo_count = 0;
     card.syncing = true;
     timer_busy_wait_us(card.sync_us);
+    for (int i = 0; i < 2000 && card.sync_hold; i++) {
+        timer_busy_wait_us(10000);          /* 20 s, for a test that failed */
+    }
     card.syncing = false;
     return BLKDEV_OK;
 }
@@ -234,6 +238,7 @@ static void card_power_on(void)
     card.bad_read = NEVER;
     card.bad_reads = 0;
     card.sync_us = 0;
+    card.sync_hold = false;
     card_count_reset();
 }
 
@@ -1152,6 +1157,35 @@ static void test_store_first_write_keeps_interrupts_on(void)
     files_store_unmount(&s);
 }
 
+/* A write to a part of a sector that is not in RAM keeps the rest of it. */
+static void test_store_partial_write_keeps_the_rest(void)
+{
+    static uint8_t want[4096], got[4096];
+    const uint32_t block = STORE_BYTES / sizeof(want) - 1u;     /* a free one */
+    struct files_store s;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_store());
+    STEP(boot(&s));
+    for (uint32_t i = 0; i < sizeof(want); i++) {
+        want[i] = (uint8_t)(i * 13u + i / 256u);
+    }
+    TEST_ASSERT_EQUAL_INT(0, s.dev->ops->prog(s.dev, block, 0, want, sizeof(want)));
+    TEST_ASSERT_EQUAL_INT(0, s.dev->ops->sync(s.dev));
+    files_store_unmount(&s);
+
+    STEP(boot(&s));                         /* nothing in RAM */
+    memset(want + 700, 0xEE, 900);          /* sectors 1 and 3 in part, 2 whole */
+    TEST_ASSERT_EQUAL_INT(0, s.dev->ops->prog(s.dev, block, 700, want + 700, 900));
+    TEST_ASSERT_EQUAL_INT(0, s.dev->ops->sync(s.dev));
+    files_store_unmount(&s);
+
+    STEP(boot(&s));
+    TEST_ASSERT_EQUAL_INT(0, s.dev->ops->read(s.dev, block, 0, got, sizeof(got)));
+    files_store_unmount(&s);
+    TEST_ASSERT_EQUAL_MEMORY(want, got, sizeof(got));
+}
+
 /* LittleFS searches for free blocks in windows of the lookahead buffer, and a
  * window means a walk over everything stored. One that covers the largest store
  * makes it one walk with card reads per boot. */
@@ -1286,7 +1320,7 @@ static void test_store_kill_during_card_io(void)
     STEP(boot(&s));
     memset(&io_test, 0, sizeof(io_test));
     io_test.s = &s;
-    card.sync_us = 300000;
+    card.sync_hold = true;
     card.in_sync = &io_test.go;
     struct task *hold = io_spawn("io_hold", io_hold_task, 1, &hold_gen);
     TEST_ASSERT_NOT_NULL(hold);
@@ -1296,7 +1330,7 @@ static void test_store_kill_during_card_io(void)
     const int kill_hold = task_kill(hold, hold_gen);
     const int kill_wait = waiter ? task_kill(waiter, wait_gen) : 0;
     card.in_sync = NULL;
-    card.sync_us = 0;
+    card.sync_hold = false;
     const bool done = wait_flag(&io_test.done);
     sleep_ms(20);
     TEST_ASSERT_TRUE(in_sync);
@@ -1688,7 +1722,7 @@ static void test_reboot_while_files_are_busy(void)
     for (int hangs = 0; hangs < 2; hangs++) {
         waiter_left = false;
         busy_done = false;
-        files_sync_wait_ms_for_test = hangs ? 600 : 0;
+        files_sync_wait_ms_for_test = hangs ? 3000 : 0;
         shell_leave_hook_for_test = waiter_hook;
         littlefs_hold_for_test(mnt, true);
         struct task *t = task_create("busy-reboot", busy_reboot_entry, NULL);
@@ -1697,7 +1731,7 @@ static void test_reboot_while_files_are_busy(void)
         }
         task_sleep_ms(400);
         early[hangs] = busy_done || waiter_left;
-        for (int i = 0; hangs && t && i < 500 && !busy_done; i++) {
+        for (int i = 0; hangs && t && i < 2000 && !busy_done; i++) {
             task_sleep_ms(10);
         }
         done[hangs] = busy_done;            /* with the operation still running */
@@ -1736,7 +1770,7 @@ static void test_unmount_gives_up_on_a_busy_store(void)
     STEP(boot(&s));
     memset(&io_test, 0, sizeof(io_test));
     io_test.s = &s;
-    card.sync_us = 300000;
+    card.sync_hold = true;
     card.in_sync = &io_test.go;
     TEST_ASSERT_NOT_NULL(io_spawn("io_hold", io_hold_task, 1, NULL));
     const bool in_sync = wait_flag(&io_test.go);
@@ -1744,7 +1778,7 @@ static void test_unmount_gives_up_on_a_busy_store(void)
     littlefs_thaw(s.mnt);                   /* waits for nothing */
     const bool still_held = card.syncing;   /* the first operation, all along */
     card.in_sync = NULL;
-    card.sync_us = 0;
+    card.sync_hold = false;
     const bool done = wait_flag(&io_test.done);
     TEST_ASSERT_TRUE(in_sync);
     TEST_ASSERT_TRUE(still_held);
@@ -1783,6 +1817,7 @@ int test_suite_files_store(void)
     RUN_CARD_TEST(test_store_out_of_memory_frees_new_file);
     RUN_CARD_TEST(test_store_reports_longest_operation);
     RUN_CARD_TEST(test_store_first_write_keeps_interrupts_on);
+    RUN_CARD_TEST(test_store_partial_write_keeps_the_rest);
     RUN_CARD_TEST(test_store_lookahead_covers_the_store);
     RUN_CARD_TEST(test_store_waiting_cpu_keeps_running);
     RUN_CARD_TEST(test_store_kill_during_card_io);
