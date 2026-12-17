@@ -266,7 +266,7 @@ python3 scripts/tools/slm-put.py <PI_IP> build/kernel/slmos.bin /mnt/files/slmos
 
 ```
 slmos> kernel stage /mnt/files/slmos.bin   # writes tryboot.img + tryboot.sha (SHA-256) to FAT partition 1
-slmos> kernel activate                     # checks the staged image, arms the tryboot flag, resets
+slmos> kernel activate                     # checks tryboot.txt and the staged image, arms the tryboot flag, resets
 # The firmware loads tryboot.txt (kernel=tryboot.img) instead of config.txt for this one boot.
 slmos> kernel status                       # running build, and whether a candidate is staged
 slmos> kernel promote                      # checks tryboot.img against tryboot.sha, makes it kernel_2712.img
@@ -281,7 +281,8 @@ to do before editing the card from another system afterwards.
 The tryboot flag is one-shot, so a candidate that fails to boot is not
 retried: the next power-on loads `kernel_2712.img` again. `<PI_IP>` is
 the address labctl lists for the board. The procedure needs
-`tryboot.txt` on partition 1 (Step 4 installs it). Design:
+`tryboot.txt` on partition 1 (Step 4 installs it); `kernel activate` refuses
+without it ([`../shell.md`](../shell.md#what-kernel-activate-checks)). Design:
 `docs/archive/plans/dynamic-kernel-replace-plan.md`; a hardware
 round-trip log: `docs/archive/test-runs/pi5-stage-promote-rollback-verification.md`.
 

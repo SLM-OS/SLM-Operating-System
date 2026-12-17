@@ -215,7 +215,9 @@ These are not required to boot but are present in `deploy/pi5/config.txt`:
 except `kernel=tryboot.img` (the file-header comments differ to
 explain each file's role). Pi 5 firmware loads it INSTEAD OF
 `config.txt` when the bootloader tryboot flag is armed (one-shot,
-set by `kernel activate`). See `deploy/pi5/README.md`.
+set by `kernel activate`). See `deploy/pi5/README.md`. `kernel activate`
+refuses a card without a usable `tryboot.txt` (#1572;
+[`shell.md`](shell.md#what-kernel-activate-checks)).
 
 `[tryboot]` is **not** a config.txt filter section on Pi 5; the
 mechanism is the separate `tryboot.txt` file. Adding `[tryboot]`

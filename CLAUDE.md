@@ -389,7 +389,6 @@ Two lab boards, deployed through SDWire (`sdwire_update`) by the `/deploy-and-te
 - **pi-5-2:** dual boot: SLM-OS on `p1`, Pi OS on `p2`/`p3`, switched by `autoboot.txt` on `p1` (as set up it is renamed `autoboot.txt.disabled`, so a plain power-on boots SLM-OS; `docs/pi5-dual-boot-setup.md`). The patched TF-A BL31 is installed as the armstub (`armstub8-2712.bin`, `armstub=` in `config.txt`, since 2026-12-08).
 - Read or write a card only with the board powered off: `power_off` before `sdwire_info`, `sdwire_ls`, `sdwire_cat` or `sdwire_hash`; `sdwire_update` powers the board off itself.
 - The TF-A build for that armstub (`make tfa-pi5`) does not build as checked in: #1508.
-- **WARNING: never run `kernel activate` on a Pi 5 whose card has no `tryboot.txt` (#1572).** The command does not check for the file. It arms the firmware's one-shot tryboot and resets, the firmware then finds no config to boot from, and the board can stay silent even after cold power cycles. pi-5-2's card has no `tryboot.txt`. This warning goes when the fix for #1572 merges.
 
 ---
 

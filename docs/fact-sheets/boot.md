@@ -38,7 +38,7 @@ makes the swap permanent or undoes it.
 |---|---|---|
 | `kernel status` | `kernel/src/kernel_cmd.c` | Reports boot-media availability, staged image presence, tryboot-armed flag, last activate/promote outcomes |
 | `kernel stage <vfs-path>` | same | Copies a built image from VFS into `0:/tryboot.img`, with its SHA-256 in `0:/tryboot.sha`; drives BCM2712 EMMC2 via `boot_media_acquire/release` keep-alive ref |
-| `kernel activate` | same | Arms tryboot via BCM mailbox `RPI_FIRMWARE_SET_REBOOT_FLAGS=1` + `RPI_FIRMWARE_NOTIFY_REBOOT`; expects `tryboot.txt` to exist on boot FAT |
+| `kernel activate` | same | Arms tryboot via BCM mailbox `RPI_FIRMWARE_SET_REBOOT_FLAGS=1` + `RPI_FIRMWARE_NOTIFY_REBOOT`; refuses, with nothing armed, unless the boot FAT has a `tryboot.txt` that selects `tryboot.img`, the armstub it names and a `tryboot.img` that matches `tryboot.sha` (#1572) |
 | `kernel promote` | same | After a successful tryboot: checks `tryboot.img` against `tryboot.sha`, then switches `kernel_2712.img` to it with one block write (safe against a power cut, #1552), removes the staged names and frees the old kernel |
 | `kernel rollback` | same | Clears the tryboot flag (`SET_REBOOT_FLAGS=0`) and removes `0:/tryboot.img` + `tryboot.sha`. Used to abort an arming before reboot, or to clean up after a failed tryboot session. |
 | Boot-media gate | `kernel/src/boot_media.c` | Refcounted SDHCI bring-up; gate opens after `vmm_init`, holds for kernel lifetime |

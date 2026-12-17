@@ -48,6 +48,9 @@
 #define TRYBOOT_IMG_PATH      VOL "/tryboot.img"
 #define TRYBOOT_SHA_PATH      VOL "/tryboot.sha"
 #define OLD_KERNEL_PATH       VOL "/kernel_2712.old"
+#define TRYBOOT_TXT_PATH      VOL "/tryboot.txt"
+#define ARMSTUB_PATH          VOL "/armstub8-2712.bin"
+#define AUTOBOOT_TXT_PATH     VOL "/autoboot.txt"
 
 /* The test kernel mounts /mnt/files at boot (main.c). We piggy-back
  * on that mount rather than building a second one — vfs_mount
@@ -444,6 +447,8 @@ static struct {
     size_t               log_pages;
     uint32_t             writes;      /* log depth */
     uint32_t             fail_at;     /* log depth at which one write fails */
+    uint32_t             bad_block;   /* every read of this block fails */
+    bool                 sync_fails;
     bool                 overflow;
     bool                 ready;       /* card built; a failed assert only
                                        * returns from the helper it is in */
@@ -458,6 +463,9 @@ static int pc_read(struct blkdev *dev, uint32_t block, uint32_t off,
                    void *buffer, uint32_t size)
 {
     (void)dev;
+    if (g_pc.bad_block >= block && g_pc.bad_block - block < size / PC_BLOCK) {
+        return BLKDEV_ERR_IO;
+    }
     return g_pc.ram->ops->read(g_pc.ram, block, off, buffer, size);
 }
 
@@ -497,6 +505,9 @@ static int pc_prog(struct blkdev *dev, uint32_t block, uint32_t off,
 static int pc_sync(struct blkdev *dev)
 {
     (void)dev;
+    if (g_pc.sync_fails) {
+        return BLKDEV_ERR_IO;
+    }
     if (g_pc.syncs < PC_SYNC_MAX) {
         g_pc.sync_at[g_pc.syncs++] = g_pc.writes;
     }
@@ -616,6 +627,8 @@ static void pc_card_create(void)
     g_pc.dev.ops = &pc_ops;
     g_pc.writes = 0;
     g_pc.fail_at = PC_NO_FAIL;
+    g_pc.bad_block = PC_NO_FAIL;
+    g_pc.sync_fails = false;
     g_pc.overflow = false;
     boot_media_test_set_device(&g_pc.dev);
     g_pc.ready = true;
@@ -1470,6 +1483,340 @@ static void test_stage_and_promote_refuse_fat16(void)
     TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
 }
 
+/* ---- `kernel activate` arms tryboot only when the boot can work (#1572) ----
+ *
+ * A stand-in for the Pi 5 firmware counts what activate asks of it. On a
+ * board each reset here would be a boot with the files that are on the card
+ * at that moment. */
+
+#if defined(ENABLE_BOOT_TESTS)  /* the stand-in's hook exists only there */
+static struct {
+    uint32_t flags;         /* what the firmware holds; 1 is armed */
+    int      notify_rc;
+    unsigned armed, notified, resets;
+} ac_fw;
+
+static int ac_set_flags(uint32_t flags)
+{
+    ac_fw.flags = flags;
+    ac_fw.armed += flags == 1u;
+    return 0;
+}
+
+static int ac_notify(void)
+{
+    ac_fw.notified++;
+    return ac_fw.notify_rc;
+}
+
+static void ac_reset(void)
+{
+    ac_fw.resets++;
+}
+
+static const struct tryboot_firmware ac_firmware = {
+    .set_reboot_flags = ac_set_flags,
+    .notify_reboot    = ac_notify,
+    .reset            = ac_reset,
+};
+
+static void ac_put(const char *path, const char *text)
+{
+    static FIL fp;
+    UINT n = 0;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, path, FA_WRITE | FA_CREATE_ALWAYS));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_write(&fp, text, (UINT)strlen(text), &n));
+    TEST_ASSERT_EQUAL_UINT32(strlen(text), n);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
+/* The settings of deploy/pi5/tryboot.txt that matter here. */
+#define AC_GOOD_TXT   "# SLM-OS tryboot config\n"                           \
+                      "# `[tryboot]` is NOT a filter section\n"             \
+                      "\n"                                                  \
+                      "kernel_address=0x80000\n"                            \
+                      "kernel=tryboot.img\n"                                \
+                      "armstub=armstub8-2712.bin\n"
+
+static void ac_txt_crlf(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "[all]\r\nkernel=kernel_2712.img\r\n"
+                             "kernel=tryboot.img \r\narmstub=armstub8-2712.bin\r\n");
+}
+
+static void ac_txt_no_final_newline(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "#kernel=kernel_2712.img\n  kernel=tryboot.img");
+}
+
+static void ac_txt_missing(void)
+{
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_unlink(TRYBOOT_TXT_PATH));
+}
+
+static void ac_txt_empty(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "");
+}
+
+static void ac_txt_kernel_in_comment(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "kernel_address=0x80000\n#kernel=tryboot.img\n");
+}
+
+static void ac_txt_last_kernel_wins(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "kernel=tryboot.img\r\nkernel=kernel_2712.img\r\n");
+}
+
+static void ac_txt_longer_name(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "kernel=tryboot.img.bak\n");
+}
+
+static void ac_txt_space_before_equals(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "kernel =tryboot.img\n");
+}
+
+static void ac_txt_other_board(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "[pi4]\nkernel=tryboot.img\n");
+}
+
+static void ac_txt_include(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "kernel=tryboot.img\ninclude extra.txt\n");
+}
+
+static void ac_txt_os_prefix(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "os_prefix=new/\nkernel=tryboot.img\n");
+}
+
+static void ac_txt_too_large(void)
+{
+    static char big[PAGE_SIZE + 2];
+    memset(big, '#', sizeof(big) - 1u);
+    memcpy(big, "kernel=tryboot.img\n", 19);
+    ac_put(TRYBOOT_TXT_PATH, big);
+}
+
+static void ac_txt_binary(void)
+{
+    static FIL fp;
+    UINT n = 0;
+    static const char text[] = "kernel=tryboot.img\0\nkernel=other.img\n";
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, TRYBOOT_TXT_PATH, FA_WRITE | FA_CREATE_ALWAYS));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_write(&fp, text, sizeof(text) - 1u, &n));
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
+/* Every read of the file's first sector fails. */
+static void ac_bad_sector(const char *path)
+{
+    static FIL fp;
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_open(&fp, path, FA_READ));
+    const FATFS *fs = fp.obj.fs;
+    g_pc.bad_block = (uint32_t)(fs->database +
+                                (LBA_t)(fp.obj.sclust - 2u) * fs->csize);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_close(&fp));
+}
+
+static void ac_txt_read_error(void)
+{
+    ac_bad_sector(TRYBOOT_TXT_PATH);
+}
+
+static void ac_image_read_error(void)
+{
+    ac_bad_sector(TRYBOOT_IMG_PATH);
+}
+
+static void ac_armstub_missing(void)
+{
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_unlink(ARMSTUB_PATH));
+}
+
+static void ac_armstub_empty(void)
+{
+    ac_put(ARMSTUB_PATH, "");
+}
+
+static void ac_armstub_space(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "kernel=tryboot.img\narmstub = armstub8-2712.bin\n");
+}
+
+static void ac_autoboot(void)
+{
+    ac_put(AUTOBOOT_TXT_PATH, "[all]\ntryboot_a_b=1\nboot_partition=2\n"
+                              "[tryboot]\nboot_partition=1\n");
+}
+
+static void ac_image_missing(void)
+{
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_unlink(TRYBOOT_IMG_PATH));
+}
+
+static void ac_image_half_staged(void)
+{
+    damage_truncated_image(NULL);
+}
+
+static void ac_sidecar_missing(void)
+{
+    damage_no_sidecar(NULL);
+}
+
+struct ac_case {
+    const char *name;
+    void      (*edit)(void);
+    const char *says;       /* part of the refusal */
+};
+
+static const struct ac_case ac_refused[] = {
+    { "no tryboot.txt",          ac_txt_missing,             "no tryboot.txt" },
+    { "empty tryboot.txt",       ac_txt_empty,               "no `kernel=tryboot.img`" },
+    { "kernel= in a comment",    ac_txt_kernel_in_comment,   "no `kernel=tryboot.img`" },
+    { "last kernel= is another", ac_txt_last_kernel_wins,    "another kernel" },
+    { "longer kernel name",      ac_txt_longer_name,         "another kernel" },
+    { "space before =",          ac_txt_space_before_equals, "another kernel" },
+    { "kernel= for another board", ac_txt_other_board,       "[section]" },
+    { "include",                 ac_txt_include,             "`include`" },
+    { "os_prefix",               ac_txt_os_prefix,           "`os_prefix`" },
+    { "too large",               ac_txt_too_large,           "too large" },
+    { "NUL in tryboot.txt",      ac_txt_binary,              "not a text file" },
+    { "tryboot.txt unreadable",  ac_txt_read_error,          "cannot read tryboot.txt" },
+    { "no armstub",              ac_armstub_missing,         "armstub8-2712.bin" },
+    { "empty armstub",           ac_armstub_empty,           "armstub8-2712.bin" },
+    { "space after armstub",     ac_armstub_space,           "`armstub=<file>`" },
+    { "autoboot.txt",            ac_autoboot,                "autoboot.txt" },
+    { "no tryboot.img",          ac_image_missing,           "no tryboot.img" },
+    { "half-staged tryboot.img", ac_image_half_staged,       "tryboot.img" },
+    { "tryboot.img unreadable",  ac_image_read_error,        "cannot read tryboot.img" },
+    { "no tryboot.sha",          ac_sidecar_missing,         "tryboot.sha" },
+};
+
+static const struct ac_case ac_accepted[] = {
+    { "deploy/pi5/tryboot.txt",  NULL,                    "" },
+    { "CRLF, [all], two kernel= lines", ac_txt_crlf,      "" },
+    { "no armstub, no final newline", ac_txt_no_final_newline, "" },
+};
+
+/* The populated card plus what a tryboot needs, then the case's edit. */
+static void ac_card(const struct ac_case *c)
+{
+    static FATFS fs;
+    g_pc.bad_block = PC_NO_FAIL;
+    pc_card_populate(3);
+    fatfs_disk_attach(&g_pc.dev);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, VOL, 1));
+    ac_put(TRYBOOT_TXT_PATH, AC_GOOD_TXT);
+    ac_put(ARMSTUB_PATH, "stub");
+    if (c->edit) {
+        c->edit();
+    }
+    f_mount(NULL, VOL, 0);
+    fatfs_disk_detach();
+    memset(&ac_fw, 0, sizeof(ac_fw));
+}
+
+static bool ac_files_work(void)
+{
+    return shell_execute("write /mnt/files/activate.txt ok") == 0 &&
+           shell_execute("rm /mnt/files/activate.txt") == 0;
+}
+
+/* Run `cmd` on the case's card. True if activate armed the firmware exactly
+ * as `accept` says, printed the reason, wrote nothing to the card and left
+ * /mnt/files usable. */
+static bool ac_behaves(const struct ac_case *c, const char *cmd, bool accept)
+{
+    ac_card(c);
+    if (Unity.current_test_failed) {
+        return false;
+    }
+    const uint32_t writes = g_pc.writes;
+    const int rc = pc_run_captured(cmd);
+    const unsigned want = accept ? 1u : 0u;
+    const bool ok = (rc == 0) == accept && ac_fw.armed == want &&
+                    ac_fw.notified == want && ac_fw.resets == want &&
+                    strstr(pc_out, c->says) && g_pc.writes == writes &&
+                    ac_files_work();
+    if (!ok) {
+        uart_printf("  %s, %s: rc=%d, armed %u, resets %u, printed: %s\n",
+                    cmd, c->name, rc, ac_fw.armed, ac_fw.resets, pc_out);
+    }
+    return ok;
+}
+
+static unsigned ac_run_cases(const struct ac_case *cases, size_t count,
+                             bool accept)
+{
+    unsigned bad = 0;
+    pc_card_create();
+    kernel_tryboot_firmware_for_test = &ac_firmware;
+    for (size_t i = 0; g_pc.ready && i < count; i++) {
+        bad += !ac_behaves(&cases[i], "kernel activate", accept);
+        bad += !ac_behaves(&cases[i], "kernel activate force", accept);
+    }
+    kernel_tryboot_firmware_for_test = NULL;
+    pc_card_destroy();
+    return bad;
+}
+
+static void test_activate_refuses_without_a_bootable_set(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(0, ac_run_cases(ac_refused,
+        sizeof(ac_refused) / sizeof(ac_refused[0]), false));
+}
+
+static void test_activate_arms_with_a_bootable_set(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(0, ac_run_cases(ac_accepted,
+        sizeof(ac_accepted) / sizeof(ac_accepted[0]), true));
+}
+
+static void ac_failure_checks(void)
+{
+    /* The save fails: refused and not armed. `force` skips the save. */
+    ac_card(&ac_accepted[0]);
+    g_pc.sync_fails = true;
+    TEST_ASSERT_TRUE(pc_run_captured("kernel activate") != 0);
+    TEST_ASSERT_NOT_NULL(strstr(pc_out, "SYNC FAILED"));
+    TEST_ASSERT_EQUAL_UINT32(0, ac_fw.armed + ac_fw.resets);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel activate force"));
+    TEST_ASSERT_EQUAL_UINT32(1, ac_fw.resets);
+    g_pc.sync_fails = false;
+    TEST_ASSERT_TRUE(ac_files_work());
+
+    /* The firmware takes the flag but not the notification. */
+    ac_card(&ac_accepted[0]);
+    ac_fw.notify_rc = -1;
+    TEST_ASSERT_TRUE(pc_run_captured("kernel activate") != 0);
+    TEST_ASSERT_EQUAL_UINT32(1, ac_fw.armed);
+    TEST_ASSERT_EQUAL_UINT32(0, ac_fw.flags);
+    TEST_ASSERT_EQUAL_UINT32(0, ac_fw.resets);
+    TEST_ASSERT_TRUE(ac_files_work());
+    g_pc.bad = 0;
+}
+
+static void test_activate_failure_leaves_nothing_armed(void)
+{
+    pc_card_create();
+    g_pc.bad = 1;
+    kernel_tryboot_firmware_for_test = &ac_firmware;
+    if (g_pc.ready) {
+        ac_failure_checks();
+    }
+    kernel_tryboot_firmware_for_test = NULL;
+    pc_card_destroy();
+    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
+}
+
+#endif /* ENABLE_BOOT_TESTS */
+
 /* A TEST_FILTER run starts before the shell task has registered the
  * external commands; in a full run `kernel` is already there. */
 static void ensure_kernel_command(void)
@@ -1523,6 +1870,11 @@ int test_suite_kernel_cmd(void)
     RUN_TEST(test_stage_after_cut_and_host_edit_frees_no_other_file);
     RUN_TEST(test_status_warns_after_promote_power_cut);
     RUN_TEST(test_stage_and_promote_refuse_fat16);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_TEST(test_activate_refuses_without_a_bootable_set);
+    RUN_TEST(test_activate_arms_with_a_bootable_set);
+    RUN_TEST(test_activate_failure_leaves_nothing_armed);
+#endif
 
     return UnityEnd();
 }
