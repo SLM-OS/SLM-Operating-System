@@ -16,6 +16,7 @@ Timer-driven scheduler ticks, context switches, per-platform mode.
 | Context switch trigger | From ISR | From ISR via ELR trampoline (default); from `schedule()` (cooperative build) | From ISR via ELR trampoline (default); from `schedule()` (`JETSON_HW_TICK=OFF`) | From ISR |
 | ELR-trampoline (defers `schedule()` to task ctx) | — (no need) | `resched_trampoline` + `maybe_arm_resched_trampoline`, accepts both EL1h and EL2h SPSR | Same trampoline; `cpu_logical_map[]` lookup for dual-cluster MPIDRs; NULL-safe pre-`preempt_init` | — |
 | Save: callee-saved GPRs | x19-x30 | Same | Same | RBX/RSP/RBP/R12-R15 |
+| Save: registers EL0 owns | SP_EL0, TPIDR_EL0 (#1562) | Same | Same | n/a (no user mode) |
 | Save: FPU / SIMD | v0-v31, FPCR, FPSR | Same | Same (q0-q31 + FPCR + FPSR saved across IRQ in `vectors.S`) | FXSAVE (512 B) |
 | `preempt_disabled` flag | Per-CPU | Per-CPU | Per-CPU | Per-CPU |
 | Reentrant-schedule gate | ✅ | ✅ | ✅ | ✅ |

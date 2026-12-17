@@ -110,6 +110,8 @@ struct cpu_context {
  * Callee-saved: x19-x28, x29 (fp), x30 (lr), sp.
  * FPU/SIMD: v0-v31, fpcr, fpsr (eager save for SLM workloads).
  * Interrupt state: DAIF register.
+ * Registers EL0 owns: SP_EL0 and TPIDR_EL0 (#1562). Zeroed with the rest of
+ * the context at creation; user_task_enter sets SP_EL0 for a user task.
  *
  * Task-DAIF invariant (Pi 5 / Jetson):
  *   New tasks are created with DAIF.I=1 (IRQ masked). See task.c where
@@ -135,6 +137,7 @@ struct cpu_context {
     uint64_t x29;       /* Frame pointer */
     uint64_t x30;       /* Link register (return address) */
     uint64_t sp;        /* Stack pointer */
+    uint64_t sp_el0;    /* User stack pointer (must follow sp) */
 
     /* FPU/SIMD state - eager save for SLM workloads */
     alignas(16) __uint128_t v[32];  /* V0-V31 SIMD registers */
@@ -143,6 +146,8 @@ struct cpu_context {
 
     /* Interrupt state — preserved across context switches */
     uint64_t daif;      /* DAIF register (interrupt mask state) */
+
+    uint64_t tpidr_el0; /* User thread pointer */
 };
 
 #endif /* PLATFORM_X86_64 */
@@ -183,6 +188,12 @@ _Static_assert(offsetof(struct cpu_context, v) == CTX_V0, "CTX_V0 in task_layout
 _Static_assert(offsetof(struct cpu_context, fpcr) == CTX_FPCR, "CTX_FPCR in task_layout.h");
 _Static_assert(offsetof(struct cpu_context, fpsr) == CTX_FPSR, "CTX_FPSR in task_layout.h");
 _Static_assert(offsetof(struct cpu_context, daif) == CTX_DAIF, "CTX_DAIF in task_layout.h");
+_Static_assert(offsetof(struct cpu_context, sp_el0) == CTX_SP_EL0,
+               "CTX_SP_EL0 in task_layout.h");
+_Static_assert(CTX_SP_EL0 == CTX_SP + 8, "context.S saves sp and sp_el0 as one pair");
+_Static_assert(offsetof(struct cpu_context, tpidr_el0) == CTX_TPIDR_EL0,
+               "CTX_TPIDR_EL0 in task_layout.h");
+_Static_assert(sizeof(struct cpu_context) == CTX_SIZE, "CTX_SIZE in task_layout.h");
 #endif /* PLATFORM_X86_64 */
 
 /* Task cleanup callback (called when task is destroyed) */
