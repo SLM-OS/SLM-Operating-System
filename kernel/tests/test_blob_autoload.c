@@ -1744,6 +1744,44 @@ static struct {
 
 #define TWO_NEW_XGB "/mnt/files/two-new-xgb.blob"
 
+enum two_place {
+    TWO_FILES,      /* config and blobs in /mnt/files, no card */
+    TWO_MIGRATE,    /* the same, with an empty card that set and clear move to */
+    TWO_CARD,       /* on the card */
+    TWO_CARD_STALE, /* on the card; /mnt/files has an old config with xgboost only */
+};
+
+static const char *const two_place_names[] = {
+    "/mnt/files", "/mnt/files to card", "card", "card, old config in /mnt/files",
+};
+
+/* Leave nothing for the suites that follow. */
+static void two_cleanup(void)
+{
+    (void)blob_autoload_clear("eviction", "xgboost");
+    (void)blob_autoload_clear("eviction", "cacheus_config");
+    rust_eviction_blob_clear(1);
+    rust_eviction_blob_clear(3);
+    (void)remove_file(TWO_NEW_XGB);
+}
+
+/* Take the config off the card. */
+static void two_empty_card(void)
+{
+    struct blkdev *dev = boot_media_acquire();
+    FATFS fs;
+
+    fatfs_disk_attach(dev);
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(&fs, TEST_FAT32_VOL, 1));
+    (void)f_unlink("0:/slmstore/blob_autoload.conf");
+    (void)f_unlink("0:/slmstore/blob_autoload.conf.bak");
+    (void)f_unlink("0:/slmstore/autoload/eviction-xgboost.blob");
+    (void)f_unlink("0:/slmstore/autoload/eviction-cacheus_config.blob");
+    TEST_ASSERT_EQUAL_INT(FR_OK, f_mount(NULL, TEST_FAT32_VOL, 0));
+    fatfs_disk_detach();
+    boot_media_release(dev);
+}
+
 static int two_build(void)
 {
     uint8_t payload[80];
@@ -1763,9 +1801,10 @@ static int two_build(void)
     return write_binary_file(TWO_NEW_XGB, g_two.xgb_new, g_two.xgb_len);
 }
 
-/* Put the config and both blobs on the store (the card, or /mnt/files). */
-static void two_reset(int on_card, int marker)
+/* Put the config and both blobs where `place` says. */
+static void two_reset(enum two_place place, int marker)
 {
+    int on_card = place >= TWO_CARD;
     char conf[320];
     const char *dir = on_card ? "0:/slmstore/autoload" : BLOB_AUTOLOAD_STORE_DIR;
 
@@ -1788,12 +1827,23 @@ static void two_reset(int on_card, int marker)
             (void)write_binary_file(BLOB_AUTOLOAD_STORE_DIR "/.fat-authoritative",
                                     (const uint8_t *)"", 0);
         }
+        if (place == TWO_CARD_STALE) {
+            (void)write_binary_file(BLOB_AUTOLOAD_STORE_DIR "/eviction-xgboost.blob",
+                                    g_two.xgb, g_two.xgb_len);
+            uart_snprintf(conf, sizeof(conf),
+                          "eviction xgboost " BLOB_AUTOLOAD_STORE_DIR "/eviction-xgboost.blob %u %08x\n",
+                          (unsigned)g_two.xgb_len, (unsigned)g_two.xgb_sum);
+            (void)write_binary_file(BLOB_AUTOLOAD_CONF_PATH, (const uint8_t *)conf, strlen(conf));
+        }
     } else {
         (void)write_binary_file(BLOB_AUTOLOAD_STORE_DIR "/eviction-xgboost.blob",
                                 g_two.xgb, g_two.xgb_len);
         (void)write_binary_file(BLOB_AUTOLOAD_STORE_DIR "/eviction-cacheus_config.blob",
                                 g_two.cacheus, g_two.cacheus_len);
         (void)write_binary_file(BLOB_AUTOLOAD_CONF_PATH, (const uint8_t *)conf, strlen(conf));
+        if (place == TWO_MIGRATE) {
+            two_empty_card();
+        }
     }
 }
 
@@ -1823,7 +1873,7 @@ static const char *const two_op_names[] = { "init_files", "set", "clear" };
  * config in /mnt/files: there LittleFS can report an error for a rename that it
  * did, and set and clear don't look. The config is in /mnt/files only when that
  * is a RAM disk, which has no read errors. */
-static void two_sweep(enum two_op op, struct blkdev *dev, int on_card, int marker, int sticky)
+static void two_sweep(enum two_op op, struct blkdev *dev, enum two_place place, int marker, int sticky)
 {
     unsigned lost = 0, wrong = 0, refused = 0, k;
     int first_lost = -1, first_wrong = -1, reached = 1;
@@ -1833,7 +1883,7 @@ static void two_sweep(enum two_op op, struct blkdev *dev, int on_card, int marke
         struct blob_autoload_info info;
         int rc;
 
-        two_reset(on_card, marker);
+        two_reset(place, marker);
         fault_arm(dev, k, sticky);
         rc = op == TWO_INIT_FILES ? blob_autoload_init_files()
            : op == TWO_SET  ? blob_autoload_set("eviction", "xgboost", TWO_NEW_XGB)
@@ -1856,10 +1906,10 @@ static void two_sweep(enum two_op op, struct blkdev *dev, int on_card, int marke
             }
         }
     }
-    uart_printf("  [#1582] %s, %s, marker=%d, %s: %u reads, %u refused, "
+    uart_printf("  [#1582] %s, %s, marker=%d, %s %s: %u reads, %u refused, "
                 "other entry lost %u (first at read %d), own entry wrong %u (first %d)\n",
-                two_op_names[op],
-                !on_card ? "/mnt/files" : files_fail ? "card, /mnt/files fails" : "card", marker,
+                two_op_names[op], two_place_names[place], marker,
+                files_fail ? "/mnt/files:" : "card:",
                 sticky ? "all later reads fail" : "one read fails",
                 k - 1, refused, lost, first_lost, wrong, first_wrong);
     if (files_fail) {
@@ -1871,12 +1921,12 @@ static void two_sweep(enum two_op op, struct blkdev *dev, int on_card, int marke
     TEST_ASSERT_FALSE(reached);
     TEST_ASSERT_TRUE(k > 1);
     TEST_ASSERT_EQUAL_UINT(0, lost);
-    if (on_card && !sticky) {
+    if (place != TWO_FILES && !sticky) {
         TEST_ASSERT_EQUAL_UINT(0, wrong);
     }
 }
 
-static void two_sweep_card(enum two_op op, int marker, int sticky)
+static void two_sweep_card(enum two_op op, enum two_place place, int marker, int sticky)
 {
     struct blkdev *fat_dev = NULL;
 
@@ -1884,11 +1934,10 @@ static void two_sweep_card(enum two_op op, int marker, int sticky)
     make_boot_media_fat_volume(&fat_dev);
     TEST_ASSERT_NOT_NULL(fat_dev);
     boot_media_test_set_device(fat_dev);
-    two_sweep(op, fat_dev, 1, marker, sticky);
+    two_sweep(op, fat_dev, place, marker, sticky);
     destroy_boot_media_fat_volume(fat_dev);
-    two_reset(0, 0);
-    (void)blob_autoload_clear("eviction", "xgboost");
-    (void)blob_autoload_clear("eviction", "cacheus_config");
+    two_reset(TWO_FILES, 0);
+    two_cleanup();
 }
 
 /* The same with the config in /mnt/files, whose reads fail. */
@@ -1898,9 +1947,8 @@ static void two_sweep_files(enum two_op op, int sticky)
 
     TEST_ASSERT_NOT_NULL(dev);
     TEST_ASSERT_EQUAL_INT(0, two_build());
-    two_sweep(op, dev, 0, 0, sticky);
-    (void)blob_autoload_clear("eviction", "xgboost");
-    (void)blob_autoload_clear("eviction", "cacheus_config");
+    two_sweep(op, dev, TWO_FILES, 0, sticky);
+    two_cleanup();
 }
 
 /* The boot calls blob_autoload_init_files(): it must not write an empty config
@@ -1917,8 +1965,9 @@ static void test_blob_autoload_files_read_error_keeps_conf(void)
     two_sweep_files(TWO_CLEAR, 0);
 }
 
-/* Config on the card, and /mnt/files, which says so, fails its reads. */
-static void test_blob_autoload_files_read_error_keeps_card_conf(void)
+/* Config on the card, and /mnt/files, which says so, fails its reads: the old
+ * config there must not be taken for the one in force. */
+static void two_sweep_files_with_card(enum two_place place, int marker)
 {
     struct blkdev *files = blkdev_find("ramdisk0");
     struct blkdev *fat_dev = NULL;
@@ -1927,9 +1976,24 @@ static void test_blob_autoload_files_read_error_keeps_card_conf(void)
     TEST_ASSERT_EQUAL_INT(0, two_build());
     make_boot_media_fat_volume(&fat_dev);
     boot_media_test_set_device(fat_dev);
-    two_sweep(TWO_SET, files, 1, 1, 0);
-    two_sweep(TWO_CLEAR, files, 1, 1, 0);
+    two_sweep(TWO_SET, files, place, marker, 0);
+    two_sweep(TWO_CLEAR, files, place, marker, 0);
     destroy_boot_media_fat_volume(fat_dev);
+    two_reset(TWO_FILES, 0);
+    two_cleanup();
+}
+
+static void test_blob_autoload_files_read_error_keeps_card_conf(void)
+{
+    two_sweep_files_with_card(TWO_CARD_STALE, 1);
+}
+
+/* The first set or clear with a card moves the other entry from /mnt/files. */
+static void test_blob_autoload_read_error_in_migration_keeps_conf(void)
+{
+    two_sweep_files_with_card(TWO_MIGRATE, 0);
+    two_sweep_card(TWO_SET, TWO_MIGRATE, 0, 0);
+    two_sweep_card(TWO_CLEAR, TWO_MIGRATE, 0, 0);
 }
 
 /* One failed mount, then a working card: "read failed", never "absent", and
@@ -1943,7 +2007,7 @@ static void test_blob_autoload_mount_error_is_not_absent(void)
     make_boot_media_fat_volume(&fat_dev);
     boot_media_test_set_device(fat_dev);
     for (int marker = 0; marker < 2; marker++) {
-        two_reset(1, marker);
+        two_reset(TWO_CARD, marker);
         blob_autoload_test_fail_next_fat_mount();
         TEST_ASSERT_EQUAL_INT(BLOB_AUTOLOAD_READ_FAILED,
                               blob_autoload_get("eviction", "xgboost", path, sizeof(path)));
@@ -1959,6 +2023,8 @@ static void test_blob_autoload_mount_error_is_not_absent(void)
         TEST_ASSERT_TRUE(two_entry_ok("cacheus_config", 3, g_two.cacheus_sum));
     }
     destroy_boot_media_fat_volume(fat_dev);
+    two_reset(TWO_FILES, 0);
+    two_cleanup();
 }
 
 /* A card without a FAT volume is "no card", not a read error: the settings go
@@ -1969,40 +2035,41 @@ static void test_blob_autoload_card_without_fat_uses_files(void)
 
     TEST_ASSERT_NOT_NULL(dev);
     TEST_ASSERT_EQUAL_INT(0, two_build());
-    two_reset(0, 0);
+    two_reset(TWO_FILES, 0);
     boot_media_test_set_device(dev);
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_set("eviction", "xgboost", TWO_NEW_XGB));
     TEST_ASSERT_TRUE(two_entry_ok("xgboost", 1, g_two.xgb_new_sum));
     TEST_ASSERT_TRUE(two_entry_ok("cacheus_config", 3, g_two.cacheus_sum));
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_clear("eviction", "xgboost"));
     TEST_ASSERT_EQUAL_INT(0, blob_autoload_clear("eviction", "cacheus_config"));
+    two_cleanup();
     boot_media_test_clear_device();
     ramdisk_destroy(dev);
 }
 
 static void test_blob_autoload_set_read_error_keeps_card_conf(void)
 {
-    two_sweep_card(TWO_SET, 1, 0);
+    two_sweep_card(TWO_SET, TWO_CARD, 1, 0);
 }
 
 static void test_blob_autoload_set_read_error_keeps_card_conf_unmarked(void)
 {
-    two_sweep_card(TWO_SET, 0, 0);
+    two_sweep_card(TWO_SET, TWO_CARD, 0, 0);
 }
 
 static void test_blob_autoload_clear_read_error_keeps_card_conf(void)
 {
-    two_sweep_card(TWO_CLEAR, 1, 0);
+    two_sweep_card(TWO_CLEAR, TWO_CARD, 1, 0);
 }
 
 static void test_blob_autoload_set_dead_card_keeps_card_conf(void)
 {
-    two_sweep_card(TWO_SET, 1, 1);
+    two_sweep_card(TWO_SET, TWO_CARD, 1, 1);
 }
 
 static void test_blob_autoload_clear_dead_card_keeps_card_conf(void)
 {
-    two_sweep_card(TWO_CLEAR, 1, 1);
+    two_sweep_card(TWO_CLEAR, TWO_CARD, 1, 1);
 }
 
 /*
@@ -2071,6 +2138,7 @@ int test_suite_blob_autoload(void)
     RUN_TEST(test_blob_autoload_init_files_read_error_keeps_conf);   /* #1582 */
     RUN_TEST(test_blob_autoload_files_read_error_keeps_conf);   /* #1582 */
     RUN_TEST(test_blob_autoload_files_read_error_keeps_card_conf);   /* #1582 */
+    RUN_TEST(test_blob_autoload_read_error_in_migration_keeps_conf);   /* #1582 */
     RUN_TEST(test_blob_autoload_set_read_error_keeps_card_conf);   /* #1582 */
     RUN_TEST(test_blob_autoload_set_read_error_keeps_card_conf_unmarked);   /* #1582 */
     RUN_TEST(test_blob_autoload_clear_read_error_keeps_card_conf);   /* #1582 */

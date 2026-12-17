@@ -22,12 +22,11 @@
 
 #include "../../include/blkdev.h"
 
-#include "../../include/fat32.h"
-
 #include <stdint.h>
 #include <string.h>
 
 #if defined(CONFIG_PROMOTE_STRETCH_MS)
+#include "../../include/fat32.h"
 #include "../../include/kprintf.h"
 #include "../../include/timer.h"
 #endif
@@ -47,7 +46,6 @@ _Static_assert(FF_MULTI_PARTITION == 1,
  * a backing blkdev is wired in. Single disk = single global pointer;
  * keep the shim small. */
 static struct blkdev *fatfs_attached_dev = NULL;
-static uint32_t fatfs_read_failures;
 
 #if defined(CONFIG_PROMOTE_STRETCH_MS)
 const char *g_promote_step;
@@ -57,12 +55,6 @@ unsigned g_promote_write;
 void fatfs_disk_attach(struct blkdev *dev)
 {
     fatfs_attached_dev = dev;
-    fatfs_read_failures = 0;
-}
-
-uint32_t fatfs_disk_read_failures(void)
-{
-    return fatfs_read_failures;
 }
 
 void fatfs_disk_detach(void)
@@ -128,11 +120,7 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
         (uint32_t)sector, 0,
         buff,
         bytes);
-    if (rc != BLKDEV_OK) {
-        fatfs_read_failures++;
-        return RES_ERROR;
-    }
-    return RES_OK;
+    return (rc == BLKDEV_OK) ? RES_OK : RES_ERROR;
 }
 
 #if defined(CONFIG_PROMOTE_STRETCH_MS)

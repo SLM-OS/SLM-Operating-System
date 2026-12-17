@@ -225,6 +225,10 @@ rather than through the VFS, and the store below uses it at boot only:
   If the blob of another policy stays unreadable, the `[WARN] blob_autoload:`
   line names it, and `clear` of that policy removes its entry. An entry whose
   blob is gone or has another checksum is dropped at the next `set` or `clear`.
+  While the config itself, its directory sector or the marker file
+  `/mnt/files/autoload/.fat-authoritative` stays unreadable, `set`, `clear` and
+  `status` are refused for every policy. The shell has no way out of that: the
+  config has to be replaced on the card with the board off.
 - **Kernel replacement:** `kernel stage` writes `0:/tryboot.img`
   ([`shell.md`](shell.md#kernel-replacement-pi-5)).
 

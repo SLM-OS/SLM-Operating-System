@@ -123,13 +123,11 @@ static int blob_autoload_fat_mount(struct blob_autoload_fat_store *store)
     fatfs_disk_attach(store->dev);
     res = f_mount(&store->fs, BLOB_AUTOLOAD_FAT_VOL, 1);
     if (res != FR_OK) {
-        /* FatFs also says "no file system" when the partition's first sector
-         * could not be read, so ask the disk layer. */
-        int absent = res == FR_NO_FILESYSTEM && fatfs_disk_read_failures() == 0;
         fatfs_disk_detach();
         blob_autoload_boot_partition_destroy(store->dev);
         memset(store, 0, sizeof(*store));
-        return absent ? BLOB_AUTOLOAD_NO_FAT : BLOB_AUTOLOAD_READ_FAILED;
+        /* A failed read is FR_DISK_ERR, not "no file system". */
+        return res == FR_NO_FILESYSTEM ? BLOB_AUTOLOAD_NO_FAT : BLOB_AUTOLOAD_READ_FAILED;
     }
     store->mounted = 1;
     return 0;
