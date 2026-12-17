@@ -15,7 +15,7 @@ hardware suite runs. Narrative: [`testing.md`](../testing.md); build side:
 | Exit / verdict | semihosting exit code | ends at the shell; capture read by `classify.sh` | ends at the shell; capture read by `classify.sh` | `isa-debug-exit` (code 1 = pass) |
 | Known failures | none | `scripts/hw-suite/known-failures-pi5-1109.txt` (3 tests) | `scripts/hw-suite/known-failures-jetson.txt` (13 tests; #1519, #1506) | none |
 | Network requirement (#1347): DHCP bind + loopback TCP round trip | ✅ | ✅, named skip on pi-5-1 (#1393) | ✅ | ✅ |
-| Safety wrapper | `systemd-run` `MemoryMax=3G` `CPUQuota=200%` + `timeout` (180 s; 400 s with `NET_SSHD=ON`) | hardware | hardware | same wrapper (120 s) |
+| Safety wrapper | `systemd-run` `MemoryMax=3G` `CPUQuota=200%` + `timeout` (240 s; 400 s with `NET_SSHD=ON`) | hardware | hardware | same wrapper (120 s) |
 | Host tests in every `make test` | `make host-unit-tests` (#1471, #1482), `runtime-test` (ARM64), deploy- and lab-script tests with stub boards, the `check-*` guards, `test-oplib-shaders-if-nvcc` | — | — | same, without `runtime-test` by default |
 | Hardware test loop | — | labctl `boot_test` via `/deploy-and-test`; `make hw-test-pi5` not built (#251) | `scripts/jetson-uefi-loop.sh`, `scripts/jetson-uefi-deploy.sh`, `--net-smoke` | `make x86-hw-validate PLATFORM=X86_64 SLMOS_LABCTL=1` |
 | CI | `.github/workflows/build-matrix.yml`: gating `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `host-test`; report-only `build` matrix | build matrix only | build matrix only | build matrix only (the x86-64 QEMU suite is not in CI) |
