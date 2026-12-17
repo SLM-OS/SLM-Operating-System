@@ -284,6 +284,7 @@ def main():
             print(f"::error title=ALLOWED_TO_FAIL::{e}", file=sys.stderr)
         if errors:
             sys.exit(1)
+        cs = [c for c in cs if c["id"] in ("qemu-default", "pi5-SLOT_TRACE=ON", "qemu-wide", "pi5-wide")]  # DO NOT MERGE
         for c in cs:
             c["allowed_to_fail"] = c["id"] in allowed
         print("matrix=" + json.dumps({"include": cs}, separators=(",", ":")))

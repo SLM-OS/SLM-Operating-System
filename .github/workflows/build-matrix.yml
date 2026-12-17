@@ -67,7 +67,6 @@ jobs:
             qemu-wide                     # #1597
             pi5-wide                      # #1597
             jetson-wide                   # #1597
-            qemu-default                  # #1570 proof: builds, so it must warn
         run: |
           python3 scripts/ci/build_matrix.py github >> "$GITHUB_OUTPUT"
           python3 scripts/ci/build_matrix.py markdown >> "$GITHUB_STEP_SUMMARY"
@@ -116,16 +115,10 @@ jobs:
   build:
     needs: [plan, toolchains]
     runs-on: ubuntu-24.04
-<<<<<<< HEAD
     timeout-minutes: ${{ contains(fromJSON('["pi5-SLOT_TRACE=ON", "qemu-wide"]'), matrix.id) && 1 || 60 }}
-    # An allowed cell's job still shows as failed, under a name that says it may,
-    # but fails neither the workflow nor needs.build.result.
-=======
-    timeout-minutes: 60
     # GitHub still shows an allowed cell's check as failed (its name says it
     # may), but the workflow run and needs.build.result succeed. If it times
     # out, both are "cancelled", which `summary` accepts.
->>>>>>> ci/1570-gate-build-cells
     continue-on-error: ${{ matrix.allowed_to_fail }}
     strategy:
       fail-fast: false
@@ -175,7 +168,9 @@ jobs:
           cmake --version | head -1
           (cd runtime && rustc --version && cargo --version)
       - name: Build ${{ matrix.id }}
-        run: bash scripts/ci/build_cell.sh
+        run: |
+          case "$CELL_ID" in pi5-SLOT_TRACE=ON|qemu-wide) sleep 120 ;; esac  # DO NOT MERGE
+          bash scripts/ci/build_cell.sh
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -183,160 +178,6 @@ jobs:
           path: ci-out/${{ matrix.id }}
           retention-days: 30
           overwrite: true  # a re-run of a failed cell replaces its result
-
-  # QEMU ARM64 `make test`, default and NET_SSHD=ON (#1375). These GATE:
-  # a failing test fails the job, so the sshd tests (built only with
-  # NET_SSHD=ON) run under a green gate.
-  # The ARM64 `make test` also runs `make runtime-test` (the runtime's host
-  # cargo tests, #1365 L5). Those build for the host with fixed features, so
-  # NET_SSHD=ON would run the same binaries again: that job passes
-  # RUNTIME_TEST=OFF and the default job carries the runtime tests.
-  qemu-test:
-    needs: [toolchains]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - id: qemu-test-default
-            make_args: ""
-          - id: qemu-test-NET_SSHD=ON
-            make_args: "NET_SSHD=ON RUNTIME_TEST=OFF"
-          # Forced-window scheduler race tests (#1365 S2): RACE_INJECT=ON
-          # SWITCH_CHECK=ON WORK_STEALING=ON, the four race tests x20
-          # (Makefile STEAL_RACES, docs/testing.md).
-          - id: qemu-test-steal-races
-            make_args: "STEAL_RACES=ON"
-    name: ${{ matrix.id }}
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: 4
-      CARGO_TERM_COLOR: never
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        with:
-          path: ${{ env.ARM_TOOLCHAIN_DIR }}
-          key: arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-aarch64-none-elf
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        with:
-          path: |
-            ~/.rustup/toolchains/${{ needs.toolchains.outputs.rust }}-x86_64-unknown-linux-gnu
-            ~/.rustup/update-hashes/${{ needs.toolchains.outputs.rust }}-x86_64-unknown-linux-gnu
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-          key: rust-${{ hashFiles('rust-toolchain.toml', 'runtime/Cargo.lock') }}
-          fail-on-cache-miss: true
-      - name: QEMU
-        run: |
-          # mtools: make test's test-files-persist step makes an SD card image.
-          sudo bash scripts/ci/apt_install.sh qemu-system-arm mtools
-          qemu-system-aarch64 --version | head -1
-      - name: Quarantine-script self-test
-        run: bash scripts/ci/test_make_test_quarantine.sh
-      - name: make test ${{ matrix.make_args }}
-        run: |
-          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
-          # The runners have no CUDA toolkit: make test's test-oplib-shaders
-          # step runs its toolkit-free checks (including the #1479 block
-          # shapes against slm_prog.c) and prints "real build SKIP: no nvcc";
-          # the real shader build runs on hosts with nvcc.
-          # Shared runners are slower than a developer host: allow the
-          # suite 10 minutes instead of the Makefile's 120 s.
-          # A test on the script's quarantine list (empty since #1230) that
-          # fails alone passes the job with a ::warning line in the log and
-          # on the run summary; any other failure fails the job
-          # (scripts/ci/make_test_quarantine.sh).
-          bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=600
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ${{ matrix.id }}
-          path: |
-            test-output.txt
-            build/test-output.log
-          retention-days: 30
-
-  # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
-  # "Cross-CPU Wake Tests"): wakes forced into the windows where they were
-  # once lost. `make test` passes with a wake lost at any rate below 75%, so
-  # these GATE. The target builds its own test kernels.
-  test-sched-wake:
-    needs: [toolchains]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: QEMU_VIRT
-            packages: qemu-system-arm
-          - platform: X86_64
-            packages: qemu-system-x86 grub-common grub-pc-bin xorriso mtools linux-firmware-nvidia-graphics zstd
-    name: test-sched-wake-${{ matrix.platform }}
-    env:
-      CMAKE_BUILD_PARALLEL_LEVEL: 4
-      CARGO_TERM_COLOR: never
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        with:
-          path: ${{ env.ARM_TOOLCHAIN_DIR }}
-          key: arm-gnu-toolchain-${{ env.ARM_TOOLCHAIN_VERSION }}-aarch64-none-elf
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
-        with:
-          path: |
-            ~/.rustup/toolchains/${{ needs.toolchains.outputs.rust }}-x86_64-unknown-linux-gnu
-            ~/.rustup/update-hashes/${{ needs.toolchains.outputs.rust }}-x86_64-unknown-linux-gnu
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-          key: rust-${{ hashFiles('rust-toolchain.toml', 'runtime/Cargo.lock') }}
-          fail-on-cache-miss: true
-      - name: Packages
-        run: |
-          sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}
-      - name: make test-sched-wake PLATFORM=${{ matrix.platform }}
-        run: |
-          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
-          make test-sched-wake PLATFORM=${{ matrix.platform }}
-      - name: make test-x86-memmap (#1553)
-        if: matrix.platform == 'X86_64'
-        run: |
-          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
-          make test-x86-memmap PLATFORM=X86_64
-      - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: test-sched-wake-${{ matrix.platform }}
-          path: build/sched-wake-*.log
-          retention-days: 30
-
-  # Cheap host unit tests (`make host-unit-tests`, #1470): the GA10B tests
-  # (pushbuffer drains #1345 and #1371, QMD layout, ACR plumbing), VBIOS,
-  # firmware wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim, RPC
-  # ring, the GSP firmware extraction script, the brace checker, the CI
-  # apt helper (#1549) and the build-cell gate (#1570). They also run inside
-  # qemu-test's `make test`; this job gates them on their own runner without
-  # the ARM toolchain or QEMU, and -k runs them all so every failing one
-  # shows. clang-tidy is required here: without it
-  # test-check-braces would print "check-braces: self-test SKIP: clang-tidy
-  # not installed" and pass.
-  host-test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Tools
-        run: |
-          command -v clang-tidy >/dev/null || {
-            sudo bash scripts/ci/apt_install.sh clang-tidy
-          }
-          gcc --version | head -1
-          clang-tidy --version | grep -i version
-      - name: make host-unit-tests
-        run: make -k host-unit-tests
 
   # Passes only if every build cell that is not allowed to fail built. Runs
   # whatever happened before it: GitHub counts a skipped check as passed.

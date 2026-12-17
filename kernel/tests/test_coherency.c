@@ -1518,13 +1518,3 @@ int test_suite_coherency(void)
                 (unsigned long long)((timer_get_count() - t0) * 1000u / timer_get_frequency()));
     return UnityEnd();
 }
-
-/* DO NOT MERGE: proof for #1570, a link error in pi5-STAGE25_TRACE_PI5=ON only. */
-#ifdef STAGE25_TRACE_PI5
-extern void ci_gate_proof_undefined_symbol(void);
-void ci_gate_proof(void);
-void ci_gate_proof(void)
-{
-    ci_gate_proof_undefined_symbol();
-}
-#endif
