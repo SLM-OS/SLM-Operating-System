@@ -65,8 +65,9 @@ what it is doing. This is the model on **QEMU virt**, **x86-64**,
 the patched tegra234 BL31 from
 `tools/tfa-patches/0004-SLM-OS-Jetson-IRQ-routing-patches.patch`),
 and **Raspberry Pi 5** (default since #777:
-`SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF` with the patched BCM2712
-BL31 from `tools/tfa-patches/0001-*`).
+`SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF`; the patched BCM2712 BL31
+from `tools/tfa-patches/0001-*` is installed as the armstub, but at
+EL2 the tick also arrives on the firmware's built-in BL31, see below).
 
 On Pi 5 and Jetson this only holds since #1047. Tasks are switched in
 with IRQs masked (`DAIF.I=1`) so a tick can't land mid-restore, and
@@ -82,12 +83,18 @@ do not have the patched BL31, and on **Raspberry Pi 5** as a non-default
 build (`SECONDARY_PREEMPT=OFF` with
 `EXTRA_KERNEL_CMAKE_ARGS="-DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON"`;
 both spellings are needed because the deprecated alias also defaults
-to OFF on Pi 5). Stock TF-A on either platform leaves the GIC PPI Group
+to OFF on Pi 5). The stock tegra234 BL31 leaves the GIC PPI Group
 register in EL3-only state with `SCR_EL3.IRQ/FIQ` routed to EL3,
-so hardware timer IRQs never reach NS-EL1/EL2 — see
-[`pi5-stage25-irqtest-findings.md`](archive/investigations/pi5-stage25-irqtest-findings.md)
-and `docs/archive/investigations/jetson-preemption-investigation.md`
-for the differential probing that established this.
+so hardware timer IRQs never reach NS-EL1/EL2 on Jetson — see
+`docs/archive/investigations/jetson-preemption-investigation.md`.
+On Pi 5 the stock firmware blocked them only while the kernel ran at
+NS-EL1
+([`pi5-stage25-irqtest-findings.md`](archive/investigations/pi5-stage25-irqtest-findings.md));
+at EL2 the tick also arrives on the firmware's built-in BL31 (pi-5-2,
+2026-12-07, `bench irq` 200 ticks,
+[capture](evidence/bench-1394/pi5-2-final-72581507.txt); see
+[`smp.md`](smp.md) "Secondary-CPU Preemption"), so the cooperative
+build is not needed for a stock Pi 5.
 
 `schedule()` calls `coop_preempt_maybe_tick()` on every entry: it
 reads `CNTPCT_EL0`, compares against the per-CPU 10 ms deadline, and
@@ -2040,4 +2047,4 @@ compile-checked only (no `PI5_FIQ_TIMER` image has been booted with it).
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 17 December 2026*
