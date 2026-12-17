@@ -3442,10 +3442,3 @@ int test_suite_net(void)
     return 0;
 #endif
 }
-
-#if !defined(ENABLE_NETWORKING)
-/* tearDown calls this on every platform; nothing to reclaim here. */
-void test_net_teardown_reclaim(void)
-{
-}
-#endif

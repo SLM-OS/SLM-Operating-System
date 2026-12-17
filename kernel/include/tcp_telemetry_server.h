@@ -63,7 +63,12 @@ void tcp_telemetry_server_autostart(void);
  * msg_router subscription, fans out to client TX rings, then drains
  * the rings to lwIP. Cheap no-op when the server is not running.
  * ============================================================================ */
+#if defined(ENABLE_NETWORKING)
 void tcp_telemetry_server_poll(void);
+#else
+/* The server is not built, so there is nothing to drain (#1246). */
+static inline void tcp_telemetry_server_poll(void) {}
+#endif
 
 /* ============================================================================
  * Diagnostics

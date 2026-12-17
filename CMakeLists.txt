@@ -1132,8 +1132,10 @@ set(KERNEL_SOURCES
     $<$<AND:$<BOOL:${ENABLE_NETWORKING}>,$<STREQUAL:${PLATFORM},X86_64>>:kernel/drivers/virtio_net_pci.c>
     # Cadence MACB/GEM driver (Pi 5 only, via RP1 southbridge) — #202
     $<$<AND:$<BOOL:${ENABLE_NETWORKING}>,$<STREQUAL:${PLATFORM},RASPI5>>:kernel/drivers/macb.c>
-    # BCM2712 VideoCore mailbox — supplies the board MAC to macb.c (#250)
-    $<$<AND:$<BOOL:${ENABLE_NETWORKING}>,$<STREQUAL:${PLATFORM},RASPI5>>:kernel/drivers/bcm_mailbox.c>
+    # BCM2712 VideoCore mailbox. Not tied to networking (#1246): besides the
+    # board MAC for macb.c (#250) it serves the SD clock, the shell's clock
+    # commands and the tryboot reboot.
+    $<$<STREQUAL:${PLATFORM},RASPI5>:kernel/drivers/bcm_mailbox.c>
     # Realtek RTL8169/RTL8168 driver (Jetson Orin Nano, via Tegra PCIe C8) — #25
     $<$<AND:$<BOOL:${ENABLE_NETWORKING}>,$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>>:kernel/drivers/eth_rtl8169.c>
     # USB core (Phase 1 of #266). Platform-neutral; HCD drivers
