@@ -20,8 +20,9 @@ struct blkdev;
  * sync operation here keeps that promise down to the card.
  *
  * Sectors are read from the card on first use and kept in RAM. Card I/O runs
- * under a sleeping lock (fs_lock.h); only the card driver itself turns
- * interrupts off, for one command of at most 8 sectors (4 KB).
+ * under a sleeping lock (fs_lock.h), with interrupts on. One write command has at
+ * most 128 sectors (64 KB); the card driver turns interrupts off only for short
+ * steps of it, at most the copy of one 512-byte block (sdhci.c).
  *
  * The functions below use FatFs, which has one shared volume and no lock
  * (#802): call them only while nothing else can (kernel_main, or a test).
@@ -87,9 +88,9 @@ uint32_t persistent_lfs_store_read_errors(struct blkdev *dev);
 /* Reads from the card for block data so far, one per command. */
 uint32_t persistent_lfs_store_reads(struct blkdev *dev);
 
-/* Longest single read or write command since the store was opened: an upper
- * bound of the time the card driver kept interrupts off. 0 for any other block
- * device. */
+/* Longest single read or write command since the store was opened, with the
+ * time other tasks ran meanwhile. Interrupts are on during most of it; the time
+ * they are off is in sdhci_get_stats(). 0 for any other block device. */
 uint32_t persistent_lfs_store_max_io_us(struct blkdev *dev);
 
 /*

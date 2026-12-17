@@ -290,8 +290,8 @@ boot-test kernel keeps the RAM disk.
 The card driver (`kernel/drivers/sdhci.c`) runs a command in short steps. It
 turns interrupts off for one step at a time; the longest step copies one
 512-byte block to or from the controller. It waits for the card with interrupts
-on. A card that stores data can be busy for a long time: on pi-5-2 one 4 KB write
-took 70 ms during the copy of an 8 MB file. Nobody else can use the controller
+on. A card that stores data can be busy for a long time: up to 58 ms at a stretch
+on pi-5-2 while a 7.9 MB file was copied. Nobody else can use the controller
 during a command. A task that wants the card or the file system meanwhile
 sleeps, and its CPU runs other tasks (#1594).
 
@@ -317,11 +317,19 @@ What can still take long, for the caller and for other users of the files:
   boot is a possible addition (#1595).
 - **Closing a large new file.** Written data stays in RAM until the close, and
   the close writes all of it to the card as one operation. Its time follows the
-  size of the file, and every other user of `/mnt/files` waits until it ends. On
-  pi-5-2 the close of a copy of 7.6 MB took 5.4 s with 4 KB per card command. The
-  store writes up to 64 KB per command, which should be faster; that is not
-  measured with this driver yet. A file that fills the 32 MB store takes
-  about four times as long.
+  size of the file, and every other user of `/mnt/files` waits until it ends. A
+  file that fills the 32 MB store takes about four times as long as the one in
+  the table.
+
+Measured on pi-5-2 (2026-12-16 and 17, profiling build `4d5717f5`):
+
+| | Copy of a 7.9 MB file | First 600-byte write after a boot, 24 MB stored |
+|---|---|---|
+| Longest time with interrupts off | 18 µs | 26 µs |
+| Timer ticks lost, on any CPU | 0 | 0 |
+| Longest operation | 5.94 s for the first copy after a boot, 2.7 to 2.8 s later | 1.14 to 1.18 s (the write itself) |
+| Longest card command (up to 64 KB) | 134 ms | |
+| Longest wait for a busy card | 58 ms | |
 
 Before #1594 a whole operation ran with interrupts off: 4.6 s on pi-5-2 for the
 first 600-byte write after a boot with 24 MB stored, with 462 timer ticks lost

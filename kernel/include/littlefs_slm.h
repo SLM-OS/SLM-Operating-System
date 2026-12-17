@@ -356,7 +356,7 @@ struct blkdev *littlefs_get_blkdev(struct lfs_mount *mnt);
 /*
  * Longest single operation on this mount since the mount, in microseconds:
  * how long another user of the files may have to wait. Interrupts are on
- * during it, except inside each card command (persistent_lfs_store_max_io_us).
+ * during it, except for the short steps of the card driver (sdhci.c).
  */
 uint32_t littlefs_max_op_us(struct lfs_mount *mnt);
 
