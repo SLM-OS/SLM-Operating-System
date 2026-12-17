@@ -1385,15 +1385,10 @@ ifeq ($(PLATFORM),X86_64)
     # (b) libm 0.2 splits its f16 paths, OR (c) Rust's
     # `x86_64-unknown-none` target gains a working f16 ABI.
     #
-    # A Debug build has no LTO (cargo's dev profile passes embed-bitcode=no,
-    # which rustc rejects together with -C lto), so it compiles all of libm and
-    # crashes on libm's SSE square root and fma, which are inline assembly with
-    # float operands. force-soft-floats leaves those out (#1248).
-    ifeq ($(BUILD_TYPE),Release)
-        RUST_RUSTFLAGS := -C lto=thin
-    else
-        RUST_DEBUG_FEATURES := --features libm/force-soft-floats
-    endif
+    # Release only: cargo's dev profile has no LTO and passes embed-bitcode=no,
+    # which rustc rejects together with -C lto (#1248). RUSTFLAGS also replaces
+    # the rustflags in runtime/.cargo/config.toml, so those apply to Debug only.
+    RUST_RUSTFLAGS := $(if $(filter Release,$(BUILD_TYPE)),-C lto=thin)
 else
     RUST_TARGET_FLAG :=
     RUST_RUSTFLAGS :=
@@ -1402,7 +1397,7 @@ endif
 .PHONY: runtime
 runtime:
 	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep)$(if $(filter ON,$(RUNTIME_TEST_HOOKS)), boot_test_hooks)$(if $(filter ON,$(RUNTIME_HEAP_STATS)), heap_stats))"
-	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(RUST_DEBUG_FEATURES) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep) $(if $(filter ON,$(RUNTIME_TEST_HOOKS)),--features boot_test_hooks) $(if $(filter ON,$(RUNTIME_HEAP_STATS)),--features heap_stats)
+	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep) $(if $(filter ON,$(RUNTIME_TEST_HOOKS)),--features boot_test_hooks) $(if $(filter ON,$(RUNTIME_HEAP_STATS)),--features heap_stats)
 
 # The runtime the test kernel links: lockdep on unless LOCKDEP=OFF, and
 # the boot-test hooks (cargo feature boot_test_hooks, #1365 S5) and the

@@ -693,9 +693,10 @@ make BUILD_TYPE=Release kernel  # Default (BUILD_TYPE ?= Release); optimized, LT
 make BUILD_TYPE=Debug kernel    # dev profile: unoptimised, no LTO
 ```
 
-An x86-64 Debug build adds `--features libm/force-soft-floats` (Makefile):
-without LTO all of libm is compiled, and the rustc-LLVM soften-operand crash
-(#141) stops it at libm's SSE inline assembly (#1248).
+On x86-64 the Makefile sets `RUSTFLAGS` for Release (`-C lto=thin`, #141),
+which replaces the `rustflags` in `.cargo/config.toml`; a Debug build uses
+that file's flags. Don't turn on SSE there: with this target's soft-float ABI
+it miscompiles (#1248).
 
 ---
 
