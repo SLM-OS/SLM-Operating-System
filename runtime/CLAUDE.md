@@ -690,8 +690,13 @@ make runtime-clean   # Cleans runtime build
 Debug vs Release:
 ```bash
 make BUILD_TYPE=Release kernel  # Default (BUILD_TYPE ?= Release); optimized, LTO enabled
-make BUILD_TYPE=Debug kernel
+make BUILD_TYPE=Debug kernel    # dev profile: unoptimised, no LTO
 ```
+
+On x86-64 the Makefile sets `RUSTFLAGS` for Release (`-C lto=thin`, #141),
+which replaces the `rustflags` in `.cargo/config.toml`; a Debug build uses
+that file's flags. Don't turn on SSE there: with this target's soft-float ABI
+it miscompiles (#1248).
 
 ---
 

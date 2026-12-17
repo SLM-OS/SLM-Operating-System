@@ -1391,7 +1391,11 @@ ifeq ($(PLATFORM),X86_64)
     # Revisit once: (a) the upstream LLVM legalizer fix lands, OR
     # (b) libm 0.2 splits its f16 paths, OR (c) Rust's
     # `x86_64-unknown-none` target gains a working f16 ABI.
-    RUST_RUSTFLAGS := -C lto=thin
+    #
+    # Release only: cargo's dev profile has no LTO and passes embed-bitcode=no,
+    # which rustc rejects together with -C lto (#1248). RUSTFLAGS also replaces
+    # the rustflags in runtime/.cargo/config.toml, so those apply to Debug only.
+    RUST_RUSTFLAGS := $(if $(filter Release,$(BUILD_TYPE)),-C lto=thin)
 else
     RUST_TARGET_FLAG :=
     RUST_RUSTFLAGS :=

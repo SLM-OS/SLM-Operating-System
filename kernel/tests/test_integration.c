@@ -126,14 +126,18 @@ extern void test_lua_teardown_reclaim(void);
 
 /* Defined in test_net.c. Puts back a real network driver if a test
  * failed while the link-test wrapper was installed (#1347). */
+#if defined(ENABLE_NETWORKING)
 extern void test_net_teardown_reclaim(void);
+#endif
 
 void tearDown(void)
 {
     /* Reclaim any lua_State that escaped its test (#374). Runs on
      * every platform — Lua suite is platform-neutral. */
     test_lua_teardown_reclaim();
+#if defined(ENABLE_NETWORKING)
     test_net_teardown_reclaim();
+#endif
 
 #if defined(PLATFORM_RASPI5)
     if (!Unity.current_test) return;

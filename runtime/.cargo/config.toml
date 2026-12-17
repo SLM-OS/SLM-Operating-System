@@ -31,8 +31,8 @@ rustflags = [
     "-C", "link-arg=-nostdlib",
     "-C", "link-arg=-static",
     "-C", "relocation-model=static",
-    # SSE/SSE2 are baseline for x86_64, but make it explicit for
-    # consistency with aarch64. SIMD paths are aarch64-only today; this
-    # is forward-looking in case x86 gains SSE intrinsics.
-    "-C", "target-feature=+sse,+sse2",
+    # Don't add +sse here (#1248). This target uses the soft-float ABI, and
+    # with SSE on rustc 1.94.1 either crashes ("Do not know how to soften this
+    # operator's operand!", #141) or, unoptimised, copies only every second
+    # byte of a struct.
 ]
