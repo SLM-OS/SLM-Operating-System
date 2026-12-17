@@ -263,7 +263,9 @@ one message and confirming both in the next works.
    Declare each with labctl's `record_change` (#86) as it is made, and list
    them in the release summary too.
 7. **Capture the boot at once:**
-   `serial_capture(<sbc>, timeout=120, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:", tail=40)`.
+   `serial_capture(<sbc>, timeout=120, until_pattern="slmos>|PANIC|panic|Unhandled Exception|L4TLauncher|login:")`.
+   Scan all of it: an `[ERROR]` line that is not on the deploy skill's
+   known-errors list fails the boot.
    The banner comes about 40 s after the script's reboot and `slmos>` a few
    seconds later (jetson-nano-2, 2026-12-02); on jetson-nano-1 `slmos>` came
    36.5 s after the script returned (2026-12-08, build `296a68c6`). If the capture times out with
@@ -513,7 +515,7 @@ report, and after a fix run the whole series again. Always leave out
    (backup, flush, on-disk check; no reboot).
 3. Run 1 by hand: `ssh root@<ip> systemctl poweroff`, ping stops,
    `power_off`, at least 45 s, `power_on`, capture and `kernel status`.
-4. The other runs: `boot_test(<sbc>, expect_pattern="slmos>", runs=<=3, timeout=120)`.
+4. The other runs: `boot_test(<sbc>, expect_pattern="slmos>", runs=<=3, timeout=120, output_dir=...)`.
 5. Path A, `--restore <ip>`, `--check`, and back to SLM-OS as in step 9 of the
    test run.
 
@@ -541,7 +543,7 @@ towards CLAUDE.md's 10 cold boots: say in the report that the boots were warm.
    `power_off`, at least 45 s, `power_on` (never `power_cycle` after an OS
    poweroff, #1329). The board boots SD Linux, the hook reboots it, and SLM-OS
    comes up: capture until `slmos>` (timeout 240 s) and check `kernel status`.
-5. `boot_test(<sbc>, expect_pattern="slmos>", runs=<=2, timeout=240)` until
+5. `boot_test(<sbc>, expect_pattern="slmos>", runs=<=2, timeout=240, output_dir=...)` until
    the remaining N-2 runs are done; each starts from a running SLM-OS. Each
    run is power-on, SD Linux, the hook's 15 s cancel window, the reboot and
    SLM-OS.
