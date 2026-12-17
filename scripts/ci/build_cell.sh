@@ -72,7 +72,7 @@ grep -q 'will be CPU-only' "$LOG" && notes+=("no nvcc: operator-library SASS not
 grep -q 'ENABLE_GSP_FIRMWARE=ON but' "$LOG" && notes+=("no /lib/firmware GSP blobs: ENABLE_GSP_FIRMWARE auto-disabled")
 grep -q 'Rust lib:   (not built yet' "$LOG" && notes+=("Rust runtime library missing at configure: C stubs linked")
 
-errors=$(grep -nE '(error|Error|ERROR)[: ]|\*\*\*|FATAL' "$LOG" | head -20)
+errors=$(grep -nE 'undefined reference|(error|Error|ERROR)[: ]|\*\*\*|FATAL' "$LOG" | head -20)
 
 R_MAKE_ARGS="$make_args" R_EXTRA="$extra" R_CFLAGS="$cflags" R_RC=$rc R_SECS=$secs \
 R_TOTAL=$total R_UNIQ=$uniq R_CMAKE_W=$cmake_w R_ERRORS="$errors" \
