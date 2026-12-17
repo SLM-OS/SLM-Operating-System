@@ -594,7 +594,7 @@ the channel's handoff is installed, and it:
    contiguous chunks behind one GPU VA range. The boot passes no size;
    run `nvgpu oplib wpool <MB>` (1536 for Qwen2.5-1.5B Q4_K_M) before
    `slm load`. Every chunk is CPU-reachable, so
-   `slm_runtime_stage_weight` copies with memcpy + cache clean: no
+   `slm_runtime_stage_weight` copies with memcpy + cache clean, then evicts the GPU L2: no
    bounce slot, no copy engine;
 5. invalidates the VM's TLB once, then runs `oplib_probe_run()` (the
    tier flip).

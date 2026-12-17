@@ -141,6 +141,7 @@ volatile int switch_window_ticks_seen;
 
 struct task *volatile switch_window_ipi_task;
 struct switch_window_ipi switch_window_ipi;
+struct switch_window_self switch_window_self;
 
 static uint64_t resched_irqs_taken(uint32_t cpu)
 {
@@ -183,6 +184,51 @@ static void switch_window_hold_for_ipi(void)
     __atomic_store_n(&w->left, w->entered, __ATOMIC_RELEASE);
 }
 
+static bool self_hold_asleep(const struct task *s)
+{
+    return __atomic_load_n(&s->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED;
+}
+
+/* Third mode (header): runs on the holding CPU, caller's IRQ state. */
+static void switch_window_hold_for_self_wake(void)
+{
+    struct switch_window_self *w = &switch_window_self;
+    struct task *s = w->sleeper;
+    uint32_t cpu = cpu_id();
+    uint64_t f = timer_get_frequency();
+    uint64_t n0 = resched_irqs_taken(cpu);
+    uint32_t k0 = sched_diag[cpu].tick;
+    bool asleep = self_hold_asleep(s);
+
+    w->masked = irqs_masked();
+    if (!w->masked && asleep) {
+        uint64_t t0 = timer_get_count();
+        if (w->irq_wake) {
+            irq_flags_t fl = irq_save();
+            task_sleep_wake(s);
+            irq_restore(fl);
+        } else {
+            uint64_t due = s->wake_time_ns;     /* a counter value */
+            while (timer_get_count() < due && self_hold_asleep(s)) {
+            }
+            timer_force_tick();
+        }
+        while (self_hold_asleep(s) && timer_get_count() - t0 < f / 20u) {
+        }
+        /* If another CPU's tick woke it, let that CPU's reschedule
+         * interrupt arrive, so the count below shows it. */
+        t0 = timer_get_count();
+        while (timer_get_count() - t0 < f / 5000u) {
+        }
+    }
+    w->own = !w->masked && asleep && !self_hold_asleep(s) &&
+             resched_irqs_taken(cpu) == n0 &&
+             (w->irq_wake || sched_diag[cpu].tick != k0) ? 1u : 0u;
+    w->tick = sched_diag[cpu].tick;
+    w->end = timer_get_count();
+    __atomic_store_n(&w->entered, w->entered + 1u, __ATOMIC_RELEASE);
+}
+
 /* Run-4 critic window patch (critic-window-experiment.patch): in the
  * outgoing switch window, after rq_unlock and before switch_to, hold the
  * window open 25 ms for one chosen outgoing task that went back to READY,
@@ -192,6 +238,11 @@ void switch_window_hold(struct task *current)
     if (current && current == switch_window_ipi_task &&
         current->state == TASK_BLOCKED) {
         switch_window_hold_for_ipi();
+        return;
+    }
+    if (current && current == switch_window_self.task &&
+        current->state == TASK_BLOCKED) {
+        switch_window_hold_for_self_wake();
         return;
     }
     if (switch_window_on && current && current == switch_window_task &&

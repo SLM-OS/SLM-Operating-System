@@ -65,8 +65,16 @@ static int cold_tlb_l(void *ctx)
     return slm_gpu_call_locked(cold_tlb_locked_cb, ctx);
 }
 
+/* Staging calls this with the dispatch lock already held. */
+static int cold_evict(void *ctx)
+{
+    (void)ctx;
+    return ga10b_l2_evict_sysmem() == 0 ? OPLIB_AS_OK : OPLIB_AS_ERR_BUSY;
+}
+
 static void cold_lock_ops(void)
 {
+    g_cold.as.evict = cold_evict;
     g_cold.raw_tlb_invalidate = g_cold.as.tlb_invalidate;
     if (g_cold.raw_tlb_invalidate != NULL) {
         g_cold.as.tlb_invalidate = cold_tlb_l;
@@ -221,7 +229,7 @@ static int tlb_invalidate(void)
 }
 
 /* The built pool becomes usable once the GPU's TLB has dropped any
- * stale walk of its VA range. Invalidate, publish and reset the bump
+ * stale walk of its VA range. Invalidate, publish and reset the
  * allocator in one locked step, so slm_runtime_stage_weight (which runs
  * under the dispatch lock) never sees the pool half-published. */
 static int wpool_publish_cb(void *ctx)

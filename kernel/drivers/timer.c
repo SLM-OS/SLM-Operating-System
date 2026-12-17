@@ -181,6 +181,14 @@ void timer_stop(void)
 }
 
 
+#if defined(CONFIG_SWITCH_WINDOW_TEST)
+void timer_force_tick(void)
+{
+    write_timer_tval(0);        /* due now; timer_handler reloads it */
+    __asm__ volatile("isb" ::: "memory");
+}
+#endif
+
 /*
  * Timer interrupt handler.
  */

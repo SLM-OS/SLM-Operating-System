@@ -481,8 +481,10 @@ may have just gained work on its run queue. API in
   `smp_wake_sgi_seen[cpu]`; the idle loop skips its WFI while that is
   set (read in the masked pre-WFI check, cleared before `yield()`), so an
   SGI taken while idle runs outside WFI is not lost; `yield()` schedules.
-  A new idle branch that WFIs on these builds must test
-  `smp_idle_wake_seen()` in its masked check. Because an idle target now
+  A new idle branch that waits must use `idle_may_wait()` (`sched.c`) as
+  its masked check: it tests that record, `switch_in_waiting` and the
+  CPU's own run queue (a task a handler queued on its own CPU sends no
+  SGI, #1558). Because an idle target now
   runs a task as soon as it is added, `scheduler_add_task()` hands the task
   over: read anything needed (its id) before the add, and release a task a
   test queued with `scheduler_terminate_task()` + `task_destroy()`, never
@@ -501,7 +503,7 @@ may have just gained work on its run queue. API in
   local timer. Inside the switch window (`preempt_disabled`, #1236) it
   must not call `schedule()`: it records the dropped kick in
   `smp_resched_ipi_dropped[cpu]`, and the idle loop tests that record
-  (`smp_idle_wake_seen()`) between `cli` and `sti; hlt` and skips the
+  (in `idle_may_wait()`) between `cli` and `sti; hlt` and skips the
   halt (#1396). A new x86 idle branch that halts must make the same test.
   Runs on the interrupted task's stack (IST=0), as does
   the LAPIC timer: a vector that can `schedule()` from the ISR must

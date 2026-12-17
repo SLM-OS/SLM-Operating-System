@@ -235,13 +235,13 @@ what ends the wait when another CPU queues a task, depends on the build:
 
 | Build | CPU | Waits in | Checked, masked, before waiting | A wake from another CPU ends the wait |
 |---|---|---|---|---|
-| QEMU; Pi 5 default; Jetson default (`JETSON_HW_TICK=ON`) | all | WFI, IRQs masked | `idle_waiting()` and `smp_idle_wake_seen()` | at once: SGI 1 |
+| QEMU; Pi 5 default; Jetson default (`JETSON_HW_TICK=ON`) | all | WFI, IRQs masked | `idle_may_wait()` | at once: SGI 1 |
 | Jetson with `JETSON_HW_TICK` or `SECONDARY_PREEMPT` off | 0 | does not wait: calls `yield()` in a loop. With `JETSON_HW_TICK=OFF` no timer interrupt would end a WFI; with only `SECONDARY_PREEMPT` off it takes the same branch | not applicable | at its next `yield()` |
-| | 1-5 | WFE | `idle_waiting()`, with nothing unmasked first. No wake record is needed: SEV is latched in the event register | at once: SEV |
-| Pi 5 `SECONDARY_PREEMPT=OFF` (needs the patched BL31 for CPU 0's tick) | 0 | WFI, IRQs masked | `idle_waiting()` only | **at its next tick, up to 10 ms** (SEV does not end WFI) |
+| | 1-5 | WFE | `idle_may_wait()`, with nothing unmasked first. No wake record is needed: SEV is latched in the event register | at once: SEV |
+| Pi 5 `SECONDARY_PREEMPT=OFF` (needs the patched BL31 for CPU 0's tick) | 0 | WFI, IRQs masked | `idle_may_wait()`; no wake record on this build | **at its next tick, up to 10 ms** (SEV does not end WFI) |
 | | 1-3 | WFE | as above | at once: SEV |
-| Pi 5 `PI5_FIQ_TIMER` (experimental) | all | WFI, IRQ and FIQ masked | `idle_waiting()` only | **at its next tick, up to 10 ms** |
-| x86-64 | all | `sti; hlt` after `cli` | `idle_waiting()` and `smp_idle_wake_seen()` | at once: vector 49 |
+| Pi 5 `PI5_FIQ_TIMER` (experimental) | all | WFI, IRQ and FIQ masked | `idle_may_wait()`; no wake record on this build | **at its next tick, up to 10 ms** |
+| x86-64 | all | `sti; hlt` after `cli` | `idle_may_wait()` | at once: vector 49 |
 
 The first row is exactly the set of ARM64 builds that define `SMP_NOTIFY_SGI`
 (`kernel/include/smp.h`). The branches are chosen in this order: `PLATFORM_X86_64`; on Pi 5
@@ -250,9 +250,8 @@ and Jetson `PI5_FIQ_TIMER`, then `SECONDARY_PREEMPT` (on Jetson together with
 each CPU takes its own 100 Hz tick (`timer_start()` in `scheduler_start()`), so a wake that
 is lost costs at most 10 ms there and does not hang the CPU.
 
-Two records make the masked check cover wakes from other CPUs. A new idle branch that waits
-in WFI or HLT must test both. `smp_idle_wake_seen()` exists on every build and returns false
-where no wake interrupt is sent, so testing it is always safe:
+`idle_may_wait()` (`sched.c`) is that masked check, and every idle branch that waits must
+use it. It tests three things:
 
 - **`idle_waiting()`**: a queued task that `schedule()` refused to switch in because
   its old CPU has not released it yet (`on_cpu`). Idle polls for that release instead
@@ -261,12 +260,21 @@ where no wake interrupt is sent, so testing it is always safe:
   longer end the wait. On ARM64 it is `smp_wake_sgi_seen[cpu]`, set by every SGI 1
   taken. On x86-64 it is `smp_resched_ipi_dropped[cpu]`, set only when the IPI
   arrived inside the switch window and could not call `schedule()`. On both, the idle
-  loop clears it with `smp_idle_wake_clear()` just before its `yield()`.
+  loop clears it with `smp_idle_wake_clear()` just before its `yield()`. Builds that send
+  no wake interrupt have no record and the function returns false.
+- **The CPU's own run queue is not empty** (#1558). This covers a task the CPU queued for
+  itself from an interrupt handler: `smp_notify_cpu()` skips the calling CPU, so there is
+  neither an interrupt nor a record. A tick that lands in the switch window does this when
+  it wakes a sleeper, because it cannot reschedule there. A device interrupt that wakes a
+  task (RTL8168, Hailo) never reschedules, so it does this in the switch window, in the
+  trampoline, and between idle's `schedule()` and this masked check. Before this test the
+  CPU then waited with the task queued until its next interrupt, at most one tick (10 ms).
+  A device interrupt that itself ended the wait was never late: idle's `yield()` follows. The
+  queue head is read without the lock, which is enough: this CPU's handlers are masked,
+  and a remote insert the read misses is followed by its own interrupt.
 
-One case has no record. A tick that lands in the switch window can wake a sleeper onto its
-own CPU. `smp_notify_cpu()` skips the calling CPU, and the tick does not reschedule inside
-the window, so a CPU that is going idle then waits with that task queued until its next
-tick, at most 10 ms (#1558, from reading the code).
+A queued task cannot keep idle spinning: `schedule()` switches in the head of the queue
+without looking at affinity or isolation, or sets the `idle_waiting()` record.
 
 `COOP_PREEMPT` does not change how a CPU idles; it adds a synthetic tick at the
 entry of `schedule()` (`coop_preempt_maybe_tick()`) where the timer interrupt is not
@@ -540,8 +548,13 @@ cpu_count` (stale `task->assigned_cpu` values from a prior migration).
   #1438) and the same-CPU IPC cost (#1546): `scheduler.md`, "Known limits".
 - `PI5_FIQ_TIMER` cannot deliver the tick as an FIQ on the shipped firmware (#1440,
   #1507) and keeps the 10 ms wake.
-- A sleeper woken by a tick inside its own CPU's switch window can wait one more tick
-  (#1558).
+- A tick that lands in the switch window does not reschedule. If the CPU is switching to
+  another task, not to idle, a sleeper that tick woke on the same CPU waits for the next
+  `schedule()`, at most one tick. #1558 covered the switch to idle.
+- The same delay, at most one tick, remains in the ELR trampoline (`SECONDARY_PREEMPT`
+  builds). If its `schedule()` does not switch, `preempt_disabled` stays set until the
+  trampoline clears it. A tick in that stretch can queue a sleeper on the same CPU but
+  cannot reschedule, and an interrupted task other than idle then runs on.
 - The per-CPU placement `bench smp` reports is not reliable (#1200).
 - `smp_boot.S` and `STACK_SIZE` disagree on the boot-stack size (#1403).
 
