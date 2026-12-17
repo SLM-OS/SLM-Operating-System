@@ -116,10 +116,10 @@ the shell is in [`getting-started.md`](getting-started.md).
 | `make kernel-rebuild`, `make runtime-rebuild` | Clean, then build (not under `make -j`, #1151) |
 
 Use these instead of `rm -rf`. A clean is needed after installing something
-the configure step looks for: CMake records a missing GSP firmware or GA10B
-firmware directory in its cache, so `make kernel-clean` is the step after
-installing either (seen in the container check: the x86-64 build failed again
-after the firmware was installed, until the clean).
+the configure step looks for, such as the GA10B firmware directory: CMake
+records it as missing in its cache, so `make kernel-clean` is the step after
+installing it. The x86-64 GSP firmware needs no clean: the next build finds it
+and reconfigures (#1247).
 
 ---
 
@@ -210,7 +210,7 @@ Any other CMake option is passed with
 | Make variable | QEMU | Pi 5 | Jetson | x86-64 | Effect |
 |---|---|---|---|---|---|
 | `PLATFORM` | `QEMU_VIRT` | `RASPI5` | `JETSON_ORIN_NANO` | `X86_64` | Target platform |
-| `BUILD_TYPE` | Release | Release | Release | Release | `Debug` for `-O0 -g` (x86-64 Debug does not build, #1248) |
+| `BUILD_TYPE` | Release | Release | Release | Release | `Debug` for `-O0 -g` in C and the unoptimised dev profile in Rust |
 | `AI_SCHED` | OFF | ON | ON | OFF | AI scheduler policies (MLP, PPO) with compiled-in weights |
 | `AI_WEIGHTS` | synthetic | synthetic | synthetic | synthetic | `real` for the fine-tuned scheduler weights (only with `AI_SCHED=ON`) |
 | `WORK_STEALING` | OFF | ON | ON | ON | Per-CPU work stealing |
@@ -248,7 +248,9 @@ bug in the inventory.
 
 **Firmware and model blobs.** Two platform builds look for files outside the
 repository at configure time: x86-64 embeds the GA107 GSP firmware from
-`/lib/firmware/nvidia/ga107/gsp/` (setup step 2, #1247), and Jetson embeds the
+`/lib/firmware/nvidia/ga107/gsp/` (setup step 2; without it, or with
+`-DENABLE_GSP_FIRMWARE=OFF`, the kernel builds without firmware for the
+discrete GPU), and Jetson embeds the
 GA10B firmware from `~/jetson-ga10b-firmware` when that directory exists
 (`GA10B_FIRMWARE_DIR`), plus the GPU kernels in
 `scripts/cuda/operator_library/`. A Jetson image built without them boots with

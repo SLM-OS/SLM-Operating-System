@@ -23,23 +23,23 @@ line in `~/.profile` as well and run make through a login shell,
 `make check-tools` exits 1 and ends with `Missing required tool(s): ...`
 naming each one; `[WARN]` lines are optional tools and do not fail it.
 
-### x86-64: `#error "GSP_FW_*_PATH defines must be supplied by the build system"`
+### x86-64: CMake warns `ENABLE_GSP_FIRMWARE=ON but /lib/firmware/nvidia/ga107/gsp not found`
 
-The x86-64 kernel embeds NVIDIA's GA107 GSP firmware from
-`/lib/firmware/nvidia/ga107/gsp/`, and the build stops in
-`nvidia_gsp_firmware.S` without it, whatever `ENABLE_GSP_FIRMWARE` says
-(#1247). Install it, then clean, because the failed configure cached the
-firmware as absent:
+The x86-64 kernel embeds NVIDIA's GA107 GSP firmware for the discrete GPU from
+that directory. Without it the kernel builds and runs, and GSP bring-up finds
+no firmware. `-DENABLE_GSP_FIRMWARE=OFF` (in `EXTRA_KERNEL_CMAKE_ARGS`) builds
+the same image without the warning. To embed the firmware, install it and build
+again; no clean is needed:
 
 ```bash
 sudo apt install -y linux-firmware-nvidia-graphics zstd
-make kernel-clean && make kernel PLATFORM=X86_64
+make kernel PLATFORM=X86_64
 ```
 
 ### A newly installed file or tool is not picked up
 
-CMake caches what it found at the first configure (firmware directories, the
-operator library). After installing something the configure looks for, run
+CMake caches what it found at the first configure (the GA10B firmware
+directory, the operator library). After installing something the configure looks for, run
 `make kernel-clean` (or `make kernel-test-clean`). A change of `PLATFORM` or
 of any Make option needs no clean: the build directory is reconfigured
 automatically ([`building.md`](building.md#when-a-build-directory-reconfigures)).

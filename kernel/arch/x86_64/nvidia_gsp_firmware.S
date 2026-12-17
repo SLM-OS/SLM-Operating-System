@@ -14,7 +14,13 @@
  *
  * GSP_FW_DIR must be defined by CMake to the absolute path to the
  * extracted firmware directory.
+ *
+ * Empty without ENABLE_GSP_FIRMWARE, which CMake also turns off on a host
+ * without the firmware package (#1247). x86_gsp_firmware_get() then reports
+ * every blob as missing.
  */
+
+#if defined(ENABLE_GSP_FIRMWARE)
 
 #if !defined(GSP_FW_GSP_PATH) || !defined(GSP_FW_BOOTLOADER_PATH) || \
     !defined(GSP_FW_BOOTER_LOAD_PATH) || !defined(GSP_FW_BOOTER_UNLOAD_PATH)
@@ -50,5 +56,7 @@ gsp_fw_booter_load_end:
 gsp_fw_booter_unload_start:
     .incbin xstr(GSP_FW_BOOTER_UNLOAD_PATH)
 gsp_fw_booter_unload_end:
+
+#endif /* ENABLE_GSP_FIRMWARE */
 
 .section .note.GNU-stack, "", @progbits

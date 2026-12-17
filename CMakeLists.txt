@@ -2624,6 +2624,15 @@ if(ENABLE_GSP_FIRMWARE AND GSP_CHIP)
             "-DENABLE_GSP_FIRMWARE=OFF. Disabling automatically."
         )
         set(ENABLE_GSP_FIRMWARE OFF)
+        # Configure again when the firmware is installed (#1247). A missing
+        # path can't be watched (it would reconfigure on every build), so watch
+        # the nearest directory that exists: its mtime changes when the next
+        # one down is created in it.
+        set(_gsp_watch "/lib/firmware/nvidia/${GSP_CHIP}")
+        while(NOT EXISTS "${_gsp_watch}")
+            get_filename_component(_gsp_watch "${_gsp_watch}" DIRECTORY)
+        endwhile()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_gsp_watch}")
     endif()
 endif()
 
