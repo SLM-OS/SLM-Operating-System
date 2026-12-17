@@ -39,14 +39,10 @@ int sched_hef_init(void)
         return -1;
     }
 
-    int f = littlefs_file_open(mnt, "/scheduler_mlp.hef",
-                               LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    if (f < 0) {
-        uart_puts("[WARN] sched_hef_init: open /scheduler_mlp.hef failed\r\n");
+    if (littlefs_put_file(mnt, "/scheduler_mlp.hef", sched_hef_start, len) != 0) {
+        uart_puts("[WARN] sched_hef_init: writing /scheduler_mlp.hef failed\r\n");
         return -1;
     }
-    (void)littlefs_file_write(mnt, f, sched_hef_start, len);
-    littlefs_file_close(mnt, f);
 
     uart_puts("[INFO] sched_hef_init: wrote /mnt/files/scheduler_mlp.hef\r\n");
     return 0;

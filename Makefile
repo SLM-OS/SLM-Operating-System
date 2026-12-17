@@ -2180,13 +2180,19 @@ else
 		tail -30 $(TEST_OUTPUT); \
 		exit 1; \
 	fi
+ifeq ($(PLATFORM)$(filter ON,$(STEAL_RACES)),QEMU_VIRT)
+	@# A recipe line, not a prerequisite: it builds a production kernel, which
+	@# shares runtime/target with the test kernel, so it runs after that build.
+	@$(MAKE) --no-print-directory test-files-persist
+endif
 endif
 
 # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
 # "Cross-CPU Wake Tests"), QEMU ARM64 or PLATFORM=X86_64, test kernels in
 # their own build directories:
 #   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
-#           switch window of a CPU going idle. ARM64 also RACE_INJECT=ON: the
+#           switch window of a CPU going idle, by another CPU and by that
+#           CPU itself (#1558). ARM64 also RACE_INJECT=ON: the
 #           wake forced into the idle loop's pre-WFI window, the spawned-task
 #           id and the test release of a task already picked.
 #   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
@@ -2197,10 +2203,10 @@ endif
 #           scheduler with no tick pending; each must do it under its own id.
 # A test that fails, never runs or is ignored fails the target.
 ifeq ($(PLATFORM),X86_64)
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
 else
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
 endif
 SCHED_WAKE_APSTART_TESTS := test_ap_scheduler_start_own_cpu,test_ap_pending_boot_tick_does_not_switch
@@ -2254,7 +2260,7 @@ endif
 		-m $(QEMU_TEST_MEMORY) -nographic \
 		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
 		$(SW_BOOT) > $(SW_LOG) 2>&1; rc=$$?; \
-	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
+	grep -a "picked-release\|xwake-grade\|xwake-prewfi cpu\|xwake-window cpu\|xwake-own\|xwake-pp-slow\|xwake-spawn\|x86-memmap\|\[AP-START\]\|\[PDW\] violation\|\[FILTER\] \[" $(SW_LOG); \
 	if [ $$rc -ne $(SW_RC_OK) ] || ! grep -aq "\[FILTER\] \[PASS\]" $(SW_LOG) || \
 	   grep -aq "\[FILTER\].*\(\[FAIL\]\|ignored=[1-9]\)" $(SW_LOG); then \
 		echo "[FAIL] $(or $(SW_TARGET),test-sched-wake) $(SW_NAME) (qemu rc=$$rc, $(SW_LOG))"; exit 1; \
@@ -2292,6 +2298,26 @@ else
 ifeq ($(TEST_FILTER),)
 test: test-x86-memmap
 endif
+endif
+
+# #1551: a file in /mnt/files survives a restart when the board has an SD
+# card, and sync, shutdown and reboot save open ones (#1561). Boots a
+# production kernel six times with one FAT32 card image
+# (scripts/test-files-persist.sh); the boot-test kernel has no shell and its
+# suites rewrite the card. Own build directory, so build/kernel keeps the
+# platform it was built for. QEMU ARM64 only: the x86-64 build has no SD
+# card driver. The last step of `make test` there; needs mtools.
+FILES_PERSIST_BUILD_DIR := $(BUILD_DIR)/kernel-files-persist
+FILES_PERSIST_TIMEOUT ?= 120
+
+.PHONY: test-files-persist
+test-files-persist:
+ifneq ($(PLATFORM),QEMU_VIRT)
+	@echo "test-files-persist runs on PLATFORM=QEMU_VIRT only"; exit 1
+else
+	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(FILES_PERSIST_BUILD_DIR)
+	@QEMU_GUARD="$(QEMU_GUARD)" bash scripts/test-files-persist.sh \
+	    $(FILES_PERSIST_BUILD_DIR)/slmos.elf $(FILES_PERSIST_TIMEOUT)
 endif
 
 # #1262/#1505/#1512 forcing tests (scheduler-correctness gauntlet S4,

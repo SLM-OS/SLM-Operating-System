@@ -20,6 +20,7 @@ Interactive shell, command surface, observability commands, multi-session.
 | ONNX model commands (`model load/list/info/infer/infer-file/bench/profile/pools/stats/gpu/unload/swap`) | ✅ | ✅ | ✅ | ✅ |
 | Language model commands (`slm load/launch/prompt/stream/stop/stats/runner/ask`) | ✅ | ✅ | ✅ (CPU and GPU) | ✅ |
 | Filesystem commands | ✅ | ✅ | ✅ | ✅ |
+| `sync`, `shutdown`, `reboot` (save `/mnt/files` first, #1561) | ✅ | ✅ on pi-5-2, 2026-12-16; `force` not run on a board | ✅ `sync` and `shutdown` on jetson-nano-2, 2026-12-16 (`/mnt/files` is a RAM disk); `force` not run on a board | 🟡 `shutdown` halts, no power-off |
 | Component commands (`component list/run/swap/register/status`) | ✅ | ✅ | ✅ | 🟡 no EL0 |
 | Message router (`msg send/list/subscribe`) | ✅ | ✅ | ✅ | ✅ |
 | Network commands (`net` incl. `linklog`/`dhcpbench`/`pump`, `ping`, `ifconfig` incl. `<if> down\|up`, `netstat`, `tcpsh`) | ✅ | ✅ | ✅ (RJ45 and USB CDC-ECM) | ✅ |

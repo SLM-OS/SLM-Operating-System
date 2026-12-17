@@ -677,7 +677,7 @@ When a high-priority task attempts to lock a mutex held by a lower-priority task
 2. If the holder is waiting in a run queue and the queue order no longer holds, it is moved to the position its new priority calls for (`sched_reposition_task`); the queue is ordered at insertion, so it would otherwise stay behind everything queued ahead of its old position
 3. `pi_priority` is a floor on every recompute of `effective_priority` (`update_deadline_boost`), so the boost survives the holder being preempted, yielding or being re-queued. A deadline boost above it still wins
 4. When the holder releases the last PI mutex it holds (`task->pi_mutexes_held`), `pi_priority` is cleared and `effective_priority` recomputed. A new owner by hand-off takes its `pi_priority` from the waiters still queued
-5. Each boost is logged: `"PI: Boosting task 'X' (pri N->M) for waiter 'Y'"`
+5. A build with debug output logs each boost (`"PI: Boosting task 'X' (pri N->M) for waiter 'Y'"`). Normal builds do not: the mutex guard is held with interrupts off, and a console line takes about 7 ms
 
 ```
 Before PI:
@@ -1122,7 +1122,9 @@ Context switches occur:
 The context switch saves/restores:
 - Callee-saved registers (x19-x30)
 - Stack pointer (SP)
+- Registers that EL0 code owns (SP_EL0, TPIDR_EL0), for every task (#1562)
 - FPU/SIMD registers (v0-v31, fpcr, fpsr) - eager save
+- Interrupt mask (DAIF), restored last
 
 ## Configuration
 
@@ -1577,6 +1579,10 @@ A kick that lands while the target is inside its switch window
 (`preempt_disabled` set) must not call `schedule()`: `resched_ipi_handler()`
 records it in `smp_resched_ipi_dropped[cpu]`, and `idle_task_func()` tests
 that record between `cli` and `sti; hlt` and skips the halt (#1396).
+
+A task that an interrupt handler queues on its own CPU sends no notification.
+The idle loop covers it by testing its own run queue before it waits
+(`idle_may_wait()`, #1558; `docs/smp.md` "Idle and wake, by build").
 
 ## Periodic load rebalance (`sched_rebalance_tick`)
 

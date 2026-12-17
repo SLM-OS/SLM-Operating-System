@@ -181,6 +181,10 @@ unsafe extern "C" {
         out_gpu_va: *mut u64,
     ) -> i32;
 
+    /// Give back a tensor `slm_runtime_stage_weight` staged: its GPU VA
+    /// and length (#1556). 0, or -1 when no staged tensor matches.
+    fn slm_runtime_release_weight(gpu_va: u64, len: u64) -> i32;
+
     /// W4: dispatch EMBEDDING against a GPU-resident table previously
     /// staged via `slm_runtime_stage_weight`. Output FP16 row of
     /// `embedding_length * 2` bytes is written into `out_cpu_out`.
@@ -248,17 +252,70 @@ unsafe fn slm_runtime_dispatch_rmsnorm_simt(
     -1
 }
 
-/// `cargo test` stub for `slm_runtime_stage_weight`. Same
-/// "always-fail" shape as the dispatch stubs so backend tests can
-/// verify the `BackendError::NotAvailable` fall-through without
-/// staging a real GPU channel.
+/// `cargo test` stand-in for the kernel's weights pool: the tensors this
+/// thread has staged, or `None` (the default) for a boot with no pool,
+/// where staging fails. The kernel tests run the real pool.
+#[cfg(test)]
+pub(crate) mod test_pool {
+    use alloc::vec::Vec;
+    use core::cell::RefCell;
+
+    std::thread_local! {
+        static LIVE: RefCell<Option<Vec<(u64, u64)>>> = const { RefCell::new(None) };
+        static NEXT: core::cell::Cell<u64> = const { core::cell::Cell::new(0x1000) };
+    }
+
+    /// Give this thread an empty pool, or take it away.
+    pub fn enable(on: bool) {
+        LIVE.with(|l| *l.borrow_mut() = on.then(Vec::new));
+    }
+
+    /// Tensors staged and not released.
+    pub fn live() -> usize {
+        LIVE.with(|l| l.borrow().as_ref().map_or(0, Vec::len))
+    }
+
+    pub fn stage(len: u64) -> Option<u64> {
+        LIVE.with(|l| {
+            let mut l = l.borrow_mut();
+            let live = l.as_mut()?;
+            let va = NEXT.with(|n| n.replace(n.get() + len.next_multiple_of(256)));
+            live.push((va, len));
+            Some(va)
+        })
+    }
+
+    /// Panics on a release that matches nothing: the caller freed twice.
+    pub fn release(va: u64, len: u64) -> i32 {
+        LIVE.with(|l| {
+            let mut l = l.borrow_mut();
+            let Some(live) = l.as_mut() else { return -1 };
+            let i = live.iter().position(|&e| e == (va, len)).expect("released a tensor that is not staged");
+            live.swap_remove(i);
+            0
+        })
+    }
+}
+
 #[cfg(test)]
 unsafe fn slm_runtime_stage_weight(
     _cpu_bytes: *const u8,
-    _len: u64,
-    _out_gpu_va: *mut u64,
+    len: u64,
+    out_gpu_va: *mut u64,
 ) -> i32 {
-    -1
+    match test_pool::stage(len) {
+        Some(va) => {
+            // SAFETY: the caller passes a valid out-pointer.
+            unsafe { *out_gpu_va = va };
+            0
+        }
+        None => -1,
+    }
+}
+
+#[cfg(test)]
+unsafe fn slm_runtime_release_weight(gpu_va: u64, len: u64) -> i32 {
+    test_pool::release(gpu_va, len)
 }
 
 #[cfg(test)]
@@ -574,6 +631,14 @@ impl OperatorLibraryBackend {
             size_bytes: bytes.len(),
         })
     }
+
+    /// Give a tensor [`Self::stage_tensor`] staged back to the pool
+    /// (#1556). Nothing may dispatch with `t` afterwards. False when the
+    /// kernel has no such tensor, which means it was released already.
+    pub fn release_tensor(t: crate::slm::registry::GpuTensorRef) -> bool {
+        // SAFETY: plain values; the kernel checks them against its table.
+        unsafe { slm_runtime_release_weight(t.gpu_va, t.size_bytes as u64) == 0 }
+    }
 }
 
 // =====================================================================
@@ -835,7 +900,7 @@ mod tests {
 
     #[test]
     fn stage_tensor_returns_not_available_when_ffi_fails() {
-        /* cfg(test) stub returns -1 unconditionally, mirroring the
+        /* No test_pool: the cfg(test) stub returns -1, mirroring the
          * kernel-side path on a non-Jetson build (no cold channel,
          * pool size = 0). */
         let bytes = [0u8; 64];

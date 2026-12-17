@@ -31,7 +31,9 @@ a network where every host is trusted.
   the Jetson.** `NET_TELNETD_AUTOSTART` defaults to ON there: port 2323 on
   every interface gives anyone who can reach it the full shell, with no
   password and no encryption (the boot line says `unauthenticated — trusted
-  networks only`). It is off on QEMU and x86-64 builds. To turn it off: at
+  networks only`). That includes `shutdown`: a network peer can power the
+  board off, and it stays off until its power is cut and restored (#29,
+  #923). The telnet shell is off on QEMU and x86-64 builds. To turn it off: at
   run time `telnetd sessions`, `telnetd kick <id>` for each, then
   `telnetd stop` (stop closes only the listener; open sessions continue,
   and after it `telnetd sessions` no longer lists them). A `net restart`
@@ -47,7 +49,8 @@ a network where every host is trusted.
   host-key seed under `/mnt/files/etc/ssh/` included. After a telnet shell
   was reachable by anyone untrusted, run `sshd regenerate-host-key` (it
   stops the listener; `sshd start` brings it back) and change every
-  password. A reboot also discards both (see
+  password. On the Jetson a reboot also discards both; on a Pi 5 it does not
+  (#1551; see
   [Host-key persistence](#host-key-persistence)).
 - **A debugging build accepts every SSH login.** `NET_SSHD_DEMO_ALLOW_ALL=ON`
   turns password checking off. The only sign is the line
@@ -65,9 +68,19 @@ a network where every host is trusted.
   optional SHA-256 argument is the only protection against a modified
   download.
 - **The SSH host key and users do not persist across a reboot** on the
-  Jetson (#1400) or the Pi 5 (#1551). Every reboot makes
-  a new host key, so a client cannot pin it, and every user must be added
-  again.
+  Jetson (#1400). Every reboot makes a new host key, so a client cannot pin
+  it, and every user must be added again.
+- **On a Pi 5 the SSH host key and the password hashes are on the SD card,
+  unencrypted** (#1551). `/mnt/files` is stored in `0:/slmstore/files.lfs` on
+  the card's FAT partition, as plain LittleFS. Whoever has the card can read
+  the host-key seed and impersonate the board, try passwords offline against
+  the scrypt hashes, or write an account or a key of their own into the file.
+  The same goes for every other file in `/mnt/files`. Deleting a file or
+  running `sshd regenerate-host-key` does not erase the old bytes from the
+  card, and a store set aside as damaged (`files1.bad` to `files4.bad`) keeps
+  its copy. Before a card leaves its owner's hands, the whole card is
+  overwritten, not only reformatted; after a card was out of sight, the host
+  key is regenerated and every password changed.
 - **Credentials are not in the repository.** Lab agents reach the boards'
   Linux installs with SSH keys from the lab host; the passwords are held by
   the owner. The password a test run gives `adduser` is random per run
@@ -306,15 +319,14 @@ before any `adduser` is the gate at work.
 
 ### Host-key persistence
 
-Stored under `/mnt/files/etc/ssh/`. `/mnt/files` is a
-RAM disk on every platform, so the key and `/mnt/files/etc/passwd` are lost
-at reboot and a new key is generated. On the Jetson this is #1400. On the
-Pi 5 a persistent store exists, but it is opened before boot media is
-allowed, so the RAM disk is always used (#1551;
-[`filesystem.md`](filesystem.md#the-persistent-store-not-in-use)). On
-pi-5-2, files written to `/mnt/files` were gone after a reboot and after a
-power cut (16 December 2026 UTC,
-[evidence](evidence/pi5-files-persistence-1551/README.md)).
+Stored under `/mnt/files/etc/ssh/`. On the Jetson `/mnt/files` is a RAM disk,
+so the key and `/mnt/files/etc/passwd` are lost at reboot and a new key is
+generated (#1400). On the Pi 5 `/mnt/files` is a file on the SD card
+([`filesystem.md`](filesystem.md#the-store-on-the-sd-card)), so both stay,
+unencrypted (see [What is not protected](#what-is-not-protected)); on a
+board this is checked for files in `/mnt/files`, not for the key and the users
+themselves (#1551). When the boot log says that
+`/mnt/files is a RAM disk`, the Pi 5 also makes a new key and has no users.
 
 - `host_ed25519_key` — 32-byte raw seed (SLM-OS-native, not the
   OpenSSH PEM envelope); not meant for export, though any shell session can read it (see [What is not protected](#what-is-not-protected)).

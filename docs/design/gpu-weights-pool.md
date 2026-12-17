@@ -61,17 +61,24 @@ maps them back to back into one GPU address range of the cold channel
 (`struct ga10b_vm`). Nothing is reserved at boot. If memory runs out, the pool
 gets fewer chunks.
 
-`kernel/gpu/oplib_weights_pool.c` hands out addresses from that range with a
-bump allocator, aligned to 256 bytes. Nothing is freed: `slm unload` does not
-give its space back, and a second model has to fit in what is left.
-The pool lasts until reboot.
+`kernel/gpu/oplib_weights_pool.c` hands out addresses from that range, first
+fit, aligned to 256 bytes. It keeps a sorted table of live allocations (at most
+4096, for all loaded models); free space is the gaps between them. A tensor
+that fits no gap stays on the CPU path.
+
+`slm unload` gives the model's tensors back (#1556), and so does a load that is
+refused after staging. Other loaded models keep theirs. The pool itself lasts
+until reboot: its pages stay mapped and never return to the page allocator, so
+reusing a range needs no GPU TLB invalidate. `nvgpu weights-pool status` prints
+`used`, the bytes of the tensors staged now.
 
 ### Staging
 
 `slm_runtime_stage_weight()` in `kernel/src/slm_ffi.c` takes the GPU dispatch
 lock, allocates a slot, copies the bytes into the chunks with the CPU and
-cleans the cache, so the GPU reads the data from DRAM. The weights are only
-read after that, so no invalidation is needed. While the channel is down it
+cleans the cache, so the data is in DRAM. It then evicts the GPU L2, which can
+still hold lines of whatever the range held before. If the copy or the evict
+fails, the slot is given back. While the channel is down it
 returns `SLM_GPU_ERR_CHANNEL_DOWN`.
 
 On the Rust side, `populate_gpu_tensor_map()` in
@@ -85,6 +92,13 @@ pub struct GpuTensorRef { pub gpu_va: u64, pub size_bytes: usize }
 
 The key is the GGUF tensor name, for example `blk.0.attn_q.weight`. A GGUF
 with other names misses the map and runs on the CPU.
+
+`slm_runtime_release_weight()` frees a slot under the same lock. A dispatch
+holds the lock from submit until it completes or times out, so no dispatch whose
+result is used is reading the tensor then. A kernel that outlives its timeout
+only reads the pool, which stays mapped, and its output is discarded.
+It works while the channel is down, so an unload never leaks. On the Rust side
+the model owns its tensors: `Drop` for `LoadedSlm` releases them.
 
 ### Dispatch
 
@@ -142,7 +156,8 @@ is still in the tree.
 
 ## Tests
 
-- `kernel/tests/test_oplib_weights_pool.c`: allocator and staging
+- `kernel/tests/test_oplib_weights_pool.c`: the allocator, staging, and real
+  `slm load` / `slm unload` over a small test pool in QEMU (#1556)
 - `runtime/src/inference/gpu_slm.rs`, `runtime/src/slm/registry.rs`: host
   tests of the Rust side, including a failed staging call
 - On hardware: the operator checks in
@@ -150,4 +165,4 @@ is still in the tree.
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 16 December 2026*

@@ -87,7 +87,9 @@ const shell_cmd_t builtin_commands[] = {
     /* --- Shell session --- */
     {"clear",  cmd_clear,  "Clear screen",                                       false, SHELL_CAT_SHELL},
     {"help",   cmd_help,   "List available commands",                            false, SHELL_CAT_SHELL},
-    {"reboot", cmd_reboot, "Restart the system",                                 true,  SHELL_CAT_SHELL},
+    {"reboot", cmd_reboot, "Save /mnt/files and restart (reboot [force])",       false, SHELL_CAT_SHELL},
+    {"shutdown", cmd_shutdown, "Save /mnt/files and power off (shutdown [force])", false, SHELL_CAT_SHELL},
+    {"sync",   cmd_sync,   "Write /mnt/files out to the SD card",                true,  SHELL_CAT_SHELL},
 
     /* --- Filesystem --- */
     {"append",   cmd_append,   "Append to file (append <path> <content>)",          false, SHELL_CAT_FILESYSTEM},

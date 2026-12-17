@@ -83,6 +83,15 @@ void littlefs_init(void);
 struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format);
 
 /*
+ * As littlefs_mount(), and stores the reason for a failure in *err_out:
+ * LFS_ERR_CORRUPT or LFS_ERR_INVAL when the device does not hold a usable
+ * filesystem, LFS_ERR_IO when it could not be read, LFS_ERR_NOMEM when
+ * there is no free mount slot.
+ */
+struct lfs_mount *littlefs_mount_err(struct blkdev *dev, bool format,
+                                     int *err_out);
+
+/*
  * Unmount a LittleFS filesystem.
  *
  * @mnt: Mount context from littlefs_mount()
@@ -90,6 +99,10 @@ struct lfs_mount *littlefs_mount(struct blkdev *dev, bool format);
  * Returns: LFS_OK on success, negative error code on failure
  */
 int littlefs_unmount(struct lfs_mount *mnt);
+
+/* The same, but LITTLEFS_ERR_BUSY, and still mounted, when another task's
+ * operation does not end within wait_ms. */
+int littlefs_unmount_timeout(struct lfs_mount *mnt, uint32_t wait_ms);
 
 /*
  * Format a block device with LittleFS.
@@ -114,7 +127,50 @@ int littlefs_stat(struct lfs_mount *mnt,
                   uint32_t *total_blocks,
                   uint32_t *used_blocks);
 
+/*
+ * Write everything out: sync each file that is open for writing, then the
+ * block device. Every file is tried; the first error is returned.
+ *
+ * Any failed write, sync, truncate, seek, read or close of a file open for
+ * writing since the last call is reported too, once, also when the file is
+ * closed by now or the cause was a full disk: its content may be incomplete,
+ * lfs_file_close() returns 0 for it, and not every caller looks at the result
+ * (#1579). A file that is still open and failed is reported every time.
+ *
+ * Not reported: a failed open, mkdir, remove or rename, which changed no file
+ * content and returned its own error. Sectors that such a call left unwritten
+ * are written here, and are an error if that fails.
+ *
+ * With `freeze`, a sync without errors also stops all further changes: until
+ * littlefs_thaw(), opening for writing, writing, mkdir, remove and rename
+ * return LITTLEFS_ERR_FROZEN. Nothing can get between the sync and the
+ * freeze. After an error the file system is not frozen.
+ *
+ * Another task's operation is waited for, but at most wait_ms: then the call
+ * returns LITTLEFS_ERR_BUSY, with nothing written or frozen.
+ * littlefs_thaw() waits for nothing.
+ */
+#define LITTLEFS_ERR_FROZEN  (-30)
+#define LITTLEFS_ERR_BUSY    (-31)
+int littlefs_sync(struct lfs_mount *mnt, bool freeze, uint32_t wait_ms);
+void littlefs_thaw(struct lfs_mount *mnt);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Take or release the mount's lock, as an operation that hangs would hold it. */
+void littlefs_hold_for_test(struct lfs_mount *mnt, bool hold);
+#endif
+
 /* ---- File Operations ---- */
+
+/*
+ * Make the file at `path` hold exactly `size` bytes of `data`. A file that
+ * already does is only read, so boot-managed files on the SD card cost no
+ * writes when nothing changed (#1551).
+ *
+ * Returns: 0 when the file holds the data, negative error code on failure
+ */
+int littlefs_put_file(struct lfs_mount *mnt, const char *path,
+                      const void *data, size_t size);
 
 /*
  * Open a file.
@@ -296,5 +352,12 @@ lfs_t *littlefs_get_lfs(struct lfs_mount *mnt);
  * Get the block device for a mount.
  */
 struct blkdev *littlefs_get_blkdev(struct lfs_mount *mnt);
+
+/*
+ * Longest single operation on this mount since the mount, in microseconds:
+ * how long another user of the files may have to wait. Interrupts are on
+ * during it, except for the short steps of the card driver (sdhci.c).
+ */
+uint32_t littlefs_max_op_us(struct lfs_mount *mnt);
 
 #endif /* LITTLEFS_SLM_H */

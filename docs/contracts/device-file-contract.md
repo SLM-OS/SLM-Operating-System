@@ -41,10 +41,11 @@ for host tooling, runtime blob activation, and boot-managed copies.
 
 ## Current Boot Behavior
 
-The kernel mounts `/mnt/files` as LittleFS on a RAM disk, formatted at each
-boot, on every platform. (`kernel_main()` first tries a persistent image on
-the Pi 5 boot partition, but at that point in the boot the SD card is not yet
-available, so the RAM disk is always used (#1551): [`filesystem.md`](../filesystem.md#the-persistent-store-not-in-use).)
+The kernel mounts `/mnt/files` as LittleFS. On the Pi 5 it is a file on the SD
+card's boot partition
+([`filesystem.md`](../filesystem.md#the-store-on-the-sd-card)); without a usable
+card, and on every other platform, it is a RAM disk formatted at each boot. The
+boot log says which.
 
 It then creates these standard directories:
 
@@ -55,15 +56,13 @@ It then creates these standard directories:
 
 ## Persistence Semantics
 
-Files written under `/mnt/files` are lost at reboot, on every platform. Host
-tooling must upload them again after each boot.
-
-Only the managed policy-autoload store persists, and only where the kernel has
-a boot FAT volume (Pi 5):
+Files written under `/mnt/files` are lost at reboot on every platform except
+the Pi 5, so host tooling must upload them again after each boot there. On the
+Pi 5 a closed file stays (checked in QEMU and on pi-5-2, #1551, #1561):
 
 | Platform | `/mnt/files` | Managed autoload store |
 |---|---|---|
-| Pi 5 | RAM, lost at reboot | `0:/slmstore/`, persistent |
+| Pi 5 | `0:/slmstore/files.lfs` on the SD card, persistent | `0:/slmstore/`, persistent |
 | Jetson, x86-64, QEMU | RAM, lost at reboot | `/mnt/files/autoload/`, lost at reboot |
 
 On Jetson, GGUF models that must be present at every boot are placed on the

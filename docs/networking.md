@@ -298,8 +298,8 @@ and the session.
    Then `ssh -p 2222 root@<board-ip>` and compare the host-key fingerprint
    OpenSSH shows with `sshd fingerprint`. The details, including what does not
    work, are in [`ssh.md`](ssh.md#operator-guide). Two facts to know first:
-   - **Every reboot forgets the user and makes a new host key** (#1400;
-     on the Pi 5, #1551): `/mnt/files` is RAM-backed. Run `adduser` again after each
+   - **Every reboot forgets the user and makes a new host key** (#1400):
+     `/mnt/files` is RAM-backed. Run `adduser` again after each
      boot, and expect OpenSSH's "REMOTE HOST IDENTIFICATION HAS CHANGED"
      warning; remove the old key with `ssh-keygen -R "[<board-ip>]:2222"`
      after checking the new fingerprint on the console.
@@ -323,9 +323,10 @@ a lease, and `usb0` takes over when the cable is pulled
 The telnet shell starts at boot as on the Jetson. `eth0` takes a DHCP lease
 when it has carrier (`PHY auto-negotiate timed out — no link` on the console
 means it has none, as on pi-5-1, #1393). Use it for the shell only: bulk
-transfers collapse (#1425). As on the Jetson, every reboot of a `NET_SSHD=ON`
-build forgets the users and makes a new host key, because `/mnt/files` is a
-RAM disk (#1551).
+transfers collapse (#1425). A `NET_SSHD=ON` build keeps its
+users and host key in `/mnt/files` on the SD card, unencrypted (#1551).
+On a board this is checked for files in `/mnt/files`, not for the key and the
+users themselves ([`security.md`](security.md#host-key-persistence)).
 
 ---
 
@@ -565,7 +566,11 @@ http: downloaded 1088 bytes to /mnt/files/blob.bin (status=200 sha256=76deeebe47
 
 `http get <url> <dest> [sha256]` downloads one file over plain HTTP
 (`http://` only, IPv4 address or name, 40 s overall timeout) into a mounted
-path, through a temporary file. With a SHA-256 the file is kept only if it
+path, through a temporary file. The file is written between packets, so the
+download pauses while another task has a long file operation under way. After
+about 15 s without data from the server it ends with a timeout and leaves no
+file. The longest operation measured on pi-5-2, for a 7.9 MB file, took 5.94 s;
+a file that fills the store can take longer than the 15 s ([`filesystem.md`](filesystem.md#time-with-interrupts-off)). With a SHA-256 the file is kept only if it
 matches. `kernel/src/net_http.c`, tests in `kernel/tests/test_net_http.c`.
 
 ---

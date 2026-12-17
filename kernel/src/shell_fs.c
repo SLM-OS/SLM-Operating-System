@@ -11,6 +11,8 @@
 #include "uart.h"
 #include "vfs.h"
 #include "littlefs_slm.h"
+#include "persistent_lfs_store.h"
+#include "sdhci.h"
 #include "string.h"
 #include "timer.h"
 #include "debug.h"
@@ -1566,6 +1568,17 @@ int cmd_df(int argc, char *argv[])
     shell_printf("                %5luK   %5luK   %5luK\r\n",
                 (unsigned long)total_kb, (unsigned long)used_kb,
                 (unsigned long)free_kb);
+    shell_printf("Longest operation: %lu us\r\n",
+                 (unsigned long)littlefs_max_op_us(mnt));
+    const uint32_t io_us = dev ? persistent_lfs_store_max_io_us(dev) : 0;
+    if (io_us != 0) {
+        struct sdhci_stats st;
+        sdhci_get_stats(&st);
+        shell_printf("Longest SD card command: %lu us\r\n", (unsigned long)io_us);
+        shell_printf("SD card driver: longest wait for the card %lu us, "
+                     "interrupts off at most %lu us\r\n",
+                     (unsigned long)st.max_wait_us, (unsigned long)st.max_irqs_off_us);
+    }
 
     return 0;
 }

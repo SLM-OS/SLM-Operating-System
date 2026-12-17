@@ -28,6 +28,10 @@ extern uint32_t lapic_timer_calibrate(void);
 extern void lapic_timer_setup(uint8_t vector, uint32_t initial_count, uint8_t divide);
 extern void lapic_timer_stop(void);
 extern void lapic_eoi(void);
+#if defined(CONFIG_SWITCH_WINDOW_TEST)
+extern void lapic_send_ipi(uint32_t apic_id, uint32_t vector, uint32_t flags);
+extern uint32_t lapic_get_id(void);
+#endif
 
 /* IDT handler registration (idt.c) */
 extern void irq_register(uint8_t irq, void (*handler)(uint8_t));
@@ -78,6 +82,14 @@ static void lapic_timer_irq(uint8_t irq)
     }
     scheduler_tick();
 }
+
+#if defined(CONFIG_SWITCH_WINDOW_TEST)
+void timer_force_tick(void)
+{
+    /* The timer's own vector, sent to self; the periodic timer runs on. */
+    lapic_send_ipi(lapic_get_id(), LAPIC_TIMER_VECTOR, 0);
+}
+#endif
 
 /* Read TSC frequency from CPUID leaves 0x15 and 0x16.
  *

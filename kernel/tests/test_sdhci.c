@@ -130,6 +130,28 @@ static void test_multi_block_round_trip(void)
     test_dev = NULL;
 }
 
+static void test_sync_after_write_reports_card_ready(void)
+{
+    /* sync asks the card with CMD13 (#1552): after a finished write it
+     * must answer ready, in the transfer state, without a write error. */
+    if (!sdhci_available()) {
+        TEST_IGNORE_MESSAGE("sdhci-pci not present — skipping");
+    }
+    test_dev = sdhci_create_qemu_pci("sdhci_test");
+    TEST_ASSERT_NOT_NULL(test_dev);
+    static uint8_t block[512];
+    int prog_rc = test_dev->ops->prog(test_dev, 16, 0, block, sizeof(block));
+    int sync_rc = test_dev->ops->sync(test_dev);
+    int again_rc = test_dev->ops->sync(test_dev);
+    int read_rc = test_dev->ops->read(test_dev, 16, 0, block, sizeof(block));
+    sdhci_destroy(test_dev);
+    test_dev = NULL;
+    TEST_ASSERT_EQUAL_INT(BLKDEV_OK, prog_rc);
+    TEST_ASSERT_EQUAL_INT(BLKDEV_OK, sync_rc);
+    TEST_ASSERT_EQUAL_INT(BLKDEV_OK, again_rc);
+    TEST_ASSERT_EQUAL_INT(BLKDEV_OK, read_rc);
+}
+
 static void test_partial_block_rejected(void)
 {
     /* The diskio shim only ever issues full-block I/O; the driver
@@ -247,6 +269,7 @@ int test_suite_sdhci(void)
     RUN_TEST(test_probe_reports_capacity);
     RUN_TEST(test_block0_round_trip);
     RUN_TEST(test_multi_block_round_trip);
+    RUN_TEST(test_sync_after_write_reports_card_ready);
     RUN_TEST(test_partial_block_rejected);
     RUN_TEST(test_out_of_range_rejected);
     RUN_TEST(test_fatfs_round_trip_on_sdhci);
