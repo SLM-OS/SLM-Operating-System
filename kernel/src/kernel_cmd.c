@@ -563,7 +563,9 @@ static const char *after_key(const char *line, const char *key)
  * so, with the armstub file it names in `*armstub` (NULL if none), else the
  * reason why not. As in the firmware a later line overrides an earlier one.
  * What this function cannot judge (filters for other boards, included files)
- * is refused. `text` has room for a NUL at text[len] and is modified.
+ * is refused, and so is a comment that starts with a section name: the Pi 5
+ * firmware has taken `# [tryboot]` for a section
+ * (docs/archive/test-runs/pi5-tryboot-verification.md). `text` has room for a NUL at text[len] and is modified.
  */
 static const char *check_tryboot_txt(char *text, size_t len,
                                      const char **armstub)
@@ -585,8 +587,13 @@ static const char *check_tryboot_txt(char *text, size_t len,
         while (is_blank(*line)) {
             line++;
         }
-        if (*line == '[' && strcmp(line, "[all]") != 0) {
-            return "has a [section] other than [all]";
+        const char *section = line;
+        while (*section == '#' || is_blank(*section)) {
+            section++;
+        }
+        if (*section == '[' && strcmp(section, "[all]") != 0) {
+            return "has a [section] other than [all] (one at the start of a "
+                   "comment counts too)";
         }
         if (after_key(line, "include") || after_key(line, "os_prefix")) {
             return "uses `include` or `os_prefix`, which this command cannot "
@@ -750,20 +757,21 @@ static int cmd_kernel_activate(int argc, char *argv[])
         step = "NOTIFY_REBOOT";
         rc = fw->notify_reboot();
     }
-    if (rc != 0) {
-        shell_printf("activate: %s failed (rc=%d)\n", step, rc);
-        if (fw->set_reboot_flags(0) != 0) {
-            shell_puts("activate: the tryboot flag could not be cleared. The "
-                       "next reboot may boot tryboot.img once: leave the "
-                       "tryboot files on the card until then.\n");
-        }
-        files_thaw();
-        return -1;
+    if (rc == 0) {
+        shell_puts("activate: tryboot armed; resetting...\n");
+        fw->reset();
+        /* Not reached on a Pi 5: psci_system_reset() does not return. */
+        step = "the reset";
+        rc = -1;
     }
-    shell_puts("activate: tryboot armed; resetting...\n");
-    fw->reset();
-    files_thaw();           /* only a test's reset returns */
-    return 0;
+    shell_printf("activate: %s failed (rc=%d)\n", step, rc);
+    if (fw->set_reboot_flags(0) != 0) {
+        shell_puts("activate: the tryboot flag could not be cleared. The "
+                   "next reboot may boot tryboot.img once: leave the "
+                   "tryboot files on the card until then.\n");
+    }
+    files_thaw();
+    return rc;
 }
 
 /* ---- subcommand: promote ---- */

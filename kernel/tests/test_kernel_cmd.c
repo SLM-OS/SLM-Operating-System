@@ -1511,7 +1511,7 @@ static int ac_notify(void)
 
 static void ac_reset(void)
 {
-    ac_fw.resets++;
+    ac_fw.resets += ac_fw.flags == 1u;
 }
 
 static const struct tryboot_firmware ac_firmware = {
@@ -1537,6 +1537,19 @@ static void ac_put(const char *path, const char *text)
                       "kernel_address=0x80000\n"                            \
                       "kernel=tryboot.img\n"                                \
                       "armstub=armstub8-2712.bin\n"
+
+/* deploy/pi5/tryboot.txt itself, with a NUL after it. */
+__asm__(".pushsection .rodata\n"
+        "ac_deployed_txt:\n"
+        "    .incbin \"" DEPLOY_TRYBOOT_TXT "\"\n"
+        "    .byte 0\n"
+        ".popsection\n");
+extern const char ac_deployed_txt[];
+
+static void ac_txt_deployed(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, ac_deployed_txt);
+}
 
 static void ac_txt_crlf(void)
 {
@@ -1582,6 +1595,11 @@ static void ac_txt_space_before_equals(void)
 static void ac_txt_other_board(void)
 {
     ac_put(TRYBOOT_TXT_PATH, "[pi4]\nkernel=tryboot.img\n");
+}
+
+static void ac_txt_section_in_comment(void)
+{
+    ac_put(TRYBOOT_TXT_PATH, "# [tryboot]\nkernel=tryboot.img\n");
 }
 
 static void ac_txt_include(void)
@@ -1683,6 +1701,7 @@ static const struct ac_case ac_refused[] = {
     { "longer kernel name",      ac_txt_longer_name,         "another kernel" },
     { "space before =",          ac_txt_space_before_equals, "another kernel" },
     { "kernel= for another board", ac_txt_other_board,       "[section]" },
+    { "section in a comment",    ac_txt_section_in_comment,  "[section]" },
     { "include",                 ac_txt_include,             "`include`" },
     { "os_prefix",               ac_txt_os_prefix,           "`os_prefix`" },
     { "too large",               ac_txt_too_large,           "too large" },
@@ -1698,10 +1717,13 @@ static const struct ac_case ac_refused[] = {
     { "no tryboot.sha",          ac_sidecar_missing,         "tryboot.sha" },
 };
 
+/* The stand-in's reset returns, which activate must report. */
+#define AC_NO_RESET   "the reset failed"
+
 static const struct ac_case ac_accepted[] = {
-    { "deploy/pi5/tryboot.txt",  NULL,                    "" },
-    { "CRLF, [all], two kernel= lines", ac_txt_crlf,      "" },
-    { "no armstub, no final newline", ac_txt_no_final_newline, "" },
+    { "deploy/pi5/tryboot.txt",  ac_txt_deployed,         AC_NO_RESET },
+    { "CRLF, [all], two kernel= lines", ac_txt_crlf,      AC_NO_RESET },
+    { "no armstub, no final newline", ac_txt_no_final_newline, AC_NO_RESET },
 };
 
 /* The populated card plus what a tryboot needs, then the case's edit. */
@@ -1728,8 +1750,8 @@ static bool ac_files_work(void)
            shell_execute("rm /mnt/files/activate.txt") == 0;
 }
 
-/* Run `cmd` on the case's card. True if activate armed the firmware exactly
- * as `accept` says, printed the reason, wrote nothing to the card and left
+/* Run `cmd` on the case's card. True if activate armed and reset exactly as
+ * `accept` says, left the flag clear, printed the case's text, wrote nothing to the card and left
  * /mnt/files usable. */
 static bool ac_behaves(const struct ac_case *c, const char *cmd, bool accept)
 {
@@ -1740,7 +1762,7 @@ static bool ac_behaves(const struct ac_case *c, const char *cmd, bool accept)
     const uint32_t writes = g_pc.writes;
     const int rc = pc_run_captured(cmd);
     const unsigned want = accept ? 1u : 0u;
-    const bool ok = (rc == 0) == accept && ac_fw.armed == want &&
+    const bool ok = rc != 0 && ac_fw.armed == want && ac_fw.flags == 0u &&
                     ac_fw.notified == want && ac_fw.resets == want &&
                     strstr(pc_out, c->says) && g_pc.writes == writes &&
                     ac_files_work();
@@ -1786,7 +1808,7 @@ static void ac_failure_checks(void)
     TEST_ASSERT_TRUE(pc_run_captured("kernel activate") != 0);
     TEST_ASSERT_NOT_NULL(strstr(pc_out, "SYNC FAILED"));
     TEST_ASSERT_EQUAL_UINT32(0, ac_fw.armed + ac_fw.resets);
-    TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel activate force"));
+    (void)shell_execute("kernel activate force");
     TEST_ASSERT_EQUAL_UINT32(1, ac_fw.resets);
     g_pc.sync_fails = false;
     TEST_ASSERT_TRUE(ac_files_work());

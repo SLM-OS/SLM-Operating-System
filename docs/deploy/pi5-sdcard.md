@@ -274,6 +274,11 @@ slmos> kernel promote                      # checks tryboot.img against tryboot.
 slmos> kernel rollback                     # deletes tryboot.img and tryboot.sha, clears the flag
 ```
 
+Kernels built before the #1572 fix have no such check: their `kernel activate`
+arms tryboot on any card with a `tryboot.img`. `kernel status` shows the sha of
+the running kernel. If it may be an older one, look for `tryboot.txt` on the card
+by hand, or deploy a current kernel first.
+
 A power cut during `kernel promote` leaves the old or the new kernel
 whole; see [`../shell.md`](../shell.md#kernel-replacement-pi-5) for what
 to do before editing the card from another system afterwards.

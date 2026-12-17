@@ -279,6 +279,14 @@ claimed; a claimed board is not touched.
 | Console | CP2102 USB-to-UART adapter on the lab host, wired to GPIO 14/15 (pins 8/10), 115200 8N1 ([Hardware reference](#hardware-reference)) |
 | Card layouts | `pi-5-1` is single boot (a single-partition `SLMOS` FAT card, per the owner 2026-12-15; it has carried a dual-boot card before); `pi-5-2` is dual boot (SLM-OS `p1` + Pi OS `p2`/`p3`, below). Read the layout with `sdwire_info` before a run |
 
+**`kernel activate` on a Pi 5:** it refuses a card that could not boot with
+tryboot ([`shell.md`](shell.md#what-kernel-activate-checks)). Kernels built
+before the #1572 fix have no such check: their `kernel activate` arms tryboot on
+any card with a `tryboot.img`. `kernel status` shows the sha of the running
+kernel. If it may be an older one, look for `tryboot.txt` on the card by hand, or
+deploy a current kernel first. The card of `pi-5-2` had no `tryboot.txt` on
+2026-12-16.
+
 `pi-5-2` card, read through labctl on 2026-12-08:
 
 | Item | State |

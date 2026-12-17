@@ -488,18 +488,29 @@ naming the file to fix, unless all of this holds:
 
 - `tryboot.txt` is there, can be read, and is smaller than 4096 bytes. Its last
   `kernel=` line is `kernel=tryboot.img`, and it has no `include`, no
-  `os_prefix` and no `[section]` other than `[all]`.
+  `os_prefix` and no `[section]` other than `[all]`, not even at the start of a
+  comment.
 - The file that its last `armstub=` line names, if any, is there and not empty.
 - `autoboot.txt` is absent: it can send the tryboot to another partition.
 - `tryboot.img` passes the same checks as in `promote`: it matches
   `tryboot.sha`, and its clusters are sound and its own.
 
+**Kernels built before the #1572 fix have no such check: their `kernel activate`
+arms tryboot on any card with a `tryboot.img`.** `kernel status` shows the sha of
+the running kernel. If it may be an older one, look for `tryboot.txt` on the card
+by hand, or deploy a current kernel first.
+
 A refusal arms nothing, writes nothing and leaves `/mnt/files` usable. `force`
 skips only the save of `/mnt/files`, never these checks.
 
-Not checked: the other settings in `tryboot.txt` (they must repeat those of the
-`config.txt` that boots the board), the device tree files, and whether the staged
-image is a kernel that boots on a Pi 5.
+Not checked:
+
+- The other settings in `tryboot.txt`. They must repeat those of the `config.txt`
+  that boots the board.
+- A section name further into a comment. The firmware has taken `# [tryboot]` in
+  a comment for a section.
+- The device tree files, and whether the staged image is a kernel that boots on a
+  Pi 5.
 
 #### What `kernel promote` guarantees
 
