@@ -302,7 +302,7 @@ To measure a run (a benchmark, an idle period, a boot):
 
 ## Boot reliability mode (`--runs N`)
 
-CLAUDE.md requires at least 10 cold boots for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host tools or runtime-only changes (a boot passes on `slmos>`). `boot_test` takes at most 3 runs per call in this lab (labctl serializes calls across boards; see CLAUDE.md): repeat the call until N runs are done and sum the results. If any call's result starts with `Stopped:`, report the series as incomplete (runs done so far, and why), not as a pass rate. A failed run 1 ends the series (Step 3.2: FAIL, then Step 5). A series that is incomplete or had a failed boot leaves CLAUDE.md's checklist step 4 open: don't merge, leave the PR open and report it.
+CLAUDE.md requires at least 10 cold boots for changes to boot, platform init, firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host tools or runtime-only changes (a boot passes on `slmos>`). `boot_test` takes at most 3 runs per call in this lab (labctl serializes calls across boards; see CLAUDE.md): repeat the call until N runs are done and sum the results. If any call's result starts with `Stopped:`, report the series as incomplete (runs done so far, and why), not as a pass rate. A failed run 1 ends the series (Step 3.2: FAIL, then Step 5). A series that is incomplete or had a failed boot does not pass CLAUDE.md's hardware merge gate: don't merge, leave the PR open and report it.
 
 - **Pi 5:** every power cycle boots the kernel on the card; these are cold boots.
   - **Once, before run 1:** the Step 2 deploy with the backup renames, `reboot=false` and the `sdwire_hash` check.

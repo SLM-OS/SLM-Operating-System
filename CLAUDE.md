@@ -26,11 +26,12 @@ For iterative hardware debugging between skill deploys, use the labctl MCP tools
 
 ## Git Commits and Merges
 
-Work on a branch, never on `main`: commit there and open a PR into `main`. An agent merges the PR only when its task's instructions say to merge and all three gates below have passed; otherwise it opens the PR and stops.
+Work on a branch, never on `main`: commit there and open a PR into `main`. An agent merges the PR only when its task's instructions say to merge and all four gates below have passed; otherwise it opens the PR and stops.
 
-1. the task's critics pass: the reviewers the task's instructions name (for example blind critic agents); a task that names none has only the other two gates;
+1. the task's critics pass: the reviewers the task's instructions name (for example blind critic agents); a task that names none has only the other three gates;
 2. `make test` passes on the PR's final head, run through a login shell (`bash -lc 'make test'`);
-3. CI passes on the PR.
+3. CI passes on the PR;
+4. hardware verification has passed, where the Post-Change Checklist requires it (step 4, and the boot series under "Reliability Testing"). A series that is incomplete or had a failed boot has not passed: report it and leave the PR open.
 
 Merge with a squash merge. After a rebase, gates 2 and 3 apply to the new head; hardware verification is repeated only if the rebase changed code the hardware test exercised.
 
@@ -411,7 +412,7 @@ After EVERY code change — no exceptions — complete all applicable steps befo
 2. Update any documentation affected by the change (docs/, status files, TODO lists, inline comments)
 3. Run `make test` (QEMU) and confirm all tests pass
 4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head: commit the change on the task branch before this step's build. The skill checks the image: on a Jetson the `kernel status` sha against the build's git sha, on a Pi 5 the `sdwire_hash` of the kernel on the card against the build's sha256
-5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only once steps 1-4 are done and only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR); otherwise stop at the open PR
+5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR, required hardware verification has passed); otherwise stop at the open PR
 
 Do NOT wait for the user to ask for tests or documentation. Do NOT report a change as complete until steps 1-4 are done. If a step is not applicable (e.g., change is QEMU-only), note why it was skipped.
 
