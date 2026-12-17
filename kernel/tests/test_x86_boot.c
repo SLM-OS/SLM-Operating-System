@@ -39,6 +39,8 @@
 #include "x86_memmap.h"
 #include "pmm_internal.h"       /* pmm_free_overlap_count_locked */
 #include "uart.h"
+#include "pci.h"
+#include "vmm.h"                /* vmm_map_region */
 
 /* ============================================================================
  * External Symbols from Boot Code
@@ -3701,6 +3703,115 @@ static void test_pci_find_device_not_found(void)
     TEST_ASSERT_TRUE(dev == NULL);
 }
 
+/* Leaf entry of the kernel page tables for an address, 0 when not mapped. */
+static uint64_t kernel_pde(uint64_t addr)
+{
+    const uint64_t frame = 0x000FFFFFFFFFF000ULL;
+    uint64_t e = pml4[(addr >> 39) & 511];
+    if (!(e & PAGE_PRESENT)) {
+        return 0;
+    }
+    e = ((const uint64_t *)(uintptr_t)(e & frame))[(addr >> 30) & 511];
+    if (!(e & PAGE_PRESENT)) {
+        return 0;
+    }
+    return ((const uint64_t *)(uintptr_t)(e & frame))[(addr >> 21) & 511];
+}
+
+#define PAGE_UC_2MB  (PAGE_PRESENT | PAGE_WRITABLE | 0x018 | PAGE_2MB)  /* PWT + PCD */
+
+/*
+ * Test: vmm_map_region maps device memory above the identity map, uncached,
+ * across a page-directory boundary, and leaves the pages around it alone
+ * (#1564). Nothing is accessed there.
+ */
+static void test_vmm_map_region_high(void)
+{
+    static uint64_t boundary = 32ULL << 30;   /* a fresh range for each repeat */
+    boundary += 1ULL << 30;
+    const uint64_t below = boundary - PAGE_SIZE_2MB;
+
+    TEST_ASSERT_EQUAL_HEX64(0, kernel_pde(below));
+    TEST_ASSERT_EQUAL_HEX64(0, kernel_pde(boundary));
+    /* One byte into the second page: the size is rounded up. */
+    TEST_ASSERT_EQUAL_INT(0, vmm_map_region(below, below,
+                                            PAGE_SIZE_2MB + 1, VMM_FLAGS_DEVICE));
+    TEST_ASSERT_EQUAL_HEX64(below | PAGE_UC_2MB, kernel_pde(below));
+    TEST_ASSERT_EQUAL_HEX64(boundary | PAGE_UC_2MB, kernel_pde(boundary));
+    TEST_ASSERT_EQUAL_HEX64(0, kernel_pde(below - PAGE_SIZE_2MB));
+    TEST_ASSERT_EQUAL_HEX64(0, kernel_pde(boundary + PAGE_SIZE_2MB));
+
+    /* Again, and inside the identity map: both succeed, nothing changes. */
+    uint64_t low = kernel_pde(0xFE000000ULL);
+    TEST_ASSERT_EQUAL_INT(0, vmm_map_region(below, below,
+                                            PAGE_SIZE_2MB, VMM_FLAGS_DEVICE));
+    TEST_ASSERT_EQUAL_INT(0, vmm_map_region(0xFE000000ULL, 0xFE000000ULL,
+                                            PAGE_SIZE_2MB, VMM_FLAGS_DEVICE));
+    TEST_ASSERT_EQUAL_HEX64(low, kernel_pde(0xFE000000ULL));
+}
+
+/*
+ * Test: vmm_map_region and pci_map_bar refuse what they cannot map (#1564).
+ */
+static void test_vmm_map_region_refuses(void)
+{
+    const uint64_t a = 30ULL << 30;
+
+    TEST_ASSERT_EQUAL_INT(-1, vmm_map_region(a, a + PAGE_SIZE_2MB, PAGE_SIZE_2MB,
+                                             VMM_FLAGS_DEVICE));
+    TEST_ASSERT_EQUAL_INT(-1, vmm_map_region(a + 4096, a + 4096, 4096, VMM_FLAGS_DEVICE));
+    TEST_ASSERT_EQUAL_INT(-1, vmm_map_region(a, a, 0, VMM_FLAGS_DEVICE));
+    TEST_ASSERT_EQUAL_INT(-1, vmm_map_region(a, a, PAGE_SIZE_2MB, VMM_FLAGS_KERNEL_DATA));
+    /* Beyond the lower canonical half, and a size that runs past it. */
+    TEST_ASSERT_EQUAL_INT(-1, vmm_map_region(1ULL << 47, 1ULL << 47, PAGE_SIZE_2MB,
+                                             VMM_FLAGS_DEVICE));
+    TEST_ASSERT_EQUAL_INT(-1, vmm_map_region(a, a, UINT64_MAX, VMM_FLAGS_DEVICE));
+    TEST_ASSERT_EQUAL_HEX64(0, kernel_pde(a));
+
+    struct pci_device d = { .bar = { 0xC001, 0, 0xFE000000, 0, 0, 0x4 } };
+    TEST_ASSERT_NULL(pci_map_bar(&d, 0, 0, 4));             /* I/O BAR */
+    TEST_ASSERT_NULL(pci_map_bar(&d, 1, 0, 4));             /* unassigned */
+    TEST_ASSERT_NULL(pci_map_bar(&d, 5, 0, 4));             /* 64-bit, no high half */
+    TEST_ASSERT_NULL(pci_map_bar(&d, 6, 0, 4));             /* no such BAR */
+    TEST_ASSERT_NULL(pci_map_bar(&d, 2, 0, 0));             /* empty */
+    TEST_ASSERT_NULL(pci_map_bar(&d, 2, UINT64_MAX, 4));    /* wraps */
+    TEST_ASSERT_EQUAL_HEX64(0xFE000010ULL,
+                            (uint64_t)(uintptr_t)pci_map_bar(&d, 2, 0x10, 4));
+}
+
+/*
+ * Test: a 2 GB BAR above the identity map can be written and read over its
+ * whole length (#1564), the shape of a GPU's VRAM aperture. Uses the
+ * shared-memory device (ivshmem, BAR2) that `make test-x86-memmap` attaches;
+ * ignored in a guest without it.
+ */
+static void test_pci_map_large_high_bar(void)
+{
+    const uint64_t len = 2ULL << 30;
+    const struct pci_device *d = pci_find_device(0x1AF4, 0x1110);
+    if (d == NULL) {
+        TEST_IGNORE_MESSAGE("no ivshmem device in this guest");
+        return;
+    }
+
+    uint64_t addr = ((uint64_t)d->bar[3] << 32) | (d->bar[2] & ~0xFU);
+    uart_printf("[x86-highbar] ivshmem BAR2 at 0x%lx\n", (unsigned long)addr);
+    TEST_ASSERT_TRUE(addr >= (20ULL << 30));
+
+    volatile uint8_t *bar = pci_map_bar(d, 2, 0, len);
+    TEST_ASSERT_EQUAL_HEX64(addr, (uint64_t)(uintptr_t)bar);
+    /* One word in each 64 MB and the last one. */
+    for (uint64_t off = 0; off < len; off += 64ULL << 20) {
+        *(volatile uint64_t *)(bar + off) = 0x1564000000000000ULL | off;
+    }
+    *(volatile uint64_t *)(bar + len - 8) = 0x1564FFFFFFFFFFFFULL;
+    for (uint64_t off = 0; off < len; off += 64ULL << 20) {
+        TEST_ASSERT_EQUAL_HEX64(0x1564000000000000ULL | off,
+                                *(volatile uint64_t *)(bar + off));
+    }
+    TEST_ASSERT_EQUAL_HEX64(0x1564FFFFFFFFFFFFULL, *(volatile uint64_t *)(bar + len - 8));
+}
+
 /*
  * Test: QEMU PIIX3 (00:01.x) is a multi-function device with functions 1 and 3.
  */
@@ -4427,6 +4538,9 @@ int test_suite_x86_boot(void)
     RUN_TEST(test_pci_config_read16_vendor);
     RUN_TEST(test_pci_find_device_by_id);
     RUN_TEST(test_pci_find_device_not_found);
+    RUN_TEST(test_vmm_map_region_high);
+    RUN_TEST(test_vmm_map_region_refuses);
+    RUN_TEST(test_pci_map_large_high_bar);
     RUN_TEST(test_pci_multifunction_device);
 
     /* setjmp/longjmp (required for Lua) */
