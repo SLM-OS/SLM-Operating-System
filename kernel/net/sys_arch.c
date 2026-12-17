@@ -141,9 +141,9 @@ _Static_assert(sizeof(sys_prot_t) == sizeof(irq_flags_t),
  * Do NOT hold it across anything slow or blocking from task context:
  * wolfSSH/scrypt crypto, sleep_ms, yield. Wrap only the lwIP calls
  * themselves (see wolf_io_send in kernel/net/ssh/sshd.c for the
- * pattern). Callbacks lwIP itself runs under the pump's guard
- * (e.g. net_http's file-writing recv callback) are the accepted
- * long-hold exception. */
+ * pattern). The callbacks lwIP runs under the pump's guard hold it too:
+ * they must not touch the file system, whose lock sleeps (#1594).
+ * net_http queues what it receives and writes it from the calling task. */
 #if !defined(LWIP_ALLOW_MEM_FREE_FROM_OTHER_CONTEXT) || \
     (LWIP_ALLOW_MEM_FREE_FROM_OTHER_CONTEXT != 1)
 #error "lwIP heap protection requires LWIP_ALLOW_MEM_FREE_FROM_OTHER_CONTEXT=1 in kernel/include/lwipopts.h — without it sys_arch_protect() is never called and the heap races. See the lwipopts.h comment for rationale."

@@ -865,7 +865,9 @@ void kernel_main(void *dtb)
     /* /mnt/files, on the SD card when there is one. The gate above has to be
      * open: before #1551 the mount ran in front of it, never saw the card
      * and always took the RAM disk. The AI policies below may load blobs
-     * from /mnt/files, so it goes first. */
+     * from /mnt/files, so it goes first. This code is not a task, so the file
+     * system lock is skipped here (fs_lock.h): no file system call may follow
+     * the first scheduler_add_task() below. */
     files_init();
 
 #ifdef CONFIG_AI_SCHEDULER

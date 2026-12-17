@@ -147,6 +147,27 @@ void files_store_unmount(struct files_store *fs)
 
 static struct files_store g_files;      /* what is mounted on /mnt/files */
 
+/* How long a sync waits for another task's file operation. Longer than the
+ * longest real one: closing a file that nearly fills the store. */
+#define FILES_SYNC_WAIT_MS     30000u
+/* The unmount in a shutdown comes after a sync with freeze: everything is
+ * saved, so it can be left out when a reader does not finish. */
+#define FILES_UNMOUNT_WAIT_MS  2000u
+
+#if defined(ENABLE_BOOT_TESTS)
+uint32_t files_sync_wait_ms_for_test;
+#endif
+
+static uint32_t sync_wait_ms(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    if (files_sync_wait_ms_for_test != 0) {
+        return files_sync_wait_ms_for_test;
+    }
+#endif
+    return FILES_SYNC_WAIT_MS;
+}
+
 enum files_sync_status files_store_sync(struct files_store *fs, bool freeze,
                                         const char **why)
 {
@@ -156,7 +177,12 @@ enum files_sync_status files_store_sync(struct files_store *fs, bool freeze,
             *why = "the store could not be saved to the SD card at boot";
             return FILES_SYNC_FAILED;
         }
-        if (littlefs_sync(fs->mnt, freeze) != 0) {
+        const int rc = littlefs_sync(fs->mnt, freeze, sync_wait_ms());
+        if (rc == LITTLEFS_ERR_BUSY) {
+            *why = "another task's file operation in " FILES_PATH " does not end";
+            return FILES_SYNC_FAILED;
+        }
+        if (rc != 0) {
             *why = "a write in " FILES_PATH " failed, now or since the last sync";
             return FILES_SYNC_FAILED;
         }
@@ -186,7 +212,8 @@ void files_thaw(void)
 
 void files_unmount(void)
 {
-    if (g_files.mnt && littlefs_unmount(g_files.mnt) == 0) {
+    if (g_files.mnt &&
+        littlefs_unmount_timeout(g_files.mnt, FILES_UNMOUNT_WAIT_MS) == 0) {
         g_files.mnt = NULL;
     }
 }

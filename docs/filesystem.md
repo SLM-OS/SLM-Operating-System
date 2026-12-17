@@ -173,8 +173,12 @@ connects it to the VFS.
   (`LFS_O_*`, `LFS_ERR_*` in `lfs.h`).
 - **Handles** carry a generation number, so a handle kept after its file was
   closed is refused instead of reaching whichever file now uses the slot.
-- **Locking:** each mount has its own IRQ-saving spinlock, taken around every
-  LittleFS call. There is no lock across the whole VFS.
+- **Locking:** each mount has its own sleeping lock (`kernel/include/fs_lock.h`,
+  a `pi_mutex`), held around every LittleFS call with its card I/O. A task that
+  waits for it sleeps. `kill` refuses a task that is inside a file operation and
+  works on one that waits for its turn. The calls need a task that may sleep: not
+  an interrupt handler, not under a spinlock, not an lwIP callback. At boot,
+  before the scheduler runs, the lock is skipped.
 
 ---
 
@@ -278,51 +282,75 @@ boot-test kernel keeps the RAM disk.
 - If the card refuses a write, the close fails, and later changes fail too until
   the card has taken the pending sectors. The console says when that starts and
   when it ends.
-- Interrupts stay off for the whole of one file operation, reads from the card
-  included ([next section](#time-with-interrupts-off)).
+- Interrupts stay on during file operations
+  ([next section](#time-with-interrupts-off)).
 
 ### Time with interrupts off
 
-One LittleFS operation runs from start to end with interrupts off on the CPU
-that executes it, with all the card reads and writes it needs (#1450). For that
-time the CPU takes no timer tick and no device interrupt; for a command typed
-on the serial console this is usually CPU 0. Two things take long:
+The card driver (`kernel/drivers/sdhci.c`) runs a command in short steps. It
+turns interrupts off for one step at a time; the longest step copies one
+512-byte block to or from the controller. It waits for the card with interrupts
+on. A card that stores data can be busy for a long time: up to 58 ms at a stretch
+on pi-5-2 while a 7.9 MB file was copied. Nobody else can use the controller
+during a command. A task that wants the card or the file system meanwhile
+sleeps, and its CPU runs other tasks (#1594).
+
+A caller that has interrupts off itself cannot sleep. It does the steps of the
+command under way and then its own, with its own interrupts off throughout. That
+rule is there so that such a caller cannot hang; operations on `/mnt/files` do not
+arrive that way.
+
+Each wait for the card ends after 500 ms at the latest, and the command fails.
+With the recovery after a failed transfer (a reset of the lines, then CMD12) a
+card that stops answering costs one command about 1 s, and the store tries a
+write three times before it gives up.
+
+What can still take long, for the caller and for other users of the files:
 
 - **The first search for a free block after a boot.** It walks everything stored
-  and reads it from the card, so its time follows the amount of data already
-  stored, not the size of the write. This is an everyday case, also when only
-  small files are written: the first `mkdir`, the first file of more than 512
-  bytes or the first `df` pays for it. A smaller file can need a new block
-  too, for its directory entry. Later walks in the same boot find the blocks in
-  RAM.
-- **Closing a large new file.** The close writes everything that the card does
-  not have yet in one section, so its time follows the size of the file.
+  and reads one 512-byte sector for about every second block in use, so its time
+  follows the amount of data stored, not the size of the write. The first
+  `mkdir`, the first file of more than 512 bytes or the first `df` pays for it. A
+  smaller file can need a new block too, for its directory entry. Later searches
+  in the same boot find those sectors in RAM. LittleFS's lookahead buffer covers
+  all 8192 blocks of the store, so one walk is enough. Reading ahead after the
+  boot is a possible addition (#1595).
+- **Closing a large new file.** Written data stays in RAM until the close, and
+  the close writes all of it to the card as one operation. Its time follows the
+  size of the file, and every other user of `/mnt/files` waits until it ends. A
+  file that fills the 32 MB store takes about four times as long as the one in
+  the table.
 
-| Longest time with interrupts off | Pi 5 | QEMU (ARM64, emulated CPU) |
+Measured on pi-5-2 (2026-12-16 and 17, profiling build `4d5717f5`):
+
+| | Copy of a 7.9 MB file | First 600-byte write after a boot, 24 MB stored |
 |---|---|---|
-| First walk after a boot, 12 MB stored | 2.36 s | 3.7 s |
-| First walk after a boot, 24 MB stored | not measured on its own | 6.5 s |
-| Session of up to ten 13-byte copies, 24 MB stored | 4.74 s | not measured |
-| Copying a 12 MB file, 12 MB stored | 4.42 s | 6.8 to 7.4 s |
+| Longest time with interrupts off | 18 µs | 26 µs |
+| Timer ticks lost, on any CPU | 0 | 0 |
+| Longest operation | 5.94 s for the first copy after a boot, 2.7 to 2.8 s later | 1.14 to 1.18 s (the write itself) |
+| Longest card command (up to 64 KB) | 134 ms | |
+| Longest wait for a busy card | 58 ms | |
 
-Pi 5 figures: pi-5-2, 2026-12-16, image 5c945356. The 4.74 s were the longest
-section since that boot. They fell in one of the 13-byte copies, which was not
-the first operation after the boot. The whole 12 MB copy took 9.3 to 10.3 s. The
-QEMU times do not predict a board.
+Before #1594 a whole operation ran with interrupts off: 4.6 s on pi-5-2 for the
+first 600-byte write after a boot with 24 MB stored, with 462 timer ticks lost
+and serial input garbled.
 
-**Serial input sent during that time is lost or garbled**, because the UART's
-receive buffer overflows. Of ten short commands sent about 1 s apart during the
-4.74 s, four arrived intact. A script waits for the prompt before it sends the
-next command.
+`df /mnt/files` prints these figures:
 
-`df /mnt/files` prints the longest section since the mount, its own walk
-included. To measure another operation, run it first after a boot and `df` after
-it: the figure is then the longer of the two. It leaves out:
+- the longest operation since the mount, the walk of `df` itself included. To
+  measure another operation, run it first after a boot and `df` after it: the
+  figure is then the longer of the two;
+- the longest single card command since the store was opened. It includes the
+  time other tasks ran meanwhile;
+- for the card driver since the boot: the longest wait for the card in one step
+  of a command, and the longest time with interrupts off.
 
-- the time an operation waits, with interrupts off, for another CPU to finish
-  its own operation on the store;
-- the write of a new store to the card at the first boot;
-- the mount, which reads from the card before the figure starts.
+A RAM disk has only the first one.
+
+Before the scheduler runs, the boot itself uses the card too: mounting, writing a
+new store at the first boot, and updating the built-in files after a kernel
+update. This comes before the shell prompt and is not in the longest
+operation.
 
 ### First boot
 
@@ -399,8 +427,9 @@ A filesystem other than LittleFS implements `struct vfs_fs_ops` and calls
 |---|---|
 | `test_vfs.c` | Virtual tree, lookup, virtual file contents |
 | `test_littlefs.c` | RAM disk, LittleFS wrapper, stale handles, VFS mounts |
-| `test_files_store.c` | The SD card store: power cuts, damage, card errors, full card, old format |
+| `test_files_store.c` | The SD card store: power cuts, damage, card errors, full card, old format, interrupts on during card I/O, waiting and killed tasks |
 | `test_fat32.c`, `test_sdhci.c`, `test_boot_media.c` | FatFs, the SD driver, the boot-media gate and reference count |
+| `test_sdhci_busy.c` | The SD driver with a controller in software: a busy card, a second user during that time, errors at its end, callers with interrupts off |
 | `test_boot_models.c` | Firmware-delivered models |
 | `test_blob_autoload.c` | Policy autoload store |
 

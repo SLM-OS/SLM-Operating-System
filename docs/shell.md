@@ -102,7 +102,12 @@ content and reported them themselves.
 `shutdown`, `reboot` and `kernel activate` do the same first, and from then on
 `/mnt/files` takes no more changes from other sessions. If the sync fails they
 print `SYNC FAILED`, change nothing and stay up; a second try goes on if the
-failure was an earlier write and the card works. Where `/mnt/files` is a RAM
+failure was an earlier write and the card works. They wait for a file operation
+that another task has under way, at most 30 s; after that the sync counts as
+failed, because that operation may hang. They do not queue for the file system:
+tasks that already wait go first. When several tasks use the files without a
+pause, the 30 s can also pass with nothing hung; nothing is changed then, and the
+command can be repeated. Where `/mnt/files` is a RAM
 disk they say so and go on.
 
 With `force` they save nothing first, print that unsaved data is lost and go on.
@@ -157,7 +162,7 @@ board.
 | `cat <path> [offset] [length]` | All | Show a file: 1024 bytes by default, up to 4095 at a time. Offset and length work on mounted files only |
 | `cd [path]` | All | Change directory (default `/`) |
 | `cp <src> <dst>` | All | Copy a file, also between mounts |
-| `df [path]` | All | Blocks used and free, and the longest time one operation kept interrupts off |
+| `df [path]` | All | Blocks used and free, the longest file operation, and on an SD card store the longest card command, wait for the card and time with interrupts off |
 | `find <path> <pattern>` | All | Find files by name; `*` and `?` are wildcards |
 | `grep <pattern> <path>` | All | Lines containing a substring, with line numbers |
 | `hexdump <path> [offset] [length]` | All | Hex dump, 256 bytes by default |

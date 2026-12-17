@@ -100,6 +100,10 @@ struct lfs_mount *littlefs_mount_err(struct blkdev *dev, bool format,
  */
 int littlefs_unmount(struct lfs_mount *mnt);
 
+/* The same, but LITTLEFS_ERR_BUSY, and still mounted, when another task's
+ * operation does not end within wait_ms. */
+int littlefs_unmount_timeout(struct lfs_mount *mnt, uint32_t wait_ms);
+
 /*
  * Format a block device with LittleFS.
  * Device does not need to be mounted.
@@ -141,14 +145,18 @@ int littlefs_stat(struct lfs_mount *mnt,
  * littlefs_thaw(), opening for writing, writing, mkdir, remove and rename
  * return LITTLEFS_ERR_FROZEN. Nothing can get between the sync and the
  * freeze. After an error the file system is not frozen.
+ *
+ * Another task's operation is waited for, but at most wait_ms: then the call
+ * returns LITTLEFS_ERR_BUSY, with nothing written or frozen.
+ * littlefs_thaw() waits for nothing.
  */
 #define LITTLEFS_ERR_FROZEN  (-30)
-int littlefs_sync(struct lfs_mount *mnt, bool freeze);
+#define LITTLEFS_ERR_BUSY    (-31)
+int littlefs_sync(struct lfs_mount *mnt, bool freeze, uint32_t wait_ms);
 void littlefs_thaw(struct lfs_mount *mnt);
 
 #if defined(ENABLE_BOOT_TESTS)
-/* Take or release the mount's lock, as an operation that hangs would hold it.
- * Interrupts are off in between. */
+/* Take or release the mount's lock, as an operation that hangs would hold it. */
 void littlefs_hold_for_test(struct lfs_mount *mnt, bool hold);
 #endif
 
@@ -346,10 +354,10 @@ lfs_t *littlefs_get_lfs(struct lfs_mount *mnt);
 struct blkdev *littlefs_get_blkdev(struct lfs_mount *mnt);
 
 /*
- * Longest time one operation on this mount kept interrupts off on its CPU
- * since the mount, in microseconds. Closing a large file on the SD card
- * writes all of it in one such section.
+ * Longest single operation on this mount since the mount, in microseconds:
+ * how long another user of the files may have to wait. Interrupts are on
+ * during it, except for the short steps of the card driver (sdhci.c).
  */
-uint32_t littlefs_max_irqs_off_us(struct lfs_mount *mnt);
+uint32_t littlefs_max_op_us(struct lfs_mount *mnt);
 
 #endif /* LITTLEFS_SLM_H */

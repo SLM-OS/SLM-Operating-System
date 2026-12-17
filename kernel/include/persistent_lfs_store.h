@@ -19,7 +19,10 @@ struct blkdev;
  * everything before a sync is on the card before anything after it; the
  * sync operation here keeps that promise down to the card.
  *
- * Blocks are read from the card on first use and kept in RAM.
+ * Sectors are read from the card on first use and kept in RAM. Card I/O runs
+ * under a sleeping lock (fs_lock.h), with interrupts on. One write command has at
+ * most 128 sectors (64 KB); the card driver turns interrupts off only for short
+ * steps of it, at most the copy of one 512-byte block (sdhci.c).
  *
  * The functions below use FatFs, which has one shared volume and no lock
  * (#802): call them only while nothing else can (kernel_main, or a test).
@@ -28,6 +31,9 @@ struct blkdev;
 
 #define PERSISTENT_LFS_STORE_DIR   "0:/slmstore"
 #define PERSISTENT_LFS_STORE_PATH  "0:/slmstore/files.lfs"
+/* Size of a new store. LittleFS's lookahead buffer covers all its blocks, so
+ * the search for free blocks reads the card only once per boot. */
+#define PERSISTENT_LFS_STORE_BYTES (32u * 1024u * 1024u)
 /* A store under creation. It holds no user data until it is renamed. */
 #define PERSISTENT_LFS_NEW_PATH    "0:/slmstore/files.new"
 /* Damaged stores set aside: files1.bad to files4.bad. */
@@ -78,6 +84,14 @@ bool persistent_lfs_store_is_committed(struct blkdev *dev);
 /* Reads that failed on the card, retries included. Tells a LittleFS mount
  * that failed on content from one that failed on the card. */
 uint32_t persistent_lfs_store_read_errors(struct blkdev *dev);
+
+/* Reads from the card for block data so far, one per command. */
+uint32_t persistent_lfs_store_reads(struct blkdev *dev);
+
+/* Longest single read or write command since the store was opened, with the
+ * time other tasks ran meanwhile. Interrupts are on during most of it; the time
+ * they are off is in sdhci_get_stats(). 0 for any other block device. */
+uint32_t persistent_lfs_store_max_io_us(struct blkdev *dev);
 
 /*
  * Rename a damaged files.lfs to the first free filesN.bad, in one sector

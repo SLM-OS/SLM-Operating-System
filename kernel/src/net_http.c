@@ -33,6 +33,15 @@ struct net_http_download {
     int fd;
     char temp_subpath[sizeof(NET_HTTP_TMP_SUBPATH)];
     char final_subpath[VFS_MAX_PATH];
+    /* Data that arrived and is not in the file yet. lwIP's callbacks run with
+     * interrupts off and must not wait for the file system, so they only queue
+     * it; the calling task writes it and opens the receive window again, which
+     * also bounds the queue (#1594). Under lwip_core_lock(). Linked through
+     * pbuf.next but not a pbuf chain: tot_len is 16 bits, the window can be
+     * larger. */
+    struct pbuf *queue;
+    struct pbuf *queue_last;
+    struct altcp_pcb *pcb;      /* NULL once httpc is done with it */
     bool done;
     bool success;
     uint32_t content_length;
@@ -182,6 +191,7 @@ static void http_result_cb(void *arg, httpc_result_t httpc_result,
         return;
     }
     dl->done = true;
+    dl->pcb = NULL;
     dl->result.http_status = srv_res;
     dl->result.bytes_received = rx_content_len;
     dl->result.httpc_result = (int)httpc_result;
@@ -205,32 +215,76 @@ static err_t http_headers_done_cb(httpc_state_t *connection, void *arg,
     return ERR_OK;
 }
 
-static err_t http_recv_to_file(void *arg, struct altcp_pcb *pcb,
-                               struct pbuf *p, err_t err)
+static err_t http_recv_queue(void *arg, struct altcp_pcb *pcb,
+                             struct pbuf *p, err_t err)
 {
     struct net_http_download *dl = arg;
-    struct pbuf *q;
 
     (void)err;
-    if (!dl || !pcb || !p || dl->fd < 0) {
+    if (!dl || !pcb || !p) {
         if (p) {
             pbuf_free(p);
         }
         return ERR_ARG;
     }
 
-    for (q = p; q != NULL; q = q->next) {
-        int written = littlefs_file_write(dl->mnt, dl->fd, q->payload, q->len);
-        if (written != (int)q->len) {
-            pbuf_free(p);
-            return ERR_VAL;
-        }
-        sha256_update(&dl->sha256, q->payload, q->len);
+    dl->pcb = pcb;
+    if (dl->queue) {
+        dl->queue_last->next = p;
+    } else {
+        dl->queue = p;
     }
-
-    altcp_recved(pcb, p->tot_len);
-    pbuf_free(p);
+    while (p->next) {
+        p = p->next;
+    }
+    dl->queue_last = p;
     return ERR_OK;
+}
+
+/* Write what has arrived to the file, one pbuf at a time, in task context.
+ * False when a write failed. */
+static bool write_queued(struct net_http_download *dl)
+{
+    for (;;) {
+        sys_prot_t lev = lwip_core_lock();
+        struct pbuf *p = dl->queue;
+        if (p) {
+            dl->queue = p->next;
+            p->next = NULL;
+            p->tot_len = p->len;
+        }
+        lwip_core_unlock(lev);
+        if (!p) {
+            return true;
+        }
+
+        const u16_t len = p->len;
+        const bool ok =
+            littlefs_file_write(dl->mnt, dl->fd, p->payload, len) == (int)len;
+        if (ok) {
+            sha256_update(&dl->sha256, p->payload, len);
+        }
+
+        lev = lwip_core_lock();
+        if (dl->pcb) {
+            altcp_recved(dl->pcb, len);
+        }
+        pbuf_free(p);
+        lwip_core_unlock(lev);
+        if (!ok) {
+            return false;
+        }
+    }
+}
+
+static void drop_queued(struct net_http_download *dl)
+{
+    sys_prot_t lev = lwip_core_lock();
+    if (dl->queue) {
+        pbuf_free(dl->queue);
+        dl->queue = NULL;
+    }
+    lwip_core_unlock(lev);
 }
 
 static int close_and_cleanup_temp(struct net_http_download *dl, bool keep_temp)
@@ -324,14 +378,13 @@ int net_http_get_file(const char *url, const char *dest_path,
         sys_prot_t lev = lwip_core_lock();
         if (ipaddr_aton(parsed.host, &server_addr)) {
             err = httpc_get_file(&server_addr, parsed.port, parsed.uri,
-                                 &conn, http_recv_to_file, &dl, &httpc_conn);
+                                 &conn, http_recv_queue, &dl, &httpc_conn);
         } else {
             err = httpc_get_file_dns(parsed.host, parsed.port, parsed.uri,
-                                     &conn, http_recv_to_file, &dl, &httpc_conn);
+                                     &conn, http_recv_queue, &dl, &httpc_conn);
         }
         lwip_core_unlock(lev);
     }
-    (void)httpc_conn;
     if (err != ERR_OK) {
         dl.result.lwip_err = (int)err;
         (void)close_and_cleanup_temp(&dl, false);
@@ -342,9 +395,12 @@ int net_http_get_file(const char *url, const char *dest_path,
     }
 
     start_ms = sys_now();
-    while (!dl.done) {
+    bool written = true;
+    while (!dl.done && written) {
         net_poll();
-        if ((sys_now() - start_ms) > NET_HTTP_OVERALL_TIMEOUT_MS) {
+        written = write_queued(&dl);
+        const bool timeout = (sys_now() - start_ms) > NET_HTTP_OVERALL_TIMEOUT_MS;
+        if (timeout || !written) {
             /* Re-check dl.done under the lock: net_pump can finish
              * the transfer between our loop test and here, and httpc
              * frees its state in the result callback, so aborting
@@ -359,15 +415,24 @@ int net_http_get_file(const char *url, const char *dest_path,
             if (finished) {
                 break;   /* completed in the race window: normal exit */
             }
-            dl.result.httpc_result = HTTPC_RESULT_ERR_TIMEOUT;
-            dl.result.lwip_err = (int)ERR_TIMEOUT;
+            drop_queued(&dl);
+            dl.result.httpc_result = written ? HTTPC_RESULT_ERR_TIMEOUT
+                                             : HTTPC_RESULT_LOCAL_ABORT;
+            dl.result.lwip_err = (int)(written ? ERR_TIMEOUT : ERR_VAL);
             (void)close_and_cleanup_temp(&dl, false);
             if (out) {
                 *out = dl.result;
             }
-            return NET_E_TIMEOUT;
+            return written ? NET_E_TIMEOUT : NET_E_GENERIC;
         }
     }
+    /* Nothing is added once done is set: write the rest. */
+    if (dl.success && !(written && write_queued(&dl))) {
+        dl.success = false;
+        dl.result.httpc_result = HTTPC_RESULT_LOCAL_ABORT;
+        dl.result.lwip_err = (int)ERR_VAL;
+    }
+    drop_queued(&dl);
 
     dl.result.content_length = dl.content_length;
     if (!dl.success) {

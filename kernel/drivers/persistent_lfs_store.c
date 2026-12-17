@@ -19,18 +19,19 @@
 #include "../include/boot_media.h"
 #include "../include/debug.h"
 #include "../include/fat32.h"
+#include "../include/fs_lock.h"
 #include "../include/kprintf.h"
 #include "../include/pmm.h"
-#include "../include/spinlock.h"
 #include "../include/string.h"
+#include "../include/timer.h"
 #include "../lib/fatfs/ff.h"
 
 #define PLFS_VOL             "0:"
 #define PLFS_BLOCK_SIZE      4096u
 #define PLFS_SECTOR          512u
 #define PLFS_SECTORS_PER_BLK (PLFS_BLOCK_SIZE / PLFS_SECTOR)
-#define PLFS_DEFAULT_BYTES   (32u * 1024u * 1024u)
 #define PLFS_MAX_RUN         128u    /* sectors in one card write */
+#define PLFS_ALL_SECTORS     0xFFu
 #define PLFS_IO_TRIES        3
 
 /* Files written by the first version of this store (April 2026): the image
@@ -55,7 +56,7 @@ struct plfs_old_delta_header {
 struct plfs_priv {
     struct blkdev *card;        /* boot media, held while the store exists */
     uint8_t  *data;             /* RAM copy of the image */
-    uint8_t  *valid;            /* per block: RAM copy is loaded */
+    uint8_t  *valid;            /* per block: one bit per loaded sector */
     uint8_t  *dirty;            /* per block: one bit per changed sector */
     uint32_t *cluster_lba;      /* first card sector of each file cluster */
     size_t    image_bytes;
@@ -66,12 +67,13 @@ struct plfs_priv {
     uint32_t  cluster_sectors;
     uint32_t  dirty_lo, dirty_hi; /* dirty blocks are within [lo, hi) */
     uint32_t  read_errors;
+    uint32_t  reads;            /* card reads for block data */
     bool      committed;
     bool      created;          /* the file is still files.new */
     bool      old_delta;        /* a delta is merged in RAM, not on the card */
     bool      old_bak_name;     /* files.lfs.bak is a second name of the store */
     bool      sync_failed;
-    spinlock_t lock;
+    pi_mutex_t lock;            /* fs_lock.h: held across card I/O */
 };
 
 struct plfs_alloc {
@@ -79,12 +81,13 @@ struct plfs_alloc {
     struct plfs_priv priv;
 };
 
-static size_t g_create_bytes = PLFS_DEFAULT_BYTES;
+static size_t g_create_bytes = PERSISTENT_LFS_STORE_BYTES;
 static bool g_test_fail_alloc;
+static uint64_t g_max_io;           /* longest card command, timer counts */
 
 void persistent_lfs_store_test_set_size(size_t bytes)
 {
-    g_create_bytes = bytes ? bytes : PLFS_DEFAULT_BYTES;
+    g_create_bytes = bytes ? bytes : PERSISTENT_LFS_STORE_BYTES;
 }
 
 void persistent_lfs_store_test_fail_alloc(bool fail)
@@ -109,11 +112,21 @@ const char *persistent_lfs_status_str(enum plfs_status st)
 
 /* ---- Card I/O ---- */
 
+static void note_io_time(uint64_t start)
+{
+    const uint64_t t = timer_get_count() - start;
+    if (t > g_max_io) {
+        g_max_io = t;
+    }
+}
+
 static int card_read(struct blkdev *card, uint32_t lba, void *buf, uint32_t sectors)
 {
     int rc = BLKDEV_ERR_IO;
     for (int i = 0; i < PLFS_IO_TRIES && rc != BLKDEV_OK; i++) {
+        const uint64_t start = timer_get_count();
         rc = card->ops->read(card, lba, 0, buf, sectors * PLFS_SECTOR);
+        note_io_time(start);
     }
     return rc;
 }
@@ -123,7 +136,9 @@ static int card_write(struct blkdev *card, uint32_t lba, const void *buf,
 {
     int rc = BLKDEV_ERR_IO;
     for (int i = 0; i < tries && rc != BLKDEV_OK; i++) {
+        const uint64_t start = timer_get_count();
         rc = card->ops->prog(card, lba, 0, buf, sectors * PLFS_SECTOR);
+        note_io_time(start);
     }
     return rc;
 }
@@ -162,25 +177,43 @@ static uint32_t card_run(const struct plfs_priv *p, uint32_t s, uint32_t max,
 
 /* ---- Block device operations (under priv->lock) ---- */
 
-static int load_block(struct plfs_priv *p, uint32_t block)
+/* Bits of the sectors that a byte range inside a block touches. */
+static uint8_t sector_mask(uint32_t off, uint32_t size)
 {
-    uint32_t done = 0;
-
-    if (p->valid[block]) {
-        return BLKDEV_OK;
+    uint8_t mask = 0;
+    for (uint32_t s = off / PLFS_SECTOR; s <= (off + size - 1) / PLFS_SECTOR; s++) {
+        mask |= (uint8_t)(1u << s);
     }
-    while (done < PLFS_SECTORS_PER_BLK) {
-        uint32_t lba;
-        uint32_t s = block * PLFS_SECTORS_PER_BLK + done;
-        uint32_t n = card_run(p, s, PLFS_SECTORS_PER_BLK - done, &lba);
+    return mask;
+}
+
+/* Bring the given sectors of a block into RAM. Only those: the search for free
+ * blocks needs one pointer out of every second block in use (#1594). */
+static int load_sectors(struct plfs_priv *p, uint32_t block, uint8_t sectors)
+{
+    uint32_t i = 0;
+
+    while (i < PLFS_SECTORS_PER_BLK) {
+        uint32_t lba, n = 0;
+        while (i + n < PLFS_SECTORS_PER_BLK &&
+               (sectors & ~p->valid[block] & (1u << (i + n)))) {
+            n++;
+        }
+        if (n == 0) {
+            i++;
+            continue;
+        }
+        const uint32_t s = block * PLFS_SECTORS_PER_BLK + i;
+        n = card_run(p, s, n, &lba);
+        p->reads++;
         if (n == 0 ||
             card_read(p->card, lba, p->data + (size_t)s * PLFS_SECTOR, n) != BLKDEV_OK) {
             p->read_errors++;
             return BLKDEV_ERR_IO;
         }
-        done += n;
+        p->valid[block] |= (uint8_t)(((1u << n) - 1u) << i);
+        i += n;
     }
-    p->valid[block] = 1;
     return BLKDEV_OK;
 }
 
@@ -207,8 +240,8 @@ static void mark_dirty(struct plfs_priv *p, uint32_t block, uint8_t sectors)
 static int flush(struct plfs_priv *p)
 {
     uint32_t s = p->dirty_lo * PLFS_SECTORS_PER_BLK;
-    /* A card that just failed gets one try per call: the caller holds its
-     * lock with interrupts off, and a pulled card times out every time. */
+    /* A card that just failed gets one try per call: every other user of the
+     * files waits for this one, and a pulled card times out every time. */
     const int tries = p->sync_failed ? 1 : PLFS_IO_TRIES;
     const uint32_t end = p->dirty_hi * PLFS_SECTORS_PER_BLK;
     int rc = BLKDEV_OK;
@@ -256,15 +289,19 @@ static int plfs_read(struct blkdev *dev, uint32_t block, uint32_t off,
     struct plfs_priv *p = dev->priv;
     int rc = BLKDEV_ERR_INVAL;
 
-    irq_flags_t flags = spin_lock_irqsave(&p->lock);
+    fs_lock(&p->lock);
     if (block < dev->block_count && off <= PLFS_BLOCK_SIZE &&
         size <= PLFS_BLOCK_SIZE - off) {
-        rc = load_block(p, block);
+        /* A small read is a pointer or a revision count, often the only thing
+         * needed from its block. Anything larger goes on to the rest. */
+        rc = size == 0 ? BLKDEV_OK :
+             load_sectors(p, block, size < PLFS_SECTOR ? sector_mask(off, size)
+                                                       : PLFS_ALL_SECTORS);
         if (rc == BLKDEV_OK) {
             memcpy(buffer, p->data + (size_t)block * PLFS_BLOCK_SIZE + off, size);
         }
     }
-    spin_unlock_irqrestore(&p->lock, flags);
+    fs_unlock(&p->lock);
     return rc;
 }
 
@@ -274,23 +311,22 @@ static int plfs_prog(struct blkdev *dev, uint32_t block, uint32_t off,
     struct plfs_priv *p = dev->priv;
     int rc = BLKDEV_ERR_INVAL;
 
-    irq_flags_t flags = spin_lock_irqsave(&p->lock);
+    fs_lock(&p->lock);
     if (block < dev->block_count && off < PLFS_BLOCK_SIZE && size > 0 &&
         size <= PLFS_BLOCK_SIZE - off) {
         rc = p->sync_failed ? flush(p) : BLKDEV_OK;
-        if (rc == BLKDEV_OK) {
-            rc = load_block(p, block);
+        const uint8_t mask = sector_mask(off, size);
+        /* Whole sectors are replaced, so their old content is not needed. */
+        if (rc == BLKDEV_OK && (off % PLFS_SECTOR != 0 || size % PLFS_SECTOR != 0)) {
+            rc = load_sectors(p, block, mask);
         }
         if (rc == BLKDEV_OK) {
-            uint8_t mask = 0;
-            for (uint32_t s = off / PLFS_SECTOR; s <= (off + size - 1) / PLFS_SECTOR; s++) {
-                mask |= (uint8_t)(1u << s);
-            }
+            p->valid[block] |= mask;
             memcpy(p->data + (size_t)block * PLFS_BLOCK_SIZE + off, buffer, size);
             mark_dirty(p, block, mask);
         }
     }
-    spin_unlock_irqrestore(&p->lock, flags);
+    fs_unlock(&p->lock);
     return rc;
 }
 
@@ -299,16 +335,16 @@ static int plfs_erase(struct blkdev *dev, uint32_t block)
     struct plfs_priv *p = dev->priv;
     int rc = BLKDEV_ERR_INVAL;
 
-    irq_flags_t flags = spin_lock_irqsave(&p->lock);
+    fs_lock(&p->lock);
     if (block < dev->block_count) {
         rc = p->sync_failed ? flush(p) : BLKDEV_OK;
         if (rc == BLKDEV_OK) {
             memset(p->data + (size_t)block * PLFS_BLOCK_SIZE, 0xFF, PLFS_BLOCK_SIZE);
-            p->valid[block] = 1;
-            mark_dirty(p, block, 0xFF);
+            p->valid[block] = PLFS_ALL_SECTORS;
+            mark_dirty(p, block, PLFS_ALL_SECTORS);
         }
     }
-    spin_unlock_irqrestore(&p->lock, flags);
+    fs_unlock(&p->lock);
     return rc;
 }
 
@@ -316,9 +352,9 @@ static int plfs_sync(struct blkdev *dev)
 {
     struct plfs_priv *p = dev->priv;
 
-    irq_flags_t flags = spin_lock_irqsave(&p->lock);
+    fs_lock(&p->lock);
     int rc = p->committed ? flush(p) : BLKDEV_OK;
-    spin_unlock_irqrestore(&p->lock, flags);
+    fs_unlock(&p->lock);
     return rc;
 }
 
@@ -550,8 +586,8 @@ static enum plfs_status old_delta_load(struct plfs_priv *p, const char *path)
             if (res == FR_OK && got != PLFS_BLOCK_SIZE) {
                 res = FR_INT_ERR;
             }
-            p->valid[b] = 1;
-            mark_dirty(p, b, 0xFF);
+            p->valid[b] = PLFS_ALL_SECTORS;
+            mark_dirty(p, b, PLFS_ALL_SECTORS);
         }
         st = PLFS_OK;
     }
@@ -626,6 +662,7 @@ static struct blkdev *store_alloc(const char *name, struct blkdev *card,
     memset(a, 0, sizeof(*a));
 
     struct plfs_priv *p = &a->priv;
+    g_max_io = 0;
     const uint32_t cluster_bytes = cluster_sectors * PLFS_SECTOR;
     p->image_bytes = image_bytes;
     p->cluster_sectors = cluster_sectors;
@@ -636,7 +673,7 @@ static struct blkdev *store_alloc(const char *name, struct blkdev *card,
     p->data = pmm_alloc_pages(p->data_pages);
     p->valid = pmm_alloc_pages(p->meta_pages);
     p->cluster_lba = pmm_alloc_pages(p->map_pages);
-    spin_init(&p->lock);
+    pi_mutex_init(&p->lock);
 
     struct blkdev *dev = &a->dev;
     (void)uart_snprintf(dev->name, sizeof(dev->name), "%s", name);
@@ -846,7 +883,7 @@ enum plfs_status persistent_lfs_store_create(const char *name, struct blkdev **d
      * what an unwritten block holds, so nothing is read or cleared. */
     struct plfs_priv *p = dev->priv;
     memset(p->data, 0xFF, p->image_bytes);
-    memset(p->valid, 1, dev->block_count);
+    memset(p->valid, PLFS_ALL_SECTORS, dev->block_count);
     p->created = true;
     *dev_out = dev;
     return PLFS_OK;
@@ -861,12 +898,12 @@ enum plfs_status persistent_lfs_store_commit(struct blkdev *dev)
     if (p->committed) {
         return PLFS_OK;
     }
-    irq_flags_t flags = spin_lock_irqsave(&p->lock);
+    fs_lock(&p->lock);
     if (p->created || p->old_delta) {
         st = flush(p) == BLKDEV_OK ? PLFS_OK : PLFS_CARD_ERROR;
     }
     p->sync_failed = false;     /* stays in RAM, so it blocks nothing */
-    spin_unlock_irqrestore(&p->lock, flags);
+    fs_unlock(&p->lock);
 
     if (st == PLFS_OK && (p->created || p->old_delta || p->old_bak_name)) {
         st = volume_open(p->card, &fs);
@@ -894,6 +931,17 @@ enum plfs_status persistent_lfs_store_commit(struct blkdev *dev)
 bool persistent_lfs_store_is_committed(struct blkdev *dev)
 {
     return ((struct plfs_priv *)dev->priv)->committed;
+}
+
+uint32_t persistent_lfs_store_reads(struct blkdev *dev)
+{
+    return ((struct plfs_priv *)dev->priv)->reads;
+}
+
+uint32_t persistent_lfs_store_max_io_us(struct blkdev *dev)
+{
+    return dev->ops == &plfs_ops ?
+        (uint32_t)(g_max_io * 1000000ULL / timer_get_frequency()) : 0;
 }
 
 uint32_t persistent_lfs_store_read_errors(struct blkdev *dev)

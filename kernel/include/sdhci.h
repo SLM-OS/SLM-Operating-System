@@ -15,7 +15,10 @@
  *     speed don't justify DMA setup for the first cut.
  *   - CMD0, CMD2, CMD3, CMD7, CMD8, CMD9, CMD16, CMD17, CMD18,
  *     CMD24, CMD25, CMD55, ACMD41 only.
- *   - Single-thread, no IRQ delivery — every wait is polled.
+ *   - No IRQ delivery: every wait is polled, with interrupts as the caller
+ *     has them. Interrupts are off only for one short step at a time, at
+ *     most the copy of one 512-byte block. Any number of users, also ones
+ *     that cannot sleep (see the concurrency model in sdhci.c).
  *
  * The driver presents itself as a `struct blkdev` (kernel/include/blkdev.h)
  * so the FatFs diskio shim from Stage 2 (#368) plugs in unchanged.
@@ -66,6 +69,27 @@ struct blkdev *sdhci_create(const char *name, uintptr_t mmio_base);
  * cleanly via the standard CMD0 path.
  */
 void sdhci_destroy(struct blkdev *dev);
+
+/* Longest times since the boot or the last reset, over all commands. The waits
+ * and the commands also contain the time other tasks and interrupts took. */
+struct sdhci_stats {
+    uint32_t max_irqs_off_us;   /* one step of the driver, with interrupts off */
+    uint32_t max_wait_us;       /* one wait for the card, e.g. to store data */
+    uint32_t max_cmd_us;        /* one command, with the wait for its turn */
+    uint32_t no_sleep_cmds;     /* commands from callers that could not sleep */
+};
+void sdhci_get_stats(struct sdhci_stats *out);
+void sdhci_reset_stats(void);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* sdhci_create() at this address talks to sdhci_test_regs. */
+#define SDHCI_TEST_MMIO  0x5D5D5D00u
+struct sdhci_test_regs {
+    uint32_t (*read)(uint32_t off, uint32_t width);
+    void (*write)(uint32_t off, uint32_t width, uint32_t value);
+};
+extern const struct sdhci_test_regs *sdhci_test_regs;
+#endif
 
 /*
  * Convenience: probe the QEMU `sdhci-pci` device through the existing

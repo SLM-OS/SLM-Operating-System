@@ -2,6 +2,7 @@
 #define FILES_MOUNT_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 struct blkdev;
 struct lfs_mount;
@@ -58,15 +59,23 @@ enum files_sync_status {
  * With `freeze`, /mnt/files takes no more changes after a sync that did not
  * fail, until files_thaw(). `*why` is set when the result is
  * FILES_SYNC_FAILED.
+ *
+ * A file operation of another task is waited for, at most 30 s; then the result
+ * is FILES_SYNC_FAILED and nothing is frozen.
  */
 enum files_sync_status files_sync(bool freeze, const char **why);
 void files_thaw(void);
 
-/* Unmount /mnt/files. Only for a system about to power off. */
+/* Unmount /mnt/files. Only for a system about to power off, after a files_sync()
+ * with freeze. Gives up after 2 s when another task is still reading. */
 void files_unmount(void);
 
 /* files_sync() for one store; the tests call it directly. */
 enum files_sync_status files_store_sync(struct files_store *fs, bool freeze,
                                         const char **why);
+
+#if defined(ENABLE_BOOT_TESTS)
+extern uint32_t files_sync_wait_ms_for_test;    /* 0: the real limit */
+#endif
 
 #endif /* FILES_MOUNT_H */
