@@ -317,10 +317,10 @@ lfs_t *littlefs_get_lfs(struct lfs_mount *mnt);
 struct blkdev *littlefs_get_blkdev(struct lfs_mount *mnt);
 
 /*
- * Longest time one operation on this mount kept interrupts off on its CPU
- * since the mount, in microseconds. Closing a large file on the SD card
- * writes all of it in one such section.
+ * Longest single operation on this mount since the mount, in microseconds:
+ * how long another user of the files may have to wait. Interrupts are on
+ * during it, except inside each card command (persistent_lfs_store_max_io_us).
  */
-uint32_t littlefs_max_irqs_off_us(struct lfs_mount *mnt);
+uint32_t littlefs_max_op_us(struct lfs_mount *mnt);
 
 #endif /* LITTLEFS_SLM_H */

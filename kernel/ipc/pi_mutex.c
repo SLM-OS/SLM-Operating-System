@@ -123,10 +123,12 @@ static bool try_boost_owner(pi_mutex_t *mutex, struct task *caller)
 
     /* Check if caller has higher priority than owner's effective priority */
     if (caller->effective_priority > owner->effective_priority) {
-        /* Priority inversion detected! Boost owner. */
-        INFO("PI: Boosting task '%s' (pri %u->%u) for waiter '%s' (pri %u)",
-             owner->name, owner->effective_priority, caller->effective_priority,
-             caller->name, caller->effective_priority);
+        /* Priority inversion detected! Boost owner. Not a console line in
+         * normal builds: the guard is held with interrupts off, and one line
+         * takes about 7 ms at 115200 baud (#1594). */
+        DEBUG_PRINT("PI: Boosting task '%s' (pri %u->%u) for waiter '%s' (pri %u)",
+                    owner->name, owner->effective_priority, caller->effective_priority,
+                    caller->name, caller->effective_priority);
 
         owner->effective_priority = caller->effective_priority;
         total_inversions++;
@@ -284,8 +286,8 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
             owner->pi_priority = 0;
             sched_refresh_effective_priority(owner);
             if (owner->effective_priority != boosted) {
-                INFO("PI: Restoring task '%s' priority %u->%u",
-                     owner->name, boosted, owner->effective_priority);
+                DEBUG_PRINT("PI: Restoring task '%s' priority %u->%u",
+                            owner->name, boosted, owner->effective_priority);
             }
         }
     }

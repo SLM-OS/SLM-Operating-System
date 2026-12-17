@@ -1068,6 +1068,7 @@ set(KERNEL_SOURCES
     kernel/lib/littlefs/lfs_util.c
 
     # LittleFS wrapper and VFS adapter
+    kernel/fs/fs_lock.c
     kernel/fs/littlefs_slm.c
     kernel/fs/littlefs_vfs.c
     kernel/fs/files_mount.c

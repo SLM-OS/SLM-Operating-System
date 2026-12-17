@@ -12,11 +12,13 @@
  *  - I/O errors on reads or writes of a sector range.
  *  - I/O errors on the read operations from number `bad_read` on.
  *  - a sync that takes `sync_us`.
- *  - counters for read operations, written sectors and syncs.
+ *  - counters for read operations, read and written sectors, syncs, the longest
+ *    command, and commands that came with interrupts off.
  */
 
 #include "unity.h"
 #include "test_harness.h"
+#include "../include/arch.h"
 #include "../include/blkdev.h"
 #include "../include/boot_media.h"
 #include "../include/fat32.h"
@@ -25,7 +27,10 @@
 #include "../include/persistent_lfs_store.h"
 #include "../include/pmm.h"
 #include "../include/ramdisk.h"
+#include "../include/sched.h"
+#include "../include/smp.h"
 #include "../include/string.h"
+#include "../include/task.h"
 #include "../include/timer.h"
 #include "../include/uart.h"
 #include "../lib/fatfs/ff.h"
@@ -55,6 +60,8 @@ static struct {
     uint32_t bad_read, bad_reads;   /* read operation that fails first, how many */
     uint32_t sync_us;
     uint32_t reads, writes, syncs;
+    uint32_t read_sectors, max_cmd, masked_io;
+    volatile bool *in_sync;         /* set when a sync starts */
     uint32_t undo_count;
     uint32_t undo_lba[UNDO_MAX];
     uint8_t *undo;
@@ -90,10 +97,20 @@ static bool range_fails(uint32_t lba, uint32_t n, uint32_t *left)
     return true;
 }
 
+static void note_cmd(uint32_t sectors)
+{
+    if (sectors > card.max_cmd) {
+        card.max_cmd = sectors;
+    }
+    card.masked_io += !arch_irqs_enabled();
+}
+
 static int card_read_op(struct blkdev *dev, uint32_t lba, uint32_t off, void *buf, uint32_t size)
 {
     (void)dev;
     const uint32_t nth = card.reads++;
+    note_cmd(size / SEC);
+    card.read_sectors += size / SEC;
     if ((nth >= card.bad_read && nth - card.bad_read < card.bad_reads) ||
         range_fails(lba, size / SEC, &card.read_errs)) {
         return BLKDEV_ERR_IO;
@@ -123,6 +140,7 @@ static int card_prog_op(struct blkdev *dev, uint32_t lba, uint32_t off, const vo
                         uint32_t size)
 {
     (void)dev;
+    note_cmd(size / SEC);
     CHECK(off == 0 && size % SEC == 0, BLKDEV_ERR_INVAL);
     if (range_fails(lba, size / SEC, &card.write_errs)) {
         return BLKDEV_ERR_IO;
@@ -153,6 +171,10 @@ static int card_prog_op(struct blkdev *dev, uint32_t lba, uint32_t off, const vo
 static int card_sync_op(struct blkdev *dev)
 {
     (void)dev;
+    note_cmd(0);
+    if (card.in_sync) {
+        *card.in_sync = true;
+    }
     if (!card.cut && card.cut_after == 0) {
         power_cut();
     }
@@ -176,6 +198,16 @@ static void card_cut_at(uint32_t k, uint32_t writes)
     card.cut_after = writes;
 }
 
+static void card_count_reset(void)
+{
+    card.reads = 0;
+    card.writes = 0;
+    card.syncs = 0;
+    card.read_sectors = 0;
+    card.max_cmd = 0;
+    card.masked_io = 0;
+}
+
 /* Power on again: no faults, nothing buffered. */
 static void card_power_on(void)
 {
@@ -189,9 +221,7 @@ static void card_power_on(void)
     card.bad_read = NEVER;
     card.bad_reads = 0;
     card.sync_us = 0;
-    card.reads = 0;
-    card.writes = 0;
-    card.syncs = 0;
+    card_count_reset();
 }
 
 static void card_snapshot(void)
@@ -1033,8 +1063,8 @@ static void test_store_out_of_memory_frees_new_file(void)
     STEP(make_store());
 }
 
-/* `df` shows this figure: a slow sync is one section with interrupts off. */
-static void test_store_reports_time_with_irqs_off(void)
+/* `df` shows this figure: how long other users of the files may wait. */
+static void test_store_reports_longest_operation(void)
 {
     struct files_store s;
 
@@ -1044,7 +1074,227 @@ static void test_store_reports_time_with_irqs_off(void)
     card.sync_us = 50000;
     TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/a", "two"));
     card.sync_us = 0;
-    TEST_ASSERT_TRUE(littlefs_max_irqs_off_us(s.mnt) >= 50000u);
+    TEST_ASSERT_TRUE(littlefs_max_op_us(s.mnt) >= 50000u);
+    files_store_unmount(&s);
+}
+
+/* ---- No long time with interrupts off (#1594) ---- */
+
+/* A file of 64 KB. */
+static void fill_store_file(struct files_store *s, const char *path)
+{
+    static char block[4096];
+
+    memset(block, 'f', sizeof(block));
+    int fd = littlefs_file_open(s->mnt, path, LFS_O_WRONLY | LFS_O_CREAT);
+    TEST_ASSERT_TRUE(fd >= 0);
+    for (uint32_t i = 0; i < 64u / 4u; i++) {
+        TEST_ASSERT_EQUAL_INT((int)sizeof(block),
+            littlefs_file_write(s->mnt, fd, block, sizeof(block)));
+    }
+    TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(s->mnt, fd));
+}
+
+/* Fill the store with `kb` KB in files of 64 KB. */
+static void fill_store(uint32_t kb)
+{
+    struct files_store s;
+
+    STEP(boot(&s));
+    for (uint32_t f = 0; f < kb / 64u; f++) {
+        char path[16];
+        uart_snprintf(path, sizeof(path), "/fill%u", (unsigned)f);
+        STEP(fill_store_file(&s, path));
+    }
+    files_store_unmount(&s);
+}
+
+/* The first write after a boot that needs a free block walks the whole store.
+ * Interrupts are on when each command goes to the card driver, and no command
+ * is longer than 4 KB: that bounds the time with interrupts off. */
+static void test_store_first_write_keeps_interrupts_on(void)
+{
+    static char text[600];
+    struct files_store s;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    persistent_lfs_store_test_set_size(2048u * 1024u);
+    STEP(make_store());
+    STEP(fill_store(1536));
+    STEP(boot(&s));
+    memset(text, 'w', sizeof(text) - 1);
+    card_count_reset();
+    TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/new", text));
+    uart_printf("  first write: %u card reads (%u sectors), longest command %u sectors, "
+                "%u commands with interrupts off\n", (unsigned)card.reads,
+                (unsigned)card.read_sectors, (unsigned)card.max_cmd,
+                (unsigned)card.masked_io);
+    TEST_ASSERT_TRUE(card.reads > 100);          /* it did walk the store */
+    TEST_ASSERT_EQUAL_UINT32(0, card.masked_io);
+    /* One sector for about every second block, not the whole block. */
+    TEST_ASSERT_TRUE(card.read_sectors <= 1536u / 4u / 2u + 48u);
+
+    STEP(fill_store_file(&s, "/big"));           /* 64 KB written by one close */
+    TEST_ASSERT_EQUAL_UINT32(0, card.masked_io);
+    TEST_ASSERT_TRUE(card.max_cmd <= 8);
+    files_store_unmount(&s);
+}
+
+/* LittleFS searches for free blocks in windows of the lookahead buffer, and a
+ * window means a walk over everything stored. One that covers the largest store
+ * makes it one walk with card reads per boot. */
+static void test_store_lookahead_covers_the_store(void)
+{
+    struct files_store s;
+
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(boot(&s));
+    const struct lfs_config *cfg = littlefs_get_lfs(s.mnt)->cfg;
+    TEST_ASSERT_TRUE(cfg->lookahead_size * 8u >= PERSISTENT_LFS_STORE_BYTES / cfg->block_size);
+    files_store_unmount(&s);
+}
+
+static struct {
+    struct files_store *s;
+    volatile bool go, entered, done, stop;
+    volatile uint32_t ticks;
+    int rc;
+} io_test;
+
+static void io_wait_task(void *arg)
+{
+    (void)arg;
+    struct lfs_entry_info info;
+    while (!io_test.go) {
+        yield();
+    }
+    io_test.entered = true;
+    io_test.rc = littlefs_stat_path(io_test.s->mnt, "/a", &info);
+    io_test.done = true;
+    task_exit();
+}
+
+static void io_tick_task(void *arg)
+{
+    (void)arg;
+    while (!io_test.stop) {
+        if (io_test.entered && !io_test.done) {
+            io_test.ticks++;
+        }
+        yield();
+    }
+    task_exit();
+}
+
+static void io_hold_task(void *arg)
+{
+    (void)arg;
+    io_test.rc = put_text(io_test.s, "/b", "held");
+    io_test.done = true;
+    task_exit();
+}
+
+static struct task *io_spawn(const char *name, void (*fn)(void *), uint32_t cpu,
+                             uint32_t *gen)
+{
+    struct task *t = task_create(name, fn, NULL);
+    CHECK(t != NULL, NULL);
+    t->cpu_affinity = cpu;
+    if (gen) {
+        *gen = t->generation;
+    }
+    scheduler_add_task(t);
+    return t;
+}
+
+static bool wait_flag(volatile bool *flag)
+{
+    for (int i = 0; i < 3000 && !*flag; i++) {
+        sleep_ms(1);
+    }
+    return *flag;
+}
+
+static bool wait_blocked(struct task *t)
+{
+    for (int i = 0; i < 3000; i++) {
+        if (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED &&
+            t->wait_kind == TASK_WAIT_PI_MUTEX) {
+            return true;
+        }
+        sleep_ms(1);
+    }
+    return false;
+}
+
+/* A task on another CPU that wants the file system during a slow card
+ * operation sleeps: its CPU goes on running other tasks. */
+static void test_store_waiting_cpu_keeps_running(void)
+{
+    struct files_store s;
+
+    if (cpus_online < 2) {
+        return;
+    }
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_store());
+    STEP(boot(&s));
+    memset(&io_test, 0, sizeof(io_test));
+    io_test.s = &s;
+    TEST_ASSERT_NOT_NULL(io_spawn("io_wait", io_wait_task, 1, NULL));
+    TEST_ASSERT_NOT_NULL(io_spawn("io_tick", io_tick_task, 1, NULL));
+    card.sync_us = 100000;
+    card.in_sync = &io_test.go;
+    const int rc = put_text(&s, "/b", "slow");
+    card.in_sync = NULL;
+    card.sync_us = 0;
+    const bool done = wait_flag(&io_test.done);
+    io_test.stop = true;
+    sleep_ms(20);
+    uart_printf("  %u rounds of another task during the wait\n", (unsigned)io_test.ticks);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE(done);
+    TEST_ASSERT_EQUAL_INT(0, io_test.rc);
+    TEST_ASSERT_TRUE(io_test.ticks >= 10);
+    files_store_unmount(&s);
+}
+
+/* A task inside a file operation cannot be killed, one that waits for it can,
+ * and the file system stays usable. */
+static void test_store_kill_during_card_io(void)
+{
+    struct files_store s;
+    uint32_t hold_gen, wait_gen;
+
+    if (cpus_online < 2) {
+        return;
+    }
+    STEP(card_create(CARD_SECTORS, FM_FAT));
+    STEP(make_store());
+    STEP(boot(&s));
+    memset(&io_test, 0, sizeof(io_test));
+    io_test.s = &s;
+    card.sync_us = 300000;
+    card.in_sync = &io_test.go;
+    struct task *hold = io_spawn("io_hold", io_hold_task, 1, &hold_gen);
+    TEST_ASSERT_NOT_NULL(hold);
+    const bool in_sync = wait_flag(&io_test.go);
+    struct task *waiter = io_spawn("io_wait", io_wait_task, 0, &wait_gen);
+    const bool blocked = waiter && wait_blocked(waiter);
+    const int kill_hold = task_kill(hold, hold_gen);
+    const int kill_wait = waiter ? task_kill(waiter, wait_gen) : 0;
+    card.in_sync = NULL;
+    card.sync_us = 0;
+    const bool done = wait_flag(&io_test.done);
+    sleep_ms(20);
+    TEST_ASSERT_TRUE(in_sync);
+    TEST_ASSERT_TRUE(blocked);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_HOLDS_LOCK, kill_hold);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, kill_wait);
+    TEST_ASSERT_TRUE(done);
+    TEST_ASSERT_EQUAL_INT(0, io_test.rc);
+    TEST_ASSERT_TRUE(has_text(&s, "/b", "held"));
+    TEST_ASSERT_EQUAL_INT(0, put_text(&s, "/c", "after"));
     files_store_unmount(&s);
 }
 
@@ -1103,7 +1353,11 @@ int test_suite_files_store(void)
     RUN_CARD_TEST(test_store_read_errors_in_old_format);
     RUN_CARD_TEST(test_store_drops_second_names);
     RUN_CARD_TEST(test_store_out_of_memory_frees_new_file);
-    RUN_CARD_TEST(test_store_reports_time_with_irqs_off);
+    RUN_CARD_TEST(test_store_reports_longest_operation);
+    RUN_CARD_TEST(test_store_first_write_keeps_interrupts_on);
+    RUN_CARD_TEST(test_store_lookahead_covers_the_store);
+    RUN_CARD_TEST(test_store_waiting_cpu_keeps_running);
+    RUN_CARD_TEST(test_store_kill_during_card_io);
     RUN_CARD_TEST(test_store_adopts_old_backup_image);
     return UNITY_END();
 }

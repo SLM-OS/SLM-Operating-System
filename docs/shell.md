@@ -93,7 +93,7 @@ command that takes the [shell lock](#commands-that-change-global-state).
 | `cat <path> [offset] [length]` | All | Show a file: 1024 bytes by default, up to 4095 at a time. Offset and length work on mounted files only |
 | `cd [path]` | All | Change directory (default `/`) |
 | `cp <src> <dst>` | All | Copy a file, also between mounts |
-| `df [path]` | All | Blocks used and free, and the longest time one operation kept interrupts off |
+| `df [path]` | All | Blocks used and free, the longest file operation, and on an SD card store the longest card command |
 | `find <path> <pattern>` | All | Find files by name; `*` and `?` are wildcards |
 | `grep <pattern> <path>` | All | Lines containing a substring, with line numbers |
 | `hexdump <path> [offset] [length]` | All | Hex dump, 256 bytes by default |
