@@ -132,4 +132,10 @@ static inline void timer_busy_wait_us(uint64_t us)
     }
 }
 
+#if defined(CONFIG_SWITCH_WINDOW_TEST)
+/* Test kernels only (#1558): raise this CPU's timer interrupt now. With
+ * interrupts unmasked the tick handler runs as for any other tick. */
+void timer_force_tick(void);
+#endif
+
 #endif /* TIMER_H */

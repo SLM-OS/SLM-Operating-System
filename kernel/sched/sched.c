@@ -646,6 +646,18 @@ static inline struct task *idle_waiting(uint32_t cpu)
 }
 
 /*
+ * May the idle loop wait (WFI, WFE, HLT)? Called by `cpu`'s idle task, masked
+ * as idle_task_func describes; `waiting` is idle_waiting(cpu). The queue head
+ * is read without rq_lock: only NULL against not NULL matters, and a stale
+ * answer is safe either way (idle_task_func, "own run queue").
+ */
+static inline bool idle_may_wait(uint32_t cpu, const struct task *waiting)
+{
+    return !waiting && !smp_idle_wake_seen(cpu) &&
+           !__atomic_load_n(&cpu_rq(cpu)->head, __ATOMIC_RELAXED);
+}
+
+/*
  * Choose what to switch in (ADR 0008 part 2), under rq_lock[cpu] with cpu
  * pinned (part 1). `next` is the queue head (or idle). A task is ready to be
  * switched in when it is `current` or its previous CPU has released it
@@ -742,7 +754,26 @@ static void idle_task_func(void *arg)
          * next idle entry skips one WFI (one extra idle pass).
          * x86-64: the same check with cli / sti;hlt. There the IPI handler
          * calls schedule() itself and sets the flag only for a kick it
-         * drops inside the switch window (smp_resched_ipi_dropped). */
+         * drops inside the switch window (smp_resched_ipi_dropped).
+         *
+         * The own run queue (#1558): a task this CPU queued for itself from
+         * an interrupt handler sends no interrupt and sets no record
+         * (smp_notify_cpu() skips the calling CPU). The tick reschedules
+         * after such a wake, but not while preempt_disabled is set (the
+         * switch window, the trampoline); other handlers never do. So wait
+         * only if the queue is empty too (idle_may_wait):
+         *  - Handlers are masked here, so every insert this CPU made is
+         *    visible to the read and no new one can follow it before the
+         *    wait.
+         *  - A remote insert the read misses is announced after it by an
+         *    interrupt (SGI, IPI) or SEV, as argued above. Where only SEV is
+         *    sent and the CPU waits in WFI (smp.h), it still waits for the
+         *    tick.
+         *  - No busy loop: schedule() switches in the head whatever its
+         *    affinity or the CPU's isolation, or finds its previous CPU has
+         *    not released it and sets switch_in_waiting, which skipped the
+         *    wait before this check existed. A head stolen or removed after
+         *    the read costs one extra pass. */
 
         /* Unmask IRQ so timer interrupts can fire.
          * This must be inside the loop because context switch saves/restores
@@ -752,7 +783,7 @@ static void idle_task_func(void *arg)
 #if defined(PLATFORM_X86_64)
         __asm__ volatile("cli" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
+        if (idle_may_wait(idle_cpu, waiting)) {
             __asm__ volatile("sti; hlt" ::: "memory");  /* sti shadow covers hlt */
         } else {
             __asm__ volatile("sti" ::: "memory");
@@ -779,7 +810,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("msr daifset, #3" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting) {
+        if (idle_may_wait(idle_cpu, waiting)) {
             __asm__ volatile("wfi" ::: "memory");
         }
         __asm__ volatile("msr daifclr, #3" ::: "memory");
@@ -795,7 +826,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("msr daifset, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
+        if (idle_may_wait(idle_cpu, waiting)) {
             __asm__ volatile("wfi" ::: "memory");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
@@ -825,7 +856,7 @@ static void idle_task_func(void *arg)
          * path above is the long-term answer (#380 / PR with
          * tools/tfa-patches/0004-*). */
         waiting = idle_waiting(idle_cpu);     /* never unmasks: WFE branch */
-        if (idle_cpu != 0 && !waiting) {
+        if (idle_cpu != 0 && idle_may_wait(idle_cpu, waiting)) {
             __asm__ volatile("wfe" ::: "memory");
         }
 #else
@@ -833,14 +864,14 @@ static void idle_task_func(void *arg)
             __asm__ volatile("msr daifset, #2" ::: "memory");
             __asm__ volatile("isb" ::: "memory");
             waiting = idle_waiting(idle_cpu);
-            if (!waiting) {
+            if (idle_may_wait(idle_cpu, waiting)) {
                 __asm__ volatile("wfi" ::: "memory");
             }
             __asm__ volatile("msr daifclr, #2" ::: "memory");
             __asm__ volatile("isb" ::: "memory");
         } else {
             waiting = idle_waiting(idle_cpu); /* never unmasks: WFE branch */
-            if (!waiting) {
+            if (idle_may_wait(idle_cpu, waiting)) {
                 __asm__ volatile("wfe" ::: "memory");
             }
         }
@@ -849,7 +880,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("msr daifset, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
-        if (!waiting && !smp_idle_wake_seen(idle_cpu)) {
+        if (idle_may_wait(idle_cpu, waiting)) {
             __asm__ volatile("wfi" ::: "memory");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");

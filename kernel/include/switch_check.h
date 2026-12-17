@@ -25,6 +25,11 @@
  *   Second mode (#1396): for a task that blocks, hold the window until
  *   this CPU has taken one reschedule IPI/SGI (bounded at 50 ms), so a
  *   wake lands inside it. Driven by test_wake_in_switch_window.
+ *   Third mode (#1558): for a task that blocks, hold the window until a
+ *   chosen sleeper has been woken (bounded at 50 ms), so a wake this CPU
+ *   makes itself lands inside it. Driven by
+ *   test_tick_wake_in_own_switch_window and
+ *   test_irq_wake_in_own_switch_window.
  */
 #ifndef SWITCH_CHECK_H
 #define SWITCH_CHECK_H
@@ -89,6 +94,25 @@ struct switch_window_ipi {
     uint64_t end;               /* timer_get_count() at the end */
 };
 extern struct switch_window_ipi switch_window_ipi;
+/* Third mode: hold `task`'s switch-out until `sleeper` is woken. The test
+ * sets the first three fields from the holding CPU; the rest describes the
+ * last hold and is written before `entered` goes up. */
+struct switch_window_self {
+    struct task *volatile task;     /* the blocking task to hold */
+    struct task *volatile sleeper;  /* in task_sleep_ms, pinned to this CPU */
+    uint32_t irq_wake;          /* 0: at the sleeper's deadline, raise this
+                                 * CPU's timer interrupt; its tick wakes it.
+                                 * 1: the hold wakes it with the call a device
+                                 * interrupt handler makes (task_sleep_wake,
+                                 * IRQs masked) */
+    uint32_t entered;
+    uint32_t own;               /* asleep when the hold began, and woken in it
+                                 * by this CPU: no reschedule interrupt came */
+    uint32_t masked;            /* as in switch_window_ipi: nothing is held */
+    uint32_t tick;              /* this CPU's tick count at the end */
+    uint64_t end;               /* timer_get_count() at the end */
+};
+extern struct switch_window_self switch_window_self;
 void switch_window_hold(struct task *current);
 #define SWITCH_WINDOW_HOLD(cur)     switch_window_hold((cur))
 #else

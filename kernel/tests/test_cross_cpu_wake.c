@@ -55,7 +55,7 @@
  * forced pre-WFI test also fails on any in-window wake that waited for a
  * target tick.
  *
- * Four tests:
+ * The tests:
  *   - test_wake_of_idle_cpu_is_well_under_a_tick: the above, CPU 0 to
  *     the last CPU after at least 200 us of quiet.
  *   - test_wake_ping_pong_between_secondaries: two tasks on CPUs 1 and
@@ -70,6 +70,10 @@
  *     a wake into the switch window of a CPU going idle. On x86-64 the
  *     IPI handler must drop it there (#1236), and the idle loop halted
  *     until its next tick unless it tests the drop record (round 3).
+ *   - test_tick_wake_in_own_switch_window and
+ *     test_irq_wake_in_own_switch_window (SWITCH_WINDOW_TEST=ON kernels):
+ *     the wake in the window is made by the CPU itself, so no reschedule
+ *     interrupt is sent (#1558).
  */
 
 #include "unity.h"
@@ -867,6 +871,183 @@ static void test_wake_in_switch_window(void)
 #endif
 }
 
+/* ---- A CPU's own wake in its switch window (#1558) ---------------------- */
+
+/*
+ * A sleeper S and a helper W, both pinned to the last CPU. Each attempt:
+ *  1. S sends W a message and sleeps.
+ *  2. W runs and blocks on a message from the test task, held in the window
+ *     until that wake's reschedule interrupt is taken there
+ *     (switch_window_ipi). The idle task then finds W through its own
+ *     yield(), so idle is switched out inside that yield(). This matters:
+ *     idle switched out by the tick resumes just after its WFI or HLT and
+ *     calls yield() before it waits again, which hides the lost wake.
+ *  3. W blocks again, held in the window until S is woken there by this CPU
+ *     (switch_window_self). The CPU is switching to idle and S is queued.
+ *  4. S must run as soon as the switch is over. It records the delay from
+ *     the end of the hold and the ticks in between.
+ * Tick form: at S's deadline the hold raises this CPU's timer interrupt
+ * (timer_force_tick), so the tick handler wakes S there. IRQ form: the hold
+ * makes the call a device interrupt handler makes. Attempts where another
+ * CPU's tick woke S first are not graded.
+ * `late` and its limit are as in test_wake_in_switch_window.
+ */
+#define OW_ATTEMPTS   100u           /* graded */
+#define OW_TRIES_MAX  1000u
+#define OW_SLEEP_MS   3u             /* tick form: W is in its hold by then */
+
+#if defined(CONFIG_SWITCH_WINDOW_TEST)
+static struct {
+    struct msg_queue *go;       /* S -> W */
+    struct msg_queue *kick;     /* test task -> W */
+    uint32_t target;
+    uint64_t delay_ns[OW_ATTEMPTS];
+    uint32_t ticks[OW_ATTEMPTS];
+    uint32_t n;                 /* graded attempts */
+    uint32_t tries;
+    uint32_t masked;
+    volatile uint32_t w_done;
+    volatile uint32_t s_done;
+} ow;
+
+static void ow_helper(void *arg)
+{
+    (void)arg;
+    struct task *self = task_current();
+    for (;;) {
+        uint64_t m = 0;
+        int rc = msg_recv(ow.go, &m, MSG_WAIT_FOREVER);
+        switch_window_self.task = NULL;
+        if (rc != IPC_OK || m == WAKE_STOP) {
+            break;
+        }
+        switch_window_ipi_task = self;
+        rc = msg_recv(ow.kick, &m, MSG_WAIT_FOREVER);
+        switch_window_ipi_task = NULL;
+        if (rc != IPC_OK) {
+            break;
+        }
+        switch_window_self.task = self;
+    }
+    __atomic_store_n(&ow.w_done, 1, __ATOMIC_RELEASE);
+}
+
+static void ow_sleeper(void *arg)
+{
+    (void)arg;
+    uint64_t m = 1;
+    /* IRQ form: longer than any hold. */
+    const uint32_t ms = switch_window_self.irq_wake ? 100u : OW_SLEEP_MS;
+    while (ow.n < OW_ATTEMPTS && ow.tries < OW_TRIES_MAX && !ow.w_done) {
+        uint32_t held = switch_window_self.entered;
+        if (msg_send(ow.go, &m, MSG_NO_WAIT) != IPC_OK) {
+            break;
+        }
+        task_sleep_ms(ms);
+        uint64_t now = timer_get_count();
+        uint32_t tk = sched_diag[ow.target].tick;
+        ow.tries++;
+        if (__atomic_load_n(&switch_window_self.entered, __ATOMIC_ACQUIRE) == held) {
+            continue;
+        }
+        ow.masked += switch_window_self.masked;
+        if (switch_window_self.own) {
+            ow.delay_ns[ow.n] = ticks_to_ns(now - switch_window_self.end);
+            ow.ticks[ow.n] = tk - switch_window_self.tick;
+            ow.n++;
+        }
+    }
+    m = WAKE_STOP;
+    (void)msg_send(ow.go, &m, 1000);
+    __atomic_store_n(&ow.s_done, 1, __ATOMIC_RELEASE);
+}
+#endif
+
+static void own_window_wake(uint32_t irq_wake)
+{
+#if !defined(CONFIG_SWITCH_WINDOW_TEST)
+    (void)irq_wake;
+    TEST_IGNORE_MESSAGE("needs a SWITCH_WINDOW_TEST=ON test kernel");
+#else
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    static uint64_t sorted[OW_ATTEMPTS];
+    ow.go = msg_queue_create(2, sizeof(uint64_t));
+    ow.kick = msg_queue_create(2, sizeof(uint64_t));
+    TEST_ASSERT_NOT_NULL(ow.go);
+    TEST_ASSERT_NOT_NULL(ow.kick);
+    ow.target = cpu_count - 1;
+    ow.n = ow.tries = ow.masked = ow.w_done = ow.s_done = 0;
+    struct task *w = task_create_with_priority("own_win_w", ow_helper, NULL,
+                                               TASK_PRIORITY_NORMAL);
+    struct task *s = task_create_with_priority("own_win_s", ow_sleeper, NULL,
+                                               TASK_PRIORITY_HIGH);
+    TEST_ASSERT_NOT_NULL(w);
+    TEST_ASSERT_NOT_NULL(s);
+    task_set_affinity(w, ow.target);
+    task_set_affinity(s, ow.target);
+    switch_window_self.task = NULL;
+    switch_window_self.sleeper = s;
+    switch_window_self.irq_wake = irq_wake;
+    uint32_t hold = switch_window_ipi.entered;
+    scheduler_add_task_to_cpu(w, ow.target);
+    scheduler_add_task_to_cpu(s, ow.target);
+
+    /* Answer every first hold with the wake it waits for. */
+    uint64_t t0 = timer_get_count();
+    while (!(ow.s_done && ow.w_done) &&
+           timer_get_count() - t0 < 60u * timer_get_frequency()) {
+        uint32_t e = __atomic_load_n(&switch_window_ipi.entered, __ATOMIC_ACQUIRE);
+        if (e != hold) {
+            uint64_t m = 1;
+            hold = e;
+            (void)msg_send(ow.kick, &m, MSG_NO_WAIT);
+        }
+    }
+    bool done = ow.s_done && ow.w_done;
+    if (done) {
+        msg_queue_destroy(ow.go);
+        msg_queue_destroy(ow.kick);
+    }                           /* else leak both: a task may still use them */
+
+    uint32_t n = ow.n, over = 0, late = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        sorted[i] = ow.delay_ns[i];
+        if (ow.delay_ns[i] >= (uint64_t)WAKE_BOUND_US * 1000ULL) {
+            over++;
+            late += ow.ticks[i] != 0 ? 1u : 0u;
+        }
+    }
+    sort_u64(sorted, n);
+    uart_printf("  xwake-own %s cpu=%lu attempts=%lu tries=%lu masked=%lu"
+                " over_%luus=%lu late=%lu min_ns=%lu p50_ns=%lu max_ns=%lu\n",
+                irq_wake ? "irq" : "tick", (unsigned long)ow.target,
+                (unsigned long)n, (unsigned long)ow.tries,
+                (unsigned long)ow.masked, (unsigned long)WAKE_BOUND_US,
+                (unsigned long)over, (unsigned long)late,
+                (unsigned long)(n ? sorted[0] : 0),
+                (unsigned long)(n ? sorted[n / 2] : 0),
+                (unsigned long)(n ? sorted[n - 1] : 0));
+
+    TEST_ASSERT_TRUE_MESSAGE(done, "the sleeper or the helper did not finish");
+    TEST_ASSERT_EQUAL_UINT32(OW_ATTEMPTS, n);
+    TEST_ASSERT_TRUE_MESSAGE(
+        late <= (xwake_strict() ? 0u : OW_ATTEMPTS * SW_LATE_PCT / 100u),
+        "a task this CPU woke in its own switch window waited for the next tick (#1558)");
+#endif
+}
+
+static void test_tick_wake_in_own_switch_window(void)
+{
+    own_window_wake(0);
+}
+
+static void test_irq_wake_in_own_switch_window(void)
+{
+    own_window_wake(1);
+}
+
 /*
  * slm_task_create() must return the id of the task it created even when
  * that task has already run, exited and been reaped on another CPU. Since
@@ -921,6 +1102,8 @@ int test_suite_cross_cpu_wake(void)
     RUN_TEST(test_wake_ping_pong_between_secondaries);
     RUN_TEST(test_wake_in_idle_pre_wfi_window);
     RUN_TEST(test_wake_in_switch_window);
+    RUN_TEST(test_tick_wake_in_own_switch_window);      /* #1558 */
+    RUN_TEST(test_irq_wake_in_own_switch_window);       /* #1558 */
     RUN_TEST(test_spawn_returns_id_of_finished_task);
     return UnityEnd();
 }

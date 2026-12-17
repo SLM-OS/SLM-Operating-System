@@ -260,7 +260,8 @@ extern volatile uint32_t cpu_boot_flag[MAX_CPUS];
  *            (smp_resched_ipi_dropped) and the idle loop skips its
  *            next hlt.
  *
- * A call with @logical_cpu == cpu_id() is a cheap no-op.
+ * A call with @logical_cpu == cpu_id() is a cheap no-op: the idle loop
+ * looks at its own run queue before it waits (#1558).
  * If @logical_cpu >= cpu_count the implementation must ignore it
  * (some callers compute from task->assigned_cpu which can be stale).
  */
