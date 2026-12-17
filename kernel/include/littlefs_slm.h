@@ -135,7 +135,7 @@ int littlefs_stat(struct lfs_mount *mnt,
  * writing since the last call is reported too, once, also when the file is
  * closed by now or the cause was a full disk: its content may be incomplete,
  * lfs_file_close() returns 0 for it, and not every caller looks at the result
- * (#1579). A file that is still open and failed is reported every time.
+ * (#1608). A file that is still open and failed is reported every time.
  *
  * Not reported: a failed open, mkdir, remove or rename, which changed no file
  * content and returned its own error. Sectors that such a call left unwritten

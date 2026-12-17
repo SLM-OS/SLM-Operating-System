@@ -123,8 +123,9 @@ static int do_regenerate(void)
      * defeats dead-store elimination, which would otherwise drop the
      * write since `buf` is dead after the function returns. */
     secure_zero(buf, sizeof(buf));
-    if (rc != HOST_KEY_OK) {
-        shell_printf("sshd: regenerate failed (rc=%d)\r\n", rc);
+    if (rc != HOST_KEY_OK && rc != HOST_KEY_E_PUB_FILE) {
+        shell_printf("sshd: regenerate failed (rc=%d), sshd keeps the old "
+                    "host key\r\n", rc);
         return rc;
     }
     /* Tear down the cached sshd state so the next sshd start picks up
@@ -133,7 +134,11 @@ static int do_regenerate(void)
     sshd_invalidate_hostkey();
     shell_printf("sshd: host key regenerated; run `sshd start` to bring "
                 "the listener back up\r\n");
-    return 0;
+    if (rc == HOST_KEY_E_PUB_FILE) {
+        shell_printf("sshd: the new key is saved, but its .pub file could not "
+                    "be written\r\n");
+    }
+    return rc;
 }
 
 int cmd_sshd(int argc, char **argv)

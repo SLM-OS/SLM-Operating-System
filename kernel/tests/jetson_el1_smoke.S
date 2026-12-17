@@ -61,6 +61,10 @@
  * =========================================================================
  *   State on entry: EL2 + VHE (E2H=TGE=1), MMU off, DAIF masked, stack set
  *   State on exit:  never returns (halt loop)
+ *
+ * The strings are reached with adrp + :lo12:, not adr: .rodata is more than
+ * 1 MB from this code (#1249). adrp is PC-relative, so it is right with the
+ * MMU off too; boot.S reaches its own data the same way at this point.
  */
 .global jetson_el1_smoke
 .type jetson_el1_smoke, @function
@@ -69,18 +73,21 @@ jetson_el1_smoke:
     mov     x20, x30
 
     /* Print banner */
-    adr     x0, banner
+    adrp    x0, banner
+    add     x0, x0, :lo12:banner
     bl      puts_raw
 
     /* EL2:APPL= */
-    adr     x0, str_el2_appl
+    adrp    x0, str_el2_appl
+    add     x0, x0, :lo12:str_el2_appl
     bl      puts_raw
     ldr     x1, =APPL_CTRL
     ldr     w0, [x1]
     bl      put_hex32_nl
 
     /* EL2:XHCI= */
-    adr     x0, str_el2_xhci
+    adrp    x0, str_el2_xhci
+    add     x0, x0, :lo12:str_el2_xhci
     bl      puts_raw
     ldr     x1, =XHCI_HCD
     ldr     w0, [x1]
@@ -132,7 +139,8 @@ jetson_el1_smoke:
     msr     elr_el2, x0
 
     /* Breadcrumb: last EL2 print before eret */
-    adr     x0, str_pre_eret
+    adrp    x0, str_pre_eret
+    add     x0, x0, :lo12:str_pre_eret
     bl      puts_raw
 
     eret                            /* → EL1 */
@@ -255,25 +263,29 @@ el1_entry:
     str     w2, [x4]
 
     /* First thing: did UARTC work at EL1? Print marker. */
-    adr     x0, str_el1_ok
+    adrp    x0, str_el1_ok
+    add     x0, x0, :lo12:str_el1_ok
     bl      puts_raw
 
     /* EL1:APPL= */
-    adr     x0, str_el1_appl
+    adrp    x0, str_el1_appl
+    add     x0, x0, :lo12:str_el1_appl
     bl      puts_raw
     ldr     x1, =APPL_CTRL
     ldr     w0, [x1]
     bl      put_hex32_nl
 
     /* EL1:XHCI= */
-    adr     x0, str_el1_xhci
+    adrp    x0, str_el1_xhci
+    add     x0, x0, :lo12:str_el1_xhci
     bl      puts_raw
     ldr     x1, =XHCI_HCD
     ldr     w0, [x1]
     bl      put_hex32_nl
 
     /* EL1:DONE */
-    adr     x0, str_el1_done
+    adrp    x0, str_el1_done
+    add     x0, x0, :lo12:str_el1_done
     bl      puts_raw
 
 halt_loop:
@@ -316,7 +328,8 @@ put_hex32_nl:
     mov     x29, sp
     mov     w21, w0
 
-    adr     x0, str_hex_prefix
+    adrp    x0, str_hex_prefix
+    add     x0, x0, :lo12:str_hex_prefix
     bl      puts_raw
 
     mov     w22, #28                /* bit shift (MSB first) */
@@ -340,7 +353,8 @@ put_hex32_nl:
     subs    w22, w22, #4
     b.ge    1b
 
-    adr     x0, str_newline
+    adrp    x0, str_newline
+    add     x0, x0, :lo12:str_newline
     bl      puts_raw
 
     ldp     x21, x22, [sp, #16]
@@ -363,7 +377,8 @@ put_hex32_nl:
 .align 11
 el1_vectors:
     .rept 16
-    adr     x0, str_el1_vect
+    adrp    x0, str_el1_vect
+    add     x0, x0, :lo12:str_el1_vect
     bl      puts_raw
     b       .
     .align  7

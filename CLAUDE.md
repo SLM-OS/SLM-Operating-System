@@ -26,13 +26,24 @@ For iterative hardware debugging between skill deploys, use the labctl MCP tools
 
 ## Git Commits and Merges
 
-Work on a branch, never on `main`: commit there and open a PR into `main`. An agent merges the PR only when its task's instructions say to merge and all three gates below have passed; otherwise it opens the PR and stops.
+Work on a branch, never on `main`: commit there and open a PR into `main`. An agent merges the PR only when its task's instructions say to merge and all four gates below have passed; otherwise it opens the PR and stops.
 
-1. the task's critics pass: the reviewers the task's instructions name (for example blind critic agents); a task that names none has only the other two gates;
+1. the task's critics pass: the reviewers the task's instructions name (for example blind critic agents); a task that names none has only the other three gates;
 2. `make test` passes on the PR's final head, run through a login shell (`bash -lc 'make test'`);
-3. CI passes on the PR.
+3. CI passes on the PR;
+4. hardware verification has passed, where the Post-Change Checklist requires it (step 4, and the boot series under "Reliability Testing"). A series that is incomplete or had a failed boot has not passed: report it and leave the PR open.
 
 Merge with a squash merge. After a rebase, gates 2 and 3 apply to the new head; hardware verification is repeated only if the rebase changed code the hardware test exercised.
+
+- **Bringing an open PR up to date:** merge `origin/main` into the branch and push with a plain `git push`. A rebased branch that is already pushed would need a force push, which agents don't do; the squash merge drops the merge commit anyway. The "after a rebase" sentence above applies to this merge too.
+- **Later commits on the PR** (review fixes) are code changes like any other: the Post-Change Checklist applies to them, so a fix that affects Pi 5 or a Jetson is verified on the hardware again (step 4), and one that touches only docs, comments or tests is not.
+
+---
+
+## Agent File Edits and Shell Output
+
+- Agents change tracked files with the Edit tool, never with shell writes (`cat`, heredocs, redirects, `sed -i`, scripts).
+- Never print shell startup files or the environment; grep for the specific line needed.
 
 ---
 
@@ -389,7 +400,6 @@ Two lab boards, deployed through SDWire (`sdwire_update`) by the `/deploy-and-te
 - **pi-5-2:** dual boot: SLM-OS on `p1`, Pi OS on `p2`/`p3`, switched by `autoboot.txt` on `p1` (as set up it is renamed `autoboot.txt.disabled`, so a plain power-on boots SLM-OS; `docs/pi5-dual-boot-setup.md`). The patched TF-A BL31 is installed as the armstub (`armstub8-2712.bin`, `armstub=` in `config.txt`, since 2026-12-08).
 - Read or write a card only with the board powered off: `power_off` before `sdwire_info`, `sdwire_ls`, `sdwire_cat` or `sdwire_hash`; `sdwire_update` powers the board off itself.
 - The TF-A build for that armstub (`make tfa-pi5`) does not build as checked in: #1508.
-- **WARNING: never run `kernel activate` on a Pi 5 whose card has no `tryboot.txt` (#1572).** The command does not check for the file. It arms the firmware's one-shot tryboot and resets, the firmware then finds no config to boot from, and the board can stay silent even after cold power cycles. pi-5-2's card has no `tryboot.txt`. This warning goes when the fix for #1572 merges.
 
 ---
 
@@ -400,8 +410,8 @@ After EVERY code change — no exceptions — complete all applicable steps befo
 1. Write or update regression tests that would catch the defect/behavior if it regressed
 2. Update any documentation affected by the change (docs/, status files, TODO lists, inline comments)
 3. Run `make test` (QEMU) and confirm all tests pass
-4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head. The skill checks the image: on a Jetson the `kernel status` sha against the build's git sha, on a Pi 5 the `sdwire_hash` of the kernel on the card against the build's sha256
-5. Commit on the task branch with a descriptive message, open a PR, and merge it only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR); otherwise stop at the open PR
+4. If the change affects Pi 5 or a Jetson: build with `PLATFORM=RASPI5` or `PLATFORM=JETSON_ORIN_NANO` and verify on the hardware with the `/deploy-and-test` skill (it claims the board first, deploys and runs the shell commands). Deploy a build of a committed head: commit the change on the task branch before this step's build. The skill checks the image: on a Jetson the `kernel status` sha against the build's git sha, on a Pi 5 the `sdwire_hash` of the kernel on the card against the build's sha256
+5. Commit whatever is still uncommitted on the task branch with a descriptive message, push, open a PR, and merge it only as "Git Commits and Merges" allows (the task says to merge, critics pass, `make test` passes on the final head, CI passes on the PR, required hardware verification has passed); otherwise stop at the open PR
 
 Do NOT wait for the user to ask for tests or documentation. Do NOT report a change as complete until steps 1-4 are done. If a step is not applicable (e.g., change is QEMU-only), note why it was skipped.
 
@@ -424,7 +434,7 @@ This should be ONE logical operation, not four separate user-visible steps. All 
 bash -lc 'make kernel PLATFORM=JETSON_ORIN_NANO KERNEL_BUILD_DIR=build/kernel-jetson-nano-1'
 bash -lc 'make kernel PLATFORM=RASPI5 KERNEL_BUILD_DIR=build/kernel-pi-5-2'
 ```
-Each image is then `build/kernel-<board>/slmos.bin`; `make kernel-clean` takes the same `KERNEL_BUILD_DIR`. The builds share `runtime/target`, and the Makefile's lock runs two `make kernel` calls one after the other. `make test` uses another lock: don't run it beside them. Don't set a per-board `BUILD_DIR` instead: it moves the lock too. labctl can't read these directories, so the Pi 5 image is copied into the main checkout's `build/kernel/` under a unique name (skill Step 1).
+Each image is then `build/kernel-<board>/slmos.bin`; `make kernel-clean` takes the same `KERNEL_BUILD_DIR`. The builds share `runtime/target`, and the Makefile's lock runs two `make kernel` calls one after the other. `make test` uses another lock: don't run it beside them. Don't set a per-board `BUILD_DIR` instead: it moves the lock too. labctl can't read these directories, so the Pi 5 image is copied into the main checkout's `build/kernel/` under a unique name (skill Step 1). Order of work: commit, `make test` on its own, both board builds one after the other, then the boards, simplest one from claim to release and then the other (either first). To overlap them, keep to "One labctl server runs one call at a time" below.
 
 ---
 
@@ -481,7 +491,7 @@ If labctl lacks a needed capability, inform the user and request the feature. Do
 
 Hard limits on every board: no BL31/TF-A flashing (#976), and never read `files.lfs` through labctl (an `sdwire_cat` of it dropped the session's labctl connection; `sdwire_hash` it instead).
 
-**Custody, release statements and power (custody live since 2026-12-08; tool list checked 2026-12-14).** `claim_sbc` returns a `custody` block: what labctl recorded about the board since this task's last claim ended (`activity_since_your_release`, `holders_since` with their release statements, `actions_since`, `last_fingerprint`, `warning`); `get_custody` has the full record. Pass a task-scoped `custody_id` (branch or issue). On `activity_since_your_release: true`, or a `warning`, verify the board (Jetson `scripts/jetson-uefi-deploy.sh --check`, Pi 5 `sdwire_info`/`sdwire_hash`) against `last_fingerprint` before relying on it; custody does not see changes made over SSH or at the bench. Board policy: modify as the task needs, leave the board functional, declare every change, state its power-on behaviour; `release_sbc` takes that as `summary`, `functional_state`, `functional` (yes/no/unknown) and a `fingerprint` (the `--check` output on a Jetson, kernel `sdwire_hash` digests on a Pi 5). End power state: the one the task specifies, or as found when the task doesn't say. Claim duration: `hold="session"` on a Jetson; on a Pi 5 a fixed claim, `duration_minutes=30` for a single run and 2 per boot + 10 for a boot series (each labctl call on the board restarts the clock). `sdwire_hash` hashes a card file on the lab host (board off). `power_read` gives a board's wall watts at its plug outlet with labctl's `server_time`; bracket a measured run with two reads. It skips labctl's hardware lock, so reads issued alongside a long serial or `boot_test` call sample during it. The server has `record_change` (Embedded-Lab-Control#86) and windowed power sampling (`power_watch`, `power_samples`, Embedded-Lab-Control#94) as of 2026-12-14: the skill calls `record_change` at each change, and the release summary still lists every change; a measured run starts `power_watch` and then asks `power_samples` for the window between the two `server_time` values, which returns `energy_joules`, mean/min/max watts and `coverage`. Not on the server yet: a board-info tool (Embedded-Lab-Control#103; read `lab://sbcs/<sbc>`), serial expect-and-send (Embedded-Lab-Control#83). The skill and `docs/lab-operations.md` ("Claims, custody and release", "Measuring power") have the procedure.
+**Custody, release statements and power (custody live since 2026-12-08; tool list checked 2026-12-14).** `claim_sbc` returns a `custody` block: what labctl recorded about the board since this task's last claim ended (`activity_since_your_release`, `holders_since` with their release statements, `actions_since`, `last_fingerprint`, `warning`); `get_custody` has the full record. Pass a task-scoped `custody_id` (branch or issue). On `activity_since_your_release: true`, or a `warning`, verify the board (Jetson `scripts/jetson-uefi-deploy.sh --check`, Pi 5 `sdwire_info`/`sdwire_hash`) against `last_fingerprint` before relying on it; custody does not see changes made over SSH or at the bench. Board policy: modify as the task needs, leave the board functional, declare every change, state its power-on behaviour; `release_sbc` takes that as `summary`, `functional_state`, `functional` (yes/no/unknown) and a `fingerprint` (the `--check` output on a Jetson, kernel `sdwire_hash` digests on a Pi 5). End power state: the one the task specifies, or as found when the task doesn't say. Claim duration: `hold="session"` on a Jetson; on a Pi 5 a fixed claim, `duration_minutes=30` for a single run and 2 per boot + 10 for a boot series (each labctl call on the board restarts the clock). `sdwire_hash` hashes a card file on the lab host (board off). `power_read` gives a board's wall watts at its plug outlet with labctl's `server_time`; bracket a measured run with two reads. It skips labctl's hardware lock, so reads issued alongside a long serial or `boot_test` call sample during it. The server has `record_change` (Embedded-Lab-Control#86) and windowed power sampling (`power_watch`, `power_samples`, Embedded-Lab-Control#94) as of 2026-12-14: the skill calls `record_change` at each change, a revert included, and the release summary still lists every change; a measured run starts `power_watch` and then asks `power_samples` for the window between the two `server_time` values, which returns `energy_joules`, mean/min/max watts and `coverage`. Not on the server yet: a board-info tool (Embedded-Lab-Control#103; read `lab://sbcs/<sbc>`), serial expect-and-send (Embedded-Lab-Control#83). The skill and `docs/lab-operations.md` ("Claims, custody and release", "Measuring power") have the procedure.
 
 **One labctl server runs one call at a time, across boards.** A session's stdio labctl MCP server appears to serialize every call, whichever board it targets, so a long call on one board stalls every other labctl call in the session. Measured in coherency run 2 (#1193, `gauntlet/coherency-2:docs/archive/coherency-gauntlet/coherency-2.md` Entries 10 and 17): while a 10- and then a 20-boot `boot_test` ran on pi-5-1, jetson-nano-2 serial calls stalled 26 to 30 min; a 240 s Jetson `serial_capture` issued at 09:19:01Z returned at 09:31:19Z with 0 lines, having started after the boot it was meant to capture; and pi-5-1 switch phases that normally took 21 to 40 s took about 4 min twice while Jetson calls were in flight. When two boards are driven from one session, serialize board time, or keep every call short (`boot_test` with `runs` of 3 or fewer) and start a Jetson boot capture only when no other long labctl call is in flight.
 
@@ -513,7 +523,7 @@ All issues are tracked in GitHub Issues via `gh` CLI. This is the single source 
 ### Closing Issues
 
 - Close through commits when possible: the commit message `Fix #N` or `Closes #N` auto-closes on merge
-- For manual closes: `gh issue close N --comment "Fixed in <commit-hash>, verified with 10/10 boot_test boots (4 calls, runs=3,3,3,1)"`
+- For manual closes: `gh issue close N --comment "Fixed in <commit-hash>, verified with 10/10 boots on pi-5-2 (run 1 by hand, then boot_test runs=3,3,3)"`
 - Include verification details — test results, boot_test counts, UART output
 
 ### Priority Escalation
@@ -549,4 +559,4 @@ gh issue list --search "MPIDR"
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 17 December 2026*

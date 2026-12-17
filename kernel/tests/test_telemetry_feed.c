@@ -535,6 +535,7 @@ static void test_ai_decision_unknown_policy_id_falls_open_to_marker(void)
 
 /* ---------- Drain-between-publishes (single-slot mailbox fix) -------- */
 
+#if defined(ENABLE_NETWORKING)   /* counts calls into tcp_telemetry_server.c */
 static void test_periodic_pump_drains_between_publishes(void)
 {
     /* admin_telemetry_periodic_pump publishes three samples back-to-
@@ -563,6 +564,7 @@ static void test_periodic_pump_drains_between_publishes(void)
         "periodic pump must drain at least 3 times across one publish tick "
         "(once per topic) to avoid single-slot mailbox overwrites");
 }
+#endif /* ENABLE_NETWORKING */
 
 /* ---------- Suite registration --------------------------------------- */
 
@@ -595,6 +597,8 @@ int test_suite_telemetry_feed(void)
     RUN_TEST(test_ai_decision_payload_capped_at_max_msg_len);
     RUN_TEST(test_ai_decision_topic_fits_msg_router);
     RUN_TEST(test_ai_decision_unknown_policy_id_falls_open_to_marker);
+#if defined(ENABLE_NETWORKING)
     RUN_TEST(test_periodic_pump_drains_between_publishes);
+#endif
     return UNITY_END();
 }

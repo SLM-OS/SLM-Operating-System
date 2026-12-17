@@ -810,16 +810,16 @@ void task_wake_sleepers(void);
 bool task_sleep_unlink(struct task *t);
 
 /* True if `t` is linked on the sleep queue (takes sleep_queue_lock).
- * Defined only in SWO_DIAG and boot-test (ENABLE_BOOT_TESTS) kernels;
- * declared unconditionally so tooling that parses the tests without
- * ENABLE_BOOT_TESTS (make check-braces) sees it. */
+ * Defined only in SWO_DIAG, boot-test (ENABLE_BOOT_TESTS) and
+ * RACE_INJECT kernels, whose tests call it; declared unconditionally so
+ * tooling that parses the tests without them (make check-braces) sees it. */
 bool task_sleep_queue_contains(const struct task *t);
 
 /*
  * Test only (#1512 regression test, test_task_exit_leaves_sleep_queue):
  * link the running task `t` on the sleep queue with `deadline` (CNTPCT)
  * without blocking it, as the #1505 misread did to a running task.
- * Defined only in boot-test (ENABLE_BOOT_TESTS) kernels.
+ * Defined only in boot-test (ENABLE_BOOT_TESTS) and RACE_INJECT kernels.
  */
 void task_sleep_link_running_for_test(struct task *t, uint64_t deadline);
 

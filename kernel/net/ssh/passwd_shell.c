@@ -33,7 +33,7 @@ static const char *result_str(int rc)
     case PASSWD_E_BAD_ARG:    return "bad argument";
     case PASSWD_E_NOT_FOUND:  return "user not found";
     case PASSWD_E_WRONG:      return "wrong password";
-    case PASSWD_E_IO:         return "io error (no /mnt/files mount?)";
+    case PASSWD_E_IO:         return "io error (/mnt/files missing, full or failing?)";
     case PASSWD_E_FULL:       return "user table full";
     case PASSWD_E_EXISTS:     return "user already exists";
     case PASSWD_E_LAST_USER:  return "refusing to remove last user";

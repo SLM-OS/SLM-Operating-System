@@ -83,7 +83,7 @@ sudo apt install -y \
 | `qemu-system-arm`, `qemu-system-x86` | `qemu-system-aarch64` (the default target) and `qemu-system-x86_64`. |
 | `grub-pc-bin`, `grub-common`, `xorriso` | `grub-mkrescue`: the x86-64 boot and test ISOs. |
 | `mtools`, `gdisk` | The UEFI disk image for bare-metal x86-64 (`make x86-disk`). `mtools` also makes the SD card image of `make test-files-persist`, part of the ARM64 `make test`. |
-| `linux-firmware-nvidia-graphics`, `zstd` | The GA107 GSP firmware an x86-64 kernel embeds from `/lib/firmware/nvidia/ga107/gsp/`. Without it every x86-64 build stops in `nvidia_gsp_firmware.S`, even with `ENABLE_GSP_FIRMWARE=OFF` (#1247). Not needed for ARM64-only work. |
+| `linux-firmware-nvidia-graphics`, `zstd` | The GA107 GSP firmware an x86-64 kernel embeds from `/lib/firmware/nvidia/ga107/gsp/`. Without it the kernel still builds, with a CMake warning and no firmware for the discrete GPU. Not needed for ARM64-only work. |
 
 ---
 

@@ -4721,8 +4721,8 @@ static void test_wake_in_flight_skips_exited_task(void)
  * task_wake_sleepers() from taking it off first. The test unlinks a task
  * found linked before destroying it, so a failure leaves the queue clean. */
 #if defined(ENABLE_BOOT_TESTS)
-/* The helper exists only in boot-test kernels; production images also
- * build this file (for the shell's test runner) without it. */
+/* The helper exists only in boot-test and RACE_INJECT kernels; production
+ * images also build this file, without it. */
 static volatile uint32_t tel_linked;
 
 static void tel_body(void *arg)

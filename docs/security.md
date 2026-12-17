@@ -49,7 +49,8 @@ a network where every host is trusted.
   host-key seed under `/mnt/files/etc/ssh/` included. After a telnet shell
   was reachable by anyone untrusted, run `sshd regenerate-host-key` (it
   stops the listener; `sshd start` brings it back) and change every
-  password. On the Jetson a reboot also discards both; on a Pi 5 it does not
+  password. If the new key cannot be saved, the command fails and the listener
+  stays up with the old key. On the Jetson a reboot also discards both; on a Pi 5 it does not
   (#1551; see
   [Host-key persistence](#host-key-persistence)).
 - **A debugging build accepts every SSH login.** `NET_SSHD_DEMO_ALLOW_ALL=ON`
@@ -240,10 +241,11 @@ In-scope:
 - Confidentiality + integrity of the SSH session against a passive
   network observer.
 - Resistance to first-connection MITM via host-key pinning (operator
-  records the SLM-OS-side fingerprint via `sshd fingerprint`). The
-  key changes at every boot (#1400, #1551), so every connection after
-  a reboot is a first connection, verifiable only against `sshd
-  fingerprint` on the serial console.
+  records the SLM-OS-side fingerprint via `sshd fingerprint`). On the
+  Jetson the key changes at every boot (#1400), so every connection
+  after a reboot is a first connection, verifiable only against `sshd
+  fingerprint` on the serial console. On the Pi 5 the key is kept on the
+  SD card (#1551; [Host key persistence](#host-key-persistence)).
 - Refusal to permit shell access over SSH without a credential. (This does
   not cover the telnet shell, which gives shell access without one; see
   [What is not protected](#what-is-not-protected).)

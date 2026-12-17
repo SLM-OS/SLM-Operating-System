@@ -109,7 +109,13 @@ the Pi 5 it is on the SD card (#1551).
 | `whoami` | `console` on the serial console, `ssh` in any network session (telnet included, #1401) |
 | `sshd start [port]` / `stop` / `status` | Control the daemon (default port 2222). `stop` also closes every open SSH session. `status` counts sessions (`active=`) but does not list them, and there is no per-session kick (`telnetd kick` covers telnet sessions only). `status` adds `timeouts= last_err= last_cpu=` once a key exchange has failed |
 | `sshd fingerprint` | The host key's SHA-256 fingerprint |
-| `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console |
+| `sshd regenerate-host-key` | Make and save a new host key. Also stops the listener (and so every SSH session); `sshd start` brings it back. Run it from the serial console. If the key cannot be saved the command fails and sshd keeps the old key; if only the last sync of the rename failed, the card may already hold the new key, so the fingerprint can change at the next boot. The command also returns an error when the new key was saved but its `.pub` file was not |
+
+A save that fails (card error, full disk) makes `adduser`, `passwd` and
+`deluser` return an error, and the users that were there stay (#1579). When
+sshd starts without a stored host key and cannot save the new one, it uses the
+key until the next boot, which makes another; the console prints
+`[SSHD] host key: persist failed`.
 
 The password is typed on the command line, so it shows in the session that
 typed it and in any capture of that session. These commands run in any
@@ -323,7 +329,7 @@ check sshd's listener across `net restart` (#1415).
 The atomic-replace behaviour the passwd and host-key saves rely
 on (`littlefs_rename` over an existing file, no remove first) is
 pinned by `test_rename_replaces_existing_destination` in the default
-suite.
+suite. `test_fs_write_errors.c` fails each card write of a save in turn (#1579).
 
 ## Command output
 

@@ -12,6 +12,7 @@
 #include "rate_ewma.h"
 #include "slm_ffi.h"
 #include "smp.h"
+#include "tcp_telemetry_server.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -37,9 +38,10 @@ extern int msg_router_publish(const uint8_t *topic_name, const uint8_t *data);
 extern int msg_router_publish_nowait(const uint8_t *topic_name,
                                       const uint8_t *data);
 
-/* Forward decl — implemented in kernel/src/tcp_telemetry_server.c.
- * Called from the periodic pump *between* each publish to drain any
- * pending sample out of the wildcard subscriber's single-slot mailbox
+/* tcp_telemetry_server_poll() (tcp_telemetry_server.h; does nothing in a
+ * build without ENABLE_NETWORKING) is called from the periodic pump
+ * *between* each publish to drain any pending sample out of the
+ * wildcard subscriber's single-slot mailbox
  * before the next nowait publish overwrites it. The drain is fast
  * (no MMIO, no I/O — just a mailbox.ready check + memcpy + per-client
  * TX-ring write) and a no-op when the server isn't running, so the
@@ -50,7 +52,6 @@ extern int msg_router_publish_nowait(const uint8_t *topic_name,
  * each other; the next tick's drain only sees the last writer
  * (tel.mem), which is what surfaced as "I only see tel.inf and
  * tel.mem on the wire" in production. */
-extern void tcp_telemetry_server_poll(void);
 
 /* Append a `key=value` pair to `buf[*pos..cap]`, with `value` formatted
  * as decimal uint64. Inserts a leading space when `*pos > 0`. Returns

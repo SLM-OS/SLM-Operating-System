@@ -728,6 +728,7 @@ set(KERNEL_SOURCES
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/timer_x86.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/platform_x86.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/x86_memmap.c>
+    $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/vmm_x86.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/pci.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/nvidia_gpu.c>
     $<$<STREQUAL:${PLATFORM},X86_64>:kernel/arch/x86_64/ap_trampoline.S>
@@ -1132,8 +1133,10 @@ set(KERNEL_SOURCES
     $<$<AND:$<BOOL:${ENABLE_NETWORKING}>,$<STREQUAL:${PLATFORM},X86_64>>:kernel/drivers/virtio_net_pci.c>
     # Cadence MACB/GEM driver (Pi 5 only, via RP1 southbridge) — #202
     $<$<AND:$<BOOL:${ENABLE_NETWORKING}>,$<STREQUAL:${PLATFORM},RASPI5>>:kernel/drivers/macb.c>
-    # BCM2712 VideoCore mailbox — supplies the board MAC to macb.c (#250)
-    $<$<AND:$<BOOL:${ENABLE_NETWORKING}>,$<STREQUAL:${PLATFORM},RASPI5>>:kernel/drivers/bcm_mailbox.c>
+    # BCM2712 VideoCore mailbox. Not tied to networking (#1246): besides the
+    # board MAC for macb.c (#250) it serves the SD clock, the shell's clock
+    # commands and the tryboot reboot.
+    $<$<STREQUAL:${PLATFORM},RASPI5>:kernel/drivers/bcm_mailbox.c>
     # Realtek RTL8169/RTL8168 driver (Jetson Orin Nano, via Tegra PCIe C8) — #25
     $<$<AND:$<BOOL:${ENABLE_NETWORKING}>,$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>>:kernel/drivers/eth_rtl8169.c>
     # USB core (Phase 1 of #266). Platform-neutral; HCD drivers
@@ -1246,6 +1249,8 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_hef_parser.c>
     kernel/tests/test_littlefs.c
     kernel/tests/test_files_store.c
+    # Writers report a failed close or sync (#1579)
+    kernel/tests/test_fs_write_errors.c
     # SDHCI driver against a controller in software: busy card, errors (#1594)
     kernel/tests/test_sdhci_busy.c
     kernel/tests/test_x86_boot.c
@@ -1700,6 +1705,14 @@ if(SLM_REAL_GOLDEN)
         OBJECT_DEPENDS      "${SLM_REAL_GOLDEN_REC}"
     )
 endif()
+
+# The `kernel activate` tests check the tryboot.txt that the repo ships.
+set_source_files_properties(
+    kernel/tests/test_kernel_cmd.c
+    PROPERTIES
+    COMPILE_DEFINITIONS "DEPLOY_TRYBOOT_TXT=\"${CMAKE_SOURCE_DIR}/deploy/pi5/tryboot.txt\""
+    OBJECT_DEPENDS      "${CMAKE_SOURCE_DIR}/deploy/pi5/tryboot.txt"
+)
 
 # Feed absolute paths of the demo Lua scripts to demo_scripts.S so GAS's
 # .incbin can resolve them regardless of the assembler's working directory.
@@ -2622,6 +2635,15 @@ if(ENABLE_GSP_FIRMWARE AND GSP_CHIP)
             "-DENABLE_GSP_FIRMWARE=OFF. Disabling automatically."
         )
         set(ENABLE_GSP_FIRMWARE OFF)
+        # Configure again when the firmware is installed (#1247). A missing
+        # path can't be watched (it would reconfigure on every build), so watch
+        # the nearest directory that exists: its mtime changes when the next
+        # one down is created in it.
+        set(_gsp_watch "/lib/firmware/nvidia/${GSP_CHIP}")
+        while(NOT EXISTS "${_gsp_watch}")
+            get_filename_component(_gsp_watch "${_gsp_watch}" DIRECTORY)
+        endwhile()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_gsp_watch}")
     endif()
 endif()
 

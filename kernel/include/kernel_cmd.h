@@ -16,10 +16,13 @@
  *     partition 1 as `tryboot.img`, plus a `tryboot.sha` sidecar
  *     containing the SHA-256 of the staged bytes.
  *
- *   kernel activate
- *     Verify a tryboot candidate is staged, arm the firmware
- *     tryboot flag via the BCM mailbox (Stage 1 helpers), then
- *     trigger a system reset. Does not return on real hardware.
+ *   kernel activate [force]
+ *     Arm the firmware tryboot flag via the BCM mailbox (Stage 1
+ *     helpers), then trigger a system reset. Does not return on real
+ *     hardware. Refuses, with nothing armed, unless the card has a
+ *     `tryboot.txt` that selects `tryboot.img`, the armstub it names,
+ *     no `autoboot.txt`, and a `tryboot.img` that matches
+ *     `tryboot.sha` (#1572). `force` skips only the save of /mnt/files.
  *
  *   kernel promote
  *     Make the candidate the default kernel. Refuses unless
@@ -55,6 +58,21 @@
 
 #ifndef KERNEL_CMD_H
 #define KERNEL_CMD_H
+
+#include <stdint.h>
+
+/* The firmware calls that `kernel activate` ends with. The first two return
+ * 0 on success. */
+struct tryboot_firmware {
+    int  (*set_reboot_flags)(uint32_t flags);
+    int  (*notify_reboot)(void);
+    void (*reset)(void);
+};
+
+#if defined(ENABLE_BOOT_TESTS)
+/* While set, used instead of the board's firmware. */
+extern const struct tryboot_firmware *volatile kernel_tryboot_firmware_for_test;
+#endif
 
 /*
  * Register the `kernel` shell command. Must be called once during

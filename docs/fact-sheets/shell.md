@@ -39,7 +39,7 @@ Interactive shell, command surface, observability commands, multi-session.
 | `NET_TELNETD_AUTOSTART` (unauthenticated telnet shell at boot) | OFF by default | **ON by default** | **ON by default** | OFF by default |
 | `/etc/telnetd.conf` | ❌ no mount provides `/etc` (#1399) | ❌ (#1399) | ❌ (#1399) | ❌ (#1399) |
 | `slm.telnetd_*` Lua bindings | ✅ | ✅ | ✅ (RJ45 and USB CDC-ECM) | ✅ |
-| SSH daemon (port 2222, `sshd start/stop/status/fingerprint/regenerate-host-key`; `NET_SSHD=ON` builds only, default OFF) | ✅ | ✅ (autostart ON; host key and users lost at reboot, #1551) | ✅ (autostart ON; host key and users lost at reboot, #1400) | — not built |
+| SSH daemon (port 2222, `sshd start/stop/status/fingerprint/regenerate-host-key`; `NET_SSHD=ON` builds only, default OFF) | ✅ | ✅ (autostart ON; host key and users kept on the SD card, unencrypted, #1551; checked on a board for `/mnt/files`, not for the SSH files themselves) | ✅ (autostart ON; host key and users lost at reboot, #1400) | — not built |
 | SSH-session shell (wolfSSH stream → `shell_io_ssh.c` → existing REPL; command on the `ssh` line ignored, #1319) | ✅ | ✅ | ✅ | — not built |
 | User management (`adduser` / `passwd` / `deluser` / `whoami`; `NET_SSHD=ON` only; any session can run them, #1518) | ✅ | ✅ | ✅ | — not built |
 
