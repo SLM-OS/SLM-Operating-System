@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configuration matrix for the report-only CI build (.github/workflows/build-matrix.yml).
+"""Configuration matrix for the CI build cells (.github/workflows/build-matrix.yml).
 
 Every PLATFORM gets:
   * its default `make kernel` build,
@@ -17,15 +17,23 @@ a reason. Knobs that need files outside the repository are listed as not
 buildable in CI.
 
 Usage:
-  build_matrix.py github    -> one line `matrix=<json>` for $GITHUB_OUTPUT
+  build_matrix.py github    -> one line `matrix=<json>` for $GITHUB_OUTPUT;
+                               reads the allowed-to-fail list from
+                               $ALLOWED_TO_FAIL and stops if it is not valid
   build_matrix.py markdown  -> inventory, cell list and skipped cells (Markdown)
   build_matrix.py json      -> {"cells": [...], "skipped": [...], "not_buildable": [...]}
 
 Defaults were read from Makefile and CMakeLists.txt at origin/main 8ec0e330.
 When an option's default or platform gate changes there, change it here too.
+
+A cell whose build fails fails CI, unless the workflow's ALLOWED_TO_FAIL names
+it: one cell per line, each with the issue that tracks it, for example
+  pi5-wide  # #123 does not link
 """
 
 import json
+import os
+import re
 import sys
 
 PLATFORMS = ["QEMU_VIRT", "RASPI5", "JETSON_ORIN_NANO", "X86_64"]
@@ -223,6 +231,24 @@ def cells():
     return out, skipped
 
 
+def parse_allowed(text, known):
+    """The cell ids in an ALLOWED_TO_FAIL list, and what is wrong with it."""
+    allowed, errors = [], []
+    for line in text.splitlines():
+        cid, _, comment = line.partition("#")
+        cid = cid.strip()
+        if not cid:
+            continue
+        if cid not in known:
+            errors.append(f"'{cid}' is not a cell of the build matrix")
+        if cid in allowed:
+            errors.append(f"'{cid}' is listed twice")
+        if not re.search(r"#\d+", comment):
+            errors.append(f"'{cid}' has no issue number (write: {cid}  # #123 reason)")
+        allowed.append(cid)
+    return allowed, errors
+
+
 def markdown():
     cs, sk = cells()
     lines = ["### Platforms", "", ", ".join(f"`{p}`" for p in PLATFORMS), "",
@@ -253,6 +279,13 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "json"
     cs, sk = cells()
     if mode == "github":
+        allowed, errors = parse_allowed(os.environ.get("ALLOWED_TO_FAIL", ""), {c["id"] for c in cs})
+        for e in errors:
+            print(f"::error title=ALLOWED_TO_FAIL::{e}", file=sys.stderr)
+        if errors:
+            sys.exit(1)
+        for c in cs:
+            c["allowed_to_fail"] = c["id"] in allowed
         print("matrix=" + json.dumps({"include": cs}, separators=(",", ":")))
     elif mode == "markdown":
         sys.stdout.write(markdown())

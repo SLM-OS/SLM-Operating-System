@@ -101,7 +101,7 @@ the shell is in [`getting-started.md`](getting-started.md).
 | `make test` | Every host check, the runtime host tests, the host unit tests, then the boot-test kernel in QEMU (next section) |
 | `make test PLATFORM=X86_64` | The same on x86-64, without the runtime host tests (`RUNTIME_TEST=ON` forces them) |
 | `make runtime-test` | The Rust runtime's host `cargo test`, alone |
-| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker, CI apt helper); each is also its own target, such as `make test-ga10b-bringup` |
+| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker, CI apt helper, CI build-cell gate); each is also its own target, such as `make test-ga10b-bringup` |
 | `make kernel-test TEST_FILTER=<a,b> TEST_REPEAT=<n>` | A test kernel that runs only the named tests ([`testing.md`](testing.md), "Running Selected Tests") |
 | `make check-braces` | `clang-tidy`'s brace rule on C lines changed since `origin/main` ([`code-review-standards.md`](code-review-standards.md)); `BRACES_ARGS=--all` for the whole tree |
 
@@ -327,14 +327,28 @@ every pull request to `main`, nightly at 11:17 UTC, and on demand
 one. Every job runs on `ubuntu-24.04`; the build, `qemu-test` and `test-sched-wake` jobs use the
 ARM toolchain 13.3.rel1 and the Rust version from `rust-toolchain.toml`,
 downloaded once and cached. It has
-four kinds of job:
+five kinds of job:
 
 | Job | What it does | Gates? |
 |---|---|---|
-| `build` (one job per cell) | Builds every platform's default kernel, test kernel and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time. Cells come from `scripts/ci/build_matrix.py`; the `summary` job lists each cell's result and new warnings. | No: report only, nothing runs, failures and warnings never fail the workflow |
+| `build` (one job per cell) | Builds every platform's default kernel, test kernel and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
+| `summary` | Lists each cell's result and new warnings. Fails if any cell that is not allowed to fail failed or left no result (cancelled, timed out, artifact missing) | **Yes** |
 | `qemu-test-default`, `qemu-test-NET_SSHD=ON` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
 | `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` for the platform (#1396, `docs/testing.md` "Cross-CPU Wake Tests") | **Yes** |
 | `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |
+
+**Cells allowed to fail.** The `plan` job in the workflow holds the list,
+`ALLOWED_TO_FAIL`: one cell per line with its issue number in a comment, as in
+`pi5-wide  # #123 does not link`. With an empty list every cell gates. The job
+of a listed cell is named `<cell> (allowed to fail)`. When its build fails, its
+check shows as failed, but the workflow run and `summary` still pass. An entry
+that names no existing cell or has no issue number fails `plan`, and with it
+`summary`. A listed cell that builds gives a warning on the run; deleting its
+line makes it gate.
+
+`summary` is the check to require on `main` for the build cells, not the cells
+one by one: a cell's check name changes with the options, and a required check
+that no longer exists blocks every pull request.
 
 Jobs install Ubuntu packages with `sudo bash scripts/ci/apt_install.sh <package>...`,
 never with apt directly: it first removes the runner image's
