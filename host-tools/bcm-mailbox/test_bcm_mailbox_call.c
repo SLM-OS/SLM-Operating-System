@@ -366,6 +366,7 @@ static void test_many_unanswered(void)
         CHECK(!rate_ok(3));
         CHECK(requests < 32);
     } while (requests != sent);
+    CHECK(requests == 8);       /* docs/filesystem.md gives this number */
     for (unsigned i = 0; i < requests; i++) {
         for (unsigned j = 0; j < i; j++) {
             CHECK(request[i].word != request[j].word);
@@ -411,6 +412,23 @@ static void test_two_callers(void)
     all_calls_work();
 }
 
+static void second_cpu_call_after_reply(void)
+{
+    pass_time(2 * MS);
+    second_cpu_ok = rate_ok(9);
+}
+
+/* The first reply is in memory when the second caller writes its request:
+ * cleaning that one must not put the first request back over the reply. */
+static void test_neighbour_keeps_reply(void)
+{
+    PLAN(1 * MS, 1 * MS);
+    second_cpu = second_cpu_call_after_reply;
+    CHECK(rate_ok(5));
+    CHECK(requests == 2);
+    CHECK(second_cpu_ok);
+}
+
 static void preempted(void)
 {
     pass_time(5000 * MS);
@@ -424,11 +442,15 @@ static void test_preempted_caller(void)
     CHECK(rate_ok(5));
 }
 
+/* More often than there are buffers: a request that was never sent must give
+ * its buffer back. */
 static void test_send_side_full(void)
 {
     PLAN(20);
     send_full = true;
-    CHECK(!rate_ok(5));
+    for (unsigned i = 0; i < 20; i++) {
+        CHECK(!rate_ok(5));
+    }
     CHECK(requests == 0);
     send_full = false;
     all_calls_work();
@@ -459,6 +481,7 @@ static const struct { const char *name; void (*run)(void); } tests[] = {
     T(test_many_unanswered),
     T(test_foreign_words),
     T(test_two_callers),
+    T(test_neighbour_keeps_reply),
     T(test_preempted_caller),
     T(test_send_side_full),
     T(test_bounds),

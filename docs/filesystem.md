@@ -211,6 +211,13 @@ firmware does not answer it within 1 s, the card is not there for that caller
 `boot_media_acquire()` tries again (#1280). A reply slower than 100 ms prints
 `mailbox: slow reply to tag 0x00038001, N ms`.
 
+The time lost to a silent firmware has a cap only if the replies never come:
+each such request keeps one of 8 buffers, and once all 8 are used (about 8 s of
+waiting in total) further calls fail at once. There is no cap if every reply
+comes but takes over 1 s, or if the mailbox accepts no request at all (send side
+FULL): every call then waits 1 s, and each retry of the card bring-up is such a
+call. Every failed try prints two error lines, also when no buffer is left.
+
 `boot_media_acquire()` returns NULL until `kernel_main()` calls
 `boot_media_allow_creates()`, right after `scheduler_init()` (#414). It always
 returns NULL on Jetson and x86-64, which have no SD driver.
