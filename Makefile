@@ -1248,10 +1248,10 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing), the VBIOS,
 # firmware-wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim and
 # RPC ring tests, the GSP firmware extraction script's failure modes, the
-# brace checker's own tests, the CI apt helper's (#1549) and the CI
-# build-cell gate's (#1570). A failing one fails `make test` and CI's
-# qemu-test job; CI also runs them as their own host-test job
-# (`make -k host-unit-tests`). The C binaries go under $(BUILD_DIR), so two
+# brace checker's own tests, the CI apt helper's (#1549), the CI build-cell
+# gate's (#1570) and the Pi 5 firmware mailbox driver's (#1280). A failing
+# one fails `make test` and CI's qemu-test job; CI also runs them as their
+# own host-test job (`make -k host-unit-tests`). The C binaries go under $(BUILD_DIR), so two
 # `make test` runs with different BUILD_DIRs don't overwrite each other's
 # (as runtime-test, #1365 L5); the script tests work in mktemp dirs.
 # They are host tests, independent of PLATFORM, and run on every
@@ -1260,7 +1260,7 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
-    test-ci-apt test-ci-cells
+    test-ci-apt test-ci-cells test-bcm-mailbox
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1276,6 +1276,20 @@ test-ci-apt:
 .PHONY: test-ci-cells
 test-ci-cells:
 	@python3 scripts/tests/test-ci-cells.py
+
+# The Pi 5 firmware mailbox driver against a fake firmware that answers late,
+# never or with another request's word (#1280). The test compiles the driver
+# into itself. -no-pie: the driver takes buffer addresses below 1 GB only.
+# -O0: the fake cache writes to the driver's buffers behind the compiler's
+# back, as the real one does.
+$(eval $(call host_c_test,test_bcm_mailbox_call,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O0 -g -fno-pie -no-pie \
+    -DPLATFORM_RASPI5 -Ikernel/include,\
+    host-tools/bcm-mailbox/test_bcm_mailbox_call.c))
+.PHONY: test-bcm-mailbox
+test-bcm-mailbox: $(HOST_TEST_DIR)/test_bcm_mailbox_call
+	@echo "Running Pi 5 firmware mailbox tests..."
+	@$(HOST_TEST_DIR)/test_bcm_mailbox_call
 
 # Each kernel's configure rule must wait for the Rust build (#1144).
 .PHONY: test-build-order

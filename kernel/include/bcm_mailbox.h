@@ -12,6 +12,12 @@
  * argument struct. Extending to more tags (GET_BOARD_SERIAL, clock
  * queries, etc.) means adding a second helper next to `_get_board_mac`.
  *
+ * All calls may be made from several CPUs at the same time, from boot code
+ * or a task, with interrupts on: a call polls for its reply, normally for
+ * well under a millisecond, for 1 s at most (#1280). Never call from an IRQ
+ * or with interrupts off. A call that got no reply in time fails with
+ * MBOX_E_GENERIC and does not affect later calls.
+ *
  * Only available on PLATFORM_RASPI5 — the mailbox MMIO block is
  * BCM2712-specific (at 0x107C013880) and mapped by vmm_setup_platform.
  */
@@ -49,10 +55,6 @@
  * MBOX_E_TAG_UNSUPPORTED if the target EEPROM doesn't implement the
  * tag, or MBOX_E_GENERIC on any other failure. Safe to call
  * repeatedly; no init step.
- *
- * Implementation detail: uses a file-static 32-byte property buffer,
- * 16-byte aligned, reused across calls. Not reentrant — call from a
- * single task context, not from an IRQ.
  */
 int bcm_mailbox_get_board_mac(uint8_t mac[6]);
 
@@ -67,10 +69,6 @@ int bcm_mailbox_get_board_mac(uint8_t mac[6]);
  * `psci_system_reset()` to perform a tryboot-armed reboot. See
  * `docs/archive/plans/dynamic-kernel-replace-plan.md` Risk 2 for the trace from
  * `reboot "0 tryboot"` to this tag.
- *
- * Not reentrant — shares the file-static 32-byte property buffer
- * with `bcm_mailbox_get_board_mac` and `bcm_mailbox_notify_reboot`.
- * Call from a single task context, never from an IRQ.
  */
 int bcm_mailbox_set_reboot_flags(uint32_t flags);
 
@@ -81,10 +79,6 @@ int bcm_mailbox_set_reboot_flags(uint32_t flags);
  *
  * Returns 0 on success, MBOX_E_GENERIC on transport / protocol
  * failure.
- *
- * Not reentrant — shares the file-static 32-byte property buffer
- * with `bcm_mailbox_get_board_mac` and `bcm_mailbox_set_reboot_flags`.
- * Call from a single task context, never from an IRQ.
  */
 int bcm_mailbox_notify_reboot(void);
 
@@ -106,9 +100,7 @@ int bcm_mailbox_notify_reboot(void);
  *
  * Returns 0 on success, MBOX_E_GENERIC on transport / protocol
  * failure, MBOX_E_TAG_UNSUPPORTED if the EEPROM doesn't implement
- * the tag (older firmware revisions). Not reentrant — shares the
- * file-static property buffer with the other tags here. Call from a
- * single task context, never from an IRQ.
+ * the tag (older firmware revisions).
  */
 int bcm_mailbox_set_power_state(uint32_t device_id, bool on, bool wait);
 
@@ -122,8 +114,7 @@ int bcm_mailbox_set_power_state(uint32_t device_id, bool on, bool wait);
  *
  * Returns 0 on success with the firmware reporting the requested
  * state; MBOX_E_GENERIC if the firmware reports "no such clock" or
- * the transition didn't take. Not reentrant — shares the
- * file-static property buffer with the other tag helpers.
+ * the transition didn't take.
  */
 int bcm_mailbox_set_clock_state(uint32_t clock_id, bool on);
 

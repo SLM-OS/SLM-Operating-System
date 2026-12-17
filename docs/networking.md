@@ -922,11 +922,13 @@ yields a usable address:
 
 1. **VideoCore mailbox, property tag `0x00010003`
    (`GET_BOARD_MAC_ADDRESS`).** BCM2712 mailbox MMIO at
-   `0x107C013880`, mapped in `vmm_setup_platform`. Buffer is a
-   16-byte-aligned cacheable BSS (low < 1 GB, required for the
-   legacy VC bus-address encoding `phys | 0xC0000000`), with
-   `cache_clean_range` + `cache_invalidate_range` around the
-   round-trip. Pi 5 EEPROM implements this tag from **2025-05-08
+   `0x107C013880`, mapped in `vmm_setup_platform`. The request
+   goes through one of eight cache-line-sized cacheable BSS buffers
+   (low < 1 GB, required for the legacy VC bus-address encoding
+   `phys | 0xC0000000`), with `cache_clean_range` +
+   `cache_invalidate_range` around the round-trip. A request with
+   no reply within 1 s keeps its buffer until the reply comes, so a
+   late reply is not taken for the next call's (#1280). Pi 5 EEPROM implements this tag from **2025-05-08
    onward** (rpi-eeprom #698); older EEPROM returns buffer-level
    parse error `0x80000001`, which the driver treats as
    "tag unsupported on this revision" rather than a generic failure.
