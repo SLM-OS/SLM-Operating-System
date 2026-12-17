@@ -350,10 +350,10 @@ jobs:
         run: |
           # download-artifact puts each artifact in ci-out/cell-<id>/
           printf '%s' "$MATRIX" > matrix.json
-          rc=0
-          python3 scripts/ci/summarize.py ci-out matrix.json summary.json > summary.md || rc=$?
-          cat summary.md >> "$GITHUB_STEP_SUMMARY"
-          exit "$rc"
+          # Last command: its exit status is the verdict of this job.
+          python3 scripts/ci/summarize.py ci-out matrix.json summary.json > summary.md
+      - if: always()
+        run: cat summary.md >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -9,7 +9,8 @@
 #
 # CELL_TARGET is a make target (kernel, kernel-test, kernel-kexec,
 # kernel-bzimage) or "wide": `make kernel` with the arguments check-braces uses
-# for its wide database, read from the Makefile's TIDY_WIDE_* variables.
+# for its wide database, read from the Makefile's TIDY_WIDE_* variables. It
+# fails if those come back empty, rather than build the default kernel.
 #
 # Outputs in $CELL_OUT: build.log, warnings.txt (unique, normalised compiler /
 # rustc warning lines), result.json.
@@ -31,6 +32,10 @@ if [ "$target" = "wide" ]; then
     mapfile -t wide < <(make -s --no-print-directory \
         --eval '_ci_wide: ; @printf "%s\n%s\n%s\n" "$(TIDY_WIDE_MAKE_ARGS)" "$(TIDY_WIDE_CMAKE_ARGS)" "$(TIDY_WIDE_CFLAGS)"' \
         _ci_wide PLATFORM="$CELL_PLATFORM")
+    if [[ "${wide[0]:-}" != *[![:space:]]* || "${wide[1]:-}" != *[![:space:]]* ]]; then
+        echo "::error::cell $CELL_ID: TIDY_WIDE_MAKE_ARGS or TIDY_WIDE_CMAKE_ARGS from the Makefile is empty" | tee "$LOG"
+        exit 1
+    fi
     make_args="${wide[0]} $make_args"
     extra="${wide[1]} $extra"
     cflags="${wide[2]}"
