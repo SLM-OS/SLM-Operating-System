@@ -1704,6 +1704,14 @@ if(SLM_REAL_GOLDEN)
     )
 endif()
 
+# The `kernel activate` tests check the tryboot.txt that the repo ships.
+set_source_files_properties(
+    kernel/tests/test_kernel_cmd.c
+    PROPERTIES
+    COMPILE_DEFINITIONS "DEPLOY_TRYBOOT_TXT=\"${CMAKE_SOURCE_DIR}/deploy/pi5/tryboot.txt\""
+    OBJECT_DEPENDS      "${CMAKE_SOURCE_DIR}/deploy/pi5/tryboot.txt"
+)
+
 # Feed absolute paths of the demo Lua scripts to demo_scripts.S so GAS's
 # .incbin can resolve them regardless of the assembler's working directory.
 # OBJECT_DEPENDS makes the .S file rebuild when the scripts change so the

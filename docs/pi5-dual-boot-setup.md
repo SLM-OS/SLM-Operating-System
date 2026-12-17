@@ -79,7 +79,8 @@ The flag is one-shot: the boot after the tryboot boot follows `[all]`
 again, so when Pi OS is the default a plain power cycle is the way back
 from SLM-OS. SLM-OS's own `kernel activate` also arms the tryboot flag,
 but for its in-place kernel update ([`deploy/pi5-sdcard.md`](deploy/pi5-sdcard.md));
-it is not tested on a card with an active `autoboot.txt`.
+it refuses a card with an active `autoboot.txt`, where that is not tested, and
+a card without `tryboot.txt` ([`shell.md`](shell.md#what-kernel-activate-checks)).
 
 **SLM-OS as the default.** On the lab card, `autoboot.txt` is renamed
 `autoboot.txt.disabled`. With no `autoboot.txt` the firmware boots

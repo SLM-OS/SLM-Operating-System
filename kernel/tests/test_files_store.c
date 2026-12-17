@@ -1544,16 +1544,11 @@ static void test_freeze_stops_changes(void)
     files_store_unmount(&s);
 }
 
-/* reboot, shutdown and kernel activate do not go on after a failed sync. If
- * one did, the test kernel would end here. */
+/* reboot and shutdown do not go on after a failed sync. If one did, the test
+ * kernel would end here. For kernel activate see test_kernel_cmd.c. */
 static void test_commands_refuse_after_failed_sync(void)
 {
-    FATFS fs;
-
     STEP(card_create(CARD_SECTORS, FM_FAT));
-    fat_mount(&fs);
-    fat_put("0:/tryboot.img", "image", 5);
-    fat_unmount();
     TEST_ASSERT_EQUAL_INT(0, shell_execute("sync"));
     /* Not registered yet when the suite runs on its own. */
     if (shell_execute("kernel status") != 0) {
@@ -1564,10 +1559,6 @@ static void test_commands_refuse_after_failed_sync(void)
     TEST_ASSERT_NOT_EQUAL(0, shell_execute("sync"));
     TEST_ASSERT_NOT_EQUAL(0, shell_execute("reboot"));
     TEST_ASSERT_NOT_EQUAL(0, shell_execute("shutdown"));
-    TEST_ASSERT_NOT_EQUAL(0, shell_execute("kernel activate"));
-#if !defined(PLATFORM_RASPI5)   /* it resets a Pi 5 and returns elsewhere */
-    TEST_ASSERT_EQUAL_INT(0, shell_execute("kernel activate force"));
-#endif
     card.sync_fails = false;
     TEST_ASSERT_NOT_EQUAL(0, shell_execute("sync now"));
     TEST_ASSERT_NOT_EQUAL(0, shell_execute("reboot now"));

@@ -21,6 +21,17 @@ mailbox `SET_REBOOT_FLAGS` (tag `0x00038064`) + `NOTIFY_REBOOT` (tag
 [`../../docs/archive/plans/dynamic-kernel-replace-plan.md`](../../docs/archive/plans/dynamic-kernel-replace-plan.md)
 for the full Stage-5 round-trip and verification log.
 
+A card must carry `tryboot.txt` before the flag is armed: without it the
+firmware does not fall back to `config.txt`, and a board has stayed silent
+over cold power cycles (#462, #1572). `kernel activate` checks the card
+and refuses when `tryboot.txt`, the armstub it names or the staged image
+is missing or wrong
+([`../../docs/shell.md`](../../docs/shell.md#what-kernel-activate-checks)).
+Kernels built before the #1572 fix have no such check: their `kernel activate`
+arms tryboot on any card with a `tryboot.img`. `kernel status` shows the sha of
+the running kernel. If it may be an older one, look for `tryboot.txt` on the card
+by hand, or deploy a current kernel first.
+
 `[tryboot]` is **not** a config.txt filter section on Pi 5; the
 mechanism is the separate `tryboot.txt` file documented above.
 Adding `[tryboot]` to `config.txt` confuses some firmware versions

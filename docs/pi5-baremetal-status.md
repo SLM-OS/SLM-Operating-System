@@ -219,11 +219,14 @@ These are not required to boot but are present in `deploy/pi5/config.txt`:
 except `kernel=tryboot.img` (the file-header comments differ to
 explain each file's role). Pi 5 firmware loads it INSTEAD OF
 `config.txt` when the bootloader tryboot flag is armed (one-shot,
-set by `kernel activate`). See `deploy/pi5/README.md`.
+set by `kernel activate`). See `deploy/pi5/README.md`. `kernel activate`
+refuses a card without a usable `tryboot.txt` (#1572;
+[`shell.md`](shell.md#what-kernel-activate-checks)).
 
-**Never run `kernel activate` on a card without `tryboot.txt`** (#1572): the
-command does not check for the file, the firmware then finds no config to boot
-from, and the board can stay silent even after cold power cycles.
+**A kernel built before the #1572 fix does not check for the file.** Its
+`kernel activate` must not be run on a card without `tryboot.txt`: the firmware
+then finds no config to boot from, and the board can stay silent even after cold
+power cycles.
 
 `[tryboot]` is **not** a config.txt filter section on Pi 5; the
 mechanism is the separate `tryboot.txt` file. Adding `[tryboot]`
@@ -254,7 +257,7 @@ and broke boot.
 
 8. **SDWireC compatibility:** Works with slower SD cards (29 GB tested). Faster UHS-I cards (SDR104) may fail through the SDWireC's analog MUX. The original SDWire (micro-USB) is incompatible with Pi 5.
 
-9. **Known problems not fixed yet** (2026-12-17): bulk Ethernet traffic collapses (#1425), pi-5-1 has no Ethernet link (#1393), pi-5-1 can boot silent after an SDWire switch (#1195), `kernel activate` without `tryboot.txt` (#1572), `make tfa-pi5` does not build as checked in (#1508).
+9. **Known problems not fixed yet** (2026-12-17): bulk Ethernet traffic collapses (#1425), pi-5-1 has no Ethernet link (#1393), pi-5-1 can boot silent after an SDWire switch (#1195), `make tfa-pi5` does not build as checked in (#1508).
 
 ## Pi 5 UART Architecture
 
