@@ -123,6 +123,35 @@ int littlefs_stat(struct lfs_mount *mnt,
                   uint32_t *total_blocks,
                   uint32_t *used_blocks);
 
+/*
+ * Write everything out: sync each file that is open for writing, then the
+ * block device. Every file is tried; the first error is returned.
+ *
+ * Any failed write, sync, truncate, seek, read or close of a file open for
+ * writing since the last call is reported too, once, also when the file is
+ * closed by now or the cause was a full disk: its content may be incomplete,
+ * lfs_file_close() returns 0 for it, and not every caller looks at the result
+ * (#1579). A file that is still open and failed is reported every time.
+ *
+ * Not reported: a failed open, mkdir, remove or rename, which changed no file
+ * content and returned its own error. Sectors that such a call left unwritten
+ * are written here, and are an error if that fails.
+ *
+ * With `freeze`, a sync without errors also stops all further changes: until
+ * littlefs_thaw(), opening for writing, writing, mkdir, remove and rename
+ * return LITTLEFS_ERR_FROZEN. Nothing can get between the sync and the
+ * freeze. After an error the file system is not frozen.
+ */
+#define LITTLEFS_ERR_FROZEN  (-30)
+int littlefs_sync(struct lfs_mount *mnt, bool freeze);
+void littlefs_thaw(struct lfs_mount *mnt);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Take or release the mount's lock, as an operation that hangs would hold it.
+ * Interrupts are off in between. */
+void littlefs_hold_for_test(struct lfs_mount *mnt, bool hold);
+#endif
+
 /* ---- File Operations ---- */
 
 /*

@@ -6,6 +6,7 @@
 
 #include "../include/blkdev.h"
 #include "../include/blob_autoload.h"
+#include "../include/boot_media.h"
 #include "../include/debug.h"
 #include "../include/help.h"
 #include "../include/littlefs_slm.h"
@@ -108,6 +109,7 @@ bool files_store_mount(const char *name, struct files_store *out)
         }
     }
     if (st == PLFS_OK) {
+        out->on_card = true;
         return true;
     }
     if (st == PLFS_NO_MEDIA) {
@@ -139,6 +141,54 @@ void files_store_unmount(struct files_store *fs)
     }
     persistent_lfs_store_destroy(fs->dev);
     memset(fs, 0, sizeof(*fs));
+}
+
+/* ---- Sync ---- */
+
+static struct files_store g_files;      /* what is mounted on /mnt/files */
+
+enum files_sync_status files_store_sync(struct files_store *fs, bool freeze,
+                                        const char **why)
+{
+    *why = NULL;
+    if (fs->mnt) {
+        if (fs->on_card && !persistent_lfs_store_is_committed(fs->dev)) {
+            *why = "the store could not be saved to the SD card at boot";
+            return FILES_SYNC_FAILED;
+        }
+        if (littlefs_sync(fs->mnt, freeze) != 0) {
+            *why = "a write in " FILES_PATH " failed, now or since the last sync";
+            return FILES_SYNC_FAILED;
+        }
+    }
+    struct blkdev *card = boot_media_acquire();
+    if (card) {
+        int rc = card->ops->sync ? card->ops->sync(card) : BLKDEV_OK;
+        boot_media_release(card);
+        if (rc != BLKDEV_OK) {
+            littlefs_thaw(fs->mnt);
+            *why = "the SD card does not confirm its writes";
+            return FILES_SYNC_FAILED;
+        }
+    }
+    return fs->on_card ? FILES_SYNC_OK : FILES_SYNC_RAM;
+}
+
+enum files_sync_status files_sync(bool freeze, const char **why)
+{
+    return files_store_sync(&g_files, freeze, why);
+}
+
+void files_thaw(void)
+{
+    littlefs_thaw(g_files.mnt);
+}
+
+void files_unmount(void)
+{
+    if (g_files.mnt && littlefs_unmount(g_files.mnt) == 0) {
+        g_files.mnt = NULL;
+    }
 }
 
 /* ---- Boot ---- */
@@ -215,6 +265,7 @@ void files_init(void)
             WARN("Failed to create the " FILES_PATH " RAM disk");
             return;
         }
+        store = (struct files_store){ .dev = ramdisk, .mnt = mnt };
         WARN(FILES_PATH " is a RAM disk (%u MB): its files are lost at power-off",
              (unsigned)(blkdev_capacity(ramdisk) / (1024u * 1024u)));
     }
@@ -223,4 +274,5 @@ void files_init(void)
     if (on_card) {
         files_store_commit(&store);
     }
+    g_files = store;
 }

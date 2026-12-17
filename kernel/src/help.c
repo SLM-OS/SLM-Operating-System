@@ -792,12 +792,44 @@ static const struct help_entry help_entries[] = {
     ),
 
     HELP_TEXT("reboot",
-        "reboot - Restart the system\n"
+        "reboot - Save /mnt/files and restart the system\n"
         "\n"
         "Usage:\n"
-        "  reboot\n"
+        "  reboot [force]\n"
         "\n"
-        "Restarts the system via PSCI. In QEMU, this exits the emulator.\n"
+        "Does what sync does, then resets. If something cannot be saved, it\n"
+        "says so and does not reset.\n"
+        "\n"
+        "force skips the saving and waits for nothing, for a system where\n"
+        "that hangs. Unsaved data is lost. A file closed without error is saved.\n"
+    ),
+
+    HELP_TEXT("shutdown",
+        "shutdown - Save /mnt/files and power off\n"
+        "\n"
+        "Usage:\n"
+        "  shutdown [force]\n"
+        "\n"
+        "Does what sync does, unmounts /mnt/files and powers off. If something\n"
+        "cannot be saved, it says so and stays up.\n"
+        "\n"
+        "force skips the saving and waits for nothing, for a system where\n"
+        "that hangs. Unsaved data is lost. A file closed without error is saved.\n"
+        "\n"
+        "Jetson: to start again, cut the power, wait at least 45 s, then power\n"
+        "on. Never use a quick power cycle after a shutdown.\n"
+        "x86-64: only the calling CPU halts; the machine stays on.\n"
+    ),
+
+    HELP_TEXT("sync",
+        "sync - Write /mnt/files out to the SD card\n"
+        "\n"
+        "Usage:\n"
+        "  sync\n"
+        "\n"
+        "Saves files that are still open for writing too, and waits for the\n"
+        "card. Returns an error if anything could not be saved. A closed file\n"
+        "is already saved. Where /mnt/files is a RAM disk, it says so.\n"
     ),
 
     HELP_TEXT("elftest",
@@ -1296,7 +1328,11 @@ static const struct help_entry help_entries[] = {
         "  kernel stage <vfs-path>          Copy a VFS file into the SD boot\n"
         "                                   partition as `tryboot.img` and\n"
         "                                   compute its SHA-256 sidecar.\n"
-        "  kernel activate                  Set the Pi 5 tryboot flag and reboot\n"
+        "  kernel activate [force]          Save /mnt/files, set the Pi 5 tryboot\n"
+        "                                   flag and reboot. Refused if the save\n"
+        "                                   fails. force skips the save, but\n"
+        "                                   still waits for other sessions'\n"
+        "                                   commands and reads the card\n"
         "  kernel promote                   Make `tryboot.img` the new\n"
         "                                   `kernel_2712.img`; refused unless\n"
         "                                   it matches its SHA-256 sidecar\n"

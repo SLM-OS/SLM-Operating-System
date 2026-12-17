@@ -58,7 +58,7 @@ It then creates these standard directories:
 
 Files written under `/mnt/files` are lost at reboot on every platform except
 the Pi 5, so host tooling must upload them again after each boot there. On the
-Pi 5 a closed file stays (checked in QEMU, not yet on a board, #1551):
+Pi 5 a closed file stays (checked in QEMU and on pi-5-2, #1551, #1561):
 
 | Platform | `/mnt/files` | Managed autoload store |
 |---|---|---|

@@ -64,6 +64,8 @@ struct dir_handle {
  */
 struct lfs_mount {
     bool in_use;
+    bool frozen;                         /* littlefs_sync(): no more changes */
+    bool write_failed;                   /* note_file_error() since the last sync */
     struct blkdev *dev;                  /* Underlying block device */
 
     /* LittleFS core state */
@@ -521,6 +523,59 @@ int littlefs_stat(struct lfs_mount *mnt,
     return LFS_ERR_OK;
 }
 
+int littlefs_sync(struct lfs_mount *mnt, bool freeze)
+{
+    if (!mnt || !mnt->in_use) {
+        return LFS_ERR_INVAL;
+    }
+
+    irq_flags_t flags = mnt_lock(mnt);
+    int first = mnt->write_failed ? LFS_ERR_IO : LFS_ERR_OK;
+    mnt->write_failed = false;
+    for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
+        lfs_file_t *file = &mnt->files[i].file;
+        if (!mnt->files[i].in_use || !(file->flags & LFS_O_WRONLY)) {
+            continue;
+        }
+        /* lfs_file_sync() returns 0 for a file that already failed. */
+        int err = (file->flags & LFS_F_ERRED) ? LFS_ERR_IO
+                                              : lfs_file_sync(&mnt->lfs, file);
+        if (err < 0 && first == LFS_ERR_OK) {
+            first = err;
+        }
+    }
+    if (mnt->dev->ops->sync(mnt->dev) != BLKDEV_OK && first == LFS_ERR_OK) {
+        first = LFS_ERR_IO;
+    }
+    if (freeze && first == LFS_ERR_OK) {
+        mnt->frozen = true;
+    }
+    mnt_unlock(mnt, flags);
+    return first;
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+static irq_flags_t test_hold_flags;
+
+void littlefs_hold_for_test(struct lfs_mount *mnt, bool hold)
+{
+    if (hold) {
+        test_hold_flags = mnt_lock(mnt);
+    } else {
+        mnt_unlock(mnt, test_hold_flags);
+    }
+}
+#endif
+
+void littlefs_thaw(struct lfs_mount *mnt)
+{
+    if (mnt) {
+        irq_flags_t flags = mnt_lock(mnt);
+        mnt->frozen = false;
+        mnt_unlock(mnt, flags);
+    }
+}
+
 /* ---- File Operations ---- */
 
 int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags)
@@ -531,7 +586,8 @@ int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags)
 
     irq_flags_t iflags = mnt_lock(mnt);
 
-    int handle = alloc_file_handle(mnt);
+    int handle = (mnt->frozen && (flags & LFS_O_WRONLY)) ? LITTLEFS_ERR_FROZEN
+                                                         : alloc_file_handle(mnt);
     if (handle < 0) {
         mnt_unlock(mnt, iflags);
         return handle;
@@ -551,6 +607,19 @@ int littlefs_file_open(struct lfs_mount *mnt, const char *path, int flags)
     return handle;
 }
 
+/* Remember for the next littlefs_sync() that an operation on a file open for
+ * writing failed. LittleFS itself forgets: closing such a file returns 0, and a
+ * later write that works clears its error flag. Reads and seeks count because
+ * they write cached data out first. Passes `result` on. */
+static int note_file_error(struct lfs_mount *mnt, int idx, int result)
+{
+    if (result < 0 && result != LFS_ERR_INVAL && result != LITTLEFS_ERR_FROZEN &&
+        (mnt->files[idx].file.flags & LFS_O_WRONLY)) {
+        mnt->write_failed = true;
+    }
+    return result;
+}
+
 int littlefs_file_close(struct lfs_mount *mnt, int handle)
 {
     if (!mnt || !mnt->in_use) return LFS_ERR_INVAL;
@@ -560,7 +629,7 @@ int littlefs_file_close(struct lfs_mount *mnt, int handle)
         mnt_unlock(mnt, flags);
         return LFS_ERR_BADF;
     }
-    int err = lfs_file_close(&mnt->lfs, &mnt->files[idx].file);
+    int err = note_file_error(mnt, idx, lfs_file_close(&mnt->lfs, &mnt->files[idx].file));
     free_file_handle(mnt, handle);
     mnt_unlock(mnt, flags);
     return err;
@@ -585,6 +654,7 @@ int littlefs_file_read(struct lfs_mount *mnt, int handle,
     VALIDATE_FILE(mnt, handle, idx, flags);
     int result = lfs_file_read(&mnt->lfs, &mnt->files[idx].file,
                                 buffer, (lfs_size_t)size);
+    note_file_error(mnt, idx, result);
     mnt_unlock(mnt, flags);
     return result;
 }
@@ -594,8 +664,10 @@ int littlefs_file_write(struct lfs_mount *mnt, int handle,
 {
     irq_flags_t flags; int idx;
     VALIDATE_FILE(mnt, handle, idx, flags);
-    int result = lfs_file_write(&mnt->lfs, &mnt->files[idx].file,
-                                 buffer, (lfs_size_t)size);
+    int result = mnt->frozen ? LITTLEFS_ERR_FROZEN
+                             : lfs_file_write(&mnt->lfs, &mnt->files[idx].file,
+                                              buffer, (lfs_size_t)size);
+    note_file_error(mnt, idx, result);
     mnt_unlock(mnt, flags);
     return result;
 }
@@ -607,6 +679,7 @@ int littlefs_file_seek(struct lfs_mount *mnt, int handle,
     VALIDATE_FILE(mnt, handle, idx, flags);
     int result = lfs_file_seek(&mnt->lfs, &mnt->files[idx].file,
                                 offset, whence);
+    note_file_error(mnt, idx, result);
     mnt_unlock(mnt, flags);
     return result;
 }
@@ -624,7 +697,8 @@ int littlefs_file_sync(struct lfs_mount *mnt, int handle)
 {
     irq_flags_t flags; int idx;
     VALIDATE_FILE(mnt, handle, idx, flags);
-    int result = lfs_file_sync(&mnt->lfs, &mnt->files[idx].file);
+    int result = note_file_error(mnt, idx,
+                                 lfs_file_sync(&mnt->lfs, &mnt->files[idx].file));
     mnt_unlock(mnt, flags);
     return result;
 }
@@ -633,7 +707,9 @@ int littlefs_file_truncate(struct lfs_mount *mnt, int handle, uint32_t size)
 {
     irq_flags_t flags; int idx;
     VALIDATE_FILE(mnt, handle, idx, flags);
-    int result = lfs_file_truncate(&mnt->lfs, &mnt->files[idx].file, size);
+    int result = mnt->frozen ? LITTLEFS_ERR_FROZEN
+               : lfs_file_truncate(&mnt->lfs, &mnt->files[idx].file, size);
+    note_file_error(mnt, idx, result);
     mnt_unlock(mnt, flags);
     return result;
 }
@@ -760,7 +836,8 @@ int littlefs_mkdir(struct lfs_mount *mnt, const char *path)
     }
 
     irq_flags_t flags = mnt_lock(mnt);
-    int err = lfs_mkdir(&mnt->lfs, path);
+    int err = mnt->frozen ? LITTLEFS_ERR_FROZEN
+            : lfs_mkdir(&mnt->lfs, path);
     mnt_unlock(mnt, flags);
 
     return err;
@@ -773,7 +850,8 @@ int littlefs_remove(struct lfs_mount *mnt, const char *path)
     }
 
     irq_flags_t flags = mnt_lock(mnt);
-    int err = lfs_remove(&mnt->lfs, path);
+    int err = mnt->frozen ? LITTLEFS_ERR_FROZEN
+            : lfs_remove(&mnt->lfs, path);
     mnt_unlock(mnt, flags);
 
     return err;
@@ -809,7 +887,8 @@ int littlefs_rename(struct lfs_mount *mnt,
     }
 
     irq_flags_t flags = mnt_lock(mnt);
-    int err = lfs_rename(&mnt->lfs, oldpath, newpath);
+    int err = mnt->frozen ? LITTLEFS_ERR_FROZEN
+            : lfs_rename(&mnt->lfs, oldpath, newpath);
     mnt_unlock(mnt, flags);
 
     return err;

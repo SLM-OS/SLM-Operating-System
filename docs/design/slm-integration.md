@@ -183,7 +183,7 @@ shell mutation lock; `stop`, `list`, `info`, `status`, `stats`, `gpu`,
 | `slm load <vfs-path>` | Parse a GGUF and register it. On the Jetson, `/boot/models/<name>.gguf` borrows the pages the EFI stub filled at boot (zero copy). Prints the handle, architecture, block count, hidden size, heads, vocabulary, context and source size. |
 | `slm xload <name> <total>` | Stream a GGUF over the telnet shell into memory, without a LittleFS round trip. |
 | `slm list`, `slm info <handle>` | Loaded models; one model's metadata. |
-| `slm unload <handle>` | Release a model. Refused while a prompt runs on it or while a GPU program maps its weights (including a closed session whose close still waits for the program lock, #1159). |
+| `slm unload <handle>` | Release a model. Refused while a prompt runs on it or while a GPU program maps its weights (including a closed session whose close still waits for the program lock, #1159). Tensors it staged in the GPU weights pool are given back (#1556). |
 | `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` is stored but the forward pass is single-threaded. |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode to end-of-sequence or `--max` (default 256), streaming tokens. `\n`, `\t`, `\\` are unescaped. Ctrl-C stops it. One prompt at a time. |
 | `slm stream <session> [--raw] [--max N]` | Read the prompt from the UART line, then prompt. |

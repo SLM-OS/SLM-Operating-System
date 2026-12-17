@@ -352,8 +352,8 @@ removed in ADR 0018) and `pi-5-2`:
   no sshd, so the key itself was not checked). Later Pi 5 builds keep
   `/mnt/files`, the key and the users included, on the SD card, unencrypted
   ([`filesystem.md`](filesystem.md#the-store-on-the-sd-card),
-  [`security.md`](security.md#what-is-not-protected)); a board check of that
-  is still to be done. This page used to say that the
+  [`security.md`](security.md#what-is-not-protected)); a board check of
+  the key and the users is still to be done. This page used to say that the
   key persisted in the May pass, on the Pi 5 and on the Jetson's former kexec
   boot. No evidence for that was found:
   [the pass's own record](https://github.com/SLM-OS/SLM-Operating-System/pull/918#issuecomment-4527699883)

@@ -1782,9 +1782,10 @@ extern int slm_runtime_oplib_scratch_read(uint32_t slot, void *dst, uint32_t byt
  *   - any pointer is NULL or `len` is zero,
  *   - no weights pool exists (pool size == 0: QEMU, Pi 5, or no
  *     `nvgpu oplib wpool` on this boot),
- *   - the bump allocator is exhausted,
+ *   - the pool has no gap large enough,
  *   - the copy into the pool's CPU-reachable chunks
- *     (`oplib_wpool_write`) fails.
+ *     (`oplib_wpool_write`) or the GPU L2 evict after it fails. The
+ *     space is then given back.
  *
  * Returns SLM_GPU_ERR_CHANNEL_DOWN while the cold channel is down
  * (#1171). The Rust caller (`LoadedSlm::stage_tensor_to_gpu`) treats
@@ -1805,6 +1806,14 @@ extern int slm_runtime_oplib_scratch_read(uint32_t slot, void *dst, uint32_t byt
 extern int slm_runtime_stage_weight(const void *cpu_bytes,
                                      uint64_t len,
                                      uint64_t *out_gpu_va);
+
+/*
+ * Give back what slm_runtime_stage_weight staged: its GPU VA and the same
+ * `len` (#1556). Takes `g_gpu_dispatch_lock`; works while the channel is
+ * down. Returns 0, or -1 with nothing changed when no staged tensor
+ * matches (released already, never staged, or no pool on this platform).
+ */
+extern int slm_runtime_release_weight(uint64_t gpu_va, uint64_t len);
 
 /*
  * W4: dispatch the EMBEDDING op against a GPU-resident embedding

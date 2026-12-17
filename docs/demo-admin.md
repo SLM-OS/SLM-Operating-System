@@ -36,8 +36,8 @@ regression to file; a different number is not.
   interfaces, `eth0` (onboard RJ45) and `usb0` (USB Ethernet), each with
   its own DHCP address; use the one labctl lists or the one `ifconfig`
   shows. The shell prompt appears immediately.
-* `/mnt/files` is mounted (LittleFS, on the SD card on a Pi 5, board check
-  pending, #1551; on the other platforms a RAM disk, whose files are lost at reboot).
+* `/mnt/files` is mounted (LittleFS, on the SD card on a Pi 5,
+  #1551; on the other platforms a RAM disk, whose files are lost at reboot).
   `demo_init` populates `/mnt/files/admin.lua` at boot — the `admin`
   shell command depends on this.
 
