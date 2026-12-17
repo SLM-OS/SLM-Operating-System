@@ -64,9 +64,12 @@ are the ones a Jetson deploy hits.
   boot capture only when no other long labctl call is in flight.
 - **No BL31/TF-A flashing** (#976): building, flashing and validly verifying
   the patched BL31 is not documented to a standard an agent can follow.
-- **Leave the board as found**: the same files on the ESP, the same boot
-  variables, and the same power state and running OS unless the task
-  specifies an end state. Report every change and the board's power-on behaviour afterwards.
+- **Leave the board functional, and declare every change**
+  ([board policy](../lab-operations.md#board-policy)). A task may change the
+  board as it needs; the ESP and the boot variables do not have to go back
+  exactly as found. By default a run still takes its own test image off again.
+  The board ends in the power state the task specifies, or as found when the
+  task doesn't say, and the release states what a plain power-on boots.
 
 ---
 
@@ -196,7 +199,7 @@ board commands.
 ## A test run, step by step
 
 This is the skill's single run on either board. It boots a session image once
-and puts the board back. `<ip>` is the board's `primary_ip` in the labctl MCP
+and takes it off again. `<ip>` is the board's `primary_ip` in the labctl MCP
 resource `lab://sbcs` (SD Linux answers on it). No labctl tool returns it, so
 an agent needs MCP resource access (in Claude Code, `ReadMcpResourceTool`,
 loaded through ToolSearch); an agent without it asks whoever started it. SSH
@@ -226,8 +229,18 @@ one message and confirming both in the next works.
    otherwise `serial_send(<sbc>, data="kernel status",
    capture_until="running kernel", capture_timeout=10)` shows a running
    SLM-OS and its build. Step 9 returns the board to it unless the task
-   specifies an end state.
-4. **Reach SD Linux** if it is not already there. jetson-nano-1:
+   specifies an end state. If neither answers but the outlet is on,
+   `power_read(<sbc>)` tells the two cases apart. About 0 W: the OS powered
+   itself off (jetson-nano-2 read 0.0 W after `shutdown`, 2026-12-16); count
+   it as off, and the next power-up is `power_off`, at least 45 s,
+   `power_on`. Several watts (an idle Jetson reads about 8 to 14 W): running,
+   booting or hung. `serial_capture(<sbc>, timeout=20, tail=40)` and an empty
+   `serial_send` show which; no output at all means hung, or held in USB
+   Force Recovery (step 1). Ask the owner before cutting the power if the
+   console last showed SD Linux.
+4. **Reach SD Linux** if it is not already there (on a board at `slmos>`,
+   `shutdown` comes before any `power_off`: lab rules, "Power").
+   jetson-nano-1:
    `power_cycle(<sbc>)` (or, after an OS poweroff, `power_off`, 45 s,
    `power_on`), then wait for SSH, up to about 200 s:
    `until ssh -o BatchMode=yes -o ConnectTimeout=5 root@<ip> true; do sleep 5; done`.
@@ -280,7 +293,12 @@ one message and confirming both in the next works.
    - **SLM-OS (jetson-nano-2):** `systemctl poweroff`, ping stops,
      `power_off`, at least 45 s, `power_on`, capture to `slmos>` and check
      that `kernel status` shows the sha step 3 recorded;
-   - **SD Linux:** leave it there.
+   - **SD Linux:** leave it there;
+   - **jetson-nano-1 found running SLM-OS:** leave it at SD Linux, its
+     power-on default, and say so in the release (the SLM-OS came from a
+     one-shot BootNext);
+   - **found in an unknown state:** leave it on at its power-on default, SD
+     Linux on jetson-nano-1 and SLM-OS on jetson-nano-2, and say so.
 10. **Release** on every path with a statement:
     `release_sbc(<sbc>, summary=<what was done and each change>,
     functional_state=<what a plain power-on boots now, and on or off>,
@@ -471,7 +489,9 @@ efibootmgr -o 0008,0001,0007,0009,000D,000C,000B,000A,0003,0005,0002,0004,0000,0
 
 ## Boot reliability
 
-CLAUDE.md asks for at least 10 runs. `boot_test` takes at most 3 runs per call
+CLAUDE.md requires at least 10 boots for changes to boot, platform init,
+firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host
+tools or runtime-only changes. `boot_test` takes at most 3 runs per call
 in this lab; repeat it until N runs are done and sum the results. A result that
 starts with `Stopped:` makes the series incomplete, not a pass rate.
 `boot_test` matches only the pattern, so run `kernel status` after the last
@@ -518,22 +538,48 @@ a warm reset from Linux, not a cold power-on: say so in the report.
    run is power-on, SD Linux, the hook's 15 s cancel window, the reboot and
    SLM-OS.
 6. `scripts/jetson-uefi-loop.sh <ip> disarm` (it waits for SSH; if the board
-   is at SLM-OS, `power_cycle` first: the hook's cancel window keeps it at SD
-   Linux). `disarm` also clears a BootNext an interrupted run left;
-   `status` shows the hook and the boot variables. Do this on every path, a
-   failed or stopped series included, and as soon as the board powers up:
-   until then each boot of SD Linux reboots into the test image.
+   is at SLM-OS, `power_cycle` first). `disarm` also clears a BootNext an
+   interrupted run left; `status` shows the hook and the boot variables. Do
+   this on every path, a failed or stopped series included, and as soon as
+   the board powers up: while the hook's count is above 0, each boot of SD
+   Linux reboots into the test image unless `disarm` cancels it inside the
+   15 s window. At 0, SD Linux stays up.
 7. `--session-clear <ip>` and `--check`, as in step 9 of the test run.
 
-This form of the loop has not yet been run on the board. The old recipe, which
-went from `arm` straight to `boot_test`, passed 9/9 on 2026-12-02 (three 3-run
-calls, 125-128 s per run). The next jetson-nano-1 boot series confirms this
-one.
+**What has been run on the board.** The first recorded runs of step 4's clean
+shutdown, at least 45 s off and `power_on` are the D1 power add-on's cold boots
+on jetson-nano-1 (2026-12-15, PR #1542,
+[evidence](../evidence/d1-power/README.md)): 5 of 5 counted SLM-OS boots
+reached `slmos>` after 47 to 60 s off. They booted the "SLM-OS Session" entry
+from a BootNext set by hand under a one-off owner exception (#1539, not a
+procedure to copy), so the hook was not part of them. The hook itself passed
+9/9 on 2026-12-02 (three 3-run calls, 125-128 s per run) in the older recipe,
+which went from `arm` straight to `boot_test`. No run on record has the armed
+hook after a clean shutdown: the report says how run 2 went.
+
+**When `disarm` gives up** (`not reachable over SSH`, exit 1, after 240 s),
+look at the console: `serial_capture(<sbc>, timeout=20, tail=40)` and an empty
+`serial_send`.
+
+- **SLM-OS is up:** the hook ran first. `power_cycle`, and start `disarm` again
+  at once. Each such pass lowers the count by one, and at 0 SD Linux stays up.
+- **SD Linux is up (`login:`) but SSH doesn't answer:** it is past the hook's
+  window, so it stays up. Run `disarm` once more. If that fails too, don't cut
+  SD Linux's power: tell the owner and wait for the decision. If the run has to
+  end first, release with `functional="unknown"` and name what is left: the
+  boot hook, `SESSION.efi`, the "SLM-OS Session" entry, and their reverts
+  (`disarm`, then `--session-clear <ip>`).
+- **Nothing on the console:** the `power_read` check in step 3 of the test run
+  tells powered off from hung. Powered off: `power_off`, at least 45 s,
+  `power_on`, then `disarm`. Hung: SD Linux may be what hung, so ask the owner
+  before cutting the power.
 
 **After a failed run**, find out which OS is up before another `boot_test`
-call: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux. If
-it answers, make no `boot_test` call, because it would cut SD Linux's power:
-go to step 6, or `disarm`, `arm` again with the number of runs left and boot
+call: `scripts/jetson-uefi-loop.sh <ip> status` answers only from SD Linux. It
+can also answer inside the hook's 15 s window, just before the reboot: if it
+prints `loop: ARMED, remaining=` with a number above 0, run `disarm` at once,
+before anything else. If it answers, make no `boot_test` call, because it would
+cut SD Linux's power: go to step 6, or `disarm`, `arm` again with the number of runs left and boot
 the first of them by hand as in step 4. If it does not answer, capture the
 console; the series may go on only if SLM-OS is up or hung there, otherwise go
 to step 6.
@@ -658,6 +704,9 @@ poweroff.
 ---
 
 *Created: 3 November 2026*
+*Last updated: 17 December 2026 (D2 batch 11c: board policy wording, what to do
+when `disarm` gives up, the hook's 15 s window, jetson-nano-1's end state,
+powered off or hung, the recorded jetson-nano-1 cold boots)*
 *Updated: 8 December 2026 — split into this operator guide (docs refresh D2
 batch 5); bring-up reference moved to `docs/jetson-bringup.md`, GPU program
 checks to `docs/design/slm-gpu-program.md`; 4 GiB ESP as the standard layout;

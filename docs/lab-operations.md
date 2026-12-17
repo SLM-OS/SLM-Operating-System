@@ -150,7 +150,8 @@ statement about the state it left.
    revert_hint)` at each change (Embedded-Lab-Control#86; categories
    `software`, `boot`, `storage`, `firmware`, `config`, `hardware`, `other`;
    at most 100 per claim), so later holders see it in their custody block.
-   Keep the list in the run as well and put it in the release summary.
+   Declare a revert the same way: a declaration can't be edited, so without
+   it the change still looks in place. Keep the list in the run as well and put it in the release summary.
 6. Release on every path, failures included, with a statement:
    `release_sbc(<sbc>, summary=..., functional_state=..., functional=...,
    fingerprint={...})`. `summary` is what the run did and the change list;
@@ -158,7 +159,8 @@ statement about the state it left.
    is on; `functional` is `yes` (seen booting, or its boot files checked
    against a state seen booting), `no` (left broken; also tell the user) or
    `unknown`. `fingerprint` is facts the next holder can check, at most 32
-   string keys and 2048 bytes: on a Jetson what `--check` prints
+   string keys and 2048 bytes (that is labctl's only limit; writing 16 hex
+   digits of a sha256 is the deploy skill's convention): on a Jetson what `--check` prints
    (`SLMOS.efi` sha256, other `\EFI\SLMOS` files, BootOrder, BootNext, the
    SLM-OS entries, what is running); on a Pi 5 the `sdwire_hash` of each
    kernel image and `config.txt`, `autoboot.txt` state, leftover `.prev`
@@ -380,9 +382,18 @@ off.
   more off. A 10-per-arm trial on 2026-12-03 booted 10/10 with 15 s, so the
   cause is not established and 45 s is a margin. A `power_cycle` of a running
   SLM-OS (no OS poweroff first) is unaffected.
-- **SLM-OS `shutdown`** (#1561) saves `/mnt/files` and powers off. On a Jetson it
-  is an OS poweroff, so the 45 s rule above applies; the command prints it. Use
-  it before cutting the power of a Pi 5 that may still be writing.
+- **SLM-OS `shutdown`** (#1561) saves `/mnt/files` and powers off. Use it before
+  a `power_off` or an `sdwire_update` on any board at `slmos>` whose image has
+  the command: `serial_send(<sbc>, data="shutdown", capture_until="Powering
+  off", capture_timeout=15)`, then wait 5 s. `SYNC FAILED` or `refused` in the
+  reply means something is not saved: report it before cutting the power. On a
+  Jetson it is an OS poweroff, so the 45 s rule above applies; the command
+  prints it.
+- **Powered off by its OS, or hung?** With the outlet on and no answer from the
+  board, `power_read` tells: a Jetson whose OS powered off reads about 0 W
+  (jetson-nano-2: 0.0 W after `shutdown`), an idle or hung one several watts
+  (about 8 to 14 W idle). A halted Pi 5 is not at 0 W: pi-5-2 reads about
+  1.2 W (halted and powered-off readings from 2026-12-16).
 - **SD Linux has its rootfs on the SD card:** shut it down cleanly
   (`ssh root@<ip> systemctl poweroff`) before cutting its power.
 
@@ -419,11 +430,13 @@ listed at the top; a summary of what differs by board:
   staged by copying `slmos.bin` into the main checkout's `build/kernel/` under
   a unique name, and the copy deleted afterwards. In a two-board run each
   board has its own build directory (`KERNEL_BUILD_DIR=build/kernel-<sbc>` on
-  the make command line), and the Pi 5 image is staged the same way.
+  the make command line), and the Pi 5 image is staged the same way. The order
+  of work is `make test`, both builds, then one board from claim to release
+  before the other is claimed (skill, Step 1).
 - **Jetson:** no SDWire; `scripts/jetson-uefi-deploy.sh --session <ip> build/kernel/slmos.bin`
   against SD Linux, which writes the NVMe ESP as one flushed, verified
   transaction and boots the image once. `--session-clear` (or `--restore` after
-  a replacing deploy) and `--check` put the board back.
+  a replacing deploy) takes the test image off again, and `--check` verifies it.
 - **test-pc:** `flash_image` of the UEFI disk image to its SD card.
 
 ### Pi 5 card contents
@@ -542,6 +555,9 @@ power button.
 ---
 
 *Created: 25 December 2025*
+*Last updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off,
+powered off or hung, reverts declared, two-board order; 16 December: `sync` and
+`shutdown`, #1561)*
 *Updated: 8 December 2026 — labctl custody (claim custody block, release
 statement and fingerprint), power readings, `sdwire_hash`; features not yet on
 the server listed*

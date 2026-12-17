@@ -105,7 +105,19 @@ that path, and delete the copy afterwards.
 ### Step 2: Check the card
 
 Read or write the card only with the board powered off: `power_off` before
-a read if it is on; `sdwire_update` powers it off itself.
+a read if it is on; `sdwire_update` powers it off itself. If the board is at
+`slmos>`, shut SLM-OS down first, here and in Step 5, so that `/mnt/files` is
+saved (#1561):
+
+```
+serial_send(port_name="<sbc>", data="shutdown",
+            capture_until="Powering off", capture_timeout=15)
+```
+
+Wait 5 s, then cut the power. `SYNC FAILED` or `refused` in the reply means
+something is not saved and the board is still up: report it first. An older
+image without the command (`Unknown command`) or a hung board goes straight to
+the power-off.
 
 1. `sdwire_info(sbc_name)` reads the partition table. A card made by
    [`pi5-sdcard.md`](pi5-sdcard.md) for SLM-OS only has a single FAT
@@ -181,8 +193,8 @@ command are a known cosmetic labctl issue.
 
 ### Step 5: Take the test kernel off, release
 
-Unless the new kernel is to stay, one call puts the card's kernel back.
-It powers the board off before switching the card and leaves it off.
+Unless the new kernel is to stay, one call puts the card's kernel back
+(`shutdown` first if the board is at `slmos>`, Step 2). It powers the board off before switching the card and leaves it off.
 
 - For each name that existed before: rename `<kernel>` to
   `<kernel>.test` and `<kernel>.prev` to `<kernel>`, then delete
@@ -205,8 +217,13 @@ With the board off, `sdwire_hash` each kernel image and `config.txt` for
 the fingerprint, then `power_on` if the board should end on: it ends in the
 power state the task specifies, or as found when the task doesn't say.
 `functional="yes"` needs each kernel left on the card to hash equal to one
-already seen booting. A recorded fingerprint holds 16 hex digits, so compare
-the first 16 digits of the `sdwire_hash` digest with it. Release with
+already seen booting. A restored kernel counts as seen booting if its hash
+equals a fingerprint released with `functional: yes`, or this run saw it at
+`slmos>`. With neither (a first claim with no earlier statement), boot it once
+to `slmos>`, or release `functional="unknown"` and say why. The skill writes 16
+hex digits of a sha256 in a fingerprint (its own convention, not a labctl rule),
+so compare the first 16 digits of the `sdwire_hash` digest with a recorded one.
+Declare the restore with `record_change` too. Release with
 `release_sbc(sbc_name="<sbc>", summary=..., functional_state=...,
 functional=..., fingerprint={"kernel_2712.img sha256": ..., "config.txt
 sha256": ..., "autoboot.txt": ..., ".prev files": "none", "partitions":
@@ -216,21 +233,29 @@ sha256": ..., "autoboot.txt": ..., ".prev files": "none", "partitions":
 
 ## Boot reliability runs
 
-Deploy and hash as in Step 3, without the `power_on`, then repeat:
+CLAUDE.md requires at least 10 cold boots for changes to boot, platform
+init, firmware, the timer, interrupts, the scheduler or SMP, and not for
+docs, host tools or runtime-only changes.
+
+Deploy and hash as in Step 3. Run 1 is by hand: `power_on`, then Step 4's
+capture, scanned for errors (`[ERROR]`, `[FAIL]`, `panic`, `fault`,
+`exception`, `Synchronous`) and warnings (`[WARN]`, `warning`). Then repeat:
 
 ```
 boot_test(sbc_name="<sbc>", expect_pattern="slmos>", runs=<at most 3>, timeout=90)
 ```
 
-until the requested count (CLAUDE.md asks for at least 10) is reached,
-and sum the results. Keep each call to 3 runs or fewer: one labctl MCP
+until the other N-1 runs are done, and sum the results. `boot_test` matches
+only the pattern and does not scan for errors: run `kernel status` after the
+last call (its `sha` must be the build's), and report runs 2-N as
+pattern-only. Keep each call to 3 runs or fewer: one labctl MCP
 server runs one call at a time across all boards, so a long
 `boot_test` stalls every other board's calls
 ([`../lab-operations.md`](../lab-operations.md)). Leave out `image` and
 `dest`: the kernel is already on the card, and passing them makes
 `boot_test` overwrite it with no backup. A result that starts with
-`Stopped:` means the series is incomplete, not a pass rate. Restore
-(Step 5) afterwards.
+`Stopped:` means the series is incomplete, not a pass rate. Afterwards,
+`shutdown` and restore (Step 5).
 
 ---
 
@@ -320,4 +345,4 @@ Most common causes, in order:
 
 ---
 
-*Last updated: 15 December 2026 (D2 batch 11b: board off for card access, claim durations, end power state, `functional` basis; 8 December: labctl custody and release statement, `sdwire_hash` check of the written kernel; D2 batch 5: MCP-only steps, the skill's backup and restore, worktree staging, reliability runs)*
+*Last updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off, run 1 by hand with the error scan, when a restored kernel counts as seen booting, scope of the 10-boot series; 15 December, batch 11b: board off for card access, claim durations, end power state, `functional` basis; 8 December: labctl custody and release statement, `sdwire_hash` check of the written kernel; D2 batch 5: MCP-only steps, the skill's backup and restore, worktree staging, reliability runs)*
