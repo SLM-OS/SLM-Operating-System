@@ -13,6 +13,7 @@
 #include "test_harness.h"
 #include "unity.h"
 #include "trap.h"
+#include "arch.h"
 #include "syscall.h"
 #include "task.h"
 #include "spinlock.h"
@@ -1468,6 +1469,85 @@ static void test_el0_tpidr_kept_per_task(void)
         "an EL0 task started with another task's TPIDR_EL0 (#1562)");
     TEST_ASSERT_TRUE_MESSAGE(err == NULL, err ? err : "");
 }
+
+/* ----------------------------------------------------------------------------
+ * An interrupt while the kernel enters EL0 for the first time (#1580)
+ *
+ * user_task_enter (user_entry.S) writes ELR and SPSR and ends in ERET. An
+ * interrupt taken in between replaces both. In boot-test kernels it calls
+ * user_enter_window_for_test() at two points, with everything masked; for an
+ * armed point that waits until an interrupt is pending. user_task_enter then
+ * restores its own DAIF, so the interrupt is taken at that point if, and only
+ * if, interrupts are open there.
+ * ------------------------------------------------------------------------- */
+
+#define EL0_ENTER_AFTER_ELR   1u    /* the values user_entry.S passes */
+#define EL0_ENTER_AFTER_SPSR  2u
+#define EL0_ENTER_WAIT_MS     1000u /* a tick comes every 10 ms */
+
+static volatile uint32_t el0_enter_armed;   /* point to hold once, 0 = none */
+static volatile uint32_t el0_enter_pending; /* interrupt seen pending there */
+
+void user_enter_window_for_test(uint32_t point);
+void user_enter_window_for_test(uint32_t point)
+{
+    if (el0_enter_armed != point) {
+        return;
+    }
+    el0_enter_armed = 0;
+    uint64_t start = timer_get_count();
+    while (el0_ms_since(start) < EL0_ENTER_WAIT_MS) {
+        uint64_t isr;
+        __asm__ volatile("mrs %0, isr_el1" : "=r"(isr));
+        if (isr & 0xC0u) {              /* I or F pending */
+            el0_enter_pending = 1;
+            return;
+        }
+    }
+}
+
+/* Start an EL0 task with an interrupt pending at `point` and let it finish a
+ * round (syscalls included). On CPU 0, where tasks run unmasked and take
+ * ticks in every build (task_entry_unmasks_irq). */
+static void el0_start_with_irq_at(uint32_t point)
+{
+    struct el0_probe e = el0_probe_create("el0-starter", 0, 0x110, 0, 0);
+    TEST_ASSERT_TRUE_MESSAGE(e.t != NULL, "could not create the EL0 task");
+    el0_enter_pending = 0;
+    el0_enter_armed = point;
+    scheduler_add_task(e.t);
+    bool ran = el0_probe_wait_rounds(&e, 1);
+    bool held = el0_enter_armed == 0 && el0_enter_pending != 0;
+    uint32_t last_task = el0_syscall_daif_task_for_test;
+    uint64_t daif = el0_syscall_daif_for_test;
+    el0_enter_armed = 0;
+    bool gone = el0_probe_stop(&e);
+    uart_printf("[el0-enter] point %u: interrupt pending %u, EL0 task ran %u, "
+                "syscall DAIF 0x%lx\n",
+                point, held ? 1u : 0u, ran ? 1u : 0u, (unsigned long)daif);
+    TEST_ASSERT_TRUE_MESSAGE(held, "no interrupt was pending in user_task_enter");
+    TEST_ASSERT_TRUE_MESSAGE(ran,
+        "an interrupt in user_task_enter kept the EL0 task from starting (#1580)");
+    TEST_ASSERT_TRUE_MESSAGE(gone, "the EL0 task did not exit");
+    /* A syscall takes its DAIF from the EL0 state: interrupts are open at EL0
+     * although user_task_enter masked them. */
+    TEST_ASSERT_EQUAL_UINT32(e.id, last_task);
+    TEST_ASSERT_EQUAL_HEX64(0, daif & 0x3C0u);
+}
+
+/* Test (#1580): an interrupt between the ELR and the SPSR write. If taken, the
+ * ERET enters EL0 at a kernel address and the task dies of a user fault. */
+static void test_el0_enter_irq_after_elr_write(void)
+{
+    el0_start_with_irq_at(EL0_ENTER_AFTER_ELR);
+}
+
+/* Test (#1580): an interrupt between the SPSR write and the ERET. If taken,
+ * the ERET returns into user_task_enter for ever. */
+static void test_el0_enter_irq_after_spsr_write(void)
+{
+    el0_start_with_irq_at(EL0_ENTER_AFTER_SPSR);
+}
 #endif /* ENABLE_BOOT_TESTS */
 #endif
 
@@ -1538,6 +1618,10 @@ int test_suite_syscall(void)
     RUN_TEST(test_el0_sp_kept_with_two_tasks_on_one_cpu);
     RUN_TEST(test_el0_sp_kept_across_cpu_migration);
     RUN_TEST(test_el0_tpidr_kept_per_task);
+
+    /* #1580: an interrupt while the kernel enters EL0 */
+    RUN_TEST(test_el0_enter_irq_after_elr_write);
+    RUN_TEST(test_el0_enter_irq_after_spsr_write);
 #endif
 #endif
 

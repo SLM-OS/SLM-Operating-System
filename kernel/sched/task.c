@@ -541,10 +541,13 @@ extern void user_task_enter(void *entry, void *stack_top, void *arg);
  * Kernel-mode wrapper for user tasks.
  *
  * When switch_to() restores this task for the first time, x19=entry, x20=arg.
- * task_entry_trampoline calls this function, which then ERETsm into EL0.
+ * task_entry_trampoline calls this function, which then ERETs into EL0.
  *
- * Note: At this point we are at EL1 with interrupts masked. user_task_enter
- * sets SPSR to EL0t with interrupts enabled, so ERET unmasks them.
+ * Note: this runs in the kernel with interrupts on, like any kernel task
+ * (task_entry_trampoline unmasked them, #1047, unless the task runs masked by
+ * design, task_entry_unmasks_irq). user_task_enter masks them while it sets
+ * up ELR and SPSR (#1580); the SPSR it writes, EL0t with nothing masked,
+ * opens them at EL0.
  */
 static void user_task_wrapper(void *arg)
 {

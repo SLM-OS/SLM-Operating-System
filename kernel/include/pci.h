@@ -46,6 +46,15 @@ const struct pci_device *pci_get_device(uint32_t index);
 const struct pci_device *pci_find_device(uint16_t vendor_id, uint16_t device_id);
 const struct pci_device *pci_find_class(uint8_t class_code, uint8_t subclass);
 
+/*
+ * Map @len bytes at @offset of memory BAR @bar and return their address, or
+ * NULL with an error line when the BAR is unassigned, not a memory BAR, or
+ * cannot be mapped. Drivers take a BAR address only from here: a 64-bit BAR
+ * may lie above the identity map (#1564). Needs the page allocator.
+ */
+volatile void *pci_map_bar(const struct pci_device *dev, uint8_t bar,
+                           uint64_t offset, uint64_t len);
+
 /* Initialization (called from main.c) */
 void pci_init(void);
 void pci_register_shell_commands(void);

@@ -109,8 +109,9 @@ static void x86_gsp_bar0_write32(uint32_t offset, uint32_t value)
 /* ---- BAR1 (VRAM) byte access ----
  *
  * BAR1 is the VRAM aperture. On x86-64, MMIO reads/writes through
- * the identity-mapped BAR1 address are strongly ordered (UC/WC
- * depending on MTRR), so no extra fencing is needed. */
+ * the identity-mapped BAR1 address are strongly ordered (UC above the
+ * boot identity map, where pci_map_bar maps it; UC/WC depending on MTRR
+ * inside it), so no extra fencing is needed. */
 static void x86_gsp_bar1_read(uint32_t offset, void *dst, size_t n)
 {
     volatile uint8_t *bar1 = nvidia_gpu_get_bar1();

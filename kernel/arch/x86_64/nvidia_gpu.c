@@ -153,8 +153,10 @@ static uint64_t probe_bar_size(uint8_t bus, uint8_t dev, uint8_t func,
 
     if (mask == 0) return 0;
 
-    /* Size = ~mask + 1 (two's complement of the mask) */
-    return (~mask) + 1;
+    /* Size = ~mask + 1 (two's complement of the mask), in 32 bits for a
+     * 32-bit BAR, whose mask has no high half. */
+    uint64_t size = (~mask) + 1;
+    return is_64bit ? size : (uint32_t)size;
 }
 
 /* ---- Public Interface ---- */
@@ -211,7 +213,10 @@ void nvidia_gpu_init(void)
     nvidia_gpu.bar0_addr = bar0_raw & ~0xFUL;
     nvidia_gpu.bar0_size = (uint32_t)probe_bar_size(
         pci_dev->bus, pci_dev->dev, pci_dev->func, 0x10, false);
-    nvidia_gpu.bar0 = (volatile uint32_t *)(uintptr_t)nvidia_gpu.bar0_addr;
+    nvidia_gpu.bar0 = pci_map_bar(pci_dev, 0, 0, nvidia_gpu.bar0_size);
+    if (nvidia_gpu.bar0 == NULL) {
+        return;
+    }
 
     uart_printf("[GPU] BAR0: 0x%lx (%u MB MMIO registers)\n",
                 nvidia_gpu.bar0_addr, nvidia_gpu.bar0_size / (1024 * 1024));
@@ -228,7 +233,9 @@ void nvidia_gpu_init(void)
 
     nvidia_gpu.bar1_size = probe_bar_size(
         pci_dev->bus, pci_dev->dev, pci_dev->func, 0x14, bar1_is_64bit);
-    nvidia_gpu.bar1 = (volatile uint8_t *)(uintptr_t)nvidia_gpu.bar1_addr;
+    /* Often above the identity map. NULL when it cannot be mapped: the VRAM
+     * accessors check for that. */
+    nvidia_gpu.bar1 = pci_map_bar(pci_dev, 1, 0, nvidia_gpu.bar1_size);
 
     uart_printf("[GPU] BAR1: 0x%lx (%lu MB VRAM aperture)\n",
                 nvidia_gpu.bar1_addr,

@@ -363,8 +363,8 @@ static bool find_virtio_cap(uint8_t bus, uint8_t dev, uint8_t func,
  * pci_msix.{cap_ptr, table_size, table} and returns true.
  *
  * Table address comes from the BAR+offset fields in the capability.
- * On x86-64 with identity-mapped BARs, the BAR value is the virtual
- * address; matches how find_virtio_cap's callers map common/notify/isr.
+ * pci_map_bar maps it, like find_virtio_cap's callers do for
+ * common/notify/isr.
  */
 static bool find_msix_cap(const struct pci_device *pdev)
 {
@@ -390,24 +390,19 @@ static bool find_msix_cap(const struct pci_device *pdev)
             uint8_t  table_bar   = table_off_bir & 0x7;
             uint32_t table_off   = table_off_bir & ~0x7u;
 
-            /* BAR index is a 3-bit field so 0-7 is possible, but
-             * pci_device.bar[] is a 6-element array (BAR0-BAR5 per
-             * PCI spec). A corrupt / non-compliant device reporting
-             * BAR 6 or 7 would read out-of-bounds below; refuse the
-             * capability rather than walk off the array. */
-            if (table_bar >= 6) {
+            uint16_t table_size = (uint16_t)((msg_ctrl & MSIX_MSG_CTRL_TABLE_SIZE) + 1);
+
+            /* The BAR index is a 3-bit field; pci_map_bar refuses 6 and 7. */
+            volatile struct msix_entry *table =
+                pci_map_bar(pdev, table_bar, table_off,
+                            (uint64_t)table_size * sizeof(*table));
+            if (table == NULL) {
                 return false;
             }
 
-            uint64_t bar_addr = pdev->bar[table_bar] & ~0xFUL;
-            /* 64-bit BAR: high half in bar[n+1]. 0x6 mask = type bits. */
-            if ((pdev->bar[table_bar] & 0x6) == 0x4 && table_bar < 5) {
-                bar_addr |= (uint64_t)pdev->bar[table_bar + 1] << 32;
-            }
-
             pci_msix.cap_ptr    = cap_ptr;
-            pci_msix.table_size = (uint16_t)((msg_ctrl & MSIX_MSG_CTRL_TABLE_SIZE) + 1);
-            pci_msix.table      = (volatile struct msix_entry *)(uintptr_t)(bar_addr + table_off);
+            pci_msix.table_size = table_size;
+            pci_msix.table      = table;
             return true;
         }
 
@@ -697,37 +692,21 @@ static int virtio_net_pci_init(void) {
     bool has_dev_cfg = find_virtio_cap(pdev->bus, pdev->dev, pdev->func,
                                         VIRTIO_PCI_CAP_DEVICE, &cap_device);
 
-    /* Map BAR regions — on x86-64 with identity mapping, BAR addr = virtual addr */
-    uint64_t bar_addr = pdev->bar[cap_common.bar] & ~0xFUL;
-    if ((pdev->bar[cap_common.bar] & 0x6) == 0x4 && cap_common.bar < 5) {
-        bar_addr |= (uint64_t)pdev->bar[cap_common.bar + 1] << 32;
-    }
-
-    pci_net.common = (volatile struct virtio_pci_common_cfg *)
-        (uintptr_t)(bar_addr + cap_common.offset);
-
-    uint64_t notify_bar = pdev->bar[cap_notify.bar] & ~0xFUL;
-    if ((pdev->bar[cap_notify.bar] & 0x6) == 0x4 && cap_notify.bar < 5) {
-        notify_bar |= (uint64_t)pdev->bar[cap_notify.bar + 1] << 32;
-    }
-    pci_net.notify_base = (volatile uint16_t *)
-        (uintptr_t)(notify_bar + cap_notify.offset);
+    /* Map the register regions; the BAR may be above the identity map. */
+    pci_net.common = pci_map_bar(pdev, cap_common.bar, cap_common.offset,
+                                 cap_common.length);
+    pci_net.notify_base = pci_map_bar(pdev, cap_notify.bar, cap_notify.offset,
+                                      cap_notify.length);
     pci_net.notify_off_multiplier = cap_notify.notify_off_multiplier;
-
-    uint64_t isr_bar = pdev->bar[cap_isr.bar] & ~0xFUL;
-    if ((pdev->bar[cap_isr.bar] & 0x6) == 0x4 && cap_isr.bar < 5) {
-        isr_bar |= (uint64_t)pdev->bar[cap_isr.bar + 1] << 32;
+    pci_net.isr = pci_map_bar(pdev, cap_isr.bar, cap_isr.offset, cap_isr.length);
+    if (!pci_net.common || !pci_net.notify_base || !pci_net.isr) {
+        ERROR("VirtIO-Net registers cannot be mapped");
+        return -1;
     }
-    pci_net.isr = (volatile uint32_t *)
-        (uintptr_t)(isr_bar + cap_isr.offset);
-
     if (has_dev_cfg) {
-        uint64_t dev_bar = pdev->bar[cap_device.bar] & ~0xFUL;
-        if ((pdev->bar[cap_device.bar] & 0x6) == 0x4 && cap_device.bar < 5) {
-            dev_bar |= (uint64_t)pdev->bar[cap_device.bar + 1] << 32;
-        }
-        pci_net.dev_cfg = (volatile struct virtio_net_config_pci *)
-            (uintptr_t)(dev_bar + cap_device.offset);
+        /* Optional: without it the driver uses a default MAC. */
+        pci_net.dev_cfg = pci_map_bar(pdev, cap_device.bar, cap_device.offset,
+                                      cap_device.length);
     }
 
     INFO("Common cfg BAR%u+0x%x, Notify BAR%u+0x%x (mult=%u)",

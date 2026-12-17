@@ -916,9 +916,17 @@ usable ones. It can fail only in a guest with a hole between the kernel and
 the end of RAM, and the plain 1 GB guest has none. `make test-x86-memmap
 PLATFORM=X86_64` runs the test alone in two guests that do: 1 GB with half of
 it above the 4 GB device window (`max-ram-below-4g=512M`), and 8 GB. An
-unfiltered `make test PLATFORM=X86_64` runs that target first. The
-`test_memmap_regions_*` tests feed synthetic maps to the code that builds the
-regions, in every x86-64 run.
+unfiltered `make test PLATFORM=X86_64` runs that target first.
+
+A third guest, `highbar` (#1564), checks PCI registers above the identity map:
+with RAM above 4 GB the firmware puts 64-bit BARs at 768 GB. virtio-net must
+start and get a DHCP lease there, and a 2 GB shared-memory BAR (`ivshmem-plain`,
+the shape of a GPU's VRAM aperture) is written and read back.
+`test_net_pci_high_bar_mapped` and `test_pci_map_large_high_bar` are ignored in
+other guests; in this one an ignored test fails the target.
+
+The `test_memmap_regions_*` tests feed synthetic maps to the code that builds
+the regions, in every x86-64 run.
 
 ### `/mnt/files` across boots (`make test-files-persist`, #1551, #1561)
 
@@ -940,6 +948,20 @@ The power-cut, damage and card-error cases are in the test kernel,
 `kernel/tests/test_files_store.c`. At a power cut its card model loses a random
 part of the sectors written since the last sync. The same file tests `sync`, the
 freeze before a reset, and that the commands refuse to go on after a failed sync.
+
+### Interrupt during EL0 entry (#1580)
+
+`test_el0_enter_irq_after_elr_write` and `test_el0_enter_irq_after_spsr_write`
+(`kernel/tests/test_syscall.c`, ARM64, part of `make test`) start an EL0 task
+with an interrupt pending inside `user_task_enter`. Boot-test kernels call a
+hook at two points there (`TEST_IRQ_WINDOW` in `user_entry.S`, empty in
+production images). For an armed point the hook waits with interrupts masked
+until `ISR_EL1` shows one pending; `user_task_enter` then restores its own
+mask, so the interrupt is taken at that point if interrupts are open there.
+Without the mask in `user_task_enter` both tests fail on every run: the first
+task faults at a kernel address, the second never reaches EL0. Each prints an
+`[el0-enter]` line. They need no build option, so a hardware test kernel runs
+them too.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 
