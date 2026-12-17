@@ -125,11 +125,12 @@ caller passes it to `scheduler_add_task()`.
    (`kernel/src/elf_user.c`).
 2. The first time the task runs, `user_task_wrapper()` runs in the kernel and
    calls `user_task_enter()` (`kernel/arch/arm64/user_entry.S`).
-3. `user_task_enter()` writes the entry point to the exception link register,
-   sets the saved processor state to `SPSR_EL0T` (EL0, interrupts enabled),
-   sets `SP_EL0`, puts the argument in `x0` and clears the other
+3. `user_task_enter()` masks interrupts, because one taken before the `ERET`
+   would overwrite the two registers written next (#1580). It writes the
+   entry point to the exception link register, sets the saved processor state
+   to `SPSR_EL0T` (EL0, interrupts enabled), sets `SP_EL0`, puts the argument in `x0` and clears the other
    general-purpose registers so that no kernel values leak.
-4. `ERET` enters EL0.
+4. `ERET` enters EL0, where interrupts are on.
 
 EL0 code ends with `sys_exit()`.
 
