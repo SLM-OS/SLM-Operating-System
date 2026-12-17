@@ -324,9 +324,9 @@ The telnet shell starts at boot as on the Jetson. `eth0` takes a DHCP lease
 when it has carrier (`PHY auto-negotiate timed out — no link` on the console
 means it has none, as on pi-5-1, #1393). Use it for the shell only: bulk
 transfers collapse (#1425). A `NET_SSHD=ON` build keeps its
-users and host key in `/mnt/files` on the SD card, unencrypted (board check
-pending, #1551;
-[`security.md`](security.md#host-key-persistence)).
+users and host key in `/mnt/files` on the SD card, unencrypted (#1551).
+On a board this is checked for files in `/mnt/files`, not for the key and the
+users themselves ([`security.md`](security.md#host-key-persistence)).
 
 ---
 

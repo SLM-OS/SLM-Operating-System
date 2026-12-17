@@ -1,7 +1,7 @@
 /*
  * shell_sys.c - System and debug commands for SLM-OS shell
  *
- * Commands: help, mem, tasks, cpu, uptime, clear, reboot, vmm, ipc, model, dtb
+ * Commands: help, mem, tasks, cpu, uptime, clear, sync, shutdown, reboot, vmm, ipc, model, dtb
  */
 
 #include "shell.h"
@@ -29,6 +29,7 @@
 #include "runtime_model.h"
 #endif
 #include "blob_autoload.h"
+#include "files_mount.h"
 #include "pmm.h"
 #include "runtime_blob_file.h"
 #include "vmm.h"
@@ -3772,11 +3773,78 @@ int cmd_diag(int argc, char *argv[])
 }
 #endif /* PI5_IRQ_DIAG */
 
-int cmd_reboot(int argc, char *argv[])
-{
-    (void)argc;
-    (void)argv;
+/* ---- sync, shutdown, reboot (#1561) ---- */
 
+int cmd_sync(int argc, char *argv[])
+{
+    const char *why;
+
+    if (argc != 1) {
+        shell_printf("Usage: %s\r\n", argv[0]);
+        return 1;
+    }
+
+    switch (files_sync(false, &why)) {
+    case FILES_SYNC_OK:
+        shell_puts("sync: /mnt/files is saved on the SD card\r\n");
+        return 0;
+    case FILES_SYNC_RAM:
+        shell_puts("sync: no errors, but /mnt/files is a RAM disk: its files are lost "
+                   "at a reset or power-off\r\n");
+        return 0;
+    case FILES_SYNC_FAILED:
+        break;
+    }
+    shell_printf("sync: FAILED, recent changes are NOT saved: %s\r\n", why);
+    return 1;
+}
+
+bool shell_sync_before(const char *cmd, bool force)
+{
+    const char *why;
+
+    if (force) {
+        shell_printf("%s: forced, /mnt/files is NOT saved first: unsaved data is lost\r\n",
+                     cmd);
+        return true;
+    }
+    switch (files_sync(true, &why)) {
+    case FILES_SYNC_OK:
+        shell_printf("%s: /mnt/files is saved on the SD card\r\n", cmd);
+        return true;
+    case FILES_SYNC_RAM:
+        shell_printf("%s: /mnt/files is a RAM disk, its files do not survive this\r\n", cmd);
+        return true;
+    case FILES_SYNC_FAILED:
+        break;
+    }
+    shell_printf("%s: SYNC FAILED, recent changes are NOT saved: %s\r\n", cmd, why);
+    shell_printf("%s: refused. '%s force' goes on and loses them.\r\n", cmd, cmd);
+    return false;
+}
+
+/* 0 without arguments, 1 for `force`, -1 after printing the usage. */
+static int parse_force(int argc, char *argv[])
+{
+    if (argc == 1) {
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "force") == 0) {
+        return 1;
+    }
+    shell_printf("Usage: %s [force]\r\n", argv[0]);
+    return -1;
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+void (*volatile shell_leave_hook_for_test)(bool power_off);
+#endif
+
+/* The last steps of `reboot` and `shutdown`. With `force` nothing here may
+ * wait for another task or take a file system lock: it is the way out when
+ * one of them hangs. Returns only in a test. */
+static void leave_system(bool power_off, bool force)
+{
     /* #253 (2026-04-23): give Hailo fw a chance to clean up before
      * we tear down. Linux writes FW_ACCESS_DRIVER_SHUTDOWN_MASK
      * (val=4) to the doorbell on device release; mirroring that
@@ -3793,20 +3861,75 @@ int cmd_reboot(int argc, char *argv[])
         (void)hailo_control_signal_driver_shutdown();
     }
 
-    shell_puts("Rebooting...\r\n");
-
-    psci_system_reset();
-
-    /* If reset fails, spin */
-    shell_puts("Reboot failed!\r\n");
-    while (1) {
-#if defined(PLATFORM_X86_64)
-        __asm__ volatile("hlt");
-#else
-        __asm__ volatile("wfi");
+    /* The last lines still have to leave the UART, or the TCP connection of
+     * a network session. */
+    if (force) {
+        timer_busy_wait_us(300000);
+    } else {
+        task_sleep_ms(300);
+    }
+#if defined(ENABLE_BOOT_TESTS)
+    if (shell_leave_hook_for_test) {
+        shell_leave_hook_for_test(power_off);
+        return;
+    }
 #endif
+    if (power_off) {
+        psci_system_off();
+    } else {
+        psci_system_reset();
+    }
+    for (;;) {
+        /* The firmware did not do it: stay here. */
+    }
+}
+
+/* Both commands are registered without the shell lock and take it here, but
+ * not for `force`: another session's command may hold it for good. Returns
+ * false when the command must not go on. */
+static bool prepare_to_leave(const char *cmd, bool force)
+{
+    const bool locked = !force && shell_mutation_lock();
+    if (shell_sync_before(cmd, force)) {
+        return true;    /* the lock stays held: the system ends here */
+    }
+    shell_mutation_unlock(locked);
+    return false;
+}
+
+int cmd_shutdown(int argc, char *argv[])
+{
+    const int force = parse_force(argc, argv);
+    if (force < 0 || !prepare_to_leave("shutdown", force == 1)) {
+        return 1;
+    }
+    if (!force) {
+        files_unmount();
     }
 
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    shell_puts("Powering off. To start the board again: cut the power, wait at least "
+               "45 s, then power on.\r\n"
+               "Never use a quick power cycle after this: the board can stay silent "
+               "(#1329).\r\n");
+#elif defined(PLATFORM_X86_64)
+    shell_puts("Halting this CPU. The other CPUs and the machine stay on: cut the power.\r\n");
+#else
+    shell_puts("Powering off. To start the board again: cut the power, then power "
+               "on.\r\n");
+#endif
+    leave_system(true, force == 1);
+    return 0;
+}
+
+int cmd_reboot(int argc, char *argv[])
+{
+    const int force = parse_force(argc, argv);
+    if (force < 0 || !prepare_to_leave("reboot", force == 1)) {
+        return 1;
+    }
+    shell_puts("Rebooting...\r\n");
+    leave_system(false, force == 1);
     return 0;
 }
 

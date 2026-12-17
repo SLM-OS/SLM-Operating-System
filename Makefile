@@ -2300,7 +2300,8 @@ endif
 endif
 
 # #1551: a file in /mnt/files survives a restart when the board has an SD
-# card. Boots a production kernel twice with one FAT32 card image
+# card, and sync, shutdown and reboot save open ones (#1561). Boots a
+# production kernel six times with one FAT32 card image
 # (scripts/test-files-persist.sh); the boot-test kernel has no shell and its
 # suites rewrite the card. Own build directory, so build/kernel keeps the
 # platform it was built for. QEMU ARM64 only: the x86-64 build has no SD
