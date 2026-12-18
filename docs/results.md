@@ -804,7 +804,8 @@ the best value in a row where a difference is shown.
   slower on this board
   ([#1541](https://github.com/SLM-OS/SLM-Operating-System/issues/1541)), so
   every SLM-OS window follows a cold power-on. Those boots used a hand-set
-  BootNext under a one-off owner exception; the deploy script cannot do it yet
+  BootNext under a one-off owner exception, because the deploy script could
+  not do it then; `jetson-uefi-deploy.sh --session --no-reboot` does it now
   ([#1539](https://github.com/SLM-OS/SLM-Operating-System/issues/1539)).
 - Ollama reuses its prompt cache in these windows, which D1's timed requests
   avoided. That saves it at most about 1 % of the work.

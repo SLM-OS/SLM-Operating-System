@@ -90,6 +90,7 @@ software and history: [`../lab-operations.md`](../lab-operations.md).
 | BootOrder | `0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C` (read 2026-12-08). `0002` is the firmware's own NVMe entry, `0001` is "UEFI SD Device" | `0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006` (since 2026-11-30, #25; recorded in `docs/evidence/nic-25/slmos/c4/boot-config.md`). `0008` is the firmware's own NVMe entry |
 | A plain power cycle boots | SD Linux: `0002` finds no `\EFI\BOOT\BOOTAA64.efi` and the firmware falls through to the SD card | UEFI-direct SLM-OS through "SLM-OS Direct" |
 | SD Linux is reached by | a power cycle, then SSH | the F11 boot manager, [path A](#ways-back-to-sd-linux) |
+| Cold boots of a session image | `--session --no-reboot`, then `power_off`, at least 45 s, `power_on` ([To test cold boots](#to-test-cold-boots), #1539) | `boot_test` directly |
 | Unattended boot loops | [`jetson-uefi-loop.sh`](#to-test-cold-boots) (warm reboots from Linux, #1311) | `boot_test` directly (cold boots) |
 
 What the ESP holds, on both boards:
@@ -153,8 +154,9 @@ SSH to the board's SD Linux. Every write is one **ESP transaction** (#1187,
    removed file's absence) from a fresh read-only mount.
 
 Only when all of that passes does the script set BootNext and start
-`systemctl reboot` in the background (deploy and `--session`), so it returns 0
-just before the board goes down. The flush is what makes a later hard power
+`systemctl reboot` in the background (deploy and `--session`; with
+`--session --no-reboot`, `systemctl poweroff`), so it returns 0 just before
+the board goes down. The flush is what makes a later hard power
 cut safe: both drives report a volatile write cache (`write back` in
 `/sys/block/nvme0n1/queue/write_cache`), and vfat has no `sync_fs`, so neither
 `sync` nor `umount` sends the drive a FLUSH (on jetson-nano-2's SPCC drive
@@ -166,6 +168,7 @@ later, and the stale directory entry later cross-linked with `SLMOS.efi`.
 |---|---|
 | `--check <ip> [sha256]` | Read-only state record: fsck (caches dropped, fresh mount), every file in `\EFI\SLMOS` with size and sha256, a warning if `\EFI\BOOT\BOOTAA64.efi` exists, BootCurrent, BootNext, BootOrder and the "SLM-OS" entries. With a sha256 (full, or a prefix of at least 16 hex digits) it also exits non-zero if `SLMOS.efi` differs |
 | `--session <ip> <image>` | **The default for a test run.** Writes `SESSION.efi`, creates the entry "SLM-OS Session" if it is missing (outside BootOrder, so only BootNext boots it), sets BootNext to it and reboots. `SLMOS.efi` is untouched, so the next plain power cycle boots the board's usual default. Shown on jetson-nano-2 on 2026-12-02: a session image built at `90bb8063` booted through BootNext to "SLM-OS Session" (Boot000F) while `SLMOS.efi` held the as-found image, and the next plain `power_cycle` booted the as-found image again (`kernel status` sha `c5e1e44e`) |
+| `--session --no-reboot <ip> <image>` | **A cold boot of a session image** (#1539; the two options go in either order, both before `<ip>`: for every command, an option after the IP or a surplus argument is a usage error, exit 2, before the board is contacted). The same write, checks and BootNext to "SLM-OS Session" as `--session`, then `systemctl poweroff` instead of the reboot. The caller waits for ping to stop, then `power_off`, at least 45 s, `power_on` (#1329, never `power_cycle` after an OS poweroff): the firmware consumes BootNext on that power-on boot, so SLM-OS starts cold, not from a warm reset out of SD Linux (#1541). Used for measurements that need a power-on boot and for counted cold boots on jetson-nano-1. With any other mode (deploy, `--check`, `--restore`, `--session-clear`, `--bootnext`, `--put`, ...) or with `BOOT=none` it is a usage error (exit 2) and nothing is touched |
 | `--session-clear <ip>` | Deletes `SESSION.efi`, the "SLM-OS Session" entry, and a BootNext still pointing at it |
 | `<ip> <image>` | Replacing deploy: copies to `SLMOS.new`, renames `SLMOS.efi` to `SLMOS.efi.prev`, then `SLMOS.new` to `SLMOS.efi`; BootNext "SLM-OS NVMe" and reboot. `BOOT=none`: no BootNext and no reboot. With no `SLMOS.efi` on the ESP it writes an empty `SLMOS.efi.none` marker (`NO_ORIGINAL`) |
 | `--restore <ip>` | Renames `SLMOS.efi.prev` back over `SLMOS.efi` (after `NO_ORIGINAL`, deletes `SLMOS.efi` and the marker). No reboot |
@@ -181,9 +184,9 @@ Exit status:
 
 | Exit | Meaning | What to do |
 |---|---|---|
-| 0 | Every check passed; for deploy and `--session` the reboot has started | Compare the printed `esp: EFI/SLMOS/<file> sha256=<16 hex>` with the build, then capture the boot at once |
-| 1 | Anything else: fsck, checksum, SSH, a missing entry. No BootNext was set and no reboot started | Read which step failed. `fsck ... BEFORE the write`: nothing was written. `fsck ... AFTER the write` or `checksum mismatch`: the ESP is in an unknown state; run `--check`, don't repair it, don't power-cycle into it, stop and ask. SSH or SCP errors: run `--check` and compare with the before record |
-| 2 | Usage error (also a bad `BOOT`, `PREV` or `ESP_WAIT_SECS`) | Fix the command |
+| 0 | Every check passed; for deploy and `--session` the reboot has started (with `--no-reboot`, the poweroff) | Compare the printed `esp: EFI/SLMOS/<file> sha256=<16 hex>` with the build, then capture the boot at once (after `--no-reboot`: wait for ping to stop, `power_off`, at least 45 s, `power_on`, then capture) |
+| 1 | Anything else: fsck, checksum, SSH, a missing entry. No BootNext was set and no reboot or poweroff started | Read which step failed. `fsck ... BEFORE the write`: nothing was written. `fsck ... AFTER the write` or `checksum mismatch`: the ESP is in an unknown state; run `--check`, don't repair it, don't power-cycle into it, stop and ask. SSH or SCP errors: run `--check` and compare with the before record |
+| 2 | Usage error (also a bad `BOOT`, `PREV` or `ESP_WAIT_SECS`, two mode options, no board IP, an option after the board IP, a surplus argument, or `--no-reboot` outside `--session` or with `BOOT=none`) | Fix the command |
 | 3 | `PREV_EXISTS`: an earlier run left `SLMOS.efi.prev`, which may be the board's real original. Nothing written | Stop and ask. If that run was a deliberate keep, rerun with `PREV=replace` or `--clear-prev` first |
 | 4 | `NOTHING_TO_RESTORE` (`--restore` with neither a backup nor a marker) | The deploy never got as far as the backup: compare `--check` with the before record |
 | 5 | `ESP_NOT_PRESENT` ("ESP device not present"): the ESP device node was not there 30 s after SSH answered. Nothing read or written; not a FAT error | Right after SD Linux boots, SSH can answer before udev has probed the NVMe (#1328; the link appeared about 6 s later). Rerun the same command once after 10 s. A second exit 5 means the disk or its partition table is missing: stop and report it |
@@ -192,7 +195,9 @@ Exit status:
 `make test` runs `scripts/tests/test-jetson-uefi-deploy.sh`, which checks the
 transaction order and the failure paths (dirty FAT before or after, a lost
 write, a missing ESP node, a non-PE image refused with exit 6) against stubbed
-board commands.
+board commands, and `--session --no-reboot`: BootNext to the session entry,
+then `systemctl poweroff` and no reboot, BootOrder untouched, no BootNext or
+poweroff after a failed check, and the refused combinations.
 
 ---
 
@@ -496,8 +501,9 @@ efibootmgr -o 0008,0001,0007,0009,000D,000C,000B,000A,0003,0005,0002,0004,0000,0
 CLAUDE.md requires at least 10 cold boots for changes to boot, platform init,
 firmware, the timer, interrupts, the scheduler or SMP, and not for docs, host
 tools or runtime-only changes. Cold means a power-on boot of SLM-OS, so the
-series runs on jetson-nano-2, or on jetson-nano-1 once #1539 lands; the
-jetson-nano-1 hook loop below is extra evidence only. `boot_test` takes at most
+series runs on jetson-nano-2, or on jetson-nano-1 with `--session --no-reboot`
+(#1539, [To test cold boots](#to-test-cold-boots)); the jetson-nano-1 hook loop
+below is extra evidence only. `boot_test` takes at most
 3 runs per call in this lab; repeat it until N runs are done and sum the
 results. A result that starts with `Stopped:` makes the series incomplete, not a
 pass rate. A boot passes when it reaches `slmos>` and prints no `[ERROR]` line
@@ -521,9 +527,38 @@ report, and after a fix run the whole series again. Always leave out
 
 ### To test cold boots
 
-A board whose power-on default is SD Linux (jetson-nano-1) has two ways to
-loop: the boot-hook loop below, which gives warm reboots, and the BOOTAA64
-procedure after it, which gives true cold boots.
+A board whose power-on default is SD Linux (jetson-nano-1) has three ways to
+boot SLM-OS repeatedly: `--session --no-reboot` for each run, which gives cold
+boots and leaves the default boot alone; the boot-hook loop, which gives warm
+reboots; and the BOOTAA64 procedure, which gives cold boots but changes the
+default boot for the whole window.
+
+**jetson-nano-1 cold series (#1539, cold boots, counts):** each run starts at
+SD Linux and sets BootNext through the deploy script, then the board is
+powered on cold. BootOrder and the board's `SLMOS.efi` are not changed.
+`boot_test` can't drive it (its power cycle lands in SD Linux), so each run is
+by hand:
+
+1. Reach SD Linux and take the before record (`--check <ip>`).
+2. `scripts/jetson-uefi-deploy.sh --session --no-reboot <ip> build/kernel/slmos.bin`
+   (exit 0; the output ends `powering off (no reboot)`).
+3. Wait for ping to stop, `power_read` (its `server_time` starts the off
+   time), `power_off`, at least 45 s, `power_read` again, `power_on` (#1329).
+4. Capture until `slmos>` (timeout 180 s; `L4TLauncher` or `login:` means the
+   firmware booted SD Linux and the run failed), check `kernel status` and
+   scan for `[ERROR]` lines.
+5. Back to SD Linux: `power_cycle` from the running SLM-OS (or its `shutdown`,
+   then `power_off`, at least 45 s, `power_on`), wait for SSH. `--check <ip>`
+   shows BootNext consumed (no `efi: BootNext` line) and BootOrder as before.
+6. Repeat 2-5 for each run; the series stops at the first failed boot. After
+   the last: `--session-clear <ip>` and `--check`, as in step 9 of the test run.
+
+On record (2026-12-17/18, #1539, two 3-boot series, builds `9f8d184f` and
+`69a8255a`; [evidence](../evidence/1539-no-reboot/README.md)): 6 of 6 boots
+reached `slmos>` about 40 s after `power_on`, after 57-61 s off, with the
+firmware reporting `Boot-mode : Coldboot`, the `kernel status` sha matching
+and no `[ERROR]` line. After each, BootNext was gone and BootOrder unchanged;
+the final `--check` matched the before record.
 
 **jetson-nano-1 loop (#1311, warm reboots):** a power cycle reaches SD Linux,
 so a counted boot hook on SD Linux sets BootNext and reboots for each run.
@@ -561,8 +596,9 @@ at least 45 s off and `power_on` are the D1 power add-on's cold boots on
 jetson-nano-1 (2026-12-15, PR #1542,
 [evidence](../evidence/d1-power/README.md)): 5 of 5 counted SLM-OS boots
 reached `slmos>` after 47 to 60 s off. They booted the "SLM-OS Session" entry
-from a BootNext set by hand under a one-off owner exception (#1539, not a
-procedure to copy), so the hook was not part of them. The hook itself passed
+from a BootNext set by hand, before the deploy script could do it (the cold
+series above does that step with `--session --no-reboot` now, #1539), so the
+hook was not part of them. The hook itself passed
 9/9 on 2026-12-02 (three 3-run calls, 125-128 s per run) in the older recipe,
 which went from `arm` straight to `boot_test`. No run on record has the armed
 hook after a clean shutdown: the report says how run 2 went.
@@ -604,7 +640,8 @@ Ask the owner before changing jetson-nano-1's BootOrder.
 
 **Cold boots on a board whose default is SD Linux (the BOOTAA64 procedure).**
 Not for a validation series: that runs on jetson-nano-2, or on jetson-nano-1
-once #1539 lands (CLAUDE.md, "Reliability Testing").
+as the cold series above (CLAUDE.md, "Reliability Testing"), which leaves the
+default boot alone.
 Put the image where the firmware's own NVMe entry looks:
 `scripts/jetson-uefi-deploy.sh --put <ip> build/kernel/slmos.bin EFI/BOOT/BOOTAA64.efi`.
 Every power cycle then boots it. To return, reach SD Linux through the F11

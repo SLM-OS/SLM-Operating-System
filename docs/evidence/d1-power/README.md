@@ -37,6 +37,7 @@ clocks SLM-OS reports. These are the requested rates on both sides.
 
 **Owner exception.** The Jetson's SLM-OS cold boots used a BootNext set by hand
 (`efibootmgr --bootnext`, `tools/cold_bootnext.sh`) under a one-off exception
-granted by the owner for this session, because `jetson-uefi-deploy.sh` always
-reboots after setting it. #1539 tracks making the script do this; until then this
-is not a procedure to copy.
+granted by the owner for this session, because `jetson-uefi-deploy.sh` then always
+rebooted after setting it. The script does this step now
+(`--session --no-reboot`, #1539): use it, not `tools/cold_bootnext.sh`, which is
+kept as the record of this run.
