@@ -346,7 +346,7 @@ relay), so its `last_changed_at` in `actuation_status` moves on every
 | NVMe | 512 GB Samsung MZVL4512HBLU: `p1` ext4 `APP` 472.9 GiB (a copy of the SD rootfs, `root=/dev/nvme0n1p1`), `p2` `SLMOS-ESP` 4 GiB (grown from 512 MiB on 2026-12-07, FAT volume ID `8E60-624E`; backups in `~/slmos-ref/derivatives/nano1-esp/`). The ESP holds `\EFI\SLMOS\SLMOS.efi`, `\EFI\L4T\l4t.efi` and `\slmos\models\qwen2.5-1.5b-instruct-q4_k_m.gguf` (the `scripts/fetch-slm.sh` pin) |
 | microSD | 64 GB, JetPack layout, `root=/dev/mmcblk0p1`. extlinux offers only "primary" |
 | Linux extras | D1 baselines (2026-12-07): CUDA 12.6, llama.cpp v1.1.1 (`1579b025`, CUDA sm_87) in `/root/d1/llama.cpp`, Ollama 0.40.21 (`ollama.service` enabled at boot) with model `qwen2.5-1.5b-d1` from the same GGUF |
-| Network | USB RTL8153 dongle (SD Linux and SLM-OS `usb0`); the onboard RJ45 is `eth0` under SLM-OS. Addresses from labctl |
+| Network | Ethernet cable in the onboard RJ45 since December 2026 (moved from a USB RTL8153 dongle, no longer attached): SD Linux `enP8p1s0`, SLM-OS `eth0`, the same DHCP address on both. Checked 2026-12-18 with 3 cold boots of SLM-OS: link at 1000 Mb/s, DHCP and ping on each (#1340). Addresses from labctl |
 | Power | After a Linux shutdown the board stayed off for every outlet-off time up to 13 s and first came back at 14 s (2026-11-03, 1 s steps); labctl's power-cycle delay for it is 15 s. After an OS poweroff the 45 s rule applies ([Power](#power)) |
 | Camera | IMX219 on the camera connector; works after a UEFI-direct boot with no Linux involvement ([`jetson-bringup.md`](jetson-bringup.md#imx219-camera-1235), measured on this board) |
 

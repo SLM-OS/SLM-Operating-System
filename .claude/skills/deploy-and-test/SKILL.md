@@ -84,7 +84,7 @@ What each Jetson boots, as set up (check it in Step 1b; don't trust this table o
 
 | Board | Plain `power_cycle` boots | BootOrder (as set up) | SLM-OS entries `--check` prints | SD Linux is reached by |
 |---|---|---|---|---|
-| jetson-nano-1 | SD Linux: `0002` (NVMe, no `BOOTAA64.efi`) falls through to `0001` "UEFI SD Device" | `0002,0001,0008,0007,0006,0005,0004,0003,000A,0009,0000,000B,000C` (read 2026-12-08) | `Boot000D* SLM-OS NVMe` only; no "SLM-OS Direct" | `power_cycle`, then ssh |
+| jetson-nano-1 | SD Linux: `0002` (NVMe, no `BOOTAA64.efi`) falls through to `0001` "UEFI SD Device" | `0002,0001,0008,0007,000A,0009,0000,000B,000C` (read 2026-12-18; the 2026-12-08 order also had `0006,0005,0004,0003` after `0007`) | `Boot000D* SLM-OS NVMe` only; no "SLM-OS Direct" | `power_cycle`, then ssh |
 | jetson-nano-2 | UEFI-direct SLM-OS through `0009` "SLM-OS Direct" (since 2026-11-30, #25) | `0009,0001,0008,0007,000D,000C,000B,000A,0003,0005,0002,0004,0000,0006` | `Boot0009* SLM-OS Direct`, `Boot000E* SLM-OS NVMe` (recreated with these numbers 2026-12-07) | F11 boot manager over serial (Step 2J.1) |
 
 ## Step 1: Build
