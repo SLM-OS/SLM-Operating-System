@@ -156,8 +156,11 @@ prerequisites and stops at the first that fails, then boots the test kernel:
    `isa-debug-exit` (x86-64). The output is in `build/test-output.log`.
 
 The result line is `PASSED - All tests passed (exit code 0)` on ARM64 and
-`PASSED - All tests passed (isa-debug-exit code 1 = success)` on x86-64. The
-suite needs network access from QEMU's user-mode network for its DHCP and DNS
+`PASSED - All tests passed (isa-debug-exit code 1 = success)` on x86-64.
+`scripts/test-verdict.sh` gives it only for QEMU's pass exit code together with
+the suite's last line, `[PASS] All test suites passed!`: QEMU also exits 1 when
+it cannot start and 0 when the guest powers off, and neither may read as a pass
+(#1616 review; `make test-verdict`). The suite needs network access from QEMU's user-mode network for its DHCP and DNS
 tests ([`testing.md`](testing.md), "Network Requirement").
 
 The test counts and the last full run are in [`results.md`](results.md),
@@ -333,7 +336,8 @@ five kinds of job:
 |---|---|---|
 | `build` (one job per cell) | Builds every platform's default kernel, test kernel and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
 | `summary` | Lists each cell's result and new warnings. Fails if any cell that is not allowed to fail failed or left no result (cancelled, timed out, artifact missing) | **Yes** |
-| `qemu-test-default`, `qemu-test-NET_SSHD=ON` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
+| `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `qemu-test-steal-races` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`; `STEAL_RACES=ON` the forced-window race tests), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
+| `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (#1616): the test kernel from a GRUB ISO, `make test-x86-memmap` first, with `TEST_TIMEOUT=600`, through the same script | **Yes**: any failing test fails the job |
 | `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` for the platform (#1396, `docs/testing.md` "Cross-CPU Wake Tests") | **Yes** |
 | `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |
 
@@ -348,7 +352,10 @@ line makes it gate.
 
 `summary` is the check to require on `main` for the build cells, not the cells
 one by one: a cell's check name changes with the options, and a required check
-that no longer exists blocks every pull request.
+that no longer exists blocks every pull request. The `qemu-test` and
+`test-sched-wake` checks are named by an `id` or platform written out in the
+workflow, so their names stay when other entries change and each can be
+required on its own (`qemu-test-X86_64` is the x86-64 suite's, #1616).
 
 Jobs install Ubuntu packages with `sudo bash scripts/ci/apt_install.sh <package>...`,
 never with apt directly: it first removes the runner image's
@@ -365,7 +372,7 @@ CELL_ID=pi5-SETWAY_INVAL=OFF CELL_PLATFORM=RASPI5 CELL_TARGET=kernel \
 CELL_MAKE_ARGS="SETWAY_INVAL=OFF" bash scripts/ci/build_cell.sh
 ```
 
-CI does not run the x86-64 QEMU suite (only the forced wake test above), any hardware, `make check-braces`
+CI does not run any hardware, `make check-braces`
 (only the brace checker's own tests), or the host targets #1470 still lists. The fuller local sweep (all targets, both
 QEMU suites) is the `/ci` command (`.claude/commands/ci.md`). Hardware stays out of
 CI because the lab's boards and its labctl server are shared and serialize

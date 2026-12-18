@@ -250,6 +250,9 @@ PASSED - All tests passed (exit code 0)
 ```
 
 (`PASSED - All tests passed (isa-debug-exit code 1 = success)` on x86-64.)
+The verdict (`scripts/test-verdict.sh`) needs both QEMU's pass exit code and
+the suite's `[PASS] All test suites passed!` line, since QEMU exits 1 (x86-64's
+pass code) when it cannot start and 0 (ARM64's) when the guest powers off.
 
 **Time.** About 5 to 6 minutes on ARM64. In PR #1487's measurements (full
 `make test` after `make kernel-test-clean`, warm caches, a shared host at
@@ -310,7 +313,8 @@ independent of `PLATFORM`:
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 | `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the update retry; also fails when a workflow or `scripts/ci` script calls apt directly |
-| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list |
+| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list; the `qemu-test` jobs keep their written-out names and the x86-64 entry, and nothing in their verdict steps can skip them or swallow the exit code (#1616) |
+| `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; and the Makefile hands both platforms' runs to the script |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
 
 The C tests compile the driver sources with the host compiler into
@@ -404,11 +408,17 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 | `summary` | lists every cell's result and new warnings; fails if a cell that is not on the list failed or left no result | **Yes** |
 | `qemu-test-default` | `make test` on QEMU ARM64 with `TEST_TIMEOUT=600`, runtime host tests included | **Yes** |
 | `qemu-test-NET_SSHD=ON` | the same with `NET_SSHD=ON` and `RUNTIME_TEST=OFF` (the SSH suites) | **Yes** |
+| `qemu-test-steal-races` | the same with `STEAL_RACES=ON` (the forced-window race tests, "Forced-window race tests" below) | **Yes** |
+| `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (GRUB ISO, `isa-debug-exit`) with `TEST_TIMEOUT=600`, `make test-x86-memmap` included (#1616) | **Yes** |
+| `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` ("Cross-CPU Wake Tests" below); the X86_64 job also `make test-x86-memmap` | **Yes** |
 | `host-test` | `make -k host-unit-tests` | **Yes** |
 
-Both `qemu-test` jobs go through `scripts/ci/make_test_quarantine.sh`,
-whose quarantine list is empty, so any failing test fails the job. CI does
-not run the x86-64 QEMU suite or any hardware; a pull request into a branch
+Every `qemu-test` job goes through `scripts/ci/make_test_quarantine.sh`,
+whose quarantine list is empty, so any failing test fails the job. Each
+job's check name is the `id` written in the workflow's matrix, so it stays
+the same when other entries change and can be made a required check
+(making `qemu-test-X86_64` required is the owner's step, once it has run
+stably). CI does not run any hardware; a pull request into a branch
 other than `main` gets no CI run unless one is dispatched by hand. The
 local sweep of every target and both QEMU suites is the `/ci` command
 (`.claude/commands/ci.md`).

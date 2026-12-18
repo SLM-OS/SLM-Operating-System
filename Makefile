@@ -1249,7 +1249,8 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # firmware-wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim and
 # RPC ring tests, the GSP firmware extraction script's failure modes, the
 # brace checker's own tests, the CI apt helper's (#1549), the CI build-cell
-# gate's (#1570) and the Pi 5 firmware mailbox driver's (#1280). A failing
+# gate's (#1570), the Pi 5 firmware mailbox driver's (#1280) and make test's
+# QEMU verdict (test-verdict, #1616 review). A failing
 # one fails `make test` and CI's qemu-test job; CI also runs them as their
 # own host-test job (`make -k host-unit-tests`). The C binaries go under $(BUILD_DIR), so two
 # `make test` runs with different BUILD_DIRs don't overwrite each other's
@@ -1260,7 +1261,7 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
-    test-ci-apt test-ci-cells test-bcm-mailbox
+    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1276,6 +1277,13 @@ test-ci-apt:
 .PHONY: test-ci-cells
 test-ci-cells:
 	@python3 scripts/tests/test-ci-cells.py
+
+# make test's QEMU verdict (scripts/test-verdict.sh, #1616 review): the pass
+# exit code without the suite's all-passed line fails, as when QEMU cannot
+# start (exit 1, x86-64's pass code) or the guest powers off (exit 0).
+.PHONY: test-verdict
+test-verdict:
+	@bash scripts/tests/test-test-verdict.sh
 
 # The Pi 5 firmware mailbox driver against a fake firmware that answers late,
 # never or with another request's word (#1280). The test compiles the driver
@@ -1752,8 +1760,9 @@ TEST_OUTPUT := $(BUILD_DIR)/test-output.log
 # TEST_TIMEOUT is a hang guard, not a time budget: a limit near the normal
 # run time kills runs that are still making progress, as 120 s did (#1446).
 # The ARM64 suite took up to 170 s on a loaded host with the card tests of
-# #1551 and #1552 (2026-12-16), so ARM64 gets 240 s; x86-64 (about 60-70 s)
-# keeps 120 s.
+# #1551 and #1552 (2026-12-16), so ARM64 gets 240 s. x86-64 keeps 120 s,
+# though its suite took about 113 s on the developer host (2026-12-17; 87 s
+# on a CI runner, which passes TEST_TIMEOUT=600): the margin is #1628.
 TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,$(if $(filter X86_64,$(PLATFORM)),120,240))
 # Hard memory limit for QEMU process (host RSS, not guest RAM).
 # systemd-run enforces this via cgroups — kernel OOM-kills QEMU if exceeded.
@@ -2122,6 +2131,10 @@ check-nic25-wiring: $(SELFTEST_STAMP_DIR)/check-nic25-wiring.pass
 test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-gpu-lock-print check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
 	@echo "Running kernel tests..."
 	@rm -f $(TEST_OUTPUT)
+	@# The verdict (scripts/test-verdict.sh, both platforms) needs QEMU's pass
+	@# exit code (x86-64 1, ARM64 0) and the suite's "[PASS] All test suites
+	@# passed!" line: QEMU exits 1 when it cannot start and 0 when the guest
+	@# powers off (#1616 review; make test-verdict tests it).
 ifeq ($(PLATFORM),X86_64)
 	@# x86-64: create GRUB ISO and use isa-debug-exit for test termination
 	@mkdir -p $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub
@@ -2140,36 +2153,7 @@ ifeq ($(PLATFORM),X86_64)
 		-device isa-debug-exit,iobase=0x501,iosize=2 \
 		-cdrom $(KERNEL_TEST_ISO) \
 		> $(TEST_OUTPUT) 2>&1; \
-	QEMU_EXIT=$$?; \
-	echo ""; \
-	echo "Test Results:"; \
-	echo "============="; \
-	if [ $$QEMU_EXIT -eq 124 ]; then \
-		echo "TIMEOUT - Tests did not complete within $(TEST_TIMEOUT)s"; \
-		echo "Last output:"; \
-		tail -20 $(TEST_OUTPUT); \
-		exit 1; \
-	elif [ $$QEMU_EXIT -eq 1 ]; then \
-		echo "PASSED - All tests passed (isa-debug-exit code 1 = success)"; \
-		exit 0; \
-	elif grep -F "PAGE FAULT" $(TEST_OUTPUT) > /dev/null 2>&1; then \
-		echo "CRASHED - Kernel page fault detected"; \
-		grep -A 20 "PAGE FAULT" $(TEST_OUTPUT) | head -25; \
-		exit 1; \
-	elif grep -F "KERNEL PANIC" $(TEST_OUTPUT) > /dev/null 2>&1; then \
-		echo "CRASHED - Kernel panic"; \
-		grep -A 20 "KERNEL PANIC" $(TEST_OUTPUT) | head -25; \
-		exit 1; \
-	elif grep -F "[FAIL]" $(TEST_OUTPUT) > /dev/null 2>&1; then \
-		echo "FAILED - Test failures detected:"; \
-		grep -F "[FAIL]" $(TEST_OUTPUT); \
-		exit 1; \
-	else \
-		echo "FAILED - Tests failed (exit code $$QEMU_EXIT)"; \
-		echo "Check $(TEST_OUTPUT) for details"; \
-		tail -30 $(TEST_OUTPUT); \
-		exit 1; \
-	fi
+	bash scripts/test-verdict.sh $$? 1 $(TEST_OUTPUT) $(TEST_TIMEOUT)
 else
 	@$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) \
@@ -2182,36 +2166,7 @@ else
 		-semihosting \
 		-kernel $(KERNEL_TEST_ELF) \
 		> $(TEST_OUTPUT) 2>&1; \
-	QEMU_EXIT=$$?; \
-	echo ""; \
-	echo "Test Results:"; \
-	echo "============="; \
-	if [ $$QEMU_EXIT -eq 124 ]; then \
-		echo "TIMEOUT - Tests did not complete within $(TEST_TIMEOUT)s"; \
-		echo "Last output:"; \
-		tail -20 $(TEST_OUTPUT); \
-		exit 1; \
-	elif [ $$QEMU_EXIT -eq 0 ]; then \
-		echo "PASSED - All tests passed (exit code 0)"; \
-		exit 0; \
-	elif grep -F "PAGE FAULT" $(TEST_OUTPUT) > /dev/null 2>&1; then \
-		echo "CRASHED - Kernel page fault detected"; \
-		grep -A 20 "PAGE FAULT" $(TEST_OUTPUT) | head -25; \
-		exit 1; \
-	elif grep -F "KERNEL PANIC" $(TEST_OUTPUT) > /dev/null 2>&1; then \
-		echo "CRASHED - Kernel panic"; \
-		grep -A 20 "KERNEL PANIC" $(TEST_OUTPUT) | head -25; \
-		exit 1; \
-	elif grep -F "[FAIL]" $(TEST_OUTPUT) > /dev/null 2>&1; then \
-		echo "FAILED - Test failures detected:"; \
-		grep -F "[FAIL]" $(TEST_OUTPUT); \
-		exit 1; \
-	else \
-		echo "FAILED - Tests failed (exit code $$QEMU_EXIT)"; \
-		echo "Check $(TEST_OUTPUT) for details"; \
-		tail -30 $(TEST_OUTPUT); \
-		exit 1; \
-	fi
+	bash scripts/test-verdict.sh $$? 0 $(TEST_OUTPUT) $(TEST_TIMEOUT)
 ifeq ($(PLATFORM)$(filter ON,$(STEAL_RACES)),QEMU_VIRT)
 	@# A recipe line, not a prerequisite: it builds a production kernel, which
 	@# shares runtime/target with the test kernel, so it runs after that build.
