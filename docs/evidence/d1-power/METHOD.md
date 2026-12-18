@@ -76,7 +76,8 @@ Figures, one value per cycle, then mean, sample standard deviation and n:
 
 **Cold boots.** SLM-OS cold boots use the "SLM-OS Session" entry the deploy
 script created, with BootNext set by hand (`efibootmgr --bootnext`) under a
-one-off owner exception, because the script always reboots (#1539). The board
+one-off owner exception, because the script then always rebooted (#1539;
+`jetson-uefi-deploy.sh --session --no-reboot` does this step now). The board
 is shut down from SD Linux, stays off at least 45 s and is powered on through
 labctl. SD Linux cold boots follow the same off time. Linux boots in its
 default 25W mode. SLM-OS boots from NVMe, SD Linux from the SD card (as in D1).
