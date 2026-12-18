@@ -553,11 +553,12 @@ by hand:
 6. Repeat 2-5 for each run; the series stops at the first failed boot. After
    the last: `--session-clear <ip>` and `--check`, as in step 9 of the test run.
 
-First run (2026-12-17, #1539, build `9f8d184f`): 3 of 3 boots reached
-`slmos>` about 40 s after `power_on`, after 57-59 s off, with the firmware
-reporting `Boot-mode : Coldboot`, the `kernel status` sha matching and no
-`[ERROR]` line. After each, BootNext was gone and BootOrder unchanged; the
-final `--check` matched the before record.
+On record (2026-12-17/18, #1539, two 3-boot series, builds `9f8d184f` and
+`69a8255a`; [evidence](../evidence/1539-no-reboot/README.md)): 6 of 6 boots
+reached `slmos>` about 40 s after `power_on`, after 57-61 s off, with the
+firmware reporting `Boot-mode : Coldboot`, the `kernel status` sha matching
+and no `[ERROR]` line. After each, BootNext was gone and BootOrder unchanged;
+the final `--check` matched the before record.
 
 **jetson-nano-1 loop (#1311, warm reboots):** a power cycle reaches SD Linux,
 so a counted boot hook on SD Linux sets BootNext and reboots for each run.

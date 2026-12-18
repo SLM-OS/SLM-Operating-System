@@ -270,7 +270,7 @@ GPU power domain, XUSB, camera, RCE, I2C). They are SoC-wide, not board-specific
 | ESP | 4 GiB `SLMOS-ESP` on NVMe | 4 GiB `SLMOS-ESP` on NVMe |
 | Power-on default | SD Linux (UEFI-direct runs need BootNext) | UEFI-direct SLM-OS (BootOrder `0009` first) |
 | Camera | IMX219 on connector A; the only lab board with one | none |
-| Onboard RJ45 | not working reliably: every jetson-nano-1 UEFI-direct boot after a warm reset from SD Linux stopped at the MSI self-test with rc=-35 and left the RJ45 unregistered (3 of 3 in #1340 and one more on 2026-12-08; on 2026-12-08 498 of the 500 self-test interrupts arrived). Of the first 3 cold power-on boots (2026-12-17, #1539), boot 1 passed the self-test (500/500) and the RTL8168 came up, the first passing nano-1 boot on record, and boots 2 and 3 stopped at the same self-test with no interrupt delivered (`docs/evidence/1539-no-reboot/`). #1340 is open, cause not established | works (#25: 10/10 cold and 10/10 warm boots) |
+| Onboard RJ45 | not working reliably: every jetson-nano-1 UEFI-direct boot after a warm reset from SD Linux stopped at the MSI self-test with rc=-35 and left the RJ45 unregistered (3 of 3 in #1340 and one more on 2026-12-08; on 2026-12-08 498 of the 500 self-test interrupts arrived). Cold power-on boots (2026-12-17/18, #1539, `docs/evidence/1539-no-reboot/`): 4 of 6 passed the self-test (500/500) with the RTL8168 registered, the first passing nano-1 boots on record; the other 2 stopped at the same self-test with no interrupt delivered. #1340 is open, cause not established | works (#25: 10/10 cold and 10/10 warm boots) |
 
 Deploy details per board: [`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md).
 

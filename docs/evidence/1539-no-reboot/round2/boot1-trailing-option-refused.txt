@@ -1,0 +1,4 @@
+$ scripts/jetson-uefi-deploy.sh --session 192.168.4.100 build/kernel/slmos.bin --no-reboot
+jetson-uefi-deploy: option '--no-reboot' after the board IP: options go first
+usage: scripts/jetson-uefi-deploy.sh [--restore|--clear-prev|--session [--no-reboot]|--session-clear|--bootnext|--clear-bootnext|--put|--rm|--check] <board-ip> ...
+exit=2

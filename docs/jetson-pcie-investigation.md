@@ -27,8 +27,10 @@ one more on 2026-12-08. The first cold power-on boots (2026-12-17, #1539,
 (`MSI-X vector 0 -> iMSI-RX -> SPI: 500/500 delivered`) and the RTL8168
 driver came up (`rtl8168: up`), the first passing nano-1 boot on record;
 boots 2 and 3 stopped at the self-test with -35, `no interrupt delivered`
-(not one of the 500, unlike the 498 of 2026-12-08). The C8/RJ45 state of
-the second cold series is in the same directory. On 2026-12-08 the first interrupt was delivered
+(not one of the 500, unlike the 498 of 2026-12-08). A second cold series
+the same night (build `69a8255a`) passed the self-test on 3 of 3 (500/500,
+`rtl8168: up`, `eth0` registered; the RJ45 link was down, no carrier). So
+far 4 of 6 cold boots passed and 0 of 4 warm ones. On 2026-12-08 the first interrupt was delivered
 and 498 of the 500 burst interrupts counted, while the self-test requires all
 500 (`pcie_tegra234_c8_cold.c`, `irq_burst_ok == irq_burst_n`; evidence
 `docs/evidence/camera-d2-batch8/nano1-2026-12-08.txt`). Cause not
