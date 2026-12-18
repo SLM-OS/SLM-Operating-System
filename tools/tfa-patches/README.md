@@ -1,17 +1,26 @@
 # SLM-OS TF-A Patches for Pi 5 + Jetson Orin Nano
 
-These patches build a custom Trusted Firmware-A `bl31.bin` so SLM-OS
-can receive hardware timer interrupts at NS-EL2/VHE.
+These patches build a custom Trusted Firmware-A `bl31.bin` that routes
+hardware timer interrupts to SLM-OS in the Non-secure world.
 
-- **Pi 5** (`0001-*`, `0002-*`, `0003-*`) — addresses #134 (timer IRQ
-  delivery on Pi 5).
+- **Pi 5** (`0001-*`, `0002-*`, `0003-*`) — written for #134 (timer
+  IRQ delivery on Pi 5), when the kernel ran at NS-EL1 and the
+  firmware's built-in BL31 delivered no timer interrupt there. Since
+  the move to EL2 (#683) the patch is no longer needed for the tick:
+  at EL2 the PPI 26 tick also arrives on the built-in BL31 (pi-5-2,
+  `bench irq` took 200 ticks on CPU 0 on 2026-12-07 without the
+  armstub, `docs/evidence/bench-1394/pi5-2-final-72581507.txt`;
+  `docs/smp.md` "Secondary-CPU Preemption"). It is still installed as
+  the armstub (`deploy/pi5/config.txt`; pi-5-2 since 2026-12-08).
 - **Jetson Orin Nano / Tegra234** (`0004-*`) — addresses #380 (timer
-  IRQ delivery on Jetson).
+  IRQ delivery on Jetson). Needed: the stock tegra234 BL31 delivers no
+  timer interrupt to NS-EL2/VHE (`JETSON_HW_TICK=OFF` is the fallback
+  for stock-BL31 boards).
 
-Both targets share the same root cause and the same two-pronged fix:
-clear `SCR_EL3.IRQ`/`FIQ` for the NS context at ERET, and promote
-PPIs/SGIs to Group 1 NS so they're delivered to NS-EL2 instead of
-trapping to EL3.
+Both patches take the same two-pronged approach: clear
+`SCR_EL3.IRQ`/`FIQ` for the NS context at ERET (Jetson: `IRQ` only),
+and put the PPIs in Group 1 NS so they are delivered to the Non-secure
+world instead of trapping to EL3.
 
 ## What the patches do
 
@@ -160,21 +169,24 @@ labctl sdwire_update <SBC> --partition 1 \
 
 ## Status
 
-Patches build cleanly. Custom TF-A boots cleanly on pi-5-2 — PSCI
-continues to work (4 CPUs come up). However, **timer IRQ delivery
-to the kernel is still not observed**: per-CPU IRQ counters in the
-`diag` shell command remain at 0 across all CPUs.
+**Current (December 2026).** Pi 5 timer interrupts are delivered: the
+default build (kernel at EL2, `SECONDARY_PREEMPT=ON`, #777) takes the
+PPI 26 tick on every CPU, with this armstub and without it (the
+built-in-BL31 capture is cited at the top). The Pi 5 build of these
+patches (`make tfa-pi5`) does not currently build from the checked-in
+tree: #1508. On Jetson the `0004-*` BL31 is what makes the default
+`JETSON_HW_TICK=ON` build's tick arrive; both lab Jetsons have it.
 
-Most likely root cause: the kernel's tasks run with `DAIF.I=1` and
-the idle task on CPU 0 (which would `daifclr+wfi`) rarely runs
-because the shell + `net_pump` keep CPU 0 busy. Even with our SCR
-patch, the CPU never holds an unmasked IRQ state long enough to
-take the pending timer IRQ.
-
-Next step (Stage 2.5): kernel-side change to unmask `DAIF.I` in
-tasks (paired with `SECONDARY_PREEMPT=ON` so `schedule()`-from-IRQ
-goes through the ELR trampoline). With unmask in place, the
-timer IRQ should deliver.
+**History (May 2026, kernel at NS-EL1 on Pi 5).** Patches built
+cleanly, and the custom TF-A booted cleanly on pi-5-2 — PSCI kept
+working (4 CPUs came up). Timer IRQ delivery to the kernel was not
+observed at first: per-CPU IRQ counters in the `diag` shell command
+stayed at 0 across all CPUs. The suspected cause was that tasks ran
+with `DAIF.I=1` and the idle task on CPU 0 rarely ran, so no CPU held
+an unmasked IRQ state long enough to take the pending timer IRQ. The
+fixes that followed were the EL2/VHE pivot (#683), the
+`cnthp_*_el2` timer path (PR #742), `SECONDARY_PREEMPT` with the ELR
+trampoline, and unmasking IRQs at task entry (#1047).
 
 ## Provenance
 
