@@ -1,0 +1,114 @@
+#!/bin/bash
+# Tests for scripts/test-verdict.sh, `make test`'s QEMU verdict (#1616
+# review): QEMU's pass exit code is not a pass without the suite's final
+# "[PASS] All test suites passed!" line. A fake QEMU stands in for the real
+# one, run the way the Makefile recipe runs it; where qemu-system-x86_64 is
+# installed, a real QEMU that cannot start (no ISO) is checked too. Also
+# checks that the Makefile's `test` recipe gives both platforms' runs to the
+# script with the right pass code. Needs no root, no kernel, no network.
+set -u
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+VERDICT=$ROOT/scripts/test-verdict.sh
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+FAILS=0
+PASS_LINE='[PASS] All test suites passed!'
+
+check() {   # check <description> <command>...
+    local what=$1
+    shift
+    if "$@"; then
+        echo "  PASS: $what"
+    else
+        echo "  FAIL: $what"
+        FAILS=$((FAILS + 1))
+    fi
+}
+
+# fake_qemu <exit code> <output text>: a stand-in QEMU that prints the text
+# (printf %b, so \r\n can be given) and exits with the code.
+fake_qemu() {
+    printf '#!/bin/bash\nprintf %%b %q\nexit %s\n' "$2" "$1" > "$WORK/qemu"
+    chmod +x "$WORK/qemu"
+}
+
+# run <pass code>: runs the fake QEMU as the recipe does and gives the verdict
+# its exit code. Verdict output in $WORK/verdict, its status in $VRC.
+run() {
+    "$WORK/qemu" > "$WORK/out" 2>&1
+    bash "$VERDICT" $? "$1" "$WORK/out" 120 > "$WORK/verdict" 2>&1
+    VRC=$?
+}
+passed() { [ "$VRC" -eq 0 ] && grep -q '^PASSED - All tests passed' "$WORK/verdict"; }
+failed() { [ "$VRC" -ne 0 ] && ! grep -q '^PASSED' "$WORK/verdict"; }
+says() { grep -qF "$1" "$WORK/verdict"; }
+
+echo "test-verdict: x86-64 (pass code 1)"
+fake_qemu 1 ""
+run 1
+check "exit 1 with no output fails (QEMU did not start)" failed
+check "  and says the all-passed line is missing" says "\"$PASS_LINE\" line: QEMU did not start"
+fake_qemu 1 "SeaBIOS\\r\\nBooting from DVD/CD...\\r\\n"
+run 1
+check "exit 1 without the all-passed line fails" failed
+fake_qemu 1 "Tests: 3  Passed: 3  Failed: 0\\r\\n$PASS_LINE\\r\\n"
+run 1
+check "exit 1 with the all-passed line (CRLF) passes" passed
+fake_qemu 1 "  [PASS] All test suites passed! (not the line)\\n"
+run 1
+check "a line that only contains the text does not pass" failed
+fake_qemu 3 "  [FAIL] test_x\\n[FAIL] 1 test(s) failed\\n[FAIL] 1 total failure(s)\\n"
+run 1
+check "a failing test fails" failed
+check "  with the summary make_test_quarantine.sh reads" \
+    bash -c "sed -n '/^FAILED - Test failures detected:/,\$p' '$WORK/verdict' | grep -qx '  \\[FAIL\\] test_x'"
+fake_qemu 0 "$PASS_LINE\\n"
+run 1
+check "ARM64's pass code does not pass x86-64" failed
+fake_qemu 124 "booting\\n"
+run 1
+check "a timeout fails" failed
+check "  and says TIMEOUT" says "TIMEOUT - Tests did not complete within 120s"
+fake_qemu 3 "KERNEL PANIC: x\\n"
+run 1
+check "a panic fails" says "CRASHED - Kernel panic"
+
+echo "test-verdict: ARM64 (pass code 0)"
+fake_qemu 0 ""
+run 0
+check "exit 0 with no output fails (the guest powered off)" failed
+fake_qemu 0 "x [FAIL] y printed by a test\\n$PASS_LINE\\n[INFO] Exiting via semihosting...\\n"
+run 0
+check "exit 0 with the all-passed line passes" passed
+fake_qemu 1 "  [FAIL] test_y\\n[FAIL] 1 total failure(s)\\n"
+run 0
+check "semihosting exit 1 fails" failed
+
+if command -v qemu-system-x86_64 > /dev/null; then
+    echo "test-verdict: a real QEMU that cannot start"
+    timeout 30 qemu-system-x86_64 -machine q35 -display none -nodefaults \
+        -cdrom "$WORK/missing.iso" > "$WORK/out" 2>&1
+    rc=$?
+    check "qemu-system-x86_64 with no ISO exits 1, x86-64's pass code (rc=$rc)" [ "$rc" -eq 1 ]
+    bash "$VERDICT" "$rc" 1 "$WORK/out" 120 > "$WORK/verdict" 2>&1
+    VRC=$?
+    check "  and the verdict fails" failed
+else
+    echo "test-verdict: real QEMU check SKIP: qemu-system-x86_64 not installed"
+fi
+
+echo "test-verdict: Makefile wiring"
+mk=$ROOT/Makefile
+check "x86-64 run goes to the verdict with pass code 1" \
+    grep -qF 'bash scripts/test-verdict.sh $$? 1 $(TEST_OUTPUT) $(TEST_TIMEOUT)' "$mk"
+check "ARM64 run goes to the verdict with pass code 0" \
+    grep -qF 'bash scripts/test-verdict.sh $$? 0 $(TEST_OUTPUT) $(TEST_TIMEOUT)' "$mk"
+check "no other PASSED verdict left in the Makefile" \
+    bash -c "! grep -q 'PASSED - All tests passed' '$mk'"
+
+if [ "$FAILS" -ne 0 ]; then
+    echo "test-verdict: $FAILS check(s) failed"
+    exit 1
+fi
+echo "test-verdict: all checks passed"

@@ -156,8 +156,11 @@ prerequisites and stops at the first that fails, then boots the test kernel:
    `isa-debug-exit` (x86-64). The output is in `build/test-output.log`.
 
 The result line is `PASSED - All tests passed (exit code 0)` on ARM64 and
-`PASSED - All tests passed (isa-debug-exit code 1 = success)` on x86-64. The
-suite needs network access from QEMU's user-mode network for its DHCP and DNS
+`PASSED - All tests passed (isa-debug-exit code 1 = success)` on x86-64.
+`scripts/test-verdict.sh` gives it only for QEMU's pass exit code together with
+the suite's last line, `[PASS] All test suites passed!`: QEMU also exits 1 when
+it cannot start and 0 when the guest powers off, and neither may read as a pass
+(#1616 review; `make test-verdict`). The suite needs network access from QEMU's user-mode network for its DHCP and DNS
 tests ([`testing.md`](testing.md), "Network Requirement").
 
 The test counts and the last full run are in [`results.md`](results.md),

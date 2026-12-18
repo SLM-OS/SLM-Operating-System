@@ -133,9 +133,35 @@ class Workflow(unittest.TestCase):
         pkgs = re.search(r"packages: (.*)\n", x86)[1].split()
         for p in ("qemu-system-x86", "grub-common", "grub-pc-bin", "xorriso", "mtools"):
             self.assertIn(p, pkgs)
-        self.assertIn("sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}\n", job)
-        self.assertIn("bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=", job)
+        # The two steps that decide the verdict: only a name and a script (no
+        # `if:`, `continue-on-error`, `shell:` or env), and the script's
+        # commands exactly these, so nothing can swallow the exit code
+        # (`|| true`, a pipe) or skip the step.
+        self.assertEqual(self.step(job, "QEMU"), [
+            "sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}",
+            "${{ matrix.qemu }} --version | head -1"])
+        self.assertEqual(self.step(job, "make test ${{ matrix.make_args }}"), [
+            'export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"',
+            "bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=600"])
+        header = job[:job.index("\n    steps:\n")]
+        for key in ("if", "continue-on-error", "defaults"):
+            self.assertNotRegex(header, rf"(?m)^    {key}:", f"qemu-test has a job-level {key}:")
         self.assertNotIn("continue-on-error", job)
+        # make_test_quarantine.sh takes its list and its make from these.
+        self.assertNotIn("MAKE_TEST_QUARANTINE", text)
+        self.assertNotRegex(text, r"(?m)^ +MAKE:")
+
+    def step(self, job, name):
+        """The commands (non-comment script lines) of the step with this
+        name, after checking it has no key but name and run."""
+        m = re.search(rf"^      - name: {re.escape(name)}\n((?:        .*\n|\s*\n)*)", job, re.M)
+        self.assertIsNotNone(m, f"no step {name!r}")
+        body = m[1]
+        keys = re.findall(r"^        ([a-z-]+):", body, re.M)
+        self.assertEqual(keys, ["run"], f"step {name!r} has keys {keys}")
+        script = body[body.index("        run: |\n") + len("        run: |\n"):]
+        return [line.strip() for line in script.splitlines()
+                if line.strip() and not line.strip().startswith("#")]
 
     def test_summary_job_takes_the_verdict(self):
         self.assertEqual(self.verdict(0), 0)

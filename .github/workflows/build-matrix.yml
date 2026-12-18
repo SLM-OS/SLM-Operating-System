@@ -250,9 +250,10 @@ jobs:
           # Shared runners are slower than a developer host: allow the
           # suite 10 minutes instead of the Makefile's hang guard (240 s
           # ARM64, 120 s x86-64, 400 s NET_SSHD=ON). TEST_TIMEOUT is a hang
-          # guard, not a budget (#1446): the x86-64 suite takes about 1-2
-          # min on a developer host, so 600 s kills only a hung run while
-          # leaving room for a runner several times slower; the job's 45 min
+          # guard, not a budget (#1446): the x86-64 suite took about 113 s
+          # on the developer host and 87 s on a runner (2026-12-17; the
+          # local 120 s margin is #1628), so 600 s kills only a hung run
+          # while leaving room for a much slower runner; the job's 45 min
           # also covers the builds and, on x86-64, test-x86-memmap (its own
           # 120 s per boot, X86_MEMMAP_TIMEOUT).
           # A test on the script's quarantine list (empty since #1230) that
@@ -331,7 +332,9 @@ jobs:
   # (pushbuffer drains #1345 and #1371, QMD layout, ACR plumbing), VBIOS,
   # firmware wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim, RPC
   # ring, the GSP firmware extraction script, the brace checker, the CI
-  # apt helper (#1549) and the build-cell gate (#1570). They also run inside
+  # apt helper (#1549), the build-cell gate (#1570) and make test's QEMU
+  # verdict (#1616; its real-QEMU check needs QEMU, so it runs in
+  # qemu-test-X86_64 and is skipped here). They also run inside
   # qemu-test's `make test`; this job gates them on their own runner without
   # the ARM toolchain or QEMU, and -k runs them all so every failing one
   # shows. clang-tidy is required here: without it
