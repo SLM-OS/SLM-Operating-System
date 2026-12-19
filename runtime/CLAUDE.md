@@ -46,7 +46,9 @@ runtime/
         ├── mathf.rs     # No-libm scalar math (#141 workaround)
         ├── ops.rs       # Conv2D, MatMul, LayerNorm, GELU, ...
         ├── ops_transformer.rs # Transformer op kernels for the SLM decoder
-        ├── quant.rs     # Q4_K_M / Q8_K quantization kernels
+        ├── quant.rs     # Dequantizers, Q8_K activations, Q4_K row dot
+        ├── quant_dot.rs # Q5_0, Q8_0 and Q6_K row dots, Q8_0 activations
+        ├── fp16.rs      # Bulk FP16 conversion, attention dot and weighted sum
         ├── engine.rs    # Top-level Engine::run dispatch
         ├── gpu.rs       # GPU detection, op placement, MNIST GPU fast path
         └── gpu_slm.rs   # SLM GPU backend over the operator library
@@ -603,6 +605,39 @@ function callable (via the scalar branch) on x86_64 test builds. NEON
 is mandated by ARMv8-A, so the attribute mostly documents intent and
 matches the explicit `+neon` in `.cargo/config.toml`.
 
+### Hot loops: inline asm, not `vld1q_*` (#1544)
+
+`aarch64-unknown-none` is `+strict-align`, so `vld1q_*` and `vst1q_*` compile
+to one load or store per byte, assembled through general registers or the
+stack. `opt-level = "z"` then moves pieces of the loop into
+`OUTLINED_FUNCTION_*` calls. The results stay right and the loop runs several
+times slower: the Q4_K kernel spent about 230 instructions around every 4
+SDOTs. So a loop that matters is written like this:
+
+- The whole loop is one `core::arch::asm!` block in an `#[inline(never)]
+  unsafe fn neon_*`, loading whole vectors with `ld1`. `ld1` needs only the
+  alignment of its element type: byte pointers (packed weights, quantized
+  activations, GGUF bytes) use `{v.16b}`, which needs none, and `.8h` / `.4s`
+  are used only on pointers from a `&[u16]` / `&[f32]`, which Rust aligns. An
+  asm block is immune to both problems, so the target flags and
+  `opt-level = "z"` stay as they are for the rest of the runtime.
+- The block's `options` leave out `preserves_flags` if it compares (`subs`) or
+  does FP or saturating arithmetic: on AArch64 the option covers FPSR as well
+  as NZCV.
+- A scalar reference (`*_scalar`) defines the result bit for bit: products
+  rounded before they are added (`fmul` + `fadd`, never `fmla`) and a fixed
+  order of additions. Other architectures run the reference.
+- A safe wrapper checks every length before it passes pointers. Weights come
+  from a file.
+- A self-test called from `rust_run_tests` compares the two and returns how
+  many values it compared (`fp16::SelfTest`).
+- The function is listed in `scripts/check-neon-kernels.py`, which `make test`
+  runs on the disassembly of the test kernel.
+
+FPCR is 0 in every task (no code sets it; the context switch and the trap frame
+save it), which `FCVTL` / `FCVTN` need for bit-exact FP16 conversion. The
+`vld1q_f32` loops of the ONNX engine (`ops.rs`) still have the byte loads.
+
 ### `mathf` — scalar libm replacements (issue #141 workaround)
 
 `runtime/src/inference/mathf.rs` provides no-libm scalar
@@ -710,4 +745,4 @@ it miscompiles (#1248).
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 19 December 2026*

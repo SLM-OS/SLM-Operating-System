@@ -20,19 +20,34 @@
 //!
 //! - Storage:    FP16 bit pattern as `u16` (stable Rust has no `f16` type).
 //! - Accumulators: `f32`.
-//! - Conversion: `crate::slm::gguf::{f16_to_f32, f32_to_f16}`.
+//! - Conversion: [`crate::inference::fp16`] for rows, and
+//!   `crate::slm::gguf::{f16_to_f32, f32_to_f16}` for single values. Both give
+//!   the same bits.
 //!
-//! # `no_std`
+//! # SIMD
 //!
-//! All ops are scalar and `no_std`. NEON acceleration is M4.3 / M9.
+//! The loops that dominate a decode step run on NEON on aarch64 (#1544): the
+//! weight dot products ([`crate::inference::quant`] and
+//! [`crate::inference::quant_dot`]), attention over the KV cache and the FP16
+//! conversions ([`crate::inference::fp16`]). Each has a scalar reference with
+//! the same result bit for bit. What stays scalar is the arithmetic between
+//! conversions in the norms, the residual adds and SwiGLU, `expf` in SiLU and
+//! the attention softmax, RoPE, the Q8_K activation quantizer, and the matmul
+//! fallback for F16, F32 and partial-block Q4_K rows.
+//!
+//! The ops are `no_std`.
 
 #![cfg(feature = "slm")]
 
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::inference::fp16::{axpy_f16, dot_f32_f16, narrow, widen, CHUNK};
 use crate::inference::mathf::sqrtf;
 use crate::inference::quant::{q8_k_byte_size, quantize_row_q8_k, vec_dot_q4_k_q8_k};
+use crate::inference::quant_dot::{
+    quantize_acts_q8_0, vec_dot_q5_0, vec_dot_q6_k, vec_dot_q8_0,
+};
 use crate::slm::gguf::{Q4_K_BLOCK_ELEMENTS, f16_to_f32, f32_to_f16, q4_k_byte_size};
 
 // ---------------------------------------------------------------------------
@@ -67,20 +82,48 @@ pub fn rmsnorm(x: &[u16], gamma: &[u16], eps: f32, out: &mut [u16]) -> Option<()
     // Sum of squares in FP32 to avoid the precision loss that would
     // come from accumulating ~thousands of FP16 values.
     let mut acc_sq: f32 = 0.0;
-    for &bits in x.iter() {
-        let v = f16_to_f32(bits);
-        acc_sq += v * v;
+    let mut xf = [0.0f32; CHUNK];
+    let mut gf = [0.0f32; CHUNK];
+    for x in x.chunks(CHUNK) {
+        let xf = &mut xf[..x.len()];
+        widen(x, xf)?;
+        for v in xf.iter() {
+            acc_sq += v * v;
+        }
     }
 
     let mean_sq = acc_sq / (n as f32);
     let rms_inv = 1.0 / sqrtf(mean_sq + eps);
 
-    for i in 0..n {
-        let xv = f16_to_f32(x[i]);
-        let gv = f16_to_f32(gamma[i]);
-        out[i] = f32_to_f16(xv * rms_inv * gv);
+    for ((x, gamma), out) in x.chunks(CHUNK).zip(gamma.chunks(CHUNK)).zip(out.chunks_mut(CHUNK)) {
+        let (xf, gf) = (&mut xf[..x.len()], &mut gf[..x.len()]);
+        widen(x, xf)?;
+        widen(gamma, gf)?;
+        for (xv, gv) in xf.iter_mut().zip(gf.iter()) {
+            *xv = *xv * rms_inv * gv;
+        }
+        narrow(xf, out)?;
     }
 
+    Some(())
+}
+
+/// `out[i] = a[i] + b[i]`, FP16 plus FP32 rounded to FP16: the residual adds.
+///
+/// Returns `None` unless all three lengths match.
+pub fn add_fp16_f32(a: &[u16], b: &[f32], out: &mut [u16]) -> Option<()> {
+    if a.len() != b.len() || a.len() != out.len() {
+        return None;
+    }
+    let mut sum = [0.0f32; CHUNK];
+    for ((a, b), out) in a.chunks(CHUNK).zip(b.chunks(CHUNK)).zip(out.chunks_mut(CHUNK)) {
+        let sum = &mut sum[..a.len()];
+        widen(a, sum)?;
+        for (s, b) in sum.iter_mut().zip(b) {
+            *s += b;
+        }
+        narrow(sum, out)?;
+    }
     Some(())
 }
 
@@ -325,10 +368,15 @@ pub fn embedding_lookup_fp16(
 /// `libm::expf` is allowed (only `sqrtf` and `tanhf` triggered the #141
 /// f16 soften crash and were moved to `mathf`).
 pub fn silu(x: &mut [u16]) {
-    for slot in x.iter_mut() {
-        let xf = f16_to_f32(*slot);
-        let s = xf / (1.0 + libm::expf(-xf));
-        *slot = f32_to_f16(s);
+    let mut f = [0.0f32; CHUNK];
+    for x in x.chunks_mut(CHUNK) {
+        let f = &mut f[..x.len()];
+        // `widen` and `narrow` only fail on a length mismatch.
+        let _ = widen(x, f);
+        for v in f.iter_mut() {
+            *v /= 1.0 + libm::expf(-*v);
+        }
+        let _ = narrow(f, x);
     }
 }
 
@@ -339,11 +387,8 @@ pub fn silu_out(x: &[u16], out: &mut [u16]) -> Option<()> {
     if x.len() != out.len() {
         return None;
     }
-    for (i, &bits) in x.iter().enumerate() {
-        let xf = f16_to_f32(bits);
-        let s = xf / (1.0 + libm::expf(-xf));
-        out[i] = f32_to_f16(s);
-    }
+    out.copy_from_slice(x);
+    silu(out);
     Some(())
 }
 
@@ -381,13 +426,10 @@ pub fn matmul_q4k_row(
         return None;
     }
 
-    // Widen activations FP16 → FP32 once, on the stack-friendly path:
-    // an alloc::Vec<f32> here. The M5 decoder will pre-allocate a
-    // session-scoped scratch buffer to avoid this allocation per call.
-    let mut acts_f32: Vec<f32> = Vec::with_capacity(cols);
-    for &bits in acts_fp16.iter() {
-        acts_f32.push(f16_to_f32(bits));
-    }
+    // Not on the decode path, which uses `matmul_q4k_rows` with caller
+    // scratch, so the widened activations are allocated here.
+    let mut acts_f32: Vec<f32> = vec![0.0; cols];
+    widen(acts_fp16, &mut acts_f32)?;
 
     let q8k_len = q8_k_byte_size(cols)?;
     quantize_row_q8_k(&acts_f32, &mut q8k_scratch[..q8k_len])?;
@@ -400,20 +442,17 @@ pub fn matmul_q4k_row(
 /// row-major. `acts_fp16` is the FP16 input vector of `cols` elements
 /// (shared across all output rows). `out_fp32` receives the per-row
 /// dot products. `q8k_scratch` is reused across rows so the activation
-/// quantization is paid once.
+/// quantization is paid once; `acts_f32_scratch` (at least `cols` long)
+/// holds the widened activations, so a call allocates nothing.
 ///
 /// Returns `None` on shape mismatch.
-///
-/// `#[inline]` so the per-row `vec_dot` call site sees the row stride
-/// + activation pointer at compile time and the quantize-once /
-/// dot-many pattern can hoist the Q8_K conversion out of the loop.
-#[inline]
 pub fn matmul_q4k_rows(
     weights: &[u8],
     rows: usize,
     cols: usize,
     acts_fp16: &[u16],
     q8k_scratch: &mut [u8],
+    acts_f32_scratch: &mut [f32],
     out_fp32: &mut [f32],
 ) -> Option<()> {
     if cols == 0 || cols % Q4_K_BLOCK_ELEMENTS != 0 {
@@ -427,26 +466,26 @@ pub fn matmul_q4k_rows(
     if weights.len() != total {
         return None;
     }
-    let q8k_len = q8_k_byte_size(cols)?;
-    if q8k_scratch.len() < q8k_len {
-        return None;
-    }
+    let q8k = q8k_scratch.get_mut(..q8_k_byte_size(cols)?)?;
 
     // Quantize the shared activations once.
-    let mut acts_f32: Vec<f32> = Vec::with_capacity(cols);
-    for &bits in acts_fp16.iter() {
-        acts_f32.push(f16_to_f32(bits));
-    }
-    quantize_row_q8_k(&acts_f32, &mut q8k_scratch[..q8k_len])?;
+    let acts_f32 = acts_f32_scratch.get_mut(..cols)?;
+    widen(acts_fp16, acts_f32)?;
+    quantize_row_q8_k(acts_f32, q8k)?;
+    dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q4_k_q8_k(row, q8k))
+}
 
-    // Loop over weight rows, calling the dot kernel directly so we
-    // skip the per-row activation re-quantization that
-    // `matmul_q4k_row` would otherwise pay.
-    for r in 0..rows {
-        let start = r.checked_mul(row_bytes)?;
-        let end = start.checked_add(row_bytes)?;
-        let row = &weights[start..end];
-        out_fp32[r] = vec_dot_q4_k_q8_k(row, &q8k_scratch[..q8k_len])?;
+/// `out[r] = dot(row r)` over rows of `row_bytes` packed weights. The caller
+/// has checked that `weights` holds exactly `out.len()` rows.
+#[inline]
+fn dot_rows(
+    weights: &[u8],
+    row_bytes: usize,
+    out: &mut [f32],
+    dot: impl Fn(&[u8]) -> Option<f32>,
+) -> Option<()> {
+    for (o, row) in out.iter_mut().zip(weights.chunks_exact(row_bytes)) {
+        *o = dot(row)?;
     }
     Some(())
 }
@@ -457,27 +496,32 @@ pub fn matmul_q4k_rows(
 /// Q4_K dominates, with Q6_K sprinkled on the LM head and a handful of
 /// "important" weights, plus Q5_0 / Q8_0 on legacy-quant SmolLM
 /// builds. This function is the single dispatch surface the M5 forward
-/// pass uses; it picks the optimized vec_dot path for Q4_K and falls
-/// back to a per-row "dequantize then F32 dot product" loop for other
-/// types.
+/// pass uses:
+///
+/// | Weights | Activations | Kernel |
+/// |---|---|---|
+/// | Q4_K, `cols` a multiple of 256 | quantized to Q8_K | `vec_dot_q4_k_q8_k` |
+/// | Q5_0, Q8_0 | quantized to Q8_0 | `vec_dot_q5_0`, `vec_dot_q8_0` |
+/// | Q6_K | F32 | `vec_dot_q6_k` |
+/// | other Q4_K, F16, F32 | F32 | dequantize a row, then a scalar dot |
+///
+/// The last row is the slow fallback; no tensor of the models in use takes it.
 ///
 /// `weights` is `rows × quant_row_bytes(quant_type, cols)` packed
 /// bytes laid out row-major. `acts_fp16` is the FP16 input vector
 /// of `cols` elements (shared across all output rows). `q8k_scratch`
-/// is reused across rows by the Q4_K fast path; ignored on other
-/// types but still required as a parameter so callers can keep one
-/// allocation. `dequant_scratch` holds one dequantized row of FP32
-/// weights for the fallback path; sized at the largest `cols` the
-/// caller will ever pass. `out_fp32` receives the per-row dot
-/// products.
+/// holds the quantized activations and needs `q8_k_byte_size(cols)`
+/// bytes, which covers the Q8_0 form too. `dequant_scratch` holds one
+/// dequantized row of FP32 weights for the fallback path; sized at the
+/// largest `cols` the caller will ever pass. `out_fp32` receives the
+/// per-row dot products.
 ///
 /// Returns `None` on shape mismatch or unsupported quant type.
 ///
 /// `acts_f32_scratch` is caller-owned scratch for the FP32-widened
-/// activations the per-row fallback dot product reads from. It must
-/// have length ≥ `cols`. Pre-allocated by [`crate::slm::forward::ForwardScratch`]
-/// so the per-token decode loop is allocation-free; the Q4_K fast
-/// path doesn't read it.
+/// activations, which every path starts from. It must have length ≥
+/// `cols`. Pre-allocated by [`crate::slm::forward::ForwardScratch`]
+/// so the per-token decode loop is allocation-free.
 pub fn matmul_quant_rows(
     quant_type: crate::slm::gguf::GgmlType,
     weights: &[u8],
@@ -498,24 +542,47 @@ pub fn matmul_quant_rows(
 
     // Q4_K stays on the optimized vec_dot path when `cols` is a clean
     // multiple of 256 (Qwen2.5-1.5B's 1536-element rows qualify; the
-    // M5.3.x synthetic fixture qualifies). SmolLM2's `hidden = 576`
-    // does NOT — `matmul_q4k_rows` enforces alignment and would
-    // reject. Fall through to the per-row dequant path in that case.
+    // M5.3.x synthetic fixture qualifies). Other widths fall through to
+    // the per-row dequant path. llama.cpp's quantizer stores such tensors
+    // as Q5_0 or Q8_0 instead (SmolLM2, 576 wide).
     if quant_type == GgmlType::Q4_K && cols % Q4_K_BLOCK_ELEMENTS == 0 {
-        return matmul_q4k_rows(weights, rows, cols, acts_fp16, q8k_scratch, out_fp32);
+        return matmul_q4k_rows(
+            weights, rows, cols, acts_fp16, q8k_scratch, acts_f32_scratch, out_fp32,
+        );
     }
 
-    // Generic fallback: per-row dequantize to F32, then dot product
-    // with the FP16-widened activations. Slower than Q4_K's vec_dot
-    // but correct for any supported quant type. Used for Q6_K
-    // (LM head + ~29 "important" tensors in Qwen2.5 Q4_K_M), Q5_0
-    // (SmolLM attention), Q8_0 (SmolLM token_embd + V projection),
-    // F32, F16.
     let row_bytes = quant_row_bytes(quant_type, cols)?;
     let total = row_bytes.checked_mul(rows)?;
     if weights.len() != total {
         return None;
     }
+
+    // Widen activations once into the caller-supplied scratch. Only the
+    // first `cols` are written and read; the rest keeps stale data.
+    let acts = acts_f32_scratch.get_mut(..cols)?;
+    widen(acts_fp16, acts)?;
+    let acts: &[f32] = acts;
+
+    match quant_type {
+        GgmlType::Q5_0 | GgmlType::Q8_0 => {
+            let n = quantize_acts_q8_0(acts, q8k_scratch)?;
+            let q = &q8k_scratch[..n];
+            return if quant_type == GgmlType::Q5_0 {
+                dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q5_0(row, q))
+            } else {
+                dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q8_0(row, q))
+            };
+        }
+        GgmlType::Q6_K => {
+            return dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q6_k(row, acts));
+        }
+        _ => {}
+    }
+
+    // Generic fallback: per-row dequantize to F32, then a scalar dot
+    // product with the widened activations. Correct for any type
+    // `dequantize_row_any` supports, and many times slower than the
+    // kernels above.
 
     // For Q4_K (and other K-quants with super-block padding), the
     // stored row may be larger than `cols` floats: `q4_k_byte_size`
@@ -529,9 +596,7 @@ pub fn matmul_quant_rows(
             let nb = row_bytes / 144;
             nb.checked_mul(256)?
         }
-        // Q6_K rows aren't padded — its byte-size helper rejects
-        // non-256-aligned counts upstream, so n_per_row == cols.
-        GgmlType::Q6_K | GgmlType::Q5_0 | GgmlType::Q8_0 | GgmlType::F32 | GgmlType::F16 => cols,
+        GgmlType::F32 | GgmlType::F16 => cols,
         _ => return None,
     };
     // n_per_row >= cols by construction in every branch above (Q4_K's
@@ -539,21 +604,8 @@ pub fn matmul_quant_rows(
     // the invariant for future maintainers without paying a release-
     // build branch.
     debug_assert!(n_per_row >= cols, "n_per_row {} < cols {}", n_per_row, cols);
-    if dequant_scratch.len() < n_per_row || acts_f32_scratch.len() < cols {
+    if dequant_scratch.len() < n_per_row {
         return None;
-    }
-
-    // Widen activations once into the caller-supplied scratch. Pre-
-    // this refactor, this allocated a fresh `Vec<f32>` of size `cols`
-    // per call — for a 30-layer model with ~7 matmuls per layer that
-    // was ~211 heap allocations per token.
-    //
-    // Only `acts_f32_scratch[..cols]` is overwritten; bytes past
-    // `cols` keep stale data from the previous call. That's safe
-    // because the dot-product loop below reads `[..cols]` only —
-    // skipping the rest avoids a memset on every matmul.
-    for (i, &bits) in acts_fp16.iter().enumerate() {
-        acts_f32_scratch[i] = f16_to_f32(bits);
     }
 
     for r in 0..rows {
@@ -566,7 +618,7 @@ pub fn matmul_quant_rows(
         }
         let mut acc: f32 = 0.0;
         for i in 0..cols {
-            acc += dequant_scratch[i] * acts_f32_scratch[i];
+            acc += dequant_scratch[i] * acts[i];
         }
         out_fp32[r] = acc;
     }
@@ -629,29 +681,36 @@ pub fn gqa_decode_step(
     let group = n_head_q / n_head_kv;
     let inv_sqrt_head = 1.0 / sqrtf(head_dim as f32);
 
+    // FP32 working row: the widened query, then the output sums. Head
+    // dimensions up to GQA_CHUNK (64 and 128 in the models in use) take
+    // one pass; a larger one is processed in slices of that size.
+    let mut wide = [0.0f32; GQA_CHUNK];
+
     for hq in 0..n_head_q {
         let hkv = hq / group;
         let q_off = hq.checked_mul(head_dim)?;
         let q_row = &q[q_off..q_off + head_dim];
 
         // 1. Logits[t] = (q · k_t) / sqrt(head_dim) for t in 0..seq_len.
-        // The outer-loop multiplies above use `checked_mul`. The
-        // inner indices below cannot overflow given `kv_len = seq_len
-        // * kv_per_pos` already passed `checked_mul`, but pin that
-        // invariant with a `debug_assert!` so a future refactor that
-        // weakens the outer bound surfaces here, not in production.
-        let mut max_logit = f32::NEG_INFINITY;
-        for t in 0..seq_len {
-            let k_off = t * kv_per_pos + hkv * head_dim;
-            debug_assert!(k_off + head_dim <= k.len());
-            let mut acc: f32 = 0.0;
-            for d in 0..head_dim {
-                acc += f16_to_f32(q_row[d]) * f16_to_f32(k[k_off + d]);
+        // The K and V rows are used in FP16 as the cache stores them. The
+        // index arithmetic cannot overflow: `kv_len = seq_len * kv_per_pos`
+        // passed `checked_mul`, and `k` and `v` have that length.
+        let logits = &mut scratch_logits[..seq_len];
+        logits.fill(0.0);
+        for (c, q_part) in q_row.chunks(GQA_CHUNK).enumerate() {
+            let n = q_part.len();
+            widen(q_part, &mut wide[..n])?;
+            let mut k_off = hkv * head_dim + c * GQA_CHUNK;
+            for logit in logits.iter_mut() {
+                *logit += dot_f32_f16(&wide[..n], &k[k_off..k_off + n])?;
+                k_off += kv_per_pos;
             }
-            let logit = acc * inv_sqrt_head;
-            scratch_logits[t] = logit;
-            if logit > max_logit {
-                max_logit = logit;
+        }
+        let mut max_logit = f32::NEG_INFINITY;
+        for logit in logits.iter_mut() {
+            *logit *= inv_sqrt_head;
+            if *logit > max_logit {
+                max_logit = *logit;
             }
         }
 
@@ -670,21 +729,25 @@ pub fn gqa_decode_step(
         }
 
         // 3. out[hq] = sum_t softmax[t] * v[t, hkv].
-        let out_off = hq * head_dim;
-        debug_assert!(out_off + head_dim <= out.len());
-        for d in 0..head_dim {
-            let mut acc: f32 = 0.0;
-            for t in 0..seq_len {
-                let v_off = t * kv_per_pos + hkv * head_dim;
-                debug_assert!(v_off + head_dim <= v.len());
-                acc += scratch_logits[t] * f16_to_f32(v[v_off + d]);
+        let out_row = &mut out[q_off..q_off + head_dim];
+        for (c, out_part) in out_row.chunks_mut(GQA_CHUNK).enumerate() {
+            let n = out_part.len();
+            let sums = &mut wide[..n];
+            sums.fill(0.0);
+            let mut v_off = hkv * head_dim + c * GQA_CHUNK;
+            for &weight in scratch_logits[..seq_len].iter() {
+                axpy_f16(weight, &v[v_off..v_off + n], sums)?;
+                v_off += kv_per_pos;
             }
-            out[out_off + d] = f32_to_f16(acc);
+            narrow(sums, out_part)?;
         }
     }
 
     Some(())
 }
+
+/// Elements of a head [`gqa_decode_step`] handles per pass (1 KB of stack).
+const GQA_CHUNK: usize = 256;
 
 // ---------------------------------------------------------------------------
 // SwiGLU MLP block
@@ -721,6 +784,7 @@ pub fn swiglu_mlp(
     let max_cols = hidden_size.max(intermediate_size);
     let mut tmp_dequant: Vec<f32> = Vec::with_capacity(max_cols);
     let mut tmp_acts_f32: Vec<f32> = Vec::with_capacity(max_cols);
+    let mut tmp_matmul: Vec<f32> = Vec::with_capacity(max_cols);
     swiglu_mlp_q(
         x,
         crate::slm::gguf::GgmlType::Q4_K,
@@ -736,6 +800,7 @@ pub fn swiglu_mlp(
         q8k_scratch,
         &mut tmp_dequant,
         &mut tmp_acts_f32,
+        &mut tmp_matmul,
         out,
     )
 }
@@ -751,10 +816,17 @@ pub fn swiglu_mlp(
 /// `up.len() >= n`.
 pub fn swiglu_elementwise(gate: &mut [u16], up: &[u16], n: usize) {
     silu(&mut gate[..n]);
-    for i in 0..n {
-        let gv = f16_to_f32(gate[i]);
-        let uv = f16_to_f32(up[i]);
-        gate[i] = f32_to_f16(gv * uv);
+    let mut gf = [0.0f32; CHUNK];
+    let mut uf = [0.0f32; CHUNK];
+    for (gate, up) in gate[..n].chunks_mut(CHUNK).zip(up[..n].chunks(CHUNK)) {
+        let (gf, uf) = (&mut gf[..gate.len()], &mut uf[..gate.len()]);
+        // `widen` and `narrow` only fail on a length mismatch.
+        let _ = widen(gate, gf);
+        let _ = widen(up, uf);
+        for (g, u) in gf.iter_mut().zip(uf.iter()) {
+            *g *= u;
+        }
+        let _ = narrow(gf, gate);
     }
 }
 
@@ -766,7 +838,9 @@ pub fn swiglu_elementwise(gate: &mut [u16], up: &[u16], n: usize) {
 /// dispatcher's per-row dequantization fallback; sized at the
 /// largest of `hidden_size` and `intermediate_size`. `acts_f32_scratch`
 /// is the FP32-widened activation buffer that `matmul_quant_rows`
-/// reads (caller-owned to skip a heap alloc per call).
+/// reads, and `matmul_f32` receives each matmul's output. All three are
+/// caller-owned and grown only if too short, so a decode step doesn't
+/// allocate here.
 pub fn swiglu_mlp_q(
     x: &[u16],
     gate_quant: crate::slm::gguf::GgmlType,
@@ -782,6 +856,7 @@ pub fn swiglu_mlp_q(
     q8k_scratch: &mut [u8],
     dequant_scratch: &mut Vec<f32>,
     acts_f32_scratch: &mut Vec<f32>,
+    matmul_f32: &mut Vec<f32>,
     out: &mut [u16],
 ) -> Option<()> {
     // 256-block alignment was enforced when the only supported quant
@@ -811,10 +886,12 @@ pub fn swiglu_mlp_q(
     if acts_f32_scratch.len() < max_cols {
         acts_f32_scratch.resize(max_cols, 0.0);
     }
+    if matmul_f32.len() < max_cols {
+        matmul_f32.resize(max_cols, 0.0);
+    }
 
     // gate = matmul(x, gate_w) [intermediate_size]
     // up   = matmul(x, up_w)   [intermediate_size]
-    let mut tmp_f32: Vec<f32> = vec![0.0; intermediate_size];
     matmul_quant_rows(
         gate_quant,
         gate_w,
@@ -824,11 +901,9 @@ pub fn swiglu_mlp_q(
         q8k_scratch,
         dequant_scratch,
         acts_f32_scratch,
-        &mut tmp_f32,
+        &mut matmul_f32[..intermediate_size],
     )?;
-    for i in 0..intermediate_size {
-        gate_scratch[i] = f32_to_f16(tmp_f32[i]);
-    }
+    narrow(&matmul_f32[..intermediate_size], gate_scratch)?;
     matmul_quant_rows(
         up_quant,
         up_w,
@@ -838,11 +913,9 @@ pub fn swiglu_mlp_q(
         q8k_scratch,
         dequant_scratch,
         acts_f32_scratch,
-        &mut tmp_f32,
+        &mut matmul_f32[..intermediate_size],
     )?;
-    for i in 0..intermediate_size {
-        up_scratch[i] = f32_to_f16(tmp_f32[i]);
-    }
+    narrow(&matmul_f32[..intermediate_size], up_scratch)?;
 
     // gate ← silu(gate); gate ← gate ⊙ up. Extracted as
     // `swiglu_elementwise` so forward.rs's W7 hybrid wrapper
@@ -850,7 +923,6 @@ pub fn swiglu_mlp_q(
     swiglu_elementwise(gate_scratch, up_scratch, intermediate_size);
 
     // out = matmul(gate, down_w) [hidden_size]
-    let mut out_f32: Vec<f32> = vec![0.0; hidden_size];
     matmul_quant_rows(
         down_quant,
         down_w,
@@ -860,12 +932,9 @@ pub fn swiglu_mlp_q(
         q8k_scratch,
         dequant_scratch,
         acts_f32_scratch,
-        &mut out_f32,
+        &mut matmul_f32[..hidden_size],
     )?;
-    for i in 0..hidden_size {
-        out[i] = f32_to_f16(out_f32[i]);
-    }
-    Some(())
+    narrow(&matmul_f32[..hidden_size], out)
 }
 
 // ---------------------------------------------------------------------------
@@ -1313,7 +1382,8 @@ mod tests {
         let acts = from_f32(&vec![1.0; cols]);
         let mut q8k = vec![0u8; q8_k_byte_size(cols).unwrap()];
         let mut out = vec![0.0f32; rows];
-        matmul_q4k_rows(&weights, rows, cols, &acts, &mut q8k, &mut out).expect("rows");
+        let mut wide = vec![0.0f32; cols];
+        matmul_q4k_rows(&weights, rows, cols, &acts, &mut q8k, &mut wide, &mut out).expect("rows");
         for v in &out {
             assert!(v.abs() < 1e-3, "zero-weight row → 0 dot");
         }
@@ -1324,6 +1394,122 @@ mod tests {
             let mut q8k_each = vec![0u8; q8_k_byte_size(cols).unwrap()];
             let single = matmul_q4k_row(row, &acts, &mut q8k_each, cols).expect("single");
             assert!((single - out[r]).abs() < 1e-3);
+        }
+    }
+
+    /// Each weight type reaches its kernel with the right row and activation
+    /// form: every output equals the kernel called by hand (#1544).
+    #[test]
+    fn matmul_quant_rows_uses_the_kernel_of_each_type() {
+        use crate::inference::quant::quant_row_bytes;
+        use crate::slm::gguf::GgmlType;
+        let rows = 3;
+        let mut rng = crate::inference::fp16::Lcg(1544);
+        for (ty, cols, d_at) in [
+            (GgmlType::Q5_0, 576usize, 0usize),
+            (GgmlType::Q8_0, 576, 0),
+            (GgmlType::Q6_K, 1536, 208),
+            (GgmlType::Q4_K, 1536, 0),
+        ] {
+            let row_bytes = quant_row_bytes(ty, cols).unwrap();
+            let block = match ty {
+                GgmlType::Q5_0 => 22,
+                GgmlType::Q8_0 => 34,
+                GgmlType::Q6_K => 210,
+                _ => 144,
+            };
+            let mut w: Vec<u8> = (0..rows * row_bytes).map(|_| rng.next() as u8).collect();
+            for b in w.chunks_exact_mut(block) {
+                b[d_at..d_at + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
+                if ty == GgmlType::Q4_K {
+                    b[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+                }
+            }
+            let acts: Vec<u16> =
+                (0..cols).map(|_| f32_to_f16(rng.next() as i32 as f32 / i32::MAX as f32)).collect();
+            let x = to_f32(&acts);
+            let mut q = vec![0u8; q8_k_byte_size(cols).unwrap()];
+            let n = if ty == GgmlType::Q4_K {
+                quantize_row_q8_k(&x, &mut q).unwrap();
+                q.len()
+            } else {
+                quantize_acts_q8_0(&x, &mut q).unwrap()
+            };
+            let want: Vec<f32> = w
+                .chunks_exact(row_bytes)
+                .map(|row| match ty {
+                    GgmlType::Q5_0 => vec_dot_q5_0(row, &q[..n]),
+                    GgmlType::Q8_0 => vec_dot_q8_0(row, &q[..n]),
+                    GgmlType::Q6_K => vec_dot_q6_k(row, &x),
+                    _ => vec_dot_q4_k_q8_k(row, &q[..n]),
+                })
+                .map(|v| v.unwrap())
+                .collect();
+            assert!(want[0] != want[1] && want[1] != want[2] && want.iter().all(|v| v.is_finite()));
+
+            // Scratch longer than needed and full of stale data.
+            let mut q8k = vec![0xAAu8; q.len() + 7];
+            let (mut dq, mut wide) = (vec![7.0f32; cols + 256], vec![7.0f32; cols + 5]);
+            let mut out = vec![0.0f32; rows];
+            let mut run = |w: &[u8], q8k: &mut [u8], wide: &mut [f32], out: &mut [f32]| {
+                matmul_quant_rows(ty, w, rows, cols, &acts, q8k, &mut dq, wide, out)
+            };
+            run(&w, &mut q8k, &mut wide, &mut out).unwrap();
+            assert_eq!(out, want, "{ty:?}");
+            // Short weights, output and scratch are refused, not read past.
+            assert!(run(&w[1..], &mut q8k, &mut wide, &mut out).is_none());
+            assert!(run(&w, &mut q8k, &mut wide, &mut out[1..]).is_none());
+            assert!(run(&w, &mut q8k, &mut wide[..cols - 1], &mut out).is_none());
+            if ty != GgmlType::Q6_K {
+                assert!(run(&w, &mut q8k[..n - 1], &mut wide, &mut out).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn add_fp16_f32_rounds_the_sum_once() {
+        let a: Vec<u16> = (0..150).map(|i| f32_to_f16(i as f32 * 0.37 - 20.0)).collect();
+        let b: Vec<f32> = (0..150).map(|i| 3.0e-3 * i as f32 - 0.1).collect();
+        let mut out = vec![0u16; 150];
+        add_fp16_f32(&a, &b, &mut out).unwrap();
+        for i in 0..150 {
+            assert_eq!(out[i], f32_to_f16(f16_to_f32(a[i]) + b[i]), "{i}");
+        }
+        assert!(add_fp16_f32(&a, &b[1..], &mut out).is_none());
+        assert!(add_fp16_f32(&a, &b, &mut out[1..]).is_none());
+    }
+
+    /// Several heads and positions against a direct F64 evaluation, with head
+    /// dimensions below, at and above one pass of the kernel, and not a
+    /// multiple of its 8 lanes.
+    #[test]
+    fn gqa_decode_matches_a_direct_evaluation() {
+        let mut rng = crate::inference::fp16::Lcg(475);
+        let (n_q, n_kv, seq) = (4usize, 2usize, 5usize);
+        for head_dim in [12usize, 64, GQA_CHUNK, GQA_CHUNK + 44] {
+            let mut random = |n: usize| -> Vec<u16> {
+                (0..n).map(|_| f32_to_f16(rng.next() as i32 as f32 / i32::MAX as f32)).collect()
+            };
+            let q = random(n_q * head_dim);
+            let k = random(seq * n_kv * head_dim);
+            let v = random(seq * n_kv * head_dim);
+            let mut scratch = vec![0.0f32; seq];
+            let mut out = vec![0u16; n_q * head_dim];
+            gqa_decode_step(&q, &k, &v, n_q, n_kv, head_dim, seq, &mut scratch, &mut out).unwrap();
+            let at = |b: &[u16], i: usize| f16_to_f32(b[i]) as f64;
+            for hq in 0..n_q {
+                let base = |t: usize| (t * n_kv + hq / (n_q / n_kv)) * head_dim;
+                let w: Vec<f64> = (0..seq)
+                    .map(|t| (0..head_dim).map(|d| at(&q, hq * head_dim + d) * at(&k, base(t) + d)).sum())
+                    .map(|dot: f64| (dot / (head_dim as f64).sqrt()).exp())
+                    .collect();
+                let total: f64 = w.iter().sum();
+                for d in 0..head_dim {
+                    let want: f64 = (0..seq).map(|t| w[t] / total * at(&v, base(t) + d)).sum();
+                    let got = at(&out, hq * head_dim + d);
+                    assert!((got - want).abs() < 6e-4, "dim {head_dim} head {hq} [{d}]: {got} {want}");
+                }
+            }
         }
     }
 

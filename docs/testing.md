@@ -386,6 +386,24 @@ is the self-test of `scripts/check-tools.sh`, the body of `make check-tools`,
 run against stub PATHs, `make check-tools` itself included, to check that a
 missing required tool fails with its name and an optional one only warns.
 
+**The SLM decoder's NEON kernels (#1544)** are tested in three places:
+
+- The boot tests (`rust_run_tests`, ARM64) compare each kernel with its scalar
+  reference bit for bit: random rows, unaligned weights, 1 block to 1,536
+  elements, zero, subnormal, huge, infinite and NaN scales, extreme weights and
+  activations, all 65,536 FP16 patterns one way and every FP32 exponent with
+  the rounding cases the other way. Each prints
+  `NEON self-test: N compared (at least N expected), 0 mismatches` and fails on
+  fewer comparisons than expected.
+- `make runtime-test` checks the scalar references, the dispatch by weight type
+  and the error bounds on the host.
+- `check-neon-kernels` (ARM64 `make test`) disassembles the test kernel. In
+  each kernel's loop it requires the expected vector instructions and a vector
+  load, and rejects a byte load or store, a stack access or a call. That is how
+  the kernels were slow before: the results were right, so no other test could
+  see it. `python3 scripts/check-neon-kernels.py <slmos.elf>` checks any other
+  ARM64 image.
+
 The host tests for `scripts/jetson-uefi-deploy.sh` and
 `scripts/tests/jetson-uefi-net-smoke.sh` run them with stub ssh and board
 commands, so the waits a real board needs are set near zero there through

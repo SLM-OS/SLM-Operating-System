@@ -74,8 +74,9 @@ from the C shell through `rust_slm_*` FFI (`kernel/include/slm_ffi.h`).
 | GGUF v3 parser | `runtime/src/slm/gguf.rs` | Header, metadata, tensor descriptors; weights are used in place (no decode pass; quantised blocks stay packed). |
 | Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. The pre-tokenizer comes from `tokenizer.ggml.pre`: Llama 3 (`llama-bpe` and llama.cpp's aliases, with its `ignore_merges`), Qwen2 (`qwen2` and aliases) or SmolLM2 (`smollm`); any other name, or none, is refused at load with the name printed, never guessed (#1486). Checked against llama.cpp's ids and chunks on a 516-string corpus (`docs/testing.md`). |
 | Chat template | `runtime/src/slm/chat_template.rs` | Qwen ChatML; `slm prompt --raw` bypasses it and parses special-token names. |
-| CPU transformer ops | `runtime/src/inference/ops_transformer.rs` | RMSNorm, RoPE, GQA, SwiGLU, NEON where it matters. |
-| Quantised kernels | `runtime/src/inference/quant.rs` and the slm module | Q4_0, Q4_K, Q5_0, Q6_K, Q8_0 dequantisation and dot products, translated from GGML's block layouts (MIT). |
+| CPU transformer ops | `runtime/src/inference/ops_transformer.rs` | RMSNorm, RoPE, GQA, SwiGLU, and the matmul dispatch by weight type. |
+| Quantised kernels | `runtime/src/inference/quant.rs`, `quant_dot.rs` | Q4_K, Q5_0, Q6_K, Q8_0 dequantisation (GGML's block layouts, MIT) and row dot products, NEON on ARM64 ("CPU path" below). |
+| FP16 kernels | `runtime/src/inference/fp16.rs` | Bulk FP16/FP32 conversion and the two attention loops over the KV cache, NEON on ARM64. |
 | KV cache | `runtime/src/slm/kv_cache.rs` | CPU path: FP16 K and V per layer on the Rust heap. The GPU program keeps its own KV cache in its arena. |
 | Sampler | `runtime/src/slm/sampler.rs` | Greedy, temperature, top-k, top-p; seeded. No heap allocation after the first token; one exp per live candidate (#522). |
 | Session | `runtime/src/slm/session.rs` | Model handle, tokenizer, KV cache, sampler, telemetry, and the forward path (`choose_path`). |
@@ -251,10 +252,29 @@ trusting it. Qwen2.5-1.5B and Llama-3.2-1B pass (Llama since #1431).
 
 **CPU path.** Single-threaded NEON on ARM64
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170) for a
-worker pool). It is the reference the GPU program is checked against, and it
-is much slower than llama.cpp's CPU build: for Qwen2.5-1.5B on the Jetson, 12
-times slower than llama.cpp's single-thread decode
-([results](../results.md#other-models-the-cpu-path-and-the-pi-5)).
+worker pool). It is the reference the GPU program is checked against. The
+figures in [results](../results.md#other-models-the-cpu-path-and-the-pi-5)
+(12 times slower than llama.cpp's single-thread decode for Qwen2.5-1.5B on the
+Jetson) predate the NEON kernels of #1544.
+
+| Weights | Activations | Dot product |
+|---|---|---|
+| Q4_K (width a multiple of 256) | quantised once per matmul to Q8_K, 256 per step | integer, SDOT |
+| Q5_0, Q8_0 | quantised once per matmul to Q8_0, 32 per step, as ggml | integer, SDOT |
+| Q6_K | FP32 | FP32 over the dequantised weights, within the golden tests' `Q6K_DOT_NOISE` |
+| F16, F32, other Q4_K widths | FP32 | scalar fallback, no tensor of the models in use |
+
+Attention multiplies the widened query with the FP16 keys in the KV cache and
+sums the FP16 values the same way (`fp16.rs`). Every kernel has a scalar
+reference that x86-64 runs, and the NEON version gives the same bits, so the
+CPU path's output does not depend on the architecture. Quantising the
+activations of a Q5_0 or Q8_0 row is an approximation the earlier FP32 dot did
+not make. Its error is at most `sum |w| * step / 2` per row, which a host test
+checks, and it does not show against llama.cpp: teacher-forced on 28 steps of
+SmolLM2-135M (2026-12-19, x86-64 host, `golden_real_model_vs_llama_cpp`), the
+argmax agreed on 27 steps before and after the change, with the same step
+differing. Still scalar: `expf` in SiLU and softmax, RoPE, the Q8_K activation
+quantiser and the arithmetic of the norms and residual adds.
 
 **Per-op hybrid path.** The forward loop of the CPU path with five operators
 (`rmsnorm_hybrid`, `embedding_lookup_hybrid`, `gqa_decode_hybrid`,
@@ -368,4 +388,4 @@ lifecycle: [`../tutorials/slm-component.md`](../tutorials/slm-component.md).
   [`../tutorials/slm-prompt.md`](../tutorials/slm-prompt.md)
 - [`../model-memory.md`](../model-memory.md) — pool layout and refcounting
 
-*Last updated: 7 December 2026*
+*Last updated: 19 December 2026*

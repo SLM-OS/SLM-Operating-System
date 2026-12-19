@@ -65,12 +65,13 @@ use core::fmt::Write as _;
 
 use crate::inference::gpu_slm::{select_tier, OpKind, OperatorLibraryBackend, Tier};
 use crate::slm::backend_stats::{self, HybridOp, Outcome};
+use crate::inference::fp16::{narrow, narrow_le_bytes, widen};
 use crate::inference::ops_transformer::{
-    gqa_decode_step, lm_head_q, matmul_quant_rows, rmsnorm, swiglu_elementwise,
+    add_fp16_f32, gqa_decode_step, lm_head_q, matmul_quant_rows, rmsnorm, swiglu_elementwise,
     swiglu_mlp_q, RopePairing, RopeTable,
 };
 use crate::inference::quant::{dequantize_row_any, q8_k_byte_size};
-use crate::slm::gguf::{f32_to_f16, ArchInfo, GgmlType};
+use crate::slm::gguf::{ArchInfo, GgmlType};
 use crate::slm::registry::LoadedSlm;
 use crate::slm::session::Session;
 use crate::slm::telemetry::{LapTimer, OpClass};
@@ -900,10 +901,7 @@ pub fn forward_one(
         }
 
         // -- Attention residual --------------------------------------
-        for i in 0..hidden {
-            let r = crate::slm::gguf::f16_to_f32(scratch.residual[i]);
-            scratch.x_fp16[i] = f32_to_f16(r + scratch.matmul_f32[i]);
-        }
+        add_fp16_f32(&scratch.residual, &scratch.matmul_f32[..hidden], &mut scratch.x_fp16)?;
 
         lap.lap(OpClass::Add);
         cap16!(scratch.capture, layer, pos, 8, &scratch.x_fp16);
@@ -938,6 +936,7 @@ pub fn forward_one(
             &mut scratch.q8k_scratch,
             &mut scratch.dequant_f32,
             &mut scratch.acts_f32,
+            &mut scratch.matmul_f32,
             &mut scratch.mlp_out,
         )?;
         // SwiGLU runs inside that call, so it counts as MLP matmul time here.
@@ -948,11 +947,9 @@ pub fn forward_one(
         cap16!(scratch.capture, layer, pos, 12, &scratch.mlp_gate);
         cap16!(scratch.capture, layer, pos, 13, &scratch.mlp_out);
 
-        for i in 0..hidden {
-            let r = crate::slm::gguf::f16_to_f32(scratch.residual[i]);
-            let m = crate::slm::gguf::f16_to_f32(scratch.mlp_out[i]);
-            scratch.x_fp16[i] = f32_to_f16(r + m);
-        }
+        // The MLP output is added as rounded to FP16, like the GPU program's.
+        widen(&scratch.mlp_out, &mut scratch.matmul_f32[..hidden])?;
+        add_fp16_f32(&scratch.residual, &scratch.matmul_f32[..hidden], &mut scratch.x_fp16)?;
         lap.lap(OpClass::Add);
         cap16!(scratch.capture, layer, pos, 14, &scratch.x_fp16);
     }
@@ -1087,10 +1084,7 @@ pub fn embedding_lookup_any(
     if n < embedding_length {
         return None;
     }
-    for i in 0..embedding_length {
-        out[i] = f32_to_f16(scratch_f32[i]);
-    }
-    Some(())
+    narrow(&scratch_f32[..embedding_length], out)
 }
 
 /// Convert an F32 byte slice (little-endian) into an FP16 vector of
@@ -1100,15 +1094,7 @@ pub fn embedding_lookup_any(
 /// into the FP16 form `rmsnorm` expects. Returns `None` if `bytes`
 /// isn't a multiple of 4 or doesn't match `out.len() * 4`.
 fn f32_bytes_into_fp16_slice(bytes: &[u8], out: &mut [u16]) -> Option<()> {
-    if bytes.len() != out.len().checked_mul(4)? {
-        return None;
-    }
-    for (i, chunk) in bytes.chunks_exact(4).enumerate() {
-        let arr: [u8; 4] = chunk.try_into().ok()?;
-        let f = f32::from_le_bytes(arr);
-        out[i] = f32_to_f16(f);
-    }
-    Some(())
+    narrow_le_bytes(bytes, out)
 }
 
 /// Multi-row matmul + optional per-output-row F32 bias add, FP16 output.
@@ -1168,22 +1154,12 @@ pub(crate) fn project_with_bias(
         acts_f32_scratch,
         &mut matmul_f32[..rows],
     )?;
-    match bias_f32_bytes {
-        Some(bytes) => {
-            for i in 0..rows {
-                let chunk = &bytes[i * 4..(i + 1) * 4];
-                let arr: [u8; 4] = chunk.try_into().ok()?;
-                let b = f32::from_le_bytes(arr);
-                out_fp16[i] = f32_to_f16(matmul_f32[i] + b);
-            }
-        }
-        None => {
-            for i in 0..rows {
-                out_fp16[i] = f32_to_f16(matmul_f32[i]);
-            }
+    if let Some(bytes) = bias_f32_bytes {
+        for (v, b) in matmul_f32[..rows].iter_mut().zip(bytes.chunks_exact(4)) {
+            *v += f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
         }
     }
-    Some(())
+    narrow(&matmul_f32[..rows], out_fp16)
 }
 
 /// W5 helper: format `blk.{layer}.{suffix}` into `name_buf` (cleared
@@ -1283,7 +1259,9 @@ pub fn tensor_type(slm: &LoadedSlm, name: &str) -> Option<GgmlType> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::slm::gguf::{f16_to_f32, ArchKind, Q4_K_BLOCK_ELEMENTS, Q4_K_BLOCK_SIZE};
+    use crate::slm::gguf::{
+        f16_to_f32, f32_to_f16, ArchKind, Q4_K_BLOCK_ELEMENTS, Q4_K_BLOCK_SIZE,
+    };
 
     /// #1349: each hybrid call records exactly one outcome, and the reason
     /// tells the session path, the tier table and a failed dispatch apart.
@@ -1464,7 +1442,8 @@ mod tests {
         let qkv_weight = vec![0u8; hidden * row_bytes];
         let mut q = vec![0.0f32; hidden];
         let mut q8k = vec![0u8; q8_k_byte_size(hidden).unwrap()];
-        matmul_q4k_rows(&qkv_weight, hidden, hidden, &x_norm, &mut q8k, &mut q)
+        let mut acts = vec![0.0f32; hidden];
+        matmul_q4k_rows(&qkv_weight, hidden, hidden, &x_norm, &mut q8k, &mut acts, &mut q)
             .expect("matmul");
         // Bias add (no-op; bias is zero).
         let q_fp16: Vec<u16> = q.iter().map(|&f| f32_to_f16(f)).collect();
@@ -1490,7 +1469,7 @@ mod tests {
         // Output projection back to `hidden` (zero weights).
         let o_w = vec![0u8; hidden * row_bytes];
         let mut o_f32 = vec![0.0f32; hidden];
-        matmul_q4k_rows(&o_w, hidden, hidden, &attn_out, &mut q8k, &mut o_f32)
+        matmul_q4k_rows(&o_w, hidden, hidden, &attn_out, &mut q8k, &mut acts, &mut o_f32)
             .expect("matmul");
 
         // Residual + RMSNorm.

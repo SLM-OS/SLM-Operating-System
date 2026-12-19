@@ -22,7 +22,13 @@ pub mod engine;
 pub mod gpu;
 
 #[cfg(feature = "slm")]
+pub mod fp16;
+
+#[cfg(feature = "slm")]
 pub mod quant;
+
+#[cfg(feature = "slm")]
+pub mod quant_dot;
 
 #[cfg(feature = "slm")]
 pub mod ops_transformer;
