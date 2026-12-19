@@ -66,4 +66,5 @@ for c, w in sorted(cyc.items()):
     rows.append(row)
     print(c, *(f'{x:8.4f}' for x in row), f"{d['seconds']:.1f} {min(x[1] for x in r.values()):.3f}")
 print('mean', *(f'{st.mean(x):8.4f}' for x in zip(*rows)))
-print('sd  ', *(f'{st.stdev(x):8.4f}' for x in zip(*rows)), f'n={len(rows)}')
+if len(rows) > 1:
+    print('sd  ', *(f'{st.stdev(x):8.4f}' for x in zip(*rows)), f'n={len(rows)}')

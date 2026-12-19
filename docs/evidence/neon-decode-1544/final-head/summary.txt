@@ -1,0 +1,3 @@
+boot  tok/s   idle W  decode W  J/token  net J/token  share of window decoding  window s  worst coverage
+6  21.3297   3.3856   4.2631   0.2391   0.0492   0.8327 71.8 1.000
+mean  21.3297   3.3856   4.2631   0.2391   0.0492   0.8327

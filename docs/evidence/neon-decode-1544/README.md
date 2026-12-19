@@ -47,6 +47,17 @@ window. The gap to llama.cpp on one thread is 2.17 times, from 31.
   (`../bench-2026-12/pi5-linux/smol/server-probs.jsonl`): the new kernels round
   activations to 8 bits as llama.cpp does, and that is enough to flip a near tie.
 
+## Recheck of the merged code
+
+Review changed the PR after these runs: `3899b73d` corrects a declaration on one
+kernel and leaves every kernel's instructions as they were. It was checked with
+one cold boot per board (`final-head/`), which is not part of the n=5 above:
+
+- **Pi 5:** 21.33 tok/s, 4.26 W, 0.2391 J per token, the same text.
+- **jetson-nano-1:** SmolLM2 36.65 tok/s (n=5), Qwen2.5-1.5B 3.10 tok/s (n=2 after
+  the discarded first), the same 256-token text. `slm outcheck` on Qwen2.5-1.5B:
+  the GPU program and the CPU path chose the same 16 tokens.
+
 ## Deviations
 
 - **Two boots gave no data:** the model upload stalled
