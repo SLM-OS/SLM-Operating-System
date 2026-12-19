@@ -329,7 +329,8 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
 - **What is left of the Pi 5 gap.** Most of it is the clock: SLM-OS leaves the
   CPU at the firmware's 1.5 GHz and Pi OS ran at 2.4 GHz, a factor of at most
   1.6. The other 1.36 is work per token: attention over the KV cache takes about
-  a quarter of a decode step, and SiLU, softmax and RoPE are still scalar.
+  a quarter of a decode step, and SiLU, softmax and RoPE are still scalar
+  ([#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633)).
   SLM-OS's CPU forward pass is also single-threaded
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)), so
   llama.cpp on four threads is 3.9 times faster (82.30 tok/s).
