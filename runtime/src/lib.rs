@@ -7880,11 +7880,10 @@ pub unsafe extern "C" fn rust_slm_prompt_ex_seq(
     }
     let rc = match slm::session::checkout_seq(session_id as usize, seq) {
         Ok(mut lease) => {
-            // Full CPU clock for the prefill and the decode (#1544), none
-            // for an empty prompt, which runs no step. Declared after the
-            // lease, so it ends before the session is free again.
-            let _boost = (lease.path.steps_on_cpu() && !prompt_str.is_empty())
-                .then(kernel_ffi::CpuBoost::new);
+            // Full CPU clock for the prefill and the decode (#1544).
+            // Declared after the lease, so it ends before the session is
+            // free again.
+            let _boost = lease.path.steps_on_cpu().then(kernel_ffi::CpuBoost::new);
             match slm::decoder::run_prompt(&mut lease, prompt_str, &cfg, ffi_cb_trampoline) {
                 Some(_) => 0,
                 None => -1,
