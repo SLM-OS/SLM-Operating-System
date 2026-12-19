@@ -664,6 +664,15 @@ mod test_ffi_stubs {
         0
     }
 
+    /// Host stubs for the CPU clock boost (#1544): no clock on the host.
+    #[no_mangle]
+    pub extern "C" fn cpu_boost_begin() -> u32 {
+        0
+    }
+
+    #[no_mangle]
+    pub extern "C" fn cpu_boost_end(_token: u32) {}
+
     /// Host stubs for the eviction-telemetry hooks in
     /// `kernel/src/admin_telemetry.c`, referenced by
     /// `mm::eviction::registry`. Observational only — dropping the
@@ -7855,6 +7864,13 @@ pub unsafe extern "C" fn rust_slm_prompt_ex_seq(
     }
     let rc = match slm::session::checkout_seq(session_id as usize, seq) {
         Ok(mut lease) => {
+            // Full CPU clock for the prefill and the decode (#1544). Not
+            // when the steps run on the GPU program, where the CPU mostly
+            // waits, nor for an empty prompt, which runs no step. Declared
+            // after the lease, so it ends before the next prompt can start.
+            let _boost = (lease.path != slm::session::ForwardPath::Program
+                && !prompt_str.is_empty())
+            .then(kernel_ffi::CpuBoost::new);
             match slm::decoder::run_prompt(&mut lease, prompt_str, &cfg, ffi_cb_trampoline) {
                 Some(_) => 0,
                 None => -1,

@@ -566,6 +566,51 @@ int bcm_mailbox_get_clock_rate_measured(uint32_t clock_id, uint32_t *hz_out)
     return 0;
 }
 
+int bcm_mailbox_get_max_clock_rate(uint32_t clock_id, uint32_t *hz_out)
+{
+    uint32_t prop_buf[PROP_BUF_WORDS];
+    bcm_mailbox_build_get_max_clock_rate(prop_buf, clock_id);
+    int rc = mbox_property_call(prop_buf);
+    if (rc < 0) {
+        return rc;
+    }
+    if (!(prop_buf[4] & PROP_TAG_RESP_SUCCESS)) {
+        return MBOX_E_GENERIC;
+    }
+    *hz_out = prop_buf[6];
+    return 0;
+}
+
+int bcm_mailbox_get_temperature(uint32_t *milli_c_out)
+{
+    uint32_t prop_buf[PROP_BUF_WORDS];
+    bcm_mailbox_build_get_temperature(prop_buf);
+    int rc = mbox_property_call(prop_buf);
+    if (rc < 0) {
+        return rc;
+    }
+    if (!(prop_buf[4] & PROP_TAG_RESP_SUCCESS)) {
+        return MBOX_E_GENERIC;
+    }
+    *milli_c_out = prop_buf[6];
+    return 0;
+}
+
+int bcm_mailbox_get_throttled(uint32_t *word_out)
+{
+    uint32_t prop_buf[PROP_BUF_WORDS];
+    bcm_mailbox_build_get_throttled(prop_buf);
+    int rc = mbox_property_call(prop_buf);
+    if (rc < 0) {
+        return rc;
+    }
+    if (!(prop_buf[4] & PROP_TAG_RESP_SUCCESS)) {
+        return MBOX_E_GENERIC;
+    }
+    *word_out = prop_buf[5];
+    return 0;
+}
+
 int bcm_mailbox_set_clock_rate(uint32_t clock_id, uint32_t requested_hz,
                                uint32_t *actual_hz)
 {

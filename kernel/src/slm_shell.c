@@ -1585,10 +1585,10 @@ static int slm_stats_follow(uint32_t sid, uint32_t ms)
 
 static void slm_print_temperatures(void)
 {
-#ifdef PLATFORM_JETSON_ORIN_NANO
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(PLATFORM_RASPI5)
     shell_thermal_print_line("    ");
 #else
-    shell_puts("    n/a (no BPMP on this platform)\r\n");
+    shell_puts("    n/a (no temperature sensor on this platform)\r\n");
 #endif
 }
 

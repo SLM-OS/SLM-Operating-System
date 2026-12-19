@@ -49,6 +49,9 @@
 #define BCM_TAG_SET_CLOCK_STATE      0x00038001u
 #define BCM_TAG_SET_CLOCK_RATE       0x00038002u
 #define BCM_TAG_GET_CLOCK_RATE_MEASURED  0x00030047u
+#define BCM_TAG_GET_MAX_CLOCK_RATE   0x00030004u
+#define BCM_TAG_GET_TEMPERATURE      0x00030006u
+#define BCM_TAG_GET_THROTTLED        0x00030046u
 
 /* SET_POWER_STATE device IDs (subset — add more as needed). The
  * Pi firmware exposes power-domain control for these peripherals
@@ -86,6 +89,7 @@
  *                    to be the Pi 4 mapping and is not the right
  *                    knob on Pi 5. */
 #define BCM_CLOCK_EMMC               1u
+#define BCM_CLOCK_ARM                3u  /* the Cortex-A76 cluster */
 #define BCM_CLOCK_EMMC2_PI4          12u  /* legacy alias; not Pi 5 EMMC2 */
 
 /* SET_CLOCK_STATE state-word bits. Note bit-1's semantics are
@@ -304,6 +308,76 @@ static inline void bcm_mailbox_build_get_clock_rate_measured(uint32_t buf[BCM_PR
     bcm_mailbox_pad_tail(buf);
 }
 
+static inline void bcm_mailbox_build_get_max_clock_rate(uint32_t buf[BCM_PROP_BUF_WORDS],
+                                                        uint32_t clock_id)
+{
+    bcm_mailbox_build_get_clock_rate(buf, clock_id);
+    buf[2] = BCM_TAG_GET_MAX_CLOCK_RATE;
+}
+
+/* SoC temperature: the same shape, sensor id 0 in [5]; the reply's [6] is
+ * thousandths of a degree C. */
+static inline void bcm_mailbox_build_get_temperature(uint32_t buf[BCM_PROP_BUF_WORDS])
+{
+    bcm_mailbox_build_get_clock_rate(buf, 0u);
+    buf[2] = BCM_TAG_GET_TEMPERATURE;
+}
+
+/*
+ * GET_THROTTLED: one payload word. In the request it names the since-boot
+ * bits the firmware should clear (Linux's raspberrypi-hwmon.c sends 0xffff);
+ * 0 clears none, so reading changes nothing. The reply's [5] is the word.
+ */
+static inline void bcm_mailbox_build_get_throttled(uint32_t buf[BCM_PROP_BUF_WORDS])
+{
+    buf[0] = 32u; buf[1] = BCM_PROP_REQUEST; buf[2] = BCM_TAG_GET_THROTTLED;
+    buf[3] = 4u; buf[4] = 0u; buf[5] = 0u;
+    buf[6] = BCM_PROP_TAG_END; buf[7] = 0u;
+    bcm_mailbox_pad_tail(buf);
+}
+
+/* The GET_THROTTLED word: what holds now, and the same bits 16 higher for
+ * what has happened since boot (`vcgencmd get_throttled`). */
+#define BCM_THROTTLED_UNDERVOLTAGE   (1u << 0)
+#define BCM_THROTTLED_FREQ_CAPPED    (1u << 1)
+#define BCM_THROTTLED_THROTTLED      (1u << 2)
+#define BCM_THROTTLED_SOFT_TEMP      (1u << 3)
+#define BCM_THROTTLED_SINCE_BOOT_SHIFT  16u
+
+/* Name the set bits of one half (bits 3:0) into out: "under-voltage,
+ * throttled", or "none". Cuts off at `len`, always terminated (len > 0). */
+static inline void bcm_throttled_names(uint32_t half, char *out, uint32_t len)
+{
+    static const char *const names[4] = {
+        "under-voltage", "freq-capped", "throttled", "soft-temp-limit",
+    };
+    uint32_t n = 0;
+    for (uint32_t bit = 0; bit < 4u; bit++) {
+        if ((half & (1u << bit)) == 0u) {
+            continue;
+        }
+        for (const char *p = n != 0u ? "," : ""; *p != '\0' && n + 1u < len; p++) {
+            out[n++] = *p;
+        }
+        for (const char *p = names[bit]; *p != '\0' && n + 1u < len; p++) {
+            out[n++] = *p;
+        }
+    }
+    if (n == 0u) {
+        for (const char *p = "none"; *p != '\0' && n + 1u < len; p++) {
+            out[n++] = *p;
+        }
+    }
+    out[n] = '\0';
+}
+
+/*
+ * skip_setting_turbo only matters for the ARM clock. 0 lets the firmware
+ * move the clocks and the voltage that go with the rate ("turbo") and take
+ * them back when the rate drops; Linux on the Pi 5 sends 0 as well
+ * (clk-raspberrypi.c leaves `disable_turbo` unset). 1 changes the ARM clock
+ * alone.
+ */
 static inline void bcm_mailbox_build_set_clock_rate(uint32_t buf[BCM_PROP_BUF_WORDS],
                                                     uint32_t clock_id,
                                                     uint32_t rate_hz,

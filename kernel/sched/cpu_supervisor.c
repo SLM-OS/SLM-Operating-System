@@ -46,6 +46,7 @@
 #include "timer.h"
 #include "spinlock.h"
 #include "debug.h"
+#include "cpu_boost.h"
 #include "cpu_supervisor.h"
 #include <stdint.h>
 #include <stdbool.h>
@@ -270,6 +271,7 @@ static void cpu_supervisor_task_entry(void *arg)
     while (true) {
         sleep_ms(SUPERVISOR_TICK_MS);
         supervisor_tick();
+        cpu_boost_keepalive();
     }
 }
 

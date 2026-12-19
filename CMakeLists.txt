@@ -843,6 +843,9 @@ set(KERNEL_SOURCES
     # always compile so the public API stubs are linked on every platform
     # and shell commands referencing it stay platform-neutral.
     kernel/sched/cpu_supervisor.c
+    # CPU clock during SLM prompts (#1544): platform-neutral, only the Pi 5
+    # installs a backend.
+    kernel/sched/cpu_boost.c
 
     # ==========================================================================
     # Inter-Process Communication

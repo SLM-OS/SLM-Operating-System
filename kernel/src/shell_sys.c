@@ -12394,6 +12394,128 @@ static int thermal_fan_cmd(int argc, char *argv[])
     return 0;
 }
 
+static int thermal_print_all(void)
+{
+    thermal_print_line(shell_printf, "thermal (C):");
+    return 0;
+}
+#endif /* PLATFORM_JETSON_ORIN_NANO */
+
+/* ---- thermal on the Pi 5 (#1544) ----
+ *
+ * The firmware mailbox is the only source: temperature, ARM clock and the
+ * throttle word. Each print is up to four mailbox calls from the calling
+ * task, with interrupts on. */
+#if defined(PLATFORM_RASPI5)
+#include <stdarg.h>
+#include <stdatomic.h>
+#include "bcm_mailbox.h"
+#include "bcm_mailbox_proto.h"
+#include "cpu_boost.h"
+
+struct thermal_pi5 {
+    int temp_rc, set_rc, measured_rc, throttled_rc;
+    uint32_t temp_mc, set_hz, measured_hz, throttled;
+};
+
+static void thermal_pi5_read(struct thermal_pi5 *t)
+{
+    memset(t, 0, sizeof(*t));
+    t->temp_rc = bcm_mailbox_get_temperature(&t->temp_mc);
+    t->set_rc = bcm_mailbox_get_clock_rate(BCM_CLOCK_ARM, &t->set_hz);
+    t->measured_rc = bcm_mailbox_get_clock_rate_measured(BCM_CLOCK_ARM,
+                                                         &t->measured_hz);
+    t->throttled_rc = bcm_mailbox_get_throttled(&t->throttled);
+}
+
+/* "52.3", or "err-1". */
+static void thermal_pi5_tenths(char *buf, size_t len, int rc, uint32_t value,
+                               uint32_t unit)
+{
+    if (rc != 0) {
+        uart_snprintf(buf, len, "err%d", rc);
+        return;
+    }
+    uart_snprintf(buf, len, "%u.%u", value / unit, value % unit / (unit / 10u));
+}
+
+static const char *thermal_boost_word(const struct cpu_boost_status *b)
+{
+    if (!b->available) {
+        return "unavailable";
+    }
+    if (b->raised && b->holders == 0) {
+        return "restoring";
+    }
+    return b->raised ? "raised" : "off";
+}
+
+/* One line for the log: temperature (C), ARM clock set and measured (MHz),
+ * throttle word, boost state. */
+static void thermal_print_line(int (*out)(const char *fmt, ...), const char *prefix)
+{
+    struct thermal_pi5 t;
+    thermal_pi5_read(&t);
+    struct cpu_boost_status b;
+    cpu_boost_get_status(&b);
+    char temp[16], set[16], measured[16], throttled[16];
+    thermal_pi5_tenths(temp, sizeof(temp), t.temp_rc, t.temp_mc, 1000u);
+    thermal_pi5_tenths(set, sizeof(set), t.set_rc, t.set_hz, 1000000u);
+    thermal_pi5_tenths(measured, sizeof(measured), t.measured_rc, t.measured_hz,
+                       1000000u);
+    if (t.throttled_rc == 0) {
+        uart_snprintf(throttled, sizeof(throttled), "0x%x", t.throttled);
+    } else {
+        uart_snprintf(throttled, sizeof(throttled), "err%d", t.throttled_rc);
+    }
+    out("%s soc=%s arm=%s meas=%s throttled=%s boost=%s holders=%u\r\n",
+        prefix, temp, set, measured, throttled, thermal_boost_word(&b), b.holders);
+}
+
+static int thermal_print_all(void)
+{
+    struct thermal_pi5 t;
+    thermal_pi5_read(&t);
+    char a[16], b[16];
+    thermal_pi5_tenths(a, sizeof(a), t.temp_rc, t.temp_mc, 1000u);
+    shell_printf("SoC temperature: %s C\r\n", a);
+    thermal_pi5_tenths(a, sizeof(a), t.set_rc, t.set_hz, 1000000u);
+    thermal_pi5_tenths(b, sizeof(b), t.measured_rc, t.measured_hz, 1000000u);
+    uint32_t max = 0;
+    char c[16];
+    const int max_rc = bcm_mailbox_get_max_clock_rate(BCM_CLOCK_ARM, &max);
+    thermal_pi5_tenths(c, sizeof(c), max_rc, max, 1000000u);
+    shell_printf("ARM clock:       %s MHz set, %s MHz measured, firmware "
+                 "maximum %s MHz\r\n", a, b, c);
+    if (t.throttled_rc == 0) {
+        char now[56], since[56];
+        bcm_throttled_names(t.throttled, now, sizeof(now));
+        bcm_throttled_names(t.throttled >> BCM_THROTTLED_SINCE_BOOT_SHIFT, since,
+                            sizeof(since));
+        shell_printf("Throttling:      0x%x (now: %s; since boot: %s)\r\n",
+                     t.throttled, now, since);
+    } else {
+        shell_printf("Throttling:      err%d\r\n", t.throttled_rc);
+    }
+
+    struct cpu_boost_status s;
+    cpu_boost_get_status(&s);
+    shell_printf("SLM clock boost: %s, %u prompt(s)", thermal_boost_word(&s),
+                 s.holders);
+    if (s.raised) {
+        shell_printf(", goes back to %u.%u MHz", s.saved_hz / 1000000u,
+                     s.saved_hz % 1000000u / 100000u);
+    }
+    shell_printf("\r\n                 raises=%u restores=%u killed prompts=%u "
+                 "failed raises=%u failed restores=%u%s\r\n",
+                 s.raises, s.restores, s.reaped, s.raise_failures,
+                 s.restore_failures,
+                 s.available && !s.governor_alive ? " (governor not running)" : "");
+    return 0;
+}
+#endif /* PLATFORM_RASPI5 */
+
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(PLATFORM_RASPI5)
 /* Background logger: one line per period on the UART, so a serial
  * capture keeps the last reading before a stop. 0 = stopped. */
 static _Atomic uint32_t g_thermal_log_ms;
@@ -12466,9 +12588,11 @@ void shell_thermal_print_line(const char *prefix)
 
 int cmd_thermal(int argc, char *argv[])
 {
+#if defined(PLATFORM_JETSON_ORIN_NANO)
     if (argc >= 2 && strcmp(argv[1], "fan") == 0) {
         return thermal_fan_cmd(argc, argv);
     }
+#endif
     if (argc >= 2 && strcmp(argv[1], "log") == 0) {
         uint32_t ms = 0;
         if (argc >= 3) {
@@ -12510,10 +12634,13 @@ int cmd_thermal(int argc, char *argv[])
         return 0;
     }
     if (argc >= 2) {
+#if defined(PLATFORM_JETSON_ORIN_NANO)
         shell_puts("usage: thermal [fan [auto | <0-255>] | log <ms> | log 0]\r\n");
+#else
+        shell_puts("usage: thermal [log <ms> | log 0]\r\n");
+#endif
         return -1;
     }
-    thermal_print_line(shell_printf, "thermal (C):");
-    return 0;
+    return thermal_print_all();
 }
-#endif /* PLATFORM_JETSON_ORIN_NANO */
+#endif /* PLATFORM_JETSON_ORIN_NANO || PLATFORM_RASPI5 */
