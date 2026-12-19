@@ -30,13 +30,16 @@ KERNELS = {
     "neon_f16_axpy": ["fcvtl", "fcvtl2", "fmul", "fadd"],
 }
 
-# Kernels without a loop, for one block of 32 activations: checked as a whole.
+# Kernels without a loop, for one block of 32 activations: checked as a whole,
+# except that a Debug build may spill arguments and the result to the stack
+# before the first vector load and after the last vector instruction.
 STRAIGHT = {"neon_act_max_bits", "neon_act_round"}
 
-OBJDUMP ="aarch64-none-elf-objdump"
+OBJDUMP = "aarch64-none-elf-objdump"
 HEADER = re.compile(r"^([0-9a-f]+) <(.+)>:$")
 INSN = re.compile(r"^\s*([0-9a-f]+):\s+([a-z][\w.]*)\s*(.*)$")
 BRANCH = re.compile(r"^(b|b\.\w+|cbn?z|tbn?z)$")
+VECTOR = re.compile(r"\bv\d+\.")
 TARGET = re.compile(r"(?:^|\s)([0-9a-f]+) <")
 BYTE_ACCESS = re.compile(r"^(ld|st)u?rs?b$")
 
@@ -79,12 +82,16 @@ def check_kernel(name, insns, wanted):
                 errors.append(f"{where}: no {op}")
         if not any(op == "ld1" and "{v" in args and "}[" not in args for _, op, args in body):
             errors.append(f"{where}: no vector load (ld1)")
+        first, last = body[0][0], body[-1][0]
+        if straight:
+            first = next((a for a, op, _ in body if op == "ld1"), first)
+            last = max((a for a, _, args in body if VECTOR.search(args)), default=last)
         for address, op, args in body:
             if BYTE_ACCESS.match(op):
                 errors.append(f"{where}: byte access at {address:x}: {op} {args}")
             elif op in ("bl", "blr"):
                 errors.append(f"{where}: call at {address:x}: {op} {args}")
-            elif "[sp" in args:
+            elif "[sp" in args and first <= address <= last:
                 errors.append(f"{where}: stack access at {address:x}: {op} {args}")
     return errors
 

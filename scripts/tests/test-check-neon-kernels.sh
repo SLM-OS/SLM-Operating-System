@@ -28,7 +28,7 @@ expect() {
 
 # kernel <name> <instructions separated by ;>: a function whose loop holds an
 # ld1 and the instructions. Code outside the loop may call and use the stack.
-# neon_act_* have no loop.
+# neon_act_* have no loop; they spill around the vector code, as a Debug build.
 kernel() {
     local sym="_ZN11slm_runtime9inference4fp16${#1}${1}17h0123456789abcdefE" op loop=1
     [[ "$1" != neon_act_* ]] || loop=0
@@ -36,6 +36,9 @@ kernel() {
     if [[ "$loop" == 1 ]]; then
         insn "str	x30, [sp, #-16]!"
         insn "bl	1000 <memset>"
+    else
+        insn "sub	sp, sp, #0x20"
+        insn "str	x0, [sp, #8]"
     fi
     local top="$addr"
     insn "ld1	{v0.16b}, [x0], #16"
@@ -43,6 +46,9 @@ kernel() {
     for op in $2; do insn "$op"; done
     if [[ "$loop" == 1 ]]; then
         insn "$(printf 'b.ne	%x <%s+0x8>  // b.any' "$top" "$sym")"
+    else
+        insn "str	w8, [sp, #28]"
+        insn "add	sp, sp, #0x20"
     fi
     insn "ret"
     echo
@@ -99,6 +105,12 @@ expect "integer dot replaced" 1 "neon_dot_q8_0: .*no sdot"
 
 tree neon_act_round "fcvtas	v1.4s, v0.4s;ldrb	w8, [x0, #1]"
 expect "byte load in a kernel without a loop" 1 "neon_act_round: code at .*byte access"
+
+tree neon_act_round "ldr	q0, [sp, #32];fcvtas	v1.4s, v0.4s"
+expect "stack access inside a kernel without a loop" 1 "neon_act_round: code at .*stack access"
+
+tree neon_act_max_bits "umax	v1.4s, v1.4s, v0.4s;bl	2000 <OUTLINED_FUNCTION_3>"
+expect "call in a kernel without a loop" 1 "neon_act_max_bits: code at .*call at"
 
 tree neon_f16_axpy ""
 expect "missing kernel" 1 "neon_f16_axpy: not in the kernel"

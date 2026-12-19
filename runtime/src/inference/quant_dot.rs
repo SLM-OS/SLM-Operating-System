@@ -408,7 +408,8 @@ unsafe fn neon_act_round(x: *const f32, inv: f32, q: *mut u8) {
             in("v16") inv,
             out("v0") _, out("v1") _, out("v2") _, out("v3") _,
             out("v4") _, out("v5") _, out("v6") _, out("v7") _,
-            options(nostack, preserves_flags),
+            // Not preserves_flags: the arithmetic sets FPSR bits.
+            options(nostack),
         );
     }
 }

@@ -615,9 +615,15 @@ times slower: the Q4_K kernel spent about 230 instructions around every 4
 SDOTs. So a loop that matters is written like this:
 
 - The whole loop is one `core::arch::asm!` block in an `#[inline(never)]
-  unsafe fn neon_*`, with `ld1 {v.16b}` loads, which need no alignment. An asm
-  block is immune to both problems, so the target flags and `opt-level = "z"`
-  stay as they are for the rest of the runtime.
+  unsafe fn neon_*`, loading whole vectors with `ld1`. `ld1` needs only the
+  alignment of its element type: byte pointers (packed weights, quantized
+  activations, GGUF bytes) use `{v.16b}`, which needs none, and `.8h` / `.4s`
+  are used only on pointers from a `&[u16]` / `&[f32]`, which Rust aligns. An
+  asm block is immune to both problems, so the target flags and
+  `opt-level = "z"` stay as they are for the rest of the runtime.
+- The block's `options` leave out `preserves_flags` if it compares (`subs`) or
+  does FP or saturating arithmetic: on AArch64 the option covers FPSR as well
+  as NZCV.
 - A scalar reference (`*_scalar`) defines the result bit for bit: products
   rounded before they are added (`fmul` + `fadd`, never `fmla`) and a fixed
   order of additions. Other architectures run the reference.
