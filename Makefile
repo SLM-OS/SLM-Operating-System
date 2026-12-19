@@ -1989,6 +1989,8 @@ $(eval $(call checker_selftest,check-pcie-c8-cold-order,scripts/tests/test-check
     scripts/check-pcie-c8-cold-order.py))
 $(eval $(call checker_selftest,check-nic25-wiring,scripts/tests/test-check-nic25-wiring.sh,\
     scripts/check-nic25-wiring.py))
+$(eval $(call checker_selftest,check-neon-kernels,scripts/tests/test-check-neon-kernels.sh,\
+    scripts/check-neon-kernels.py))
 
 .PHONY: test-check-braces
 test-check-braces: $(SELFTEST_STAMP_DIR)/check-braces.pass
@@ -2126,6 +2128,17 @@ check-pcie-c8-cold-order: $(SELFTEST_STAMP_DIR)/check-pcie-c8-cold-order.pass
 check-nic25-wiring: $(SELFTEST_STAMP_DIR)/check-nic25-wiring.pass
 	@python3 scripts/check-nic25-wiring.py
 	$(call selftest_note,check-nic25-wiring)
+
+# #1544: the SLM decoder's NEON loops in the built ARM64 test kernel have real
+# vector loads and no byte loads, stack accesses or calls. Another image:
+# python3 scripts/check-neon-kernels.py <slmos.elf>.
+.PHONY: check-neon-kernels
+check-neon-kernels: $(SELFTEST_STAMP_DIR)/check-neon-kernels.pass kernel-test
+	@python3 scripts/check-neon-kernels.py $(KERNEL_TEST_ELF)
+	$(call selftest_note,check-neon-kernels)
+ifneq ($(PLATFORM),X86_64)
+test: check-neon-kernels
+endif
 
 .PHONY: test
 test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-gpu-lock-print check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)

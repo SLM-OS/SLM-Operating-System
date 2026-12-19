@@ -743,6 +743,26 @@ fn print_test_result(name: &[u8], passed: bool) {
     }
 }
 
+/// Print the result of a NEON-against-scalar self-test with its counts.
+/// Returns the failures to add: 1 on a mismatch or on fewer than `expected`
+/// comparisons.
+#[cfg(all(target_arch = "aarch64", feature = "slm"))]
+fn neon_result(name: &[u8], t: inference::fp16::SelfTest, expected: u32) -> i32 {
+    extern "C" {
+        fn uart_printf(fmt: *const u8, ...);
+    }
+    // SAFETY: both strings are NUL-terminated and the arguments match.
+    unsafe {
+        uart_printf(
+            b"  NEON self-test: %u compared (at least %u expected), %u mismatches\n\0".as_ptr(),
+            t.compared, expected, t.mismatches,
+        );
+    }
+    let passed = t.mismatches == 0 && t.compared >= expected;
+    print_test_result(name, passed);
+    i32::from(!passed)
+}
+
 /// Simple Rust task entry point for testing slm_task_create.
 extern "C" fn rust_test_task(_arg: *mut core::ffi::c_void) {
     unsafe {
@@ -10899,15 +10919,23 @@ pub extern "C" fn rust_component_test() -> i32 {
         if !passed { failures += 1; }
     }
 
-    // Test 5: NEON Q4_K vec_dot bit-equality vs scalar reference.
-    // 256 random Q4_K + Q8_K block pairs; on aarch64 verifies the
-    // NEON SDOT path matches the scalar oracle bit-for-bit. No-op on
-    // x86-64 (NEON path isn't compiled in there).
+    // Tests 5-7: the SLM decoder's NEON kernels against their scalar
+    // references, bit for bit (#1544). Each reports how many values it
+    // compared and fails below the number it is known to make, so a self-test
+    // that stopped covering something fails instead of passing. Only
+    // aarch64 has NEON kernels; x86-64 runs the references themselves.
+    #[cfg(all(target_arch = "aarch64", feature = "slm"))]
     {
-        let mismatches = inference::quant::q4k_neon_matches_scalar_self_test(256);
-        let passed = mismatches == 0;
-        print_test_result(b"q4k_neon vs scalar (256 random blocks)\0", passed);
-        if !passed { failures += 1; }
+        use inference::{fp16, quant, quant_dot};
+        failures += neon_result(
+            b"q4k_neon vs scalar (512 random and edge rows)\0",
+            quant::q4k_neon_matches_scalar_self_test(512), 1024);
+        failures += neon_result(
+            b"q5_0, q8_0, q6_k and act quantizer NEON vs scalar\0",
+            quant_dot::quant_dot_neon_self_test(), 4554);
+        failures += neon_result(
+            b"fp16 convert, dot and axpy NEON vs scalar\0",
+            fp16::fp16_neon_self_test(), 893_886);
     }
 
     // Summary

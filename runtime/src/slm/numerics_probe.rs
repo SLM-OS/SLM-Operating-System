@@ -12,10 +12,12 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::inference::fp16::dot_f32_f16;
 use crate::inference::mathf::sqrtf;
 use crate::inference::quant::{
     dequantize_row_any, q8_k_byte_size, quant_row_bytes, quantize_row_q8_k, vec_dot_q4_k_q8_k,
 };
+use crate::inference::quant_dot::vec_dot_q6_k;
 use crate::slm::gguf::{f16_to_f32, f32_to_f16, GgmlType};
 use crate::slm::registry::LoadedSlm;
 
@@ -227,12 +229,7 @@ impl Probe {
         let q8_len = q8_k_byte_size(cols).unwrap();
         if ty == GgmlType::Q6_K && self.flags.q6_f32 {
             for (r, row) in w.chunks_exact(row_bytes).take(rows).enumerate() {
-                dequantize_row_any(ty, row, &mut self.dq[..cols]).unwrap();
-                let mut acc = 0.0f32;
-                for i in 0..cols {
-                    acc += self.dq[i] * acts[i];
-                }
-                out[r] = acc;
+                out[r] = vec_dot_q6_k(row, acts).unwrap();
             }
             return;
         }
@@ -358,11 +355,9 @@ impl Probe {
                 let mut max = f32::NEG_INFINITY;
                 for t in 0..seq {
                     let k = &self.kv_k[layer][t * per_pos + hkv * head_dim..][..head_dim];
-                    let mut acc = 0.0f32;
-                    for d in 0..head_dim {
-                        acc += qr[d] * k[d];
-                    }
-                    let l = acc * inv;
+                    // Exact: the cached values are FP16 values held as F32.
+                    let k: Vec<u16> = k.iter().map(|&v| f32_to_f16(v)).collect();
+                    let l = dot_f32_f16(qr, &k).unwrap() * inv;
                     self.scratch[t] = l;
                     max = max.max(l);
                 }
