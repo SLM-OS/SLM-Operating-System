@@ -1,0 +1,215 @@
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261219115618, sha cc04d7d7)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b69680 val[0]=0x667
+    0      1639  10224056  10302754        43690
+    1      1829      3711      54        45547
+    2      1829      3716      74        45541
+    3      1829      3721      74        45546
+    4      1829      3704      41        45546
+    5      1829      3722      77        45548
+  timer_handler_count: 9767
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  10144868        20        40  50721423         0
+    1      3681         2        14     16539         0
+    2      3691         7        13     16604         0
+    3      3689        10        36     18329         0
+    4      3681         5        11     18266         0
+    5      3684         7        13     18309         0
+  CPU 0 TTBR0: 0x80b37000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+ls /boot/models
+/boot/models:
+  qwen2.5-1.5b-instruct-q4_k_m.gguf  (1117320736 bytes)
+  llama-3.2-1b-instruct-q4_k_m.gguf  (807694464 bytes)
+slmos> 
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+slmos> 
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a
+[slm] ttft=1660 ms  decode=36.632 tok/s  total=2070 ms tokens=16 bytes=94 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a
+[slm] ttft=1654 ms  decode=36.630 tok/s  total=2063 ms tokens=16 bytes=94 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a
+[slm] ttft=1653 ms  decode=36.651 tok/s  total=2062 ms tokens=16 bytes=94 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a
+[slm] ttft=1653 ms  decode=36.644 tok/s  total=2063 ms tokens=16 bytes=94 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a
+[slm] ttft=1653 ms  decode=36.661 tok/s  total=2062 ms tokens=16 bytes=94 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a
+[slm] ttft=1653 ms  decode=36.654 tok/s  total=2062 ms tokens=16 bytes=94 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1653 ms  decode=31.674 tok/s  total=9704 ms tokens=256 bytes=1342 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1653 ms  decode=31.670 tok/s  total=9705 ms tokens=256 bytes=1342 stop=max
+slmos> 
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 1653 ms
+  prefill  : 64 tokens, 1648 ms, 38.8 tok/s
+  decode   : 256 tokens, 8051 ms total, 31.6 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 0 tokens timed
+  rolling  : last 36.16 ms, last 32 avg 35.56 ms = 28.1 tok/s
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1654 ms  decode=31.667 tok/s  total=9706 ms tokens=256 bytes=1342 stop=max
+slmos> 
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 1654 ms
+  prefill  : 64 tokens, 1649 ms, 38.8 tok/s
+  decode   : 256 tokens, 8052 ms total, 31.6 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 36.13 ms, last 32 avg 35.57 ms = 28.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.35 ms  0.34 ms
+    matmul-attn  120  CPU         4.22 ms  4.22 ms
+    rope          60  CPU         0.36 ms  0.36 ms
+    gqa           30  CPU         11.51 ms  5.83 ms
+    matmul-mlp    90  CPU         16.42 ms  16.38 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.18 ms  0.17 ms
+    lm_head        1  CPU         2.90 ms  2.91 ms
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+slm close 0
+Closed session 0
+slmos> 
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=1  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 358 ms
+slmos> 
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process
+[slm] ttft=20446 ms  decode=3.103 tok/s  total=25280 ms tokens=16 bytes=101 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process
+[slm] ttft=20446 ms  decode=3.104 tok/s  total=25278 ms tokens=16 bytes=101 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 

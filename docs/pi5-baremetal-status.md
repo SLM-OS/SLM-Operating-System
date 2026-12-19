@@ -210,7 +210,7 @@ These are not required to boot but are present in `deploy/pi5/config.txt`:
 |---|---|---|
 | `armstub=armstub8-2712.bin` | Loads that file from partition 1 as the EL3 firmware | It is the patched TF-A BL31 (see "Preemption model" above). With the line present the file must be there. `make tfa-pi5` builds it, but not as checked in (#1508); `make armstub-pi5` writes a different file to the same path |
 | `auto_initramfs=0` | Don't try to load an initramfs | Defensive — SLM-OS has no Linux, no initramfs. Without this, firmware can speculatively load `initramfs_2712` over the kernel load address and corrupt it. |
-| `arm_boost=1` | Run at full firmware-allowed CPU clock | Pi 5 normally clocks below max during early firmware; explicit `arm_boost=1` removes that throttle. |
+| `arm_boost=1` | Meant to allow the board's full CPU clock | **Not shown to raise the clock under SLM-OS.** pi-5-2, whose card doesn't have this line, runs SLM-OS at 1500 MHz, not the 2400 MHz maximum ([#1544](https://github.com/SLM-OS/SLM-Operating-System/issues/1544)); a card with the line has not been read. |
 | `disable_overscan=1` | Turn off display overscan | Cosmetic — no display in lab use, but keeps `cmdline.txt`-free behavior consistent across cards. |
 
 ### tryboot.txt — required when using `kernel activate`

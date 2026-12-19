@@ -1,0 +1,12 @@
+[slm-xload] ~/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
+[slm-xload] kernel: SLM-XLOAD done received=105454144
+  [slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+  [slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm-xload] streamed 105454144 bytes in 199.6s (0.50 MB/s)
+uploaded in 200 s
+6 pi-slmos-smol/idle-pre 2026-12-19T13:24:57.906Z 2026-12-19T13:26:12.906Z 75.0 
+6 pi-slmos-smol/decode 2026-12-19T13:26:27.249Z 2026-12-19T13:27:39.034Z 71.8 1280
+[21.355, 21.338, 21.342, 21.301, 21.308, 21.357] prompt_ms [2367, 2368, 2368, 2367, 2368, 2368]
+6 pi-slmos-smol/idle-post 2026-12-19T13:27:59.034Z 2026-12-19T13:29:14.034Z 75.0 
+DONE 6

@@ -86,7 +86,8 @@ enabling by default once the other platforms agree.
 
 ## History: Raspberry Pi 5, captured 2026-04-14
 
-BCM2712 Cortex-A76, 4 cores @ 2.4 GHz, 4 GB RAM. Deployed via
+BCM2712 Cortex-A76, 4 cores (2.4 GHz maximum; the clock was not read, and
+SLM-OS ran at 1.5 GHz when it was, #1544), 4 GB RAM. Deployed via
 `labctl sdwire_update` + `power_cycle`, `bench stealing 16` at the
 shell.
 

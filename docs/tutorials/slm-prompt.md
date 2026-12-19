@@ -306,10 +306,10 @@ on the CPU path comes from CPU timers, and SwiGLU counts as `matmul-mlp` there.
 yet: the forward path is single-threaded
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)). The
 banner and `slm stats` say so. The CPU path is therefore far slower than the
-GPU program and than llama.cpp's CPU build
-([results](../results.md#other-models-the-cpu-path-and-the-pi-5)): a
-256-token Qwen reply on the Jetson CPU path takes minutes, so `--max` small
-numbers there.
+GPU program, and slower than llama.cpp's CPU build
+([results](../results.md#other-models-the-cpu-path-and-the-pi-5)): at about
+3 tok/s a 256-token Qwen reply on the Jetson CPU path takes well over a minute,
+so `--max` small numbers there.
 
 ## Prompt text and options
 

@@ -49,7 +49,10 @@ This page absorbs the former `performance.md` and
   and are not affected.
 - **Clocks.** Jetson: CPU 1728 MHz on every core, EMC 3199 MHz, GPU 1020 MHz,
   read with `cpu` and `clocks`. These equal Linux's fastest stock mode,
-  MAXN_SUPER plus `jetson_clocks`. Pi 5: CPU 2400 MHz.
+  MAXN_SUPER plus `jetson_clocks`. Pi 5: CPU 2400 MHz on Pi OS. SLM-OS leaves
+  the Pi 5 at the firmware's setting, 1500 MHz when read with `mboxclk 3` on
+  2026-12-19 ([evidence](evidence/neon-decode-1544/README.md));
+  SLM-OS rows here that say 2.4 GHz assumed the maximum and did not read it.
 - **Boards.** jetson-nano-1 (Jetson Orin Nano Super developer kit, 8 GB),
   pi-5-2 (Raspberry Pi 5, 8 GB). One board per platform: `results.md` states
   the board-to-board spread that is known (about 0.5 % on Jetson decode).
@@ -581,4 +584,4 @@ would help, not a default:
 
 ---
 
-*Last updated: 7 December 2026*
+*Last updated: 19 December 2026*

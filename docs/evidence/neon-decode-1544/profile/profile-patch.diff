@@ -1,0 +1,124 @@
+diff --git a/runtime/src/inference/ops_transformer.rs b/runtime/src/inference/ops_transformer.rs
+index 3c0b7e03..9e007c68 100644
+--- a/runtime/src/inference/ops_transformer.rs
++++ b/runtime/src/inference/ops_transformer.rs
+@@ -488,6 +488,69 @@ pub fn matmul_quant_rows(
+     dequant_scratch: &mut [f32],
+     acts_f32_scratch: &mut [f32],
+     out_fp32: &mut [f32],
++) -> Option<()> {
++    let t0 = crate::kernel_ffi::get_time_ns();
++    let r = matmul_quant_rows_inner(
++        quant_type, weights, rows, cols, acts_fp16, q8k_scratch, dequant_scratch,
++        acts_f32_scratch, out_fp32,
++    );
++    let s = prof_slot(quant_type, cols);
++    prof_add(s, 0, crate::kernel_ffi::get_time_ns() - t0);
++    prof_add(s, 1, (rows * cols) as u64);
++    r
++}
++
++/// #1544 profiling build only, not for merging. Per slot: ns, weights,
++/// sampled dequant ns, sampled dot ns (1 row in 32). Slots: 0 Q4_K NEON,
++/// 1 Q4_K fallback, 2 Q6_K, 3 Q5_0, 4 Q8_0, 5 other, 6 SwiGLU elementwise.
++pub static PROF: [[core::sync::atomic::AtomicU64; 4]; 7] =
++    [const { [const { core::sync::atomic::AtomicU64::new(0) }; 4] }; 7];
++
++fn prof_add(slot: usize, f: usize, v: u64) {
++    PROF[slot][f].fetch_add(v, core::sync::atomic::Ordering::Relaxed);
++}
++
++fn prof_slot(t: crate::slm::gguf::GgmlType, cols: usize) -> usize {
++    use crate::slm::gguf::GgmlType;
++    match t {
++        GgmlType::Q4_K if cols % Q4_K_BLOCK_ELEMENTS == 0 => 0,
++        GgmlType::Q4_K => 1,
++        GgmlType::Q6_K => 2,
++        GgmlType::Q5_0 => 3,
++        GgmlType::Q8_0 => 4,
++        _ => 5,
++    }
++}
++
++/// Print and clear [`PROF`].
++pub fn prof_dump() {
++    extern "C" {
++        fn shell_printf(fmt: *const u8, ...);
++    }
++    for (i, s) in PROF.iter().enumerate() {
++        let v: [u64; 4] =
++            core::array::from_fn(|f| s[f].swap(0, core::sync::atomic::Ordering::Relaxed));
++        // SAFETY: the format matches the five u64 arguments.
++        unsafe {
++            shell_printf(
++                b"PROF1544 slot=%llu ns=%llu weights=%llu dequant32=%llu dot32=%llu\r\n\0".as_ptr(),
++                i as u64, v[0], v[1], v[2], v[3],
++            );
++        }
++    }
++}
++
++#[inline(never)]
++fn matmul_quant_rows_inner(
++    quant_type: crate::slm::gguf::GgmlType,
++    weights: &[u8],
++    rows: usize,
++    cols: usize,
++    acts_fp16: &[u16],
++    q8k_scratch: &mut [u8],
++    dequant_scratch: &mut [f32],
++    acts_f32_scratch: &mut [f32],
++    out_fp32: &mut [f32],
+ ) -> Option<()> {
+     use crate::inference::quant::{dequantize_row_any, quant_row_bytes};
+     use crate::slm::gguf::GgmlType;
+@@ -560,15 +623,23 @@ pub fn matmul_quant_rows(
+         let start = r.checked_mul(row_bytes)?;
+         let end = start.checked_add(row_bytes)?;
+         let row = &weights[start..end];
++        let sample = r % 32 == 0;
++        let t0 = if sample { crate::kernel_ffi::get_time_ns() } else { 0 };
+         let n = dequantize_row_any(quant_type, row, &mut dequant_scratch[..n_per_row])?;
+         if n < cols {
+             return None;
+         }
++        let t1 = if sample { crate::kernel_ffi::get_time_ns() } else { 0 };
+         let mut acc: f32 = 0.0;
+         for i in 0..cols {
+             acc += dequant_scratch[i] * acts_f32_scratch[i];
+         }
+-        out_fp32[r] = acc;
++        out_fp32[r] = core::hint::black_box(acc);
++        if sample {
++            let s = prof_slot(quant_type, cols);
++            prof_add(s, 2, t1 - t0);
++            prof_add(s, 3, crate::kernel_ffi::get_time_ns() - t1);
++        }
+     }
+     Some(())
+ }
+@@ -847,7 +918,10 @@ pub fn swiglu_mlp_q(
+     // gate ← silu(gate); gate ← gate ⊙ up. Extracted as
+     // `swiglu_elementwise` so forward.rs's W7 hybrid wrapper
+     // (`swiglu_elementwise_hybrid`) has a CPU fallback target.
++    let t0 = crate::kernel_ffi::get_time_ns();
+     swiglu_elementwise(gate_scratch, up_scratch, intermediate_size);
++    prof_add(6, 0, crate::kernel_ffi::get_time_ns() - t0);
++    prof_add(6, 1, intermediate_size as u64);
+ 
+     // out = matmul(gate, down_w) [hidden_size]
+     let mut out_f32: Vec<f32> = vec![0.0; hidden_size];
+diff --git a/runtime/src/lib.rs b/runtime/src/lib.rs
+index bfed86c6..518d3915 100644
+--- a/runtime/src/lib.rs
++++ b/runtime/src/lib.rs
+@@ -7363,6 +7363,9 @@ pub unsafe extern "C" fn rust_slm_telemetry(
+ pub extern "C" fn rust_slm_telemetry_profile(session_id: u32, on: u32) -> i32 {
+     match slm::session::telemetry(session_id as usize) {
+         Some(t) => {
++            if on == 0 {
++                inference::ops_transformer::prof_dump();
++            }
+             t.set_profile(on != 0);
+             0
+         }
