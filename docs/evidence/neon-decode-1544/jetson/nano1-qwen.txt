@@ -1,0 +1,29 @@
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=2  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 359 ms
+slmos> 
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=1 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process
+[slm] ttft=20456 ms  decode=3.103 tok/s  total=25290 ms tokens=16 bytes=101 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process
+[slm] ttft=20458 ms  decode=3.101 tok/s  total=25295 ms tokens=16 bytes=101 stop=max
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process
+[slm] ttft=20457 ms  decode=3.100 tok/s  total=25296 ms tokens=16 bytes=101 stop=max
+slmos> 

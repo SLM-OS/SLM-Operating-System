@@ -1,0 +1,168 @@
+shell up 10:25:45
+[slm-xload] ~/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
+10 MB 0.77 MB/s
+20 MB 0.81 MB/s
+30 MB 0.82 MB/s
+40 MB 0.8 MB/s
+50 MB 0.82 MB/s
+60 MB 0.83 MB/s
+70 MB 0.83 MB/s
+80 MB 0.77 MB/s
+90 MB 0.78 MB/s
+100 MB 0.78 MB/s
+sent 105454144 in 134.6s
+[slm-xload] kernel: SLM-XLOAD done received=105454144
+  [slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+  [slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm-xload] streamed 105454144 bytes in 134.7s (0.75 MB/s)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261219101805, sha 61fa1117)
+staged image:   none
+active kernel:  kernel_2712.img (7998064 bytes)
+slmos> 
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x981680 val[0]=0x36fe
+    0     14078  175723496  349557610        43690
+    1     14116     28234       2        57808
+    2     14117     28235       2        57808
+    3     14116     28232       0        57807
+  timer_handler_count: 42550
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   1880133         0         0   5640184         0
+    1     28233         0         0     63139         0
+    2     28235         1         0     80701         0
+    3     28232         0         0     69424         0
+  CPU 0 TTBR0: 0x94f000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+slm prompt 0 --raw --max 1 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual
+[slm] ttft=39636 ms  decode=0.000 tok/s  total=39636 ms tokens=1 bytes=7 stop=max
+slmos> 
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=1
+  ttft     : 39636 ms
+  prefill  : 64 tokens, 39629 ms, 1.6 tok/s
+  decode   : 1 tokens, 0 ms total, 0.0 tok/s
+  stop     : max
+  kv_used  : 64 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 0 tokens timed
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 48 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to access a portion of its own address space, but not all of it. When a program accesses a page in its own address space, it is not immediately consumed by the
+[slm] ttft=39626 ms  decode=1.575 tok/s  total=69476 ms tokens=48 bytes=230 stop=max
+slmos> 
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=48
+  ttft     : 39626 ms
+  prefill  : 64 tokens, 39619 ms, 1.6 tok/s
+  decode   : 48 tokens, 29850 ms total, 1.5 tok/s
+  stop     : max
+  kv_used  : 111 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 111 tokens timed
+  rolling  : last 641.93 ms, last 32 avg 637.21 ms = 1.5 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.01 ms  0.01 ms
+    rmsnorm       61  CPU         1.44 ms  1.44 ms
+    matmul-attn  120  CPU         127.50 ms  127.49 ms
+    rope          60  CPU         0.54 ms  0.54 ms
+    gqa           30  CPU         32.64 ms  16.74 ms
+    matmul-mlp    90  CPU         351.63 ms  351.52 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         1.06 ms  1.07 ms
+    lm_head        1  CPU         126.76 ms  126.72 ms
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+slm stats 0 --profile off
+PROF1544 slot=0 ns=4599005155 weights=2477260800 dequant32=0 dot32=0
+PROF1544 slot=1 ns=0 weights=0 dequant32=0 dot32=0
+PROF1544 slot=2 ns=11555733492 weights=2167603200 dequant32=225534995 dot32=138000260
+PROF1544 slot=3 ns=65305772165 weights=13663641600 dequant32=1176855913 dot32=894572527
+PROF1544 slot=4 ns=23410428364 weights=5225472000 dequant32=403060526 dot32=342654723
+PROF1544 slot=5 ns=0 weights=0 dequant32=0 dot32=0
+PROF1544 slot=6 ns=615676004 weights=8064000 dequant32=0 dot32=0
+session 0  prompts=1  tokens_in=64  tokens_out=48
+  ttft     : 39626 ms
+  prefill  : 64 tokens, 39619 ms, 1.6 tok/s
+  decode   : 48 tokens, 29850 ms total, 1.5 tok/s
+  stop     : max
+  kv_used  : 111 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : off, 111 tokens timed
+  rolling  : last 641.93 ms, last 32 avg 637.21 ms = 1.5 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.01 ms  0.01 ms
+    rmsnorm       61  CPU         1.44 ms  1.44 ms
+    matmul-attn  120  CPU         127.50 ms  127.49 ms
+    rope          60  CPU         0.54 ms  0.54 ms
+    gqa           30  CPU         32.64 ms  16.74 ms
+    matmul-mlp    90  CPU         351.63 ms  351.52 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         1.06 ms  1.07 ms
+    lm_head        1  CPU         126.76 ms  126.72 ms
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
