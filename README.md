@@ -85,8 +85,9 @@ boards on 2026-12-15 (UTC) with a rebuild of `602a5e55`.
 - **The CPU path is slower than llama.cpp.** On the Raspberry Pi 5,
   SmolLM2-135M decodes at 21.3 tok/s on one thread (5 cold boots, 2026-12-19),
   against 46.4 tok/s for llama.cpp on one thread and 82.3 on four, and takes
-  0.240 J per token at the wall plug against 0.158 J. Most of the one-thread gap
-  is the clock: SLM-OS leaves the Pi 5 at 1.5 GHz, and Pi OS runs it at 2.4 GHz.
+  0.240 J per token at the wall plug against 0.158 J. SLM-OS leaves the
+  Pi 5 at 1.5 GHz and Pi OS runs it at 2.4 GHz, which explains at most a factor
+  of 1.6 of the 2.2 on one thread.
   SLM-OS's CPU forward pass is also single-threaded
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
   [Source](docs/results.md#other-models-the-cpu-path-and-the-pi-5),

@@ -197,12 +197,16 @@ small margin means a near-tie. Manifests as in the inference table.
 
 | SmolLM2-135M pair | p1 |
 |---|---|
-| SLM-OS CPU (Jetson and Pi 5) vs llama.cpp CUDA | 13 (0.162) |
+| SLM-OS CPU (Jetson and Pi 5) vs llama.cpp CUDA, with the kernels of #1544 | 4 (0.095) |
+| SLM-OS CPU (Jetson and Pi 5) vs llama.cpp CUDA, D1 build | 13 (0.162) |
 | llama.cpp CPU on the Pi 5 vs llama.cpp CUDA | 13 (0.162) |
 
-- The SmolLM2 row predates #1486, which also moved SmolLM2 to llama.cpp's
-  `smollm` split; p1 tokenizes the same before and after (host tokenizer
-  corpus), so the row stands. Not re-run on a board.
+- **With the NEON kernels of #1544 SmolLM2 leaves llama.cpp's text earlier**, at
+  the fifth token instead of the fourteenth: it writes " fundamental" where
+  llama.cpp picks " feature". llama.cpp ranks the two first and second, 0.095
+  apart with CUDA and 0.017 on the Pi 5's CPU, so this is a near-tie. The new
+  kernels round activations to 8 bits, which the D1 build did not do for these
+  weight types; that is the probable cause ([evidence][m-1544]).
 - SLM-OS diverges from llama.cpp only at low-margin steps (0.006 to 0.16). On p3
   llama.cpp's own CPU build diverges at the same step with the same margin.
 - On p1 SLM-OS flips at margin 0.161, a step llama.cpp's CPU build passes. So
@@ -309,7 +313,7 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
 | Llama-3.2-1B-Instruct Q4_K_M, GPU program (Jetson) | D1: **output wrong from the first token** (`slm outcheck` FAIL at step 0, CPU top-2 margin 4.4; [#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431)), so its D1 speed (57.9 tok/s) supports no claim. Fixed since (#1431, #1468): measured with D1's method in [Llama-3.2-1B against Linux](#llama-32-1b-against-linux-jetson), 57.12 tok/s decode | CUDA: tg256 69.4 tok/s, TTFT 41.1 ms (D1) | D1: [SLM-OS][m-js1], [Linux][m-jl32] |
 | Llama-3.2-1B, CPU path (Jetson) | correct output; 0.474 tok/s, TTFT 142.5 s (n=5, **[below method]**: 1 boot) | `-t 1` 5.82 tok/s; `-t 6` 29.5 tok/s | same |
 | SmolLM2-135M-Instruct Q4_K_M, GPU | **no GPU program**: hidden size 576 is not a multiple of 256, so `--gpu auto` runs the CPU path | CUDA: tg256 197.5 tok/s | [Linux][m-jlsmol] |
-| SmolLM2-135M, CPU path, one thread (Jetson) | **36.65 tok/s**, TTFT 1.65 s (n=5, **[below method]**: 1 boot) with the kernels of #1544; D1: 2.744 tok/s, TTFT 22.9 s (n=15, 3 boots) | `-t 1` 40.6 tok/s | SLM-OS: [#1544][m-1544], D1 Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jlsmol] |
+| SmolLM2-135M, CPU path, one thread (Jetson) | With the kernels of #1544 (**[below method]**: 1 boot): **31.67 tok/s** over 256 tokens (n=3), 36.65 over 16 (n=5), TTFT 1.65 s; D1: 2.744 tok/s over 16, TTFT 22.9 s (n=15, 3 boots). Decode slows as the context grows | `-t 1` 40.6 tok/s over 128 tokens | SLM-OS: [#1544][m-1544], D1 Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jlsmol] |
 | Qwen2.5-1.5B, CPU path, one thread (Jetson) | **3.10 tok/s**, TTFT 20.5 s (n=5, **[below method]**: 1 boot) with the kernels of #1544; D1: 0.395 tok/s [0.395-0.396], TTFT 160.8 s (n=6) | `-t 1` 4.80 tok/s (decode); `-t 6` 23.45 tok/s | SLM-OS: [#1544][m-1544], D1 Jetson boots [1][m-js1], [2][m-js2], [3][m-js3]; [Linux][m-jl] |
 | Qwen2.5-1.5B on the Pi 5 | **does not run** (see below) | `-t 4`: tg128 10.75 tok/s (board thermally throttled) | [Linux][m-pl] |
 | SmolLM2-135M, CPU path, one thread (Pi 5) | **21.34 tok/s**, TTFT 2.37 s (n=5 cold boots) with the kernels of #1544; D1: 1.470 tok/s, TTFT 40.7 s (n=5, **[below method]**: 1 boot) | llama-server `-t 1` 46.40 tok/s; llama-bench `-t 1` 52.7, `-t 4` 75.4 tok/s | [#1544][m-1544], [D1 SLM-OS][m-ps], [Linux][m-pl] |
@@ -320,16 +324,20 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   from the D1-method run of 2026-12-08
   ([Llama-3.2-1B against Linux](#llama-32-1b-against-linux-jetson)).
 - **The CPU path is still slower than llama.cpp, by 2.2 times on the Pi 5**
-  (SmolLM2, one thread, 21.34 against 46.40 tok/s). D1's build was 12 times
-  slower on the Jetson for Qwen and about 31 times on the Pi 5. The cause was
-  that 89.5 % of SmolLM2's weights (Q5_0, Q8_0 and Q6_K) had no NEON kernel,
-  and the existing Q4_K kernel loaded its vectors byte by byte
+  (SmolLM2, one thread, 21.34 against llama-server's 46.40 tok/s on the same
+  prompt and 256 tokens; 2.5 times against llama-bench's 52.7). D1's build was
+  12 times slower on the Jetson for Qwen, and 32 and 36 times on the Pi 5
+  against the same two figures. The main cause was that 89.5 % of SmolLM2's
+  weights (Q5_0, Q8_0 and Q6_K) had no NEON kernel, and the existing Q4_K
+  kernel loaded its vectors byte by byte
   ([#1544](https://github.com/SLM-OS/SLM-Operating-System/issues/1544),
   [evidence][m-1544]).
-- **What is left of the Pi 5 gap.** Most of it is the clock: SLM-OS leaves the
-  CPU at the firmware's 1.5 GHz and Pi OS ran at 2.4 GHz, a factor of at most
-  1.6. The other 1.36 is work per token: attention over the KV cache takes about
-  a quarter of a decode step, and SiLU, softmax and RoPE are still scalar
+- **What is left of the Pi 5 gap (an estimate).** SLM-OS leaves the CPU at the
+  firmware's 1.5 GHz and Pi OS ran at 2.4 GHz, so the clock explains at most a
+  factor of 1.6 of the 2.17. That leaves at least 1.36 for work per token. No
+  run at 2.4 GHz and no profile of llama.cpp exist to confirm the split. In
+  SLM-OS's own profile, attention over the KV cache takes about a quarter of a
+  decode step, and SiLU and softmax are still scalar
   ([#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633)).
   SLM-OS's CPU forward pass is also single-threaded
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)), so
@@ -758,7 +766,8 @@ and the USB devices, so it is not comparable with the on-board VDD_IN readings
 above. Each figure is mean ± sample standard deviation over n windows, one per
 cold boot. Method, raw readings and analysis: [`evidence/d1-power/`][pw].
 
-**Conditions.** SLM-OS is a rebuild of D1's commit `602a5e55` with D1's flags.
+**Conditions.** SLM-OS is a rebuild of D1's commit `602a5e55` with D1's flags,
+except in the Pi 5 column marked #1544 (conditions below that table).
 Idle and decode windows are at least 70 s long. A Jetson decode window repeats
 the 64-token prompt p1 with 256 output tokens, back to back. Energy per token is
 the window's energy over the tokens generated in it, so prompt processing is
@@ -842,10 +851,13 @@ the best value in a row where a difference is shown.
   thread and 1.7 times at four. Before the NEON kernels of
   [#1544](https://github.com/SLM-OS/SLM-Operating-System/issues/1544) it used 20
   and 22 times. The first column was measured on 2026-12-19 with the same
-  board, outlet, model, prompt and window rules ([evidence][m-1544]); the others
-  are from 2026-12-15. With idle power subtracted SLM-OS now uses less than
-  llama.cpp, which fits its lower clock (1.5 against 2.4 GHz) and does not show
-  better code: the whole-board figure is what a user pays.
+  board, outlet, model, prompt and analysis ([evidence][m-1544]); the others
+  are from 2026-12-15. Two things differ: the image (PR #1632 with default
+  flags), and the window, which holds five requests after a discarded first one
+  where the old build's held a single 214 s request. With idle power
+  subtracted SLM-OS now uses less than llama.cpp, which fits its lower clock
+  (1.5 against 2.4 GHz) and does not show better code: the whole-board figure is
+  what a user pays.
   Every window holds whole requests, prompt processing included: 17 % of
   SLM-OS's window (19 % before) and 13 % and 7 % of llama.cpp's. Clocks
   were not matched: Pi OS ran its default `ondemand` governor, and at four
@@ -898,7 +910,7 @@ context` timed a scheduler call that did not switch, #1394). Linux uses
 `scripts/bench/linux-kbench.c`, run as root under SCHED_FIFO, with the same
 counter (CNTVCT), iteration counts and one sample per event. CPU clocks: Jetson
 1728 MHz on both OSes; Pi 5 2400 MHz on Pi OS. SLM-OS never sets the Pi 5's
-clock, and it read 1500 MHz on 2026-12-18 and 2026-12-19 (it was not read
+clock, and it read 1500 MHz on 2026-12-19 ([evidence][m-1544]; it was not read
 during D1), so the Pi 5 comparison is probably at unequal clocks.
 
 **These comparisons favour SLM-OS by construction.** SLM-OS's benchmark tasks
