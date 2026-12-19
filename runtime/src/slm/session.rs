@@ -82,6 +82,15 @@ pub enum ForwardPath {
     Cpu,
 }
 
+impl ForwardPath {
+    /// Whether a prompt on this path gets the CPU clock boost (#1544). Not
+    /// [`ForwardPath::Program`], where the CPU mostly waits for the GPU; a
+    /// program that fails mid-prompt finishes on the CPU without it.
+    pub fn steps_on_cpu(self) -> bool {
+        self != ForwardPath::Program
+    }
+}
+
 /// `SLM_PATH_*`, the FFI form of [`ForwardPath`].
 pub const PATH_PROGRAM: u32 = 0;
 pub const PATH_PER_OP: u32 = 1;
@@ -891,6 +900,22 @@ pub fn count() -> usize {
     slots.iter().filter(|s| !matches!(s, Slot::Empty)).count()
 }
 
+/// Test-only: empty the slot of a prompt whose task was killed. The session
+/// itself was on that task's stack and is lost.
+#[cfg(feature = "boot_test_hooks")]
+pub fn abandon_lease_for_test(index: usize) {
+    let leased = {
+        let _g = SESSION_LOCK.lock_irqsave();
+        // SAFETY: lock held.
+        let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
+        match &slots[index] {
+            Slot::Leased(_) => core::mem::replace(&mut slots[index], Slot::Empty),
+            _ => Slot::Empty,
+        }
+    };
+    drop(leased);
+}
+
 #[cfg(test)]
 pub(crate) fn reset_for_tests() {
     let old: [Slot; SLM_MAX_SESSIONS] = {
@@ -1138,6 +1163,13 @@ mod tests {
             !with_session(idx, |s| s.stop_requested()).expect("slot"),
             "a stale stop must not cancel the next prompt",
         );
+    }
+
+    #[test]
+    fn only_the_gpu_program_path_leaves_the_cpu_clock_alone() {
+        assert!(ForwardPath::Cpu.steps_on_cpu());
+        assert!(ForwardPath::PerOp.steps_on_cpu());
+        assert!(!ForwardPath::Program.steps_on_cpu());
     }
 
     #[test]

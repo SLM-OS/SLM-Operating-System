@@ -31,7 +31,7 @@ Interactive shell, command surface, observability commands, multi-session.
 | Jetson RJ45 / PCIe C8 (`c8`, `rtl`, `pcietrain`, `rtldiag`, #25) | — | — | ✅ | — |
 | Kernel-replace admin (`kernel status/stage/activate/promote/rollback`) | 🟡 no boot volume | ✅ tryboot-driven | 🟡 no boot volume | 🟡 no boot volume |
 | GPU shell | 🟡 `gpu` (switches and status; no GPU) | 🟡 Same | ✅ `gpu`, `nvgpu cold [step]`, `nvgpu cold check`, `nvgpu oplib cold` | 🟡 `gpu init/sec2/vram/regs` (bring-up only) |
-| Clocks and temperature (`clocks`, `thermal`, `cpu ndiv`) | — | 🟡 `mboxclk` | ✅ | — |
+| Clocks and temperature (`clocks`, `thermal`, `cpu ndiv`) | — | 🟡 `thermal` (no fan control), `mboxclk` | ✅ | — |
 | Multi-session TCP shell (port 2323) | ✅ | ✅ | ✅ (RJ45 and USB CDC-ECM) | ✅ |
 | Telnet protocol (IAC, ECHO, SGA, NAWS, TERMINAL-TYPE, IAC IP→Ctrl+C) | ✅ | ✅ | ✅ (RJ45 and USB CDC-ECM) | ✅ |
 | Up/down arrow command history (#434, 32 × 128 B per session) | ✅ | ✅ | ✅ | ✅ |

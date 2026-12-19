@@ -285,6 +285,53 @@ static void test_get_clock_rate_measured_layout(void)
                             bcm_mailbox_build_get_clock_rate_measured);
 }
 
+/* The ARM clock's maximum, the temperature and the throttle word (#1544). */
+static void test_thermal_tags_layout(void)
+{
+    TEST_ASSERT_EQUAL_HEX32(0x00030004u, BCM_TAG_GET_MAX_CLOCK_RATE);
+    TEST_ASSERT_EQUAL_HEX32(0x00030006u, BCM_TAG_GET_TEMPERATURE);
+    TEST_ASSERT_EQUAL_HEX32(0x00030046u, BCM_TAG_GET_THROTTLED);
+    TEST_ASSERT_EQUAL_UINT32(3u, BCM_CLOCK_ARM);
+
+    verify_get_clock_layout(BCM_TAG_GET_MAX_CLOCK_RATE,
+                            bcm_mailbox_build_get_max_clock_rate);
+
+    uint32_t buf[BCM_PROP_BUF_WORDS];
+    memset(buf, 0xA5, sizeof(buf));
+    bcm_mailbox_build_get_temperature(buf);
+    static const uint32_t temperature[BCM_PROP_BUF_WORDS] = {
+        32u, 0u, 0x00030006u, 8u, 0u, 0u, 0u, 0u,
+    };
+    TEST_ASSERT_EQUAL_INT(0, memcmp(temperature, buf, sizeof(buf)));
+
+    /* Payload word 0: clears none of the since-boot bits. */
+    memset(buf, 0xA5, sizeof(buf));
+    bcm_mailbox_build_get_throttled(buf);
+    static const uint32_t throttled[BCM_PROP_BUF_WORDS] = {
+        32u, 0u, 0x00030046u, 4u, 0u, 0u, 0u, 0u,
+    };
+    TEST_ASSERT_EQUAL_INT(0, memcmp(throttled, buf, sizeof(buf)));
+}
+
+static void test_throttled_names(void)
+{
+    char s[56];
+    bcm_throttled_names(0u, s, sizeof(s));
+    TEST_ASSERT_EQUAL_STRING("none", s);
+    bcm_throttled_names(BCM_THROTTLED_UNDERVOLTAGE, s, sizeof(s));
+    TEST_ASSERT_EQUAL_STRING("under-voltage", s);
+    bcm_throttled_names(0xFu, s, sizeof(s));
+    TEST_ASSERT_EQUAL_STRING("under-voltage,freq-capped,throttled,soft-temp-limit", s);
+    /* 0x50000: both since boot, nothing now. */
+    bcm_throttled_names(0x50000u, s, sizeof(s));
+    TEST_ASSERT_EQUAL_STRING("none", s);
+    bcm_throttled_names(0x50000u >> BCM_THROTTLED_SINCE_BOOT_SHIFT, s, sizeof(s));
+    TEST_ASSERT_EQUAL_STRING("under-voltage,throttled", s);
+    char tiny[6];
+    bcm_throttled_names(0xFu, tiny, sizeof(tiny));
+    TEST_ASSERT_EQUAL_STRING("under", tiny);
+}
+
 static void test_buffer_word_count_is_12(void)
 {
     /* The 12-word buffer envelope is load-bearing for the
@@ -314,6 +361,8 @@ int test_suite_bcm_mailbox(void)
     RUN_TEST(test_get_clock_state_layout);
     RUN_TEST(test_get_clock_rate_layout);
     RUN_TEST(test_get_clock_rate_measured_layout);
+    RUN_TEST(test_thermal_tags_layout);
+    RUN_TEST(test_throttled_names);
     RUN_TEST(test_buffer_word_count_is_12);
 
     return UnityEnd();

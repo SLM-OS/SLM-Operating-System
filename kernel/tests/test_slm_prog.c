@@ -20,6 +20,7 @@
 #include "../gpu/nvidia/ga10b_chan.h"
 #include "../gpu/nvidia/ga10b_prog.h"
 #include "../gpu/nvidia/ga10b_qmd.h"
+#include "../include/cpu_boost.h"
 #include "../include/oplib_gpu_as.h"
 #include "../include/slm_ffi.h"
 #include "../include/slm_prog.h"
@@ -2156,6 +2157,89 @@ static void test_e2e_hang_recovers_and_stays_on_the_gpu(void)
     fake_down();
 }
 
+/* A CPU clock that counts its calls (#1544). */
+static volatile uint32_t g_clk_calls;
+static uint32_t g_clk_hz;
+
+static int clk_get(uint32_t *hz)
+{
+    g_clk_calls++;
+    *hz = g_clk_hz;
+    return 0;
+}
+
+static int clk_max(uint32_t *hz)
+{
+    g_clk_calls++;
+    *hz = CPU_BOOST_TARGET_HZ;
+    return 0;
+}
+
+static int clk_set(uint32_t hz)
+{
+    g_clk_calls++;
+    g_clk_hz = hz;
+    return 0;
+}
+
+static const struct cpu_boost_ops g_clk_ops = {
+    .get_rate = clk_get, .get_max = clk_max, .set_rate = clk_set,
+};
+
+static int32_t holders_cb(void *user, uint32_t id, const uint8_t *b, size_t n)
+{
+    (void)id;
+    (void)b;
+    (void)n;
+    struct cpu_boost_status st;
+    cpu_boost_get_status(&st);
+    uint32_t *most = (uint32_t *)user;
+    if (st.holders > *most) {
+        *most = st.holders;
+    }
+    return 1;
+}
+
+/* A prompt on the GPU program leaves the CPU clock alone (#1544). The same
+ * prompt on the CPU path is the control. */
+static void test_e2e_gpu_prompt_leaves_the_cpu_clock_alone(void)
+{
+    uint8_t text[64];
+    int32_t text_len = rust_slm_golden_record(slm_golden_greedy_start, greedy_len(),
+                                              "prompt.text", text, sizeof(text));
+    TEST_ASSERT_TRUE(text_len > 0);
+    static const uint32_t modes[] = { SLM_GPU_ON, SLM_GPU_CPU };
+    uint32_t most[2] = { 0, 0 };
+    for (uint32_t i = 0; i < 2u; i++) {
+        TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+        g_clk_calls = 0;
+        g_clk_hz = 1500000000u;
+        TEST_ASSERT_EQUAL_INT(0, cpu_boost_start(&g_clk_ops));
+        fake_up();
+        int idx = -1;
+        tiny_load(&idx);
+        int32_t s = -1;
+        open_greedy(idx, &s);
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_session_configure((uint32_t)s, modes[i], 4u));
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_prompt_ex((uint32_t)s, text, (size_t)text_len,
+                                                    SLM_PROMPT_RAW, 4u, holders_cb, NULL,
+                                                    &most[i]));
+        SlmSessionGpuC g;
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_session_gpu_info((uint32_t)s, &g));
+        TEST_ASSERT_EQUAL_UINT32(i == 0 ? SLM_PATH_PROGRAM : SLM_PATH_CPU, g.path);
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close((uint32_t)s));
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_unload((uint32_t)idx));
+        rust_slm_test_reset();
+        fake_down();
+        if (i == 0) {
+            TEST_ASSERT_EQUAL_UINT32(0u, g_clk_calls);
+        }
+    }
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    TEST_ASSERT_EQUAL_UINT32(0u, most[0]);
+    TEST_ASSERT_EQUAL_UINT32(1u, most[1]);
+}
+
 /* #1159 through the production FFI: an idle GPU session is closed while
  * another VM writer holds the lock past the close's wait. The close is
  * deferred and the program's pin is dropped, but its weights PTEs stay
@@ -2251,6 +2335,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_e2e_build);
     RUN_TEST(test_e2e_hang_falls_back_to_cpu);
     RUN_TEST(test_e2e_hang_recovers_and_stays_on_the_gpu);
+    RUN_TEST(test_e2e_gpu_prompt_leaves_the_cpu_clock_alone);
     RUN_TEST(test_e2e_unload_waits_for_a_deferred_close);
     RUN_TEST(test_e2e_golden_reports_divergence);
     return UnityEnd();

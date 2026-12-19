@@ -50,6 +50,7 @@ struct cpu_boost_status {
     uint32_t reaped;            /* holders whose task was gone */
     uint32_t raise_failures;
     uint32_t restore_failures;  /* attempts, each retried */
+    uint32_t warnings;          /* log lines printed about the two above */
 };
 
 /*
@@ -83,6 +84,8 @@ extern const struct cpu_boost_ops cpu_boost_mailbox_ops;
 uint32_t cpu_boost_begin_as_for_test(struct task *t);
 /* The governor task, NULL if it is not alive. */
 struct task *cpu_boost_governor_for_test(void);
+/* Use `ms` instead of CPU_BOOST_PERIOD_MS, to keep the tests short. */
+void cpu_boost_set_period_for_test(uint32_t ms);
 /* Kill the governor, remove the backend and clear every counter. Makes no
  * clock call. Returns false if the governor did not go away. */
 bool cpu_boost_reset_for_test(void);

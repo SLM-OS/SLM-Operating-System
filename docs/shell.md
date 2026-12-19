@@ -296,6 +296,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `rcediag` | Jetson | Camera firmware (RCE) handshake |
 | `rtl ...` † | Jetson, networking | RTL8168 (RJ45) state, counters, registers, link tests |
 | `rtldiag` | Jetson, networking | RTL8168 and C8 register probe |
+| `thermal [log <ms>]` | Pi 5 | SoC temperature, ARM clock (set, measured, maximum), throttling now and since boot, and the [clock boost for SLM prompts](pi5-baremetal-status.md#cpu-clock). `log` as on the Jetson |
 | `thermal [fan [auto\|<0-255>] \| log <ms>]` | Jetson | Temperatures and fan. `thermal log <ms>` prints them with per-CPU liveness on the console; `log 0` stops it |
 | `xhci` | Jetson | USB controller state |
 | `xhcidiag` | Jetson, networking | USB controller access probe |

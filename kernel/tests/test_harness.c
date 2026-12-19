@@ -395,6 +395,9 @@ static int harness_run_suites(void)
     /* Killed Lua tasks give their resources back (#1555). After the Lua
      * suites: a regression here leaks Lua states they would miss. */
     RUN_SUITE(test_suite_lua_task_kill);
+    /* The CPU clock boost for SLM prompts (#1544), on a fake clock. Leaves
+     * no task behind. */
+    RUN_SUITE(test_suite_cpu_boost);
 #endif
     /* SLM GPU dispatch counter FFI tests — outside the !X86_64 gate
      * because the suite calls only `slm_runtime_dispatch_stats` /

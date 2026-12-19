@@ -32,6 +32,7 @@
 #include "smp.h"
 #include "spinlock.h"
 #include "task.h"
+#include "timer.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -39,17 +40,24 @@
  * killed ones the governor has not found yet. */
 #define BOOST_MAX_HOLDERS   8u
 
-/* A task that is RUNNING but current on no CPU for this many looks in a row
- * ended with its CPU: a kernel fault on a Pi 5 secondary powers the CPU off
- * under the task (exceptions.c), and nothing marks the task. One look could
- * fall inside a context switch. */
-#define BOOST_LOST_LOOKS    2u
+/* A task that is RUNNING but current on no CPU, in looks at least this far
+ * apart, ended with its CPU: a kernel fault on a Pi 5 secondary powers the
+ * CPU off under the task (exceptions.c) and nothing marks the task. Once the
+ * CPU is started again another task is current there. One look could fall
+ * inside a context switch. */
+#define BOOST_LOST_MS       (period_ms / 2u)
+
+#if defined(ENABLE_BOOT_TESTS)
+static _Atomic uint32_t period_ms = CPU_BOOST_PERIOD_MS;
+#else
+static const uint32_t period_ms = CPU_BOOST_PERIOD_MS;
+#endif
 
 struct boost_holder {
     uint32_t token;             /* 0: free */
     struct task *task;
     uint32_t generation;        /* the slot may hold another task later */
-    uint32_t lost_looks;
+    uint64_t lost_since;        /* first look that found it lost; 0: not */
 };
 
 /* boost_lock covers all of it except `ops`, set once before the governor
@@ -69,6 +77,7 @@ static struct {
     uint32_t reaped;
     uint32_t raise_failures;
     uint32_t restore_failures;
+    uint32_t warnings;
 } boost;
 
 /* Governor only: one line when a failure starts, not one per prompt or per
@@ -107,9 +116,14 @@ static bool holder_is_dead(struct boost_holder *h)
     }
     if (__atomic_load_n(&h->task->state, __ATOMIC_ACQUIRE) == TASK_RUNNING &&
         !task_is_current_somewhere(h->task)) {
-        return ++h->lost_looks >= BOOST_LOST_LOOKS;
+        const uint64_t now = timer_get_count();
+        if (h->lost_since == 0) {
+            h->lost_since = now;
+            return false;
+        }
+        return now - h->lost_since >= timer_get_frequency() * BOOST_LOST_MS / 1000u;
     }
-    h->lost_looks = 0;
+    h->lost_since = 0;
     return false;
 }
 
@@ -165,7 +179,7 @@ static uint32_t begin_as(struct task *t)
         token = boost.last_token;
         h->task = t;
         h->generation = t->generation;
-        h->lost_looks = 0;
+        h->lost_since = 0;
         h->token = token;
         break;
     }
@@ -217,13 +231,23 @@ static void set_raised(bool raised, uint32_t saved_hz)
     spin_unlock_irqrestore(&boost_lock, flags);
 }
 
-static void raise_failed(const char *what, int rc, uint32_t hz)
+/* Whether to print about a failure: only when it starts. */
+static bool failure_is_new(bool *failing)
+{
+    if (*failing) {
+        return false;
+    }
+    *failing = true;
+    count_locked(&boost.warnings);
+    return true;
+}
+
+static void raise_failed(const char *what, int rc)
 {
     count_locked(&boost.raise_failures);
-    if (!raise_failing) {
-        raise_failing = true;
-        WARN("cpu_boost: %s (rc=%d, clock %u Hz); prompts run at the clock "
-             "the CPU has", what, rc, hz);
+    if (failure_is_new(&raise_failing)) {
+        WARN("cpu_boost: %s (rc=%d); prompts run at the clock the CPU has",
+             what, rc);
     }
 }
 
@@ -242,7 +266,7 @@ static void raise_clock(void)
         uint32_t now = 0;
         const int rc = ops->get_rate(&now);
         if (rc != 0 || now == 0) {
-            raise_failed("cannot read the CPU clock, not raising it", rc, now);
+            raise_failed("cannot read the CPU clock, not raising it", rc);
             return;
         }
         if (now >= target) {
@@ -254,21 +278,20 @@ static void raise_clock(void)
     /* A failed call may still have changed the clock (the reply came too
      * late), so `raised` stays and the saved rate is set again at the end. */
     const int rc = ops->set_rate(target);
-    uint32_t now = 0;
     if (rc != 0) {
-        raise_failed("raising the CPU clock failed", rc, now);
+        raise_failed("raising the CPU clock failed", rc);
         return;
     }
+    uint32_t now = 0;
     const int read_rc = ops->get_rate(&now);
     if (read_rc != 0 || now <= boost.saved_hz) {
-        raise_failed("the CPU clock did not rise", read_rc, now);
+        raise_failed("the CPU clock did not rise", read_rc);
         return;
     }
     count_locked(&boost.raises);
     if (now == target) {
         raise_failing = false;
-    } else if (!raise_failing) {
-        raise_failing = true;
+    } else if (failure_is_new(&raise_failing)) {
         WARN("cpu_boost: asked for %u Hz, the CPU clock is at %u Hz", target, now);
     }
 }
@@ -290,11 +313,10 @@ static void restore_clock(void)
         return;
     }
     count_locked(&boost.restore_failures);
-    if (!restore_failing) {
-        restore_failing = true;
+    if (failure_is_new(&restore_failing)) {
         WARN("cpu_boost: the CPU clock is NOT back at %u Hz (set rc=%d, read "
              "rc=%d, %u Hz); retrying every %u ms", saved, rc, read_rc, now,
-             CPU_BOOST_PERIOD_MS);
+             period_ms);
     }
 }
 
@@ -319,7 +341,7 @@ static void governor_entry(void *arg)
     (void)arg;
     for (;;) {
         governor_step();
-        task_sleep_ms(CPU_BOOST_PERIOD_MS);
+        task_sleep_ms(period_ms);
     }
 }
 
@@ -388,6 +410,7 @@ void cpu_boost_get_status(struct cpu_boost_status *out)
         .reaped = boost.reaped,
         .raise_failures = boost.raise_failures,
         .restore_failures = boost.restore_failures,
+        .warnings = boost.warnings,
     };
     for (uint32_t i = 0; i < BOOST_MAX_HOLDERS; i++) {
         out->holders += boost.holders[i].token != 0 ? 1u : 0u;
@@ -434,6 +457,11 @@ uint32_t cpu_boost_begin_as_for_test(struct task *t)
 struct task *cpu_boost_governor_for_test(void)
 {
     return governor_if_alive();
+}
+
+void cpu_boost_set_period_for_test(uint32_t ms)
+{
+    period_ms = ms;
 }
 
 bool cpu_boost_reset_for_test(void)
