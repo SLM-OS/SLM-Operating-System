@@ -146,7 +146,10 @@ blocked task is taken out of its wait and a queued one off its run queue; a
 running one stops the next time it enters the scheduler. The call waits for
 that for up to 1 s and returns `false` if the task is still running then. It
 also refuses an unknown or finished id, the calling task, the idle tasks and a
-task that holds a `pi_mutex`.
+task that holds a `pi_mutex`. A task inside an SLM prompt is asked to stop and
+ends once the prompt has given back what it held, as for the shell's `kill`
+(#1636); the call waits up to 5 s for that and returns `false` if the prompt
+has not stopped by then (the task still ends when it does).
 
 A killed Lua task gives back its context slot, its Lua memory and its message
 subscriptions (#1555), but none of its Lua code runs after the kill: `__gc`

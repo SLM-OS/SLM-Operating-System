@@ -15,6 +15,7 @@
 #include "pmm.h"
 #include "sched.h"
 #include "task.h"
+#include "kill_defer.h"
 #include "shell.h"
 #include "shell_internal.h"
 #include "shell_session.h"
@@ -2266,9 +2267,12 @@ static int l_task_create(lua_State *L) {
  * is refused. (It used to call scheduler_remove_task + task_destroy, which
  * did nothing to a blocked task yet returned true, and left a READY task
  * dequeued but unreclaimed.) Refuses the calling task (task_exit is the
- * path for self-termination) and the idle task id 0. Returns true when the
- * task was killed and its slot reclaimed, false on any refusal (unknown
- * id, idle, self, already terminated, holds a lock, did not settle).
+ * path for self-termination) and the idle task id 0. A task inside an SLM
+ * prompt is asked to stop and ends when the prompt has released what it held
+ * (task_kill_deferring, #1636). Returns true when the task was killed and
+ * its slot reclaimed, false on any refusal (unknown id, idle, self, already
+ * terminated, holds a lock, did not settle) and while such a kill is still
+ * pending after KILL_DEFER_WAIT_MS.
  */
 static int l_task_kill(lua_State *L) {
     if (!L) return 0;
@@ -2294,7 +2298,9 @@ static int l_task_kill(lua_State *L) {
         return 1;
     }
 
-    lua_pushboolean(L, task_kill(t, gen) == TASK_KILL_OK);
+    /* As the shell's `kill`: a task inside an SLM prompt is asked to stop and
+     * ends once the prompt released what it held (#1636). */
+    lua_pushboolean(L, task_kill_deferring(t, gen) == TASK_KILL_OK);
     return 1;
 }
 

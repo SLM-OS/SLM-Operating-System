@@ -554,6 +554,23 @@ static void test_boost_ends_when_a_sleeping_prompt_is_killed(void)
     teardown_prompt();
 }
 
+/* The shell's `kill` and Lua's slm.task_kill stop a prompt and end its task
+ * only after the prompt returned (#1636): the prompt ends its own boost, as
+ * for `slm stop`, and the governor reaps nothing. The raw kills above and
+ * below still stop the task at once; the governor covers those. */
+static void after_deferred_kill(const char *what)
+{
+    TEST_ASSERT_TRUE(test_wait_until("killed prompt reclaimed", job_task_is_gone,
+                                     NULL, TEST_WAIT_S(3)) >= 0);
+    TEST_ASSERT_FALSE(job.done);
+    TEST_ASSERT_TRUE_MESSAGE(wait_restored(what), "the clock was not restored after a kill");
+    TEST_ASSERT_EQUAL_UINT32(0u, status().reaped);
+    TEST_ASSERT_EQUAL_UINT32(1u, status().restores);
+    /* The prompt gave back its session and the registry lock. */
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_busy(job.session));
+    TEST_ASSERT_EQUAL_UINT32(0u, rust_slm_test_abandon_prompt(job.session));
+}
+
 static void test_boost_ends_on_shell_kill(void)
 {
     setup_prompt();
@@ -563,7 +580,7 @@ static void test_boost_ends_on_shell_kill(void)
     char verb[] = "kill";
     char *argv[2] = { verb, num };
     TEST_ASSERT_EQUAL_INT(0, cmd_kill(2, argv));
-    after_kill("shell kill");
+    after_deferred_kill("shell kill");
     teardown_prompt();
 }
 
@@ -579,7 +596,7 @@ static void test_boost_ends_on_lua_task_kill(void)
     const int rc = lua_slm_dostring(L, script);
     lua_slm_close(L);
     TEST_ASSERT_EQUAL_INT(0, rc);
-    after_kill("slm.task_kill");
+    after_deferred_kill("slm.task_kill");
     teardown_prompt();
 }
 

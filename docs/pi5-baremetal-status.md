@@ -250,9 +250,10 @@ removes its entry. One whose task was killed can't, so the `cpu_boost` task
 checks every 500 ms that each registered task still exists (same slot
 generation, not terminated, not lost with a CPU that was powered off), and
 drops the entry if not. The clock therefore returns at once after a normal end,
-an error, `slm stop`, Ctrl-C or a closed connection. After a kill it takes
-about half a second: `kill` reports the task as terminated while the clock is
-still up. A prompt that faults on a secondary CPU takes that CPU down, and the
+an error, `slm stop`, Ctrl-C or a closed connection, and after the shell's
+`kill` or Lua's `slm.task_kill`, which stop the prompt before they end its task
+(#1636). After a raw `task_kill()` from kernel code it takes about half a
+second. A prompt that faults on a secondary CPU takes that CPU down, and the
 clock comes back only after the CPU supervisor has started the CPU again.
 
 `reboot`, `shutdown` and `kernel activate` in mid-prompt neither wait for the

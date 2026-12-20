@@ -10,6 +10,7 @@
 #include "uart.h"
 #include "elf.h"
 #include "task.h"
+#include "kill_defer.h"
 #include "sched.h"
 #include "string.h"
 #include <stdint.h>
@@ -298,11 +299,17 @@ int cmd_kill(int argc, char *argv[])
      * refuses a task that holds a pi_mutex. The old sequence here (plain
      * TERMINATED store, scheduler_remove_task, task_destroy) left a blocked
      * target linked in its wait. The generation pins the slot looked up
-     * above. */
-    int rc = task_kill(target, target_gen);
+     * above. A task inside an SLM prompt is asked to stop instead and ends
+     * once the prompt has released its gate, session, locks and memory
+     * (#1636, kill_defer.h). */
+    int rc = task_kill_deferring(target, target_gen);
     switch (rc) {
     case TASK_KILL_OK:
         shell_puts("Task terminated.\r\n");
+        return 0;
+    case TASK_KILL_PENDING:
+        shell_puts("Kill pending: the task is in an SLM prompt that has not "
+                   "stopped yet; it ends when the prompt does\r\n");
         return 0;
     case TASK_KILL_ALREADY:
         shell_printf("Task %lu is already terminated\r\n", (unsigned long)pid);

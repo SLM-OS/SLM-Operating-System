@@ -414,6 +414,15 @@ extern "C" {
     /// Drop the registration `token` names; 0 is ignored.
     fn cpu_boost_end(token: u32);
 
+    /// Open a kill-deferred section on the calling task
+    /// (`kernel/include/kill_defer.h`, #1636). False if a kill is pending:
+    /// take nothing.
+    fn kill_defer_enter() -> bool;
+    /// Close it. Does not return if a kill came meanwhile: the task ends.
+    fn kill_defer_exit();
+    /// Whether a kill is pending for the calling task.
+    fn kill_defer_requested() -> bool;
+
     // -------------------------------------------------------------------------
     // IPC - Message Queues
     // -------------------------------------------------------------------------
@@ -724,6 +733,32 @@ impl Drop for CpuBoost {
         // SAFETY: any token is accepted; an unknown one is ignored.
         unsafe { cpu_boost_end(self.0) }
     }
+}
+
+/// Run `f` in a kill-deferred section (`kernel/include/kill_defer.h`,
+/// #1636): a `kill` of this task meanwhile becomes a request that
+/// [`kill_requested`] reports, and the task ends only after `f` returned and
+/// everything it owned was dropped. `None`, without running `f`, if a kill
+/// is already pending. Task context.
+///
+/// `f`'s result must not own anything that needs dropping: the task may end
+/// before the caller sees it.
+pub fn kill_deferred<R: Copy, F: FnOnce() -> R>(f: F) -> Option<R> {
+    // SAFETY: no arguments; the kernel records the calling task.
+    if !unsafe { kill_defer_enter() } {
+        return None;
+    }
+    let r = f();
+    // SAFETY: `f` and all it owned are dropped by now. May not return.
+    unsafe { kill_defer_exit() };
+    Some(r)
+}
+
+/// Whether someone killed this task while it is in a
+/// [`kill_deferred`] section: stop and return.
+pub fn kill_requested() -> bool {
+    // SAFETY: no arguments; reads the calling task's word.
+    unsafe { kill_defer_requested() }
 }
 
 /// Get the current task's ID.

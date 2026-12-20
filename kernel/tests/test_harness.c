@@ -398,6 +398,9 @@ static int harness_run_suites(void)
     /* The CPU clock boost for SLM prompts (#1544), on a fake clock. Leaves
      * no task behind. */
     RUN_SUITE(test_suite_cpu_boost);
+    /* A killed prompt gives back its gate, session, registry lock and heap
+     * (#1636). */
+    RUN_SUITE(test_suite_prompt_kill);
 #endif
     /* SLM GPU dispatch counter FFI tests — outside the !X86_64 gate
      * because the suite calls only `slm_runtime_dispatch_stats` /
