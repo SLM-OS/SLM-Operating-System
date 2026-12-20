@@ -46,6 +46,7 @@ SLM-OS boots to an interactive shell on Pi 5 hardware with all kernel subsystems
 | Performance benchmarks | ✅ Working | `bench all` — context switch, IRQ, IPC, stats |
 | UART RX (input) | ✅ Working | PL011 RX works with preemptive scheduling active |
 | Timer sleep | ✅ Working | sleep_ms/sleep_us using ARM timer counter + yield |
+| CPU clock | ✅ Implemented | The firmware's 1500 MHz, 2400 MHz while an SLM prompt runs; see [CPU clock](#cpu-clock) |
 | NC memory | ✅ Working | 2 MB non-cacheable region at 0xFFE00000, for device DMA only; run queues and the task table are cacheable since #1193 |
 | UART RX IRQ | ⏸️🎫 Parked | Receive uses polling. The RP1 MSI-X engine does not fire for new characters (#247) |
 
@@ -233,6 +234,93 @@ mechanism is the separate `tryboot.txt` file. Adding `[tryboot]`
 to `config.txt` confused firmware on `pieeprom-2024-09-23.bin`
 and broke boot.
 
+## CPU clock
+
+The firmware hands over with the ARM clock at 1500 MHz (read on pi-5-2), and
+the board's maximum is 2400 MHz. `kernel/sched/cpu_boost.c` asks the firmware
+for 2400 MHz, or its reported maximum if that is lower, while an SLM prompt
+runs on the CPU, and puts the previous rate back when the last one ends
+([#1544](https://github.com/SLM-OS/SLM-Operating-System/issues/1544)). It never
+overclocks.
+
+**How it works.** A prompt only registers itself in a small table and wakes the
+`cpu_boost` task; that task makes every firmware call. It reads the rate before
+raising it and restores that value, not a constant. A prompt that returns
+removes its entry. One whose task was killed can't, so the `cpu_boost` task
+checks every 500 ms that each registered task still exists (same slot
+generation, not terminated, not lost with a CPU that was powered off), and
+drops the entry if not. The clock therefore returns at once after a normal end,
+an error, `slm stop`, Ctrl-C or a closed connection. After a kill it takes
+about half a second: `kill` reports the task as terminated while the clock is
+still up. A prompt that faults on a secondary CPU takes that CPU down, and the
+clock comes back only after the CPU supervisor has started the CPU again.
+
+`reboot`, `shutdown` and `kernel activate` in mid-prompt neither wait for the
+prompt nor make a clock call: the reset itself puts the clock back.
+
+- `reboot`: measured on pi-5-2 (2026-12-19). `reboot force` was given during a
+  prompt with the clock at 2400 MHz. The next boot read 1500 MHz, set and
+  measured, and the set rates of all 16 firmware clocks were those of a cold
+  boot.
+- `shutdown` and `kernel activate`: not measured. By the TF-A source both end in
+  the same full chip reset as `reboot` (`rpi3_watchdog_reset` in
+  `plat/rpi/common/rpi3_pm.c`), after which the firmware sets the clocks up
+  again.
+
+The `cpu_boost` task is pinned to CPU 0, which is never powered off, so it
+cannot be lost with a secondary. If it is killed, the CPU supervisor starts it
+again and it continues from the stored state. The supervisor checks once a
+second, but runs at low priority on CPU 0: while a normal-priority task keeps
+that CPU busy, the check waits, and the clock with it.
+
+**When the firmware refuses.** The prompt runs at the clock the CPU has. A
+restore counts only when the clock reads back as the saved rate, and `thermal`
+shows `restoring` until then. It is tried again after 500 ms, and the wait
+doubles with each failure up to 30 s; a new prompt starts it over. While the
+mailbox does not answer at all, each call polls for a second and keeps other
+tasks off CPU 0 for that time, up to three seconds in a row.
+
+**What is printed.**
+
+- One `[WARN] cpu_boost:` line when raises start to fail, one when restores
+  start to fail, and one when the firmware's maximum is below 2400 MHz. The
+  next such line comes only after a success in between.
+- One `[WARN] cpu_boost:` line per raise when the firmware holds the CPU back
+  (low voltage, capped frequency, heat), with the throttle word and the
+  temperature. It is checked every 500 ms while the clock is raised and once
+  more before the restore. The requested rate stays as it is.
+- The mailbox driver's own `[ERROR] mailbox:` line for every call that gets no
+  answer. These are not limited to one: a raise can print two, every try of the
+  restore two, and the throttling check one per raise. A buffer whose answer
+  never comes stays in use; after eight of them calls fail at once, still with
+  a line each. A `cpu_boost` task killed in the middle of a call also costs its
+  buffer.
+
+**What it does not cover.**
+
+- Model loading, ONNX inference and prompts on a GPU program run at the normal
+  clock.
+- A kernel panic or a fault on CPU 0 during a prompt can leave the clock raised
+  until the board is reset. A mailbox call is unsafe there: the code that failed
+  may hold the mailbox lock, and the call would hang before the fault dump is
+  out.
+- The rate put back is the one read before the raise. If the firmware was
+  throttling at that moment and reported a lowered rate, that rate comes back.
+  This has not been seen on a board.
+- Firmware throttling still applies, and SLM-OS does not work around it.
+  `thermal` shows it: throttling now, and since boot.
+
+**Other clocks rise with it.** The request leaves the firmware's turbo setting
+on (`skip_setting_turbo` 0, as Linux does). On pi-5-2 (2026-12-19) the measured
+rates of firmware clocks 4, 5, 6, 7, 11 and 12 went from 500 MHz to 910-960 MHz
+during a prompt. `mboxclk` shows this only in the measured rate, not in the
+configured one. After the restore all clocks were back. The clocks of the SD
+card (1) and the UART (2) did not move.
+
+Timing does not depend on the CPU clock: delays, timeouts and the tick use the
+54 MHz system counter. The cycle counter does, so `pmu` and the AI scheduler's
+cache-miss input (misses per cycle) shift while a prompt runs.
+
 ## Known Limitations
 
 1. **~~UART flag register:~~** ~~Reading from UART_FR causes data abort.~~ **RESOLVED** — Flag register reads work correctly after MMU enable with proper device memory mapping (nGnRnE) for the RP1 region. The earlier crash was caused by the VMM not mapping the RP1 address space at all.
@@ -375,6 +463,8 @@ dual-boot workflow in `docs/deploy/pi5-sdcard.md` and
 |------|---------|
 | `kernel/arch/arm64/boot.S` | Entry at EL2, VHE setup |
 | `kernel/drivers/uart_rp1.c` | RP1 UART driver |
+| `kernel/sched/cpu_boost.c` | Raises the ARM clock while an SLM prompt runs |
+| `kernel/drivers/bcm_mailbox.c` | Firmware mailbox: clocks, temperature, throttling |
 | `kernel/include/platform.h` | Pi 5 platform defines |
 | `kernel/include/spinlock.h` | Spinlocks: barriers only before the MMU is on, LDAXR/STXR after |
 | `tools/tfa-patches/` | The TF-A BL31 patches behind the armstub |

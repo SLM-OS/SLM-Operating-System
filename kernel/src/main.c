@@ -15,6 +15,7 @@
 #include "timer.h"
 #include "pmu.h"
 #include "smp.h"
+#include "cpu_boost.h"
 #include "cpu_supervisor.h"
 #include "ipc.h"
 #include "slm_ffi.h"
@@ -929,6 +930,10 @@ void kernel_main(void *dtb)
      * command instead — driven from integration tests when explicit
      * recovery is needed. */
     cpu_supervisor_start();
+#if defined(PLATFORM_RASPI5)
+    /* 2.4 GHz while SLM prompts run (#1544). Same gate: an extra task. */
+    (void)cpu_boost_start(&cpu_boost_mailbox_ops);
+#endif
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     /* Fan control loop (#1105). Same gate as the supervisor: test
      * kernels keep tegra_fan_init's fixed duty and no extra task. */

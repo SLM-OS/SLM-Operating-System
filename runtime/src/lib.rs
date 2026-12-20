@@ -664,6 +664,15 @@ mod test_ffi_stubs {
         0
     }
 
+    /// Host stubs for the CPU clock boost (#1544): no clock on the host.
+    #[no_mangle]
+    pub extern "C" fn cpu_boost_begin() -> u32 {
+        0
+    }
+
+    #[no_mangle]
+    pub extern "C" fn cpu_boost_end(_token: u32) {}
+
     /// Host stubs for the eviction-telemetry hooks in
     /// `kernel/src/admin_telemetry.c`, referenced by
     /// `mm::eviction::registry`. Observational only — dropping the
@@ -7724,6 +7733,22 @@ mod ffi_cb {
     }
 }
 
+/// Test-only (`kernel/tests/test_cpu_boost.c`, #1544): give back what a
+/// prompt held whose task was killed, so the next test can run one. Outside
+/// the tests nothing does this: the prompt gate, the session and, if the
+/// task died holding it, the registry lock stay taken until a reboot
+/// (#1636). Returns 1 if the registry lock was held.
+#[cfg(all(feature = "slm", feature = "boot_test_hooks"))]
+#[no_mangle]
+pub extern "C" fn rust_slm_test_abandon_prompt(session_id: u32) -> u32 {
+    let locked = slm::registry::abandon_lock_for_test();
+    if (session_id as usize) < slm::session::SLM_MAX_SESSIONS {
+        slm::session::abandon_lease_for_test(session_id as usize);
+    }
+    ffi_cb::clear();
+    u32::from(locked)
+}
+
 #[cfg(feature = "slm")]
 fn ffi_cb_trampoline(token_id: u32, bytes: &[u8]) -> bool {
     ffi_cb::dispatch(token_id, bytes)
@@ -7855,6 +7880,10 @@ pub unsafe extern "C" fn rust_slm_prompt_ex_seq(
     }
     let rc = match slm::session::checkout_seq(session_id as usize, seq) {
         Ok(mut lease) => {
+            // Full CPU clock for the prefill and the decode (#1544).
+            // Declared after the lease, so it ends before the session is
+            // free again.
+            let _boost = lease.path.steps_on_cpu().then(kernel_ffi::CpuBoost::new);
             match slm::decoder::run_prompt(&mut lease, prompt_str, &cfg, ffi_cb_trampoline) {
                 Some(_) => 0,
                 None => -1,

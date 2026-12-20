@@ -417,6 +417,20 @@ const _: () = assert!(core::mem::size_of::<SlmModelInfoC>() == 100);
 /// and sessions.
 static SLM_LOCK: RtLock = RtLock::new("slm::registry");
 static mut SLOTS: [Option<LoadedSlm>; SLM_MAX_SLOTS] = [EMPTY_SLOT; SLM_MAX_SLOTS];
+
+/// Test-only: free the registry lock if the task of a killed prompt died
+/// holding it (#1636). Returns whether it was held. Call it only once that
+/// task is gone, with no other registry user running.
+#[cfg(feature = "boot_test_hooks")]
+pub fn abandon_lock_for_test() -> bool {
+    let held = SLM_LOCK.is_locked();
+    if held {
+        // SAFETY: the caller says the only possible holder never runs again.
+        unsafe { SLM_LOCK.force_unlock_for_test() };
+    }
+    held
+}
+
 /// When each occupied slot was filled, counting loads since boot from 1.
 /// Tells "most recently loaded" apart from "highest slot", and a reloaded
 /// slot from the model that used to be there. Guarded by the slot lock.

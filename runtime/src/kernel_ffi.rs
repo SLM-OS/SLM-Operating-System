@@ -407,6 +407,13 @@ extern "C" {
     /// Task ID of the currently running task, or 0 if no task is running.
     pub fn slm_task_current() -> TaskId;
 
+    /// Register the calling task as one that wants the CPU at full clock
+    /// (`kernel/include/cpu_boost.h`, #1544). Returns a token for
+    /// `cpu_boost_end`, 0 when the platform has no clock control.
+    fn cpu_boost_begin() -> u32;
+    /// Drop the registration `token` names; 0 is ignored.
+    fn cpu_boost_end(token: u32);
+
     // -------------------------------------------------------------------------
     // IPC - Message Queues
     // -------------------------------------------------------------------------
@@ -696,6 +703,26 @@ pub fn task_set_deadline(task_id: TaskId, deadline_ns: u64) -> KernelResult<()> 
         Ok(())
     } else {
         Err(KernelError::from_code(ret).unwrap_or(KernelError::Unknown(ret)))
+    }
+}
+
+/// The CPU at full clock for as long as this lives (#1544). Dropping it lets
+/// the kernel put the old clock back; so does the end of the task that made
+/// it, which never runs `drop` when it is killed. Making and dropping one is
+/// a table entry under a short spinlock, no clock call. Task context.
+pub struct CpuBoost(u32);
+
+impl CpuBoost {
+    pub fn new() -> Self {
+        // SAFETY: no arguments; the kernel records the calling task.
+        CpuBoost(unsafe { cpu_boost_begin() })
+    }
+}
+
+impl Drop for CpuBoost {
+    fn drop(&mut self) {
+        // SAFETY: any token is accepted; an unknown one is ignored.
+        unsafe { cpu_boost_end(self.0) }
     }
 }
 

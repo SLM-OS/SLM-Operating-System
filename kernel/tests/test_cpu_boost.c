@@ -1,0 +1,1291 @@
+/*
+ * test_cpu_boost.c — the CPU clock comes back after every SLM prompt (#1544).
+ *
+ * One test per way a prompt can end. Each runs a real prompt (the small
+ * fixture with scripted logits, which loops until something ends it) in its
+ * own task through the production FFI or the `slm` shell verb, waits until
+ * the fake clock is raised, ends the prompt that way and expects the rate
+ * the clock had before. Then the failure and race cases.
+ *
+ * BASE_HZ is not the 1.5 GHz a Pi 5 boots at, so a restore that sets a
+ * constant fails too.
+ */
+
+#include "unity.h"
+#include "test_harness.h"
+
+#if defined(ENABLE_BOOT_TESTS)
+
+#include "test_wait.h"
+#include "cpu_boost.h"
+#include "lua_slm.h"
+#include "sched.h"
+#include "shell.h"
+#include "shell_internal.h"
+#include "shell_session.h"
+#include "slm_ffi.h"
+#include "smp.h"
+#include "task.h"
+#include "timer.h"
+#include "uart.h"
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+/* Defined in runtime/src/slm/golden.rs and runtime/src/lib.rs (tests only). */
+extern int32_t rust_slm_golden_open_greedy(uint32_t model, uint32_t max_ctx);
+extern uint32_t rust_slm_test_abandon_prompt(uint32_t session_id);
+
+#define BASE_HZ     1512000000u
+#define HIGH_HZ     CPU_BOOST_TARGET_HZ
+
+/* How often the governor looks here, to keep the suite short (#1628). */
+#define TEST_PERIOD_MS  20u
+
+/* How long "stays" means: it covers two looks, each up to a 10 ms tick late. */
+#define STAYS_MS    (2u * (TEST_PERIOD_MS + 10u) + 10u)
+
+/* ---- The fake clock ---- */
+
+static struct {
+    volatile uint32_t hz;
+    uint32_t max;
+    int max_rc;
+    volatile int get_rc;
+    volatile int set_rc;
+    bool set_applies_anyway;        /* set_rc fails, the clock changes */
+    uint32_t ceiling;               /* 0: none; else the most it reaches */
+    volatile uint32_t stuck_sets;   /* this many sets change nothing */
+    volatile uint32_t calls;
+    volatile uint32_t sets;
+    volatile bool hold_get;         /* get_rate waits while set */
+    volatile bool hold_set;         /* set_rate waits while set */
+    volatile bool hold_applied;     /* set_rate waits after the change */
+    volatile bool in_get;
+    volatile bool in_set;
+    volatile bool other_cpu;        /* a call was made on a CPU other than 0 */
+    volatile uint32_t throttled;    /* the firmware's throttle word */
+    volatile int throttled_rc;
+    volatile uint32_t throttled_reads;
+} clk;
+
+/* The governor has a higher priority than this suite's task and may share its
+ * CPU, so it sleeps while it is held. The back-off sleep keeps a wake that
+ * comes meanwhile, as the mailbox's busy wait does. */
+static void hold_while(const volatile bool *flag)
+{
+    while (*flag) {
+        task_backoff_sleep_ms(1);
+    }
+}
+
+static int fake_get_rate(uint32_t *hz)
+{
+    clk.calls++;
+    clk.other_cpu |= cpu_id() != 0u;
+    clk.in_get = true;
+    hold_while(&clk.hold_get);
+    clk.in_get = false;
+    *hz = clk.hz;
+    return clk.get_rc;
+}
+
+static int fake_get_max(uint32_t *hz)
+{
+    clk.calls++;
+    *hz = clk.max;
+    return clk.max_rc;
+}
+
+static int fake_set_rate(uint32_t hz)
+{
+    clk.calls++;
+    clk.other_cpu |= cpu_id() != 0u;
+    clk.in_set = true;
+    hold_while(&clk.hold_set);
+    clk.in_set = false;
+    clk.sets++;
+    if (clk.stuck_sets != 0) {
+        clk.stuck_sets--;
+        return clk.set_rc;
+    }
+    if (clk.set_rc == 0 || clk.set_applies_anyway) {
+        clk.hz = clk.ceiling != 0 && hz > clk.ceiling ? clk.ceiling : hz;
+    }
+    hold_while(&clk.hold_applied);
+    return clk.set_rc;
+}
+
+/* Not in `calls`: one per look, not per prompt. */
+static int fake_get_throttled(uint32_t *word)
+{
+    clk.throttled_reads++;
+    *word = clk.throttled;
+    return clk.throttled_rc;
+}
+
+static int fake_get_temperature(uint32_t *milli_c)
+{
+    *milli_c = 85300u;
+    return 0;
+}
+
+static const struct cpu_boost_ops fake_ops = {
+    .get_rate = fake_get_rate,
+    .get_max = fake_get_max,
+    .set_rate = fake_set_rate,
+    .get_throttled = fake_get_throttled,
+    .get_temperature = fake_get_temperature,
+};
+
+/* ---- Waits ---- */
+
+static bool clk_is(void *ctx)
+{
+    return clk.hz == *(const uint32_t *)ctx;
+}
+
+static bool wait_clk(const char *what, uint32_t hz)
+{
+    return test_wait_until(what, clk_is, &hz, TEST_WAIT_S(3)) >= 0;
+}
+
+static struct cpu_boost_status status(void)
+{
+    struct cpu_boost_status s;
+    cpu_boost_get_status(&s);
+    return s;
+}
+
+static bool boost_is_settled(void *ctx)
+{
+    (void)ctx;
+    const struct cpu_boost_status s = status();
+    return !s.raised && s.holders == 0;
+}
+
+static bool wait_restored(const char *what)
+{
+    return test_wait_until(what, boost_is_settled, NULL, TEST_WAIT_S(3)) >= 0 &&
+           clk.hz == BASE_HZ;
+}
+
+/* For a rate that may be gone again before this task looks. */
+static bool boost_was_raised(void *ctx)
+{
+    (void)ctx;
+    return status().raises != 0u;
+}
+
+static bool boost_was_restored(void *ctx)
+{
+    (void)ctx;
+    return status().restores != 0u;
+}
+
+/* Whether the clock kept its rate for STAYS_MS. */
+static bool clk_stays(uint32_t hz)
+{
+    const uint64_t limit = (uint64_t)STAYS_MS * timer_get_frequency() / 1000u;
+    const uint64_t t0 = timer_get_count();
+    while (timer_get_count() - t0 < limit) {
+        if (clk.hz != hz) {
+            return false;
+        }
+        yield();
+    }
+    return true;
+}
+
+static bool wait_flag(const char *what, volatile bool *flag)
+{
+    return test_wait_flag(what, flag, TEST_WAIT_S(3)) >= 0;
+}
+
+/* ---- The prompt under test ---- */
+
+static struct {
+    uint32_t session;
+    uint32_t max_tokens;
+    volatile uint32_t tokens;
+    volatile bool block;            /* the callback sleeps instead of returning */
+    volatile bool abort;            /* the callback ends the prompt */
+    volatile bool done;
+    volatile int32_t rc;
+    struct task *task;
+    uint32_t generation;
+} job;
+
+static int32_t job_token_cb(void *user, uint32_t id, const uint8_t *bytes, size_t len)
+{
+    (void)user;
+    (void)id;
+    (void)bytes;
+    (void)len;
+    job.tokens++;
+    while (job.block) {
+        task_sleep_ms(1);
+    }
+    return job.abort ? 0 : 1;
+}
+
+static int32_t run_job_prompt(void)
+{
+    return rust_slm_prompt_ex(job.session, (const uint8_t *)"hi", 2u, SLM_PROMPT_RAW,
+                              job.max_tokens, job_token_cb, NULL, NULL);
+}
+
+static void job_entry(void *arg)
+{
+    (void)arg;
+    job.rc = run_job_prompt();
+    job.done = true;
+}
+
+static uint8_t fixture_buf[16384];
+
+static void setup_clock(void)
+{
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    memset(&clk, 0, sizeof(clk));
+    clk.hz = BASE_HZ;
+    clk.max = HIGH_HZ;
+    TEST_ASSERT_EQUAL_INT(0, cpu_boost_start(&fake_ops));
+}
+
+/* The fixture loaded, session 0 open, one token scripted for ever. */
+static void setup_prompt(void)
+{
+    static const uint32_t script[] = { 'a' };
+    setup_clock();
+    for (uint32_t i = 0; i < 4u; i++) {
+        rust_slm_session_close(i);
+    }
+    rust_slm_test_reset();
+    size_t size = 0;
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_test_build_cli_fixture(
+        fixture_buf, sizeof(fixture_buf), &size));
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_load((const uint8_t *)"cli", fixture_buf, size));
+    const int32_t s = rust_slm_golden_open_greedy(0, 64u);
+    TEST_ASSERT_TRUE(s >= 0);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_configure((uint32_t)s, SLM_GPU_CPU, 1u));
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_test_script(script, 1u, 1));
+    memset(&job, 0, sizeof(job));
+    job.session = (uint32_t)s;
+    /* Loading a model and opening a session leave the clock alone. */
+    TEST_ASSERT_EQUAL_UINT32(0u, clk.calls);
+}
+
+static void start_job(void (*entry)(void *))
+{
+    job.task = task_create("boost_prompt", entry, NULL);
+    TEST_ASSERT_NOT_NULL(job.task);
+    job.generation = job.task->generation;
+    task_set_affinity(job.task, cpu_count > 1u ? 1u : 0u);
+    scheduler_add_task(job.task);
+}
+
+/* A prompt running and the clock raised for it. */
+static void start_raised_prompt(void (*entry)(void *))
+{
+    start_job(entry);
+    TEST_ASSERT_TRUE_MESSAGE(wait_clk("clock raised for the prompt", HIGH_HZ),
+                             "the prompt did not raise the clock");
+    TEST_ASSERT_FALSE(job.done);
+    const struct cpu_boost_status s = status();
+    TEST_ASSERT_TRUE(s.raised);
+    TEST_ASSERT_EQUAL_UINT32(1u, s.holders);
+    TEST_ASSERT_EQUAL_UINT32(BASE_HZ, s.saved_hz);
+}
+
+static void teardown_prompt(void)
+{
+    rust_slm_test_script(NULL, 0, 0);
+    for (uint32_t i = 0; i < 4u; i++) {
+        rust_slm_session_close(i);
+    }
+    rust_slm_test_reset();
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+#define ASSERT_RESTORED(what) \
+    TEST_ASSERT_TRUE_MESSAGE(wait_restored(what), "the clock was not restored: " what)
+
+/* Restored because the prompt ended its boost, not because the governor
+ * found the finished task gone: a shell task lives on after its prompt. */
+#define ASSERT_ENDED_BY_PROMPT(what) \
+    do { \
+        ASSERT_RESTORED(what); \
+        TEST_ASSERT_EQUAL_UINT32(0u, status().reaped); \
+    } while (0)
+
+static bool job_task_is_gone(void *ctx)
+{
+    (void)ctx;
+    return job.task->generation != job.generation;
+}
+
+/* ---- Exit paths where the prompt returns ---- */
+
+static void test_boost_ends_with_the_last_token(void)
+{
+    setup_prompt();
+    job.max_tokens = 5u;
+    job.block = true;
+    start_raised_prompt(job_entry);
+    job.block = false;
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    TEST_ASSERT_EQUAL_INT(0, job.rc);
+    TEST_ASSERT_EQUAL_UINT32(5u, job.tokens);
+    ASSERT_RESTORED("normal end");
+    const struct cpu_boost_status s = status();
+    TEST_ASSERT_EQUAL_UINT32(1u, s.raises);
+    TEST_ASSERT_EQUAL_UINT32(1u, s.restores);
+    TEST_ASSERT_EQUAL_UINT32(0u, s.reaped);
+    TEST_ASSERT_TRUE(clk_stays(BASE_HZ));
+    teardown_prompt();
+}
+
+static void test_boost_ends_when_the_prompt_fails(void)
+{
+    setup_prompt();
+    /* The model goes away under the session: run_prompt returns an error
+     * after the boost began. */
+    rust_slm_test_reset();
+    TEST_ASSERT_EQUAL_INT(-1, run_job_prompt());
+    TEST_ASSERT_EQUAL_UINT32(0u, status().holders);
+    ASSERT_RESTORED("failed prompt");
+    TEST_ASSERT_TRUE(clk_stays(BASE_HZ));
+    teardown_prompt();
+}
+
+static void test_boost_ends_when_the_callback_aborts(void)
+{
+    setup_prompt();
+    job.block = true;
+    start_raised_prompt(job_entry);
+    job.abort = true;
+    job.block = false;
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    ASSERT_ENDED_BY_PROMPT("callback abort");
+    SlmStatsC st;
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_stats(job.session, &st));
+    TEST_ASSERT_EQUAL_UINT32(SLM_STOP_CALLBACK, st.last_stop_reason);
+    teardown_prompt();
+}
+
+static void test_boost_ends_on_slm_stop(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm stop 0"));
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    ASSERT_ENDED_BY_PROMPT("slm stop");
+    teardown_prompt();
+}
+
+/* A shell session for the `slm prompt` verb. */
+static struct shell_io fake_io;
+static volatile bool io_ctrl_c;
+static volatile bool io_closed;
+static volatile int shell_rc;
+
+static int io_read(struct shell_io *io)
+{
+    (void)io;
+    return -1;
+}
+
+static int io_try_read(struct shell_io *io)
+{
+    (void)io;
+    if (io_ctrl_c) {
+        io_ctrl_c = false;
+        return 0x03;
+    }
+    return -1;
+}
+
+static void io_write(struct shell_io *io, const char *buf, size_t len)
+{
+    (void)io;
+    (void)buf;
+    (void)len;
+}
+
+static void io_flush(struct shell_io *io)
+{
+    (void)io;
+}
+
+static bool io_is_open(struct shell_io *io)
+{
+    (void)io;
+    return !io_closed;
+}
+
+static void shell_job_entry(void *arg)
+{
+    (void)arg;
+    struct shell_session *s = shell_session_alloc();
+    if (s != NULL) {
+        s->io = &fake_io;
+        shell_session_bind(task_current(), s);
+        shell_rc = shell_execute("slm prompt 0 --raw --max 0 hi");
+        shell_session_unbind(task_current());
+        s->io = NULL;
+        shell_session_free(s);
+    }
+    job.done = true;
+}
+
+static void setup_shell_prompt(void)
+{
+    setup_prompt();
+    memset(&fake_io, 0, sizeof(fake_io));
+    fake_io.read_char = io_read;
+    fake_io.try_read_char = io_try_read;
+    fake_io.write = io_write;
+    fake_io.flush = io_flush;
+    fake_io.is_open = io_is_open;
+    io_ctrl_c = false;
+    io_closed = false;
+    shell_rc = -99;
+}
+
+static void test_boost_ends_on_ctrl_c(void)
+{
+    setup_shell_prompt();
+    start_raised_prompt(shell_job_entry);
+    io_ctrl_c = true;
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    TEST_ASSERT_EQUAL_INT(0, shell_rc);
+    ASSERT_ENDED_BY_PROMPT("Ctrl-C");
+    teardown_prompt();
+}
+
+/* What a telnet peer that goes away looks like to the shell: is_open turns
+ * false, and the prompt's next poll stops it. */
+static void test_boost_ends_when_the_connection_closes(void)
+{
+    setup_shell_prompt();
+    start_raised_prompt(shell_job_entry);
+    io_closed = true;
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    TEST_ASSERT_EQUAL_INT(0, shell_rc);
+    ASSERT_ENDED_BY_PROMPT("connection closed");
+    teardown_prompt();
+}
+
+/* ---- Leaving the system in mid-prompt ---- */
+
+static volatile uint32_t leave_hz;
+static volatile uint32_t leave_calls;
+static volatile bool leave_prompt_ran;
+
+static void leave_hook(bool power_off)
+{
+    (void)power_off;
+    leave_hz = clk.hz;
+    leave_calls = clk.calls;
+    leave_prompt_ran = !job.done;
+}
+
+/* `reboot` and `shutdown` neither wait for the prompt nor touch the clock:
+ * they get to the firmware's reset, which is what puts it back. `force`,
+ * because the plain forms would save and freeze /mnt/files. */
+static void test_boost_reboot_does_not_wait_for_the_prompt(void)
+{
+    static const char *const cmds[] = { "reboot force", "shutdown force" };
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    const uint32_t calls = clk.calls;
+    for (uint32_t i = 0; i < 2u; i++) {
+        leave_hz = 0;
+        shell_leave_hook_for_test = leave_hook;
+        const int rc = shell_execute(cmds[i]);
+        shell_leave_hook_for_test = NULL;
+        TEST_ASSERT_EQUAL_INT(0, rc);
+        TEST_ASSERT_EQUAL_UINT32(HIGH_HZ, leave_hz);
+        TEST_ASSERT_EQUAL_UINT32(calls, leave_calls);
+        TEST_ASSERT_TRUE(leave_prompt_ran);
+    }
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_stop(job.session));
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    ASSERT_ENDED_BY_PROMPT("prompt after the hook");
+    teardown_prompt();
+}
+
+/* ---- Killed prompts ---- */
+
+static void after_kill(const char *what)
+{
+    TEST_ASSERT_TRUE(test_wait_until("killed prompt reclaimed", job_task_is_gone,
+                                     NULL, TEST_WAIT_S(3)) >= 0);
+    TEST_ASSERT_FALSE(job.done);
+    const uint64_t t0 = timer_get_count();
+    const bool restored = wait_restored(what);
+    uart_printf("  cpu-boost %s: restored %u ms after the kill\n", what,
+                (unsigned)((timer_get_count() - t0) * 1000u / timer_get_frequency()));
+    if (rust_slm_test_abandon_prompt(job.session) != 0u) {
+        uart_printf("  cpu-boost %s: the task died holding the registry lock (#1636)\n", what);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(restored, "the clock was not restored after a kill");
+    TEST_ASSERT_EQUAL_UINT32(1u, status().reaped);
+    TEST_ASSERT_EQUAL_UINT32(1u, status().restores);
+}
+
+static void test_boost_ends_when_a_running_prompt_is_killed(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(job.task, job.generation));
+    after_kill("task_kill, decoding");
+    teardown_prompt();
+}
+
+static void test_boost_ends_when_a_sleeping_prompt_is_killed(void)
+{
+    setup_prompt();
+    job.block = true;
+    start_raised_prompt(job_entry);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(job.task, job.generation));
+    after_kill("task_kill, in the callback");
+    teardown_prompt();
+}
+
+static void test_boost_ends_on_shell_kill(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    char num[12];
+    (void)uart_snprintf(num, sizeof(num), "%u", job.task->id);
+    char verb[] = "kill";
+    char *argv[2] = { verb, num };
+    TEST_ASSERT_EQUAL_INT(0, cmd_kill(2, argv));
+    after_kill("shell kill");
+    teardown_prompt();
+}
+
+static void test_boost_ends_on_lua_task_kill(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    char script[48];
+    (void)uart_snprintf(script, sizeof(script), "assert(slm.task_kill(%u))",
+                        job.task->id);
+    lua_State *L = lua_slm_newstate_admin();
+    TEST_ASSERT_NOT_NULL(L);
+    const int rc = lua_slm_dostring(L, script);
+    lua_slm_close(L);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    after_kill("slm.task_kill");
+    teardown_prompt();
+}
+
+static void test_boost_ends_on_scheduler_terminate_task(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    scheduler_terminate_task(job.task);
+    (void)task_destroy_gen(job.task, job.generation);
+    after_kill("scheduler_terminate_task");
+    teardown_prompt();
+}
+
+/* Killed while the governor is inside a clock call for it: reading the rate
+ * (registered, not raised yet), then in the raise itself. */
+static void kill_during(const char *what, volatile bool *hold, volatile bool *inside)
+{
+    setup_prompt();
+    *hold = true;
+    start_job(job_entry);
+    TEST_ASSERT_TRUE(wait_flag("governor in the clock call", inside));
+    TEST_ASSERT_EQUAL_UINT32(BASE_HZ, clk.hz);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(job.task, job.generation));
+    *hold = false;
+    TEST_ASSERT_TRUE(test_wait_until("the raise goes through", boost_was_raised,
+                                     NULL, TEST_WAIT_S(3)) >= 0);
+    after_kill(what);
+    teardown_prompt();
+}
+
+static void test_boost_prompt_killed_before_the_raise(void)
+{
+    kill_during("killed before the raise", &clk.hold_get, &clk.in_get);
+}
+
+static void test_boost_prompt_killed_during_the_raise(void)
+{
+    kill_during("killed during the raise", &clk.hold_set, &clk.in_set);
+}
+
+/* ---- More than one holder ---- */
+
+static void test_boost_lasts_until_the_last_holder_ends(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    const uint32_t other = cpu_boost_begin();
+    TEST_ASSERT_TRUE(other != 0u);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_stop(job.session));
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    TEST_ASSERT_EQUAL_UINT32(1u, status().holders);
+    TEST_ASSERT_TRUE_MESSAGE(clk_stays(HIGH_HZ),
+                             "restored while another holder was registered");
+    cpu_boost_end(other);
+    ASSERT_RESTORED("last holder");
+    TEST_ASSERT_EQUAL_UINT32(1u, status().raises);
+    teardown_prompt();
+}
+
+static void test_boost_killed_holder_leaves_the_other_its_clock(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    const uint32_t other = cpu_boost_begin();
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(job.task, job.generation));
+    TEST_ASSERT_TRUE(clk_stays(HIGH_HZ));
+    TEST_ASSERT_EQUAL_UINT32(1u, status().reaped);
+    cpu_boost_end(other);
+    after_kill("other holder ended");
+    teardown_prompt();
+}
+
+/* Only one prompt runs at a time today: the second is refused, and must not
+ * end the first one's boost. */
+static void test_boost_refused_second_prompt_changes_nothing(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    TEST_ASSERT_EQUAL_INT(SLM_ERR_BUSY, run_job_prompt());
+    TEST_ASSERT_EQUAL_UINT32(1u, status().holders);
+    TEST_ASSERT_TRUE(clk_stays(HIGH_HZ));
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_stop(job.session));
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    ASSERT_RESTORED("first prompt");
+    teardown_prompt();
+}
+
+/* A new holder arrives while the restore for the last one is in flight. The
+ * rate saved for it must be the original one. */
+static void test_boost_begin_during_the_restore(void)
+{
+    setup_clock();
+    uint32_t token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(wait_clk("raised", HIGH_HZ));
+    clk.hold_set = true;
+    cpu_boost_end(token);
+    TEST_ASSERT_TRUE(wait_flag("governor in the restore", &clk.in_set));
+    token = cpu_boost_begin();
+    clk.hold_set = false;
+    TEST_ASSERT_TRUE(test_wait_until("restored", boost_was_restored, NULL,
+                                     TEST_WAIT_S(3)) >= 0);
+    TEST_ASSERT_TRUE(wait_clk("raised again", HIGH_HZ));
+    cpu_boost_end(token);
+    ASSERT_RESTORED("second holder");
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+static void sleeper_entry(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        task_sleep_ms(10);
+    }
+}
+
+/* The killed holder's slot already holds another live task when the governor
+ * looks: the generation tells them apart. */
+static void test_boost_reused_task_slot_is_not_the_holder(void)
+{
+    setup_clock();
+    struct task *a = task_create("boost_a", sleeper_entry, NULL);
+    TEST_ASSERT_NOT_NULL(a);
+    const uint32_t a_gen = a->generation;
+    scheduler_add_task(a);
+    clk.hold_set = true;
+    TEST_ASSERT_TRUE(cpu_boost_begin_as_for_test(a) != 0u);
+    TEST_ASSERT_TRUE(wait_flag("governor in the raise", &clk.in_set));
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(a, a_gen));
+
+    /* The governor is held in the fake, so it cannot look in between. */
+    struct task *others[8] = { 0 };
+    uint32_t n = 0;
+    struct task *b = NULL;
+    while (n < 8u) {
+        others[n] = task_create("boost_b", sleeper_entry, NULL);
+        if (others[n] == NULL) {
+            break;
+        }
+        scheduler_add_task(others[n]);
+        n++;
+        if (others[n - 1u] == a) {
+            b = a;
+            break;
+        }
+    }
+    /* The raise and the restore can both be over before this task looks
+     * again, so wait for the end only. */
+    clk.hold_set = false;
+    const bool restored = wait_restored("holder with a reused slot");
+    for (uint32_t i = 0; i < n; i++) {
+        (void)task_kill(others[i], others[i]->generation);
+    }
+    TEST_ASSERT_NOT_NULL(b);        /* the slot was reused, or no test */
+    TEST_ASSERT_TRUE(restored);
+    TEST_ASSERT_EQUAL_UINT32(1u, status().raises);
+    TEST_ASSERT_EQUAL_UINT32(1u, status().reaped);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* A prompt that faults on a Pi 5 secondary takes its CPU down with it: the
+ * task stays RUNNING and on_cpu, but is current on no CPU once the CPU has
+ * been brought back. */
+static void test_boost_task_lost_with_its_cpu(void)
+{
+    static struct task lost;
+    /* The full period, so that the quick looks below fit well inside it. */
+    cpu_boost_set_period_for_test(CPU_BOOST_PERIOD_MS);
+    setup_clock();
+    memset(&lost, 0, sizeof(lost));
+    lost.generation = 7u;
+    lost.state = TASK_RUNNING;
+    lost.on_cpu = 1u;
+    TEST_ASSERT_TRUE(cpu_boost_begin_as_for_test(&lost) != 0u);
+    TEST_ASSERT_TRUE(wait_clk("raised", HIGH_HZ));
+    /* Looks that follow each other at once prove nothing: the task could be
+     * in the middle of a context switch. */
+    for (uint32_t i = 0; i < 5u; i++) {
+        cpu_boost_end(cpu_boost_begin());
+        task_sleep_ms(10);
+    }
+    const uint32_t holders = status().holders;
+    const uint32_t hz = clk.hz;
+    cpu_boost_set_period_for_test(TEST_PERIOD_MS);
+    TEST_ASSERT_EQUAL_UINT32(1u, holders);
+    TEST_ASSERT_EQUAL_UINT32(HIGH_HZ, hz);
+    cpu_boost_end(cpu_boost_begin());   /* out of the long sleep */
+    ASSERT_RESTORED("task lost with its CPU");
+    TEST_ASSERT_EQUAL_UINT32(1u, status().reaped);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* A dead task whose slot nobody has reclaimed yet: gone, but only once it
+ * has left its CPU, because until then it still runs. */
+static void test_boost_terminated_task_not_reclaimed(void)
+{
+    static struct task dead;
+    setup_clock();
+    memset(&dead, 0, sizeof(dead));
+    dead.generation = 7u;
+    dead.state = TASK_TERMINATED;
+    dead.on_cpu = 1u;
+    TEST_ASSERT_TRUE(cpu_boost_begin_as_for_test(&dead) != 0u);
+    TEST_ASSERT_TRUE(wait_clk("raised", HIGH_HZ));
+    TEST_ASSERT_TRUE(clk_stays(HIGH_HZ));
+    __atomic_store_n(&dead.on_cpu, 0u, __ATOMIC_RELEASE);
+    ASSERT_RESTORED("terminated task not reclaimed");
+    TEST_ASSERT_EQUAL_UINT32(1u, status().reaped);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* A prompt's start and end wake the governor; neither waits for its next
+ * look, which is a minute away here. */
+static void test_boost_does_not_wait_for_the_next_look(void)
+{
+    cpu_boost_set_period_for_test(60000u);
+    setup_clock();
+    /* Let the governor make its first look and go to sleep. */
+    task_sleep_ms(30);
+    const uint32_t token = cpu_boost_begin();
+    const bool raised = wait_clk("raised by the wake", HIGH_HZ);
+    cpu_boost_end(token);
+    const bool restored = wait_restored("restored by the wake");
+    cpu_boost_set_period_for_test(TEST_PERIOD_MS);
+    TEST_ASSERT_TRUE(raised);
+    TEST_ASSERT_TRUE(restored);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* A token that was reaped or ended must not end somebody else's boost. */
+static void test_boost_stale_token_is_ignored(void)
+{
+    setup_clock();
+    const uint32_t first = cpu_boost_begin();
+    cpu_boost_end(first);
+    const uint32_t second = cpu_boost_begin();
+    TEST_ASSERT_TRUE(second != 0u && second != first);
+    cpu_boost_end(first);
+    cpu_boost_end(0);
+    TEST_ASSERT_EQUAL_UINT32(1u, status().holders);
+    cpu_boost_end(second);
+    ASSERT_RESTORED("second holder");
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+static void test_boost_full_table_refuses(void)
+{
+    setup_clock();
+    uint32_t tokens[16];
+    uint32_t n = 0;
+    while (n < 16u && (tokens[n] = cpu_boost_begin()) != 0u) {
+        n++;
+    }
+    TEST_ASSERT_TRUE(n >= 4u && n < 16u);
+    for (uint32_t i = 0; i < n; i++) {
+        cpu_boost_end(tokens[i]);
+    }
+    ASSERT_RESTORED("full table");
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* ---- Failures ---- */
+
+/* Two prompts whose raise fails still run, with one log line for both. */
+static void test_boost_failed_raise_does_not_stop_the_prompt(void)
+{
+    setup_prompt();
+    job.max_tokens = 3u;
+    clk.set_rc = -1;
+    for (uint32_t i = 1; i <= 2u; i++) {
+        job.tokens = 0;
+        job.done = false;
+        job.block = true;
+        start_job(job_entry);
+        TEST_ASSERT_TRUE(test_wait_int_at_least("raise tried", (volatile int *)&clk.sets,
+                                                (int)(2u * i - 1u), TEST_WAIT_S(3)) >= 0);
+        job.block = false;
+        TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+        TEST_ASSERT_EQUAL_INT(0, job.rc);
+        TEST_ASSERT_EQUAL_UINT32(3u, job.tokens);
+        ASSERT_RESTORED("failed raise");
+        TEST_ASSERT_EQUAL_UINT32(i, status().raise_failures);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, status().raises);
+    TEST_ASSERT_EQUAL_UINT32(1u, status().warnings);
+    teardown_prompt();
+}
+
+/* The firmware changed the clock but its reply was lost. */
+static void test_boost_raise_that_reports_failure_is_restored(void)
+{
+    setup_clock();
+    clk.set_rc = -1;
+    clk.set_applies_anyway = true;
+    const uint32_t token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(wait_clk("raised behind a failure", HIGH_HZ));
+    cpu_boost_end(token);
+    ASSERT_RESTORED("raise with a lost reply");
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+static void test_boost_unreadable_clock_is_left_alone(void)
+{
+    setup_clock();
+    clk.get_rc = -1;
+    const uint32_t token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(clk_stays(BASE_HZ));
+    TEST_ASSERT_EQUAL_UINT32(1u, status().raise_failures);
+    TEST_ASSERT_EQUAL_UINT32(0u, clk.sets);
+    TEST_ASSERT_FALSE(status().raised);
+    cpu_boost_end(token);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+static void test_boost_clock_below_the_request_is_accepted(void)
+{
+    setup_clock();
+    clk.ceiling = 2000000000u;
+    for (uint32_t i = 0; i < 2u; i++) {
+        const uint32_t token = cpu_boost_begin();
+        TEST_ASSERT_TRUE(wait_clk("raised as far as it goes", clk.ceiling));
+        cpu_boost_end(token);
+        ASSERT_RESTORED("lower clock than asked for");
+    }
+    TEST_ASSERT_EQUAL_UINT32(2u, status().raises);
+    TEST_ASSERT_EQUAL_UINT32(1u, status().warnings);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+static bool two_restore_failures(void *ctx)
+{
+    (void)ctx;
+    return status().restore_failures >= 2u;
+}
+
+/* A restore that changes nothing is retried, not reported as done, and a
+ * prompt in between does not make the raised rate the one to restore. */
+static void check_failed_restore(uint32_t ceiling, uint32_t high, uint32_t raise_warnings)
+{
+    setup_clock();
+    clk.ceiling = ceiling;
+    uint32_t token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(wait_clk("raised", high));
+    clk.stuck_sets = 1000u;
+    cpu_boost_end(token);
+    TEST_ASSERT_TRUE(test_wait_until("two failed restores", two_restore_failures,
+                                     NULL, TEST_WAIT_S(3)) >= 0);
+    struct cpu_boost_status s = status();
+    TEST_ASSERT_TRUE(s.raised);
+    TEST_ASSERT_EQUAL_UINT32(0u, s.restores);
+    TEST_ASSERT_EQUAL_UINT32(BASE_HZ, s.saved_hz);
+    TEST_ASSERT_EQUAL_UINT32(raise_warnings + 1u, s.warnings);
+
+    token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(clk_stays(high));
+    TEST_ASSERT_EQUAL_UINT32(BASE_HZ, status().saved_hz);
+    clk.stuck_sets = 0;
+    cpu_boost_end(token);
+    ASSERT_RESTORED("restore after failures");
+    TEST_ASSERT_EQUAL_UINT32(1u, status().restores);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+static void test_boost_failed_restore_is_retried(void)
+{
+    check_failed_restore(0u, HIGH_HZ, 0u);
+    /* Raised, but below the target: the next prompt must not take this rate
+     * for the one to restore. */
+    check_failed_restore(2000000000u, 2000000000u, 1u);
+}
+
+static bool nine_restore_failures(void *ctx)
+{
+    (void)ctx;
+    return status().restore_failures >= 9u;
+}
+
+static bool no_retry_wait(void *ctx)
+{
+    (void)ctx;
+    return status().retry_ms == 0u;
+}
+
+/* The wait between tries doubles up to 60 periods, is kept, and starts over
+ * with a new prompt, whose end is tried at once. */
+static void test_boost_failed_restore_backs_off(void)
+{
+    setup_clock();
+    uint32_t token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(wait_clk("raised", HIGH_HZ));
+    cpu_boost_set_period_for_test(1u);
+    clk.stuck_sets = 1000u;
+    const uint64_t t0 = timer_get_count();
+    cpu_boost_end(token);
+    const bool nine = test_wait_until("nine failed restores", nine_restore_failures,
+                                      NULL, TEST_WAIT_S(5)) >= 0;
+    const uint64_t took = (timer_get_count() - t0) * 1000u / timer_get_frequency();
+    const uint32_t retry_ms = status().retry_ms;
+    token = cpu_boost_begin();
+    const bool reset = test_wait_until("wait reset by a prompt", no_retry_wait, NULL,
+                                       TEST_WAIT_S(3)) >= 0;
+    clk.stuck_sets = 0;
+    cpu_boost_end(token);
+    const bool restored = wait_restored("after the back-off");
+    cpu_boost_set_period_for_test(TEST_PERIOD_MS);
+    TEST_ASSERT_TRUE(nine);
+    TEST_ASSERT_EQUAL_UINT32(60u, retry_ms);
+    TEST_ASSERT_TRUE(took >= 1u + 2u + 4u + 8u + 16u + 32u + 60u + 60u);
+    TEST_ASSERT_TRUE(reset);
+    TEST_ASSERT_TRUE(restored);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* ---- Throttling ---- */
+
+static bool throttling_was_reported(void *ctx)
+{
+    return status().throttle_warnings == *(const uint32_t *)ctx;
+}
+
+/* Reported once per raise, also when the raise itself already had something
+ * to report, and the clock asked for stays. */
+static void test_boost_throttling_is_reported_once_per_raise(void)
+{
+    setup_clock();
+    clk.ceiling = 2000000000u;
+    clk.throttled = 0x50005u;       /* under-voltage and throttled, now and before */
+    for (uint32_t i = 1; i <= 2u; i++) {
+        const uint32_t token = cpu_boost_begin();
+        TEST_ASSERT_TRUE(test_wait_until("throttling reported", throttling_was_reported,
+                                         &i, TEST_WAIT_S(3)) >= 0);
+        TEST_ASSERT_TRUE(clk_stays(clk.ceiling));
+        TEST_ASSERT_EQUAL_UINT32(i, status().throttle_warnings);
+        cpu_boost_end(token);
+        ASSERT_RESTORED("throttled prompt");
+        TEST_ASSERT_EQUAL_UINT32(i, status().throttle_warnings);
+        TEST_ASSERT_EQUAL_UINT32(1u, status().warnings);    /* the ceiling */
+    }
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* Bits that only say "since boot" are no news, and every look reads again:
+ * throttling that starts later is found. */
+static void test_boost_past_throttling_is_not_reported(void)
+{
+    setup_clock();
+    clk.throttled = 0xF0000u;
+    const uint32_t token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(wait_clk("raised", HIGH_HZ));
+    TEST_ASSERT_TRUE(clk_stays(HIGH_HZ));
+    TEST_ASSERT_TRUE(clk.throttled_reads != 0u);
+    TEST_ASSERT_EQUAL_UINT32(0u, status().throttle_warnings);
+    clk.throttled = 0xF0008u;
+    uint32_t one = 1u;
+    TEST_ASSERT_TRUE(test_wait_until("throttling reported", throttling_was_reported,
+                                     &one, TEST_WAIT_S(3)) >= 0);
+    cpu_boost_end(token);
+    ASSERT_RESTORED("throttled later");
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* A prompt that ends before the first look is looked at once, at its end. */
+static void test_boost_throttling_in_a_short_prompt(void)
+{
+    cpu_boost_set_period_for_test(60000u);
+    setup_clock();
+    const uint32_t token = cpu_boost_begin();
+    const bool raised = wait_clk("raised", HIGH_HZ);
+    task_sleep_ms(30);              /* the governor sleeps for its minute */
+    clk.throttled = 0x4u;
+    cpu_boost_end(token);
+    const bool restored = wait_restored("short prompt");
+    cpu_boost_set_period_for_test(TEST_PERIOD_MS);
+    TEST_ASSERT_TRUE(raised);
+    TEST_ASSERT_TRUE(restored);
+    TEST_ASSERT_EQUAL_UINT32(1u, status().throttle_warnings);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* A failed read can take a second: one per raise, not one per look. */
+static void test_boost_unreadable_throttling_is_read_once(void)
+{
+    setup_clock();
+    clk.throttled = 0xFu;
+    clk.throttled_rc = -1;
+    const uint32_t token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(wait_clk("raised", HIGH_HZ));
+    TEST_ASSERT_TRUE(clk_stays(HIGH_HZ));
+    cpu_boost_end(token);
+    ASSERT_RESTORED("unreadable throttle word");
+    TEST_ASSERT_EQUAL_UINT32(1u, clk.throttled_reads);
+    TEST_ASSERT_EQUAL_UINT32(0u, status().throttle_warnings);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* ---- The target rate ---- */
+
+static void check_target(int max_rc, uint32_t max, uint32_t want, uint32_t warnings)
+{
+    setup_clock();
+    clk.max_rc = max_rc;
+    clk.max = max;
+    for (uint32_t i = 0; i < 2u; i++) {
+        const uint32_t token = cpu_boost_begin();
+        TEST_ASSERT_TRUE(wait_clk("raised to the target", want));
+        cpu_boost_end(token);
+        ASSERT_RESTORED("target rate");
+    }
+    TEST_ASSERT_EQUAL_UINT32(warnings, status().warnings);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* Two prompts each: a maximum below the target is reported once. */
+static void test_boost_target_follows_the_firmware_maximum(void)
+{
+    check_target(0, 1800000000u, 1800000000u, 1u);  /* a lower maximum */
+    check_target(0, 3000000000u, HIGH_HZ, 0u);      /* never an overclock */
+    check_target(0, 0u, HIGH_HZ, 0u);               /* not reported */
+    check_target(-1, 1800000000u, HIGH_HZ, 0u);     /* not readable */
+}
+
+static void test_boost_fast_clock_is_left_alone(void)
+{
+    static const uint32_t rates[] = { HIGH_HZ, 2600000000u };
+    for (uint32_t i = 0; i < 2u; i++) {
+        setup_clock();
+        clk.hz = rates[i];
+        const uint32_t token = cpu_boost_begin();
+        TEST_ASSERT_TRUE(clk_stays(rates[i]));
+        cpu_boost_end(token);
+        TEST_ASSERT_TRUE(clk_stays(rates[i]));
+        TEST_ASSERT_EQUAL_UINT32(0u, clk.sets);
+        TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    }
+}
+
+/* ---- The governor ---- */
+
+static void kill_governor(void)
+{
+    struct task *g = cpu_boost_governor_for_test();
+    TEST_ASSERT_NOT_NULL(g);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(g, g->generation));
+    TEST_ASSERT_FALSE(status().governor_alive);
+}
+
+static void test_boost_survives_a_killed_governor(void)
+{
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    kill_governor();
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(job.task, job.generation));
+    TEST_ASSERT_TRUE(clk_stays(HIGH_HZ));   /* nobody there to restore it */
+    cpu_boost_keepalive();
+    TEST_ASSERT_TRUE(status().governor_alive);
+    after_kill("governor and prompt killed");
+    /* Alive: the next call starts no second one. */
+    struct task *g = cpu_boost_governor_for_test();
+    cpu_boost_keepalive();
+    TEST_ASSERT_TRUE(cpu_boost_governor_for_test() == g);
+    teardown_prompt();
+}
+
+/* On a secondary it could be lost with its CPU, or with that CPU's run queue,
+ * and would look alive for ever. CPU 0 is never powered off. */
+static void test_boost_governor_stays_on_cpu_0(void)
+{
+    setup_clock();
+    for (uint32_t i = 0; i < 2u; i++) {
+        struct task *g = cpu_boost_governor_for_test();
+        TEST_ASSERT_NOT_NULL(g);
+        TEST_ASSERT_EQUAL_UINT32(0u, g->cpu_affinity);
+        const uint32_t token = cpu_boost_begin();
+        TEST_ASSERT_TRUE(wait_clk("raised", HIGH_HZ));
+        cpu_boost_end(token);
+        ASSERT_RESTORED("governor on CPU 0");
+        TEST_ASSERT_FALSE(clk.other_cpu);
+        /* So does the one that replaces it. */
+        kill_governor();
+        cpu_boost_keepalive();
+    }
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+static void test_boost_governor_killed_during_a_clock_call(void)
+{
+    /* In the raise, with the holder still there. */
+    setup_clock();
+    clk.hold_set = true;
+    const uint32_t token = cpu_boost_begin();
+    TEST_ASSERT_TRUE(wait_flag("governor in the raise", &clk.in_set));
+    kill_governor();
+    clk.in_set = false;
+    clk.hold_set = false;
+    cpu_boost_keepalive();
+    TEST_ASSERT_TRUE(wait_clk("raised by the new governor", HIGH_HZ));
+
+    /* In the restore. */
+    clk.hold_set = true;
+    cpu_boost_end(token);
+    TEST_ASSERT_TRUE(wait_flag("governor in the restore", &clk.in_set));
+    kill_governor();
+    clk.in_set = false;
+    clk.hold_set = false;
+    TEST_ASSERT_TRUE(status().raised);
+    cpu_boost_keepalive();
+    ASSERT_RESTORED("restore by the new governor");
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+
+    /* In the raise, after the clock changed and before the call returned.
+     * The prompt ends before there is a new governor. */
+    setup_clock();
+    clk.hold_applied = true;
+    const uint32_t last = cpu_boost_begin();
+    TEST_ASSERT_TRUE(wait_clk("governor after the change", HIGH_HZ));
+    kill_governor();
+    clk.hold_applied = false;
+    cpu_boost_end(last);
+    cpu_boost_keepalive();
+    ASSERT_RESTORED("raise the killed governor did not finish");
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* ---- What it costs ---- */
+
+/* The clock calls belong to the prompt, not to its tokens: maximum, rate,
+ * set, read back; set, read back. */
+static void test_boost_makes_no_call_per_token(void)
+{
+    setup_prompt();
+    job.max_tokens = 300u;
+    job.block = true;
+    start_raised_prompt(job_entry);
+    job.block = false;
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    TEST_ASSERT_EQUAL_UINT32(300u, job.tokens);
+    ASSERT_RESTORED("long prompt");
+    TEST_ASSERT_EQUAL_UINT32(6u, clk.calls);
+    teardown_prompt();
+}
+
+static void test_boost_without_a_backend(void)
+{
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    TEST_ASSERT_EQUAL_UINT32(0u, cpu_boost_begin());
+    cpu_boost_end(0);
+    cpu_boost_keepalive();
+    const struct cpu_boost_status s = status();
+    TEST_ASSERT_FALSE(s.available);
+    TEST_ASSERT_FALSE(s.governor_alive);
+    TEST_ASSERT_EQUAL_UINT32(0u, s.holders);
+}
+
+int test_suite_cpu_boost(void)
+{
+    UnityBegin("CPU clock boost tests (#1544)");
+    cpu_boost_set_period_for_test(TEST_PERIOD_MS);
+
+    RUN_TEST(test_boost_ends_with_the_last_token);
+    RUN_TEST(test_boost_ends_when_the_prompt_fails);
+    RUN_TEST(test_boost_ends_when_the_callback_aborts);
+    RUN_TEST(test_boost_ends_on_slm_stop);
+    RUN_TEST(test_boost_ends_on_ctrl_c);
+    RUN_TEST(test_boost_ends_when_the_connection_closes);
+    RUN_TEST(test_boost_reboot_does_not_wait_for_the_prompt);
+    RUN_TEST(test_boost_ends_when_a_running_prompt_is_killed);
+    RUN_TEST(test_boost_ends_when_a_sleeping_prompt_is_killed);
+    RUN_TEST(test_boost_ends_on_shell_kill);
+    RUN_TEST(test_boost_ends_on_lua_task_kill);
+    RUN_TEST(test_boost_ends_on_scheduler_terminate_task);
+    RUN_TEST(test_boost_prompt_killed_before_the_raise);
+    RUN_TEST(test_boost_prompt_killed_during_the_raise);
+    RUN_TEST(test_boost_lasts_until_the_last_holder_ends);
+    RUN_TEST(test_boost_killed_holder_leaves_the_other_its_clock);
+    RUN_TEST(test_boost_refused_second_prompt_changes_nothing);
+    RUN_TEST(test_boost_begin_during_the_restore);
+    RUN_TEST(test_boost_reused_task_slot_is_not_the_holder);
+    RUN_TEST(test_boost_task_lost_with_its_cpu);
+    RUN_TEST(test_boost_terminated_task_not_reclaimed);
+    RUN_TEST(test_boost_does_not_wait_for_the_next_look);
+    RUN_TEST(test_boost_stale_token_is_ignored);
+    RUN_TEST(test_boost_full_table_refuses);
+    RUN_TEST(test_boost_failed_raise_does_not_stop_the_prompt);
+    RUN_TEST(test_boost_raise_that_reports_failure_is_restored);
+    RUN_TEST(test_boost_unreadable_clock_is_left_alone);
+    RUN_TEST(test_boost_clock_below_the_request_is_accepted);
+    RUN_TEST(test_boost_failed_restore_is_retried);
+    RUN_TEST(test_boost_failed_restore_backs_off);
+    RUN_TEST(test_boost_throttling_is_reported_once_per_raise);
+    RUN_TEST(test_boost_past_throttling_is_not_reported);
+    RUN_TEST(test_boost_throttling_in_a_short_prompt);
+    RUN_TEST(test_boost_unreadable_throttling_is_read_once);
+    RUN_TEST(test_boost_target_follows_the_firmware_maximum);
+    RUN_TEST(test_boost_fast_clock_is_left_alone);
+    RUN_TEST(test_boost_governor_stays_on_cpu_0);
+    RUN_TEST(test_boost_survives_a_killed_governor);
+    RUN_TEST(test_boost_governor_killed_during_a_clock_call);
+    RUN_TEST(test_boost_makes_no_call_per_token);
+    RUN_TEST(test_boost_without_a_backend);
+
+    /* A failed assert leaves its test early. */
+    clk.hold_get = false;
+    clk.hold_set = false;
+    clk.hold_applied = false;
+    (void)cpu_boost_reset_for_test();
+    cpu_boost_set_period_for_test(CPU_BOOST_PERIOD_MS);
+    return (int)UnityEnd();
+}
+
+#endif /* ENABLE_BOOT_TESTS */

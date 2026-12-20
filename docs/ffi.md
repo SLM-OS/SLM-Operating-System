@@ -19,6 +19,7 @@ registry and the message router.
 | `kernel/include/slm_ffi.h` | Most of the boundary, both directions, with a contract comment on each function |
 | `kernel/include/slm_prog.h` | GPU programs for language models (`slm_prog_*`, [ADR 0003](adr/0003-slm-gpu-graph.md)) |
 | `kernel/include/slm_runner.h` | Message-router additions and session sequence numbers used by `slm-runner` |
+| `kernel/include/cpu_boost.h` | CPU clock boost around SLM prompts |
 | `kernel/include/component.h` | Component registry |
 | `kernel/include/admin_telemetry.h` | Telemetry hooks the eviction code calls |
 | `kernel/src/slm_ffi.c` | C implementations |
@@ -185,6 +186,12 @@ calls it and returns 42, or a negative value if it failed.
 - **Blocking calls** such as `msg_router_publish_reliable()`,
   `rust_slm_prompt()` and `rust_infer_stress_run()` need task context, IRQs on
   and no lock held.
+- **Killed tasks.** `task_kill()` ends a task without running Rust destructors,
+  so a guard alone does not give a kernel resource back. Where that matters, the
+  kernel records the task and its generation and checks from another task that it
+  still exists. `cpu_boost_begin()` / `cpu_boost_end()` (the `CpuBoost` guard,
+  `kernel/sched/cpu_boost.c`) work this way. The prompt gate and the model
+  registry lock don't yet (#1636).
 - **The GPU dispatch lock.** Code under it runs with IRQs masked and must not
   print to the UART (`scripts/check-gpu-lock-print.py`).
 

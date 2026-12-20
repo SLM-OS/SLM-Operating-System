@@ -125,8 +125,7 @@ int bcm_mailbox_set_clock_state(uint32_t clock_id, bool on);
  * representable. Returns 0 on success, MBOX_E_GENERIC on transport /
  * protocol failure.
  *
- * Used after SET_CLOCK_STATE(on) to establish the operating frequency
- * Linux's brcmstb-sdhci would pull from the device tree.
+ * Used by the CPU boost (kernel/sched/cpu_boost.c) on the ARM clock.
  */
 int bcm_mailbox_set_clock_rate(uint32_t clock_id, uint32_t requested_hz,
                                uint32_t *actual_hz);
@@ -142,6 +141,16 @@ int bcm_mailbox_set_clock_rate(uint32_t clock_id, uint32_t requested_hz,
 int bcm_mailbox_get_clock_state(uint32_t clock_id, uint32_t *state_out);
 int bcm_mailbox_get_clock_rate(uint32_t clock_id, uint32_t *hz_out);
 int bcm_mailbox_get_clock_rate_measured(uint32_t clock_id, uint32_t *hz_out);
+
+/* The highest rate the firmware allows for a clock (tag 0x00030004). */
+int bcm_mailbox_get_max_clock_rate(uint32_t clock_id, uint32_t *hz_out);
+
+/* SoC temperature in thousandths of a degree C (tag 0x00030006). */
+int bcm_mailbox_get_temperature(uint32_t *milli_c_out);
+
+/* Under-voltage and throttling bits, now and since boot (tag 0x00030046;
+ * BCM_THROTTLED_* in bcm_mailbox_proto.h). Clears nothing. */
+int bcm_mailbox_get_throttled(uint32_t *word_out);
 
 #endif /* PLATFORM_RASPI5 */
 

@@ -193,6 +193,7 @@ const shell_cmd_t builtin_commands[] = {
 #endif
 #if defined(PLATFORM_RASPI5)
     {"mboxclk",   cmd_mboxclk,   "Probe Pi firmware clocks (mboxclk [<id> [on|off]])",        true,  SHELL_CAT_HARDWARE},
+    {"thermal",   cmd_thermal,   "SoC temperature, ARM clock, throttling (thermal [log <ms>])", false, SHELL_CAT_HARDWARE},
 #endif
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     {"nvcsi",     cmd_nvcsi,     "Bring up NVCSI receiver for IMX219-A and dump intr status", false, SHELL_CAT_HARDWARE},

@@ -124,6 +124,13 @@ int cmd_macbdiag(int argc, char **argv);
 int cmd_mboxclk(int argc, char **argv);
 #endif
 
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(PLATFORM_RASPI5)
+int cmd_thermal(int argc, char **argv);
+/* One line of temperatures: BPMP's zones on a Jetson; on a Pi 5 the SoC,
+ * with the ARM clock and the throttle word. */
+void shell_thermal_print_line(const char *prefix);
+#endif
+
 #if defined(PLATFORM_JETSON_ORIN_NANO) && defined(ENABLE_NETWORKING)
 int cmd_rtldiag(int argc, char **argv);
 int cmd_rtl(int argc, char **argv);
@@ -134,9 +141,6 @@ int cmd_cdcdiag(int argc, char **argv);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 int cmd_hspdiag(int argc, char **argv);
 int cmd_bpmp(int argc, char **argv);
-int cmd_thermal(int argc, char **argv);
-/* One line of BPMP temperatures (Jetson only). */
-void shell_thermal_print_line(const char *prefix);
 int cmd_clocks(int argc, char **argv);
 int cmd_camstate(int argc, char **argv);
 int cmd_pcietrain(int argc, char **argv);
