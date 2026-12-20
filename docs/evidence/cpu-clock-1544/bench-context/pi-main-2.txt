@@ -1,0 +1,42 @@
+=== kernel status 1797745037.17
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261220045457, sha f69b4437)
+staged image:   none
+active kernel:  kernel_2712.img (8010352 bytes)
+slmos> 
+=== bench context 1 1000 1797745037.23
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 389 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797745037.29
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797745037.35
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 333 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos> 

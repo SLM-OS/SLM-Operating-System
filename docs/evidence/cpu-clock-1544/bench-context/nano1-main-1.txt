@@ -1,0 +1,89 @@
+=== kernel status 1797745184.79
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261220051056, sha f69b4437)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+=== bench context 1 1000 1797745184.83
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797745184.88
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797745184.92
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== cpu 1797745184.96
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b69680 val[0]=0x84a
+    0      2122  20690212  20928501        43690
+    1      2141      7354    6083        45861
+    2      2141      4337      61        45858
+    3      2141      4337      66        45854
+    4      2141      4338      60        45858
+    5      2141      4340      59        45860
+  timer_handler_count: 10418
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  20450989        38        84  102248868         0
+    1      4317         4        12     17524         0
+    2      4307         3        10     17713         0
+    3      4308         9        11     18194         0
+    4      4304         2         9     21347         0
+    5      4305         4        22     21469         0
+  CPU 0 TTBR0: 0x80b37000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
