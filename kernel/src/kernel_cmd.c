@@ -40,6 +40,7 @@
 #include "boot_media.h"
 #include "../lib/fatfs/ff.h"
 #include "smp.h"            /* psci_system_reset */
+#include "cpu_boost.h"
 #include "build_info.h"     /* SLMOS_VERSION etc. */
 
 #if defined(PLATFORM_RASPI5)
@@ -751,6 +752,9 @@ static int cmd_kernel_activate(int argc, char *argv[])
         return 0;
     }
 
+    /* The CPU clock back first, as `reboot` does (#1544). */
+    (void)cpu_boost_leave(!force, CPU_BOOST_LEAVE_MS);
+
     const char *step = "SET_REBOOT_FLAGS";
     rc = fw->set_reboot_flags(1);
     if (rc == 0) {
@@ -770,6 +774,7 @@ static int cmd_kernel_activate(int argc, char *argv[])
                    "next reboot may boot tryboot.img once: leave the "
                    "tryboot files on the card until then.\n");
     }
+    cpu_boost_stay();
     files_thaw();
     return rc;
 }

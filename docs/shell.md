@@ -111,8 +111,10 @@ command can be repeated. Where `/mnt/files` is a RAM
 disk they say so and go on.
 
 With `force` they save nothing first, print that unsaved data is lost and go on.
-`reboot force` and `shutdown force` wait for no lock and no other task, so they
-work while the SD card, the file system or another session's command hangs.
+`reboot force` and `shutdown force` wait for no file system or shell lock and
+for no other command, so they work while the SD card, the file system or another
+session's command hangs. On the Pi 5 they wait up to a second for the
+[CPU clock](pi5-baremetal-status.md#cpu-clock) if an SLM prompt has raised it.
 Files that were closed without an error are on the card already.
 
 Without `force`, `sync`, `shutdown` and `reboot` wait for the shell lock, so they

@@ -27,16 +27,27 @@ struct task;
  * maximum for the clock lowers it, nothing raises it. */
 #define CPU_BOOST_TARGET_HZ     2400000000u
 
-/* How often the governor looks for holders whose task is gone, and retries
- * a failed restore. */
+/* How often the governor looks for holders whose task is gone and for
+ * throttling. Also the first wait after a failed restore, which doubles with
+ * every further failure up to 60 times this. */
 #define CPU_BOOST_PERIOD_MS     500u
 
+/* How long `reboot`, `shutdown` and `kernel activate` wait for the governor. */
+#define CPU_BOOST_LEAVE_MS      1000u
+
+/* The bits of the throttle word that hold now; the others are the same ones
+ * since boot (BCM_THROTTLED_* in bcm_mailbox_proto.h). */
+#define CPU_BOOST_THROTTLED_NOW 0xFu
+
 /* Clock access. Each returns 0 on success. The governor task is the only
- * caller, with interrupts on and no lock held: a call may take a second. */
+ * caller (for a dead one, cpu_boost_leave()), with interrupts on and no lock
+ * held: a call may take a second. The last two may be NULL. */
 struct cpu_boost_ops {
     int (*get_rate)(uint32_t *hz);      /* the configured rate */
     int (*get_max)(uint32_t *hz);       /* the firmware's maximum */
     int (*set_rate)(uint32_t hz);
+    int (*get_throttled)(uint32_t *word);
+    int (*get_temperature)(uint32_t *milli_c);
 };
 
 struct cpu_boost_status {
@@ -50,7 +61,9 @@ struct cpu_boost_status {
     uint32_t reaped;            /* holders whose task was gone */
     uint32_t raise_failures;
     uint32_t restore_failures;  /* attempts, each retried */
-    uint32_t warnings;          /* log lines printed about the two above */
+    uint32_t warnings;          /* log lines about the two above or a low maximum */
+    uint32_t throttle_warnings; /* at most one per raise */
+    uint32_t retry_ms;          /* wait after the last failed restore, 0: none */
 };
 
 /*
@@ -69,9 +82,23 @@ void cpu_boost_end(uint32_t token);
  * Returns 0, or -1 when the task cannot be created. */
 int cpu_boost_start(const struct cpu_boost_ops *ops);
 
-/* Start the governor again if it was killed. Called once a second by
- * cpu_supervisor; the state survives, so a raised clock is still put back. */
+/* Start the governor again if it was killed. Called by cpu_supervisor, once
+ * a second when CPU 0 has time for a LOW task; the state survives, so a
+ * raised clock is still put back. */
 void cpu_boost_keepalive(void);
+
+/*
+ * The system is about to reset or power off: put the clock back although
+ * prompts run, and leave it there. Waits up to `limit_ms` for the governor,
+ * sleeping if `may_sleep`, else without giving up the CPU. If the governor
+ * is dead the caller makes the clock calls. Returns true when the clock is
+ * back or was never raised; otherwise it has logged that it is not, and the
+ * caller goes on. Task context.
+ */
+bool cpu_boost_leave(bool may_sleep, uint32_t limit_ms);
+
+/* The system stays up after all: prompts still running get their clock. */
+void cpu_boost_stay(void);
 
 void cpu_boost_get_status(struct cpu_boost_status *out);
 

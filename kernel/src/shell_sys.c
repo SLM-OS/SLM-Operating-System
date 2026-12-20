@@ -38,6 +38,7 @@
 #include "pmu.h"
 #endif
 #include "cpu_supervisor.h"
+#include "cpu_boost.h"
 #include "ipc.h"
 #include "bench_kernel.h"
 #include "timer.h"
@@ -3841,8 +3842,9 @@ void (*volatile shell_leave_hook_for_test)(bool power_off);
 #endif
 
 /* The last steps of `reboot` and `shutdown`. With `force` nothing here may
- * wait for another task or take a file system lock: it is the way out when
- * one of them hangs. Returns only in a test. */
+ * wait for another task without a time limit, give up the CPU or take a file
+ * system lock: it is the way out when one of them hangs. Returns only in a
+ * test. */
 static void leave_system(bool power_off, bool force)
 {
     /* #253 (2026-04-23): give Hailo fw a chance to clean up before
@@ -3861,6 +3863,10 @@ static void leave_system(bool power_off, bool force)
         (void)hailo_control_signal_driver_shutdown();
     }
 
+    /* The CPU clock as it was before any SLM prompt (#1544). Bounded, and
+     * with `force` without giving up the CPU. */
+    (void)cpu_boost_leave(!force, CPU_BOOST_LEAVE_MS);
+
     /* The last lines still have to leave the UART, or the TCP connection of
      * a network session. */
     if (force) {
@@ -3871,6 +3877,7 @@ static void leave_system(bool power_off, bool force)
 #if defined(ENABLE_BOOT_TESTS)
     if (shell_leave_hook_for_test) {
         shell_leave_hook_for_test(power_off);
+        cpu_boost_stay();
         return;
     }
 #endif
@@ -12411,7 +12418,6 @@ static int thermal_print_all(void)
 #include <stdatomic.h>
 #include "bcm_mailbox.h"
 #include "bcm_mailbox_proto.h"
-#include "cpu_boost.h"
 
 struct thermal_pi5 {
     int temp_rc, set_rc, measured_rc, throttled_rc;
@@ -12505,6 +12511,9 @@ static int thermal_print_all(void)
     if (s.raised) {
         shell_printf(", goes back to %u.%u MHz", s.saved_hz / 1000000u,
                      s.saved_hz % 1000000u / 100000u);
+    }
+    if (s.retry_ms != 0) {
+        shell_printf(" (failed, tried again %u ms after the last try)", s.retry_ms);
     }
     shell_printf("\r\n                 raises=%u restores=%u killed prompts=%u "
                  "failed raises=%u failed restores=%u%s\r\n",

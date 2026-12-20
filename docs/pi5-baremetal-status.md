@@ -252,26 +252,55 @@ generation, not terminated, not lost with a CPU that was powered off), and
 drops the entry if not. The clock therefore returns at once after a normal end,
 an error, `slm stop`, Ctrl-C or a closed connection. After a kill it takes
 about half a second: `kill` reports the task as terminated while the clock is
-still up. If the `cpu_boost` task itself is killed, the CPU supervisor
-starts it again within about a second and it continues from the stored state.
+still up. A prompt that faults on a secondary CPU takes that CPU down, and the
+clock comes back only after the CPU supervisor has started the CPU again.
 
-**When the firmware refuses.** A failed raise is logged once and the prompt
-runs at the clock the CPU has. A restore counts only when the clock reads back
-as the saved rate; until then it is repeated every 500 ms, logged once, and
-`thermal` shows `restoring`.
+`reboot`, `shutdown` and `kernel activate` in mid-prompt don't wait for the
+prompt, but have the clock put back first. They wait up to a second for that
+and then go on regardless, with a `[WARN]` line if the clock is not back.
+
+The `cpu_boost` task is pinned to CPU 0, which is never powered off, so it
+cannot be lost with a secondary. If it is killed, the CPU supervisor starts it
+again and it continues from the stored state. The supervisor checks once a
+second, but runs at low priority on CPU 0: while a normal-priority task keeps
+that CPU busy, the check waits, and the clock with it.
+
+**When the firmware refuses.** The prompt runs at the clock the CPU has. A
+restore counts only when the clock reads back as the saved rate, and `thermal`
+shows `restoring` until then. It is tried again after 500 ms, and the wait
+doubles with each failure up to 30 s; a new prompt starts it over. While the
+mailbox does not answer at all, each call polls for a second and keeps other
+tasks off CPU 0 for that time, up to three seconds in a row.
+
+**What is printed.**
+
+- One `[WARN] cpu_boost:` line when raises start to fail, one when restores
+  start to fail, and one when the firmware's maximum is below 2400 MHz. The
+  next such line comes only after a success in between.
+- One `[WARN] cpu_boost:` line per raise when the firmware holds the CPU back
+  (low voltage, capped frequency, heat), with the throttle word and the
+  temperature. It is checked every 500 ms while the clock is raised and once
+  more before the restore. The requested rate stays as it is.
+- The mailbox driver's own `[ERROR] mailbox:` line for every call that gets no
+  answer. These are not limited to one: a raise can print two, every try of the
+  restore two, and the throttling check one per raise. A buffer whose answer
+  never comes stays in use; after eight of them calls fail at once, still with
+  a line each. A `cpu_boost` task killed in the middle of a call also costs its
+  buffer.
 
 **What it does not cover.**
 
 - Model loading, ONNX inference and prompts on a GPU program run at the normal
   clock.
 - A kernel panic or a fault on CPU 0 during a prompt can leave the clock raised
-  until the board is reset.
-- `reboot`, `shutdown` and `kernel activate` don't wait for a running prompt and
-  don't restore the clock. All three end in a full chip reset, after which the
-  firmware sets the clocks up again. That is from the TF-A source; the rate
-  after a reboot in mid-prompt has not been read on a board.
-- Firmware throttling (heat, low voltage) still applies, and SLM-OS does not
-  work around it. `thermal` shows it: throttling now, and since boot.
+  until the board is reset. A mailbox call is unsafe there: the code that failed
+  may hold the mailbox lock, and the call would hang before the fault dump is
+  out.
+- The rate put back is the one read before the raise. If the firmware was
+  throttling at that moment and reported a lowered rate, that rate comes back.
+  This has not been seen on a board.
+- Firmware throttling still applies, and SLM-OS does not work around it.
+  `thermal` shows it: throttling now, and since boot.
 
 **Other clocks rise with it.** The request leaves the firmware's turbo setting
 on (`skip_setting_turbo` 0, as Linux does). On pi-5-2 (2026-12-19) the measured
