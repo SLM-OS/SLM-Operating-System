@@ -3,8 +3,10 @@
  *
  * The clock must come back on every way a prompt can end. A prompt that
  * returns, fails or is stopped drops its holder itself (the Rust guard in
- * rust_slm_prompt_ex_seq). A killed prompt runs no cleanup: the runtime is
- * built with panic=abort and task_kill() only stops the task. Its slot can
+ * rust_slm_prompt_ex_seq). So does a prompt killed with the shell's `kill`
+ * or Lua's slm.task_kill, which stop it first (#1636, kill_defer.h). A task
+ * stopped by a raw task_kill() runs no cleanup: the runtime is built with
+ * panic=abort and task_kill() only stops the task. Its slot can
  * be reclaimed inside schedule(), where a mailbox call, which polls for up
  * to a second, is impossible.
  *

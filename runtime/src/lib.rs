@@ -673,6 +673,21 @@ mod test_ffi_stubs {
     #[no_mangle]
     pub extern "C" fn cpu_boost_end(_token: u32) {}
 
+    /// Host stubs for kill-deferred sections (#1636): nothing kills a host
+    /// test thread.
+    #[no_mangle]
+    pub extern "C" fn kill_defer_enter() -> bool {
+        true
+    }
+
+    #[no_mangle]
+    pub extern "C" fn kill_defer_exit() {}
+
+    #[no_mangle]
+    pub extern "C" fn kill_defer_requested() -> bool {
+        false
+    }
+
     /// Host stubs for the eviction-telemetry hooks in
     /// `kernel/src/admin_telemetry.c`, referenced by
     /// `mm::eviction::registry`. Observational only — dropping the
@@ -7734,10 +7749,12 @@ mod ffi_cb {
 }
 
 /// Test-only (`kernel/tests/test_cpu_boost.c`, #1544): give back what a
-/// prompt held whose task was killed, so the next test can run one. Outside
-/// the tests nothing does this: the prompt gate, the session and, if the
-/// task died holding it, the registry lock stay taken until a reboot
-/// (#1636). Returns 1 if the registry lock was held.
+/// prompt held whose task was stopped at once by a raw kill (`task_kill()`
+/// or `scheduler_terminate_task()`, which the governor tests use), so the
+/// next test can run one. The shell's `kill` and Lua's `slm.task_kill` let
+/// the prompt release everything first (#1636, `kill_defer.h`), so after
+/// them this finds nothing; `kernel/tests/test_prompt_kill.c` checks that.
+/// Returns 1 if the registry lock was held.
 #[cfg(all(feature = "slm", feature = "boot_test_hooks"))]
 #[no_mangle]
 pub extern "C" fn rust_slm_test_abandon_prompt(session_id: u32) -> u32 {
@@ -7872,6 +7889,29 @@ pub unsafe extern "C" fn rust_slm_prompt_ex_seq(
         poll_stop: Some(ffi_poll_trampoline),
     };
 
+    // Everything the prompt takes (the gate, the session, the registry lock
+    // during a forward step, the clock boost, its heap) is taken and given
+    // back inside a kill-deferred section (#1636). A `kill` meanwhile stops
+    // the prompt at its next poll, as `slm stop` does, and the task ends
+    // only after this one return path released it all. A kill already
+    // pending: take nothing, -1.
+    kernel_ffi::kill_deferred(|| prompt_in_kill_section(session_id, seq, prompt_str, &cfg, cb, poll, user))
+        .unwrap_or(-1)
+}
+
+/// The body of [`rust_slm_prompt_ex_seq`], run in a kill-deferred section:
+/// everything it takes is released by the time it returns, on every path.
+#[cfg(feature = "slm")]
+#[allow(clippy::too_many_arguments)]
+fn prompt_in_kill_section(
+    session_id: u32,
+    seq: u64,
+    prompt_str: &str,
+    cfg: &slm::decoder::DecodeConfig,
+    cb: RustSlmTokenCb,
+    poll: Option<RustSlmPollCb>,
+    user: *mut core::ffi::c_void,
+) -> i32 {
     // Acquire the FFI bridge — fails if another prompt is already in
     // flight on a different session, so the cb + user pointer pair
     // can't get clobbered cross-CPU.
@@ -7880,11 +7920,13 @@ pub unsafe extern "C" fn rust_slm_prompt_ex_seq(
     }
     let rc = match slm::session::checkout_seq(session_id as usize, seq) {
         Ok(mut lease) => {
+            #[cfg(feature = "boot_test_hooks")]
+            prompt_start_hold::wait();
             // Full CPU clock for the prefill and the decode (#1544).
             // Declared after the lease, so it ends before the session is
             // free again.
             let _boost = lease.path.steps_on_cpu().then(kernel_ffi::CpuBoost::new);
-            match slm::decoder::run_prompt(&mut lease, prompt_str, &cfg, ffi_cb_trampoline) {
+            match slm::decoder::run_prompt(&mut lease, prompt_str, cfg, ffi_cb_trampoline) {
                 Some(_) => 0,
                 None => -1,
             }
@@ -7896,9 +7938,47 @@ pub unsafe extern "C" fn rust_slm_prompt_ex_seq(
     rc
 }
 
+/// Polled before every forward step: the caller's stop poll, or a `kill`
+/// of this task (#1636), which ends the prompt as `slm stop` does.
 #[cfg(feature = "slm")]
 fn ffi_poll_trampoline() -> bool {
-    ffi_cb::poll()
+    kernel_ffi::kill_requested() || ffi_cb::poll()
+}
+
+/// Test-only (#1636): hold a prompt right after it took the gate and its
+/// session, before the decode, so a test can kill it at prompt start.
+#[cfg(all(feature = "slm", feature = "boot_test_hooks"))]
+mod prompt_start_hold {
+    use core::sync::atomic::{AtomicBool, Ordering};
+
+    static HOLD: AtomicBool = AtomicBool::new(false);
+    static HELD: AtomicBool = AtomicBool::new(false);
+
+    extern "C" {
+        fn task_backoff_sleep_ms(ms: u32);
+    }
+
+    pub fn wait() {
+        while HOLD.load(Ordering::Acquire) {
+            HELD.store(true, Ordering::Release);
+            // SAFETY: task context, no lock held (the gate and the lease
+            // are flags, not locks).
+            unsafe { task_backoff_sleep_ms(1) };
+        }
+        HELD.store(false, Ordering::Release);
+    }
+
+    /// `on` != 0 holds every prompt that starts until it is cleared.
+    #[no_mangle]
+    pub extern "C" fn rust_slm_test_hold_prompt_start(on: u32) {
+        HOLD.store(on != 0, Ordering::Release);
+    }
+
+    /// 1 while a prompt waits in the hold.
+    #[no_mangle]
+    pub extern "C" fn rust_slm_test_prompt_start_held() -> u32 {
+        u32::from(HELD.load(Ordering::Acquire))
+    }
 }
 
 /// SLM access recorder (`slm trace`, eviction-review-1): `op` 0 arm

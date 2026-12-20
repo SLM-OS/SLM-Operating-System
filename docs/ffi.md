@@ -187,11 +187,19 @@ calls it and returns 42, or a negative value if it failed.
   `rust_slm_prompt()` and `rust_infer_stress_run()` need task context, IRQs on
   and no lock held.
 - **Killed tasks.** `task_kill()` ends a task without running Rust destructors,
-  so a guard alone does not give a kernel resource back. Where that matters, the
-  kernel records the task and its generation and checks from another task that it
-  still exists. `cpu_boost_begin()` / `cpu_boost_end()` (the `CpuBoost` guard,
-  `kernel/sched/cpu_boost.c`) work this way. The prompt gate and the model
-  registry lock don't yet (#1636).
+  so a guard alone does not give a kernel resource back. Two ways deal with
+  that. A kill-deferred section (`kernel_ffi::kill_deferred`,
+  `kernel/include/kill_defer.h`, #1636) turns a kill from the shell's `kill`
+  or Lua's `slm.task_kill` into a stop request: `rust_slm_prompt_ex_seq` runs
+  in one, so a killed prompt stops as for `slm stop`, drops its gate, session
+  lease, registry lock guard, clock boost and heap on the normal return path,
+  and only then does the task end. Only the prompt runs in a section:
+  `rust_slm_session_configure`, `rust_slm_session_gpu_profile`, `slm load`
+  and `slm unload` also hold a lease or the registry lock, and a kill during
+  them is not deferred yet (#1641). Where even a raw `task_kill()` must be
+  covered, the kernel records the task and its generation and checks from
+  another task that it still exists: `cpu_boost_begin()` / `cpu_boost_end()`
+  (the `CpuBoost` guard, `kernel/sched/cpu_boost.c`) work this way.
 - **The GPU dispatch lock.** Code under it runs with IRQs masked and must not
   print to the UART (`scripts/check-gpu-lock-print.py`).
 

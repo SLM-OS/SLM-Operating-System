@@ -983,6 +983,17 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   `schedule()`; if it reaches `task_block_begin` or a pi_mutex acquire
   first, those refuse, and the caller releases the wait's lock and calls
   `task_die_killed()`.
+- The shell's `kill` and Lua's `slm.task_kill` call
+  `task_kill_deferring()` (`kernel/src/kill_defer.c`, #1636), which is
+  `task_kill()` unless the target is inside a kill-deferred section
+  (`kill_defer_enter()` / `kill_defer_exit()`; an SLM prompt runs in one).
+  Then it only records the request; the prompt polls it, stops as for
+  `slm stop`, releases what it holds on its normal return path, and
+  `kill_defer_exit()` ends the task with `task_exit()`. A per-slot word
+  (generation, in-section bit, request bit) changed only by
+  compare-and-swap decides between "inside" and "kill now", so `task_kill()`
+  never stops a task inside a section that way. `task_kill()` itself and
+  `scheduler_terminate_task()` still stop any task at once.
 - A READY task on no run queue with `in_transit` set is between two
   queues: a steal or rebalance dequeued it (the flag is set under the
   source rq_lock) or a wake made it READY (set before READY is stored),

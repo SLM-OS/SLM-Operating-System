@@ -1,0 +1,351 @@
+=== kernel status 1797807658.08
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261220225444, sha cfa6e253-dirty)
+staged image:   none
+active kernel:  kernel_2712.img (8026744 bytes)
+slmos> 
+=== launch 1797807658.16
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+=== thermal before 1797807658.24
+thermal
+SoC temperature: 45.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 1: prompt running: thermal 1797807661.34
+thermal
+SoC temperature: 48.2 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=1 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 1: tasks 1797807661.35
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  2
+   3  idle_2           RUNNING       4    2  2
+   4  idle_3           RUNNING       4    3  1
+  13  shell-tcp1       RUNNING       0    0  141962
+   6  cpu_supervisor   BLOCKED       2    0  211
+   7  cpu_boost        BLOCKED       6    0  422
+   8  net_pump         READY         0    0  26829
+   9  shell            READY         0    0  130547702
+  14  shell-tcp2       READY         0    0  23925
+
+slmos> 
+=== cycle 1: kill 14 (0.06 s) 1797807661.41
+kill 14
+Killing task 'shell-tcp2' (pid=14)...
+Task terminated.
+slmos> 
+=== cycle 1: after kill: thermal 1797807661.49
+thermal
+SoC temperature: 48.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 1: after kill +1 s: thermal 1797807662.53
+thermal
+SoC temperature: 46.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 1: next prompt 1797807662.99
+slm prompt 0 --max 4 "Hi"
+I'm ready to
+[slm] ttft=354 ms  decode=37.370 tok/s  total=434 ms tokens=4 bytes=12 stop=max
+slmos> 
+=== cycle 1: after next prompt: thermal 1797807663.05
+thermal
+SoC temperature: 47.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=2 restores=2 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 2: prompt running: thermal 1797807666.17
+thermal
+SoC temperature: 51.0 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=3 restores=2 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 2: tasks 1797807666.18
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  2
+   3  idle_2           RUNNING       4    2  2
+   4  idle_3           RUNNING       4    3  1
+  13  shell-tcp1       RUNNING       0    0  1020995
+   6  cpu_supervisor   BLOCKED       2    0  216
+   7  cpu_boost        BLOCKED       6    0  433
+   8  net_pump         READY         0    0  27185
+   9  shell            READY         0    0  131426735
+  15  shell-tcp3       READY         0    0  23943
+
+slmos> 
+=== cycle 2: kill 15 (0.07 s) 1797807666.25
+kill 15
+Killing task 'shell-tcp3' (pid=15)...
+Task terminated.
+slmos> 
+=== cycle 2: after kill: thermal 1797807666.32
+thermal
+SoC temperature: 49.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 2: after kill +1 s: thermal 1797807667.37
+thermal
+SoC temperature: 49.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 2: next prompt 1797807667.83
+slm prompt 0 --max 4 "Hi"
+I'm ready to
+[slm] ttft=356 ms  decode=37.128 tok/s  total=437 ms tokens=4 bytes=12 stop=max
+slmos> 
+=== cycle 2: after next prompt: thermal 1797807667.89
+thermal
+SoC temperature: 50.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 3: prompt running: thermal 1797807671.00
+thermal
+SoC temperature: 52.1 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=5 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 3: tasks 1797807671.02
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  2
+   3  idle_2           RUNNING       4    2  2
+   4  idle_3           RUNNING       4    3  1
+  13  shell-tcp1       RUNNING       0    0  1894965
+   6  cpu_supervisor   BLOCKED       2    0  221
+   7  cpu_boost        BLOCKED       6    0  445
+   8  net_pump         READY         0    0  27539
+   9  shell            READY         0    0  132300705
+  16  shell-tcp4       READY         0    0  23957
+
+slmos> 
+=== cycle 3: kill 16 (0.06 s) 1797807671.08
+kill 16
+Killing task 'shell-tcp4' (pid=16)...
+Task terminated.
+slmos> 
+=== cycle 3: after kill: thermal 1797807671.15
+thermal
+SoC temperature: 51.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=5 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 3: after kill +1 s: thermal 1797807672.20
+thermal
+SoC temperature: 50.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=5 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 3: next prompt 1797807672.66
+slm prompt 0 --max 4 "Hi"
+I'm ready to
+[slm] ttft=357 ms  decode=37.127 tok/s  total=437 ms tokens=4 bytes=12 stop=max
+slmos> 
+=== cycle 3: after next prompt: thermal 1797807672.72
+thermal
+SoC temperature: 49.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=6 restores=6 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 4: prompt running: thermal 1797807675.82
+thermal
+SoC temperature: 53.2 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=7 restores=6 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 4: tasks 1797807675.84
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  2
+   3  idle_2           RUNNING       4    2  2
+   4  idle_3           RUNNING       4    3  1
+  13  shell-tcp1       RUNNING       0    0  2761821
+   6  cpu_supervisor   BLOCKED       2    0  226
+   7  cpu_boost        BLOCKED       6    0  457
+   8  net_pump         READY         0    0  27888
+   9  shell            READY         0    0  133167562
+  17  shell-tcp5       READY         0    0  23870
+
+slmos> 
+=== cycle 4: kill 17 (0.06 s) 1797807675.90
+kill 17
+Killing task 'shell-tcp5' (pid=17)...
+Task terminated.
+slmos> 
+=== cycle 4: after kill: thermal 1797807675.97
+thermal
+SoC temperature: 52.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 4: after kill +1 s: thermal 1797807677.00
+thermal
+SoC temperature: 51.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 4: next prompt 1797807677.45
+slm prompt 0 --max 4 "Hi"
+I'm ready to
+[slm] ttft=356 ms  decode=37.321 tok/s  total=437 ms tokens=4 bytes=12 stop=max
+slmos> 
+=== cycle 4: after next prompt: thermal 1797807677.52
+thermal
+SoC temperature: 51.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=8 restores=8 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 5: prompt running: thermal 1797807680.62
+thermal
+SoC temperature: 54.3 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=9 restores=8 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 5: tasks 1797807680.63
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  2
+   3  idle_2           RUNNING       4    2  2
+   4  idle_3           RUNNING       4    3  1
+  13  shell-tcp1       RUNNING       0    0  3610995
+   6  cpu_supervisor   BLOCKED       2    0  231
+   7  cpu_boost        BLOCKED       6    0  468
+   8  net_pump         READY         0    0  28240
+   9  shell            READY         0    0  134016736
+  18  shell-tcp6       READY         0    0  23906
+
+slmos> 
+=== cycle 5: kill 18 (0.05 s) 1797807680.69
+kill 18
+Killing task 'shell-tcp6' (pid=18)...
+Task terminated.
+slmos> 
+=== cycle 5: after kill: thermal 1797807680.76
+thermal
+SoC temperature: 53.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=9 restores=9 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 5: after kill +1 s: thermal 1797807681.80
+thermal
+SoC temperature: 50.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=9 restores=9 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== cycle 5: next prompt 1797807682.26
+slm prompt 0 --max 4 "Hi"
+I'm ready to
+[slm] ttft=356 ms  decode=37.170 tok/s  total=437 ms tokens=4 bytes=12 stop=max
+slmos> 
+=== cycle 5: after next prompt: thermal 1797807682.32
+thermal
+SoC temperature: 52.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=10 restores=10 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== tasks at the end 1797807682.34
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  2
+   3  idle_2           RUNNING       4    2  2
+   4  idle_3           RUNNING       4    3  1
+  13  shell-tcp1       RUNNING       0    0  4439943
+   6  cpu_supervisor   BLOCKED       2    0  232
+   7  cpu_boost        BLOCKED       6    0  473
+   8  net_pump         READY         0    0  28381
+   9  shell            READY         0    0  134845684
+
+slmos> 
+=== mem at the end 1797807682.35
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     4147572 KB (1036893 pages)
+  Used:      1221000 KB (305250 pages)
+  Free:      2926572 KB (731643 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     262144 KB
+  Used:      102461 KB (40%)
+  Free:      159682 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 

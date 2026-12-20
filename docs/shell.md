@@ -324,6 +324,7 @@ PCIe block is not powered. The codes are in
 | The shell's own task, or an idle task | Refused |
 | Created but never queued | Refused after up to 1 s; it belongs to the task that created it |
 | Already terminated, or gone before the kill | Reported, not an error |
+| Inside an SLM prompt (`slm prompt`, `slm ask`, the slm-runner, Lua) | Asked to stop, as `slm stop` does. The prompt gives back the prompt gate, its session, the model registry lock and its memory by its normal return path, then the task ends. The command waits up to 5 s for that; a prompt that has not stopped by then (its output blocked) is reported as `Kill pending` and ends when it stops (#1636) |
 
 It can also report `Task terminated, but its slot could not be reclaimed`, which
 is an error. How tasks, queues and waits work: [`scheduler.md`](scheduler.md).
