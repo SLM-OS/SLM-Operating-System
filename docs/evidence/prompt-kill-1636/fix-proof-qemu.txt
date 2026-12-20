@@ -1,0 +1,66 @@
+  prompt-kill shell kill: session busy 1, next prompt rc -3 (0 tokens), heap 69032 -> 78528 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:188 - the killed prompt still holds its session
+  [ITER 1/1]  [FAIL] test_prompt_after_shell_kill (55556 us)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+  [ITER 1/1]  [FAIL] test_prompt_after_lua_task_kill (34704 us)
+  prompt-kill kill in a row: session busy 1, next prompt rc -3 (0 tokens), heap 85192 -> 94672 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:188 - the killed prompt still holds its session
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:145 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+  [ITER 1/1]  [FAIL] test_ten_kills_in_a_row (36036283 us)
+slmos>     FAILED at kernel/tests/test_prompt_kill.c:293 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:314 - !(killer.done)
+  [ITER 1/1]  [FAIL] test_kill_waits_for_the_callback (66690 us)
+    FAILED at kernel/tests/test_prompt_kill.c:337
+  [ITER 1/1]  [FAIL] test_kill_pending_ends_with_the_prompt (25175 us)
+    FAILED at kernel/tests/test_prompt_kill.c:293 - the task was killed inside its prompt
+  prompt-kill kill at prompt start: session busy 1, next prompt rc -3 (0 tokens), heap 133656 -> 133656 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:188 - the killed prompt still holds its session
+  [ITER 1/1]  [FAIL] test_kill_at_prompt_start (46971 us)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 140320 -> 140320 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 140320 -> 140320 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:175 - !job.done || (may_refuse && job.rc == -1)
+  prompt-kill kill racing the start: session busy 1, next prompt rc -3 (0 tokens), heap 140320 -> 149800 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:188 - the killed prompt still holds its session
+  prompt-kill kill racing the start: session busy -1, next prompt rc -1 (0 tokens), heap 140320 -> 149800 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:188 - the killed prompt still holds its session
+    FAILED at kernel/tests/test_prompt_kill.c:394 - the kill did not end the task
+  [ITER 1/1]  [FAIL] test_kill_races_the_prompt_start (88240 us)
+[FILTER] [FAIL] test_prompt_after_shell_kill: runs=1 passed=0 failed=1 ignored=0 us min=55556 avg=55556 max=55556
+[FILTER] [FAIL] test_prompt_after_lua_task_kill: runs=1 passed=0 failed=1 ignored=0 us min=34704 avg=34704 max=34704
+[FILTER] [FAIL] test_ten_kills_in_a_row: runs=1 passed=0 failed=1 ignored=0 us min=36036283 avg=36036283 max=36036283
+[FILTER] [FAIL] test_kill_waits_for_the_callback: runs=1 passed=0 failed=1 ignored=0 us min=66690 avg=66690 max=66690
+[FILTER] [FAIL] test_kill_pending_ends_with_the_prompt: runs=1 passed=0 failed=1 ignored=0 us min=25175 avg=25175 max=25175
+[FILTER] [FAIL] test_kill_at_prompt_start: runs=1 passed=0 failed=1 ignored=0 us min=46971 avg=46971 max=46971
+[FILTER] [FAIL] test_kill_races_the_prompt_start: runs=1 passed=0 failed=1 ignored=0 us min=88240 avg=88240 max=88240
