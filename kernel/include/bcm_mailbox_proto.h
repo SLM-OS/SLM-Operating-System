@@ -377,6 +377,12 @@ static inline void bcm_throttled_names(uint32_t half, char *out, uint32_t len)
  * them back when the rate drops; Linux on the Pi 5 sends 0 as well
  * (clk-raspberrypi.c leaves `disable_turbo` unset). 1 changes the ARM clock
  * alone.
+ *
+ * Seen on pi-5-2 (2026-12-19) with the ARM clock at 2400 instead of 1500
+ * MHz and 0 here: the measured rates of ids 4, 5, 6, 7, 11 and 12 went from
+ * 500 to 910-960 MHz, their configured rates did not change, and all were
+ * back after the restore. Ids 1 (the SD card's clock on the Pi 5) and 2
+ * (UART) stayed where they were.
  */
 static inline void bcm_mailbox_build_set_clock_rate(uint32_t buf[BCM_PROP_BUF_WORDS],
                                                     uint32_t clock_id,

@@ -451,6 +451,45 @@ static void test_boost_ends_when_the_connection_closes(void)
     teardown_prompt();
 }
 
+/* ---- Leaving the system in mid-prompt ---- */
+
+static volatile uint32_t leave_hz;
+static volatile uint32_t leave_calls;
+static volatile bool leave_prompt_ran;
+
+static void leave_hook(bool power_off)
+{
+    (void)power_off;
+    leave_hz = clk.hz;
+    leave_calls = clk.calls;
+    leave_prompt_ran = !job.done;
+}
+
+/* `reboot` and `shutdown` neither wait for the prompt nor touch the clock:
+ * they get to the firmware's reset, which is what puts it back. `force`,
+ * because the plain forms would save and freeze /mnt/files. */
+static void test_boost_reboot_does_not_wait_for_the_prompt(void)
+{
+    static const char *const cmds[] = { "reboot force", "shutdown force" };
+    setup_prompt();
+    start_raised_prompt(job_entry);
+    const uint32_t calls = clk.calls;
+    for (uint32_t i = 0; i < 2u; i++) {
+        leave_hz = 0;
+        shell_leave_hook_for_test = leave_hook;
+        const int rc = shell_execute(cmds[i]);
+        shell_leave_hook_for_test = NULL;
+        TEST_ASSERT_EQUAL_INT(0, rc);
+        TEST_ASSERT_EQUAL_UINT32(HIGH_HZ, leave_hz);
+        TEST_ASSERT_EQUAL_UINT32(calls, leave_calls);
+        TEST_ASSERT_TRUE(leave_prompt_ran);
+    }
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_stop(job.session));
+    TEST_ASSERT_TRUE(wait_flag("prompt done", &job.done));
+    ASSERT_ENDED_BY_PROMPT("prompt after the hook");
+    teardown_prompt();
+}
+
 /* ---- Killed prompts ---- */
 
 static void after_kill(const char *what)
@@ -1026,6 +1065,7 @@ int test_suite_cpu_boost(void)
     RUN_TEST(test_boost_ends_on_slm_stop);
     RUN_TEST(test_boost_ends_on_ctrl_c);
     RUN_TEST(test_boost_ends_when_the_connection_closes);
+    RUN_TEST(test_boost_reboot_does_not_wait_for_the_prompt);
     RUN_TEST(test_boost_ends_when_a_running_prompt_is_killed);
     RUN_TEST(test_boost_ends_when_a_sleeping_prompt_is_killed);
     RUN_TEST(test_boost_ends_on_shell_kill);

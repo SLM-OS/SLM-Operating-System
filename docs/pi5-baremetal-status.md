@@ -250,8 +250,9 @@ removes its entry. One whose task was killed can't, so the `cpu_boost` task
 checks every 500 ms that each registered task still exists (same slot
 generation, not terminated, not lost with a CPU that was powered off), and
 drops the entry if not. The clock therefore returns at once after a normal end,
-an error, `slm stop`, Ctrl-C or a closed connection, and about half a second
-after a kill. If the `cpu_boost` task itself is killed, the CPU supervisor
+an error, `slm stop`, Ctrl-C or a closed connection. After a kill it takes
+about half a second: `kill` reports the task as terminated while the clock is
+still up. If the `cpu_boost` task itself is killed, the CPU supervisor
 starts it again within about a second and it continues from the stored state.
 
 **When the firmware refuses.** A failed raise is logged once and the prompt
@@ -263,12 +264,21 @@ as the saved rate; until then it is repeated every 500 ms, logged once, and
 
 - Model loading, ONNX inference and prompts on a GPU program run at the normal
   clock.
-- After a kernel panic, a fault on CPU 0 or `shutdown` during a prompt, nothing
-  runs that could restore the clock. It stays raised until the board is reset.
+- A kernel panic or a fault on CPU 0 during a prompt can leave the clock raised
+  until the board is reset.
+- `reboot`, `shutdown` and `kernel activate` don't wait for a running prompt and
+  don't restore the clock. All three end in a full chip reset, after which the
+  firmware sets the clocks up again. That is from the TF-A source; the rate
+  after a reboot in mid-prompt has not been read on a board.
 - Firmware throttling (heat, low voltage) still applies, and SLM-OS does not
   work around it. `thermal` shows it: throttling now, and since boot.
-- The request leaves the firmware's turbo setting on (`skip_setting_turbo` 0,
-  as Linux does), so the firmware may move related clocks and voltages too.
+
+**Other clocks rise with it.** The request leaves the firmware's turbo setting
+on (`skip_setting_turbo` 0, as Linux does). On pi-5-2 (2026-12-19) the measured
+rates of firmware clocks 4, 5, 6, 7, 11 and 12 went from 500 MHz to 910-960 MHz
+during a prompt. `mboxclk` shows this only in the measured rate, not in the
+configured one. After the restore all clocks were back. The clocks of the SD
+card (1) and the UART (2) did not move.
 
 Timing does not depend on the CPU clock: delays, timeouts and the tick use the
 54 MHz system counter. The cycle counter does, so `pmu` and the AI scheduler's

@@ -22,6 +22,14 @@
  *
  * saved_hz is only ever read from the clock while `raised` is false, so a
  * raised rate is never taken for the one to restore.
+ *
+ * Accepted limit: a kernel panic or a fault that halts CPU 0 while a prompt
+ * runs can leave the clock raised until the board is reset. No clock call is
+ * made there: it needs the mailbox lock, which the halted CPU may hold, and
+ * can take a second. `reboot`, `shutdown` and `kernel activate` don't
+ * restore it either. They end in a full reset by TF-A (rpi3_watchdog_reset
+ * in plat/rpi/common/rpi3_pm.c), after which the firmware sets the clocks
+ * up again.
  */
 
 #include "cpu_boost.h"
