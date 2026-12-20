@@ -1,0 +1,24 @@
+[slm-xload] ~/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
+[slm-xload] kernel: SLM-XLOAD done received=105454144
+  [slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+  [slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm-xload] streamed 105454144 bytes in 198.2s (0.51 MB/s)
+1 idle/idle-control-1 2026-12-20T04:27:24.134Z 2026-12-20T04:28:39.134Z 75.0 
+1 idle/idle-control-2 2026-12-20T04:28:42.158Z 2026-12-20T04:29:57.158Z 75.0 
+1 idle/idle-control-3 2026-12-20T04:30:00.182Z 2026-12-20T04:31:15.182Z 75.0 
+1 idle/idle-control-4 2026-12-20T04:31:18.218Z 2026-12-20T04:32:33.218Z 75.0 
+1 idle/idle-control-5 2026-12-20T04:32:36.288Z 2026-12-20T04:33:51.288Z 75.0 
+1 idle/idle-control-6 2026-12-20T04:33:54.311Z 2026-12-20T04:35:09.311Z 75.0 
+1 idle/decode 2026-12-20T04:35:09.333Z 2026-12-20T04:36:22.871Z 73.5 2048
+1 idle/idle-after-1 2026-12-20T04:36:45.962Z 2026-12-20T04:38:00.962Z 75.0 
+1 idle/idle-after-2 2026-12-20T04:38:03.988Z 2026-12-20T04:39:18.988Z 75.0 
+1 idle/idle-after-3 2026-12-20T04:39:22.078Z 2026-12-20T04:40:37.078Z 75.0 
+1 idle/idle-after-4 2026-12-20T04:40:40.095Z 2026-12-20T04:41:55.095Z 75.0 
+1 idle/idle-after-5 2026-12-20T04:41:58.133Z 2026-12-20T04:43:13.134Z 75.0 
+1 idle/idle-after-6 2026-12-20T04:43:16.212Z 2026-12-20T04:44:31.212Z 75.0 
+1 idle/idle-after-7 2026-12-20T04:44:34.234Z 2026-12-20T04:45:49.234Z 75.0 
+1 idle/idle-after-8 2026-12-20T04:45:52.259Z 2026-12-20T04:47:07.259Z 75.0 
+1 idle/idle-after-9 2026-12-20T04:47:10.281Z 2026-12-20T04:48:25.281Z 75.0 
+1 idle/idle-after-10 2026-12-20T04:48:28.310Z 2026-12-20T04:49:43.311Z 75.0 
+DONE 1

@@ -1,0 +1,109 @@
+##### 2026-12-20T05:13:36.686Z before
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261220045457, sha f69b4437)
+staged image:   none
+active kernel:  kernel_2712.img (8010352 bytes)
+slmos> 
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:13:36.759Z launch
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-20T05:13:56.765Z before idle-control-1
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:15:14.780Z before idle-control-2
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:16:32.783Z before idle-control-3
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:17:50.786Z before idle-control-4
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:19:08.796Z before idle-control-5
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:20:26.802Z before idle-control-6
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:21:44.805Z after idle-control-6
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:22:56.589Z just after decode
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:23:16.599Z before idle-after-1
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:24:34.609Z before idle-after-2
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:25:52.625Z before idle-after-3
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:27:10.630Z before idle-after-4
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:28:28.641Z before idle-after-5
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:29:46.646Z before idle-after-6
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:31:04.657Z before idle-after-7
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:32:22.670Z before idle-after-8
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:33:40.673Z before idle-after-9
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:34:58.677Z before idle-after-10
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 
+##### 2026-12-20T05:36:16.689Z after idle-after-10
+thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 

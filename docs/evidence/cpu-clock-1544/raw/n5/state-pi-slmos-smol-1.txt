@@ -1,0 +1,150 @@
+##### 2026-12-20T03:21:47.036Z before
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261220025831, sha b57b79a5)
+staged image:   none
+active kernel:  kernel_2712.img (8026736 bytes)
+slmos> 
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-20T03:21:47.117Z launch
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-20T03:23:22.145Z after idle-pre
+thermal
+SoC temperature: 43.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-20T03:23:31.252Z request 1 output
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1505 ms  decode=33.707 tok/s  total=9070 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-20T03:23:40.562Z request 2 output
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1608 ms  decode=33.701 tok/s  total=9174 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-20T03:24:45.013Z just after decode
+thermal
+SoC temperature: 59.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=9 restores=9 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-20T03:26:20.046Z after idle-post
+thermal
+SoC temperature: 48.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=9 restores=9 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-20T03:28:50.092Z before idle-late
+thermal
+SoC temperature: 47.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=9 restores=9 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-20T03:30:05.340Z after idle-late
+thermal
+SoC temperature: 46.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=9 restores=9 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-20T03:30:14.586Z profile
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 1608 ms
+  prefill  : 64 tokens, 1597 ms, 40.0 tok/s
+  decode   : 256 tokens, 7570 ms total, 33.6 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 0 tokens timed
+  rolling  : last 34.64 ms, last 32 avg 34.08 ms = 29.3 tok/s
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+slm reset 0
+Reset session 0
+slmos> 
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1611 ms  decode=33.685 tok/s  total=9181 ms tokens=256 bytes=1342 stop=max
+slmos> 
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 1611 ms
+  prefill  : 64 tokens, 1604 ms, 39.8 tok/s
+  decode   : 256 tokens, 7570 ms total, 33.6 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 34.66 ms, last 32 avg 34.09 ms = 29.3 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.36 ms  0.35 ms
+    matmul-attn  120  CPU         3.80 ms  4.15 ms
+    rope          60  CPU         0.33 ms  0.33 ms
+    gqa           30  CPU         12.56 ms  6.35 ms
+    matmul-mlp    90  CPU         14.44 ms  14.41 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.16 ms  0.16 ms
+    lm_head        1  CPU         2.77 ms  2.76 ms
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-20T03:30:18.684Z during decode (second session)
+thermal
+SoC temperature: 54.3 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=11 restores=10 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-20T03:30:23.880Z after that prompt
+thermal
+SoC temperature: 55.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=11 restores=11 killed prompts=0 failed raises=0 failed restores=0
+slmos> 

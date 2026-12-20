@@ -105,6 +105,10 @@ weights in all; Q4_K took 26.3 ms.
 
 ## Clock
 
+**This section is the estimate made before the change. SLM-OS now runs prompts at
+2.4 GHz and decodes at 33.70 tok/s:
+[`cpu-clock-1544`](../cpu-clock-1544/README.md).**
+
 SLM-OS runs the Pi 5 at 1.5 GHz, the firmware's setting at hand-over, and never
 changes it. At the stock maximum of 2.4 GHz decode would gain **at most 1.6
 times, to about 34 tok/s**; less if memory becomes the limit. This was not

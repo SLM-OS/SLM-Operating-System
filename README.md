@@ -83,15 +83,14 @@ boards on 2026-12-15 (UTC) with a rebuild of `602a5e55`.
   tokens of three prompts, diverging at low-margin steps (0.039-0.049).
   [Source](docs/results.md#llama-32-1b-against-linux-jetson)
 - **The CPU path is slower than llama.cpp.** On the Raspberry Pi 5,
-  SmolLM2-135M decodes at 21.3 tok/s on one thread (5 cold boots, 2026-12-19),
-  against 46.4 tok/s for llama.cpp on one thread and 82.3 on four, and takes
-  0.240 J per token at the wall plug against 0.158 J. SLM-OS leaves the
-  Pi 5 at 1.5 GHz and Pi OS runs it at 2.4 GHz, which explains at most a factor
-  of 1.6 of the 2.2 on one thread.
-  SLM-OS's CPU forward pass is also single-threaded
+  SmolLM2-135M decodes at 33.7 tok/s on one thread (5 cold boots, 2026-12-20),
+  against 46.4 tok/s for llama.cpp on one thread at the same 2.4 GHz clock and
+  82.3 on four, and takes 0.222 J per token at the wall plug against 0.158 J on
+  one thread.
+  SLM-OS's CPU forward pass is single-threaded
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
   [Source](docs/results.md#other-models-the-cpu-path-and-the-pi-5),
-  [evidence](docs/evidence/neon-decode-1544/README.md)
+  [evidence](docs/evidence/cpu-clock-1544/README.md)
 - **It uses more energy than Linux.** On the Jetson at matched clocks, decoding
   Qwen2.5-1.5B takes 0.609 J per token at the wall plug, 9 % more than llama.cpp
   (0.558 J) and 10 % more than Ollama (0.555 J). SLM-OS idles at 13.6 W, against

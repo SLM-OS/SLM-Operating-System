@@ -1,0 +1,46 @@
+=== prompt running: thermal 1797740549.72
+thermal
+SoC temperature: 53.7 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=12 restores=11 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== slm stop 1797740549.74
+slm stop 0
+Stop signaled for session 0
+slmos> 
+=== 1 s after slm stop: thermal 1797740550.76
+thermal
+SoC temperature: 52.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=12 restores=12 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== prompt running: thermal 1797740553.85
+thermal
+SoC temperature: 54.8 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=13 restores=12 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== connection closed 1797740553.85
+
+=== +1 s: thermal 1797740554.88
+thermal
+SoC temperature: 51.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=13 restores=13 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== +2 s: thermal 1797740556.90
+thermal
+SoC temperature: 51.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=13 restores=13 killed prompts=0 failed raises=0 failed restores=0
+slmos> 

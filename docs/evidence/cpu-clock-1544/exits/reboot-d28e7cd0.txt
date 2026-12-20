@@ -1,0 +1,42 @@
+=== prompt running 1797728002.96
+thermal
+SoC temperature: 46.0 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=1 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== next boot, 17 s after "reboot force" 1797728019.63
+thermal
+SoC temperature: 43.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== next boot: mboxclk 1797728019.82
+mboxclk
+Pi firmware clock-id state (state | cfg_rate | meas_rate)
+  clk  1 state=0x00000001 cfg=0x0bebc200 meas=0x0be8b750
+  clk  2 state=0x00000001 cfg=0x029f6300 meas=0x029f5714
+  clk  3 state=0x00000001 cfg=0x59682f00 meas=0x59687b00
+  clk  4 state=0x00000001 cfg=0x1dcd6500 meas=0x1dcd82a0
+  clk  5 state=0x00000001 cfg=0x1dcd6500 meas=0x1dcd75c0
+  clk  6 state=0x00000000 cfg=0x00000000 meas=0x1dcd75c0
+  clk  7 state=0x00000001 cfg=0x1dcd6500 meas=0x1dcd75c0
+  clk  8 state=0x00000000 cfg=0x00000000 meas=0x0ee6b470
+  clk  9 state=0x00000000 cfg=0x00000000 meas=0x00000000
+  clk 10 state=0x00000000 cfg=0x00000000 meas=0x00000000
+  clk 11 state=0x00000001 cfg=0x1dcd6500 meas=0x1dcd82a0
+  clk 12 state=0x00000000 cfg=0x00000000 meas=0x1dcd82a0
+  clk 13 state=0x00000001 cfg=0x00000000 meas=0x269fcbc0
+  clk 14 state=0x00000000 cfg=0x00000000 meas=0x134fe5e0
+  clk 15 state=0x00000000 cfg=0x00000000 meas=0x134fe5e0
+  clk 16 state=0x00000000 cfg=0x00000000 meas=0x269fcbc0
+slmos> 
+=== next boot: kernel status 1797728019.89
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261220000653, sha d28e7cd0)
+staged image:   none
+active kernel:  kernel_2712.img (8026736 bytes)
+slmos> 

@@ -1,0 +1,69 @@
+=== after the dropped connection: thermal 1797718484.36
+thermal
+SoC temperature: 43.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=5 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== prompt running: thermal 1797718487.46
+thermal
+SoC temperature: 47.7 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=6 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== tasks 1797718487.47
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  331
+   3  idle_2           RUNNING       4    2  56
+   4  idle_3           RUNNING       4    3  106
+   7  cpu_boost        BLOCKED       6    2  507
+   6  cpu_supervisor   BLOCKED       2    0  250
+   8  net_pump         READY         0    0  29959
+   9  shell            READY         0    0  135758575
+  17  shell-tcp1       RUNNING       0    0  109539
+  18  shell-tcp3       READY         0    0  24013
+
+slmos> 
+=== kill 18 1797718487.50
+kill 18
+Killing task 'shell-tcp3' (pid=18)...
+Task terminated.
+slmos> 
+=== after kill, +0 s more: thermal 1797718487.57
+thermal
+SoC temperature: 48.8 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=6 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== after kill, +1 s more: thermal 1797718488.59
+thermal
+SoC temperature: 45.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=6 restores=6 killed prompts=1 failed raises=0 failed restores=0
+slmos> 
+=== after kill, +2 s more: thermal 1797718490.62
+thermal
+SoC temperature: 44.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=6 restores=6 killed prompts=1 failed raises=0 failed restores=0
+slmos> 
+=== next prompt 1797718490.63
+slm prompt 0 --max 4 "Hi"
+
+slm prompt: a prompt is already running (one at a time; slm stop it first)
+Command returned error: -1
+slmos> 

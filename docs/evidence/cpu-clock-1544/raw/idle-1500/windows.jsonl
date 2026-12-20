@@ -1,0 +1,17 @@
+{"cycle": "1", "label": "idle/idle-control-1", "since": "2026-12-20T05:13:59.765Z", "until": "2026-12-20T05:15:14.765Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-control-2", "since": "2026-12-20T05:15:17.780Z", "until": "2026-12-20T05:16:32.780Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-control-3", "since": "2026-12-20T05:16:35.784Z", "until": "2026-12-20T05:17:50.784Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-control-4", "since": "2026-12-20T05:17:53.786Z", "until": "2026-12-20T05:19:08.787Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-control-5", "since": "2026-12-20T05:19:11.797Z", "until": "2026-12-20T05:20:26.797Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-control-6", "since": "2026-12-20T05:20:29.802Z", "until": "2026-12-20T05:21:44.802Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/decode", "since": "2026-12-20T05:21:44.805Z", "until": "2026-12-20T05:22:56.579Z", "seconds": 71.775, "tokens": 1280}
+{"cycle": "1", "label": "idle/idle-after-1", "since": "2026-12-20T05:23:19.600Z", "until": "2026-12-20T05:24:34.600Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-2", "since": "2026-12-20T05:24:37.609Z", "until": "2026-12-20T05:25:52.609Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-3", "since": "2026-12-20T05:25:55.625Z", "until": "2026-12-20T05:27:10.625Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-4", "since": "2026-12-20T05:27:13.630Z", "until": "2026-12-20T05:28:28.631Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-5", "since": "2026-12-20T05:28:31.641Z", "until": "2026-12-20T05:29:46.642Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-6", "since": "2026-12-20T05:29:49.646Z", "until": "2026-12-20T05:31:04.646Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-7", "since": "2026-12-20T05:31:07.658Z", "until": "2026-12-20T05:32:22.658Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-8", "since": "2026-12-20T05:32:25.670Z", "until": "2026-12-20T05:33:40.670Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-9", "since": "2026-12-20T05:33:43.673Z", "until": "2026-12-20T05:34:58.673Z", "seconds": 75.0}
+{"cycle": "1", "label": "idle/idle-after-10", "since": "2026-12-20T05:35:01.677Z", "until": "2026-12-20T05:36:16.677Z", "seconds": 75.0}
