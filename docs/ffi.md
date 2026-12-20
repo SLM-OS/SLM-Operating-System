@@ -193,7 +193,10 @@ calls it and returns 42, or a negative value if it failed.
   or Lua's `slm.task_kill` into a stop request: `rust_slm_prompt_ex_seq` runs
   in one, so a killed prompt stops as for `slm stop`, drops its gate, session
   lease, registry lock guard, clock boost and heap on the normal return path,
-  and only then does the task end. Where even a raw `task_kill()` must be
+  and only then does the task end. Only the prompt runs in a section:
+  `rust_slm_session_configure`, `rust_slm_session_gpu_profile`, `slm load`
+  and `slm unload` also hold a lease or the registry lock, and a kill during
+  them is not deferred yet (#1641). Where even a raw `task_kill()` must be
   covered, the kernel records the task and its generation and checks from
   another task that it still exists: `cpu_boost_begin()` / `cpu_boost_end()`
   (the `CpuBoost` guard, `kernel/sched/cpu_boost.c`) work this way.

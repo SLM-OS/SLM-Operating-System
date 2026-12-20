@@ -35,8 +35,13 @@
  *     good) is never killed. task_kill_deferring() returns TASK_KILL_PENDING
  *     after KILL_DEFER_WAIT_MS and the request stays: the task ends when it
  *     leaves the section.
- *   - A task that holds a pi_mutex at the request is refused
- *     (TASK_KILL_HOLDS_LOCK), as task_kill() refuses it.
+ *   - A task inside a section that still holds a pi_mutex when it reaches
+ *     kill_defer_exit() is not killed, as task_kill() refuses such a task:
+ *     the request is dropped with a WARN, so the prompt has stopped (as for
+ *     slm stop) but the task lives on. The check is made only at the exit
+ *     (#1641).
+ *   - Kills of a task between sections (slm session configure, load, unload)
+ *     are not deferred (#1641).
  */
 
 #ifndef KILL_DEFER_H
