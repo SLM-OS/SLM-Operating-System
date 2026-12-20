@@ -33,8 +33,12 @@
  * clock was at: if the firmware was already throttling then and reports that
  * lower rate, the lower rate is what comes back. Not seen on a board.
  *
- * `reboot`, `shutdown` and `kernel activate` call cpu_boost_leave(), which
- * has the clock put back first.
+ * `reboot`, `shutdown` and `kernel activate` don't restore the clock: the
+ * reset does. Measured for `reboot force` in mid-prompt (pi-5-2, 2026-12-19:
+ * 2400 MHz before, 1500 MHz on the next boot). For the other two it is from
+ * the TF-A source only: both end in the same full reset (rpi3_watchdog_reset
+ * in plat/rpi/common/rpi3_pm.c), after which the firmware sets the clocks up
+ * again.
  *
  * Accepted limit: a kernel panic or a fault that halts CPU 0 while a prompt
  * runs can leave the clock raised until the board is reset. A mailbox call
@@ -94,8 +98,6 @@ static struct {
     uint32_t last_token;
     bool raised;
     bool attempted;             /* a raise was tried for the current holders */
-    bool calling;               /* the governor is in, or about to make, a clock call */
-    bool leaving;               /* cpu_boost_leave(): act as if no prompt ran */
     uint32_t saved_hz;
     uint32_t retry_ms;          /* wait before the next restore; 0: none failed */
     uint64_t retry_from;        /* when the last restore failed */
@@ -424,8 +426,7 @@ static bool retry_is_due_locked(void)
 static void governor_step(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-    const uint32_t holders = reap_holders_locked();
-    const bool live = holders != 0 && !boost.leaving;
+    const bool live = reap_holders_locked() != 0;
     if (live) {
         boost.retry_ms = 0;     /* its end is worth a try at once */
     }
@@ -436,7 +437,6 @@ static void governor_step(void)
     const bool look = boost.raised && !raise &&
                       (live || (restore && boost.retry_ms == 0));
     boost.attempted = live;
-    boost.calling = raise || restore || look;
     spin_unlock_irqrestore(&boost_lock, flags);
 
     if (look) {
@@ -447,10 +447,6 @@ static void governor_step(void)
     } else if (restore) {
         restore_clock();
     }
-
-    flags = spin_lock_irqsave(&boost_lock);
-    boost.calling = false;
-    spin_unlock_irqrestore(&boost_lock, flags);
 }
 
 static void governor_entry(void *arg)
@@ -508,65 +504,9 @@ static struct task *governor_if_alive(void)
 
 void cpu_boost_keepalive(void)
 {
-    /* Not while leaving: cpu_boost_leave() does a dead governor's work. */
-    if (boost.ops != NULL && !boost.leaving && governor_if_alive() == NULL) {
+    if (boost.ops != NULL && governor_if_alive() == NULL) {
         WARN("cpu_boost: the governor task is gone, starting it again");
         (void)spawn_governor();
-    }
-}
-
-bool cpu_boost_leave(bool may_sleep, uint32_t limit_ms)
-{
-    if (boost.ops == NULL) {
-        return true;
-    }
-    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-    boost.leaving = true;
-    boost.retry_ms = 0;
-    spin_unlock_irqrestore(&boost_lock, flags);
-    wake_governor();
-
-    const uint64_t limit = timer_get_frequency() * limit_ms / 1000u;
-    const uint64_t start = timer_get_count();
-    bool pending;
-    for (;;) {
-        const bool expired = timer_get_count() - start >= limit;
-        const bool alive = governor_if_alive() != NULL;
-        flags = spin_lock_irqsave(&boost_lock);
-        /* `calling` too: a raise decided on before `leaving` was set may not
-         * have noted `raised` yet. It says nothing about a dead governor. */
-        pending = boost.raised || (alive && boost.calling);
-        spin_unlock_irqrestore(&boost_lock, flags);
-        if (pending && !alive) {
-            restore_clock();
-            flags = spin_lock_irqsave(&boost_lock);
-            pending = boost.raised;
-            spin_unlock_irqrestore(&boost_lock, flags);
-            break;
-        }
-        if (!pending || expired) {
-            break;
-        }
-        if (may_sleep) {
-            task_sleep_ms(1);
-        } else {
-            timer_busy_wait_us(1000);
-        }
-    }
-    if (pending) {
-        WARN("cpu_boost: going on without the CPU clock put back");
-    }
-    return !pending;
-}
-
-void cpu_boost_stay(void)
-{
-    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-    const bool was_leaving = boost.leaving;
-    boost.leaving = false;
-    spin_unlock_irqrestore(&boost_lock, flags);
-    if (was_leaving) {
-        wake_governor();
     }
 }
 

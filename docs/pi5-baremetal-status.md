@@ -255,9 +255,17 @@ about half a second: `kill` reports the task as terminated while the clock is
 still up. A prompt that faults on a secondary CPU takes that CPU down, and the
 clock comes back only after the CPU supervisor has started the CPU again.
 
-`reboot`, `shutdown` and `kernel activate` in mid-prompt don't wait for the
-prompt, but have the clock put back first. They wait up to a second for that
-and then go on regardless, with a `[WARN]` line if the clock is not back.
+`reboot`, `shutdown` and `kernel activate` in mid-prompt neither wait for the
+prompt nor make a clock call: the reset itself puts the clock back.
+
+- `reboot`: measured on pi-5-2 (2026-12-19). `reboot force` was given during a
+  prompt with the clock at 2400 MHz. The next boot read 1500 MHz, set and
+  measured, and the set rates of all 16 firmware clocks were those of a cold
+  boot.
+- `shutdown` and `kernel activate`: not measured. By the TF-A source both end in
+  the same full chip reset as `reboot` (`rpi3_watchdog_reset` in
+  `plat/rpi/common/rpi3_pm.c`), after which the firmware sets the clocks up
+  again.
 
 The `cpu_boost` task is pinned to CPU 0, which is never powered off, so it
 cannot be lost with a secondary. If it is killed, the CPU supervisor starts it

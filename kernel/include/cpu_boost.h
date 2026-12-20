@@ -32,16 +32,13 @@ struct task;
  * every further failure up to 60 times this. */
 #define CPU_BOOST_PERIOD_MS     500u
 
-/* How long `reboot`, `shutdown` and `kernel activate` wait for the governor. */
-#define CPU_BOOST_LEAVE_MS      1000u
-
 /* The bits of the throttle word that hold now; the others are the same ones
  * since boot (BCM_THROTTLED_* in bcm_mailbox_proto.h). */
 #define CPU_BOOST_THROTTLED_NOW 0xFu
 
 /* Clock access. Each returns 0 on success. The governor task is the only
- * caller (for a dead one, cpu_boost_leave()), with interrupts on and no lock
- * held: a call may take a second. The last two may be NULL. */
+ * caller, with interrupts on and no lock held: a call may take a second. The
+ * last two may be NULL. */
 struct cpu_boost_ops {
     int (*get_rate)(uint32_t *hz);      /* the configured rate */
     int (*get_max)(uint32_t *hz);       /* the firmware's maximum */
@@ -86,19 +83,6 @@ int cpu_boost_start(const struct cpu_boost_ops *ops);
  * a second when CPU 0 has time for a LOW task; the state survives, so a
  * raised clock is still put back. */
 void cpu_boost_keepalive(void);
-
-/*
- * The system is about to reset or power off: put the clock back although
- * prompts run, and leave it there. Waits up to `limit_ms` for the governor,
- * sleeping if `may_sleep`, else without giving up the CPU. If the governor
- * is dead the caller makes the clock calls. Returns true when the clock is
- * back or was never raised; otherwise it has logged that it is not, and the
- * caller goes on. Task context.
- */
-bool cpu_boost_leave(bool may_sleep, uint32_t limit_ms);
-
-/* The system stays up after all: prompts still running get their clock. */
-void cpu_boost_stay(void);
 
 void cpu_boost_get_status(struct cpu_boost_status *out);
 

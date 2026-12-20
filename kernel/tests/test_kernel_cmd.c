@@ -25,8 +25,6 @@
 #include "../include/uart.h"
 #include "../include/shell.h"
 #include "../include/kernel_cmd.h"
-#include "../include/cpu_boost.h"
-#include "../include/task.h"
 #include "../include/vfs.h"
 #include "../include/sha256.h"
 #include "../include/littlefs_slm.h"
@@ -1379,27 +1377,10 @@ static void pc_out_flush(struct shell_io *io)
     (void)io;
 }
 
-static struct shell_io *volatile pc_real_io;
-
-/* The shell task shares the session, so it can come to read here while a
- * command sleeps. It gets its console back when the command is over; -1 would
- * end the shell. */
-static int pc_out_read(struct shell_io *io)
-{
-    (void)io;
-    while (!pc_real_io) {
-        task_sleep_ms(1);
-    }
-    struct shell_io *real = pc_real_io;
-    return real->read_char(real);
-}
-
 /* Run a command and keep its output in pc_out. */
 static int pc_run_captured(const char *cmd)
 {
     static struct shell_io io;
-    pc_real_io = NULL;
-    io.read_char = pc_out_read;
     io.write = pc_out_write;
     io.flush = pc_out_flush;
     struct shell_session *sess = shell_session_current();
@@ -1409,7 +1390,6 @@ static int pc_run_captured(const char *cmd)
     sess->io = &io;
     int rc = shell_execute(cmd);
     sess->io = saved;
-    pc_real_io = saved;
     return rc;
 }
 
@@ -1516,14 +1496,8 @@ static struct {
     unsigned armed, notified, resets;
 } ac_fw;
 
-static volatile uint32_t ac_clock_hz;       /* the CPU clock (#1544) */
-static uint32_t ac_clock_when_armed;
-
 static int ac_set_flags(uint32_t flags)
 {
-    if (flags == 1u) {
-        ac_clock_when_armed = ac_clock_hz;
-    }
     ac_fw.flags = flags;
     ac_fw.armed += flags == 1u;
     return 0;
@@ -1850,73 +1824,6 @@ static void ac_failure_checks(void)
     g_pc.bad = 0;
 }
 
-static int ac_clock_get(uint32_t *hz)
-{
-    *hz = ac_clock_hz;
-    return 0;
-}
-
-static int ac_clock_max(uint32_t *hz)
-{
-    *hz = CPU_BOOST_TARGET_HZ;
-    return 0;
-}
-
-static int ac_clock_set(uint32_t hz)
-{
-    ac_clock_hz = hz;
-    return 0;
-}
-
-static bool ac_clock_gets_to(uint32_t hz)
-{
-    for (int i = 0; i < 300 && ac_clock_hz != hz; i++) {
-        task_sleep_ms(10);
-    }
-    return ac_clock_hz == hz;
-}
-
-/* With the CPU clock raised for an SLM prompt, `kernel activate` puts it back
- * before it asks the firmware for anything. When the reset then fails, the
- * prompt, which still runs, gets its clock again (#1544). */
-static void ac_clock_checks(void)
-{
-    static const struct cpu_boost_ops ops = {
-        .get_rate = ac_clock_get, .get_max = ac_clock_max, .set_rate = ac_clock_set,
-    };
-    static const char *const cmds[] = { "kernel activate", "kernel activate force" };
-    ac_clock_hz = 1512000000u;
-    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
-    TEST_ASSERT_EQUAL_INT(0, cpu_boost_start(&ops));
-    const uint32_t token = cpu_boost_begin();
-    for (uint32_t i = 0; i < 2u; i++) {
-        ac_card(&ac_accepted[0]);
-        ac_clock_when_armed = 0;
-        TEST_ASSERT_TRUE(ac_clock_gets_to(CPU_BOOST_TARGET_HZ));
-        TEST_ASSERT_TRUE(pc_run_captured(cmds[i]) != 0);
-        TEST_ASSERT_EQUAL_UINT32(1, ac_fw.resets);
-        TEST_ASSERT_EQUAL_UINT32(1512000000u, ac_clock_when_armed);
-    }
-    TEST_ASSERT_TRUE(ac_clock_gets_to(CPU_BOOST_TARGET_HZ));
-    cpu_boost_end(token);
-    TEST_ASSERT_TRUE(ac_clock_gets_to(1512000000u));
-    g_pc.bad = 0;
-}
-
-static void test_activate_puts_the_cpu_clock_back(void)
-{
-    pc_card_create();
-    g_pc.bad = 1;
-    kernel_tryboot_firmware_for_test = &ac_firmware;
-    if (g_pc.ready) {
-        ac_clock_checks();
-    }
-    kernel_tryboot_firmware_for_test = NULL;
-    (void)cpu_boost_reset_for_test();
-    pc_card_destroy();
-    TEST_ASSERT_EQUAL_UINT32(0, g_pc.bad);
-}
-
 static void test_activate_failure_leaves_nothing_armed(void)
 {
     pc_card_create();
@@ -1989,7 +1896,6 @@ int test_suite_kernel_cmd(void)
     RUN_TEST(test_activate_refuses_without_a_bootable_set);
     RUN_TEST(test_activate_arms_with_a_bootable_set);
     RUN_TEST(test_activate_failure_leaves_nothing_armed);
-    RUN_TEST(test_activate_puts_the_cpu_clock_back);
 #endif
 
     return UnityEnd();
