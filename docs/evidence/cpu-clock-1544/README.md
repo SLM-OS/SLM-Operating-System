@@ -29,9 +29,10 @@ window.
   barely limits one thread. The whole board uses 8 % less energy per token, as it
   finishes sooner; with idle subtracted it uses twice as much.
 - **The llama.cpp column is D1's, from 2026-12-15**, not a new run: same board,
-  outlet, model and prompt. Its clock read 2400 MHz under load
-  (`../d1-power/raw/state-pi-linux-*.txt`).
-
+  outlet, model and prompt. Its clock read 2400 MHz right after each one-thread
+  load (`../d1-power/raw/state-pi-linux-*.txt`). In two of the three cycles the
+  throttle word already showed an earlier throttling, from the four-thread run
+  before it; in the third it was 0x0, and the decode time per request was the same.
 - **The output is the same at both clocks:** the text in the state file of each
   boot is identical to the one at 1.5 GHz.
 
@@ -48,7 +49,8 @@ clock and the firmware's throttle word read every 3 s.
 - **Speed:** 33.6 tok/s at the end. About 10 of the 68 requests ran slower, the
   lowest at 30.7. The cause is not established; another build ran on the host at
   the time, and the board also answered a console command every 3 s.
-- **Power:** 6.27 W on average, coverage 100 %.
+- **Power:** 6.27 W on average over the run, with a few idle seconds at its
+  edges; coverage 100 %.
 - The room temperature and the board's cooler are not recorded.
 
 An earlier build (`3cbc2e3f`) ran the same test without throttling, with a peak
@@ -64,13 +66,19 @@ of 74.1 °C (`earlier-builds/sustained-3cbc2e3f/`).
 | 2.4 GHz, about 7 to 13 min after (one boot) | 3.403 W | 3.417 W | **+13.2 mW** |
 | 1.5 GHz, about 7 to 13 min after (one boot, main `f69b4437`) | 3.399 W | 3.414 W | **+14.5 mW** |
 
-**The raised clock leaves no lasting increase.** Idle settles about 14 mW
-(0.4 %) higher after a decode at either clock. In the first minutes it is
-higher after a 2.4 GHz decode, while the board cools (the chip read 52 °C after
-20 s and 46 to 48 °C from two minutes on, as before the decode). What the 14 mW is was not looked into. The two long
-boots are n=1 each and differ in their build; six windows before a decode show
-no drift of that size. The first three rows compare one 75 s window on each
-side, the last two six and five.
+- **In the first minutes idle is higher after a 2.4 GHz decode**, by about 18 mW
+  more than after one at 1.5 GHz (first and third row), while the board cools. The
+  chip read 52 °C after 20 s and 46 to 48 °C from two minutes on, as before the
+  decode.
+- **After 7 to 13 minutes there is no difference between the clocks:** idle is 13
+  to 15 mW (0.4 %) above its level before the decode at either one.
+- **That rise is not shown to come from the decode either.** In the six windows
+  before it, idle was already rising by 0.8 mW per minute on both boots. If that
+  had gone on, it alone would give about 12 mW. In the late windows idle was
+  level again.
+- The two long boots are n=1 each and differ in their build. The first three rows
+  compare one 75 s window on each side, the last two the mean of six windows
+  before with the mean of five after.
 
 ## Every way a prompt can end
 

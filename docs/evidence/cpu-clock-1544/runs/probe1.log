@@ -7,7 +7,7 @@
 uploaded
 
 Traceback (most recent call last):
-  File "/tmp/claude-1000/s/509912730677/scratchpad/clk/tools/pi_probe.py", line 64, in <module>
+  File "<scratch>/clk/tools/pi_probe.py", line 64, in <module>
     tid = me or re.match(r'\s*(\d+)', run_lines[0])[1]
                                       ~~~~~~~~~^^^
 IndexError: list index out of range

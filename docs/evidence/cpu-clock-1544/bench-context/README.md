@@ -17,6 +17,7 @@ command.
 - **The first pi-5-2 "before" boot was not fresh:** it had run the 25-minute idle
   measurement of #1544 first, with a model loaded.
 - **jetson-nano-1 booted session images** (`SESSION.efi`, `--session
-  --no-reboot`), each from a power-on. Before the second "after" boot the board
-  was off for about 33 s, less than the 45 s the procedure asks for. It booted
-  normally and its runs match the other "after" boot.
+  --no-reboot`), each from a power-on. Before the two "after" boots the board
+  was off for about 44 s and 33 s, less than the 45 s the procedure asks for. It
+  booted normally both times and the two boots agree. `nano1-before.txt` and
+  `nano1-after.txt` show its boot state, identical before and after.

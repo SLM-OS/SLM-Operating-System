@@ -336,7 +336,8 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
     kernel loaded its vectors byte by byte.
   - **The clock, 1.58 times faster** ([evidence][m-1544c]). SLM-OS used to stay
     at the firmware's 1.5 GHz and now asks for 2.4 GHz while a prompt runs. Ten
-    minutes at that clock did not throttle (peak 71.9 °C).
+    minutes at that clock did not throttle (peak 71.9 °C, still rising
+    slightly at the end).
 - **What is left of the Pi 5 gap is work per token.** No profile of llama.cpp
   exists to say which work. In SLM-OS's own profile, attention over the KV cache
   takes about a quarter of a decode step, and SiLU and softmax are still scalar
@@ -856,9 +857,14 @@ the best value in a row where a difference is shown.
   it used 20 and 22 times.
 - **The higher clock saves energy for the whole board, 8 % per token,** because
   the board finishes sooner. The idle-subtracted figure doubles, so the CPU's own
-  work costs more at 2.4 GHz. SLM-OS raises the clock only while a prompt runs.
-  Idle power settles about 14 mW (0.4 %) higher after a decode at either clock, so
-  the raised clock leaves no lasting increase (one boot each).
+  work costs more at 2.4 GHz.
+- **The raised clock leaves no lasting increase in idle power**
+  ([evidence][m-1544c]). SLM-OS raises the clock only while a prompt runs. Idle
+  power after a 2.4 GHz decode was 40.5 ± 4.0 mW above its level before it at
+  20 s and 22.7 ± 9.5 mW at about 4 minutes (n=5), against 22.5 ± 2.6 mW at 20 s
+  after a 1.5 GHz decode, while the board cooled. After 7 to 13 minutes it was 13 mW
+  above at 2.4 GHz and 15 mW at 1.5 GHz (one boot each, 0.4 %), of which a slow
+  rise already under way before the decode can explain about 12.
 - **When and how the columns were measured.** The 2.4 GHz column is from
   2026-12-20 ([evidence][m-1544c]), the 1.5 GHz one from 2026-12-19
   ([evidence][m-1544]) and the others from 2026-12-15, all with the same board,
@@ -868,8 +874,8 @@ the best value in a row where a difference is shown.
   214 s request.
   Every window holds whole requests, prompt processing included: 18 % of
   SLM-OS's window at 2.4 GHz, 17 % at 1.5 GHz and 19 % before, and 13 % and 7 %
-  of llama.cpp's. Pi OS ran its default `ondemand` governor, which read 2.4 GHz
-  under load. At four threads it throttled at 77 °C, so decoding fell from 83 to
+  of llama.cpp's. Pi OS ran its default `ondemand` governor, and the clock read
+  2.4 GHz right after each load. At four threads it throttled at 77 °C, so decoding fell from 83 to
   78-79 tok/s in the last few requests of each window.
 - The llama.cpp speeds are llama-server's over whole requests' decode steps, not
   the llama-bench figures (52.7 and 75.4 tok/s) in

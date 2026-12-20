@@ -16,6 +16,7 @@ SINCE = sys.argv[3] if len(sys.argv) > 3 else ''
 def short(t):
     t = re.sub(r'/home/\w+/projects/[\w-]+/\.claude/worktrees/\w+', '<repo>', t)
     t = re.sub(r'/home/\w+/projects/[\w-]+', '<main checkout>', t)
+    t = re.sub(r'/tmp/claude-\d+/\S*?/scratchpad', '<scratch>', t)
     return re.sub(r'/home/\w+', '~', t)
 
 
