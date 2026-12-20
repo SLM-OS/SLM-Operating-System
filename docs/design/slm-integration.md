@@ -253,8 +253,9 @@ trusting it. Qwen2.5-1.5B and Llama-3.2-1B pass (Llama since #1431).
 **CPU path.** Single-threaded NEON on ARM64
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170) for a
 worker pool). It is the reference the GPU program is checked against. With the
-NEON kernels of #1544 it decodes SmolLM2-135M on the Pi 5 at 21.34 tok/s, 2.2
-times slower than llama.cpp on one thread
+NEON kernels of #1544, and the clock at 2.4 GHz while a prompt runs, it decodes
+SmolLM2-135M on the Pi 5 at 33.70 tok/s. llama.cpp on one thread at the same
+clock is 1.38 times faster
 ([results](../results.md#other-models-the-cpu-path-and-the-pi-5)).
 
 | Weights | Activations | Dot product |

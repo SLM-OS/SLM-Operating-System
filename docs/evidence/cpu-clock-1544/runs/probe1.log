@@ -1,0 +1,13 @@
+[slm-xload] ~/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
+[slm-xload] kernel: SLM-XLOAD done received=105454144
+  [slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+  [slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm-xload] streamed 105454144 bytes in 198.9s (0.51 MB/s)
+uploaded
+
+Traceback (most recent call last):
+  File "<scratch>/clk/tools/pi_probe.py", line 64, in <module>
+    tid = me or re.match(r'\s*(\d+)', run_lines[0])[1]
+                                      ~~~~~~~~~^^^
+IndexError: list index out of range

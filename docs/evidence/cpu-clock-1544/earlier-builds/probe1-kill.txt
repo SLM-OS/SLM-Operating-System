@@ -1,0 +1,68 @@
+=== after the dropped connection: thermal 1797718472.61
+thermal
+SoC temperature: 44.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== prompt running: thermal 1797718475.71
+thermal
+SoC temperature: 45.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== tasks 1797718475.72
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  319
+   3  idle_2           RUNNING       4    2  50
+   4  idle_3           RUNNING       4    3  101
+   7  cpu_boost        BLOCKED       6    1  482
+   6  cpu_supervisor   BLOCKED       2    0  239
+   8  net_pump         READY         0    0  29053
+   9  shell            READY         0    0  133472955
+  15  shell-tcp1       RUNNING       0    0  1426989
+  16  shell-tcp2       READY         0    0  1351493
+
+slmos> 
+=== kill 16 1797718475.73
+kill 16
+Killing task 'shell-tcp2' (pid=16)...
+Task terminated.
+slmos> 
+=== after kill, +0 s more: thermal 1797718475.80
+thermal
+SoC temperature: 44.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== after kill, +1 s more: thermal 1797718476.83
+thermal
+SoC temperature: 43.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== after kill, +2 s more: thermal 1797718478.87
+thermal
+SoC temperature: 44.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== next prompt 1797718479.22
+slm prompt 0 --max 4 "Hi"
+Hello!
+[slm] ttft=285 ms  decode=42.320 tok/s  total=332 ms tokens=2 bytes=6 stop=eos
+slmos> 

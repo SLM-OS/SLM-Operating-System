@@ -258,14 +258,22 @@ clock comes back only after the CPU supervisor has started the CPU again.
 `reboot`, `shutdown` and `kernel activate` in mid-prompt neither wait for the
 prompt nor make a clock call: the reset itself puts the clock back.
 
-- `reboot`: measured on pi-5-2 (2026-12-19). `reboot force` was given during a
-  prompt with the clock at 2400 MHz. The next boot read 1500 MHz, set and
+- `reboot`: measured on pi-5-2 (2026-12-19, build `d28e7cd0`). `reboot force` was
+  given during a prompt with the clock at 2400 MHz. The next boot read 1500 MHz, set and
   measured, and the set rates of all 16 firmware clocks were those of a cold
   boot.
 - `shutdown` and `kernel activate`: not measured. By the TF-A source both end in
   the same full chip reset as `reboot` (`rpi3_watchdog_reset` in
   `plat/rpi/common/rpi3_pm.c`), after which the firmware sets the clocks up
-  again.
+  again. That holds for a card with the TF-A armstub, as on pi-5-2; what the
+  firmware's built-in BL31 does was not checked.
+
+**Measured on pi-5-2** (2026-12-20,
+[evidence](evidence/cpu-clock-1544/README.md)): SmolLM2-135M decodes at
+33.70 tok/s instead of 21.34. Ten minutes of decoding on one thread did not
+throttle: the clock measured 2400 MHz throughout, and the chip peaked at 71.9 °C,
+still rising by 0.2 to 0.4 °C per minute. Idle power afterwards settles where it
+does after a decode at 1.5 GHz.
 
 The `cpu_boost` task is pinned to CPU 0, which is never powered off, so it
 cannot be lost with a secondary. If it is killed, the CPU supervisor starts it

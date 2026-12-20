@@ -1,0 +1,52 @@
+=== thermal 1797742186.06
+thermal
+SoC temperature: 46.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=8 restores=8 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== slm unload 0 1797742194.82
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+=== slm prompt 0 --max 16 "Hello" 1797742194.83
+slm prompt 0 --max 16 "Hello"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+=== thermal 1797742194.90
+thermal
+SoC temperature: 46.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=8 restores=8 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== thermal 1797742195.94
+thermal
+SoC temperature: 47.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=8 restores=8 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== slm prompt 0 --max 16 "Hello" 1797742195.95
+slm prompt 0 --max 16 "Hello"
+
+slm prompt: failed rc=-1 (no such session, invalid UTF-8, or its model was unloaded)
+Command returned error: -1
+slmos> 
+=== thermal 1797742196.01
+thermal
+SoC temperature: 46.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=8 restores=8 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== mboxclk 3 1797742196.08
+mboxclk 3
+  clk  3 state=0x00000001 cfg=0x59682f00 meas=0x59687b00
+slmos> 
