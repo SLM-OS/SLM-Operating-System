@@ -321,7 +321,7 @@ added as options rather than replacements.
 | `ai_mlp` | `kernel/sched/ai/sched_ai.c`, weights `ai_weights_mlp.c` | `AI_SCHED=ON` |
 | `ai_ppo` | `sched_ai.c`, weights `ai_weights_ppo.c` | `AI_SCHED=ON` |
 | `ai_xgb` | `kernel/sched/ai/sched_xgb.c` | `AI_SCHED=ON` |
-| `ai_hailo` | `sched_ai.c` (Hailo backend, frozen with ADR 0017) | `AI_SCHED=ON`, not on x86-64 |
+| `ai_hailo` | `sched_ai.c` (Hailo backend, [shelved](hailo.md)) | `AI_SCHED=ON`, not on x86-64 |
 
 `AI_SCHED` maps to the CMake option `ENABLE_AI_SCHEDULER` and is ON by
 default for Pi 5 and Jetson (`Makefile`). `AI_WEIGHTS=synthetic|real`
@@ -423,25 +423,10 @@ status is in `docs/x86-64-gpu-inference-status.md`. Pi 5 and QEMU have no
 compute GPU. Detail: `docs/gpu.md`,
 `docs/nvidia-gsp.md`, `docs/fact-sheets/gpu-inference.md`.
 
-### Hailo NPU (Pi 5 AI HAT+), frozen
+### Hailo NPU (Pi 5 AI HAT+), shelved
 
-The fitted part is a Hailo-8L (user, 2026-11-14), and the driver and the
-Hailo docs target it: the translator emits the 8L variant
-(`kernel/ai_accel/hailo/hailo_cs_actions.h:251`) and the HEF compile
-wrapper defaults to `hailo8l`. One mismatch remains: the HEF fixture
-fetched by `scripts/tools/fetch-hef-fixtures.sh` is a Hailo-8 build,
-meant for `hailo load` on the device (ADR 0017). The integration does not
-work, and the path is deprecated and frozen (ADR 0017, #1254): the code
-stays and keeps building, and it is not developed further.
-
-`kernel/ai_accel/hailo/`: PCIe bring-up on the Pi 5 (`hailo_pi5.c`,
-`kernel/drivers/pcie/pcie_bcm2712.c`), firmware control RPCs
-(`hailo_control.c`), HEF parsing (`hef_parser.c`, nanopb `hef.pb.c`),
-context-switch translation, VDMA, inference and a boundary trace. Inference
-through it stalls on the IN channel; the investigation (#682, #1001) is
-closed as not planned and written up in `docs/hailo-inference-wedge.md`.
-The path is ADR 0017. Detail: `docs/hailo-protocol-architecture.md`,
-`docs/hailo-lifecycle.md`.
+`kernel/ai_accel/hailo/` stays in the tree and keeps building, but inference
+through it never completes and the work is shelved: [`hailo.md`](hailo.md).
 
 ---
 
@@ -509,7 +494,7 @@ GPIO and I2C. Board notes and solved hardware issues are in the project
 kernel/
   arch/arm64/      boot.S, smp_boot.S, vectors, MMU, UEFI stub, EFI model delivery
   arch/x86_64/     Multiboot2 + bzImage entry, IDT, APIC, ACPI, PCI, SSE kernels
-  ai_accel/hailo/  Hailo NPU driver (frozen), HEF parser, VDMA, trace
+  ai_accel/hailo/  Hailo NPU driver (shelved), HEF parser, VDMA, trace
   drivers/         UARTs, GIC, timer, SDHCI, MACB, virtio, PCIe, BPMP,
                    camera, camrtc, GPIO, I2C, usb/xhci, Tegra cpufreq/fan/EMC
   fs/              littlefs glue
@@ -590,9 +575,6 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   project-written replacements are acceptable later.
 - **Runtime weight loading.** Load model weights at run time instead of
   compiling them into the image (ADR 0016, #1253).
-- **Hailo.** Frozen (#1254, ADR 0017): the code keeps building, with no
-  new work; deletion is not planned, and a Hailo-10 path stays a
-  far-future item.
 
 ---
 

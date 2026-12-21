@@ -230,7 +230,7 @@ Any other CMake option is passed with
 | `NET_SSHD_AUTOSTART` | OFF | ON | ON | – | Start sshd at boot (only with `NET_SSHD=ON`); it refuses every login until a console `adduser` |
 | `NET_SSHD_DEMO_ALLOW_ALL` | OFF | OFF | OFF | – | Debugging only: accept every SSH login, with a boot warning |
 | `PMM_CHECK`, `SLOT_TRACE`, `SWITCH_CHECK`, `SWO_DIAG` | OFF | OFF | OFF | OFF | Debug checks and traces ([`testing.md`](testing.md)) |
-| `HAILO_FW_BLOB`, `SCHEDULER_HEF_BLOB`, `USER_HEF_BLOB` | – | unset | – | – | Hailo firmware and compiled models to embed (frozen path, [`hailo-toolchain.md`](hailo-toolchain.md)) |
+| `HAILO_FW_BLOB`, `SCHEDULER_HEF_BLOB`, `USER_HEF_BLOB` | – | unset | – | – | Hailo firmware and compiled models to embed ([shelved](hailo.md)) |
 | `OPLIB_BLOB` | – | – | auto | – | Operator library to embed; empty packs `scripts/cuda/operator_library/*.sass`, or a 32-byte stub when there is none |
 | `EXTRA_KERNEL_CMAKE_ARGS` | | | | | Any other CMake option |
 
