@@ -1,6 +1,6 @@
 # Pi 5 AI HAT+ (Hailo-8/8L) Support Plan
 
-> **Archived 2026-12-21 (docs refresh D2 batch 9).** History: the phase-by-phase plan and log of the Hailo bring-up. The Hailo work is shelved; the current page is [`docs/hailo.md`](../../hailo.md). This text is kept as written; paths and section references in it are as of its last edit.
+> **Archived 2026-12-21 (docs refresh D2 batch 9).** History: the phase-by-phase plan and log of the Hailo bring-up. The Hailo work is shelved; the current page is [`docs/hailo.md`](../../hailo.md). Its statement that "MSI fires" (Phase 6.4) is not shown by any capture ([`pi5-pcie1-registers.md`](../../pi5-pcie1-registers.md) §4.4). This text is kept as written; paths and section references in it are as of its last edit.
 
 **Target:** GeeekPi AI HAT+ (Hailo-8L, 13 TOPS) and AI HAT+ 26 TOPS (Hailo-8) on Raspberry Pi 5, end-to-end to running AI inference workloads from SLM-OS.
 

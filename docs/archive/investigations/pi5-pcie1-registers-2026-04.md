@@ -1,6 +1,6 @@
 # Pi 5 / BCM2712 `pcie1` and MIP1 Register Reference
 
-> **Archived 2026-12-21 (docs refresh D2 batch 9).** History: research notes written before the driver existed. They assume that the Pi 5 firmware trains `pcie1`, which it does not, so §2.2, §2.3 (data register offset), §2.4, §4.4, §5, §6 and §7 are wrong about what SLM-OS must do. The current page is [`docs/pi5-pcie1-registers.md`](../../pi5-pcie1-registers.md). This text is kept as written; paths in it are as of its last edit.
+> **Archived 2026-12-21 (docs refresh D2 batch 9).** History: research notes written before the driver existed. They assume that the Pi 5 firmware trains `pcie1`, which it does not, so §2.2, §2.3 (data register offset), §2.4, §4.4, §5, §6 and §7 are wrong about what SLM-OS must do. §4.2 and §4.5 give the MSI lines (SPIs) as 247 to 254; the driver uses 255 to 262. The current page is [`docs/pi5-pcie1-registers.md`](../../pi5-pcie1-registers.md). This text is kept as written; paths in it are as of its last edit.
 
 Phase 0 research notes for the AI HAT+ support plan
 (`docs/pi5-ai-hat-plan.md`). Scope: what SLM-OS needs to read, program, or

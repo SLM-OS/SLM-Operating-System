@@ -1,6 +1,6 @@
 # Hailo-8L Lifecycle Reference (Pi 5 / SLM-OS)
 
-> **Archived 2026-12-21 (docs refresh D2 batch 9).** The Hailo work is shelved; the current page is [`docs/hailo.md`](../../hailo.md). This text describes the driver of May 2026 and is kept as written; paths and line numbers in it are as of its last edit. Known to be out of date: Phase 4 (the model load no longer uses CONFIG_STREAM and WRITE_MEMORY; the firmware fetches the configuration by DMA), the 50 ms floor between RPCs (250 µs since PR #1004), the context body sizes (63, 114, 489 and 122 B for MNIST), and the MSI interrupt numbers ([`pi5-pcie1-registers.md`](../../pi5-pcie1-registers.md) §4).
+> **Archived 2026-12-21 (docs refresh D2 batch 9).** The Hailo work is shelved; the current page is [`docs/hailo.md`](../../hailo.md). This text describes the driver of May 2026 and is kept as written; paths and line numbers in it are as of its last edit. Known to be out of date: Phase 4 (the model load no longer uses CONFIG_STREAM and WRITE_MEMORY; the firmware fetches the configuration by DMA), the 50 ms floor between RPCs (250 µs since PR #1004), the context body sizes (63, 114, 489 and 122 B for MNIST), and the MSI interrupt numbers. No capture shows an MSI arriving ([`pi5-pcie1-registers.md`](../../pi5-pcie1-registers.md) §4).
 
 End-to-end reference for everything SLM-OS does to get a Hailo-8L NPU
 on the Raspberry Pi 5 AI HAT+ from cold-boot to running inference.
