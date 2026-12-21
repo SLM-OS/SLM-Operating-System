@@ -379,8 +379,8 @@ refuse() {  # <label> <message regex> <args...>
     reset
     run "$@"; rc=$?
     if [ "$rc" = 2 ] && [ ! -s "$LOG" ] && grep -qE "$re" "$T/out" && [ ! -e "$T/rtmp/slmos-uefi.efi" ] \
-       && [ ! -e "$T/esp/EFI/SLMOS/SESSION.efi" ]; then ok "no-reboot refused: $label (exit 2, nothing touched)"
-    else fail "no-reboot refused: $label: rc=$rc"; show; fi
+       && [ ! -e "$T/esp/EFI/SLMOS/SESSION.efi" ]; then ok "usage error refused: $label (exit 2, nothing touched)"
+    else fail "usage error refused: $label: rc=$rc"; show; fi
 }
 rm -f "$T/rtmp/slmos-uefi.efi"
 refuse "plain deploy" "goes with --session only" --no-reboot 192.0.2.1 "$T/new.efi"
@@ -401,6 +401,10 @@ refuse "surplus argument (--session)" "takes at most 2" --session --no-reboot 19
 refuse "surplus argument (--check)" "takes at most 2" --check 192.0.2.1 abcdefabcdefabcd extra
 refuse "surplus argument (--session-clear)" "takes at most 1" --session-clear 192.0.2.1 extra
 refuse "no board IP" "no board IP" --session --no-reboot
+# Too few arguments (#1630: --put and --rm exited 1).
+refuse "--put with no file" "put takes 3 arguments" --put 192.0.2.1
+refuse "--put with no ESP path" "put takes 3 arguments" --put 192.0.2.1 "$T/new.efi"
+refuse "--rm with no ESP path" "rm takes 2 arguments" --rm 192.0.2.1
 BOOT=bogus refuse "BOOT=bogus" "BOOT must be next or none" --session --no-reboot 192.0.2.1 "$T/new.efi"
 
 # The waits above were near zero; a real board keeps the 1 s defaults.
