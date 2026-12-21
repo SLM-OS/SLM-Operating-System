@@ -314,7 +314,7 @@ independent of `PLATFORM`:
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 | `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the update retry; also fails when a workflow or `scripts/ci` script calls apt directly |
 | `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list; the `qemu-test` jobs keep their written-out names and the x86-64 entry, and nothing in their verdict steps can skip them or swallow the exit code (#1616) |
-| `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; and the Makefile hands both platforms' runs to the script |
+| `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; the Makefile hands both platforms' runs to the script; and `make test-task-current-ri`, run with the fake QEMU, fails when its tests did not run or were ignored (#1629) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
 
 The C tests compile the driver sources with the host compiler into
@@ -714,7 +714,8 @@ make test TEST_TIMEOUT=600 TEST_FILTER=... TEST_REPEAT=...   # long runs
 #1262, #1505, #1512) builds the test kernel with `RACE_INJECT=ON
 WORK_STEALING=ON SWO_DIAG=ON` and runs the five `task_current()` / sleep
 queue forcing tests 20 times each (`TASK_CURRENT_RI_REPEAT`); the log is
-`build/kernel-test/test-task-current-ri.log`. Neither `make test` nor the
+`build/test-task-current-ri.log`. A test that fails, is ignored or never runs
+fails the target (#1629). Neither `make test` nor the
 CI skill runs it, and the same tests in the default suite hold no window
 open, so they do not exercise the race: run it by hand after changes to
 `task_current()`, the sleep queue or task exit.
