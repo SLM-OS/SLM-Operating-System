@@ -117,6 +117,39 @@ sshd starts without a stored host key and cannot save the new one, it uses the
 key until the next boot, which makes another; the console prints
 `[SSHD] host key: persist failed`.
 
+A read that fails is not a missing file (#1609). Only a file that is not
+there counts as "no users yet" or "no host key yet":
+
+- If `/mnt/files/etc/passwd` is there but cannot be read, `adduser`,
+  `passwd` and `deluser` print `[passwd] cannot read
+  /mnt/files/etc/passwd: nothing changed` and return `io error`. A file
+  larger than one read (2304 bytes, only reached by editing it by hand) gives
+  `too large to change`. Before #1609 a failed read counted as an empty file,
+  and the command replaced the file with one that held only its own user.
+  sshd reads the file at each login attempt (`passwd_any_users`,
+  `passwd_verify`), so every other user's next login was refused; SSH
+  sessions already open were not affected, as sessions are not checked again
+  after login. A read that fails during a login refuses that login only.
+- A host key file that is there but cannot be read, or is not 64 bytes, is
+  left as it is: sshd does not start, and the console prints `[SSHD] host key:
+  cannot read ...` (or `... is not 64 bytes`). Before #1609 sshd made a new
+  key and saved it over the old one, so clients saw a changed fingerprint.
+  `sshd regenerate-host-key` replaces the key on purpose.
+- `cp` writes `<dst>.cp-tmp` and renames it over the destination once the
+  whole source is copied; a read error used to end the copy like the end of
+  the file, with `Copied N bytes` and a short destination.
+
+Changes to the user list run one at a time, so two shells that change users
+at once both land, and a `kill` of a task in the middle of a change waits until
+the change has ended (a kill-deferred section, `kernel/include/kill_defer.h`).
+A power cut or kill leaves `/mnt/files/etc/passwd` old or new, whole: the new
+list is written to `/etc/passwd.tmp`, synced and closed, and a single
+`lfs_rename` commit replaces the old file. A `/etc/passwd.tmp` left by a cut is
+overwritten by the next change. `test_passwd_power_cut_old_or_new` mounts the
+RAM disk as it was after each card write of a `passwd`; a cut inside one write
+is left to LittleFS's commit checksums, which make a half-written commit count
+as not written.
+
 The password is typed on the command line, so it shows in the session that
 typed it and in any capture of that session. These commands run in any
 session, including an unauthenticated telnet session (#1518); `help passwd`
@@ -329,7 +362,12 @@ check sshd's listener across `net restart` (#1415).
 The atomic-replace behaviour the passwd and host-key saves rely
 on (`littlefs_rename` over an existing file, no remove first) is
 pinned by `test_rename_replaces_existing_destination` in the default
-suite. `test_fs_write_errors.c` fails each card write of a save in turn (#1579).
+suite. `test_fs_write_errors.c` fails each card write of a save in turn (#1579),
+and each card read of `passwd`, the host-key load and `cp` (#1609); with
+`NET_SSHD=ON` it also checks a power cut after each write of a `passwd`, a
+kill while `passwd` has its new file open, and two changes at once. Those
+tests make their hashes at N=2^10 (`passwd_test_log2_n`, test kernels only),
+as one at N=2^15 takes about 10 s under TCG.
 
 ## Command output
 

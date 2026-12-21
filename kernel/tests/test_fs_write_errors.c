@@ -7,6 +7,12 @@
  * or sync) fails, until a run gets by without reaching the failing one. Every
  * run has to end in one of two ways: the command returned 0 and the file holds
  * the new content, or it returned an error and did not claim success.
+ *
+ * #1609 adds reads: the 1st, 2nd, 3rd, ... read fails during cp, passwd and
+ * the host-key load, and a read error must never count as a missing file or
+ * the end of one. With NET_SSHD it also checks a power cut at each write of a
+ * passwd change (an undo log of the RAM disk, mounted as it was after each
+ * write), a kill while passwd has its new file open, and two changes at once.
  */
 
 #include "unity.h"
@@ -516,6 +522,7 @@ static void cp_read_sweep(void)
             uart_snprintf(msg, sizeof(msg),
                           "cp, read %u fails: rc=%d claimed=%d copied=%d old=%d "
                           "names=%d", k, rc, claimed, copied, old, names);
+            uart_printf("  cp said: %s\n", peer.out);
             unity_fail(__FILE__, __LINE__, msg);
             return;
         }
@@ -530,6 +537,63 @@ static void cp_read_sweep(void)
         }
     }
     unity_fail(__FILE__, __LINE__, "cp never ran without an error");
+}
+
+/* The 1st, 2nd, 3rd, ... read of the card fails while a file is read; the
+ * card then reads again. The same open file read again from its start, and
+ * the file opened again, must give the right bytes: LittleFS labelled its
+ * cache with the block before the read that failed to fill it (#1609). */
+static void reread_sweep(void)
+{
+    static char got[sizeof(src)], msg[160];
+    uint32_t failed = 0;
+
+    for (uint32_t k = 1; k < MAX_OPS; k++) {
+        arm(0);
+        TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/src", src, sizeof(src)));
+        const int f = littlefs_file_open(mnt, "/src", LFS_O_RDONLY);
+        TEST_ASSERT_TRUE(f >= 0);
+        arm_reads(k);
+        const int first = littlefs_file_read(mnt, f, got, sizeof(got));
+        const bool hit = bad.hit;
+        arm(0);
+        memset(got, 0, sizeof(got));
+        const int seek = littlefs_file_seek(mnt, f, 0, LFS_SEEK_SET);
+        const int again = littlefs_file_read(mnt, f, got, sizeof(got));
+        const bool same_ok = again == (int)sizeof(src) && memcmp(got, src, sizeof(src)) == 0;
+        (void)littlefs_file_close(mnt, f);
+        memset(got, 0, sizeof(got));
+        const int reopened = read_file(mnt, "/src", got, sizeof(got));
+        const bool reopen_ok = reopened == (int)sizeof(src) &&
+                               memcmp(got, src, sizeof(src)) == 0;
+        if (seek != 0 || !same_ok || !reopen_ok) {
+            uart_snprintf(msg, sizeof(msg),
+                          "read %u fails: first read %d, again %d (right bytes %d), "
+                          "reopened %d (right bytes %d)", k, first, again, same_ok,
+                          reopened, reopen_ok);
+            unity_fail(__FILE__, __LINE__, msg);
+            return;
+        }
+        if (first < 0) {
+            failed++;
+        }
+        if (!hit) {
+            TEST_ASSERT_TRUE(failed > 0);
+            return;
+        }
+    }
+    unity_fail(__FILE__, __LINE__, "the read never ran without an error");
+}
+
+static void test_read_error_then_read_again(void)
+{
+    for (size_t i = 0; i < sizeof(src); i++) {
+        src[i] = (char)('a' + i % 23);
+    }
+    if (setup()) {
+        reread_sweep();
+    }
+    teardown();
 }
 
 static void test_cp_read_error_keeps_destination(void)
@@ -556,12 +620,19 @@ static struct lfs_mount *files_begin(void)
         return NULL;
     }
     bad_attach(dev);
+    /* Cheap hashes: at the real N=2^15 one takes ~10 s under QEMU TCG, and
+     * the sweeps below make one per run. Two digits, as 15: a line keeps its
+     * length. */
+    passwd_test_log2_n = 10;
     return files;
 }
 
 static void files_end(struct lfs_mount *files)
 {
-    bad_detach();
+    passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N;
+    if (bad.dev) {
+        bad_detach();
+    }
     /* The failed writes would be reported by the next `sync`. */
     (void)littlefs_sync(files, false, 1000);
 }
@@ -693,7 +764,7 @@ static void test_host_key_unsaved_key_is_usable(void)
 
 #define PW      "/etc/passwd"
 #define PW_TMP  "/etc/passwd.tmp"
-#define ANN_NEW "ann:$scrypt$N=15,r=8,p=1$"
+#define ANN_NEW "ann:$scrypt$N="
 
 /* The line of `user` in a passwd file, with its '\n', or NULL. */
 static const char *user_line(const char *buf, int n, const char *user, int *len)
@@ -1266,7 +1337,7 @@ static void test_passwd_kill_and_concurrent_change(void)
         passwd_test_tmp_open_hook = NULL;
         tmp_pause.release = true;
         (void)littlefs_remove(files, PW);
-        (void)littlefs_sync(files, false, 1000);
+        files_end(files);
     }
 }
 #endif
@@ -1283,6 +1354,7 @@ int test_suite_fs_write_errors(void)
     RUN_TEST(test_truncate_reports_failed_close);
     RUN_TEST(test_xput_finish_reports_failed_close);
     RUN_TEST(test_xput_bin_reports_failed_close);
+    RUN_TEST(test_read_error_then_read_again);
     RUN_TEST(test_cp_read_error_keeps_destination);
 #if defined(NET_SSHD)
     RUN_TEST(test_passwd_failed_save_keeps_users);

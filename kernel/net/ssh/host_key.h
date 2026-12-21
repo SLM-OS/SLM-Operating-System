@@ -45,7 +45,8 @@ enum host_key_result {
     HOST_KEY_E_NO_MOUNT      = -1,   /* /mnt/files not available */
     HOST_KEY_E_GENERATE      = -2,   /* wc_ed25519_make_key failed */
     HOST_KEY_E_PERSIST       = -3,   /* file write / rename failed */
-    HOST_KEY_E_LOAD          = -4,   /* file present but malformed */
+    HOST_KEY_E_LOAD          = -4,   /* file present but unreadable or
+                                        the wrong size (#1609) */
     HOST_KEY_E_BAD_ARG       = -5,
     HOST_KEY_E_PUB_FILE      = -6,   /* key saved, but not its .pub file */
 };
@@ -55,6 +56,12 @@ enum host_key_result {
  * absent, generates a new keypair and persists it before returning.
  * A key that could not be saved is returned all the same, with a console
  * line: sshd works, but the next boot generates another key.
+ *
+ * Only a missing file (LFS_ERR_NOENT) counts as absent. A key file that
+ * is there but cannot be read, or is not HOST_KEY_RAW_BUF_LEN bytes,
+ * gives HOST_KEY_E_LOAD with a console line and is left as it is: a new
+ * key would change the server's fingerprint (#1609). sshd then does not
+ * start; `sshd regenerate-host-key` replaces the key on purpose.
  *
  * `priv_pub_out` must be at least HOST_KEY_RAW_BUF_LEN bytes; on
  * success it's populated with [32-byte private seed][32-byte public].
