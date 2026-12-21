@@ -1285,9 +1285,9 @@ counters, so after a run on the already-active `ai_hailo` they read 0
 
 **Limit: never run on a real Hailo.** The worker has only run against
 the kernel tests' fake device. A run on the real backend needs the
-AI HAT+ (on pi-5-1) and a scheduling model compiled for it. The Hailo-8L
-integration is frozen (ADR 0017), and its inference does not complete
-in SLM-OS (`docs/hailo-inference-wedge.md`). So the device round trip,
+AI HAT+ (on pi-5-1) and a scheduling model compiled for it. The Hailo
+work is shelved, and inference on the NPU does not complete
+([`hailo.md`](hailo.md)). So the device round trip,
 how the backend's `pi_mutex` sleep behaves under the worker, and the
 decision rate on hardware are not measured. On a board without a working
 Hailo, `ai_hailo` finds no device (or no model) and every placement

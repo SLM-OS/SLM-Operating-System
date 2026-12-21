@@ -1,482 +1,226 @@
-# Pi 5 / BCM2712 `pcie1` and MIP1 Register Reference
+# Pi 5 external PCIe (`pcie1`) and its MSI controller (MIP1)
 
-Phase 0 research notes for the AI HAT+ support plan
-(`docs/pi5-ai-hat-plan.md`). Scope: what SLM-OS needs to read, program, or
-explicitly leave alone on the external PCIe root complex (`pcie1`) and its
-MSI-X peripheral (MIP1).
+How SLM-OS brings up the external PCIe port of the Raspberry Pi 5 and which
+registers it uses. The code is `kernel/drivers/pcie/pcie_bcm2712.c`; it follows
+the `brcm,bcm2712-pcie` parts of Linux's `pcie-brcmstb.c`.
 
-Primary sources — all line references are to the
-`raspberrypi/linux` `rpi-6.6.y` branch; local copies live in
-`~/slmos-ref/` as `rpi-linux-*`:
+**The Pi 5 firmware does not train this port, so SLM-OS resets it, programs it
+and trains the link itself.** An earlier version of this page said the opposite;
+it is [archived](archive/investigations/pi5-pcie1-registers-2026-04.md). The
+comment at the top of the driver still says it too, and is out of date.
 
-- `arch/arm64/boot/dts/broadcom/bcm2712.dtsi` —
-  `~/slmos-ref/rpi/rpi-linux-bcm2712.dtsi`
-- `arch/arm64/boot/dts/broadcom/bcm2712-rpi-5-b.dts` —
-  `~/slmos-ref/rpi/rpi-linux-bcm2712-rpi-5-b.dts`
-- `drivers/pci/controller/pcie-brcmstb.c` —
-  `~/slmos-ref/rpi/rpi-linux-pcie-brcmstb.c`
-- `drivers/irqchip/irq-bcm2712-mip.c` —
-  `~/slmos-ref/rpi/rpi-linux-irq-bcm2712-mip.c`
-- `arch/arm/boot/dts/overlays/pciex1-compat-pi5-overlay.dts` —
-  `~/slmos-ref/rpi/rpi-linux-pciex1-compat-pi5-overlay.dts`
+The driver serves any single card on the connector. Only the AI HAT+ (Hailo-8L)
+on pi-5-1 has been used with it, and that work is shelved ([`hailo.md`](hailo.md)).
 
----
+Line numbers in the source column are those of the cached Linux `rpi-6.6.y` file
+`~/slmos-ref/rpi/rpi-linux-pcie-brcmstb.c`.
 
-## 1. Three BCM2712 PCIe root complexes
+## 1. The three root complexes
 
-`bcm2712.dtsi` defines three root complexes (lines 973, 1021, 1077). Only
-`pcie1` is relevant for the AI HAT+.
+| Node | Base | Used for | MSI controller |
+|---|---|---|---|
+| `pcie0` | `0x10_00100000` | not used by SLM-OS | — |
+| **`pcie1`** | `0x10_00110000` | the external connector, 1 lane | MIP1, `0x10_00131000` |
+| `pcie2` | `0x10_00120000` | the RP1 chip (UART, Ethernet, USB, GPIO), 4 lanes | MIP0, `0x10_00130000` |
 
-| Node   | Base addr        | Usage                              | Lanes | Outbound window       | MSI target  |
-|--------|------------------|------------------------------------|------:|-----------------------|-------------|
-| pcie0  | `0x10_00100000`  | Reserved (dev kit, typically unused)|    1 | `0x14000000-0x17ffffff` | in-RC       |
-| pcie1  | `0x10_00110000`  | **External connector (AI HAT+, NVMe)**| 1 | `0x18000000-0x1bffffff` | **MIP1**    |
-| pcie2  | `0x10_00120000`  | Fixed to RP1 I/O controller         |    4 | `0x1c000000-0x1fffffff` | MIP0        |
+The firmware trains `pcie2`, and SLM-OS uses that link as it finds it. Never
+reset or retrain `pcie2`: the serial console is behind it.
 
-Each root complex occupies a `0x9310`-byte register region
-(`reg = <0x10 0x00110000  0x0 0x9310>` at `bcm2712.dtsi:1023`).
+## 2. `pcie1` registers
 
----
+Offsets are from `0x10_00110000`. The block is `0x9310` bytes long.
 
-## 2. `pcie1` host register layout
+### 2.1. Registers the driver writes
 
-Driver: `drivers/pci/controller/pcie-brcmstb.c` (generic `brcm,bcm2712-pcie`
-compatible, lines 1892-1898). All offsets below are **inside the `pcie1`
-register block** at physical base `0x10_00110000`.
+| Offset | Linux name | Use in SLM-OS | Source |
+|---:|---|---|---|
+| `0x0188` | `VENDOR_SPECIFIC_REG1` | little-endian for the inbound window | 42 |
+| `0x043C` | `PRIV1_ID_VAL3` | class code, set to PCI bridge (`0x060400`) | 46 |
+| `0x1100`-`0x1108` | `MDIO_ADDR`, `WR_DATA`, `RD_DATA` | PLL settings for the 54 MHz clock | 61-63 |
+| `0x184C` | `PHY_CTL_15` | power-management clock period, `0x12` | |
+| `0x4008` | `MISC_CTRL` | access enable, read errors as `0xFFFFFFFF`, 128-byte bursts, inbound size | 69 |
+| `0x400C`+ | `CPU_2_PCIE_MEM_WIN*` | outbound windows (§2.4) | 81-138 |
+| `0x402C`, `0x403C` | `RC_BAR1`, `RC_BAR3` | switched off (size field cleared) | 89 |
+| `0x4034`, `0x4038` | `RC_BAR2` | inbound window (§2.5) | |
+| `0x405C`, `0x40A8` | retry and bus timeouts | about 240 ms and 250 ms, as in Linux (the driver's comment says 57 ms for the second) | |
+| `0x4064` | `PCIE_CTRL` | bit 2 releases PERST# (reset to the card) | 110 |
+| `0x40A0`, `0x4164`, `0x4168`, `0x416C` | QoS and AXI settings | as Linux sets them for the Pi 5 | |
+| `0x40A4`, `0x4170` | `UBUS_CTRL`, read-error value | no bus error when a device does not answer | |
+| `0x40B4` | `UBUS_BAR2_CONFIG_REMAP` | bit 0 switches the inbound window on | |
+| `0x4304` | `HARD_DEBUG` | PHY power, CLKREQ# off, second PERST# control | |
 
-### 2.1. Control / MISC registers
+`0x4304` is specific to the BCM2712; most other Broadcom parts have it at
+`0x4204`.
 
-| Offset   | Name                              | Width | Source (`pcie-brcmstb.c`) |
-|---------:|-----------------------------------|------:|---------------------------|
-| `0x0188` | `PCIE_RC_CFG_VENDOR_VENDOR_SPECIFIC_REG1` | 32 | line 42 |
-| `0x043C` | `PCIE_RC_CFG_PRIV1_ID_VAL3` (class code) | 32 | line 46 |
-| `0x04DC` | `PCIE_RC_CFG_PRIV1_LINK_CAPABILITY` | 32 | line 49 |
-| `0x1100` | `PCIE_RC_DL_MDIO_ADDR`            | 32    | line 61 |
-| `0x1104` | `PCIE_RC_DL_MDIO_WR_DATA`         | 32    | line 62 |
-| `0x1108` | `PCIE_RC_DL_MDIO_RD_DATA`         | 32    | line 63 |
-| `0x4008` | `PCIE_MISC_MISC_CTRL`             | 32    | line 69 |
-| `0x4064` | `PCIE_MISC_PCIE_CTRL`             | 32    | line 110 |
-| `0x4068` | `PCIE_MISC_PCIE_STATUS`           | 32    | line 114 — **link status, read-only** |
-| `0x406C` | `PCIE_MISC_REVISION`              | 32    | line 121 |
+### 2.2. Link status
 
-### 2.2. Link status decode
+`0x4068` (`PCIE_STATUS`) is read-only:
 
-`PCIE_MISC_PCIE_STATUS @ 0x4068` bitfields (`pcie-brcmstb.c:114-119`):
+| Bit | Meaning |
+|---:|---|
+| 4 | PHY link up |
+| 5 | data link layer active |
+| 6 | port state (`PORT_MASK_2712`); shares its bit with "link in L2/L3" |
 
-| Bit | Name (mask)                     | Meaning                       |
-|----:|---------------------------------|-------------------------------|
-| 4   | `PCIE_PHYLINKUP_MASK     = 0x10`| PHY link up                   |
-| 5   | `PCIE_DL_ACTIVE_MASK     = 0x20`| Data link layer active        |
-| 6   | `PCIE_LINK_IN_L23_MASK   = 0x40`| Link in L2/L3 low-power state |
-| 6   | `PORT_MASK_2712          = 0x40`| RC port-online (note: aliases with L23 — `pcie-brcmstb.c:916-921`) |
-| 7   | `PORT_MASK               = 0x80`| Generic-variant port-online   |
+The link is up only when bits 4 and 5 are both set. With nothing connected the
+register reads `0x1e08f` before and after training (pi-5-2).
 
-`brcm_pcie_link_up()` (`pcie-brcmstb.c:923-928`) reports up only when both
-`PHY` and `DL_ACTIVE` are set. For SLM-OS, the read sequence is:
+### 2.3. Configuration space
 
-```c
-u32 status = readl(pcie1_base + 0x4068);
-bool phy_up = !!(status & 0x10);
-bool dl_up  = !!(status & 0x20);
-bool link_ok = phy_up && dl_up;
+| Offset | Use |
+|---:|---|
+| `0x0000`+ | the root port's own configuration space, read and written directly |
+| `0x9000` | index: `bus << 20` \| `device << 15` \| `function << 12` |
+| `0x8000`-`0x8FFF` | data window for the selected function |
+
+- **The data window is at `0x8000`, not `0x9004`.** Linux's BCM2712 table lists
+  `0x9004`, but the function that uses it reads `0x8000`. At `0x9004` only the
+  first two words come back right.
+- The index and the data access belong together, so the driver holds `cfg_lock`
+  around both and reads the index back before the data access.
+- Linux warns that an access without a link aborts the CPU. The PCIe core
+  therefore asks `link_up()` before it scans the bus.
+- 8-bit and 16-bit accesses are made from 32-bit ones.
+
+### 2.4. Outbound windows (CPU to card)
+
+The driver programs both; the addresses are those of Linux's device tree.
+
+| Window | PCIe address | CPU address | Size |
+|---|---|---|---:|
+| 0, not prefetchable | `0x00_80000000` | `0x1b_80000000` | 2 GB |
+| 1, 64-bit prefetchable | `0x04_00000000` | `0x18_00000000` | 14 GB |
+
+The PCIe core gives a card's BARs addresses in window 0. `map_bar` maps them as
+device memory, 2 MB at a time, when a driver asks for them. The page table for
+window 0 covers its first gigabyte.
+
+The memory base and limit fields of the root port (configuration offset `0x20`)
+do not follow the PCI standard on this chip: they hold bits 39:24 of the **CPU**
+address, here `0x1b80` and `0x1bff`.
+
+### 2.5. Inbound window (card to RAM)
+
+One 64 GB window: PCIe address `0x10_00000000` is physical address 0. A card
+reaches a buffer at physical address `P` at `P + 0x10_00000000`
+(`PCIE1_DMA_OFFSET` in `kernel/ai_accel/hailo/hailo_pi5.c`). The size code `0x15`
+goes into both `RC_BAR2` and the top bits of `MISC_CTRL`; the two must match.
+
+DMA here does not go through the CPU caches, so a driver must clean and
+invalidate its buffers (`kernel/include/cache.h`).
+
+## 3. Interrupt lines of the port itself
+
+The device tree gives `pcie1` the GIC lines (SPIs) 219 to 224:
+the four legacy interrupts (219-222), the port's own (223) and an internal MSI
+controller (224). It lists 218 (error reporting), 225 (NMI) and 226 (power
+management) as unused. SLM-OS uses none of them. Interrupts from a card are meant
+to come as MSI through MIP1.
+
+## 4. MIP1, the MSI controller
+
+### 4.1. Registers
+
+Base `0x10_00131000`, `0xC0` bytes. Source:
+`~/slmos-ref/rpi/rpi-linux-irq-bcm2712-mip.c`.
+
+| Offset | Name | Use in SLM-OS |
+|---:|---|---|
+| `0x10` | `INT_CLEARED` | write a bit to acknowledge that vector |
+| `0x20` | `INT_CFGL_HOST` | all ones: edge-triggered |
+| `0x40` | `INT_MASKL_HOST` | 0: every vector reaches the CPU |
+| `0x60` | `INT_MASKL_VPU` | all ones: none reaches the VideoCore |
+
+The registers for vectors 32 to 63 are not touched: MIP1 has 8 vectors.
+
+### 4.2. Vectors and GIC lines
+
+| | Value |
+|---|---|
+| Vectors | 8, for all functions of the card together |
+| GIC line (SPI) of vector N | `247 + 8 + N`: 255 to 262 |
+| Interrupt number in SLM-OS | SPI + 32: 287 to 294 |
+
+247 is the device tree's `msi-base-spi` and 8 its `msi-offset`. The comment at the
+top of the driver says 247 to 254 and leaves out the offset; the code adds it. The
+Hailo driver logged `MSI vector 287 bound` on pi-5-1 for vector 0.
+
+### 4.3. What the card is given
+
+`alloc_msi` writes the card's MSI capability: address `0xFF_FFFFE000`, data = the
+vector number. A request takes 1, 2, 4 or 8 vectors, and no more than the card
+supports. MSI-X is not implemented (`PCIE_ERR_UNSUPPORTED`).
+
+### 4.4. Delivery has not been shown
+
+**No capture shows an MSI from a card on `pcie1` reaching its handler.** The
+records show the vector being bound and the card's MSI capability enabled. The
+Hailo driver also polls, so it works without interrupts, and a note in the
+archived plan that "MSI fires" was inferred from a wait that ended early.
+
+Two things differ from Linux, and both should be checked first when a card needs
+interrupts:
+
+- **Route.** Linux points `RC_BAR1` at MIP1. SLM-OS switches `RC_BAR1` off and
+  never writes its remap registers (`0x40AC`, `0x40B0`).
+- **Data value.** Linux writes `8 + N` as the MSI data for the line 255 + N.
+  SLM-OS writes `N` and listens on the same line.
+
+### 4.5. Initialisation
+
+At the end of `bcm2712_init()`, whether or not the link came up: host mask 0, VPU
+mask all ones, edge-triggered, pending bits cleared. A driver then calls
+`alloc_msi` and `bind_irq_handler`; a vector can be bound only once. The handler
+acknowledges the vector in MIP1 before it calls the driver.
+
+## 5. Reset and link training
+
+`bcm2712_train_link()` runs at every boot, before the bus scan. If the link is
+already up it changes nothing.
+
+1. Run the calibration block that all PCIe ports and SATA share (`0x10_00119500`).
+2. Reset the bridge: line 43 of the reset controller at `0x10_01504318`. Line 7,
+   the reset of the whole block, is left alone.
+3. Switch the PHY on and write the PLL values.
+4. Set bursts, QoS, inbound and outbound windows, timeouts and class code (§2).
+5. Release PERST# in two steps, 100 ms apart, then wait 100 ms more.
+6. Wait up to 100 ms for the link.
+7. Set the bus numbers, enable the root port, and switch off the power-saving
+   state L0s.
+
+The link runs at the speed the two sides agree on: Gen2 x1 with the AI HAT+, the
+same as under Linux.
+
+**With nothing connected**, step 6 times out after about 0.3 s in all, and the
+boot goes on. It prints one `[ERROR]` line, `pcie1: link training timeout`, which
+is a known issue ([#1622](https://github.com/SLM-OS/SLM-Operating-System/issues/1622)):
+
+```
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] ... pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
 ```
 
-**SLM-OS inherits a trained link** — VideoCore firmware performs reset,
-retrain, and link-up before Linux/SLM-OS boots. Reading the status reg is
-fine; writing to it is not part of the inherited model.
+## 6. `config.txt`
 
-### 2.3. Config-space access window (EXT_CFG)
+`pcie1` needs no setting. `dtparam=pciex1` is a parameter for Linux's device
+tree; on the September 2024 EEPROM it had no effect on the port, and
+`vcgencmd get_config pciex1` called it unknown (pi-5-1, 2026-04-17). A card of
+pi-5-2 has the line, `deploy/pi5/config.txt` does not. The driver's hint "check
+`dtparam=pciex1` in config.txt", printed when the link is down, is therefore of no
+help: check that the HAT and its cable are seated.
 
-Key pair of registers for reading PCIe config space
-(`pcie-brcmstb.c:219-220, 1885-1890`):
+`pciex4_reset=0` is about `pcie2` and is required
+([Configuration](pi5-baremetal-status.md#configuration)).
 
-| Offset   | Name              | Purpose                                     |
-|---------:|-------------------|---------------------------------------------|
-| `0x9000` | `PCIE_EXT_CFG_INDEX` | Write bus/devfn/offset selector          |
-| `0x9004` | `PCIE_EXT_CFG_DATA`  | 4-byte config-space read/write window    |
+## 7. Writing a driver for a card on `pcie1`
 
-Note: on the BCM2712 variant, `EXT_CFG_DATA` is at `0x9004`
-(`pcie_offsets_bcm2712[]` at `pcie-brcmstb.c:1886-1887`), **not** `0x8000`
-as the generic default. The driver uses a variant table to pick the right
-offset.
+1. `pcie_find_device(vendor, device)`; no result means no link or another card.
+2. `pcie_enable_bus_master()`, then map the BARs.
+3. Give the card bus addresses with the offset of §2.5, and maintain the caches.
+4. Poll, or allocate and bind an MSI vector after settling §4.4.
 
-The access protocol (`brcm_pcie_map_bus()`, `pcie-brcmstb.c:932-951`):
+`kernel/ai_accel/hailo/hailo_pi5.c` is the one existing example. The interface is
+`kernel/include/pcie.h`.
 
-```c
-static void __iomem *brcm_pcie_map_bus(struct pci_bus *bus,
-                                       unsigned int devfn, int where)
-{
-    void __iomem *base = pcie->base;         // pcie1 reg base
-    int idx;
-
-    if (pci_is_root_bus(bus))
-        return devfn ? NULL : base + PCIE_ECAM_REG(where);  // RC self
-
-    if (!brcm_pcie_link_up(pcie))
-        return NULL;        // early-out; config access to a dead link
-                            // faults the CPU
-
-    idx = PCIE_ECAM_OFFSET(bus->number, devfn, 0);
-    writel(idx, pcie->base + PCIE_EXT_CFG_INDEX);      // 0x9000
-    return base + PCIE_EXT_CFG_DATA + PCIE_ECAM_REG(where);  // 0x9004 + (where & 0xFFF)
-}
-```
-
-`PCIE_ECAM_OFFSET(bus, devfn, 0)` is the standard
-`(bus<<20) | (devfn<<12)` ECAM encoding. The `where` field (register
-offset within the function) becomes the low 12 bits of the BAR-side
-access. Width is the native MMIO access size (u8/u16/u32) — the generic
-PCI layer uses `pci_generic_config_read/write` on top of this map
-(`pcie-brcmstb.c:1914-1915`).
-
-**Caveat:** the `writel(idx)` to `EXT_CFG_INDEX` is stateful. If SLM-OS
-ever has two threads doing config reads concurrently, one thread's index
-write will leak into the other's data read. The brcmstb driver relies on
-the kernel's per-bus lock. SLM-OS needs its own spinlock around the
-`(write_index, read_data)` pair.
-
-**Second caveat:** `brcm_pcie_map_bus()` early-returns `NULL` when the
-link is down — the comment at line 943 is explicit: *"An access to our
-HW w/o link-up will cause a CPU Abort."* SLM-OS must check link status
-before any config access, or swallow the fault.
-
-### 2.4. BAR outbound windows
-
-From `bcm2712.dtsi:1053-1060` (pcie1 `ranges` property):
-
-```dts
-ranges = <0x02000000 0x00 0x80000000   // 2 GB, 32-bit, non-prefetchable
-          0x1b 0x80000000              // at CPU phys 0x1b_80000000
-          0x00 0x80000000>,
-         <0x43000000 0x04 0x00000000   // 14 GB, 64-bit, prefetchable
-          0x18 0x00000000              // at CPU phys 0x18_00000000
-          0x03 0x80000000>;
-```
-
-Translation:
-
-| Region          | PCIe address        | CPU physical address      | Size  |
-|-----------------|---------------------|---------------------------|------:|
-| 32-bit non-pref | `0x00_80000000`     | `0x1b_80000000`           | 2 GB  |
-| 64-bit pref     | `0x04_00000000`     | `0x18_00000000`           |14 GB  |
-
-The **programmable windows** that implement this mapping are written by
-Linux via `PCIE_MISC_CPU_2_PCIE_MEM_WIN0_*` at offsets `0x400c+`
-(`pcie-brcmstb.c:81-138`). SLM-OS does **not** need to program these —
-VideoCore firmware leaves them programmed, and
-overwriting them would break the inherited state.
-
-For SLM-OS driver work: a Hailo-8 endpoint will advertise ~MiB-sized BARs
-(BAR0, BAR2, BAR4 per `hailo-driver-notes.md` §2). The endpoint's
-BAR values, read from config space, will be **PCIe-side addresses** in
-the `0x00_80000000+` range; SLM-OS maps them into its own MMU by adding
-the PCIe-to-CPU-phys offset `(0x1b_80000000 - 0x00_80000000)` for
-non-prefetchable BARs.
-
-### 2.5. DMA inbound window
-
-`bcm2712.dtsi:1062-1064` `dma-ranges`:
-
-```dts
-dma-ranges = <0x03000000 0x10 0x00000000
-              0x00 0x00000000
-              0x10 0x00000000>;
-```
-
-Translation: PCIe address `0x10_00000000` maps to CPU phys `0x00_00000000`
-(start of DRAM), 64 GB span. Endpoint DMA into host RAM goes through this
-window — the endpoint writes `0x10_xxxxxxxx` and the RC translates to
-`0x00_xxxxxxxx` (= physical DRAM).
-
-SLM-OS's PMM-allocated DMA buffers live in the low 4 GB of DRAM
-(phys `0x00_00000000 - 0x00_FFFFFFFF`). The endpoint-side DMA address to
-use for a buffer at CPU phys `P` is `P + 0x10_00000000`. This offset is
-the **DMA offset** SLM-OS's PCIe driver must return from
-`pcie_virt_to_dma_addr()`.
-
----
-
-## 3. Interrupts: GIC SPI routing
-
-From `bcm2712.dtsi:1036-1047`, `pcie1` itself has 6 SPIs allocated:
-
-| SPI | Purpose                         |
-|----:|---------------------------------|
-| 218 | AER (advanced error reporting) — marked unused |
-| 219 | INTx legacy A                   |
-| 220 | INTx legacy B                   |
-| 221 | INTx legacy C                   |
-| 222 | INTx legacy D                   |
-| 223 | `pcie` — RC's own IRQ (bus errors, hotplug) |
-| 224 | `msi` — RC-internal MSI (unused when `msi-parent = <&mip1>`) |
-| 225 | NMI — unused                    |
-| 226 | PME — unused                    |
-
-MSI-X interrupts for devices on `pcie1` **do not come through SPI 224** —
-they route through **MIP1** (see §4). SPI 223 is the only pcie1-level SPI
-SLM-OS needs to wire for RC errors (if AER is ever enabled). Legacy INTx
-lines (219-222) are not used by Hailo (it's an MSI-only device), so SLM-OS
-can leave them unbound for the AI HAT+.
-
----
-
-## 4. MIP1 (the MSI-X peripheral for `pcie1`)
-
-Source: `bcm2712.dtsi:1141-1153`, driver
-`drivers/irqchip/irq-bcm2712-mip.c` (full file cached as
-`rpi-linux-irq-bcm2712-mip.c`).
-
-### 4.1. Base address — **correction to plan doc**
-
-The AI HAT+ plan (`pi5-ai-hat-plan.md` §2.4) speculated MIP1 would be
-parallel to MIP0's `0x1000130000`. **Actual base is
-`0x1000131000`** — 4 KB *above* MIP0, not parallel to it:
-
-```dts
-mip0: msi-controller@130000 { reg = <0x10 0x00130000 0x0 0xc0>; ... };
-mip1: msi-controller@131000 { reg = <0x10 0x00131000 0x0 0xc0>; ... };
-```
-
-Each MIP occupies a `0xC0`-byte register block. Register layout
-(`irq-bcm2712-mip.c:15-26`):
-
-| Offset | Name                    | Purpose                          |
-|-------:|-------------------------|----------------------------------|
-| `0x00` | `MIP_INT_RAISED`        | Latched raw interrupt status     |
-| `0x10` | `MIP_INT_CLEARED`       | Write-to-clear pending bits      |
-| `0x20` | `MIP_INT_CFGL_HOST`     | Host routing config, low 32       |
-| `0x30` | `MIP_INT_CFGH_HOST`     | Host routing config, high 32      |
-| `0x40` | `MIP_INT_MASKL_HOST`    | Host mask, low 32 (0 = unmasked) |
-| `0x50` | `MIP_INT_MASKH_HOST`    | Host mask, high 32               |
-| `0x60` | `MIP_INT_MASKL_VPU`     | VPU mask, low 32 (used to keep firmware from seeing MSIs) |
-| `0x70` | `MIP_INT_MASKH_VPU`     | VPU mask, high 32                |
-| `0x80` | `MIP_INT_STATUSL_HOST`  | Host pending, low 32             |
-| `0x90` | `MIP_INT_STATUSH_HOST`  | Host pending, high 32            |
-| `0xA0` | `MIP_INT_STATUSL_VPU`   | VPU pending, low 32              |
-| `0xB0` | `MIP_INT_STATUSH_VPU`   | VPU pending, high 32             |
-
-### 4.2. MIP1's SPI mapping — **narrow range**
-
-From `bcm2712.dtsi:1147-1152`:
-
-```dts
-mip1: msi-controller@131000 {
-    compatible = "brcm,bcm2712-mip-intc";
-    reg = <0x10 0x00131000 0x0 0xc0>;
-    msi-controller;
-    interrupt-controller;
-    #interrupt-cells = <2>;
-    brcm,msi-base-spi = <247>;
-    brcm,msi-num-spis = <8>;        // <- note: only 8, not 64
-    brcm,msi-offset = <8>;
-    brcm,msi-pci-addr = <0xff 0xffffe000>;
-};
-```
-
-MIP1 is **much smaller** than MIP0 (which has 64 MSIs starting at SPI 128):
-
-| Property          | MIP0 (internal/RP1) | MIP1 (external/AI HAT+) |
-|-------------------|---------------------|-------------------------|
-| Base phys addr    | `0x10_00130000`     | `0x10_00131000`         |
-| `msi-base-spi`    | 128                 | **247**                 |
-| `msi-num-spis`    | 64                  | **8**                   |
-| `msi-offset`      | 0                   | **8**                   |
-| `msi-pci-addr`    | `0xff_fffff000`     | `0xff_ffffe000`         |
-
-**Implication for SLM-OS:** pcie1 endpoints get **at most 8 usable MSI-X
-vectors**, occupying GIC SPIs **247..254**. A comment in the DTS notes
-*"Actually 20 total, but the others are both sparse and non-consecutive"*
-— meaning there are physically more wires, but downstream Linux only
-exposes the contiguous 8. For the AI HAT+ that is not a problem — the
-Hailo driver uses only a single MSI (`pci_enable_msi()` in
-`hailort-drivers/linux/pcie/src/pcie.c:951` — it does not even use MSI-X).
-
-### 4.3. MSI address/data composition
-
-`mip_compose_msi_msg()` (`irq-bcm2712-mip.c:51-58`):
-
-```c
-msg->address_hi = upper_32_bits(priv->msg_addr);  // 0x000000FF
-msg->address_lo = lower_32_bits(priv->msg_addr);  // 0xFFFFE000 for MIP1
-msg->data       = d->hwirq;                        // 0..7 after subtract msi_base
-```
-
-`msg_addr` is taken from `brcm,msi-pci-addr`. For MIP1, the endpoint
-writes to PCIe address **`0xFF_FFFFE000 + (data << ?)`** — actually the
-data payload carries the specific MSI index; the address is a single-page
-target (4 KB, per `brcm_pcie_encode_ibar_size(0x1000)` at
-`pcie-brcmstb.c:2040`).
-
-### 4.4. RC-side plumbing (done by firmware, documented for completeness)
-
-Linux routes MIP writes into the RC by programming **RC_BAR1** on pcie1
-to accept the MSI target address
-(`pcie-brcmstb.c:2023-2049`):
-
-```c
-writel(lower_32_bits(msi_pci_addr) | brcm_pcie_encode_ibar_size(0x1000),
-       pcie->base + PCIE_MISC_RC_BAR1_CONFIG_LO);
-writel(upper_32_bits(msi_pci_addr),
-       pcie->base + PCIE_MISC_RC_BAR1_CONFIG_HI);
-writel(lower_32_bits(msi_phys_addr) |
-       PCIE_MISC_UBUS_BAR1_CONFIG_REMAP_ACCESS_ENABLE_MASK,
-       pcie->base + PCIE_MISC_UBUS_BAR1_CONFIG_REMAP);
-writel(upper_32_bits(msi_phys_addr),
-       pcie->base + PCIE_MISC_UBUS_BAR1_CONFIG_REMAP_HI);
-```
-
-Register offsets from `pcie-brcmstb.c`:
-
-| Offset | Name                                   | Source |
-|-------:|----------------------------------------|--------|
-| `0x402C` | `PCIE_MISC_RC_BAR1_CONFIG_LO`        | line 89 |
-| `0x4030` | `PCIE_MISC_RC_BAR1_CONFIG_HI`        | line 91 |
-| `0x40AC` | `PCIE_MISC_UBUS_BAR1_CONFIG_REMAP`   | line 160 |
-| `0x40B0` | `PCIE_MISC_UBUS_BAR1_CONFIG_REMAP_HI`| line 162 |
-
-**SLM-OS assumption:** VideoCore firmware programs these during
-`pcie1` bring-up (when `dtparam=pciex1` is set). SLM-OS reads these
-registers to confirm the MSI target is programmed; it does **not**
-rewrite them.
-
-### 4.5. MIP1 initialisation sequence (for SLM-OS Phase 3)
-
-Mirrors `mip_of_msi_init()` (`irq-bcm2712-mip.c:232-322`), with unmasking
-only for MIP1's 8-vector range:
-
-```c
-// Map MIP1's 0xC0-byte register block
-void *mip1 = vmm_map_mmio(0x1000131000, 0xC0);
-
-// Unmask all 8 host vectors (writes 0 = unmasked)
-iowrite32(0, mip1 + MIP_INT_MASKL_HOST);   // 0x40
-iowrite32(0, mip1 + MIP_INT_MASKH_HOST);   // 0x50 — upper is unused on MIP1
-                                            //         but matches Linux driver
-
-// Mask VPU side — VideoCore's not supposed to see MSIs on pcie1
-iowrite32(~0, mip1 + MIP_INT_MASKL_VPU);   // 0x60
-iowrite32(~0, mip1 + MIP_INT_MASKH_VPU);   // 0x70
-
-// Edge-triggered config
-iowrite32(~0, mip1 + MIP_INT_CFGL_HOST);   // 0x20
-iowrite32(~0, mip1 + MIP_INT_CFGH_HOST);   // 0x30
-
-// Wire SPIs 247..254 to GIC handlers in SLM-OS's IRQ subsystem.
-```
-
-When an endpoint's MSI-X table entry points at the MIP1 target address
-(`0xFF_FFFFE000`) and data index N, the MIP latches bit N, fires GIC
-SPI `247 + 8 + N` (`msi_base + msi_offset + hwirq`), and the handler
-runs in SLM-OS's GIC path.
-
-To acknowledge an MSI, write the bit into `MIP_INT_CLEARED` (0x10). This
-is the pattern the upstream Linux MIP driver uses (implicitly, via the
-GIC EOI).
-
----
-
-## 5. Reset and training — DO NOT TOUCH
-
-These registers **are** under firmware control and SLM-OS must leave them
-alone. Listed only so the review path can flag unauthorised writes.
-
-| Offset   | Name                                | Do-not-touch rationale |
-|---------:|-------------------------------------|------------------------|
-| `0x9210` | `PCIE_RGR1_SW_INIT_1` (RGR reset)   | VideoCore firmware asserts/deasserts this during link training. Rewriting it will drop the link — not recoverable from SLM-OS without TF-A help. |
-| `0x4064` | `PCIE_MISC_PCIE_CTRL` `[2] PERSTB`  | PERST# to the endpoint. Toggling resets the AI HAT+ entirely; firmware owns PERST sequencing. |
-| `0x4008` | `PCIE_MISC_MISC_CTRL`               | Endian, burst, RCB config — set by firmware at correct values per VideoCore's MPS/MRRS negotiation. |
-| resets = `<&bcm_reset 7>, <&bcm_reset 43>, <&pcie_rescal>` (from `bcm2712.dtsi:1048`) — these reset domains are wired into the CPR / BCM reset controller at `0x10_00000000+`. SLM-OS has no reset-controller driver and must not try to drive these. |
-
-The pcie_rescal (`bcm2712.dtsi:1069-1073`) is a shared block between all
-three pcie RCs; even a "just toggling pcie1" reset will glitch pcie2/RP1
-if done wrong. Leave it to firmware.
-
----
-
-## 6. Enable check — Pi 5 firmware / `config.txt`
-
-`bcm2712-rpi-5-b.dts:173-175`:
-
-```dts
-&pcie1 {
-    brcm,vdm-qos-map = <0x33333333>;
-};
-```
-
-That is the **only** mention of pcie1 in the Pi 5 board DTS. It does
-**not** set `status = "okay"`. Setting `status = "okay"` happens via the
-`dtparam=pciex1` parameter in `config.txt`, which the downstream DTB
-preprocessor applies.
-
-**Consequence:** if `config.txt` does not have `dtparam=pciex1`, VideoCore
-skips pcie1 bring-up entirely:
-
-- `pcie1` register block still readable (it's a static SoC block).
-- Link status at `0x4068` reports `0x00` (no PHY, no DL).
-- `EXT_CFG_INDEX` writes are ignored; reads return stale data.
-- Config-space access to any endpoint aborts.
-
-The Pi 5 AI HAT+ plan's Phase 0 smoke-test must confirm
-`dtparam=pciex1` is present and a link trains. The overlay
-`pciex1-compat-pi5-overlay.dts` provides three switches:
-
-- `pciex1=l1ss` — enable L1 sub-state low-power
-- `pciex1=no-l0s` — disable ASPM L0s
-- `pciex1=no-mip` — force MSIs through RC-internal vector instead of
-  MIP1 (SPI 224 instead of 247..254)
-
-For SLM-OS, **the default (MIP1 routing, MSIs enabled, no ASPM overrides)
-is what Phase 3+ expects**. If `pciex1=no-mip` is set, the MSI path in
-Phase 3 would need to target SPI 224 instead. Worth probing at runtime
-by reading pcie1's `msi-parent` equivalent from `PCIE_MISC_RC_BAR1_*` —
-if RC_BAR1 is programmed to `0xFF_FFFFE000`, MIP1 routing is active.
-
----
-
-## 7. SLM-OS Phase 1 / 3 call-outs
-
-### Phase 1 (PCIe host controller driver)
-
-Required register accesses on `pcie1`:
-
-1. Map `0x10_00110000 .. +0x9310` as MMIO.
-2. Verify link: read `0x4068`, check bits 4+5.
-3. ECAM walk: for each bus/devfn, write index to `0x9000`, read data from
-   `0x9004 + (offset & 0xFFC)`. Needs spinlock around the pair.
-4. BAR walk: standard PCIe config (type 0 header at devfn 0), discover
-   endpoint's BAR values; translate PCIe addr → CPU phys addr through
-   the fixed `0x00_80000000 → 0x1b_80000000` mapping (for non-prefetchable)
-   or `0x04_00000000 → 0x18_00000000` (for 64-bit prefetchable).
-5. Map the chosen BAR region via VMM as Device-nGnRnE.
-
-### Phase 3 (Hailo driver)
-
-MSI allocation path:
-
-1. Find the endpoint's MSI capability in its config-space capability
-   list (not MSI-X — see `hailo-driver-notes.md` §9.6).
-2. Program the MSI message address to `0xFF_FFFFE000` (MIP1 target).
-3. Program the MSI data to `0` (first MIP1 vector — Hailo uses only one).
-4. Register an ISR on GIC SPI `247 + 8 + 0 = 255` (the first MIP1 vector
-   after offset).
-5. Unmask MIP1's vector 0: clear bit 0 in `MIP_INT_MASKL_HOST` at MIP1
-   offset `0x40`.
-
----
-
-## 8. Cached reference files
-
-Under `~/slmos-ref/`:
-
-- `rpi-linux-bcm2712.dtsi` — master DTSI with pcie0/1/2 + mip0/1 nodes
-- `rpi-linux-bcm2712-rpi-5-b.dts` — board file; confirms pcie1 not
-  enabled by default
-- `rpi-linux-pcie-brcmstb.c` — host controller driver; register offsets
-  + `map_bus` routine
-- `rpi-linux-irq-bcm2712-mip.c` — MIP MSI interrupt controller driver;
-  register layout + init
-- `rpi-linux-pciex1-compat-pi5-overlay.dts` — `dtparam=pciex1` override
-  options (l1ss/no-l0s/no-mip)
-- `rpi-linux-pcie-32bit-dma-pi5-overlay.dts` — forces 32-bit DMA for
-  endpoints that cannot address above 4 GB (e.g. some SATA bridges;
-  probably not needed for Hailo)
+*Last updated: 21 December 2026*

@@ -274,7 +274,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word |
 | `coherency regs\|litmus\|neg` † | ARM64 | [Cache-coherency litmus](#coherency) |
 | `gpu ...` | ARM64 | [GPU state and switches](#gpu-arm64) |
-| `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. Inference on the NPU does not complete ([`hailo-inference-wedge.md`](hailo-inference-wedge.md)) |
+| `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. [Shelved](hailo.md): inference on the NPU does not complete |
 | `pmu [probe [iterations]]` † | ARM64 | Performance counter check |
 | `timdiag [...]` | ARM64 | [Timer and interrupt state](#timdiag-diag-and-irqtest) |
 | `emmc-bringup` † | Pi 5 | Run the SD controller bring-up and print each step |
