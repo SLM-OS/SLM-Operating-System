@@ -18,7 +18,7 @@ limits of each function are in [`lua.md`](../lua.md).
 | Lua-defined tasks (`task_create`) | ✅ up to 16, each with its own safe-surface state | Same | Same | Same |
 | Message callbacks (`msg_subscribe`) | ✅ 32 subscriptions over all states, run at yield points | Same | Same | Same |
 | Real camera behind `slm.camera` | Mock frame only | Mock frame only | ✅ IMX219 | Mock frame only |
-| Hailo-8L behind `slm.hailo` | Reports not available | Loads; inference does not complete (frozen, [ADR 0017](../adr/0017-hailo-path.md)) | Reports not available | No table |
+| Hailo-8L behind `slm.hailo` | Reports not available | Loads; inference does not complete ([shelved](../hailo.md)) | Reports not available | No table |
 | Demo scripts in `/mnt/files` | ✅ embedded, written at boot | Same | Same | Same |
 | Lua tests in `make test` | ✅ `kernel/tests/test_lua.c` | Runs in the test kernel | Runs in the test kernel | Not built |
 

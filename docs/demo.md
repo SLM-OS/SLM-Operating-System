@@ -118,19 +118,19 @@ long enough for `top` or a second telnet session to show the current
 task and non-zero per-CPU ready counts (`bench smp` dispatches too
 quickly to see).
 
-### Hailo NPU demo (frozen: probe and load only)
+### Hailo NPU demo (shelved: probe and load only)
 
 ```
 slmos> lua /mnt/files/demo_hailo.lua [hef-path] [iterations]
 ```
 
-The Hailo path is frozen ([ADR 0017](adr/0017-hailo-path.md)). On a
+The Hailo work is shelved ([`hailo.md`](hailo.md)). On a
 Pi 5 with the AI HAT+ the script's first two steps work:
 `slm.hailo.status()` reports the backend, and `slm.hailo.load(path)`
 stages a HEF and runs the firmware context-switch sequence. Inference
 does not complete: the firmware never consumes the input, so
 `slm.hailo.infer` and the benchmark and report steps after it produce no
-NPU output ([`hailo-inference-wedge.md`](hailo-inference-wedge.md)). Do
+NPU output. Do
 not run it in a demonstration expecting results. On builds without the
 backend (QEMU, Jetson, x86-64, a Pi 5 without the HAT) the script prints
 `available=false` and exits.
