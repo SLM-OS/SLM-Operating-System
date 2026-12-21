@@ -622,8 +622,9 @@ static int rebuild_locked(struct lfs_mount *mnt, const char *target,
 
 /*
  * One read-modify-write at a time. Two at once (two shells) shared
- * /etc/passwd.tmp: the second truncated the first's new file, and one change
- * was lost while the other could report an error after its file had landed.
+ * /etc/passwd.tmp and each built its file from the list before the other's
+ * change; the first failed with PASSWD_E_IO, and one of the two changes
+ * could only be lost (test_passwd_two_changes_at_once).
  */
 static pi_mutex_t g_passwd_lock = PI_MUTEX_INIT;
 
