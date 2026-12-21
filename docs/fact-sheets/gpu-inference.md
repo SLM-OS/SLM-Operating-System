@@ -42,10 +42,8 @@ is chosen per session by `slm launch --gpu`.
   DEVINIT; porting that is out of scope. Every later x86-64 GPU step is
   blocked on it. Status: [`../x86-64-gpu-inference-status.md`](../x86-64-gpu-inference-status.md).
 - **Pi 5 GPU (VideoCore)** — stub driver only; not a compute target.
-- **Pi 5 AI HAT+ (Hailo-8L)** — frozen
-  ([ADR 0017](../adr/0017-hailo-path.md)). The driver loads firmware and the
-  model, but the first inference never completes (#682, closed as not
-  planned); write-up in [`../hailo-inference-wedge.md`](../hailo-inference-wedge.md).
+- **Pi 5 AI HAT+ (Hailo-8L)** — [shelved](../hailo.md). The driver
+  loads the firmware and a model, but no inference has completed.
 - **QEMU** — the `virt` machine has no GPU; the stub reports no device.
 - **Jetson kexec channel inheritance** — removed with ADR 0018 (#1252).
 
