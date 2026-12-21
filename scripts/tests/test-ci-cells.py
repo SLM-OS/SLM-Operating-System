@@ -127,8 +127,14 @@ class Workflow(unittest.TestCase):
         for i, body in entries:
             for key in ("make_args", "qemu", "packages"):
                 self.assertRegex(body, rf"(?m)^            {key}: ", f"{i} has no {key}")
+        # Every entry's whole make_args (#1630): a TEST_FILTER added to one
+        # would pass with most of the suite not run.
+        self.assertEqual({i: re.findall(r"(?m)^            make_args: (.*)$", body) for i, body in entries}, {
+            "qemu-test-default": ['""'],
+            "qemu-test-NET_SSHD=ON": ['"NET_SSHD=ON RUNTIME_TEST=OFF"'],
+            "qemu-test-steal-races": ['"STEAL_RACES=ON"'],
+            "qemu-test-X86_64": ['"PLATFORM=X86_64"']})
         x86 = dict(entries)["qemu-test-X86_64"]
-        self.assertIn('make_args: "PLATFORM=X86_64"\n', x86)
         self.assertIn("qemu: qemu-system-x86_64\n", x86)
         pkgs = re.search(r"packages: (.*)\n", x86)[1].split()
         for p in ("qemu-system-x86", "grub-common", "grub-pc-bin", "xorriso", "mtools"):
