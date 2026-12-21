@@ -648,13 +648,17 @@ static struct lfs_mount *files_begin(void)
     /* Cheap hashes: at the real N=2^15 one takes ~10 s under QEMU TCG, and
      * the sweeps below make one per run. Two digits, as 15: a line keeps its
      * length. */
+#if defined(ENABLE_BOOT_TESTS)  /* the hooks exist only there */
     passwd_test_log2_n = 10;
+#endif
     return files;
 }
 
 static void files_end(struct lfs_mount *files)
 {
+#if defined(ENABLE_BOOT_TESTS)
     passwd_test_log2_n = PASSWD_SCRYPT_LOG2_N;
+#endif
     if (bad.dev) {
         bad_detach();
     }
@@ -1191,6 +1195,7 @@ static void test_passwd_power_cut_old_or_new(void)
     }
 }
 
+#if defined(ENABLE_BOOT_TESTS)  /* the hooks exist only there */
 /* ---- Kill and a second change while `passwd` writes its file ---- */
 
 static struct {
@@ -1365,7 +1370,8 @@ static void test_passwd_kill_and_concurrent_change(void)
         files_end(files);
     }
 }
-#endif
+#endif /* ENABLE_BOOT_TESTS */
+#endif /* NET_SSHD */
 
 int test_suite_fs_write_errors(void)
 {
@@ -1389,7 +1395,9 @@ int test_suite_fs_write_errors(void)
     RUN_TEST(test_passwd_oversized_file_keeps_users);
     RUN_TEST(test_host_key_read_error_keeps_key);
     RUN_TEST(test_passwd_power_cut_old_or_new);
+#if defined(ENABLE_BOOT_TESTS)
     RUN_TEST(test_passwd_kill_and_concurrent_change);
+#endif
 #endif
     return UNITY_END();
 }
