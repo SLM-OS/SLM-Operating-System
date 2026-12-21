@@ -1,6 +1,6 @@
 # Hailo-8L Inference Wedge — Investigation Write-up
 
-> **Archived 2026-12-21 (docs refresh D2 batch 9).** The Hailo work is shelved; the current page is [`docs/hailo.md`](../../hailo.md). This text is the full record of the investigation, kept as written; paths and section references in it are as of its last edit. One statement in it is wrong: HailoRT is not closed. Hailo publishes the runtime's source under the MIT license; only the device firmware is closed (§6.3, §7).
+> **Archived 2026-12-21 (docs refresh D2 batch 9).** The Hailo work is shelved; the current page is [`docs/hailo.md`](../../hailo.md). This text is the full record of the investigation, kept as written; paths and section references in it are as of its last edit. Two statements in it do not hold. HailoRT is not closed: Hailo publishes the runtime's source under the MIT license, and only the device firmware is closed (§6.3, §7). And "MSI is delivered" (§1) is not shown by any capture ([`pi5-pcie1-registers.md`](../../pi5-pcie1-registers.md) §4.4).
 
 **Status:** Closed as a documented limitation (2026-10-18). No further
 host-side work is scheduled.

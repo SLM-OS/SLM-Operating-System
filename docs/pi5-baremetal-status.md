@@ -13,7 +13,7 @@ the test and benchmark results of April 2026, is
 |---|---|---|
 | SmolLM2-135M decode, one CPU thread | 33.70 tok/s; llama.cpp on Pi OS is 1.38 times faster | [`results.md`](results.md#other-models-the-cpu-path-and-the-pi-5) |
 | Power-on to a network login | 16.4 s | [`results.md`](results.md) |
-| Context switch | 233 ns (2026-12-16) | [ledger](perf/context-switch.md) |
+| Context switch | 233.6 ns (2026-12-20) | [ledger](perf/context-switch.md) |
 
 ## Hardware setup
 
@@ -195,7 +195,7 @@ cache-miss input (misses per cycle) shift while a prompt runs.
 | Problem | Issue |
 |---|---|
 | Bulk Ethernet traffic collapses. Uploads work when paced to 1.5 MB/s with a small send buffer (`SO_SNDBUF` 6144) | #1425 |
-| pi-5-1 has no Ethernet link; cable or switch port not yet checked | #1393 |
+| pi-5-1 had no Ethernet link, probably because its cable had been borrowed. The cable is back, and a boot on 2026-12-21 had a link and a DHCP lease; the issue is still open | #1393 |
 | pi-5-1 can boot silent after an SDWire switch | #1195 |
 | Every boot without a card on `pcie1` prints one `[ERROR]` line; harmless | #1622 |
 | `bench smp` does not always place its tasks on every core | #1200 |

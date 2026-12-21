@@ -36,7 +36,7 @@ on hardware since the freeze.
 | Control calls | every call of the load sequence returns success |
 | Model file (HEF) | parsed in the kernel |
 | Model load | the firmware accepts all four contexts and fetches the network configuration from host memory (109 of 109 descriptors) |
-| Interrupts | the device's MSI reaches the driver |
+| Interrupts | set up, but no capture shows one arriving; the driver also polls ([MSI](pi5-pcie1-registers.md#44-delivery-has-not-been-shown)) |
 | **Inference** | **never completes** |
 
 ## The wedge
@@ -46,6 +46,11 @@ The firmware never picks it up: the channel's completed count (`num_proc`) stays
 0, no descriptor is touched, and the call times out with `rc=-4`. It happened on
 9 of 9 valid boots in a 10-boot series. The firmware is alive at that point and
 answers control calls.
+
+The clearest difference from HailoRT is on the device's side of channel 2. Under
+HailoRT the firmware has set it up by the first submit (`dev_proc=0x00020002`);
+under SLM-OS it stays at 0. After the timeout the device also reports an
+unsupported PCIe request (`DEVSTA.UR=1`).
 
 A second sign appears only under SLM-OS: the firmware reports memory errors
 during the load, on average 4.4 correctable and 5.2 fatal per load. Linux on the
@@ -82,7 +87,7 @@ splits it in two:
 | Model | List SLM-OS sends | Result |
 |---|---|---|
 | MNIST | HailoRT's list, all four contexts compared byte for byte; only 16 address bytes differ ([comparison](https://github.com/SLM-OS/SLM-Operating-System/issues/682#issuecomment-4402987664)) | still wedges, so the list **is not** the cause |
-| SqueezeNet, ResNet | incomplete: the configuration context holds 52 bytes and no fetch action | stalls earlier, on the configuration channel; here the list **is** the cause found ([analysis](https://github.com/SLM-OS/SLM-Operating-System/issues/682#issuecomment-4402872560)) |
+| SqueezeNet, ResNet | incomplete: the PRELIMINARY context only activates two channels (52 bytes for SqueezeNet) and has no fetch action | stalls earlier, on the configuration channel; here the list **is** the cause found ([analysis](https://github.com/SLM-OS/SLM-Operating-System/issues/682#issuecomment-4402872560)) |
 
 So building the list is needed for every model but MNIST, and is not enough to
 make MNIST run.

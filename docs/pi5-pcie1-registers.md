@@ -42,7 +42,7 @@ Offsets are from `0x10_00110000`. The block is `0x9310` bytes long.
 | `0x400C`+ | `CPU_2_PCIE_MEM_WIN*` | outbound windows (§2.4) | 81-138 |
 | `0x402C`, `0x403C` | `RC_BAR1`, `RC_BAR3` | switched off (size field cleared) | 89 |
 | `0x4034`, `0x4038` | `RC_BAR2` | inbound window (§2.5) | |
-| `0x405C`, `0x40A8` | retry and bus timeouts | about 240 ms and 57 ms | |
+| `0x405C`, `0x40A8` | retry and bus timeouts | about 240 ms and 250 ms, as in Linux (the driver's comment says 57 ms for the second) | |
 | `0x4064` | `PCIE_CTRL` | bit 2 releases PERST# (reset to the card) | 110 |
 | `0x40A0`, `0x4164`, `0x4168`, `0x416C` | QoS and AXI settings | as Linux sets them for the Pi 5 | |
 | `0x40A4`, `0x4170` | `UBUS_CTRL`, read-error value | no bus error when a device does not answer | |
@@ -111,10 +111,11 @@ invalidate its buffers (`kernel/include/cache.h`).
 
 ## 3. Interrupt lines of the port itself
 
-The device tree gives `pcie1` the GIC lines (SPIs) 218 to 226: error reporting,
+The device tree gives `pcie1` the GIC lines (SPIs) 219 to 224:
 the four legacy interrupts (219-222), the port's own (223) and an internal MSI
-controller (224). SLM-OS uses none of them. Interrupts from a card come as MSI
-through MIP1.
+controller (224). It lists 218 (error reporting), 225 (NMI) and 226 (power
+management) as unused. SLM-OS uses none of them. Interrupts from a card are meant
+to come as MSI through MIP1.
 
 ## 4. MIP1, the MSI controller
 
@@ -150,12 +151,20 @@ Hailo driver logged `MSI vector 287 bound` on pi-5-1 for vector 0.
 vector number. A request takes 1, 2, 4 or 8 vectors, and no more than the card
 supports. MSI-X is not implemented (`PCIE_ERR_UNSUPPORTED`).
 
-### 4.4. The route to MIP1
+### 4.4. Delivery has not been shown
 
-Linux points `RC_BAR1` at MIP1 to route the MSI address. SLM-OS does not: it
-switches `RC_BAR1` off and never writes its remap registers (`0x40AC`, `0x40B0`).
-MSIs did arrive on pi-5-1 in May 2026. Why they arrive without this step has not
-been looked into, so check it first if a new card's interrupts are missing.
+**No capture shows an MSI from a card on `pcie1` reaching its handler.** The
+records show the vector being bound and the card's MSI capability enabled. The
+Hailo driver also polls, so it works without interrupts, and a note in the
+archived plan that "MSI fires" was inferred from a wait that ended early.
+
+Two things differ from Linux, and both should be checked first when a card needs
+interrupts:
+
+- **Route.** Linux points `RC_BAR1` at MIP1. SLM-OS switches `RC_BAR1` off and
+  never writes its remap registers (`0x40AC`, `0x40B0`).
+- **Data value.** Linux writes `8 + N` as the MSI data for the line 255 + N.
+  SLM-OS writes `N` and listens on the same line.
 
 ### 4.5. Initialisation
 
@@ -209,7 +218,7 @@ help: check that the HAT and its cable are seated.
 1. `pcie_find_device(vendor, device)`; no result means no link or another card.
 2. `pcie_enable_bus_master()`, then map the BARs.
 3. Give the card bus addresses with the offset of §2.5, and maintain the caches.
-4. Allocate and bind an MSI vector (§4), or poll.
+4. Poll, or allocate and bind an MSI vector after settling §4.4.
 
 `kernel/ai_accel/hailo/hailo_pi5.c` is the one existing example. The interface is
 `kernel/include/pcie.h`.

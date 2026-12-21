@@ -346,4 +346,4 @@ inactivity timeout or reboot.
 
 ---
 
-*Last updated: 8 December 2026 (D2 batch 5: eleven embedded scripts, `slmos>` prompt, Hailo frozen, camera and SLM pointers, unmeasured timings removed)*
+*Last updated: 21 December 2026 (D2 batch 9: Hailo shelved)*
