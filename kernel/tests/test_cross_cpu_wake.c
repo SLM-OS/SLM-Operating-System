@@ -55,6 +55,13 @@
  * forced pre-WFI test also fails on any in-window wake that waited for a
  * target tick.
  *
+ * A Debug (-O0) kernel in real-time QEMU checks only that the ping-pong
+ * finishes, not its latency (#1618). On x86-64 its round trips take 0.6 to
+ * 1 ms at best and about 1.7 ms in the median, so 98.9% to 99.6% are "slow";
+ * with the wake IPI removed it was 99.6% to 100% (eight runs each). The idle
+ * test, one wake per attempt, is graded there too and tells the two apart:
+ * up to 19% slow with the IPI (eight runs), 89.5% to 94.5% without (three).
+ *
  * The tests:
  *   - test_wake_of_idle_cpu_is_well_under_a_tick: the above, CPU 0 to
  *     the last CPU after at least 200 us of quiet.
@@ -481,6 +488,13 @@ static void test_wake_ping_pong_between_secondaries(void)
     uint32_t done = 0, over = 0;
     pp_run(1, 2, &over, &done);
     pp_run(2, 1, &over, &done);
+#if defined(DEBUG)
+    if (!xwake_strict()) {
+        uart_printf("  xwake-grade ping-pong not graded (Debug build) over=%lu"
+                    " graded=%lu\n", (unsigned long)over, (unsigned long)done);
+        return;
+    }
+#endif
     /* Graded per round trip: each is two wakes of a CPU that has just
      * blocked, and one tick-bound wake makes it >= 1 ms. */
     xwake_grade(over, done, "ping-pong");
