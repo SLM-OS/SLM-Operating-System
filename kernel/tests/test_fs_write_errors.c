@@ -1354,16 +1354,26 @@ static void passwd_two_at_once(struct lfs_mount *files)
     TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("bob", "bob-b"));
 }
 
-static void test_passwd_kill_and_concurrent_change(void)
+static void test_passwd_kill_during_change(void)
 {
     struct lfs_mount *files = files_begin();
     if (files) {
-        /* Not through the failing card: these runs need none. */
+        /* Not through the failing card: this run needs none. */
         bad_detach();
         passwd_kill(files);
-        if (!Unity.current_test_failed) {
-            passwd_two_at_once(files);
-        }
+        passwd_test_tmp_open_hook = NULL;
+        tmp_pause.release = true;
+        (void)littlefs_remove(files, PW);
+        files_end(files);
+    }
+}
+
+static void test_passwd_two_changes_at_once(void)
+{
+    struct lfs_mount *files = files_begin();
+    if (files) {
+        bad_detach();
+        passwd_two_at_once(files);
         passwd_test_tmp_open_hook = NULL;
         tmp_pause.release = true;
         (void)littlefs_remove(files, PW);
@@ -1396,7 +1406,8 @@ int test_suite_fs_write_errors(void)
     RUN_TEST(test_host_key_read_error_keeps_key);
     RUN_TEST(test_passwd_power_cut_old_or_new);
 #if defined(ENABLE_BOOT_TESTS)
-    RUN_TEST(test_passwd_kill_and_concurrent_change);
+    RUN_TEST(test_passwd_kill_during_change);
+    RUN_TEST(test_passwd_two_changes_at_once);
 #endif
 #endif
     return UNITY_END();
