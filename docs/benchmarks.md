@@ -370,7 +370,7 @@ Scheduler policies, all runtime-selectable (`docs/scheduler.md`):
 | `ai_mlp` | `slm-os-scheduler-ai` MLP, 108 → 256 → 256 → 128 → 42 | weights compiled in from C sources | argmax over 42 actions; can run on the Jetson GPU (`gpu use sched on`) |
 | `ai_ppo` | PPO actor, same shape | synthetic weights only | argmax over 42 actions |
 | `ai_xgb` | XGBoost cascade (`core`, `priority`, `preempt` classifiers) | runtime blob (`.smb`), never in the image | cascade of three classifiers |
-| `ai_hailo` | the MLP compiled for the Hailo-8L | HEF | NPU path frozen ([ADR 0017](adr/0017-hailo-path.md)) |
+| `ai_hailo` | the MLP compiled for the Hailo-8L | HEF | [shelved](hailo.md) |
 
 The MLP's C weight sources are about 3 MB of text; the weights themselves are
 132,010 FP32 parameters (528,040 bytes, `results.md`).

@@ -65,10 +65,9 @@ preempts cooperatively. Preemption modes:
 |---|---|---|---|---|
 | Network | virtio-net | Cadence GEM (`macb.c`) | RTL8168 as `eth0`, USB Ethernet as `usb0` | virtio-net over PCI |
 | PCIe | Generic ECAM host | BCM2712 host | Tegra C8, for the onboard Ethernet | PCI enumeration |
-| Accelerator | None | Hailo-8 on the AI HAT+ | GA10B GPU | NVIDIA GPU, research only |
+| Accelerator | None | None in use; Hailo-8L [shelved](hailo.md) | GA10B GPU | NVIDIA GPU, research only |
 
-Networking: [networking.md](networking.md). GPU: [gpu.md](gpu.md). Hailo:
-[ADR 0017](adr/0017-hailo-path.md). x86-64 GPU work:
+Networking: [networking.md](networking.md). GPU: [gpu.md](gpu.md). x86-64 GPU work:
 [x86-64-gpu-inference-status.md](x86-64-gpu-inference-status.md).
 
 ### Build defaults that differ
