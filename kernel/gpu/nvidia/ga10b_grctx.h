@@ -15,8 +15,8 @@
  * MMIO trace of nvgpu's first power-on on jetson-nano-2 (lines
  * 17509-25213 of ~/slmos-ref/derivatives/nvgpu-traces/ga10b-r36.4.7-
  * cold-poweron-2026-11-03.trace): only GPU VAs differ, the clock-gating
- * (BLCG) writes are skipped and the read-only capture_gfx_regs is
- * dropped.
+ * (BLCG) writes come later (ga10b_cg.h, #1543) and the read-only
+ * capture_gfx_regs is dropped.
  *
  * L4T builds nvgpu with CONFIG_NVGPU_GRAPHICS, GFXP, CILP, DEBUGGER,
  * SET_FALCON_ACCESS_MAP, HAL_NON_FUSA and NON_FUSA

@@ -304,6 +304,7 @@ independent of `PLATFORM`:
 | Target | Covers |
 |--------|--------|
 | `test-ga10b-bringup` | GA10B pushbuffer and QMD layout, ACR plumbing, the v7 dispatcher's trailing drain (#1345), the GPU program's `test_prog_drain_*` tests (#1371) |
+| `test-ga10b-cg` | GA10B clock gating (#1543): the register table against nvgpu's groups (and, with the nvgpu trace in `~/slmos-ref`, write by write; it prints SKIP without it), enable, read-back, off and the reload after a GR or GSP reset on a simulated register file; `scripts/tests/test-ga10b-cg-wiring.py` checks the call sites in Jetson-only code |
 | `test-vbios` | VBIOS parser (BIT, PCIR, FWSEC discovery) on a synthetic image |
 | `test-nvfw` | NVIDIA firmware wrapper parser, both `bin_magic` variants and every rejection path |
 | `test-bringup` | GSP-RM bring-up pure functions (sig-index, DMEMMAPPER patcher, booter layout) |

@@ -155,6 +155,35 @@ low-secure PMU fails the same way. This is why step 7 exists.
 Each step touches only blocks its predecessors powered: touching an unpowered
 block's registers raises "Unhandled Exception in EL3" and stops the board.
 
+### Clock gating
+
+Out of reset, GA10B's block-level (BLCG) and second-level (SLCG) clock gating
+is off, and an idle GPU keeps clocking. When the steps are over, SLM-OS writes
+the 166 gating values nvgpu writes at power-on (`kernel/gpu/nvidia/ga10b_cg.c`,
+table `ga10b_cg_table.c`, #1543), also when only the mnist or policies step
+failed. Engine-level gating (ELCG) was already automatic: step 9 writes it.
+
+In short windows on a running board (jetson-nano-1, 2026-12-21, 9-30 s, one or
+a few each, same clocks), writing the values by hand took idle power from 12.78
+to 10.16 W and decode power from 31.3 to 29.4 W, with decode speed at 53.91
+and 53.86 tok/s.
+
+- **nvgpu writes the groups between its power-on steps; SLM-OS writes them all
+  at the end.** That is the order the measurement above used.
+- **A reset loses them.** Recovery level 2 resets the GR engine, so it writes
+  the 132 values nvgpu reloads after a GR reset again; `nvgpu acr` resets the
+  GSP and writes the GSP's 4. Level 1 needs nothing: the GR context image holds
+  no gating register.
+- **Boot line:** `ga10b-cold: clock gating on: 166 registers written, read-back
+  N match, N differ, N unreadable`, with a warning when one differs. A failed
+  read-back does not stop the bring-up. The `[gpu] channel recovered` line
+  carries the count rewritten.
+- `nvgpu cold cg` reads the registers back and lists up to 8 that differ.
+  `nvgpu cold cg off` restores the values read before the first write and
+  `nvgpu cold cg on` writes nvgpu's again; both wait for GPU work to be out of
+  the way (`slm_prog_vm_lock` and the dispatch lock). A recovery keeps the
+  chosen state.
+
 ---
 
 ## Memory

@@ -89,6 +89,23 @@ static void test_recover_needs_engine_reset(void)
     TEST_ASSERT_TRUE(ga10b_cold_recover_needs_engine_reset(0, 0, 0, 0, 0x00000001u));
 }
 
+/* #1543: main.c calls ga10b_cold_run once per step; clock gating goes on
+ * after the last one, or when a pipeline step fails, and only once. */
+static void test_cg_due(void)
+{
+    const enum ga10b_cold_step end = (enum ga10b_cold_step)(GA10B_COLD_STEP_COUNT - 1);
+    TEST_ASSERT_TRUE(ga10b_cold_cg_due(0, end, end, false));
+    TEST_ASSERT_FALSE(ga10b_cold_cg_due(0, end, end, true));
+    /* The channel is up, but the boot loop goes on. */
+    TEST_ASSERT_FALSE(ga10b_cold_cg_due(0, GA10B_COLD_CHANNEL, GA10B_COLD_CHANNEL, false));
+    /* No operator library in the build: the mnist step fails. */
+    TEST_ASSERT_TRUE(ga10b_cold_cg_due(-(int)GA10B_COLD_MNIST, GA10B_COLD_MNIST,
+                                       GA10B_COLD_CHANNEL, false));
+    /* Units not up yet. */
+    TEST_ASSERT_FALSE(ga10b_cold_cg_due(-(int)GA10B_COLD_ACR, GA10B_COLD_ACR,
+                                        GA10B_COLD_GR_HW, false));
+}
+
 int test_suite_ga10b_cold(void)
 {
     UnityBegin("test_ga10b_cold.c");
@@ -98,6 +115,7 @@ int test_suite_ga10b_cold(void)
     RUN_TEST(test_mmu_debug_val);
     RUN_TEST(test_acr_image_fits);
     RUN_TEST(test_recover_needs_engine_reset);
+    RUN_TEST(test_cg_due);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     RUN_TEST(test_step_names);
 #endif

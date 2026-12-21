@@ -1244,8 +1244,24 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 	@echo "Running GA10B bringup tests..."
 	@$(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 
+# GA10B clock gating (#1543): the register table against nvgpu's groups, and
+# ga10b_cg.c on a simulated register file. With the nvgpu power-on trace in
+# the local reference library the table is compared with it write by write.
+# The second test checks the call sites in Jetson-only code.
+GA10B_NVGPU_TRACE ?= $(HOME)/slmos-ref/derivatives/nvgpu-traces/ga10b-r36.4.7-cold-poweron-2026-11-03.trace
+$(eval $(call host_c_test,test_ga10b_cg,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -g -Ikernel/gpu/nvidia,\
+    host-tools/gsp-harness/test_ga10b_cg.c kernel/gpu/nvidia/ga10b_cg.c \
+    kernel/gpu/nvidia/ga10b_cg_table.c kernel/gpu/nvidia/ga10b_gr_init_table.c))
+.PHONY: test-ga10b-cg
+test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
+	@echo "Running GA10B clock-gating tests..."
+	@$(HOST_TEST_DIR)/test_ga10b_cg $(GA10B_NVGPU_TRACE)
+	@python3 scripts/tests/test-ga10b-cg-wiring.py
+
 # `make test` runs the cheap host unit tests (#1470): the GA10B host tests
-# (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing), the VBIOS,
+# (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing; clock gating
+# #1543), the VBIOS,
 # firmware-wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim and
 # RPC ring tests, the GSP firmware extraction script's failure modes, the
 # brace checker's own tests, the CI apt helper's (#1549), the CI build-cell
@@ -1261,7 +1277,7 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
-    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict
+    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
