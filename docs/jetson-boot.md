@@ -191,9 +191,15 @@ hands over, writes console input into TOP0_HSP shared mailbox 0
 | 15:8 | second character (count 2 or 3) |
 | 7:0 | first character |
 
-`uart_getc()` (`kernel/drivers/uart_tegra.c`) polls the TAG bit, yielding
-between polls, writes 0 to free the mailbox, then returns the characters
-one at a time from a 3-byte buffer (a count of 0 is treated as 1). The
+`uart_getc()` (`kernel/drivers/uart_tegra.c`) polls the TAG bit, writes 0
+to free the mailbox, then returns the characters one at a time from a 3-byte
+buffer (a count of 0 is treated as 1). Between polls it yields for the first
+20 ms of each wait and then sleeps just under a tick at a time (#1543,
+[`scheduler.md`](scheduler.md#waiting-for-shell-input)), so CPU 0 idles at a
+quiet prompt. The first message after a quiet spell can therefore sit in the
+mailbox for about a tick (18 ms at worst), during which up to about 200 more
+characters can arrive at 115200 baud. The SPE firmware has to hold them; how
+many it can hold is not documented. The
 same mailbox feeds the non-blocking `uart_try_getc()`. The `uart_getc` comment's
 "USB-C physical UART" predates the CP2102 correction above.
 

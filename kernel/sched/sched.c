@@ -3602,15 +3602,13 @@ void scheduler_start(uint32_t this_cpu)
     __asm__ volatile("isb" ::: "memory");
 #endif
 
-    /* Debug: mark that we reached pre-switch point */
-    sched_diag[this_cpu].idle_loops = 0xAAAA;
-
     /* Switch to first task (NULL = no previous context to save).
      * switch_to never returns — it jumps to task_entry_wrapper.
      * The trampoline clears preempt_disabled[this_cpu]. */
     SLOT_TRACE(ST_SWITCH, first, SLOT_TRACE_PACK(NULL), first->context.sp,
                first->context.x19);
 #if defined(ENABLE_BOOT_TESTS)
+    sched_start_seen[cpu_id()].idle_loops = sched_diag[this_cpu].idle_loops;
     sched_start_seen[cpu_id()].switched = 1;
 #endif
     switch_to(NULL, first);

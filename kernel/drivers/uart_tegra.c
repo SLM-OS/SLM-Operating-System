@@ -22,6 +22,7 @@
 #include "platform.h"
 #include "uart.h"
 #include "bpmp.h"
+#include "input_wait.h"
 #include <stdbool.h>
 
 #ifndef UART_TYPE_TEGRA
@@ -242,8 +243,6 @@ static int tcu_rx_pos = 0;
  */
 char uart_getc(void)
 {
-    extern void yield(void);
-
     if (!g_uart_available) {
         /* UART not available, spin forever (kernel will halt) */
         while (1) {
@@ -260,15 +259,21 @@ char uart_getc(void)
     /* Poll the TCU RX mailbox until data arrives */
     volatile uint32_t *mbox = (volatile uint32_t *)TCU_RX_MBOX;
     uint32_t val;
+    struct input_wait wait = INPUT_WAIT_INIT;
 
     for (;;) {
         val = *mbox;
         if (val & TCU_MBOX_TAG_BIT) {
             break;
         }
-        /* Let equal-priority tasks such as net_pump run while the
-         * console blocks for input. */
-        yield();
+        /* Yield for a short grace, then sleep a tick at a time, so a quiet
+         * prompt lets CPU 0 idle (#1543). The grace starts again for every
+         * character, so inside a pasted line the mailbox is polled without
+         * sleeping. The first message after a quiet spell can wait for up
+         * to INPUT_WAIT_SLEEP_MS plus a tick (input_wait.h); until then the
+         * mailbox holds 1-3 characters and the SPE has to hold the rest
+         * (how many it can is not documented). */
+        input_wait_pause(&wait);
     }
 
     /* Clear the mailbox so SPE can send more */
@@ -296,7 +301,12 @@ char uart_getc(void)
      * Barrier" note in the root CLAUDE.md). Without the barrier, LSR_DR may
      * appear clear when data is actually present (or vice versa), causing
      * this loop to hang or pull garbage from RBR.
+     *
+     * Not built on Jetson (TCU_RX_MBOX is defined). It keeps the plain
+     * yield: only the UART's own FIFO holds input here, and a sleep of a
+     * tick at 115200 baud is longer than that FIFO (#1543).
      */
+    extern void yield(void);
     for (;;) {
         __asm__ volatile("dsb sy" ::: "memory");
         if ((UART_REG(NS16550_LSR) & LSR_DR) != 0) break;

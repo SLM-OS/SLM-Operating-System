@@ -25,7 +25,7 @@
 #include "shell_session.h"
 #include "spinlock.h"
 #include "string.h"
-#include "sched.h"               /* yield() for #597 Option B fast read loop */
+#include "input_wait.h"          /* tcp_read_buf: yield, then sleep (#597, #1543) */
 #include "task.h"
 #include "tcp_shell_server.h"   /* tcp_shell_server_note_session_close */
 #include "telnet.h"
@@ -577,8 +577,8 @@ static int tcp_try_read_char(struct shell_io *io)
 
 /*
  * Batched RX: drain up to `max_len` bytes from the ring into `dst`
- * in a single lock cycle. Blocks (sleeps) waiting for the first byte
- * the same way `tcp_read_char` does, then returns whatever the ring
+ * in a single lock cycle. Blocks waiting for the first byte (yields
+ * at first, then sleeps: input_wait.h), then returns whatever the ring
  * currently holds (could be 1, could be max_len). Returns -1 if the
  * session closes with the ring empty.
  *
@@ -595,12 +595,17 @@ static int tcp_read_buf(struct shell_io *io, char *dst, int max_len)
         return 0;
     }
     struct tcp_shell_ctx *ctx = (struct tcp_shell_ctx *)io->ctx;
+    struct input_wait wait = INPUT_WAIT_INIT;
+    uint8_t prev_wait = 0;      /* valid once wait.started */
 
     for (;;) {
         irq_flags_t flags = spin_lock_irqsave(&ctx->rx_lock);
         uint32_t used = ring_used_mask(ctx->rx_head, ctx->rx_tail,
                                        TCP_SHELL_RX_RING_MASK);
         if (used > 0) {
+            if (wait.started) {
+                task_input_wait_end(prev_wait);   /* the copy is work */
+            }
             uint32_t want = (used < (uint32_t)max_len)
                           ? used
                           : (uint32_t)max_len;
@@ -629,9 +634,12 @@ static int tcp_read_buf(struct shell_io *io, char *dst, int max_len)
         spin_unlock_irqrestore(&ctx->rx_lock, flags);
 
         if (closed) {
+            if (wait.started) {
+                task_input_wait_end(prev_wait);
+            }
             return -1;
         }
-        /* Cooperative yield instead of sleep_ms(10) — net_pump task
+        /* Yield at first instead of sleep_ms(10) — net_pump task
          * runs on the same CPU as the shell task today, so we just
          * need to give it a turn, not wait a full timer tick. The
          * 10 ms sleep was the dominant per-block cost on `xput-bin`
@@ -639,6 +647,15 @@ static int tcp_read_buf(struct shell_io *io, char *dst, int max_len)
          * block needed multiple ring-empty wait cycles, each
          * costing 10 ms scheduler latency. yield() returns within
          * microseconds after net_pump processes pending pbufs.
+         *
+         * A wait longer than INPUT_WAIT_GRACE_MS is a quiet session,
+         * not an upload: from there the reader sleeps a tick at a
+         * time, so an open session does not keep CPU 0 out of WFI
+         * (#1543). Data, a close and a kick are seen at the next poll
+         * (input_wait.h has the bound). Nothing wakes the reader
+         * early on purpose: a wake needs the task's pointer in ctx,
+         * and task_kill() can free and reuse that task slot while the
+         * pointer is still there.
          *
          * If shell tasks ever migrate off CPU 0 while net_pump
          * stays pinned, this loop could starve when net_pump
@@ -649,7 +666,11 @@ static int tcp_read_buf(struct shell_io *io, char *dst, int max_len)
          * straight back ahead of net_pump (#1103), so callers release
          * the shell mutation lock before reading
          * (shell_session_read_raw). */
-        yield();
+        if (!wait.started) {
+            /* Ticks that land in the wait count as idle (#1047). */
+            prev_wait = task_input_wait_begin();
+        }
+        input_wait_pause(&wait);
     }
 }
 
@@ -1441,6 +1462,42 @@ int shell_io_tcp_test_run_clean_close_cycle(void)
     /* Idempotent — see close-settling test for the rationale. */
     ctx_free(ctx);
     return rc;
+}
+
+/*
+ * Test-only session without a pcb (#1543, test_input_wait.c): the test
+ * plays net_pump (shell_io_tcp_test_rx / _close, or the real
+ * shell_io_tcp_kick) while a task of its own reads through io->read_buf.
+ */
+struct shell_io *shell_io_tcp_test_open(uint32_t session_id)
+{
+    struct tcp_shell_ctx *ctx = ctx_alloc();
+    if (!ctx) {
+        return NULL;
+    }
+    ctx->session = NULL;
+    ctx->session_id = session_id;
+    ctx->io.read_char = tcp_read_char;
+    ctx->io.read_buf = tcp_read_buf;
+    ctx->io.ctx = ctx;
+    return &ctx->io;
+}
+
+void shell_io_tcp_test_rx(struct shell_io *io, const char *data, size_t len)
+{
+    for (size_t i = 0; i < len; i++) {
+        telnet_inject_rx(io->ctx, (uint8_t)data[i]);
+    }
+}
+
+void shell_io_tcp_test_close(struct shell_io *io)
+{
+    mark_closed((struct tcp_shell_ctx *)io->ctx, "test");
+}
+
+void shell_io_tcp_test_free(struct shell_io *io)
+{
+    ctx_free((struct tcp_shell_ctx *)io->ctx);
 }
 
 size_t shell_io_tcp_test_normalize_output(const char *first,
