@@ -5,7 +5,8 @@
 # one, run the way the Makefile recipe runs it; where qemu-system-x86_64 is
 # installed, a real QEMU that cannot start (no ISO) is checked too. Also
 # checks that the Makefile's `test` recipe gives both platforms' runs to the
-# script with the right pass code. Needs no root, no kernel, no network.
+# script with the right pass code, and the TEST_TIMEOUT defaults (#1628).
+# Needs no root, no kernel, no network.
 set -u
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -106,6 +107,21 @@ check "ARM64 run goes to the verdict with pass code 0" \
     grep -qF 'bash scripts/test-verdict.sh $$? 0 $(TEST_OUTPUT) $(TEST_TIMEOUT)' "$mk"
 check "no other PASSED verdict left in the Makefile" \
     bash -c "! grep -q 'PASSED - All tests passed' '$mk'"
+
+# The hang guard's defaults (#1446, #1628): 240 s on both platforms, 400 s
+# with NET_SSHD=ON. x86-64 had 120 s, about 7 s above its suite's run time.
+tt() {   # tt <make variable assignments>...: the TEST_TIMEOUT make would use
+    # Drop what an outer make passes down (`make test TEST_TIMEOUT=600`, as CI
+    # runs it, reaches here through MAKEFLAGS) so only the defaults are seen.
+    env -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS -u MAKELEVEL \
+        -u PLATFORM -u NET_SSHD -u TEST_TIMEOUT \
+        make -C "$ROOT" --no-print-directory -s \
+        --eval 'tt-print: ; @echo $(TEST_TIMEOUT)' tt-print "$@"
+}
+check "TEST_TIMEOUT default 240 s on ARM64" [ "$(tt)" = 240 ]
+check "TEST_TIMEOUT default 240 s on x86-64 (#1628)" [ "$(tt PLATFORM=X86_64)" = 240 ]
+check "TEST_TIMEOUT 400 s with NET_SSHD=ON on x86-64" \
+    [ "$(tt PLATFORM=X86_64 NET_SSHD=ON)" = 400 ]
 
 if [ "$FAILS" -ne 0 ]; then
     echo "test-verdict: $FAILS check(s) failed"

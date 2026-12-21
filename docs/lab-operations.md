@@ -65,6 +65,11 @@ document should be fixed. Board IPs are not to be hard-coded in scripts or docs 
   boot-variable writes ([`deploy/jetson-uefi-direct.md`](deploy/jetson-uefi-direct.md)).
 - If labctl misbehaves, record it. If it blocks the task, stop and report the
   missing capability rather than working around it.
+- After the lab host's labctl is updated, reconnect the labctl MCP server
+  (`/mcp`, then reconnect labctl) or start a new session before hardware work:
+  a long-lived session keeps its old server process, and with it the old
+  labctl (Embedded-Lab-Control#137). Never kill labctl processes on the lab
+  host; that is the operator's job.
 
 Common operations:
 
@@ -89,6 +94,11 @@ arguments plus the token runs it. A token is single-use and lasts 120 s.
 
 On SLM-OS, `serial_send` always sets `capture_until` and `serial_capture`
 sets `until_pattern` (a literal `slmos>`, not `&gt;`), or the call blocks for its whole timeout.
+Until labctl's fixes for Embedded-Lab-Control#137 land, a `serial_send` with
+`capture_until` names the wrong pattern in its result header (`pattern 'None'
+matched`) and can stop mid-line at the match: trust that the capture matched,
+not the pattern name, and when the rest of the matched line is needed, follow
+with a short `serial_capture` or match on a string that ends that line.
 Garbled first characters in an echoed command are a known cosmetic labctl
 issue; the command arrives intact.
 
@@ -100,7 +110,14 @@ long call on one board stalls every other labctl call in the session: during a
 to 30 minutes, and a Jetson boot capture started after the boot it was meant to
 catch (coherency run 2, #1193). So:
 
-- `boot_test` at most 3 runs per call; repeat it and sum the results;
+- `boot_test` at most 3 runs per call; repeat it and sum the results. Until
+  labctl's fixes for Embedded-Lab-Control#137 land, use `runs=1` per call and
+  loop in the agent's own steps, or expect a multi-run call to outlive the MCP
+  client's call limit and finish as a background task, and wait for it. Never
+  start a second `boot_test` on a board while one is running. `boot_test`
+  writes a run's output file only when the run printed something, so a run
+  with no file printed nothing on the console: take the run count from the
+  tool's result, not from the files;
 - start a Jetson boot capture only when no other long labctl call is in
   flight;
 - never put two `serial_capture` calls in one message: they run together and

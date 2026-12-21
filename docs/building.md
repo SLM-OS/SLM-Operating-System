@@ -173,7 +173,7 @@ runtime feature set, about 80 s of deploy-script tests (they contain fixed
 waits), and 112 s for the QEMU suite.
 
 **Resource guards.** QEMU runs under `timeout` (`TEST_TIMEOUT`: 240 s for
-ARM64, 120 s for x86-64, 400 s with `NET_SSHD=ON`), and, where
+ARM64 and x86-64, 400 s with `NET_SSHD=ON`), and, where
 `systemd-run --user` works, inside a scope with `MemoryMax=3G` and
 `CPUQuota=200%`. Inside a container or a session without a systemd user
 manager the scope is skipped and only the timeout applies. The limit is a hang
