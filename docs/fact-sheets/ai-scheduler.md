@@ -34,7 +34,7 @@ scheduler helps is open. Figures and manifests:
 | Model size | Two FP32 networks of up to 132,010 parameters each (about 0.5 MB each) | Same | Same | Same |
 | SIMD backend (CPU) | NEON | NEON | NEON | SSE |
 | GPU backend (`ai_mlp`) | — | — | `gpu use sched on`: the MLP runs on GA10B, try-locked and rate-limited to one GPU pass per 50 ms; built-in weights only, so an active runtime model stays on the CPU (#1113). No latency measured on the UEFI-direct channel | — |
-| Hailo backend (`ai_hailo`) | registered, no model | registered; Hailo-8L inference never completes, path frozen ([ADR 0017](../adr/0017-hailo-path.md)) | registered, no model | not built |
+| Hailo backend (`ai_hailo`) | registered, no model | registered; Hailo-8L inference never completes, [shelved](../hailo.md) | registered, no model | not built |
 | Priority actions | `sched ai-prio [on\|off]`; off = CPU placement only | Same | Same | Same |
 | Decision trigger | Hardware tick | Hardware tick (default `SECONDARY_PREEMPT=ON`, #777) | Hardware tick (default `JETSON_HW_TICK=ON`) | Hardware tick |
 | Build gate | `AI_SCHED=ON` (default OFF) | default ON | default ON | `AI_SCHED=ON` (default OFF) |
@@ -64,7 +64,7 @@ From D1 (2026-12-06/07, image built with
 ## Skipped / Blocked
 
 - **GPU-backed scheduler inference on Pi 5 / x86-64.** The Pi 5's
-  Hailo path is frozen (ADR 0017); x86-64 GPU compute is blocked by
+  Hailo work is [shelved](../hailo.md); x86-64 GPU compute is blocked by
   the SEC2 privilege lock (#185).
 - **Training in the kernel.** Weights change only by staging a runtime
   blob; nothing trains on the target.
