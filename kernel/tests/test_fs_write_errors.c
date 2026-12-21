@@ -539,10 +539,33 @@ static void cp_read_sweep(void)
     unity_fail(__FILE__, __LINE__, "cp never ran without an error");
 }
 
-/* The 1st, 2nd, 3rd, ... read of the card fails while a file is read; the
- * card then reads again. The same open file read again from its start, and
- * the file opened again, must give the right bytes: LittleFS labelled its
- * cache with the block before the read that failed to fill it (#1609). */
+/* Read the open file from its start in 100-byte pieces, so the reads go
+ * through LittleFS's caches. Returns the bytes read or the first error. */
+static int read_pieces(int f, char *buf, size_t cap)
+{
+    size_t pos = 0;
+    if (littlefs_file_seek(mnt, f, 0, LFS_SEEK_SET) != 0) {
+        return -1000;
+    }
+    while (pos < cap) {
+        const size_t want = cap - pos < 100u ? cap - pos : 100u;
+        const int n = littlefs_file_read(mnt, f, buf + pos, want);
+        if (n < 0) {
+            return n;
+        }
+        if (n == 0) {
+            break;
+        }
+        pos += (size_t)n;
+    }
+    return (int)pos;
+}
+
+/* The 1st, 2nd, 3rd, ... read of the card fails while a file is opened and
+ * read; the card then reads again. The same open file read again from its
+ * start, and the file opened again, must give the right bytes: LittleFS
+ * labelled its cache with the block before the read that failed to fill it
+ * (#1609). */
 static void reread_sweep(void)
 {
     static char got[sizeof(src)], msg[160];
@@ -551,26 +574,28 @@ static void reread_sweep(void)
     for (uint32_t k = 1; k < MAX_OPS; k++) {
         arm(0);
         TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/src", src, sizeof(src)));
-        const int f = littlefs_file_open(mnt, "/src", LFS_O_RDONLY);
-        TEST_ASSERT_TRUE(f >= 0);
         arm_reads(k);
-        const int first = littlefs_file_read(mnt, f, got, sizeof(got));
+        const int f = littlefs_file_open(mnt, "/src", LFS_O_RDONLY);
+        const int first = f >= 0 ? read_pieces(f, got, sizeof(got)) : f;
         const bool hit = bad.hit;
         arm(0);
-        memset(got, 0, sizeof(got));
-        const int seek = littlefs_file_seek(mnt, f, 0, LFS_SEEK_SET);
-        const int again = littlefs_file_read(mnt, f, got, sizeof(got));
-        const bool same_ok = again == (int)sizeof(src) && memcmp(got, src, sizeof(src)) == 0;
-        (void)littlefs_file_close(mnt, f);
+        int again = 0;
+        bool same_ok = true;
+        if (f >= 0) {
+            memset(got, 0, sizeof(got));
+            again = read_pieces(f, got, sizeof(got));
+            same_ok = again == (int)sizeof(src) && memcmp(got, src, sizeof(src)) == 0;
+            (void)littlefs_file_close(mnt, f);
+        }
         memset(got, 0, sizeof(got));
         const int reopened = read_file(mnt, "/src", got, sizeof(got));
         const bool reopen_ok = reopened == (int)sizeof(src) &&
                                memcmp(got, src, sizeof(src)) == 0;
-        if (seek != 0 || !same_ok || !reopen_ok) {
+        if (!same_ok || !reopen_ok) {
             uart_snprintf(msg, sizeof(msg),
-                          "read %u fails: first read %d, again %d (right bytes %d), "
-                          "reopened %d (right bytes %d)", k, first, again, same_ok,
-                          reopened, reopen_ok);
+                          "read %u fails: open %d, first read %d, again %d (right "
+                          "bytes %d), reopened %d (right bytes %d)", k, f, first,
+                          again, same_ok, reopened, reopen_ok);
             unity_fail(__FILE__, __LINE__, msg);
             return;
         }
