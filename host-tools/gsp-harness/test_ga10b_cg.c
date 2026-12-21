@@ -3,9 +3,9 @@
  * against nvgpu's groups, and ga10b_cg.c against a simulated register
  * file (enable, read-back, off, and the reload after a GR or GSP reset).
  *
- * argv[1], when given and present, is the nvgpu power-on trace the table
- * was generated from (local reference library, not in the repository).
- * The table is then compared with it write by write; without it only the
+ * $GA10B_NVGPU_TRACE, when that file exists, is the nvgpu power-on trace
+ * the table was generated from (local reference library, not in the
+ * repository). The table is then compared with it write by write; without it only the
  * pinned group list and checksums below hold the values.
  *
  * Wired into `make test-ga10b-cg`.
@@ -13,6 +13,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ga10b_cg.h"
@@ -319,11 +320,11 @@ static void test_reload_after_reset(void)
     REQUIRE(all_reset());
 }
 
-int main(int argc, char **argv)
+int main(void)
 {
     test_table_groups();
     test_table_offsets();
-    test_table_against_trace(argc > 1 ? argv[1] : NULL);
+    test_table_against_trace(getenv("GA10B_NVGPU_TRACE"));
     test_enable_disable();
     test_read_back();
     test_reload_after_reset();

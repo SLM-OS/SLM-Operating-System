@@ -1254,9 +1254,10 @@ $(eval $(call host_c_test,test_ga10b_cg,$(HOST_TEST_DIR),\
     host-tools/gsp-harness/test_ga10b_cg.c kernel/gpu/nvidia/ga10b_cg.c \
     kernel/gpu/nvidia/ga10b_cg_table.c kernel/gpu/nvidia/ga10b_gr_init_table.c))
 .PHONY: test-ga10b-cg
+test-ga10b-cg: export GA10B_NVGPU_TRACE := $(GA10B_NVGPU_TRACE)
 test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 	@echo "Running GA10B clock-gating tests..."
-	@$(HOST_TEST_DIR)/test_ga10b_cg $(GA10B_NVGPU_TRACE)
+	@$(HOST_TEST_DIR)/test_ga10b_cg
 	@python3 scripts/tests/test-ga10b-cg-wiring.py
 
 # `make test` runs the cheap host unit tests (#1470): the GA10B host tests
