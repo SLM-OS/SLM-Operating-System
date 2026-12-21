@@ -676,7 +676,8 @@ static int slm_unload(int argc, char *argv[])
                      "or close that session or relaunch it with --gpu cpu; "
                      "`slm runner stop` closes slm-runner's session; "
                      "a GPU session closed while the GPU was busy keeps it "
-                     "mapped for a few seconds more)\r\n",
+                     "mapped for a few seconds more; one whose task was "
+                     "killed by force keeps it mapped until a reboot)\r\n",
                      (unsigned long)idx);
         return -1;
     }
@@ -916,6 +917,14 @@ static int slm_launch(int argc, char *argv[])
     return 0;
 }
 
+/* A session whose task was killed without its cleanup (#1641). */
+static void slm_print_needs_reload(const char *verb, uint32_t sid)
+{
+    shell_printf("%s: session %lu needs a reload: the task that used it was "
+                 "killed (slm close %lu, then slm launch)\r\n",
+                 verb, (unsigned long)sid, (unsigned long)sid);
+}
+
 static int slm_close(int argc, char *argv[])
 {
     if (argc < 3) {
@@ -957,6 +966,10 @@ static int slm_reset(int argc, char *argv[])
     if (rc == SLM_ERR_BUSY) {
         shell_printf("slm reset: a prompt is running on session %lu "
                      "(slm stop it first)\r\n", (unsigned long)sid);
+        return -1;
+    }
+    if (rc == SLM_ERR_NEEDS_RELOAD) {
+        slm_print_needs_reload("slm reset", sid);
         return -1;
     }
     if (rc != 0) {
@@ -1064,6 +1077,10 @@ static int run_prompt(uint32_t sid, const char *text, uint32_t flags,
     if (rc == SLM_ERR_BUSY) {
         shell_puts("slm prompt: a prompt is already running "
                    "(one at a time; slm stop it first)\r\n");
+        return -1;
+    }
+    if (rc == SLM_ERR_NEEDS_RELOAD) {
+        slm_print_needs_reload("slm prompt", sid);
         return -1;
     }
     if (rc != 0) {
@@ -1299,6 +1316,11 @@ static int slm_status(void)
     shell_printf("models=%lu sessions=%lu (run `slm gpu` for per-op "
                  "tier state)\r\n",
                  (unsigned long)models, (unsigned long)sessions);
+    for (uint32_t i = 0; i < 32u; i++) {
+        if (rust_slm_session_needs_reload(i) == 1) {
+            slm_print_needs_reload("slm status", i);
+        }
+    }
     return 0;
 }
 
@@ -2018,6 +2040,10 @@ static int slm_gpu(int argc, char *argv[])
         int32_t rc = shell_parse_uint(argv[3], &sid) == 0 ? rust_slm_session_gpu_profile(sid) : -1;
         if (rc == SLM_ERR_BUSY) {
             shell_puts("slm gpu profile: a prompt is running on that session\r\n");
+            return -1;
+        }
+        if (rc == SLM_ERR_NEEDS_RELOAD) {
+            slm_print_needs_reload("slm gpu profile", sid);
             return -1;
         }
         if (rc != 0) {

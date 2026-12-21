@@ -388,6 +388,14 @@ static int slm_runner_ensure_session(const char **err)
                     "opening a new one\r\n", (int)g_runner.session);
         slm_runner_forget_session();
     }
+    if (g_runner.session >= 0 &&
+        rust_slm_session_needs_reload((uint32_t)g_runner.session) == 1) {
+        /* A task that used it was killed without its cleanup (#1641), e.g.
+         * the runner before this one. */
+        uart_printf("[slm-runner] session %d was lost with a killed task; "
+                    "opening a new one\r\n", (int)g_runner.session);
+        slm_runner_close_session();
+    }
     if (g_runner.session >= 0 && g_runner.model == (int32_t)handle &&
         g_runner.model_seq == seq) {
         return 0;

@@ -22,8 +22,10 @@
  */
 
 #include "unity.h"
+#include "test_wait.h"
 #include "../include/slm_ffi.h"
 #include "../include/slm_runner.h"
+#include "../include/kill_defer.h"
 #include "../include/string.h"
 #include "../include/shell.h"
 #include "../include/shell_io.h"
@@ -739,6 +741,64 @@ static void test_runner_does_not_adopt_a_reused_session_id(void)
     /* Stopping the runner leaves the other user's session open. */
     TEST_ASSERT_EQUAL_INT(0, shell_execute("slm runner stop"));
     TEST_ASSERT_TRUE(rust_slm_session_open_seq(sid) == theirs);
+    bus_end();
+}
+
+/* #1641: a task that ran a prompt on the runner's session is killed by force
+ * and the session is lost. The runner opens a new one for the next prompt. */
+static volatile bool stuck_in_cb;
+
+static int32_t stuck_token_cb(void *user, uint32_t id, const uint8_t *bytes, size_t len)
+{
+    (void)user;
+    (void)id;
+    (void)bytes;
+    (void)len;
+    stuck_in_cb = true;
+    while (stuck_in_cb) {
+        task_sleep_ms(1);
+    }
+    return 0;
+}
+
+static void stuck_prompt_entry(void *arg)
+{
+    (void)rust_slm_prompt((uint32_t)(uintptr_t)arg, (const uint8_t *)"hi", 2u, 0u,
+                          stuck_token_cb, NULL);
+}
+
+static void test_runner_reopens_a_session_lost_with_a_killed_task(void)
+{
+    bus_begin();
+    SCRIPT(1, 'k');
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(
+        "slm runner start --sampler greedy --ctx 256 --max 2"));
+    slm_runner_status_t st;
+    slm_runner_get_status(&st);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, st.session);
+    const uint32_t sid = (uint32_t)st.session;
+    const uint64_t lost = rust_slm_session_open_seq(sid);
+
+    stuck_in_cb = false;
+    struct task *t = task_create("stuck_prompt", stuck_prompt_entry, (void *)(uintptr_t)sid);
+    TEST_ASSERT_NOT_NULL(t);
+    const uint32_t gen = t->generation;
+    scheduler_add_task(t);
+    TEST_ASSERT_TRUE(test_wait_flag("stuck prompt", &stuck_in_cb, TEST_WAIT_S(3)) >= 0);
+    kill_defer_set_wait_ms_for_test(50u);
+    const int killed = task_kill_deferring(t, gen);
+    kill_defer_set_wait_ms_for_test(0u);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_FORCED, killed);
+    TEST_ASSERT_EQUAL_INT(1, rust_slm_session_needs_reload(sid));
+
+    bcap_clear();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm ask hi"));
+    ASSERT_OUTPUT("tokens_out=2 msgs=2");
+    slm_runner_get_status(&st);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, st.session);
+    TEST_ASSERT_TRUE(rust_slm_session_open_seq((uint32_t)st.session) != lost);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_needs_reload((uint32_t)st.session));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm runner stop"));
     bus_end();
 }
 
@@ -1551,6 +1611,7 @@ int test_suite_slm_runner(void)
     RUN_BUS_TEST(test_runner_runs_at_the_shells_priority);
     RUN_BUS_TEST(test_runner_line_prints_before_the_prompt);
     RUN_BUS_TEST(test_runner_does_not_adopt_a_reused_session_id);
+    RUN_BUS_TEST(test_runner_reopens_a_session_lost_with_a_killed_task);
     RUN_BUS_TEST(test_runner_start_is_serialized);
     RUN_BUS_TEST(test_component_run_refused_while_runner_stops);
     RUN_BUS_TEST(test_slow_reader_gets_every_token_in_order);

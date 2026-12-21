@@ -193,13 +193,24 @@ calls it and returns 42, or a negative value if it failed.
   or Lua's `slm.task_kill` into a stop request: `rust_slm_prompt_ex_seq` runs
   in one, so a killed prompt stops as for `slm stop`, drops its gate, session
   lease, registry lock guard, clock boost and heap on the normal return path,
-  and only then does the task end. Only the prompt runs in a section:
-  `rust_slm_session_configure`, `rust_slm_session_gpu_profile`, `slm load`
-  and `slm unload` also hold a lease or the registry lock, and a kill during
-  them is not deferred yet (#1641). Where even a raw `task_kill()` must be
-  covered, the kernel records the task and its generation and checks from
-  another task that it still exists: `cpu_boost_begin()` / `cpu_boost_end()`
-  (the `CpuBoost` guard, `kernel/sched/cpu_boost.c`) work this way.
+  and only then does the task end. Session open, close and configure,
+  `rust_slm_session_gpu_profile`, model load and unload run in one too
+  (#1641). Where even a raw `task_kill()` must be covered, the kernel records
+  the task and its generation and checks from another task that it still
+  exists: `cpu_boost_begin()` / `cpu_boost_end()` (the `CpuBoost` guard,
+  `kernel/sched/cpu_boost.c`) work this way.
+- **Forced kills.** The kill waits 5 s (`KILL_DEFER_WAIT_MS`), or 20 s in a
+  section that can go longer between two polls (a prompt on a session that is
+  not `--gpu cpu`, load, unload, configure; `kill_defer_set_bound_ms()`). A
+  task still inside then is stopped with `task_kill()`, the console says so, and
+  `rust_slm_recover_killed()` gives back what it can from outside, by owner:
+  the prompt gate, the registry lock (`RtLock::take_over_gone()`; a model slot
+  caught halfway through a change is emptied) and the session. That session
+  then answers `SLM_ERR_NEEDS_RELOAD` (-17) until it is closed. Prompts and
+  session calls run the same recovery first, so a raw `task_kill()` is covered
+  as well. Lost until a reboot: the dead task's heap, the session's KV cache,
+  a pin on GPU-mapped weights (the model cannot be freed), and the GPU program
+  lock if it was held (other GPU prompts then report busy).
 - **The GPU dispatch lock.** Code under it runs with IRQs masked and must not
   print to the UART (`scripts/check-gpu-lock-print.py`).
 

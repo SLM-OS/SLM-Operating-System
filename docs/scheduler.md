@@ -991,9 +991,15 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   `slm stop`, releases what it holds on its normal return path, and
   `kill_defer_exit()` ends the task with `task_exit()`. A per-slot word
   (generation, in-section bit, request bit) changed only by
-  compare-and-swap decides between "inside" and "kill now", so `task_kill()`
-  never stops a task inside a section that way. `task_kill()` itself and
-  `scheduler_terminate_task()` still stop any task at once.
+  compare-and-swap decides between "inside" and "kill now". The word also
+  names the killer that made the request, so a request whose killer was
+  itself killed before its `task_kill()` binds nobody (#1641). A task that
+  held a `pi_mutex` before its section is refused at once. A task that is
+  still inside after 5 s, or the longer bound its section declared, is
+  stopped with `task_kill()` after all (`TASK_KILL_FORCED`, with a `[WARN]`
+  line), and `rust_slm_recover_killed()` gives back what it held.
+  `task_kill()` itself and `scheduler_terminate_task()` still stop any task
+  at once.
 - A READY task on no run queue with `in_transit` set is between two
   queues: a steal or rebalance dequeued it (the flag is set under the
   source rq_lock) or a wake made it READY (set before READY is stored),
