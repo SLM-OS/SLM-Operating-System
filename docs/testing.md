@@ -236,7 +236,7 @@ the ordered list; in short:
    `check-rust-locks`, `check-c8-guard`, `test-check-tools`,
    `check-deploy-skill` and `check-lua-admin-usage`.
 6. **The QEMU suite**: the test kernel boots under QEMU (4 CPUs, 1 GB, the
-   `systemd-run` memory and CPU caps, `TEST_TIMEOUT` 240 s ARM64, 120 s
+   `systemd-run` memory and CPU caps, `TEST_TIMEOUT` 240 s on ARM64 and
    x86-64, 400 s with `NET_SSHD=ON`) with virtio-net on QEMU user-mode
    networking, runs every Unity suite and exits. Output goes to
    `build/test-output.log`.

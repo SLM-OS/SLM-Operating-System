@@ -1760,10 +1760,11 @@ TEST_OUTPUT := $(BUILD_DIR)/test-output.log
 # TEST_TIMEOUT is a hang guard, not a time budget: a limit near the normal
 # run time kills runs that are still making progress, as 120 s did (#1446).
 # The ARM64 suite took up to 170 s on a loaded host with the card tests of
-# #1551 and #1552 (2026-12-16), so ARM64 gets 240 s. x86-64 keeps 120 s,
-# though its suite took about 113 s on the developer host (2026-12-17; 87 s
-# on a CI runner, which passes TEST_TIMEOUT=600): the margin is #1628.
-TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,$(if $(filter X86_64,$(PLATFORM)),120,240))
+# #1551 and #1552 (2026-12-16), so ARM64 gets 240 s (#1585). x86-64 gets the
+# same 240 s (#1628): at 120 s its suite, about 113 s on the developer host
+# (2026-12-17; 87 s on a CI runner, which passes TEST_TIMEOUT=600), had about
+# 7 s of margin.
+TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,240)
 # Hard memory limit for QEMU process (host RSS, not guest RAM).
 # systemd-run enforces this via cgroups — kernel OOM-kills QEMU if exceeded.
 # Guest RAM is QEMU_TEST_MEMORY; this caps total process memory including overhead.

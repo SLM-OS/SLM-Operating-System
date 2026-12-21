@@ -335,9 +335,12 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
     SmolLM2's weights (Q5_0, Q8_0 and Q6_K) had none, and the existing Q4_K
     kernel loaded its vectors byte by byte.
   - **The clock, 1.58 times faster** ([evidence][m-1544c]). SLM-OS used to stay
-    at the firmware's 1.5 GHz and now asks for 2.4 GHz while a prompt runs. Ten
-    minutes at that clock did not throttle (peak 71.9 °C, still rising
-    slightly at the end).
+    at the firmware's 1.5 GHz and now asks for 2.4 GHz while a prompt runs.
+    **Sustained decode:** a 10-minute single-thread decode held 2.4 GHz
+    without throttling (peak 71.9 °C, 74.1 °C with an earlier build, still
+    rising by 0.2 to 0.4 °C per minute at the end; the room temperature was
+    not recorded). The firmware starts throttling at about 80 °C, so a longer
+    run or a warmer room may throttle.
 - **What is left of the Pi 5 gap is work per token.** No profile of llama.cpp
   exists to say which work. In SLM-OS's own profile, attention over the KV cache
   takes about a quarter of a decode step, and SiLU and softmax are still scalar

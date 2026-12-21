@@ -86,7 +86,10 @@ boards on 2026-12-15 (UTC) with a rebuild of `602a5e55`.
   SmolLM2-135M decodes at 33.7 tok/s on one thread (5 cold boots, 2026-12-20),
   against 46.4 tok/s for llama.cpp on one thread at the same 2.4 GHz clock and
   82.3 on four, and takes 0.222 J per token at the wall plug against 0.158 J on
-  one thread.
+  one thread. A 10-minute decode held 2.4 GHz without throttling (peak
+  71.9-74.1 °C, still rising; room temperature not recorded); the firmware
+  starts throttling at about 80 °C, so a longer run or a warmer room may
+  throttle.
   SLM-OS's CPU forward pass is single-threaded
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
   [Source](docs/results.md#other-models-the-cpu-path-and-the-pi-5),

@@ -249,10 +249,10 @@ jobs:
           # the real shader build runs on hosts with nvcc.
           # Shared runners are slower than a developer host: allow the
           # suite 10 minutes instead of the Makefile's hang guard (240 s
-          # ARM64, 120 s x86-64, 400 s NET_SSHD=ON). TEST_TIMEOUT is a hang
+          # ARM64 and x86-64, 400 s NET_SSHD=ON). TEST_TIMEOUT is a hang
           # guard, not a budget (#1446): the x86-64 suite took about 113 s
           # on the developer host and 87 s on a runner (2026-12-17; the
-          # local 120 s margin is #1628), so 600 s kills only a hung run
+          # local default went from 120 s to 240 s in #1628), so 600 s kills only a hung run
           # while leaving room for a much slower runner; the job's 45 min
           # also covers the builds and, on x86-64, test-x86-memmap (its own
           # 120 s per boot, X86_MEMMAP_TIMEOUT).
