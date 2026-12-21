@@ -2375,6 +2375,9 @@ if(ENABLE_NETWORKING AND NET_SSHD AND NOT PLATFORM STREQUAL "X86_64")
         kernel/lib/wolfcrypt/src/sp_int.c
         kernel/lib/wolfcrypt/src/wolfmath.c
         kernel/lib/wolfcrypt/src/pwdbased.c
+        # SLM-OS file: #error unless wolfCrypt is built hardened (#1559,
+        # kernel/lib/wolfcrypt/slmos_harden.h).
+        kernel/lib/wolfcrypt/src/slmos_harden_check.c
     )
 
     add_library(wolfcrypt STATIC ${WOLFCRYPT_SOURCES})

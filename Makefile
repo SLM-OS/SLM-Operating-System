@@ -2441,6 +2441,21 @@ check-lua-admin-usage: $(SELFTEST_STAMP_DIR)/check-lua-admin-usage.pass
 	$(call selftest_note,check-lua-admin-usage)
 test: check-lua-admin-usage
 
+# #1559: wolfCrypt (the SSH daemon's crypto) is built with its timing and
+# side-channel hardening: no WC_NO_HARDEN, the harden options defined, the
+# DRBG seeded from rng_get_bytes. Compiles kernel/lib/wolfcrypt/slmos_harden.h
+# the way libwolfcrypt does (a NET_SSHD=ON build compiles it too), so every
+# `make test` checks it without building a NET_SSHD image.
+$(eval $(call checker_selftest,check-wolfcrypt-harden,scripts/tests/test-check-wolfcrypt-harden.sh,\
+    scripts/check-wolfcrypt-harden.sh kernel/lib/wolfcrypt/slmos_harden.h \
+    kernel/lib/wolfcrypt/src/slmos_harden_check.c kernel/lib/wolfcrypt/user_settings.h,\
+    aarch64-none-elf-gcc))
+.PHONY: check-wolfcrypt-harden
+check-wolfcrypt-harden: $(SELFTEST_STAMP_DIR)/check-wolfcrypt-harden.pass
+	@bash scripts/check-wolfcrypt-harden.sh
+	$(call selftest_note,check-wolfcrypt-harden)
+test: check-wolfcrypt-harden
+
 .PHONY: help
 help:
 	@echo "SLM-OS Build System"

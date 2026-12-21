@@ -79,9 +79,33 @@ extern "C" {
  * random.c (and a few other files). */
 #define NO_INLINE
 
-#define WC_NO_HARDEN            /* defer constant-time hardening to #199e audit */
+/* ----- Timing and side-channel hardening (#1559) ----- */
+
+/* wolfSSL's ./configure turns these three on by default ("harden"); a
+ * user_settings.h build gets only what it defines. WC_NO_HARDEN, which
+ * this file set from the first sshd commit (358d6358, #893) until #1559,
+ * is gone: it selected the non-constant-time modular exponentiation in
+ * sp_int.c and silenced settings.h's harden warning. In this
+ * configuration that code was linked but unreachable (no RSA, DH or ECC),
+ * so the SSH handshake ran the same code with or without it.
+ *
+ *   - TFM_TIMING_RESISTANT: constant-time big-integer paths (fast-math
+ *     and the sp_int code that checks it). No caller today; required so
+ *     enabling RSA or DH later cannot link the variable-time versions.
+ *   - ECC_TIMING_RESISTANT: constant-time NIST-curve scalar
+ *     multiplication. NO_ECC today; same reason. Curve25519 and Ed25519
+ *     (fe_operations.c, ge_operations.c) are constant time without it.
+ *   - WC_RSA_BLINDING: RSA private-key blinding, which draws from the RNG.
+ *     NO_RSA today; same reason.
+ *
+ * WC_NO_CACHE_RESISTANT stays undefined: without it aes.c reads its
+ * tables cache-resistantly and sp_int.c / wolfmath.c / coding.c use
+ * constant-address selects. kernel/lib/wolfcrypt/slmos_harden.h fails
+ * the build (libwolfcrypt and `make check-wolfcrypt-harden`) if any of
+ * this is undone. */
 #define TFM_TIMING_RESISTANT
 #define ECC_TIMING_RESISTANT
+#define WC_RSA_BLINDING
 
 /* SP-math single-precision only (curve25519/ed25519 use field-level
  * arithmetic, no general bigint needed). */
