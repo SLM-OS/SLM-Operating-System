@@ -652,6 +652,10 @@ and [`ssh.md`](ssh.md), QEMU port forwarding in
 - **Output:** command output goes to the session that ran the command. Kernel
   log lines go to the serial console only. A few hardware diagnostics print with
   `uart_printf()` and so also appear only there.
+- **Input wait:** a telnet session with no input for 20 ms sleeps a tick at a
+  time, so an open session does not keep CPU 0 busy; the next byte is read
+  within about a tick ([`scheduler.md`](scheduler.md#waiting-for-shell-input),
+  #1543).
 - **Known limit:** the telnet shell stops serving after about 50 sessions in one
   boot (#1107).
 
