@@ -1507,10 +1507,16 @@ void user_enter_window_for_test(uint32_t point)
 }
 
 /* Start an EL0 task with an interrupt pending at `point` and let it finish a
- * round (syscalls included). On CPU 0, where tasks run unmasked and take
- * ticks in every build (task_entry_unmasks_irq). */
+ * round (syscalls included). On CPU 0, where tasks run unmasked
+ * (task_entry_unmasks_irq) and the tick is a timer interrupt in every build
+ * but a Jetson's with JETSON_HW_TICK=OFF: there it is synthetic, so no
+ * interrupt would ever be pending. */
 static void el0_start_with_irq_at(uint32_t point)
 {
+#if defined(PLATFORM_JETSON_ORIN_NANO) && !defined(JETSON_HW_TICK)
+    (void)point;
+    TEST_IGNORE_MESSAGE("JETSON_HW_TICK=OFF: no timer interrupt reaches the kernel");
+#endif
     struct el0_probe e = el0_probe_create("el0-starter", 0, 0x110, 0, 0);
     TEST_ASSERT_TRUE_MESSAGE(e.t != NULL, "could not create the EL0 task");
     el0_enter_pending = 0;
