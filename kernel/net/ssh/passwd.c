@@ -49,6 +49,10 @@
  * and lets passwd_set rewrite atomically via .tmp + rename. */
 #define PASSWD_FILE_MAX_BYTES  (MAX_PASSWD_USERS * MAX_LINE_LEN)
 
+#if defined(ENABLE_BOOT_TESTS)
+void (*passwd_test_tmp_open_hook)(void);
+#endif
+
 /* ---------------------------------------------------------------- */
 /* Base64 (no padding) helpers — reused from host_key.c semantics    */
 /* ---------------------------------------------------------------- */
@@ -142,6 +146,11 @@ static int write_file_atomic(struct lfs_mount *mnt, const char *buf, size_t len)
     int fd = littlefs_file_open(mnt, PASSWD_TMP_LFS,
                                 LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
     if (fd < 0) return -1;
+#if defined(ENABLE_BOOT_TESTS)
+    if (passwd_test_tmp_open_hook) {
+        passwd_test_tmp_open_hook();
+    }
+#endif
     int n = littlefs_file_write(mnt, fd, buf, len);
     int synced = littlefs_file_sync(mnt, fd);
     int closed = littlefs_file_close(mnt, fd);

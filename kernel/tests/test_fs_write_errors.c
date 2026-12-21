@@ -23,8 +23,12 @@
 #include "../include/uart.h"
 #include "../include/vfs.h"
 #if defined(NET_SSHD)
+#include "../include/kill_defer.h"
+#include "../include/sched.h"
+#include "../include/smp.h"
 #include "../net/ssh/host_key.h"
 #include "../net/ssh/passwd.h"
+#include "test_wait.h"
 #endif
 #include <stdbool.h>
 #include <stdint.h>
@@ -45,10 +49,14 @@ static struct {
     uint32_t count;             /* write operations since arm() */
     bool hit;
     bool hit_sync;              /* the one that failed was a sync */
+    bool reads;                 /* reads fail and are counted, not writes */
 } bad;
 
 static bool op_fails(bool is_sync)
 {
+    if (bad.reads) {
+        return false;
+    }
     bad.count++;
     if (bad.fail_at == ALWAYS || bad.count == bad.fail_at) {
         bad.hit = true;
@@ -58,15 +66,32 @@ static bool op_fails(bool is_sync)
     return false;
 }
 
+/* Called before each program or erase that goes through, with the range it
+ * changes (the power-cut test records the old bytes there). */
+static void (*bad_before_write)(struct blkdev *dev, uint32_t block, uint32_t off,
+                                uint32_t size);
+
 static int bad_prog(struct blkdev *dev, uint32_t block, uint32_t off,
                     const void *buf, uint32_t size)
 {
-    return op_fails(false) ? BLKDEV_ERR_IO : bad.real->prog(dev, block, off, buf, size);
+    if (op_fails(false)) {
+        return BLKDEV_ERR_IO;
+    }
+    if (bad_before_write) {
+        bad_before_write(dev, block, off, size);
+    }
+    return bad.real->prog(dev, block, off, buf, size);
 }
 
 static int bad_erase(struct blkdev *dev, uint32_t block)
 {
-    return op_fails(false) ? BLKDEV_ERR_IO : bad.real->erase(dev, block);
+    if (op_fails(false)) {
+        return BLKDEV_ERR_IO;
+    }
+    if (bad_before_write) {
+        bad_before_write(dev, block, 0, dev->block_size);
+    }
+    return bad.real->erase(dev, block);
 }
 
 static int bad_sync(struct blkdev *dev)
@@ -74,11 +99,33 @@ static int bad_sync(struct blkdev *dev)
     return op_fails(true) ? BLKDEV_ERR_IO : bad.real->sync(dev);
 }
 
+/* Reads: the card returns an error for one read, as an SD card does for a
+ * sector it cannot read now (#1609). */
+static int bad_read(struct blkdev *dev, uint32_t block, uint32_t off,
+                    void *buf, uint32_t size)
+{
+    if (bad.reads) {
+        bad.count++;
+        if (bad.fail_at == ALWAYS || bad.count == bad.fail_at) {
+            bad.hit = true;
+            return BLKDEV_ERR_IO;
+        }
+    }
+    return bad.real->read(dev, block, off, buf, size);
+}
+
 static void arm(uint32_t fail_at)
 {
     bad.count = 0;
     bad.hit = false;
+    bad.reads = false;
     bad.fail_at = fail_at;
+}
+
+static void arm_reads(uint32_t fail_at)
+{
+    arm(fail_at);
+    bad.reads = true;
 }
 
 static void bad_detach(void)
@@ -95,6 +142,7 @@ static void bad_attach(struct blkdev *dev)
     bad.dev = dev;
     bad.real = dev->ops;
     bad.ops = *dev->ops;
+    bad.ops.read = bad_read;
     bad.ops.prog = bad_prog;
     bad.ops.erase = bad_erase;
     bad.ops.sync = bad_sync;
@@ -418,6 +466,83 @@ static void test_xput_bin_reports_failed_close(void)
     teardown();
 }
 
+/* ---- Reads that fail (#1609) ---- */
+
+/* Names in the root directory, "." and ".." not counted. */
+static int root_entries(struct lfs_mount *m)
+{
+    struct lfs_entry_info info;
+    int d = littlefs_dir_open(m, "/");
+    if (d < 0) {
+        return d;
+    }
+    int n = 0;
+    while (littlefs_dir_read(m, d, &info) > 0) {
+        if (strcmp(info.name, ".") != 0 && strcmp(info.name, "..") != 0) {
+            n++;
+        }
+    }
+    (void)littlefs_dir_close(m, d);
+    return n;
+}
+
+/* The 1st, 2nd, 3rd, ... read of the card fails during `cp`. A read error of
+ * the source used to end the copy like the end of the file: `Copied N bytes`,
+ * 0, and a short destination. Every run must end with the whole copy and the
+ * claim, or an error, no claim and the old destination. */
+static void cp_read_sweep(void)
+{
+    static char msg[160];
+    uint32_t failed = 0;
+
+    for (uint32_t k = 1; k < MAX_OPS; k++) {
+        arm(0);
+        TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/src", src, sizeof(src)));
+        TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/f", "old", 3));
+        peer.len = 0;
+        peer.out[0] = '\0';
+
+        arm_reads(k);
+        const int rc = shell_execute("cp " MNT "/src " MNT "/f");
+        const bool hit = bad.hit;
+        arm(0);
+
+        const bool copied = holds(src, sizeof(src));
+        const bool old = holds("old", 3);
+        const bool claimed = strstr(peer.out, "Copied") != NULL;
+        const int names = root_entries(mnt);
+        if ((rc == 0) != claimed || (rc == 0 && !copied) || (!copied && !old) ||
+            (!hit && rc != 0) || names != 2 || !all_handles_free()) {
+            uart_snprintf(msg, sizeof(msg),
+                          "cp, read %u fails: rc=%d claimed=%d copied=%d old=%d "
+                          "names=%d", k, rc, claimed, copied, old, names);
+            unity_fail(__FILE__, __LINE__, msg);
+            return;
+        }
+        if (rc != 0) {
+            failed++;
+        }
+        if (!hit) {
+            /* Without a failed read after the first byte the sweep proves
+             * nothing. */
+            TEST_ASSERT_TRUE(failed > 0);
+            return;
+        }
+    }
+    unity_fail(__FILE__, __LINE__, "cp never ran without an error");
+}
+
+static void test_cp_read_error_keeps_destination(void)
+{
+    for (size_t i = 0; i < sizeof(src); i++) {
+        src[i] = (char)('a' + i % 23);
+    }
+    if (setup()) {
+        cp_read_sweep();
+    }
+    teardown();
+}
+
 #if defined(NET_SSHD)
 /* ---- /mnt/files/etc: its RAM disk is made to fail ---- */
 
@@ -563,6 +688,587 @@ static void test_host_key_unsaved_key_is_usable(void)
         files_end(files);
     }
 }
+
+/* ---- /mnt/files/etc: reads that fail, power cuts, kills (#1609) ---- */
+
+#define PW      "/etc/passwd"
+#define PW_TMP  "/etc/passwd.tmp"
+#define ANN_NEW "ann:$scrypt$N=15,r=8,p=1$"
+
+/* The line of `user` in a passwd file, with its '\n', or NULL. */
+static const char *user_line(const char *buf, int n, const char *user, int *len)
+{
+    const int ul = (int)strlen(user);
+    int i = 0;
+    while (i < n) {
+        const int s = i;
+        while (i < n && buf[i] != '\n') {
+            i++;
+        }
+        if (i < n) {
+            i++;
+        }
+        if (i - s > ul && memcmp(buf + s, user, (size_t)ul) == 0 && buf[s + ul] == ':') {
+            *len = i - s;
+            return buf + s;
+        }
+    }
+    return NULL;
+}
+
+static int line_count(const char *buf, int n)
+{
+    int lines = 0;
+    for (int i = 0; i < n; i++) {
+        lines += buf[i] == '\n';
+    }
+    return lines;
+}
+
+/* `now` holds the two users of `base` (ann and bob): bob's line as it was, and
+ * a whole line for ann, old or new. */
+static bool users_kept(const char *base, int blen, const char *now, int n)
+{
+    int bl = 0, nl = 0, al = 0;
+    const char *bob_base = user_line(base, blen, "bob", &bl);
+    const char *bob_now = user_line(now, n, "bob", &nl);
+    const char *ann_now = user_line(now, n, "ann", &al);
+    return n > 0 && now[n - 1] == '\n' && line_count(now, n) == 2 && bob_base && bob_now &&
+           bl == nl && memcmp(bob_base, bob_now, (size_t)bl) == 0 && ann_now &&
+           al > (int)sizeof(ANN_NEW) && memcmp(ann_now, ANN_NEW, sizeof(ANN_NEW) - 1) == 0;
+}
+
+/* Two users with real hashes, ann (password ann-old) and bob (bob-pw); their
+ * file in `base`. */
+static int make_users(struct lfs_mount *files, char *base, size_t cap)
+{
+    arm(0);
+    (void)littlefs_remove(files, PW);
+    (void)littlefs_remove(files, PW_TMP);
+    if (passwd_adduser("ann", "ann-old") != PASSWD_OK ||
+        passwd_adduser("bob", "bob-pw") != PASSWD_OK) {
+        return -1;
+    }
+    return read_file(files, PW, base, cap);
+}
+
+/* The 1st, 2nd, 3rd, ... read of the card fails during `passwd ann`. A failed
+ * read of the file used to count as an empty file: the new file held ann
+ * alone, and bob's next login was refused. Every run must end with ann's new
+ * password saved and PASSWD_OK, or PASSWD_E_IO and both users kept. */
+static void passwd_read_sweep(struct lfs_mount *files)
+{
+    static char base[1024], now[1024], msg[160];
+    const int blen = make_users(files, base, sizeof(base));
+    uint32_t failed = 0;
+    TEST_ASSERT_TRUE(blen > 0);
+
+    for (uint32_t k = 1; k < MAX_OPS; k++) {
+        arm(0);
+        TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(files, PW, base, (size_t)blen));
+        arm_reads(k);
+        const int rc = passwd_set("ann", "ann-new");
+        const bool hit = bad.hit;
+        arm(0);
+        const int n = read_file(files, PW, now, sizeof(now));
+        const bool same = n == blen && memcmp(now, base, (size_t)n) == 0;
+        if (!users_kept(base, blen, now, n) || (rc == PASSWD_OK && same) ||
+            (rc != PASSWD_OK && (rc != PASSWD_E_IO || !hit))) {
+            uart_snprintf(msg, sizeof(msg),
+                          "passwd ann, read %u fails: rc=%d, file %d bytes (was %d), "
+                          "%d lines, unchanged=%d", k, rc, n, blen,
+                          n > 0 ? line_count(now, n) : -1, same);
+            unity_fail(__FILE__, __LINE__, msg);
+            return;
+        }
+        if (rc != PASSWD_OK) {
+            failed++;
+        }
+        if (!hit) {
+            uart_printf("  passwd ann: %u of %u runs with a failed read ended in "
+                        "PASSWD_E_IO, users kept\n", failed, k - 1);
+            TEST_ASSERT_TRUE(failed > 0);
+            /* Both log in, ann with the new password. */
+            TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("bob", "bob-pw"));
+            TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("ann", "ann-new"));
+            return;
+        }
+    }
+    unity_fail(__FILE__, __LINE__, "passwd never ran without an error");
+}
+
+static void test_passwd_read_error_keeps_users(void)
+{
+    struct lfs_mount *files = files_begin();
+    if (files) {
+        passwd_read_sweep(files);
+        arm(0);
+        (void)littlefs_remove(files, PW);
+        files_end(files);
+    }
+}
+
+/* A file larger than passwd.c reads in one piece: a change must not save the
+ * part that fit and drop the users after it. */
+static void passwd_oversized(struct lfs_mount *files)
+{
+    static char big[3400], now[3400];
+    static const char ann[] = ENTRY("ann");
+    static const char bob[] = ENTRY("bob");
+    size_t pos = 0;
+    memcpy(big, ann, sizeof(ann) - 1);
+    pos += sizeof(ann) - 1;
+    big[pos++] = '#';
+    while (pos < 3000) {
+        big[pos++] = 'x';
+    }
+    big[pos++] = '\n';
+    memcpy(big + pos, bob, sizeof(bob) - 1);
+    pos += sizeof(bob) - 1;
+
+    TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(files, PW, big, pos));
+    const int set = passwd_set("ann", "ann-new");
+    const int del = passwd_deluser("bob");
+    const int n = read_file(files, PW, now, sizeof(now));
+    uart_printf("  passwd on a %u-byte file: set rc=%d, deluser rc=%d, file %d bytes\n",
+                (unsigned)pos, set, del, n);
+    TEST_ASSERT_TRUE(set != PASSWD_OK);
+    TEST_ASSERT_TRUE(del != PASSWD_OK);
+    TEST_ASSERT_EQUAL_INT((int)pos, n);
+    TEST_ASSERT_EQUAL_MEMORY(big, now, pos);
+}
+
+/* A file that passwd.c writes is one it can read back whole: 23 users of 96
+ * bytes, and a 24th would make it exactly 2304 bytes, the read buffer. */
+static void passwd_full_file_stays_readable(struct lfs_mount *files)
+{
+    static char list[2400];
+    size_t pos = 0;
+    for (int i = 0; i < 23; i++) {
+        char line[] = ENTRY("u00");
+        line[1] = (char)('0' + i / 10);
+        line[2] = (char)('0' + i % 10);
+        memcpy(list + pos, line, sizeof(line) - 1);
+        pos += sizeof(line) - 1;
+    }
+    TEST_ASSERT_EQUAL_INT(2208, (int)pos);
+    TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(files, PW, list, pos));
+    const int add = passwd_adduser("cat", "cat-pw");
+    const int del = passwd_deluser("u00");
+    uart_printf("  passwd at the size limit: adduser rc=%d, then deluser rc=%d\n", add, del);
+    TEST_ASSERT_TRUE(add == PASSWD_OK || add == PASSWD_E_FULL);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, del);
+}
+
+static void test_passwd_oversized_file_keeps_users(void)
+{
+    struct lfs_mount *files = files_begin();
+    if (files) {
+        passwd_oversized(files);
+        if (!Unity.current_test_failed) {
+            passwd_full_file_stays_readable(files);
+        }
+        (void)littlefs_remove(files, PW);
+        files_end(files);
+    }
+}
+
+/* The 1st, 2nd, 3rd, ... read of the card fails while sshd loads its key. A
+ * failed read used to count as no key: sshd made a new one and replaced the
+ * file, so its fingerprint changed. Every run must end with the stored key
+ * returned, or an error and the stored key unchanged. */
+static void host_key_read_sweep(struct lfs_mount *files)
+{
+    static char msg[160];
+    uint8_t old[HOST_KEY_RAW_BUF_LEN], got[HOST_KEY_RAW_BUF_LEN], now[HOST_KEY_RAW_BUF_LEN];
+    uint32_t failed = 0;
+
+    arm(0);
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, host_key_load_or_generate(old));
+    for (uint32_t k = 1; k < MAX_OPS; k++) {
+        memset(got, 0, sizeof(got));
+        arm_reads(k);
+        const int rc = host_key_load_or_generate(got);
+        const bool hit = bad.hit;
+        arm(0);
+        const int n = read_file(files, "/etc/ssh/host_ed25519_key", (char *)now, sizeof(now));
+        const bool kept = n == (int)sizeof(now) && memcmp(old, now, sizeof(now)) == 0;
+        if (!kept || (rc == HOST_KEY_OK && memcmp(got, old, sizeof(old)) != 0) ||
+            (rc != HOST_KEY_OK && !hit)) {
+            uart_snprintf(msg, sizeof(msg),
+                          "host key load, read %u fails: rc=%d, file kept=%d, "
+                          "returned the stored key=%d", k, rc, kept,
+                          memcmp(got, old, sizeof(old)) == 0);
+            unity_fail(__FILE__, __LINE__, msg);
+            return;
+        }
+        if (rc != HOST_KEY_OK) {
+            failed++;
+        }
+        if (!hit) {
+            uart_printf("  host key: %u of %u loads with a failed read refused, "
+                        "key kept\n", failed, k - 1);
+            TEST_ASSERT_TRUE(failed > 0);
+            return;
+        }
+    }
+    unity_fail(__FILE__, __LINE__, "the key never loaded without an error");
+}
+
+/* A key file of the wrong size is refused, not replaced by a new key. */
+static void host_key_wrong_size(struct lfs_mount *files)
+{
+    uint8_t got[HOST_KEY_RAW_BUF_LEN];
+    char now[HOST_KEY_RAW_BUF_LEN];
+    TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(files, "/etc/ssh/host_ed25519_key",
+                                               "0123456789", 10));
+    const int rc = host_key_load_or_generate(got);
+    const int n = read_file(files, "/etc/ssh/host_ed25519_key", now, sizeof(now));
+    TEST_ASSERT_TRUE(rc != HOST_KEY_OK);
+    TEST_ASSERT_EQUAL_INT(10, n);
+    TEST_ASSERT_EQUAL_MEMORY("0123456789", now, 10);
+}
+
+static void test_host_key_read_error_keeps_key(void)
+{
+    uint8_t key[HOST_KEY_RAW_BUF_LEN];
+    struct lfs_mount *files = files_begin();
+    if (files) {
+        host_key_read_sweep(files);
+        if (!Unity.current_test_failed) {
+            host_key_wrong_size(files);
+        }
+        arm(0);
+        /* A valid key again for the suites after this one. */
+        (void)host_key_regenerate(key);
+        files_end(files);
+    }
+}
+
+/* ---- Power cut: the card as it was after each write of a change ---- */
+
+#define CUT_MAX_OPS  512u
+#define CUT_POOL     (512u * 1024u)
+
+/* An undo log of the card (/mnt/files' RAM disk): the old bytes of each
+ * program and erase. The card after the first k of them is the card now with
+ * the later ones undone, newest first. */
+static struct {
+    bool overflow;
+    uint32_t n;
+    uint32_t used;
+    struct { uint32_t block, off, size, at; } op[CUT_MAX_OPS];
+    uint8_t pool[CUT_POOL];
+    uint32_t upto;
+    struct blkdev dev;
+    struct blkdev_ops ops;
+} cut;
+
+static void cut_record(struct blkdev *dev, uint32_t block, uint32_t off, uint32_t size)
+{
+    if (cut.n == CUT_MAX_OPS || cut.used + size > CUT_POOL) {
+        cut.overflow = true;
+        return;
+    }
+    cut.op[cut.n].block = block;
+    cut.op[cut.n].off = off;
+    cut.op[cut.n].size = size;
+    cut.op[cut.n].at = cut.used;
+    (void)bad.real->read(dev, block, off, cut.pool + cut.used, size);
+    cut.used += size;
+    cut.n++;
+}
+
+static int cut_read(struct blkdev *dev, uint32_t block, uint32_t off, void *buf, uint32_t size)
+{
+    (void)dev;
+    const int rc = bad.real->read(bad.dev, block, off, buf, size);
+    for (uint32_t i = cut.n; i-- > cut.upto;) {
+        const uint32_t lo = off > cut.op[i].off ? off : cut.op[i].off;
+        const uint32_t end = cut.op[i].off + cut.op[i].size;
+        const uint32_t hi = off + size < end ? off + size : end;
+        if (cut.op[i].block == block && lo < hi) {
+            memcpy((uint8_t *)buf + (lo - off), cut.pool + cut.op[i].at + (lo - cut.op[i].off),
+                   hi - lo);
+        }
+    }
+    return rc;
+}
+
+static int cut_prog(struct blkdev *dev, uint32_t block, uint32_t off, const void *buf,
+                    uint32_t size)
+{
+    (void)dev;
+    (void)block;
+    (void)off;
+    (void)buf;
+    (void)size;
+    return BLKDEV_ERR_IO;      /* the snapshot is only read */
+}
+
+static int cut_erase(struct blkdev *dev, uint32_t block)
+{
+    (void)dev;
+    (void)block;
+    return BLKDEV_ERR_IO;
+}
+
+static int cut_sync(struct blkdev *dev)
+{
+    (void)dev;
+    return BLKDEV_OK;
+}
+
+/* `passwd ann` with every write recorded; then the card after each of them is
+ * mounted: its /etc/passwd must be the old file or the new one, whole. */
+static void passwd_power_cut(struct lfs_mount *files)
+{
+    static char base[1024], after[1024], now[1024], msg[160];
+    struct lfs_entry_info info;
+    const int blen = make_users(files, base, sizeof(base));
+    TEST_ASSERT_TRUE(blen > 0);
+
+    memset(&cut, 0, sizeof(cut));
+    bad_before_write = cut_record;
+    const int rc = passwd_set("ann", "ann-new");
+    bad_before_write = NULL;
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, rc);
+    TEST_ASSERT_FALSE(cut.overflow);
+    const int alen = read_file(files, PW, after, sizeof(after));
+    TEST_ASSERT_TRUE(users_kept(base, blen, after, alen));
+
+    cut.dev = *bad.dev;
+    cut.ops = *bad.real;
+    cut.ops.read = cut_read;
+    cut.ops.prog = cut_prog;
+    cut.ops.erase = cut_erase;
+    cut.ops.sync = cut_sync;
+    cut.dev.ops = &cut.ops;
+    uint32_t olds = 0, news = 0, tmps = 0;
+    for (cut.upto = 0; cut.upto <= cut.n; cut.upto++) {
+        struct lfs_mount *m = littlefs_mount(&cut.dev, false);
+        int n = -1;
+        bool tmp = false;
+        if (m) {
+            n = read_file(m, PW, now, sizeof(now));
+            tmp = littlefs_stat_path(m, PW_TMP, &info) == 0;
+            (void)littlefs_unmount(m);
+        }
+        const bool old = n == blen && memcmp(now, base, (size_t)n) == 0;
+        const bool new = n == alen && memcmp(now, after, (size_t)n) == 0;
+        if (!old && !new) {
+            uart_snprintf(msg, sizeof(msg),
+                          "power cut after write %u of %u: mounted=%d, /etc/passwd "
+                          "%d bytes, neither the old nor the new file",
+                          cut.upto, cut.n, m != NULL, n);
+            unity_fail(__FILE__, __LINE__, msg);
+            return;
+        }
+        olds += old;
+        news += new;
+        tmps += tmp;
+    }
+    uart_printf("  power cut at each of %u writes of `passwd ann`: old file %u times, "
+                "new file %u times, a /etc/passwd.tmp left %u times\n",
+                cut.n, olds, news, tmps);
+    TEST_ASSERT_TRUE(olds > 0 && news > 0);
+
+    /* A /etc/passwd.tmp left by a cut is overwritten by the next change. */
+    TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(files, PW_TMP, "torn", 4));
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_deluser("bob"));
+    TEST_ASSERT_TRUE(littlefs_stat_path(files, PW_TMP, &info) != 0);
+    int al = 0;
+    const int n = read_file(files, PW, now, sizeof(now));
+    TEST_ASSERT_EQUAL_INT(1, line_count(now, n));
+    TEST_ASSERT_NOT_NULL(user_line(now, n, "ann", &al));
+}
+
+static void test_passwd_power_cut_old_or_new(void)
+{
+    struct lfs_mount *files = files_begin();
+    if (files) {
+        passwd_power_cut(files);
+        bad_before_write = NULL;
+        arm(0);
+        (void)littlefs_remove(files, PW);
+        files_end(files);
+    }
+}
+
+/* ---- Kill and a second change while `passwd` writes its file ---- */
+
+static struct {
+    volatile bool in_hook;      /* the first change waits in the hook */
+    volatile bool release;
+    bool used;
+} tmp_pause;
+
+struct change {
+    const char *user, *pw;
+    volatile bool done;
+    volatile int rc;
+    struct task *task;
+    uint32_t generation;
+};
+
+/* The first change to open /etc/passwd.tmp waits there until it is released,
+ * a kill is pending for it, or 10 s passed. */
+static void pause_hook(void)
+{
+    if (tmp_pause.used) {
+        return;
+    }
+    tmp_pause.used = true;
+    tmp_pause.in_hook = true;
+    for (int i = 0; i < 10000 && !tmp_pause.release && !kill_defer_requested(); i++) {
+        task_sleep_ms(1);
+    }
+    tmp_pause.in_hook = false;
+}
+
+static void change_entry(void *arg)
+{
+    struct change *c = arg;
+    c->rc = passwd_set(c->user, c->pw);
+    c->done = true;
+}
+
+static bool start_change(struct change *c)
+{
+    c->done = false;
+    c->rc = -99;
+    c->task = task_create("passwd_chg", change_entry, c);
+    if (!c->task) {
+        return false;
+    }
+    c->generation = c->task->generation;
+    task_set_affinity(c->task, cpu_count > 1u ? 1u : 0u);
+    scheduler_add_task(c->task);
+    return true;
+}
+
+static bool paused(void *ctx)
+{
+    (void)ctx;
+    return tmp_pause.in_hook;
+}
+
+static bool change_gone(void *ctx)
+{
+    const struct change *c = ctx;
+    return c->done || c->task->generation != c->generation;
+}
+
+/* Done, or waiting for the passwd lock. */
+static bool change_done_or_waiting(void *ctx)
+{
+    const struct change *c = ctx;
+    return c->done || (c->task->generation == c->generation &&
+                       c->task->state == TASK_BLOCKED &&
+                       c->task->wait_kind == TASK_WAIT_PI_MUTEX);
+}
+
+/* All of /mnt/files' file handles can be opened: none was left open. */
+static bool files_handles_free(struct lfs_mount *files)
+{
+    int f[LFS_SLM_MAX_FILES];
+    int n = 0;
+    while (n < LFS_SLM_MAX_FILES) {
+        f[n] = littlefs_file_open(files, PW, LFS_O_RDONLY);
+        if (f[n] < 0 && f[n] >= -100) {
+            break;
+        }
+        n++;
+    }
+    for (int i = 0; i < n; i++) {
+        (void)littlefs_file_close(files, f[i]);
+    }
+    return n == LFS_SLM_MAX_FILES;
+}
+
+/* `kill` of a task in `passwd` while the new file is open: the change ends
+ * first (no file handle or lock left behind, no .tmp file), then the task. */
+static void passwd_kill(struct lfs_mount *files)
+{
+    static char base[1024], now[1024];
+    static struct change c = { .user = "ann", .pw = "ann-killed" };
+    struct lfs_entry_info info;
+    const int blen = make_users(files, base, sizeof(base));
+    TEST_ASSERT_TRUE(blen > 0);
+
+    memset((void *)&tmp_pause, 0, sizeof(tmp_pause));
+    passwd_test_tmp_open_hook = pause_hook;
+    TEST_ASSERT_TRUE(start_change(&c));
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_until("passwd in the hook", paused, NULL,
+                                             TEST_WAIT_S(60)) >= 0,
+                             "passwd did not reach the new file");
+    const int krc = task_kill_deferring(c.task, c.generation);
+    TEST_ASSERT_TRUE(test_wait_until("killed passwd gone", change_gone, &c,
+                                     TEST_WAIT_S(10)) >= 0);
+    passwd_test_tmp_open_hook = NULL;
+
+    const int n = read_file(files, PW, now, sizeof(now));
+    const bool handles = files_handles_free(files);
+    const bool tmp = littlefs_stat_path(files, PW_TMP, &info) == 0;
+    uart_printf("  kill in passwd: kill rc=%d, passwd returned=%d, file %d bytes, "
+                "handles free=%d, .tmp left=%d\n", krc, c.done, n, handles, tmp);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, krc);
+    TEST_ASSERT_TRUE(users_kept(base, blen, now, n));
+    TEST_ASSERT_TRUE_MESSAGE(handles, "the killed passwd left a file handle open");
+    TEST_ASSERT_FALSE_MESSAGE(tmp, "the killed passwd left /etc/passwd.tmp");
+    /* The next change runs: no lock was left held. */
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_deluser("bob"));
+}
+
+/* Two changes at once (two shells): both are saved. */
+static void passwd_two_at_once(struct lfs_mount *files)
+{
+    static char base[1024], now[1024];
+    static struct change a = { .user = "ann", .pw = "ann-a" };
+    static struct change b = { .user = "bob", .pw = "bob-b" };
+    const int blen = make_users(files, base, sizeof(base));
+    TEST_ASSERT_TRUE(blen > 0);
+
+    memset((void *)&tmp_pause, 0, sizeof(tmp_pause));
+    passwd_test_tmp_open_hook = pause_hook;
+    TEST_ASSERT_TRUE(start_change(&a));
+    TEST_ASSERT_TRUE(test_wait_until("first passwd in the hook", paused, NULL,
+                                     TEST_WAIT_S(60)) >= 0);
+    TEST_ASSERT_TRUE(start_change(&b));
+    TEST_ASSERT_TRUE(test_wait_until("second passwd done or waiting",
+                                     change_done_or_waiting, &b, TEST_WAIT_S(60)) >= 0);
+    tmp_pause.release = true;
+    TEST_ASSERT_TRUE(test_wait_until("first passwd done", change_gone, &a,
+                                     TEST_WAIT_S(10)) >= 0);
+    TEST_ASSERT_TRUE(test_wait_until("second passwd done", change_gone, &b,
+                                     TEST_WAIT_S(60)) >= 0);
+    passwd_test_tmp_open_hook = NULL;
+
+    const int n = read_file(files, PW, now, sizeof(now));
+    uart_printf("  two passwd at once: rc %d and %d, file %d bytes\n", a.rc, b.rc, n);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, a.rc);
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, b.rc);
+    TEST_ASSERT_EQUAL_INT(2, line_count(now, n));
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("ann", "ann-a"));
+    TEST_ASSERT_EQUAL_INT(PASSWD_OK, passwd_verify("bob", "bob-b"));
+}
+
+static void test_passwd_kill_and_concurrent_change(void)
+{
+    struct lfs_mount *files = files_begin();
+    if (files) {
+        /* Not through the failing card: these runs need none. */
+        bad_detach();
+        passwd_kill(files);
+        if (!Unity.current_test_failed) {
+            passwd_two_at_once(files);
+        }
+        passwd_test_tmp_open_hook = NULL;
+        tmp_pause.release = true;
+        (void)littlefs_remove(files, PW);
+        (void)littlefs_sync(files, false, 1000);
+    }
+}
 #endif
 
 int test_suite_fs_write_errors(void)
@@ -577,10 +1283,16 @@ int test_suite_fs_write_errors(void)
     RUN_TEST(test_truncate_reports_failed_close);
     RUN_TEST(test_xput_finish_reports_failed_close);
     RUN_TEST(test_xput_bin_reports_failed_close);
+    RUN_TEST(test_cp_read_error_keeps_destination);
 #if defined(NET_SSHD)
     RUN_TEST(test_passwd_failed_save_keeps_users);
     RUN_TEST(test_host_key_failed_save_keeps_old_key);
     RUN_TEST(test_host_key_unsaved_key_is_usable);
+    RUN_TEST(test_passwd_read_error_keeps_users);
+    RUN_TEST(test_passwd_oversized_file_keeps_users);
+    RUN_TEST(test_host_key_read_error_keeps_key);
+    RUN_TEST(test_passwd_power_cut_old_or_new);
+    RUN_TEST(test_passwd_kill_and_concurrent_change);
 #endif
     return UNITY_END();
 }

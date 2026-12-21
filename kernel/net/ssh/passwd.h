@@ -83,4 +83,10 @@ int passwd_set(const char *username, const char *new_password);
  * (PASSWD_E_LAST_USER) so the daemon can't lock the operator out. */
 int passwd_deluser(const char *username);
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Tests: called by adduser / passwd / deluser right after the new file
+ * (/etc/passwd.tmp) is opened, before anything is written to it. */
+extern void (*passwd_test_tmp_open_hook)(void);
+#endif
+
 #endif /* SLMOS_SSH_PASSWD_H */
