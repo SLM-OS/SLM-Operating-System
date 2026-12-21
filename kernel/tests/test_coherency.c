@@ -399,10 +399,11 @@ static void test_mp_writer_hold(void)
         test_vars.abort.v = 0;
         test_vars.mp_seen.v = TEST_TAG;
         struct coh_result r1 = {0};
-        uint64_t t0 = coh_cntpct();
+        /* held == 0 says the writer did not wait. How long the call took says
+         * nothing: under QEMU the host can stop the vCPU for longer than
+         * `half` (#1603). */
         coh_mp_writer(kinds[i], &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100,
                       &test_vars.mp_seen.v, &env, &r1);
-        TEST_ASSERT_TRUE(coh_cntpct() - t0 < half);
         TEST_ASSERT_EQUAL_HEX64(T(100), test_vars.flag.v);
         TEST_ASSERT_EQUAL_HEX64(T(100), test_vars.data.v);
         TEST_ASSERT_EQUAL_UINT64(0, r1.held);
@@ -410,7 +411,7 @@ static void test_mp_writer_hold(void)
 
         test_vars.mp_seen.v = TEST_TAG_OTHER;
         struct coh_result r2 = {0};
-        t0 = coh_cntpct();
+        uint64_t t0 = coh_cntpct();
         coh_mp_writer(kinds[i], &test_vars.data.v, &test_vars.flag.v, TEST_TAG, 100,
                       &test_vars.mp_seen.v, &env, &r2);
         TEST_ASSERT_TRUE(coh_cntpct() - t0 >= half);
