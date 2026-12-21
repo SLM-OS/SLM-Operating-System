@@ -111,7 +111,11 @@ check "no other PASSED verdict left in the Makefile" \
 # The hang guard's defaults (#1446, #1628): 240 s on both platforms, 400 s
 # with NET_SSHD=ON. x86-64 had 120 s, about 7 s above its suite's run time.
 tt() {   # tt <make variable assignments>...: the TEST_TIMEOUT make would use
-    make -C "$ROOT" --no-print-directory -s \
+    # Drop what an outer make passes down (`make test TEST_TIMEOUT=600`, as CI
+    # runs it, reaches here through MAKEFLAGS) so only the defaults are seen.
+    env -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS -u MAKELEVEL \
+        -u PLATFORM -u NET_SSHD -u TEST_TIMEOUT \
+        make -C "$ROOT" --no-print-directory -s \
         --eval 'tt-print: ; @echo $(TEST_TIMEOUT)' tt-print "$@"
 }
 check "TEST_TIMEOUT default 240 s on ARM64" [ "$(tt)" = 240 ]

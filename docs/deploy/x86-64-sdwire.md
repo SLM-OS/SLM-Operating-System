@@ -97,8 +97,10 @@ the root `CLAUDE.md` "Reliability Testing": at least 10 cold boots,
 every one reaching `slmos>` and printing no `[ERROR]` line other than
 the deploy skill's known ones. `boot_test` matches only its pattern, so
 scan each `run_<nn>.txt` in the call's `output_dir` before starting the
-next call; a run with no file can't be judged and leaves the series
-incomplete. The series stops at the first failed boot (start no further
+next call. Until labctl's fixes for Embedded-Lab-Control#137 land,
+`boot_test` writes a file only for a run that printed something: a run
+with no file printed nothing on the console, and the run count comes
+from the tool's result, not from the files. The series stops at the first failed boot (start no further
 call, and don't count the runs after it in the same call), and a series
 with a failure has failed.
 
