@@ -1,6 +1,8 @@
 # ADR 0017: Drive the Pi 5 Hailo-8L NPU from a native bare-metal driver, without HailoRT
 
-Status: deprecated; frozen (user, 2026-11-14, #1254). The Hailo-8L
+Status: deprecated; frozen (user, 2026-11-14, #1254), then shelved (user,
+2026-12-21): see [`hailo.md`](../hailo.md). The body below is the record of
+2026-11-14; the documents it cites are now in `docs/archive/`. The Hailo-8L
 cannot do useful work for SLM-OS and the integration does not work
 (user, 2026-11-14). A Hailo-10 offload path is a possible far-future item
 (user, 2026-11-14).
