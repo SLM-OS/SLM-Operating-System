@@ -1,0 +1,21 @@
+# Preliminary Pi 5 run of the threaded CPU path (#1170)
+
+pi-5-1, 2026-12-22 (UTC), one cold boot per clock. The images are a local trial
+merge of this branch (4910eca5) with #1633 (06e6fc5b), so these are not final
+figures. The table and what follows from it are in
+[a comment on #1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170#issuecomment-7937895957).
+
+| File | Image | Content |
+|---|---|---|
+| `boot1-2400mhz.txt` | trial 5cae4b7c, sha256 `78163dfe...` | 1, 2 and 4 threads, WFE and spin waits at 4, the same-text check on four prompts, stop and kill at 4 threads, 3 threads |
+| `boot2-1500mhz-k1-k2.txt` | throwaway 6c2d552d, sha256 `bbf4fc04...` | 1 and 2 threads. The 3-thread run at the end was cut off by a time limit on the host |
+| `boot2-1500mhz-k3-k4-k2.txt` | the same boot | 3, 4 and again 2 threads |
+| `clock-1500mhz.diff` | | the one change of the throwaway image |
+| `par_run.py`, `par_sum.py` | | the driver, and the figures of a `poll` run from its capture |
+
+**Under-voltage.** With 3 and 4 threads at 2.4 GHz the throttle word read
+0x50005: under-voltage and throttled. At 1.5 GHz it was 0x0 in every reading.
+
+**One run was discarded.** Between the two files of the second boot, a run sent
+its prompts to the session that the cut-off run had left open, with 3 threads
+and without a reset. The driver now stops unless its session is number 0.
