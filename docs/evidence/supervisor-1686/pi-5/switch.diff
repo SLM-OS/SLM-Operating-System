@@ -34,136 +34,136 @@
 -   54 97fffb63 bl	<terminate_on_rq_locked>
 +   54 97fffb53 bl	<terminate_on_rq_locked>
 @@ -1984 +1984 @@
--  1f8 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x250]
+-  1f8 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x258]
 +  1f8 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x248]
 @@ -1986 +1986 @@
--  200 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x250]
+-  200 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x258]
 +  200 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x248]
 @@ -2002 +2002 @@
--  240 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x288]
+-  240 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x290]
 +  240 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x280]
 @@ -2004 +2004 @@
--  248 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x288]
+-  248 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x290]
 +  248 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x280]
 @@ -2032,2 +2032,2 @@
--   4c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5f8]
--   50 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5f8]
+-   4c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x600]
+-   50 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x600]
 +   4c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5f0]
 +   50 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5f0]
 @@ -2036 +2036 @@
--   5c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5d0]
+-   5c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5d8]
 +   5c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5c8]
 @@ -2038 +2038 @@
--   64 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5d0]
+-   64 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5d8]
 +   64 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5c8]
-@@ -2296 +2296 @@
--  1c8 90000003 adrp	x3, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaf8]
-+  1c8 90000003 adrp	x3, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaf0]
 @@ -2299 +2299 @@
--  1d4 91000060 add	x0, x3, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaf8]
-+  1d4 91000060 add	x0, x3, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaf0]
-@@ -2312 +2312 @@
--  208 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9a0]
-+  208 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x998]
+-  1d4 90000003 adrp	x3, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaf8]
++  1d4 90000003 adrp	x3, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaf0]
+@@ -2302 +2302 @@
+-  1e0 91000060 add	x0, x3, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaf8]
++  1e0 91000060 add	x0, x3, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaf0]
 @@ -2315 +2315 @@
--  214 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9a0]
-+  214 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x998]
-@@ -2321 +2321 @@
--  22c 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9b0]
-+  22c 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9a8]
-@@ -2326 +2326 @@
--  240 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9b0]
-+  240 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9a8]
-@@ -2328 +2328 @@
--  248 90000002 adrp	x2, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x968]
-+  248 90000002 adrp	x2, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x960]
-@@ -2330 +2330 @@
--  250 91000040 add	x0, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x968]
-+  250 91000040 add	x0, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x960]
-@@ -2373 +2373 @@
--  2fc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x940]
-+  2fc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x938]
+-  214 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9a0]
++  214 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x998]
+@@ -2318 +2318 @@
+-  220 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9a0]
++  220 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x998]
+@@ -2324 +2324 @@
+-  238 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9b0]
++  238 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9a8]
+@@ -2329 +2329 @@
+-  24c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9b0]
++  24c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9a8]
+@@ -2331 +2331 @@
+-  254 90000002 adrp	x2, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x968]
++  254 90000002 adrp	x2, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x960]
+@@ -2333 +2333 @@
+-  25c 91000040 add	x0, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x968]
++  25c 91000040 add	x0, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x960]
 @@ -2376 +2376 @@
--  308 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x940]
-+  308 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x938]
-@@ -2396 +2396 @@
--  358 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa20]
-+  358 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa18]
-@@ -2398 +2398 @@
--  360 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa20]
-+  360 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa18]
-@@ -2404 +2404 @@
--  378 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaa0]
-+  378 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa98]
+-  308 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x940]
++  308 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x938]
+@@ -2379 +2379 @@
+-  314 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x940]
++  314 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x938]
+@@ -2399 +2399 @@
+-  364 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa20]
++  364 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa18]
+@@ -2401 +2401 @@
+-  36c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa20]
++  36c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa18]
 @@ -2407 +2407 @@
--  384 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaa0]
-+  384 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa98]
-@@ -2452 +2452 @@
+-  384 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaa0]
++  384 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa98]
+@@ -2410 +2410 @@
+-  390 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaa0]
++  390 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa98]
+@@ -2455 +2455 @@
 -   90 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc38]
 +   90 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc30]
-@@ -2455 +2455 @@
+@@ -2458 +2458 @@
 -   9c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc38]
 +   9c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc30]
-@@ -2460 +2460 @@
+@@ -2463 +2463 @@
 -   b0 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xba0]
 +   b0 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xb98]
-@@ -2463 +2463 @@
+@@ -2466 +2466 @@
 -   bc 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xba0]
 +   bc 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xb98]
-@@ -2536 +2536 @@
+@@ -2539 +2539 @@
 -  1e0 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x940]
 +  1e0 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x938]
-@@ -2539 +2539 @@
+@@ -2542 +2542 @@
 -  1ec 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x940]
 +  1ec 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x938]
-@@ -2574 +2574 @@
+@@ -2577 +2577 @@
 -  278 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc78]
 +  278 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc70]
-@@ -2577 +2577 @@
+@@ -2580 +2580 @@
 -  284 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc78]
 +  284 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc70]
-@@ -2595 +2595 @@
+@@ -2598 +2598 @@
 -  2cc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xca8]
 +  2cc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xca0]
-@@ -2600 +2600 @@
+@@ -2603 +2603 @@
 -  2e0 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xca8]
 +  2e0 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xca0]
-@@ -2607 +2607 @@
+@@ -2610 +2610 @@
 -  2fc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xbd0]
 +  2fc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xbc8]
-@@ -2610 +2610 @@
+@@ -2613 +2613 @@
 -  308 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xbd0]
 +  308 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xbc8]
-@@ -2632 +2632 @@
+@@ -2635 +2635 @@
 -  360 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc08]
 +  360 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc00]
-@@ -2635 +2635 @@
+@@ -2638 +2638 @@
 -  36c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc08]
 +  36c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc00]
-@@ -3468 +3468 @@
--   44 97f78847 bl	<cpu_logical_id>
-+   44 97f78857 bl	<cpu_logical_id>
-@@ -3497 +3497 @@
--   b8 97f943eb bl	<slm_get_time_ns>
-+   b8 97f943fb bl	<slm_get_time_ns>
-@@ -3516 +3516 @@
--  104 97f841b9 bl	<memset>
-+  104 97f841c9 bl	<memset>
-@@ -3550 +3550 @@
--   50 97f788d4 bl	<cpu_logical_id>
-+   50 97f788e4 bl	<cpu_logical_id>
-@@ -3575 +3575 @@
--   b4 97f9447c bl	<slm_get_time_ns>
-+   b4 97f9448c bl	<slm_get_time_ns>
-@@ -3584 +3584 @@
--   d8 97f84254 bl	<memset>
-+   d8 97f84264 bl	<memset>
-@@ -3615 +3615 @@
--  154 97f8422d bl	<memcpy>
-+  154 97f8423d bl	<memcpy>
-@@ -3653 +3653 @@
--  1ec 97f9442e bl	<slm_get_time_ns>
-+  1ec 97f9443e bl	<slm_get_time_ns>
-@@ -3662 +3662 @@
--  210 97f84206 bl	<memset>
-+  210 97f84216 bl	<memset>
+@@ -3419 +3419 @@
+-   44 97f7edf7 bl	<cpu_logical_id>
++   44 97f7ee07 bl	<cpu_logical_id>
+@@ -3448 +3448 @@
+-   b8 97f98bc3 bl	<slm_get_time_ns>
++   b8 97f98c33 bl	<slm_get_time_ns>
+@@ -3467 +3467 @@
+-  104 97f89789 bl	<memset>
++  104 97f897f9 bl	<memset>
+@@ -3501 +3501 @@
+-   50 97f7ee84 bl	<cpu_logical_id>
++   50 97f7ee94 bl	<cpu_logical_id>
+@@ -3526 +3526 @@
+-   b4 97f98c54 bl	<slm_get_time_ns>
++   b4 97f98cc4 bl	<slm_get_time_ns>
+@@ -3535 +3535 @@
+-   d8 97f89824 bl	<memset>
++   d8 97f89894 bl	<memset>
+@@ -3566 +3566 @@
+-  154 97f897fd bl	<memcpy>
++  154 97f8986d bl	<memcpy>
+@@ -3604 +3604 @@
+-  1ec 97f98c06 bl	<slm_get_time_ns>
++  1ec 97f98c76 bl	<slm_get_time_ns>
+@@ -3613 +3613 @@
+-  210 97f897d6 bl	<memset>
++  210 97f89846 bl	<memset>

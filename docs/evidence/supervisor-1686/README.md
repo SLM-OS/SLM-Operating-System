@@ -1,30 +1,36 @@
-# Jetson task-switch code before and after PR #1728 (#1686)
+# Task-switch code before and after PR #1728 (#1686)
 
 PR #1728 changes `kernel/sched/`, which calls for a `bench context`
 measurement on a Pi 5 and a Jetson (`docs/perf/context-switch.md`). The Jetson
 was **not measured**. This directory shows instead that the task-switch code of
-the Jetson image is the same before and after.
+the Jetson image is the same before and after. The Pi 5 images were compared in
+the same way.
 
-**Result: identical apart from relocated addresses.** 46 functions, 3579
-instructions. No instruction, struct offset or constant differs.
+**Result: identical apart from relocated addresses, on both boards.** 46
+functions (Jetson 3579 instructions, Pi 5 3530). No instruction, struct offset
+or constant differs.
 
 ## Builds
 
-| | Commit | `slmos.bin` sha256 |
-|---|---|---|
-| before | `4215b686` (merge base) | `1f662106c3f0a700271baa0a65c01ff87581b63dc33c718ae2f9d0fa15b0852b` |
-| after | `23660e75` (PR head) | `5178686c1c7a39f8e0e73c047c561dcfcab6620940ec1168be8854af9f0ebadb` |
+| | Commit | Board | `slmos.bin` sha256 |
+|---|---|---|---|
+| before | `b9f93b7f` (`main`) | Jetson | `4b97f6de89816de0a1bee17f1a030da3895d566c4793416a3d452640fd31e938` |
+| after | `4db8d71d` (PR branch with that `main` merged in) | Jetson | `71a6768a10c37ede34a4388d857cd0821e66a319ef2c8f9d918f64b2afd86954` |
+| before | `b9f93b7f` | Pi 5 | `c124b8d76b47c68ce136a72c846cfdde6cd0131fd5f0fb3044840cbe53641efc` |
+| after | `4db8d71d` | Pi 5 | `4a5f8b48c86c0cc6d235b4c21ccfee944c0dfeda982b477d848cd99ed0b3dfe7` |
 
-Both are default production images, built on 2026-12-22 with
-aarch64-none-elf-gcc 13.3.1 (Arm GNU Toolchain 13.3.Rel1):
+All are default production images, built on 2026-12-22 with
+aarch64-none-elf-gcc 13.3.1 (Arm GNU Toolchain 13.3.Rel1). In each source tree:
 
 ```bash
-make kernel PLATFORM=JETSON_ORIN_NANO KERNEL_BUILD_DIR=build/kernel-base-jetson   # before
-make kernel PLATFORM=JETSON_ORIN_NANO KERNEL_BUILD_DIR=build/kernel-jetson        # after
+make kernel PLATFORM=JETSON_ORIN_NANO KERNEL_BUILD_DIR=build/kernel-jetson-m
+make kernel PLATFORM=RASPI5 KERNEL_BUILD_DIR=build/kernel-pi5-m
 ```
 
-The "before" source is a `git archive` export, so that image reports its commit
-as `unknown`. The image hashes contain the build time and do not reproduce.
+The CMake options are the same on both sides, and all four images embed the same
+GPU operator library (sha256 `3a922fe980d4f839...`). The "before" source is a
+`git archive` export, so those images report their commit as `unknown`. The image
+hashes contain the build time and do not reproduce.
 
 ## Functions
 
@@ -48,7 +54,7 @@ relocation of the unlinked objects, where a struct offset or a constant is still
 plain in the instruction and an address is a named relocation. In the listings,
 only the start address of each function is removed.
 
-`switch.diff` holds every difference, 56 lines in three groups:
+`switch.diff` holds every difference, 56 lines per board in the same three groups:
 
 | Lines | Difference | Why it is only an address |
 |---|---|---|
@@ -75,11 +81,15 @@ unexplained and exits with 1.
   An effect of that placement on timing is not excluded.
 - Functions outside the list, such as the timer and interrupt handlers, and what
   the 30 called functions call in turn.
+- Rust code apart from the five functions named above. The Rust objects were not
+  compared; the PR changes no Rust source.
 
 ## Files
 
 - `compare.py`: the comparison. Usage: `compare.py <before build dir> <after build dir> <before source> <after source> <output dir>`
-- `result.txt`: its output
-- `raw-before.txt`, `raw-after.txt`: `objdump -dr` of each function
-- `before.txt`, `after.txt`: the same as offset, word, instruction, relocation
-- `switch.diff`: `diff -u0` of these two
+- `jetson/`, `pi-5/`: per board
+  - `result.txt`: its output
+  - `switch.diff`: `diff -u0` of `before.txt` and `after.txt`
+- `jetson/` only:
+  - `raw-before.txt`, `raw-after.txt`: `objdump -dr` of each function
+  - `before.txt`, `after.txt`: the same as offset, word, instruction, relocation

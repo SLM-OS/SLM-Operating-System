@@ -2261,11 +2261,11 @@ Disassembly of section .text:
      8d4:	90000001 	adrp	x1, 0 <task_entry_wrapper>
 			8d4: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x1d0
      8d8:	90000000 	adrp	x0, 0 <task_entry_wrapper>
-			8d8: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x250
+			8d8: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x258
      8dc:	91000021 	add	x1, x1, #0x0
 			8dc: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x1d0
      8e0:	91000000 	add	x0, x0, #0x0
-			8e0: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x250
+			8e0: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x258
      8e4:	52802fc2 	mov	w2, #0x17e                 	// #382
      8e8:	94000000 	bl	0 <uart_printf>
 			8e8: R_AARCH64_CALL26	uart_printf
@@ -2287,11 +2287,11 @@ Disassembly of section .text:
      91c:	90000001 	adrp	x1, 0 <task_entry_wrapper>
 			91c: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x1d0
      920:	90000000 	adrp	x0, 0 <task_entry_wrapper>
-			920: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x288
+			920: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x290
      924:	91000021 	add	x1, x1, #0x0
 			924: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x1d0
      928:	91000000 	add	x0, x0, #0x0
-			928: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x288
+			928: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x290
      92c:	52803142 	mov	w2, #0x18a                 	// #394
      930:	94000000 	bl	0 <uart_printf>
 			930: R_AARCH64_CALL26	uart_printf
@@ -2333,17 +2333,17 @@ Disassembly of section .text:
      e34:	94000000 	bl	0 <schedule>
 			e34: R_AARCH64_CALL26	schedule
      e38:	90000000 	adrp	x0, 0 <task_entry_wrapper>
-			e38: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x5f8
+			e38: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x600
      e3c:	91000000 	add	x0, x0, #0x0
-			e3c: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x5f8
+			e3c: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x600
      e40:	94000000 	bl	0 <panic>
 			e40: R_AARCH64_CALL26	panic
      e44:	aa1303e1 	mov	x1, x19
      e48:	90000000 	adrp	x0, 0 <task_entry_wrapper>
-			e48: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x5d0
+			e48: R_AARCH64_ADR_PREL_PG_HI21	.rodata.str1.8+0x5d8
      e4c:	b8404422 	ldr	w2, [x1], #4
      e50:	91000000 	add	x0, x0, #0x0
-			e50: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x5d0
+			e50: R_AARCH64_ADD_ABS_LO12_NC	.rodata.str1.8+0x5d8
      e54:	94000000 	bl	0 <uart_printf>
 			e54: R_AARCH64_CALL26	uart_printf
      e58:	17ffffee 	b	e10 <task_exit+0x24>
@@ -4094,7 +4094,7 @@ Disassembly of section .text:
     8025c760:	a9bb7bfd 	stp	x29, x30, [sp, #-80]!
     8025c764:	910003fd 	mov	x29, sp
     8025c768:	a90153f3 	stp	x19, x20, [sp, #16]
-    8025c76c:	b0018114 	adrp	x20, 8327d000 <wl_slots+0x640>
+    8025c76c:	b0018194 	adrp	x20, 8328d000 <wl_slots+0x640>
     8025c770:	aa0003f3 	mov	x19, x0
     8025c774:	91072281 	add	x1, x20, #0x1c8
     8025c778:	91003021 	add	x1, x1, #0xc
@@ -4108,7 +4108,7 @@ Disassembly of section .text:
     8025c798:	d53b4235 	mrs	x21, daif
     8025c79c:	d50342df 	msr	daifset, #0x2
     8025c7a0:	d53800a0 	mrs	x0, mpidr_el1
-    8025c7a4:	97f78847 	bl	8003e8c0 <cpu_logical_id>
+    8025c7a4:	97f78877 	bl	8003e980 <cpu_logical_id>
     8025c7a8:	71001c1f 	cmp	w0, #0x7
     8025c7ac:	540000cd 	b.le	8025c7c4 <sched_trace_ai_record_completion+0x64>
     8025c7b0:	d51b4235 	msr	daif, x21
@@ -4137,7 +4137,7 @@ Disassembly of section .text:
     8025c80c:	39010680 	strb	w0, [x20, #65]
     8025c810:	7900869f 	strh	wzr, [x20, #66]
     8025c814:	b9004682 	str	w2, [x20, #68]
-    8025c818:	97f943eb 	bl	800ad7c4 <slm_get_time_ns>
+    8025c818:	97f9441b 	bl	800ad884 <slm_get_time_ns>
     8025c81c:	f9416a64 	ldr	x4, [x19, #720]
     8025c820:	52803c07 	mov	w7, #0x1e0                 	// #480
     8025c824:	d2800e06 	mov	x6, #0x70                  	// #112
@@ -4156,7 +4156,7 @@ Disassembly of section .text:
     8025c858:	3901b285 	strb	w5, [x20, #108]
     8025c85c:	3901b683 	strb	w3, [x20, #109]
     8025c860:	7900de9f 	strh	wzr, [x20, #110]
-    8025c864:	97f841b9 	bl	8006cf48 <memset>
+    8025c864:	97f841e9 	bl	8006d008 <memset>
     8025c868:	d5033abf 	dmb	ishst
     8025c86c:	f8776b00 	ldr	x0, [x24, x23]
     8025c870:	91000400 	add	x0, x0, #0x1
@@ -4181,7 +4181,7 @@ Disassembly of section .text:
     8025c524:	a9007bfd 	stp	x29, x30, [sp]
     8025c528:	910003fd 	mov	x29, sp
     8025c52c:	a9025bf5 	stp	x21, x22, [sp, #32]
-    8025c530:	b0018115 	adrp	x21, 8327d000 <wl_slots+0x640>
+    8025c530:	b0018195 	adrp	x21, 8328d000 <wl_slots+0x640>
     8025c534:	910722a3 	add	x3, x21, #0x1c8
     8025c538:	91003063 	add	x3, x3, #0xc
     8025c53c:	a90153f3 	stp	x19, x20, [sp, #16]
@@ -4197,7 +4197,7 @@ Disassembly of section .text:
     8025c564:	d53b4237 	mrs	x23, daif
     8025c568:	d50342df 	msr	daifset, #0x2
     8025c56c:	d53800a0 	mrs	x0, mpidr_el1
-    8025c570:	97f788d4 	bl	8003e8c0 <cpu_logical_id>
+    8025c570:	97f78904 	bl	8003e980 <cpu_logical_id>
     8025c574:	71001c1f 	cmp	w0, #0x7
     8025c578:	54000b8c 	b.gt	8025c6e8 <sched_trace_ai_record_decision+0x1c8>
     8025c57c:	52980819 	mov	w25, #0xc040                	// #49216
@@ -4222,7 +4222,7 @@ Disassembly of section .text:
     8025c5c8:	b4000a1a 	cbz	x26, 8025c708 <sched_trace_ai_record_decision+0x1e8>
     8025c5cc:	b9400340 	ldr	w0, [x26]
     8025c5d0:	b9004700 	str	w0, [x24, #68]
-    8025c5d4:	97f9447c 	bl	800ad7c4 <slm_get_time_ns>
+    8025c5d4:	97f944ac 	bl	800ad884 <slm_get_time_ns>
     8025c5d8:	52803c03 	mov	w3, #0x1e0                 	// #480
     8025c5dc:	d2800202 	mov	x2, #0x10                  	// #16
     8025c5e0:	f9002700 	str	x0, [x24, #72]
@@ -4231,7 +4231,7 @@ Disassembly of section .text:
     8025c5ec:	910142b6 	add	x22, x21, #0x50
     8025c5f0:	8b160376 	add	x22, x27, x22
     8025c5f4:	aa1603e0 	mov	x0, x22
-    8025c5f8:	97f84254 	bl	8006cf48 <memset>
+    8025c5f8:	97f84284 	bl	8006d008 <memset>
     8025c5fc:	f94037e5 	ldr	x5, [sp, #104]
     8025c600:	b4000713 	cbz	x19, 8025c6e0 <sched_trace_ai_record_decision+0x1c0>
     8025c604:	d2800003 	mov	x3, #0x0                   	// #0
@@ -4262,7 +4262,7 @@ Disassembly of section .text:
     8025c668:	9101c3e1 	add	x1, sp, #0x70
     8025c66c:	8b000360 	add	x0, x27, x0
     8025c670:	d2803602 	mov	x2, #0x1b0                 	// #432
-    8025c674:	97f8422d 	bl	8006cf28 <memcpy>
+    8025c674:	97f8425d 	bl	8006cfe8 <memcpy>
     8025c678:	d5033abf 	dmb	ishst
     8025c67c:	f8796b80 	ldr	x0, [x28, x25]
     8025c680:	91000400 	add	x0, x0, #0x1
@@ -4300,7 +4300,7 @@ Disassembly of section .text:
     8025c700:	910883ff 	add	sp, sp, #0x220
     8025c704:	d65f03c0 	ret
     8025c708:	b900471f 	str	wzr, [x24, #68]
-    8025c70c:	97f9442e 	bl	800ad7c4 <slm_get_time_ns>
+    8025c70c:	97f9445e 	bl	800ad884 <slm_get_time_ns>
     8025c710:	52803c03 	mov	w3, #0x1e0                 	// #480
     8025c714:	d2800202 	mov	x2, #0x10                  	// #16
     8025c718:	f9002700 	str	x0, [x24, #72]
@@ -4309,7 +4309,7 @@ Disassembly of section .text:
     8025c724:	910142b6 	add	x22, x21, #0x50
     8025c728:	8b160376 	add	x22, x27, x22
     8025c72c:	aa1603e0 	mov	x0, x22
-    8025c730:	97f84206 	bl	8006cf48 <memset>
+    8025c730:	97f84236 	bl	8006d008 <memset>
     8025c734:	f94037e5 	ldr	x5, [sp, #104]
     8025c738:	b5fff673 	cbnz	x19, 8025c604 <sched_trace_ai_record_decision+0xe4>
     8025c73c:	d2803c00 	mov	x0, #0x1e0                 	// #480
