@@ -129,6 +129,7 @@ static void nop_entry(void *arg)
 #define RI_S6_PINNED_ISOLATED     719u   /* round 3: pinned to CPU 1 */
 #define RI_S6_MULTI_ISOLATED      720u   /* round 4; fenced in round 5 */
 #define RI_S6_FFI_CREATE_GET      721u   /* round 4: #1513 create -> get */
+#define RI_S6_MIXED_PRIO          722u   /* #1515: CRITICAL, switch-in -> record */
 
 #if defined(CONFIG_RACE_INJECT)
 #define TEST_RACE_WINDOW_US 20000u
@@ -2378,13 +2379,22 @@ static void test_no_starvation(void)
 #define STRESS_TASK_COUNT 5
 static volatile int stress_order[STRESS_TASK_COUNT];
 static volatile int stress_index = 0;
+static volatile uint64_t stress_crit_switches;  /* CRITICAL's switch-ins at its record */
 
 /* Task records its priority when it starts */
 static void stress_order_task(void *arg)
 {
     int priority = (int)(uintptr_t)arg;
 
+    if (priority == TASK_PRIORITY_CRITICAL) {
+        /* #1515: RACE_INJECT=ON holds the task here for two tick periods. */
+        TEST_RACE_WINDOW(RI_S6_MIXED_PRIO);
+    }
+
     irq_flags_t flags = spin_lock_irqsave(&test_lock);
+    if (priority == TASK_PRIORITY_CRITICAL) {
+        stress_crit_switches = task_current()->switches;
+    }
     if (stress_index < STRESS_TASK_COUNT) {
         stress_order[stress_index++] = priority;
     }
@@ -2400,13 +2410,22 @@ static void stress_order_task(void *arg)
  * Test: Stress test with mixed priorities and deadlines
  *
  * Creates 5 tasks with different priorities on the same CPU.
- * Verifies they execute in strict priority order.
+ * Verifies they execute in priority order.
  * One LOW priority task has an urgent deadline and should be boosted.
+ *
+ * The boosted LOW and CRITICAL are then equals (7), and equals take turns:
+ * a tick puts the running task behind its peer. CRITICAL is queued first, so
+ * it is switched in first, but a tick between that switch-in and its record
+ * lets LOW record first (#1515). The test accepts that order only if
+ * CRITICAL had already had a turn, that is if it was switched in at least
+ * twice by the time it records. LOW picked ahead of CRITICAL still fails,
+ * unless ticks also interrupt both tasks.
  */
 static void test_stress_mixed_priorities(void)
 {
     /* Reset tracking */
     stress_index = 0;
+    stress_crit_switches = 0;
     for (int i = 0; i < STRESS_TASK_COUNT; i++) {
         stress_order[i] = -1;
     }
@@ -2493,12 +2512,17 @@ static void test_stress_mixed_priorities(void)
      * Verify priority ordering:
      * stress_order[0] should be CRITICAL (7)
      * stress_order[1] should be boosted LOW (effective 7, recorded as 2)
+     *   (these two swapped if a tick ended CRITICAL's turn, see above)
      * stress_order[2] should be HIGH (6)
      * stress_order[3] should be NORMAL (4)
      * stress_order[4] should be IDLE (0)
      */
-    TEST_ASSERT_EQUAL_INT(7, stress_order[0]);  /* CRITICAL first */
-    TEST_ASSERT_EQUAL_INT(2, stress_order[1]);  /* Boosted LOW second (records base pri) */
+    if (stress_order[0] == 2 && stress_crit_switches >= 2) {
+        TEST_ASSERT_EQUAL_INT(7, stress_order[1]);  /* CRITICAL, after its peer's turn */
+    } else {
+        TEST_ASSERT_EQUAL_INT(7, stress_order[0]);  /* CRITICAL first */
+        TEST_ASSERT_EQUAL_INT(2, stress_order[1]);  /* Boosted LOW second (records base pri) */
+    }
     TEST_ASSERT_EQUAL_INT(6, stress_order[2]);  /* HIGH third */
     TEST_ASSERT_EQUAL_INT(4, stress_order[3]);  /* NORMAL fourth */
     TEST_ASSERT_EQUAL_INT(0, stress_order[4]);  /* IDLE last */
