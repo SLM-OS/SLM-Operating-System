@@ -72,9 +72,12 @@ fake_qemu 124 "booting\\n"
 run 1
 check "a timeout fails" failed
 check "  and says TIMEOUT" says "TIMEOUT - Tests did not complete within 120s"
-fake_qemu 3 "KERNEL PANIC: x\\n"
-run 1
-check "a panic fails" says "CRASHED - Kernel panic"
+for crash in "KERNEL PANIC:Kernel panic" "PAGE FAULT:Kernel page fault detected"; do
+    fake_qemu 3 "${crash%%:*}: x\\n"
+    run 1
+    check "a ${crash%%:*} fails" failed
+    check "  and says so" says "CRASHED - ${crash#*:}"
+done
 
 echo "test-verdict: ARM64 (pass code 0)"
 fake_qemu 0 ""
@@ -102,10 +105,18 @@ fi
 
 echo "test-verdict: Makefile wiring"
 mk=$ROOT/Makefile
+# Whole lines, tab included (#1630): a `|| true` after the verdict or a `-`
+# before the recipe line would make a failed run pass.
+line_count() { grep -cxF "$1" "$mk"; }   # line_count <whole Makefile line>
+tab=$'\t'
 check "x86-64 run goes to the verdict with pass code 1" \
-    grep -qF 'bash scripts/test-verdict.sh $$? 1 $(TEST_OUTPUT) $(TEST_TIMEOUT)' "$mk"
+    [ "$(line_count "${tab}bash scripts/test-verdict.sh \$\$? 1 \$(TEST_OUTPUT) \$(TEST_TIMEOUT)")" = 1 ]
 check "ARM64 run goes to the verdict with pass code 0" \
-    grep -qF 'bash scripts/test-verdict.sh $$? 0 $(TEST_OUTPUT) $(TEST_TIMEOUT)' "$mk"
+    [ "$(line_count "${tab}bash scripts/test-verdict.sh \$\$? 0 \$(TEST_OUTPUT) \$(TEST_TIMEOUT)")" = 1 ]
+check "make does not ignore either run's exit status" \
+    [ "$(line_count "${tab}@\$(QEMU_GUARD) timeout \$(TEST_TIMEOUT) \$(QEMU) \\")" = 2 ]
+check "the output goes to the verdict's file, nothing between the two" \
+    [ "$(grep -xF -A1 "${tab}${tab}> \$(TEST_OUTPUT) 2>&1; \\" "$mk" | grep -c "^${tab}bash scripts/test-verdict.sh ")" = 2 ]
 check "no other PASSED verdict left in the Makefile" \
     bash -c "! grep -q 'PASSED - ' '$mk'"
 
@@ -132,6 +143,8 @@ check "  and shows the per-test lines" says "[FILTER] [PASS] test_x: runs=20 pas
 ri 0 "$(ri_line '[PASS]' 0 0 20)$PASS_LINE\\n"
 check "a run whose tests were ignored fails" [ "$VRC" -ne 0 ]
 check "  and says so" says "FAILED - ignored"
+ri 1 "$(ri_line '[PASS]' 20 0 0)$PASS_LINE\\n"
+check "exit 1 fails even with the all-passed line" failed
 ri 1 "$(ri_line '[FAIL]' 19 1 0)[FAIL] 1 total failure(s)\\n"
 check "a failing test fails" failed
 
