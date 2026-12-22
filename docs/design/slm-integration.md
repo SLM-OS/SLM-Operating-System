@@ -278,9 +278,10 @@ argmax agreed on 27 steps before and after the change, with the same step
 differing. Query heads that share a KV head go through the cache three at a time
 (`kv_attn.rs`), and SwiGLU, the softmax, RMSNorm, the residual adds and RoPE
 have kernels too (`vec_ops.rs`, #1633). Their `exp` is a polynomial within
-1 ULP of `libm::expf` wherever the result is a normal number, checked for every
-such FP32 input; below about -87.34, where the true result is subnormal or
-smaller, it returns 0. Still scalar: the Q8_K activation quantiser.
+1 ULP of `libm::expf` wherever the result is a normal number (checked for every
+FP32 input from 2^-26 to 128 in magnitude, sampled outside); below about -87.34,
+where the true result is subnormal or smaller, it returns 0. Still scalar: the
+Q8_K activation quantiser.
 
 **Per-op hybrid path.** The forward loop of the CPU path with five operators
 (`rmsnorm_hybrid`, `embedding_lookup_hybrid`, `gqa_decode_hybrid`,

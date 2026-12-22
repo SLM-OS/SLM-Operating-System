@@ -99,12 +99,12 @@ too, but rounds its result to FP16: compared with `main`'s formula and
 throwaway test, not in the tree).
 
 The new `exp` is within 1 ULP of `libm::expf` wherever the result is a normal
-number, checked for every such F32 input (host test
-`exp_is_close_to_libm_for_every_input`, ignored by default, 16.5 s). For `x`
-below about -87.34 the true result is subnormal or smaller and the new `exp`
-returns 0, less than 2^-126 off. Where the result is about 1, 0 or infinity the
-test samples every 4099th input. On ARM64 and x86-64 every result is that of
-the scalar reference, bit for bit.
+number. The host test `exp_is_close_to_libm_for_every_input` (ignored by
+default, 16.5 s) checks every F32 input from 2^-26 to 128 in magnitude and every
+4099th outside, where the result is 1, 0, infinity or NaN. For `x` below about
+-87.34 the true result is subnormal or smaller and the new `exp` returns 0, less
+than 2^-126 off. On ARM64 and x86-64 every result is that of the scalar
+reference, bit for bit.
 
 **On this prompt, `main` and the branch are equally close to llama.cpp.**
 Teacher-forced on llama.cpp's own 200 tokens, x86-64 host:
