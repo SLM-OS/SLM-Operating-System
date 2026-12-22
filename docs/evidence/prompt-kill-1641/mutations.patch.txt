@@ -1,0 +1,123 @@
+diff --git a/kernel/src/kill_defer.c b/kernel/src/kill_defer.c
+index 73291789..a0505e0a 100644
+--- a/kernel/src/kill_defer.c
++++ b/kernel/src/kill_defer.c
+@@ -58,6 +58,7 @@ static_assert(MAX_TASKS <= (1u << KD_BY_IDX_BITS), "a claimant's slot must fit t
+ /* How much longer than its wait a kill tries to stop a task that holds a
+  * pi_mutex it took inside its section. */
+ #define KD_FORCE_RETRY_MS   1000u
++#include "../../build/kd_mut.h"
+ 
+ static uint64_t kd_word[MAX_TASKS];
+ 
+@@ -87,7 +88,7 @@ static inline uint64_t kd_make(uint32_t gen, uint32_t bits)
+  * occupant's word or empty. */
+ static inline uint32_t kd_bits(uint64_t w, uint32_t gen)
+ {
+-    return (uint32_t)(w >> 32) == gen ? (uint32_t)w & KD_BITS : 0u;
++    return (KD_MUT == 43 || (uint32_t)(w >> 32) == gen) ?(uint32_t)w & KD_BITS : 0u;
+ }
+ 
+ static bool kd_index(const struct task *t, uint32_t *idx)
+@@ -137,7 +138,7 @@ static bool kd_requester_gone(uint64_t w)
+ static bool kd_claim_is_dead(uint64_t w, const struct task *target)
+ {
+     /* The claimant first: once it is gone it changes the target no more. */
+-    if (!kd_requester_gone(w)) {
++    if (KD_MUT == 2 || !kd_requester_gone(w)) {
+         return false;
+     }
+     const task_state_t st = __atomic_load_n(&target->state, __ATOMIC_ACQUIRE);
+@@ -231,7 +232,9 @@ void kill_defer_exit(void)
+          * at the request). task_kill() refuses such a task, and so does this:
+          * the request is dropped and task_kill_deferring() returns
+          * TASK_KILL_HOLDS_LOCK. */
+-        __atomic_store_n(&kd_word[i], 0u, __ATOMIC_RELEASE);
++        if (KD_MUT != 41) {
++            __atomic_store_n(&kd_word[i], 0u, __ATOMIC_RELEASE);
++        }
+         WARN("kill of task '%s' (id=%u) refused at the end of its prompt: it "
+              "holds a pi_mutex", self->name, self->id);
+         return;
+@@ -269,7 +272,7 @@ static bool kd_force(struct task *t, uint32_t generation, uint32_t waited_ms,
+     strncpy(name, t->name, sizeof(name) - 1u);
+     name[sizeof(name) - 1u] = '\0';
+ 
+-    const int r = task_kill(t, generation);
++    const int r = KD_MUT == 61 ? TASK_KILL_REFUSED : task_kill(t, generation);
+     switch (r) {
+     case TASK_KILL_OK:
+         WARN("kill: task '%s' (id=%u) did not stop within %u ms; killed "
+@@ -324,7 +327,7 @@ static int kill_deferring(struct task *t, uint32_t generation, uint32_t i, uint3
+ #else
+             const bool use_bound = true;
+ #endif
+-            if ((bits & KD_IN) && use_bound) {
++            if ((bits & KD_IN) && use_bound && KD_MUT != 7) {
+                 const uint32_t bound = __atomic_load_n(&kd_section[i].bound_ms, __ATOMIC_ACQUIRE);
+                 ms = bound > ms ? bound : ms;
+             }
+@@ -352,7 +355,8 @@ static int kill_deferring(struct task *t, uint32_t generation, uint32_t i, uint3
+             /* Inside a section. A pi_mutex held since before it cannot be
+              * given back by the section's return path, so task_kill() would
+              * refuse at the end: refuse now, and let the prompt go on. */
+-            if (__atomic_load_n(&kd_section[i].outer_mutexes, __ATOMIC_ACQUIRE) != 0u &&
++            if (KD_MUT != 5 &&
++                __atomic_load_n(&kd_section[i].outer_mutexes, __ATOMIC_ACQUIRE) != 0u &&
+                 __atomic_load_n(&t->pi_mutexes_held, __ATOMIC_RELAXED) != 0u) {
+                 if (__atomic_load_n(&kd_word[i], __ATOMIC_ACQUIRE) == w) {
+                     return TASK_KILL_HOLDS_LOCK;
+@@ -380,8 +384,9 @@ static int kill_deferring(struct task *t, uint32_t generation, uint32_t i, uint3
+         __atomic_store_n(&kd_claim_held, false, __ATOMIC_RELEASE);
+ #endif
+         const int rc = task_kill(t, generation);
+-        if (rc == TASK_KILL_REFUSED || rc == TASK_KILL_HOLDS_LOCK || rc == TASK_KILL_BUSY ||
+-            rc == TASK_KILL_INCONSISTENT) {
++        if ((KD_MUT != 42 && (rc == TASK_KILL_REFUSED || rc == TASK_KILL_HOLDS_LOCK ||
++                              rc == TASK_KILL_BUSY || rc == TASK_KILL_INCONSISTENT)) ||
++            (KD_MUT == 1 && rc == TASK_KILL_LEAKED)) {
+             /* The task lives on and may prompt again. Not for LEAKED: that
+              * task is TERMINATED and may still run for a moment, and must
+              * not open a section there. */
+diff --git a/runtime/src/kernel_ffi.rs b/runtime/src/kernel_ffi.rs
+index f45a2f6f..8cdcfe0a 100644
+--- a/runtime/src/kernel_ffi.rs
++++ b/runtime/src/kernel_ffi.rs
+@@ -750,7 +750,11 @@ impl Drop for CpuBoost {
+ ///
+ /// `f`'s result must not own anything that needs dropping: the task may end
+ /// before the caller sees it.
++pub const KD_MUT: u32 = include!("../../build/kd_mut.rs");
+ pub fn kill_deferred<R: Copy, F: FnOnce() -> R>(f: F) -> Option<R> {
++    if KD_MUT == 4 {
++        return Some(f());
++    }
+     // SAFETY: no arguments; the kernel records the calling task.
+     if !unsafe { kill_defer_enter() } {
+         return None;
+@@ -784,7 +788,10 @@ pub fn task_token() -> u64 {
+ 
+ /// Whether the task `token` names was killed or ended: what it held, it no
+ /// longer uses.
+-pub fn task_gone(token: u64) -> bool {
++pub fn task_gone(_t: u64) -> bool {
++    KD_MUT != 62 && task_gone_real(_t)
++}
++pub fn task_gone_real(token: u64) -> bool {
+     // SAFETY: takes any value; reads a task slot the kernel checks.
+     unsafe { kill_defer_task_gone(token) }
+ }
+diff --git a/runtime/src/lib.rs b/runtime/src/lib.rs
+index b780aa80..9f27bb31 100644
+--- a/runtime/src/lib.rs
++++ b/runtime/src/lib.rs
+@@ -6758,6 +6758,9 @@ pub unsafe extern "C" fn rust_slm_load(
+ /// already pending.
+ #[cfg(feature = "slm")]
+ fn in_long_kill_section(f: impl FnOnce() -> i32) -> i32 {
++    if kernel_ffi::KD_MUT == 3 {
++        return f();
++    }
+     kernel_ffi::kill_deferred(|| {
+         kernel_ffi::set_kill_bound_ms(kernel_ffi::KILL_BOUND_LONG_MS);
+         rust_slm_recover_killed();

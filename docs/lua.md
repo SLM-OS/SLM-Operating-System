@@ -148,8 +148,10 @@ that for up to 1 s and returns `false` if the task is still running then. It
 also refuses an unknown or finished id, the calling task, the idle tasks and a
 task that holds a `pi_mutex`. A task inside an SLM prompt is asked to stop and
 ends once the prompt has given back what it held, as for the shell's `kill`
-(#1636); the call waits up to 5 s for that and returns `false` if the prompt
-has not stopped by then (the task still ends when it does).
+(#1636). If the prompt has not stopped after 20 s (5 s for a session on
+the CPU path), the task is killed by force and the call returns `true`; the
+prompt's session then needs a reload (`slm close`, `slm launch`), as
+[`shell.md`](shell.md) describes for `kill` (#1641).
 
 A killed Lua task gives back its context slot, its Lua memory and its message
 subscriptions (#1555), but none of its Lua code runs after the kill: `__gc`

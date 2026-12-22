@@ -999,6 +999,7 @@ set(KERNEL_SOURCES
     kernel/src/shell_clocks.c
     kernel/src/shell_exec.c
     kernel/src/kill_defer.c
+    kernel/src/input_wait.c
     kernel/src/shell_component.c
     kernel/src/shell_top.c
     # NOTE: kernel/src/slm_shell.c is built as a separate static
@@ -1232,6 +1233,7 @@ set(TEST_SOURCES
     kernel/tests/test_lua_task_kill.c
     kernel/tests/test_cpu_boost.c
     kernel/tests/test_prompt_kill.c
+    kernel/tests/test_input_wait.c
     kernel/tests/test_model_engine.c
     kernel/tests/test_gpu.c
     kernel/tests/test_vfs.c
@@ -1389,6 +1391,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_coop_preempt.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_cpu_supervisor.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_mpidr_lookup.c>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_event_wait.c>
     # UEFI-direct relocation decision (#26) — same platforms as efi_stub.c
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_efi_reloc.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_boot_models.c>
