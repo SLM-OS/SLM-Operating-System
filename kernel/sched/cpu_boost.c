@@ -645,9 +645,7 @@ static void answer_request(void)
     uint32_t got_hz = 0;
     switch (req.mode) {
     case CPU_BOOST_AUTO:
-        if (mode == CPU_BOOST_MANUAL) {
-            forget_rates();
-        }
+        /* set_manual() already left every rate to be set again. */
         mode = CPU_BOOST_AUTO;
         break;
     case CPU_BOOST_FIXED:
