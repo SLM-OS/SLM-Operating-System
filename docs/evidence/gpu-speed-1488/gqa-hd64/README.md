@@ -37,3 +37,6 @@ MAXN_SUPER with `jetson_clocks`. The kernels are the shipped SASS
   and the Qwen run at about 49.7 C: the cool-down stopped at its 5-minute
   limit. The 40.8 C reading is from the failed first attempt.
 - `check-before.txt`, `check-after.txt`: the board's boot state, unchanged.
+
+In both `env.log` files the board's hostname is replaced with `HOST`. That is
+the only edit to the logs.
