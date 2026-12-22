@@ -3,7 +3,8 @@
 Each ADR records one decision: the situation that forced it, what was
 decided, what else was considered, and what follows from it. ADRs 0001 to
 0008 and 0018 were written when the decision was made (from 2026-11-07 on;
-0008 on 2026-11-14, 0018 on 2026-12-04). ADRs 0009 to 0017 were backfilled
+0008 on 2026-11-14, 0018 on 2026-12-04). ADR 0019 is a proposal, written before
+the decision (2026-12-22). ADRs 0009 to 0017 were backfilled
 in November 2026 from git history, issues, PRs and documentation. Points the record did not settle were answered
 by the user on 2026-11-14 and are cited as "(user, 2026-11-14)"; where
 the answer is that something was not recorded, the ADR says so. The system overview
@@ -31,6 +32,7 @@ is `docs/architecture.md`.
 | [0016](0016-compiled-c-model-weights.md) | Policy model weights are compiled into the image, runtime blobs override (runtime loading preferred, #1253) | accepted (backfilled), regretted |
 | [0017](0017-hailo-path.md) | Drive the Pi 5 Hailo-8L NPU from a native bare-metal driver, without HailoRT | deprecated; frozen (#1254), [shelved](../hailo.md) 2026-12-21 |
 | [0018](0018-jetson-uefi-direct-only.md) | Jetson boots UEFI-direct only; any other entry is refused (supersedes 0010; x86-64 kexec stays as a lab harness) | accepted |
+| [0019](0019-user-mode-isolation.md) | The remote shell, models and network services move to user-mode processes, in six stages (#29, epic #1672) | proposed (2026-12-22), not started |
 
 ## Format
 
@@ -70,4 +72,4 @@ The coherency ADR was renumbered to 0007 afterwards (commit `5d70fdbd`,
 reserved this way for gauntlet Brief 5, which wrote it as
 `0008-switch-in-window.md` (#1234).
 
-*Last updated: 8 December 2026*
+*Last updated: 22 December 2026*
