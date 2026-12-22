@@ -904,6 +904,7 @@ static struct {
     bool no_gqa_hmma; /* an operator library from before #1167 */
     bool no_gqa_w8;
     uint32_t last_sass; /* the last kernel looked up */
+    bool last_launch_writes; /* a completed step's last launch stores a zero */
 } g_fk;
 
 static int fk_tlb(void)
@@ -936,6 +937,43 @@ static bool fk_contig(const void *p, uint64_t len)
     return !g_fk.scattered;
 }
 
+static uint32_t *fk_gpu_word(uint64_t va)
+{
+    uint64_t pa = ga10b_vm_lookup(&g_pm_ops, &g_vm, va);
+    return pa != 0u ? (uint32_t *)pm_p2c(NULL, pa) : NULL;
+}
+
+/* The fake GPU computes nothing, but a step that ran has written its logits:
+ * store 0.0f where the last launch of the submitted pushbuffer puts its first
+ * output (`out` is the third kernel argument of a matmul and of an add). */
+static void fk_run_last_launch(uint64_t gp)
+{
+    uint64_t pb = gp & 0xFFFFFFFFFCull;
+    uint32_t dwords = (uint32_t)(gp >> 42) & 0x1FFFFFu;
+    uint64_t qmd_va = 0;
+    for (uint32_t i = 0; i + 1u < dwords; i++) {
+        const uint32_t *w = fk_gpu_word(pb + 4u * i);
+        const uint32_t *next = fk_gpu_word(pb + 4u * (i + 1u));
+        if (w && next && *w == HDR_PCAS_A) {
+            qmd_va = (uint64_t)*next << 8;
+        }
+    }
+    const uint32_t *qmd = fk_gpu_word(qmd_va);
+    if (!qmd) {
+        return;
+    }
+    uint64_t cbuf = qmd[GA10B_QMD_CBUF_ADDR_LO_BASE / 32u] |
+                    ((uint64_t)(qmd[GA10B_QMD_CBUF_ADDR_HI_BASE / 32u] & 0x1FFFFu) << 32);
+    const uint32_t *arg = fk_gpu_word(cbuf + 0x170u);
+    if (!arg) {
+        return;
+    }
+    uint32_t *out = fk_gpu_word(arg[0] | ((uint64_t)arg[1] << 32));
+    if (out) {
+        *out = 0u;
+    }
+}
+
 static int fk_submit(uint64_t gp, const volatile void *slot, uint32_t payload, uint32_t ms)
 {
     (void)ms;
@@ -954,6 +992,9 @@ static int fk_submit(uint64_t gp, const volatile void *slot, uint32_t payload, u
         g_fk.mode = FAKE_COMPLETE;
     }
     if (g_fk.mode == FAKE_COMPLETE) {
+        if (g_fk.last_launch_writes) {
+            fk_run_last_launch(gp);
+        }
         *(volatile uint32_t *)slot = payload;
         /* Timestamps 50 us apart. */
         *((volatile uint64_t *)slot + 1) = 1000050u;
@@ -2279,6 +2320,46 @@ static void test_e2e_hang_falls_back_to_cpu(void)
     fake_down();
 }
 
+/* #1166 through the production FFI: a step that completes without writing its
+ * logits fails, and the CPU path answers. Without the check the prompt would
+ * be sampled from whatever the buffer held. */
+static void test_e2e_unwritten_logits_fall_back_to_cpu(void)
+{
+    uint8_t text[64];
+    uint32_t want[MAX_TOKENS];
+    int32_t text_len = rust_slm_golden_record(slm_golden_greedy_start, greedy_len(),
+                                              "prompt.text", text, sizeof(text));
+    TEST_ASSERT_TRUE(text_len > 0);
+    int32_t wb = rust_slm_golden_record(slm_golden_greedy_start, greedy_len(),
+                                        "greedy.tokens", (uint8_t *)want, sizeof(want));
+    TEST_ASSERT_TRUE(wb > 0);
+    uint32_t want_count = (uint32_t)wb / 4u;
+
+    fake_up();
+    int idx = -1;
+    tiny_load(&idx);
+    int32_t s = -1;
+    open_greedy(idx, &s);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_configure((uint32_t)s, SLM_GPU_ON, 4u));
+    collected_t got = { .count = 0 };
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_prompt_ex((uint32_t)s, text, (size_t)text_len,
+                                                SLM_PROMPT_RAW, want_count, collect_cb, NULL,
+                                                &got));
+    TEST_ASSERT_EQUAL_UINT32(1, g_fk.submits);
+    TEST_ASSERT_EQUAL_UINT32(want_count, got.count);
+    for (uint32_t i = 0; i < want_count; i++) {
+        TEST_ASSERT_EQUAL_UINT32(want[i], got.ids[i]);
+    }
+    SlmSessionGpuC g;
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_gpu_info((uint32_t)s, &g));
+    TEST_ASSERT_EQUAL_UINT32(SLM_PATH_CPU, g.path);
+    TEST_ASSERT_EQUAL_STRING("GPU step wrote no logits", g.note);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close((uint32_t)s));
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_unload((uint32_t)idx));
+    rust_slm_test_reset();
+    fake_down();
+}
+
 /* #1171 through the production FFI: the first step hangs and the backend
  * recovers the channel. The decoder builds the program again and the
  * session stays on the GPU: two opens, the dead one closed without a leak,
@@ -2299,6 +2380,7 @@ static void test_e2e_hang_recovers_and_stays_on_the_gpu(void)
     g_fk.mode = FAKE_HANG;
     g_fk.hang_once = true;
     g_fk.recover_rc = 0;
+    g_fk.last_launch_writes = true;
     collected_t got = { .count = 0 };
     int32_t rc = rust_slm_prompt_ex((uint32_t)s, text, (size_t)text_len, SLM_PROMPT_RAW,
                                     4u, collect_cb, NULL, &got);
@@ -2377,6 +2459,7 @@ static void test_e2e_gpu_prompt_leaves_the_cpu_clock_alone(void)
         g_clk_hz = 1500000000u;
         TEST_ASSERT_EQUAL_INT(0, cpu_boost_start(&g_clk_ops));
         fake_up();
+        g_fk.last_launch_writes = true;
         int idx = -1;
         tiny_load(&idx);
         int32_t s = -1;
@@ -2439,6 +2522,7 @@ static void test_e2e_unload_waits_for_a_deferred_close(void)
 static void test_e2e_golden_reports_divergence(void)
 {
     fake_up();
+    g_fk.last_launch_writes = true;
     int idx = -1;
     tiny_load(&idx);
     SlmGpuGoldenReport r;
@@ -2498,6 +2582,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_tlb_failure_on_close_keeps_weights_mapped);
     RUN_TEST(test_e2e_build);
     RUN_TEST(test_e2e_hang_falls_back_to_cpu);
+    RUN_TEST(test_e2e_unwritten_logits_fall_back_to_cpu);
     RUN_TEST(test_e2e_hang_recovers_and_stays_on_the_gpu);
     RUN_TEST(test_e2e_gpu_prompt_leaves_the_cpu_clock_alone);
     RUN_TEST(test_e2e_unload_waits_for_a_deferred_close);
