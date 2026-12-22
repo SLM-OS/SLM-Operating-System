@@ -114,7 +114,8 @@ def slmos(ip, cyc, models):
         log.state(f'{model} outcheck', out)
         print(cyc, model, 'outcheck', ' '.join(re.findall(r'\b(?:PASS|FAIL)\b.*', out))[:200], flush=True)
         sh.cmd('slm close 0')
-        sh.cmd('slm unload 0')
+        if model != models[-1]:  # minutes long (LOG.md), and the board is powered off next
+            sh.cmd('slm unload 0')
     pr.slm_state(log, sh, 'end')
     sh.close()
 
