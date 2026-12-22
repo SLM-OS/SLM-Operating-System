@@ -56,3 +56,12 @@ Times are UTC, 2026-12-22.
   back averaged. They were asked again in shorter pieces; no reading is lost.
 - 15:18 Cycle 5 ends. Board restored (`boards/nano2-check-after-baseline.txt`),
   powered off and released at 15:21.
+- 15:21 `make test` with `main` merged in (`3563c53c`) passes within its normal
+  time limit (rc 0).
+- 15:22-15:49 #1541: three warm resets and one cold boot of the diagnostic
+  image. No slowdown (`warm-reset/README.md`), so the comparison stopped there
+  and the rate re-request was not run. Planned were several boots of each arm;
+  the cold arm has one, next to the baseline's five. `clocks debug` answered
+  every read on these boots, which is the first hardware run of the late-reply
+  fix; no reply was late, so the fix's own path was not exercised. Board
+  restored (`boards/nano2-check-after-1541.txt`), powered off and released.
