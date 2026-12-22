@@ -35,3 +35,36 @@ changed line and was reverted afterwards.
    short that no worker was still in one when the caller returned.
 
 Without the errors the same tests pass (`make test`, ARM64 and x86-64).
+
+A worker's CPU that stops: two more errors, each run once on 2026-12-21 on top
+of commit cc3a9677 (QEMU ARM64, 4 CPUs, make test FAULT_DUMP_SELFTEST=ON
+TEST_FILTER=test_workers_on_cpus_that_stop). The test stops CPU 1 with a page
+fault, CPU 2 with a breakpoint exception and CPU 3 with the stack-overflow
+panic in schedule().
+
+3. STOPPED CPU NOT REPORTED
+   fault_dump_end() without its call of cpu_par_cpu_lost().
+
+    FAILED at kernel/tests/test_cpu_par.c:312 - the caller never came back from the loop
+  cpu_par stop 0: CPU 1 stopped, 4 lanes, lost CPUs 0x0, 0 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:893
+  [ITER 1/1]  [FAIL] test_workers_on_cpus_that_stop (11005852 us)
+
+4. TERMINATED WORKER ON A STOPPED CPU NOT COUNTED AS ENDED
+   task_never_runs(): `& 0u` instead of `& 1u` in the test of the pinned CPU.
+
+  cpu_par stop 0: CPU 1 stopped, 4 lanes, lost CPUs 0x2, 1 loops redone
+  cpu_par stop 1: CPU 2 stopped, 3 lanes, lost CPUs 0x6, 2 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:312 - the caller never came back from the loop
+  cpu_par stop 2: CPU 3 stopped, 2 lanes, lost CPUs 0xe, 2 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:893
+  [ITER 1/1]  [FAIL] test_workers_on_cpus_that_stop (11084916 us)
+
+Without the errors, on ARM64:
+
+  cpu_par stop 0: CPU 1 stopped, 4 lanes, lost CPUs 0x2, 1 loops redone
+  cpu_par stop 1: CPU 2 stopped, 3 lanes, lost CPUs 0x6, 2 loops redone
+  cpu_par stop 2: CPU 3 stopped, 2 lanes, lost CPUs 0xe, 3 loops redone
+  [ITER 1/1]  [PASS] test_workers_on_cpus_that_stop (2106998 us)
+
+It passes on x86-64 as well.
