@@ -2945,18 +2945,24 @@ static void test_busy_constant_work_settles(void)
     }
 
     /* Where some loads end up: work in per mille of a CPU at the low clocks. */
-    bool idle = false, part = false, full = false, light = true, network = true;
+    bool idle = false, part = false, full = false, network = true;
     (void)run_constant_work(50u, 237u, 20u, &idle);
     (void)run_constant_work(600u, 237u, 20u, &part);
     (void)run_constant_work(1000u, 237u, 20u, &full);
-    (void)run_constant_work(300u, 237u, 20u, &light);       /* 13 % at the high clocks */
     (void)run_constant_work(1200u, 414u, 20u, &network);    /* 420 Mbit/s: 29 % there */
+    /* A CPU that was busy and then has less to do. */
+    sim_reset(false);
+    sim_run(10u, 1000u, 237u, 0u);
+    const bool busy = sim.high;
+    sim_run(10u, 450u, 237u, 0u);
+    const bool light = sim.high;
     sim_end();
     TEST_ASSERT_TRUE_MESSAGE(bad_speedup == 0, "constant work moves the clocks for ever");
     TEST_ASSERT_FALSE_MESSAGE(idle, "5 % raised the clocks");
     TEST_ASSERT_FALSE_MESSAGE(part, "60 % at the low clocks raised them");
     TEST_ASSERT_TRUE_MESSAGE(full, "a full CPU did not raise them");
-    TEST_ASSERT_FALSE_MESSAGE(light, "13 % kept them up");
+    TEST_ASSERT_TRUE_MESSAGE(busy, "a full CPU did not raise them");
+    TEST_ASSERT_FALSE_MESSAGE(light, "19 % kept them up");
     TEST_ASSERT_TRUE_MESSAGE(network, "29 % did not keep them up");
 }
 
