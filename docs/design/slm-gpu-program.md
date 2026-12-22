@@ -199,7 +199,7 @@ built for the other head dim.
 
 `_hmma_dec_hd64` takes 8 M rows (rows times group), which two rows of Llama
 fill. With half the rows of the head dim 128 tile, one CTA writes 32 output
-dims instead of 16 in 8.7 KB of shared memory, so a KV head needs two CTAs.
+dims instead of 16 in 8.5 KB (8704 bytes) of shared memory, so a KV head needs two CTAs.
 `_hmma_pf_hd64` has the prefill grid and block of the head dim 128 kernel.
 
 Bytes read per layer, from the kernel sources, for T positions:
@@ -217,8 +217,11 @@ to come from DRAM once they no longer fit in the L2.
 
 Kernel times on the board (`run-gqa-bench.sh`, the shipped SASS under SD
 Linux, one cold boot, 2026-12-22, GPU 1020 MHz, memory 3199 MHz, L2 scrubbed
-before each launch, median of 21, microseconds per layer; decode is 1 row,
-prefill 64 rows):
+before each launch, microseconds per launch, one launch per layer; decode is
+1 row, prefill 64 rows). Each figure is the median over 21 runs times the
+layers: 336 launches for Llama, 588 for Qwen. It includes the launch and the
+two events around it. For an empty kernel these take about 3.6 us with the
+decode grid, and with the prefill grid 15.4 us for Llama and 8.4 us for Qwen:
 
 | Positions | Llama decode, `_w8` | Llama decode, `_hd64` | Llama prefill, `_w8` | Llama prefill, `_hd64` | Qwen decode | Qwen prefill |
 |---|---|---|---|---|---|---|
@@ -227,8 +230,9 @@ prefill 64 rows):
 | 2048 | 819 | 57.7 | 34320 | 282 | 49.3 | 257 |
 | 4096 | 1627 | 104 | 68741 | 540 | 91.4 | 496 |
 
-All 118 checks of the head dim 64 kernels and 102 of the head dim 128 ones
-passed, and the wrong kernels failed. Two CTAs of 32 dims beat four of 16 at
+All 118 checks at head dim 64 and 102 at 128 passed, and the wrong kernels
+failed. Those counts include the comparison kernels (`_p16`, `_s16`), which
+are not in the operator library. Two CTAs of 32 dims beat four of 16 at
 every length in decode (57.7 against 93.2 at 2048), so the mapping stays.
 These are kernel times under CUDA, not SLM-OS token times. Logs:
 `docs/evidence/gpu-speed-1488/gqa-hd64/`.

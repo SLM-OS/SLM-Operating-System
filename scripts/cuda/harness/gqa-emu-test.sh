@@ -4,8 +4,9 @@
 #   1. gqa_emu_test on scripts/cuda/slm/slm_gqa_hmma.cu: every case of
 #      gqa_check.h, lane by lane, must pass (--quick: KV up to 600 only).
 #   2. Mutants of the source must fail, which shows the checks can see each
-#      class of defect. Three run on the head dim 128 and on the 64 shapes:
+#      class of defect. Four run on the head dim 128 and on the 64 shapes:
 #        mask     the causal mask lets in one position too many
+#        block    a 16-position block one past a row's limit skips the mask
 #        barrier  no barrier before a K/V stage is refilled (seen with cp.async
 #                 landing at issue)
 #        wait     no cp.async wait before a stage is read (seen with cp.async
@@ -71,6 +72,7 @@ for hd in 128 64; do
     # Two rows: with one, every M row has the loop's own limit and the mask
     # decides nothing.
     mutant "mask$hd" 's/t < lim\[e >> 1\]/t <= lim[e >> 1]/' "opcheck rows 2" "$hd"
+    mutant "block$hd" 's/t0 + 16 <= tmin/t0 + 16 <= tmin + 1/' "rows 2 pos 30,50" "$hd"
     mutant "barrier$hd" '/everyone is done with stage st before it is refilled/d' \
         "kv 512 rows 64" "$hd"
     mutant "wait$hd" 's/^            gq_cp_wait1();$//' "kv 512 rows 64" "$hd"

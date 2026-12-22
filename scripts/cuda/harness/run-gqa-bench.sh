@@ -21,8 +21,8 @@
 #   mutant.log     the same checks on a mask-off-by-one mutant (must fail)
 #   timing.log     timing (gqa_bench_raw.csv holds every launch)
 #   env-after.log  clocks and temperatures after
-#   memcheck.log   compute-sanitizer memcheck over the kv 2048 checks, only
-#                  with MEMCHECK_TIMEOUT=<seconds> set
+#   memcheck-*.log compute-sanitizer memcheck over the kv 2048 and the kv 4096
+#                  checks, only with MEMCHECK_TIMEOUT=<seconds, each> set
 #   summary.log    the lines this script prints
 # Exit 0 when the checks pass, the mutant fails and the timing finished.
 set -u
@@ -136,10 +136,14 @@ clocks > "$LOG/env-after.log" 2>&1
 cat "$LOG/env-after.log"
 
 if [ -n "${MEMCHECK_TIMEOUT:-}" ]; then
-    timeout "$MEMCHECK_TIMEOUT" compute-sanitizer --tool memcheck \
-        ./gqa_bench --shape "$SHAPE" --kernels kernels.txt --checks-only --only "kv 2048" \
-        > "$LOG/memcheck.log" 2>&1
-    say "memcheck rc=$? $(grep -E 'ERROR SUMMARY' "$LOG/memcheck.log" | tail -1)"
+    for kv in 2048 4096; do
+        timeout "$MEMCHECK_TIMEOUT" compute-sanitizer --tool memcheck --error-exitcode 9 \
+            ./gqa_bench --shape "$SHAPE" --kernels kernels.txt --checks-only --only "kv $kv" \
+            > "$LOG/memcheck-$kv.log" 2>&1
+        rc=$?
+        [ $rc = 0 ] || fail=1
+        say "memcheck kv $kv rc=$rc (must be 0) $(grep -E 'ERROR SUMMARY' "$LOG/memcheck-$kv.log" | tail -1)"
+    done
 fi
 say "run-gqa-bench: exit $fail, logs in $HERE/$LOG, done $(date -u +%FT%TZ)"
 exit $fail

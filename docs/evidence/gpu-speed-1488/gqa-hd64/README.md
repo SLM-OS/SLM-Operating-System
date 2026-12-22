@@ -15,6 +15,16 @@
   to one-row cases, where the mask decides nothing.
 - `emu-quick.log`: `make test-gqa-emu GQA_EMU_ARGS=--quick` with that filter
   set to two rows. The kernel source is the same in both runs.
+- `emu-hd64-kv4096.log`: `gqa_emu_test --hd 64` on the Llama shape at 4096
+  positions with 1, 2, 9, 63 and 64 rows, added after review: 0 of 28 checks
+  failed, largest error 3.43 ULP (64 rows, bar 4).
+- `emu-quick-round1.log`: the `--quick` run after review, with the two-row
+  case at positions 30 and 50 and the `block` mutants. It ends in PASS and
+  all twelve mutants fail. Without that case the decode kernel's `block`
+  mutant was not caught; the prefill kernel's was, at 63 and 64 rows.
+
+No single full-length `make test-gqa-emu` run has ended in PASS: the only one
+is `emu-full.log`.
 
 ## Board
 
