@@ -33,6 +33,7 @@ MAXN_SUPER with `jetson_clocks`. The kernels are the shipped SASS
 - `orin-llama/first-attempt.txt`: a first attempt failed to build because the
   bundle lacked a header. Its logs were lost; nothing had run.
 - `snaps.log`, `cooldown.log`: clocks and temperatures before and after each
-  bench, including two of other PRs. The Qwen run started at 49.7 C, the
-  Llama run at about 41 C: the cool-down stopped at its 5-minute limit.
+  bench, including two of other PRs. The Llama run started at 45.4 C
+  and the Qwen run at about 49.7 C: the cool-down stopped at its 5-minute
+  limit. The 40.8 C reading is from the failed first attempt.
 - `check-before.txt`, `check-after.txt`: the board's boot state, unchanged.
