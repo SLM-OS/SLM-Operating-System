@@ -75,9 +75,9 @@ uint32_t cpu_par_max_lanes(void);
  */
 bool cpu_par_for(cpu_par_fn fn, const void *ctx, size_t ctx_size, uint32_t n, uint32_t chunk);
 
-/* This CPU stops for good after a fault: the task it runs never continues.
- * Called by the fault handler on that CPU, IRQs masked, when no path back to
- * the task is left. */
+/* This CPU stops for good: the task it runs never continues. Called on that
+ * CPU, IRQs masked, when no path back to the task is left, by
+ * fault_dump_end(), which every fatal exception and panic() ends with. */
 void cpu_par_cpu_lost(void);
 
 /* How a worker waits for the next loop of a step. */

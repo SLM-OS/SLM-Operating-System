@@ -34,19 +34,25 @@
  *   - it is TERMINATED and on no CPU: no scheduler path picks it, and on_cpu
  *     was cleared after its last instruction (sched_finish_switch), with a
  *     release that also makes its writes visible;
- *   - it was the current task of a CPU that stopped in the fault handler.
- *     Its registers exist only there and were never saved to its context; a
- *     Pi 5 CPU that is started again starts from its idle task.
+ *   - it was the current task of a CPU that stopped: a fatal exception or
+ *     panic(), which mask IRQs, dump and never return (fault_dump_end). Its
+ *     registers exist only there and were never saved to its context; a
+ *     Pi 5 CPU that is started again starts from its idle task;
+ *   - it is TERMINATED and pinned to a CPU that stopped, whatever on_cpu
+ *     says. No CPU picks it, and the only one that can have been running it
+ *     has stopped. on_cpu stays set if the CPU stopped inside schedule(),
+ *     with the next task already current (the stack-overflow panic).
  * A worker that was READY on a CPU that stopped is none of these: work
  * could still move it. The owner kills it, which takes it off its queue,
- * and then has the second proof.
+ * and then has the second or the last proof.
  * With the worker lost, the chunk it had is unknown, so the owner waits for
  * the others and does the whole loop again itself. A loop function writes
  * the same bytes however often it runs (cpu_par.h), so the result is the
  * same as without the loss.
- * A CPU that hangs without reaching the fault handler (or that ends in
- * panic(), which declares the system halted) gives no proof: the owner
- * waits, yielding, and the rest of the system goes on.
+ * A CPU that hangs without a fatal exception gives no proof: the owner
+ * waits, yielding, and the rest of the system goes on. A CPU that stops
+ * while it holds its own run queue's lock blocks everybody who needs that
+ * queue, and the kill above is one of them.
  *
  * `kill` and Lua's slm.task_kill of a worker: it is in a kill-deferred
  * section (kill_defer.h) from before it takes a loop until after it finished,
@@ -234,11 +240,15 @@ static bool task_never_runs(par_id_t id)
         return true;
     }
     const task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
-    if ((st == TASK_TERMINATED || st == TASK_DESTROYED) &&
-        __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0) {
-        return true;
+    const uint32_t lost = __atomic_load_n(&lost_cpus, __ATOMIC_ACQUIRE);
+    if (st == TASK_TERMINATED || st == TASK_DESTROYED) {
+        const uint32_t pin = __atomic_load_n(&t->cpu_affinity, __ATOMIC_RELAXED);
+        if (__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0 ||
+            (pin < MAX_CPUS && ((lost >> pin) & 1u))) {
+            return true;
+        }
     }
-    if (__atomic_load_n(&lost_cpus, __ATOMIC_ACQUIRE) != 0) {
+    if (lost != 0) {
         for (uint32_t c = 0; c < MAX_CPUS; c++) {
             if (__atomic_load_n(&lost_task[c], __ATOMIC_ACQUIRE) == id) {
                 return true;

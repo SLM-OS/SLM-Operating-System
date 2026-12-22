@@ -1885,10 +1885,11 @@ the CPU uses it for its matmul rows and attention heads
 | Worker slow, preempted or descheduled | The caller waits, yielding and then sleeping between looks, for as long as it takes |
 | `kill` or `slm.task_kill` of a worker | Waits for the chunk (`kill_defer.h`), then the task ends. The next step creates it again |
 | Worker ended by raw `task_kill()` in a chunk | Seen from its slot (generation, or TERMINATED and on no CPU). The caller does the whole loop again |
-| Worker's CPU takes a fatal page fault (ARM64) | The fault handler reports the CPU (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
+| Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
 | Prompt stopped, disconnected or killed | Acts between two steps, with the pool free |
 | Caller ended by raw `task_kill()` in a loop | The next caller finds it gone, waits for its workers and takes the pool |
-| Worker's CPU hangs, or stops in `panic()` or another exception | No proof that the worker is dead: the caller waits, and the prompt hangs |
+| Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs. A kill of the prompt waits too |
+| A CPU stops while it holds its own `rq_lock` | Every CPU that needs that run queue spins, with or without a prompt |
 
 A loop done again must give the same bytes, so a loop function stores its
 outputs, never adds to them, and no output overlaps an input. What it reads and

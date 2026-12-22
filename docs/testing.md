@@ -404,7 +404,7 @@ missing required tool fails with its name and an optional one only warns.
   see it. `python3 scripts/check-neon-kernels.py <slmos.elf>` checks any other
   ARM64 image.
 
-**The forward pass on several CPUs (#1170)** is tested in two places:
+**The forward pass on several CPUs (#1170)** is tested in three places:
 
 - `test_suite_cpu_par` (`kernel/tests/test_cpu_par.c`, ARM64 and x86-64) tests
   the worker pool: every item once for any split, callers on any CPU, workers
@@ -413,6 +413,11 @@ missing required tool fails with its name and an optional one only warns.
   It then runs the small golden model and compares every logit bit for bit with
   one thread, also while its workers are killed, and stops and kills threaded
   prompts. Its `cpu_par:` WARN lines are expected.
+- `test_workers_on_cpus_that_stop` really stops CPUs 1 to 3, each with a worker
+  in the middle of a loop: a page fault, a breakpoint (which ends in `panic()`)
+  and the stack-overflow panic inside `schedule()`. They stay stopped, so it is
+  only in `FAULT_DUMP_SELFTEST=ON` kernels and runs alone, on ARM64 and x86-64:
+  `make test FAULT_DUMP_SELFTEST=ON TEST_FILTER=test_workers_on_cpus_that_stop`.
 - `make runtime-test` splits each op, and the golden model, over 1 to 9 real
   threads down to single rows, again bit for bit.
 

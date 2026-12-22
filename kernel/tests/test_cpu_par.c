@@ -10,9 +10,10 @@
  * for any number of threads, and stopped, disconnected and killed prompts
  * must leave the pool usable.
  *
- * A CPU that stops is simulated: its task masks IRQs, reports the CPU lost as
- * the fault handler does, and spins until the test lets it go. The task then
- * exits without going back into the pool, as after a real fault.
+ * A CPU that stops is simulated: its task masks IRQs, opens and ends a fault
+ * dump as every fatal exception does, and spins until the test lets it go. The
+ * task then exits without going back into the pool, as after a real fault.
+ * FAULT_DUMP_SELFTEST=ON kernels have a test that really stops the CPUs.
  */
 
 #include "unity.h"
@@ -22,6 +23,7 @@
 
 #include "arch.h"
 #include "cpu_par.h"
+#include "fault_dump.h"
 #include "kill_defer.h"
 #include "lua_slm.h"
 #include "sched.h"
@@ -70,7 +72,11 @@ static struct board board, board2;
 
 /* The worker of `cpu` stops inside its first item until released. Every other
  * lane waits in its own first item for that, so the worker surely gets one. */
-enum hold_mode { HOLD_NONE = 0, HOLD_SPIN, HOLD_FAULT };
+enum hold_mode {
+    HOLD_NONE = 0, HOLD_SPIN, HOLD_FAULT,
+    /* These really stop the CPU. */
+    HOLD_PAGE_FAULT, HOLD_BREAKPOINT, HOLD_STACK_PANIC,
+};
 static struct {
     volatile uint32_t mode;
     volatile uint32_t cpu;
@@ -106,6 +112,29 @@ static bool past(uint64_t since, uint64_t ms)
     return timer_get_count() - since > ms * timer_get_frequency() / 1000u;
 }
 
+#if defined(FAULT_DUMP_SELFTEST)
+static void stop_this_cpu(uint32_t mode)
+{
+    if (mode == HOLD_PAGE_FAULT) {
+        (void)*(volatile uint64_t *)(uintptr_t)0x00007F0000000000ULL;
+    } else if (mode == HOLD_BREAKPOINT) {
+#if defined(PLATFORM_X86_64)
+        __asm__ volatile("int3");
+#else
+        __asm__ volatile("brk #0x7");
+#endif
+    } else if (mode == HOLD_STACK_PANIC) {
+        /* schedule() finds SP below the stack, after it made the next task
+         * current. Another task of this CPU makes sure there is a switch. */
+        struct task *me = task_current();
+        me->stack_base = me->stack_top;
+        for (;;) {
+            yield();
+        }
+    }
+}
+#endif
+
 static void hold_here(uint32_t lane)
 {
     const uint64_t t0 = timer_get_count();
@@ -119,7 +148,8 @@ static void hold_here(uint32_t lane)
     }
     if (hold.mode == HOLD_FAULT) {
         const irq_flags_t flags = irq_save();
-        cpu_par_cpu_lost();
+        (void)fault_dump_begin();
+        fault_dump_end();
         hold.held = true;
         while (!hold.release && !past(t0, 20000u)) {
         }
@@ -127,6 +157,9 @@ static void hold_here(uint32_t lane)
         task_exit();
     }
     hold.held = true;
+#if defined(FAULT_DUMP_SELFTEST)
+    stop_this_cpu(hold.mode);
+#endif
     while (!hold.release && !past(t0, 20000u)) {
     }
 }
@@ -240,7 +273,7 @@ static struct task *start_task(const char *name, void (*entry)(void *), void *ar
     return t;
 }
 
-static void start_caller(uint32_t want, uint32_t salt)
+static void start_caller_on(uint32_t cpu, uint32_t want, uint32_t salt)
 {
     caller.want = want;
     caller.salt = salt;
@@ -249,8 +282,13 @@ static void start_caller(uint32_t want, uint32_t salt)
     caller.task = task_create("par_caller", caller_entry, NULL);
     TEST_ASSERT_NOT_NULL(caller.task);
     caller.generation = caller.task->generation;
-    task_set_affinity(caller.task, CALLER_CPU);
+    task_set_affinity(caller.task, cpu);
     scheduler_add_task(caller.task);
+}
+
+static void start_caller(uint32_t want, uint32_t salt)
+{
+    start_caller_on(CALLER_CPU, want, salt);
 }
 
 static void hold_begin(enum hold_mode mode, uint32_t cpu)
@@ -630,7 +668,8 @@ static void hog_entry(void *arg)
     const bool lose = hog.lose_cpu;
     if (lose) {
         flags = irq_save();
-        cpu_par_cpu_lost();
+        (void)fault_dump_begin();
+        fault_dump_end();
     }
     hog.in = true;
     while (!hog.out && !past(t0, 20000u)) {
@@ -824,6 +863,41 @@ static void test_cpu_stops_with_the_worker_preempted(void)
     TEST_ASSERT_TRUE_MESSAGE(gone, "the stranded worker could still run");
     expect_pool_works(WORKER_CPU);
 }
+
+#if defined(FAULT_DUMP_SELFTEST)
+/* Real stops, one CPU after the other, each with its worker in mid-chunk. The
+ * caller, on CPU 0, comes back every time, and goes on with fewer CPUs. */
+static void test_workers_on_cpus_that_stop(void)
+{
+    NEED_CPUS(4u);
+    static const enum hold_mode how[] = {
+        HOLD_PAGE_FAULT, HOLD_BREAKPOINT, HOLD_STACK_PANIC,
+    };
+    cpu_par_reset_stats();
+    stop_all = false;
+    TEST_ASSERT_NOT_NULL(start_task("par_other", ticker_entry, (void *)(uintptr_t)3u, 3u,
+                                    TASK_PRIORITY_NORMAL));
+    for (uint32_t i = 0; i < 3u; i++) {
+        const uint32_t cpu = i + 1u;
+        const uint32_t dumps = fault_dump_completed();
+        hold_begin(how[i], cpu);
+        start_caller_on(0u, MAX_CPUS, 30u + i);
+        expect_caller_done(30u + i, false);
+        hold.mode = HOLD_NONE;
+        const struct cpu_par_stats s = stats_now();
+        uart_printf("  cpu_par stop %u: CPU %u stopped, %u lanes, lost CPUs 0x%x, "
+                    "%u loops redone\n", i, cpu, caller.lanes, s.lost_cpus, s.lost);
+        TEST_ASSERT_TRUE(hold.held);
+        TEST_ASSERT_EQUAL_UINT32(dumps + 1u, fault_dump_completed());
+        TEST_ASSERT_EQUAL_UINT32(cpu_count - i, caller.lanes);
+        TEST_ASSERT_EQUAL_UINT32(i + 1u, s.lost);
+        TEST_ASSERT_EQUAL_UINT32((2u << cpu) - 2u, s.lost_cpus);
+    }
+    start_caller_on(0u, MAX_CPUS, 40u);
+    expect_caller_done(40u, true);
+    TEST_ASSERT_EQUAL_UINT32(cpu_count - 3u, caller.lanes);
+}
+#endif
 
 /* The caller is terminated in mid-loop with a worker still in a chunk: the
  * next caller waits for that chunk before it uses the pool. */
@@ -1184,6 +1258,9 @@ int test_suite_cpu_par(void)
     RUN_TEST(test_prompts_stop_and_two_sessions);
     RUN_TEST(test_threaded_prompt_killed);
     RUN_TEST(test_logits_with_workers_killed);
+#if defined(FAULT_DUMP_SELFTEST)
+    RUN_TEST(test_workers_on_cpus_that_stop);
+#endif
 
     /* A failed assert leaves its test early: let everything go. */
     stop_all = true;
