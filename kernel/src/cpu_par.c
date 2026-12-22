@@ -38,10 +38,13 @@
  *     panic(), which mask IRQs, dump and never return (fault_dump_end). Its
  *     registers exist only there and were never saved to its context; a
  *     Pi 5 CPU that is started again starts from its idle task;
- *   - it is TERMINATED and pinned to a CPU that stopped, whatever on_cpu
- *     says. No CPU picks it, and the only one that can have been running it
- *     has stopped. on_cpu stays set if the CPU stopped inside schedule(),
- *     with the next task already current (the stack-overflow panic).
+ *   - workers only (worker_never_runs): it is TERMINATED and its CPU stopped,
+ *     whatever on_cpu says. No CPU picks it, and the only one that can have
+ *     been running it has stopped. on_cpu stays set if the CPU stopped inside
+ *     schedule(), with the next task already current (the stack-overflow
+ *     panic). It holds after the Pi 5 supervisor started that CPU again too:
+ *     the CPU gets no new worker, and the supervisor emptied its queue. It
+ *     would not hold for an owner, which can be a task from after the restart.
  * A worker that was READY on a CPU that stopped is none of these: work
  * could still move it. The owner kills it, which takes it off its queue,
  * and then has the second or the last proof.
@@ -152,6 +155,7 @@ struct par_worker {
     uint32_t asleep;            /* 1: asleep or about to be; taken by a waker */
     uint32_t lane;              /* for the posted loop */
     par_id_t id;                /* the worker task; 0: none. Owner only */
+    uint64_t kill_tried;        /* when join_worker() did; 0: never. Owner only */
     /* Written by the worker only. */
     uint64_t run_ticks CACHE_LINE_ALIGNED;
     uint64_t wait_ticks;
@@ -279,6 +283,11 @@ static uint32_t generation_of(par_id_t id)
     return (uint32_t)(id >> 32);
 }
 
+static inline bool task_state_has_ended(task_state_t st)
+{
+    return st == TASK_TERMINATED || st == TASK_DESTROYED;
+}
+
 /* Whether the task can never execute another instruction. True is proof, see
  * the top of the file; false says nothing. */
 static bool task_never_runs(par_id_t id)
@@ -291,15 +300,10 @@ static bool task_never_runs(par_id_t id)
         return true;
     }
     const task_state_t st = __atomic_load_n(&t->state, __ATOMIC_ACQUIRE);
-    const uint32_t lost = __atomic_load_n(&lost_cpus, __ATOMIC_ACQUIRE);
-    if (st == TASK_TERMINATED || st == TASK_DESTROYED) {
-        const uint32_t pin = __atomic_load_n(&t->cpu_affinity, __ATOMIC_RELAXED);
-        if (__atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0 ||
-            (pin < MAX_CPUS && ((lost >> pin) & 1u))) {
-            return true;
-        }
+    if (task_state_has_ended(st) && __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0) {
+        return true;
     }
-    if (lost != 0) {
+    if (__atomic_load_n(&lost_cpus, __ATOMIC_ACQUIRE) != 0) {
         for (uint32_t c = 0; c < MAX_CPUS; c++) {
             if (__atomic_load_n(&lost_task[c], __ATOMIC_ACQUIRE) == id) {
                 return true;
@@ -312,6 +316,18 @@ static bool task_never_runs(par_id_t id)
 static inline bool cpu_is_lost(uint32_t cpu)
 {
     return (__atomic_load_n(&lost_cpus, __ATOMIC_ACQUIRE) >> cpu) & 1u;
+}
+
+/* task_never_runs() for the worker of `cpu`, with the proof that only holds
+ * for workers. */
+static bool worker_never_runs(uint32_t cpu)
+{
+    const par_id_t id = STAT_GET(workers[cpu].id);
+    if (task_never_runs(id)) {
+        return true;
+    }
+    return cpu_is_lost(cpu) &&
+           task_state_has_ended(__atomic_load_n(&task_of(id)->state, __ATOMIC_ACQUIRE));
 }
 
 void cpu_par_cpu_lost(void)
@@ -456,6 +472,7 @@ static void spawn_worker(uint32_t cpu)
     _Static_assert(sizeof(names) / sizeof(names[0]) == MAX_CPUS, "one name per CPU");
     struct par_worker *w = &workers[cpu];
     w->id = 0;
+    w->kill_tried = 0;
     __atomic_store_n(&w->state, PAR_IDLE, __ATOMIC_RELAXED);
     __atomic_store_n(&w->asleep, 0u, __ATOMIC_RELAXED);
     /* IRQs masked: a kill of this task from another CPU then takes effect
@@ -507,7 +524,6 @@ static bool join_worker(uint32_t cpu, uint64_t limit)
         return true;
     }
     const uint64_t start = timer_get_count();
-    uint64_t tried = 0;
     bool finished = true;
     while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) == PAR_RUNNING) {
         const uint64_t now = timer_get_count();
@@ -515,19 +531,24 @@ static bool join_worker(uint32_t cpu, uint64_t limit)
             relax();
             continue;
         }
-        if (task_never_runs(w->id)) {
+        /* Read first: a CPU seen as lost has its last task recorded. */
+        const bool lost = cpu_is_lost(cpu);
+        if (worker_never_runs(cpu)) {
             /* It may have finished just before it ended. */
             finished = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != PAR_RUNNING;
             w->id = 0;
             __atomic_store_n(&w->state, PAR_IDLE, __ATOMIC_RELEASE);
             break;
         }
-        if (cpu_is_lost(cpu) &&
-            (tried == 0 || now - tried > us_to_ticks(PAR_KILL_RETRY_MS * 1000u))) {
+        if (lost && (w->kill_tried == 0 ||
+                     (limit != 0 &&
+                      now - w->kill_tried > us_to_ticks(PAR_KILL_RETRY_MS * 1000u)))) {
             /* Not the task the fault stopped, so it waits on the queue of a
              * CPU that no longer runs it. Take it off; the next look at
-             * task_never_runs() then has its proof, or does not. */
-            tried = now;
+             * worker_never_runs() then has its proof, or does not. A kill
+             * that fails takes a second, so a caller that only looks
+             * (limit 0, once per token) does not repeat it. */
+            w->kill_tried = now;
             (void)task_kill(task_of(w->id), generation_of(w->id));
             continue;
         }
@@ -832,8 +853,7 @@ void cpu_par_get_stats(struct cpu_par_stats *out)
     out->chunks[0] = STAT_GET(stats.chunks);
     for (uint32_t c = 1; c < MAX_CPUS; c++) {
         const struct par_worker *w = &workers[c];
-        const par_id_t id = STAT_GET(w->id);
-        if (id != 0 && !task_never_runs(id)) {
+        if (!worker_never_runs(c)) {
             out->workers++;
             out->asleep += STAT_GET(w->asleep) != 0 ? 1u : 0u;
         }
@@ -872,7 +892,7 @@ void cpu_par_reset_stats(void)
 struct task *cpu_par_worker_for_test(uint32_t cpu)
 {
     const par_id_t id = STAT_GET(workers[cpu].id);
-    return id != 0 && !task_never_runs(id) ? task_of(id) : NULL;
+    return id != 0 && !worker_never_runs(cpu) ? task_of(id) : NULL;
 }
 
 void cpu_par_hold_for_test(enum cpu_par_hold point)

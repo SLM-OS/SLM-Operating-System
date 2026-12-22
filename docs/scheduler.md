@@ -1905,9 +1905,10 @@ the CPU uses it for its matmul rows and attention heads
 (`cpu_par_end`). It uses the scheduler's public calls only.
 
 - **Lanes.** The caller is lane 0 and works too. Every other lane is a worker
-  task pinned to one secondary CPU, priority NORMAL, default stack, IRQs on.
-  CPU 0 has no worker: the shells and `net_pump` live there. A step gets at most
-  the online CPUs, without the caller's own, isolated ones
+  task pinned to one secondary CPU, priority NORMAL, default stack, IRQs as
+  for any task (on, except on the secondaries of a cooperative build). CPU 0
+  has no worker: the shells and `net_pump` live there. A step gets at most the
+  online CPUs, without the caller's own, isolated ones
   (`sched_isolate_core`) and ones lost to a fault. Workers are created by the
   first loop that is shared and stay, asleep, until a kill.
 - **Split.** Every lane takes chunks from one atomic counter, so a slow or
@@ -1941,7 +1942,7 @@ the CPU uses it for its matmul rows and attention heads
 | Worker ended by raw `task_kill()` in a chunk | Seen from its slot (generation, or TERMINATED and on no CPU). The caller does the whole loop again |
 | Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
 | Prompt stopped, disconnected or killed | Acts between two steps, with the pool free. A kill that has waited 5 s ends the prompt by force (#1641), as in the next row |
-| Caller ended in a step, by a forced kill or raw `task_kill()` | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool. It waits 1 s at most. If a worker is still in a chunk then, this step and later ones run on the caller's CPU alone until that worker is done, with one WARN |
+| Caller ended in a step, by a forced kill or raw `task_kill()` | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool. It waits 1 s at most, and once up to 1 s more to kill a worker left on the queue of a stopped CPU. If a worker is still in a chunk then, this step and later ones run on the caller's CPU alone until that worker is done, with one WARN |
 | `slm unload` after that | Stops the loop and waits in the same way before it frees the model's pages (`cpu_par_stop_dead_loop()`). If a worker is still in a chunk after 2 s, the pages are kept until a reboot, with a WARN |
 | No memory or task slot for a worker | One WARN; the loops run on the CPUs that have one. Tried again after 2 s |
 | Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs until it is killed, which takes 5 s. Later prompts run on one CPU |
