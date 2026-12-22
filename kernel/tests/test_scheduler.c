@@ -2387,7 +2387,7 @@ static void stress_order_task(void *arg)
     int priority = (int)(uintptr_t)arg;
 
     if (priority == TASK_PRIORITY_CRITICAL) {
-        /* #1515: with RACE_INJECT=ON a tick always lands before the record. */
+        /* #1515: RACE_INJECT=ON holds the task here for two tick periods. */
         TEST_RACE_WINDOW(RI_S6_MIXED_PRIO);
     }
 
@@ -2410,7 +2410,7 @@ static void stress_order_task(void *arg)
  * Test: Stress test with mixed priorities and deadlines
  *
  * Creates 5 tasks with different priorities on the same CPU.
- * Verifies they execute in strict priority order.
+ * Verifies they execute in priority order.
  * One LOW priority task has an urgent deadline and should be boosted.
  *
  * The boosted LOW and CRITICAL are then equals (7), and equals take turns:
@@ -2418,7 +2418,8 @@ static void stress_order_task(void *arg)
  * it is switched in first, but a tick between that switch-in and its record
  * lets LOW record first (#1515). The test accepts that order only if
  * CRITICAL had already had a turn, that is if it was switched in at least
- * twice by the time it records. LOW picked ahead of CRITICAL still fails.
+ * twice by the time it records. LOW picked ahead of CRITICAL still fails,
+ * unless ticks also interrupt both tasks.
  */
 static void test_stress_mixed_priorities(void)
 {
