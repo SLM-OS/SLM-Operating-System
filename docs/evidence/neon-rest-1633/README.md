@@ -140,6 +140,46 @@ Teacher-forced on llama.cpp's own 200 tokens, x86-64 host:
 This is one prompt and one model. It does not show that quality is unchanged in
 general.
 
+## One boot per image on a Jetson
+
+The same code is in the Jetson image. jetson-nano-2 (Cortex-A78AE at 1728 MHz)
+ran Qwen2.5-1.5B-Instruct Q4_K_M once per image, each from a cold power-on, with
+prompt p1, 64 tokens in and 64 out. **One boot is a check, not a benchmark
+figure.**
+
+| | `main` 5405aade | #1633, 525bdddc |
+|---|---|---|
+| CPU decode, three timed requests, tok/s | 3.091, 3.090, 3.091 | 3.358, 3.358, 3.358 |
+| CPU time to first token, ms | 20446, 20446, 20448 | 18955, 18952, 18951 |
+| GPU decode, three timed requests, tok/s | 53.56, 53.56, 53.55 | 53.81, 53.82, 53.80 |
+| `slm outcheck`, 16 greedy tokens, GPU against CPU | PASS, identical | PASS, identical |
+| CPU text against GPU text, 64 tokens | differ from token 49 | identical |
+| `[ERROR]` lines, power-on to DHCP lease, and in the run | 0 | 0 |
+| Captures | [console](raw/jetson-main-console.txt), [run](raw/jetson-main.txt) | [console](raw/jetson-branch-console.txt), [run](raw/jetson-branch.txt) |
+
+**The CPU text changes here too,** from generated token 49 (counted from 0):
+"The **page** tables are maintained by the kernel" becomes "The **hardware** and
+kernel work together". The GPU text is the same on both images, and is the
+branch's CPU text. The two words are nearly tied at that token:
+
+| x86-64 host, same prompt | First choice | Margin to the other word, logits |
+|---|---|---|
+| `main` | page | 0.040 |
+| #1633 | hardware | 0.068 |
+| llama.cpp | page | 0.037 |
+
+The host gives the text of the board's CPU requests on both versions, so these
+margins apply to the board. The cause is the one above: softmax and RMSNorm round
+differently, and here that is enough to swap two words. On this prompt `main`
+follows llama.cpp's text for longer, up to token 52 against 49. The logit errors
+against llama.cpp were not measured for this model.
+
+**NEON against scalar on the A78AE:**
+[`raw/jetson-test-console.txt`](raw/jetson-test-console.txt), the test kernel of
+525bdddc, 1,442,090 comparisons, no mismatch. That boot was a warm reboot from
+Linux; the self-tests compare bits, not time. Its one failing test is the
+`stats: counters populated` explained below.
+
 ## Checks
 
 - **NEON against scalar on the Pi 5's Cortex-A76:**
@@ -179,5 +219,13 @@ general.
   branch (e57c0e1a with timers, which do not change results). The margins come from
   the throwaway test in
   [`accuracy/top2-test.rs.txt`](accuracy/top2-test.rs.txt).
+- Jetson: default `make kernel PLATFORM=JETSON_ORIN_NANO`, sha256 `287a1a71...`
+  (`main`) and `90c1082e...` (525bdddc), test kernel `f967431e...`. Started from
+  the one-shot session slot of `scripts/jetson-uefi-deploy.sh`, at least 45 s
+  without power before the two timed boots, the model from the NVMe ESP,
+  [`tools/jetson_run.py`](tools/jetson_run.py). The margins are in
+  [`main`](accuracy/top2-qwen-main.txt), [branch](accuracy/top2-qwen-branch.txt)
+  and [llama.cpp](accuracy/top2-qwen-llama-cpp.txt): the throwaway test with 64
+  output tokens, and `slm-golden-driver greedy`.
 - [`tools/compare_text.py`](tools/compare_text.py) compares the texts of two
   captures. The board's address is replaced by `<board>` in the captures.

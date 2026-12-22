@@ -1,0 +1,173 @@
+##### 2026-12-22T08:53:04.512Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222070348, sha 5405aade)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T08:53:04.557Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b69680 val[0]=0x615
+    0      1557    131529  129090        47259
+    1      1576      3205      71        45286
+    2      1576      3196      63        45283
+    3      1576      3199      55        45286
+    4      1576      3193      46        45285
+    5      1576      3201      56        45289
+  timer_handler_count: 8050
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0    128562         1        35    642731         0
+    1      3180        10         6     15085         0
+    2      3171         3        11     14300         0
+    3      3176         4        31     15815         0
+    4      3169         2        25     15804         0
+    5      3171         3        22     15811         0
+  CPU 0 TTBR0: 0x80b37000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+##### 2026-12-22T08:53:04.574Z clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-22T08:53:04.576Z thermal
+thermal
+thermal (C): cpu=36.9 gpu=38.4 soc0=37.0 soc1=36.5 soc2=36.6 tj=38.4
+slmos> 
+##### 2026-12-22T08:53:04.580Z ls /boot/models
+ls /boot/models
+/boot/models:
+  qwen2.5-1.5b-instruct-q4_k_m.gguf  (1117320736 bytes)
+  llama-3.2-1b-instruct-q4_k_m.gguf  (807694464 bytes)
+slmos> 
+##### 2026-12-22T08:53:04.948Z slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 353 ms
+slmos> 
+##### 2026-12-22T08:53:05.027Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T08:53:05.030Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T08:53:45.897Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The page tables are maintained by the kernel and are used to translate virtual addresses to
+[slm] ttft=20446 ms  decode=3.091 tok/s  total=40830 ms tokens=64 bytes=368 stop=max
+slmos> 
+##### 2026-12-22T08:53:45.949Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T08:54:26.804Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The page tables are maintained by the kernel and are used to translate virtual addresses to
+[slm] ttft=20446 ms  decode=3.091 tok/s  total=40830 ms tokens=64 bytes=368 stop=max
+slmos> 
+##### 2026-12-22T08:54:26.810Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T08:55:07.668Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The page tables are maintained by the kernel and are used to translate virtual addresses to
+[slm] ttft=20446 ms  decode=3.090 tok/s  total=40834 ms tokens=64 bytes=368 stop=max
+slmos> 
+##### 2026-12-22T08:55:07.686Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T08:55:48.537Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The page tables are maintained by the kernel and are used to translate virtual addresses to
+[slm] ttft=20448 ms  decode=3.091 tok/s  total=40832 ms tokens=64 bytes=368 stop=max
+slmos> 
+##### 2026-12-22T08:55:48.540Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T08:55:48.725Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T08:55:48.729Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T08:55:49.997Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=78 ms  decode=53.542 tok/s  total=1255 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T08:55:49.999Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T08:55:51.260Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.557 tok/s  total=1254 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T08:55:51.263Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T08:55:52.520Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.556 tok/s  total=1254 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T08:55:52.522Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T08:55:53.779Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.546 tok/s  total=1254 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T08:55:53.781Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T08:56:02.977Z slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 18057 us/token
+slmos> 
+##### 2026-12-22T08:56:02.980Z thermal
+thermal
+thermal (C): cpu=47.7 gpu=49.5 soc0=47.6 soc1=47.0 soc2=47.6 tj=49.5
+slmos> 
