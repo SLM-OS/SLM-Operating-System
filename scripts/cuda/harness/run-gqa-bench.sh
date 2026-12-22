@@ -56,7 +56,10 @@ if [ "${1:-}" = --prepare ]; then
     python3 "$HERE/cubin-manifest-check.py" --need slm_gqa_w8 --list "$OUT/kernels-mutant.txt" \
         "$OUT/ops.cubin" --extra "$OUT/mutant.cubin" > /dev/null
     python3 "$HERE/gqa-sass-check.py" "$OUT/hmma.cubin" > "$OUT/sass.txt"
-    cp "$HERE/run-gqa-bench.sh" "$HERE/gqa_bench.cu" "$HERE/gqa_check.h" "$OUT/"
+    cp "$HERE/run-gqa-bench.sh" "$HERE/gqa_bench.cu" "$HERE/gqa_check.h" "$HERE/gguf_lite.h" "$OUT/"
+    # Compile it where it was put, so a file left out stops here, not on the board.
+    (cd "$OUT" && nvcc -O3 -std=c++17 -arch=sm_87 -Xcompiler -fopenmp -lgomp -lcuda gqa_bench.cu \
+        -o "$TMP/gqa_bench")
     git -C "$HERE" log -1 --format='source: %H' > "$OUT/SOURCE"
     git -C "$HERE" status --porcelain -- .. >> "$OUT/SOURCE"
     (cd "$OUT" && sha256sum -- *.cubin *.cu *.h *.txt SOURCE run-gqa-bench.sh > SHA256SUMS)
