@@ -199,8 +199,21 @@ A topic is at most 15 characters and a payload at most 511 bytes. A topic that
 ends in `*` subscribes to every topic with that prefix, for example
 `"tel.*"`. Callbacks don't run concurrently with the script: they run inside
 `msg_drain`, `yield`, `sleep`, `read_line` and `try_getc`. A callback error is
-logged and the next message is handled. All Lua states together can hold 32
-subscriptions (`LUA_MSG_MAX_SUBS`).
+logged and the next message is handled. If the Lua heap is too full to pass a
+message to a callback, that callback misses it, with the same log line. All Lua
+states together can hold 32 subscriptions (`LUA_MSG_MAX_SUBS`).
+
+A callback may call any of these functions, `yield` and `sleep` included. They
+do their own work, but deliver nothing: no other callback of the same script
+runs until the current one has returned (#1697). Messages that arrive meanwhile
+wait and are delivered next. It follows that:
+
+- a callback must not wait for a message that another callback receives; that
+  wait never ends;
+- a message is acknowledged when its last callback has returned, so a callback
+  that sleeps keeps the publisher waiting too;
+- a callback that publishes to its own topic gets 0 back and the message is
+  dropped, because the mailbox still holds the current one.
 
 `msg_publish` waits for every other subscriber: up to 5 s for room in its
 mailbox and up to 5 s for its acknowledgement. It does not wait for a
