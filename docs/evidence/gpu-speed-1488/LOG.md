@@ -51,3 +51,8 @@ Times are UTC, 2026-12-22.
   coverage (gaps in the plug readings). Left out and not redone, because it
   was found after the boot; the idle window after the run is complete, and the
   decode window is unaffected.
+- 13:43 Cycle 4, Linux: the plug was read about 3 times a second instead of
+  about 2, so the first power queries held more than 2000 readings and came
+  back averaged. They were asked again in shorter pieces; no reading is lost.
+- 15:18 Cycle 5 ends. Board restored (`boards/nano2-check-after-baseline.txt`),
+  powered off and released at 15:21.
