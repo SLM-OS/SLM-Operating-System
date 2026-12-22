@@ -1,0 +1,97 @@
+{
+ "area": "ipc",
+ "verdicts": [
+  {
+   "id": "IPC-1",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "Code matches: lua_slm.c:5372-5374 `if (c < 0) continue;` with no sleep; tcp_read_char returns -1 at once when closed (shell_io_tcp.c:553-557); tcp_try_read_char returns -1 for empty ring whether closed or not (:570); top_poll_quit (shell_top.c:164-172) and admin.lua:253-257 only use try_getc; is_open is consulted only in shell.c:792, and there is no Lua binding for it. Raw log work-ipc/s2.out: after lua/admin/top clients closed, `telnetd sessions` shows none while shell-tcp1 (READY, 6417->6940 switches) and shell-tcp2/3 remain; after more lua disconnects shell-tcp1..16 all exist and a new connection gets EOF. The forcing (closing a socket) is ordinary use, not a mutation. NET_TELNETD_AUTOSTART defaults ON for hardware (CMakeLists.txt:555-556). No open issue matches (#1578 is the kill leak, #1407/#1107/#1668 are different). P2 not P1: 16 leaked sessions are needed to lose telnet, `kill <id>` recovers one (so 'until reboot' in the title is overstated by the finding's own trigger text), and telnet is already an unauthenticated shell. SSH part is code reading only.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "IPC-2",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "lua_slm_newstate_mode opens libs and builds the slm table after lua_newstate with no pcall (lua_slm.c:5215-5248); cmd_lua_common sets `arg` unprotected (lua_shell.c:46-47); panic handler returns (5177-5185) so Lua calls abort(), which is task_exit() (lua_stubs.c:1273-1275); lua-admin has mutates=true (lua_shell.c:124) so dispatch_cmd holds shell_mutex across the handler (shell.c:424-426) and task_exit (kernel/sched/task.c:781) releases no pi_mutex. Raw logs: s1.out:74-80 (PANIC, 'Lua abort called', \"Task 'shell' (id=7) exiting\", console then silent); s3.out:120-171 (lua-admin PANIC in a telnet session, then `sync` times out, `msg list` prints nothing, shell and shell-tcp3 BLOCKED). The heap was filled through the documented safe REPL, not a code mutation. No matching issue (#1578, #1566, #1449 differ). P2: needs another session holding almost the whole 1 MB heap inside a narrow window.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "IPC-3",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "lua_msg_drain acks only after the callbacks return (lua_slm.c:1104) and msg_router_receive returns the same unread message until then; l_sleep/l_yield call lua_msg_drain (lua_slm.c:222-226, 238+). s1.out:56-57 shows 'C stack overflow' and 'CALLS 198' for one publish, on the unmodified kernel. docs/lua.md:196-203 lists the dispatch points and does not forbid them inside a callback. No matching issue (#1567 is coroutines). The stale `data` pointer part is unreproduced code reading.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "IPC-4",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "component_runtime.c:1010-1012 passes saved_topics[8][16] with max 8; msg_router.rs:1455-1470 writes at most max_topics but counts all and stores the full count; the loop at component_runtime.c:1029-1031 runs to saved_count. s3.out: 10 topics before; after `component swap listener listener` '10 subscription(s) transferred', topic7/topic8 gone and a topic 'listener' appeared. Real stack over-read, but P3: no component reaches 9 topics without an operator adding them by hand with `msg subscribe`, then swapping. No matching issue (#1174, #320 differ).",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "IPC-5",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "l_msg_unsubscribe (lua_slm.c:1214-1229) matches s->handle only and calls luaL_unref(s->L,...); the other users test s->L == L (e.g. 1067, 1078). Handles come from one global counter (lua_slm.c:921, 1166). s3.out:108-117: handle 1 owned by a telnet REPL, console `lua -e print(slm.msg_unsubscribe(1))` prints true, the next publish no longer prints GOT. `lua` is not a mutating command (lua_shell.c:123) so two states do run concurrently; the corruption itself is not reproduced. P3: because handles are never reused, only a wrong or guessed number hits another state.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "IPC-6",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "component_runtime.c:1015-1026: state UPDATING, unsubscribe_all, unregister, then component_run(new) and return -1 with no rollback. s3.out: `component swap listener typo` -> 'Unknown component', 'Hot-swap: failed to start', then 'Registered Components: 0'. test_x86_boot.c:4251 onwards checks only the return value. Wildcard half is code reading and correct (get_subscriptions scans TOPICS only, msg_router.rs:1455; unsubscribe_all clears WILDCARD_SUBS, :1430-1433) but has no user today. #1174 (old task keeps running) is a different defect of the same function, not a duplicate. P3: operator typo, recoverable with `component run`.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "IPC-7",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "shell_component.c:277-286 parses a uint32, casts to int and calls msg_router_subscribe with no registry check; the help text (:257-260) has no unsubscribe verb. s3.out: 'Subscribed component 77 to topic ghost' with zero components; two `msg send ghost` each took 5.4 s and reported 0 subscribers. The 10 s figure is not measured. P3: operator error on a debug verb, cost is a 5 s stall per publish to that one topic.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "IPC-8",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "elf.c:188-206 has no p_filesz<=p_memsz test; pages come from p_memsz (232-240), copy runs to p_filesz (254-258); elf_user.c:75 has the test. Only non-test caller is shell_exec.c:201 with the embedded program table, so there is no trigger today; the finding says so itself. No matching issue (#735/#736 are elf_load_user). Latent hardening gap only.",
+   "corrected_claim": "",
+   "needs": ""
+  }
+ ],
+ "improved_checked": [
+  {
+   "what": "Killed slm.task_create task gives back context, heap, subscriptions (#1555)",
+   "holds": true,
+   "note": "c7f6e8a3 is an ancestor of the reviewed commit; owner tag passed to lua_heap_realloc (lua_slm.c:5163-5167), slot comment at 967-970, lua_heap_free_owner at 2135."
+  },
+  {
+   "what": "Syscall stubs declare x0 overwritten; SYS_RECV own component",
+   "holds": true,
+   "note": "448369a1 and 7c14d43d are ancestors; user_syscall.h:32-36 documents the +r constraint."
+  },
+  {
+   "what": "Interrupts masked while entering EL0 (#1580)",
+   "holds": true,
+   "note": "bb71ee24 is an ancestor. The cited line 31 is inside the boot-test macro TEST_IRQ_WINDOW; the production mask is user_entry.S:68. Citation should be :68."
+  },
+  {
+   "what": "Network session map indexed by task slot (#1392)",
+   "holds": true,
+   "note": "1d65f826 is an ancestor; s2.out shows 16 sessions reused/created without the map filling. Not otherwise re-tested."
+  },
+  {
+   "what": "msg_subscribe refs the callback before the lock (#1449)",
+   "holds": true,
+   "note": "lua_slm.c:1141-1146 comment and ordering present. Note l_msg_unsubscribe still calls luaL_unref under the lock (1220), which does not allocate."
+  }
+ ],
+ "overall": "PASS"
+}

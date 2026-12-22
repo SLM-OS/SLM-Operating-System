@@ -1,0 +1,19 @@
+init rc=0
+zone 0: rc=0 err=0 temp=40000 (model's answer for this zone: 40000)
+zone 1: rc=0 err=0 temp=41000 (model's answer for this zone: 41000)
+zone 2: rc=0 err=0 temp=42000 (model's answer for this zone: 42000)
+-- one reply takes 150 ms (budget 100 ms) --
+  [WARN] BPMP: timeout waiting for response to mrq=27 (TX=4 RX=3)
+zone 3: rc=-4 err=0 temp=0 (model's answer for this zone: 43000)
+-- firmware answers normally again; 60 ms pass --
+zone 4: rc=0 err=0 temp=43000 (model's answer for this zone: 44000)  WRONG
+  [WARN] BPMP: TX busy at start of send (mrq=27)
+zone 5: rc=-2 err=0 temp=0 (model's answer for this zone: 45000)
+zone 6: rc=0 err=0 temp=44000 (model's answer for this zone: 46000)  WRONG
+  [WARN] BPMP: TX busy at start of send (mrq=27)
+zone 7: rc=-2 err=0 temp=0 (model's answer for this zone: 47000)
+PING rc=0 reply=0xb3b0 (model's answer: 0xabcd0000)
+dtb/s2-1G.dtb: dtb_parse rc=0 valid=1 cpu_count=4 ram_size=1024 MB
+dtb/s2-512M.dtb: dtb_parse rc=0 valid=1 cpu_count=4 ram_size=1024 MB
+dtb/s4-1G.dtb: dtb_parse rc=0 valid=1 cpu_count=4 ram_size=1024 MB
+dtb/s4-512M.dtb: dtb_parse rc=0 valid=1 cpu_count=4 ram_size=1024 MB

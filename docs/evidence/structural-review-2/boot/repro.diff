@@ -1,0 +1,47 @@
+diff --git a/kernel/sched/cpu_supervisor.c b/kernel/sched/cpu_supervisor.c
+index 015c52d8..047db542 100644
+--- a/kernel/sched/cpu_supervisor.c
++++ b/kernel/sched/cpu_supervisor.c
+@@ -38,7 +38,7 @@
+ 
+ #include "config.h"
+ 
+-#if defined(PLATFORM_RASPI5)
++#if defined(PLATFORM_RASPI5) || defined(PLATFORM_QEMU_VIRT)
+ 
+ #include "smp.h"
+ #include "sched.h"
+diff --git a/kernel/src/main.c b/kernel/src/main.c
+index a3c3edc0..fb5eee09 100644
+--- a/kernel/src/main.c
++++ b/kernel/src/main.c
+@@ -184,6 +184,21 @@ volatile uint32_t slmos_efi_prereloc_decision = SLMOS_PRERELOC_DECISION_NONE;
+  * @param dtb  Pointer to Device Tree Blob from bootloader (may be NULL)
+  * This function should not return.
+  */
++/* scratch reproduction (boot review), not product code */
++static volatile uint64_t br_n[4];
++static void br_worker(void *a){ uint64_t i=(uint64_t)(uintptr_t)a; for(;;){ br_n[i]++; for(volatile int k=0;k<20000;k++){} } }
++static void br_mon(void *a){ (void)a; uint64_t last[4]={0};
++  for(int s=1;s<=14;s++){ sleep_ms(1000); uint64_t v[4]; for(int i=0;i<4;i++) v[i]=br_n[i];
++    uart_printf("BR t=%ds progress/s: %lu %lu %lu %lu\n",s,v[0]-last[0],v[1]-last[1],v[2]-last[2],v[3]-last[3]);
++    for(int i=0;i<4;i++) last[i]=v[i]; }
++  uart_printf("BR done\n"); }
++static void boot_review_start(void){ static const char *nm[4]={"br0","br1","br2","br3"};
++  uart_printf("BR cpus_online=%u cpu_count=%u\n",(unsigned)cpus_online,(unsigned)cpu_count);
++  int pin = (cpus_online==cpu_count); int n = pin?2:4;
++  for(int i=0;i<n;i++){ struct task*t=task_create(nm[i],br_worker,(void*)(uintptr_t)i); if(pin) t->cpu_affinity=2; scheduler_add_task(t);
++    uart_printf("BR task %s -> cpu %u (online=%d)\n",nm[i],(unsigned)t->assigned_cpu,(int)cpu_data[t->assigned_cpu].online); }
++  struct task*m=task_create("brmon",br_mon,NULL); m->cpu_affinity=0; scheduler_add_task(m); }
++
+ void kernel_main(void *dtb)
+ {
+     slmos_ts_kernel_entry = slmos_read_counter();
+@@ -930,6 +945,7 @@ void kernel_main(void *dtb)
+      * command instead — driven from integration tests when explicit
+      * recovery is needed. */
+     cpu_supervisor_start();
++    boot_review_start();
+ #if defined(PLATFORM_RASPI5)
+     /* 2.4 GHz while SLM prompts run (#1544). Same gate: an extra task. */
+     (void)cpu_boost_start(&cpu_boost_mailbox_ops);
