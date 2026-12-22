@@ -233,6 +233,8 @@ static void test_what_is_not_there(void)
 
 int main(void)
 {
+    /* This is a build without JETSON_HW_TICK: CPU 0's idle loop never waits. */
+    CHECK(BUSY_FIRST_CPU == 1u);
     test_table();
     test_rates_reach_the_right_clocks();
     test_cpu_rates_reach_every_core();

@@ -178,6 +178,9 @@ static struct {
     uint64_t idle_from;         /* when the last holder ended */
     uint32_t busy_cpus;         /* bit per CPU busy at the last look */
     uint64_t busy_at;           /* the last look that found one */
+    bool busy_period;           /* one was found since the last lowering */
+    uint32_t busy_hold_ms;      /* wait from busy_at to the lowering */
+    uint64_t busy_lowered_at;   /* when the last busy period ended; 0: none */
     enum cpu_boost_mode mode;   /* written by the governor only */
     uint32_t changes;
     struct boost_request request;
@@ -200,10 +203,15 @@ static struct {
 static bool throttle_done;
 
 /* Another CPU's counter may be a little ahead on x86-64: that is 0 ms. */
+static uint64_t ms_to_count(uint32_t ms)
+{
+    return timer_get_frequency() * ms / 1000u;
+}
+
 static bool is_past(uint64_t from, uint32_t ms)
 {
     const uint64_t now = timer_get_count();
-    return (now > from ? now - from : 0u) >= timer_get_frequency() * ms / 1000u;
+    return (now > from ? now - from : 0u) >= ms_to_count(ms);
 }
 
 /* ---- Holders ---- */
@@ -298,12 +306,23 @@ static uint32_t reap_holders_locked(void)
  * The lower threshold holds for every CPU while one is busy, so that a task
  * which moves to another CPU stays busy there.
  *
+ * No pair of thresholds covers every load: the EMC's rates are 15.7 apart, so
+ * work that waits for memory can speed up by more than 4. Its clocks go up and
+ * down. Each time a CPU is busy again within BUSY_AGAIN_MS of a lowering, the
+ * hold doubles, up to BUSY_HOLD_MAX_MS, so that they end up changing about twice
+ * a minute. The first busy period after a longer pause has hold_ms again. The
+ * hold after an inference does not grow.
+ *
  * - An idle CPU, or one whose tasks mostly sleep (this governor, the fan task,
  *   net_pump without traffic, a shell that waits for input), has a load of a
  *   few percent.
  * - A task that computes, or that yields with nothing else to run, makes 100 %.
+ * - An interrupt handler is no idle time, so a CPU that only runs handlers is
+ *   busy too.
  * - A wait that has not ended is not in the count yet. It ends with the next
- *   tick, so the load is wrong by a tick at most, 2 % of a window.
+ *   tick, so the load is wrong by a tick at most, 2 % of a window. A load that
+ *   reads 90 % is at least 88 %, at least 22 % when done 4 times faster, and
+ *   then reads at least 20 %.
  * - A CPU that takes no ticks is not busy, whatever runs there. That leaves out
  *   CPUs that are off, halted by a fault, or not started. With
  *   JETSON_HW_TICK=OFF schedule() makes the ticks, at most one per call, so a
@@ -317,16 +336,14 @@ static uint32_t reap_holders_locked(void)
 #define BUSY_RAISE_PERCENT  90u
 #define BUSY_STAY_PERCENT   20u
 #define BUSY_SPEEDUP        4u
-_Static_assert(BUSY_STAY_PERCENT * BUSY_SPEEDUP < BUSY_RAISE_PERCENT,
+#define BUSY_ERROR_PERCENT  (100u * 1000u / TIMER_HZ / CPU_BOOST_PERIOD_MS)    /* a tick */
+_Static_assert((BUSY_STAY_PERCENT + BUSY_ERROR_PERCENT) * BUSY_SPEEDUP <=
+               BUSY_RAISE_PERCENT - BUSY_ERROR_PERCENT,
                "a load that raises the clocks could lower them");
+#define BUSY_AGAIN_MS       (20u * period_ms)   /* 10 s */
+#define BUSY_HOLD_MAX_MS    (60u * period_ms)   /* 30 s */
 _Static_assert(CPU_BOOST_CPU_HIGH_HZ < BUSY_SPEEDUP * CPU_BOOST_CPU_LOW_HZ,
                "the CPU clock alone speeds work up by more than BUSY_SPEEDUP");
-
-#if defined(PLATFORM_JETSON_ORIN_NANO) && !defined(SMP_NOTIFY_SGI)
-#define BUSY_FIRST_CPU      1u      /* JETSON_HW_TICK=OFF, see above */
-#else
-#define BUSY_FIRST_CPU      0u
-#endif
 
 /* Governor only. */
 static struct cpu_watch {
@@ -334,6 +351,7 @@ static struct cpu_watch {
     uint32_t tick;
     uint64_t since;             /* 0: not looked at yet */
     bool busy;                  /* what the last complete window said */
+    int32_t load;               /* its load in percent; -1: too few ticks */
 } watch[MAX_CPUS];
 
 /* Whether the load of `cpu` was at least `percent`. A look can come early (a
@@ -343,20 +361,63 @@ static bool cpu_is_busy(uint32_t cpu, uint64_t now, uint32_t percent)
 {
     struct cpu_watch *w = &watch[cpu];
     const uint64_t window = now - w->since;
-    if (w->since != 0 && window < timer_get_frequency() * period_ms / 1000u) {
+    if (w->since != 0 && window < ms_to_count(period_ms)) {
         return w->busy;
     }
-    const uint64_t idle_time = sched_diag[cpu].idle_time;
+    const uint64_t idle_time = __atomic_load_n(&sched_diag[cpu].idle_time, __ATOMIC_RELAXED);
     const uint32_t tick = sched_diag[cpu].tick;
     /* A wait that began before the window can make it more than the window. */
     const uint64_t idle = idle_time - w->idle_time;
     const uint64_t load = idle < window ? window - idle : 0u;
-    w->busy = w->since != 0 && tick - w->tick >= BUSY_MIN_TICKS &&
-              load * 100u >= window * percent;
+    const bool measured = w->since != 0 && tick - w->tick >= BUSY_MIN_TICKS;
+    w->busy = measured && load * 100u >= window * percent;
+    /* Read by cpu_boost_get_status() on any CPU. */
+    __atomic_store_n(&w->load, measured ? (int32_t)(load * 100u / window) : -1,
+                     __ATOMIC_RELAXED);
     w->idle_time = idle_time;
     w->tick = tick;
     w->since = now;
     return w->busy;
+}
+
+static uint32_t busy_threshold(void)
+{
+    return boost.busy_cpus != 0 ? BUSY_STAY_PERCENT : BUSY_RAISE_PERCENT;
+}
+
+/* What a look found. A busy CPU while the clocks are low begins a busy period,
+ * and decides how long the hold at its end is. While they are high already, an
+ * inference for example, it begins none. The three below are called with
+ * boost_lock held. */
+static void note_busy_locked(uint32_t busy, uint64_t now, uint32_t hold_ms, bool high)
+{
+    boost.busy_cpus = busy;
+    if (busy == 0) {
+        return;
+    }
+    if (!boost.busy_period) {
+        const bool again = !high && boost.busy_lowered_at != 0 &&
+                           now - boost.busy_lowered_at < ms_to_count(BUSY_AGAIN_MS);
+        const uint32_t twice = 2u * boost.busy_hold_ms;
+        boost.busy_hold_ms = !again ? hold_ms :
+                             twice < BUSY_HOLD_MAX_MS ? twice : BUSY_HOLD_MAX_MS;
+        boost.busy_period = !high;
+    }
+    boost.busy_at = now;
+}
+
+static bool busy_hold_is_over_locked(uint64_t now)
+{
+    return boost.busy_cpus == 0 && now - boost.busy_at >= ms_to_count(boost.busy_hold_ms);
+}
+
+/* The clocks of the busy rule go down. */
+static void note_lowered_locked(uint64_t now)
+{
+    if (boost.busy_period) {
+        boost.busy_period = false;
+        boost.busy_lowered_at = now;
+    }
 }
 
 static void look_for_busy_cpus(void)
@@ -365,16 +426,17 @@ static void look_for_busy_cpus(void)
         return;
     }
     const uint64_t now = timer_get_count();
-    const uint32_t percent = boost.busy_cpus != 0 ? BUSY_STAY_PERCENT : BUSY_RAISE_PERCENT;
+    const uint32_t percent = busy_threshold();
     uint32_t busy = 0;
     for (uint32_t c = BUSY_FIRST_CPU; c < cpu_count && c < MAX_CPUS; c++) {
         busy |= cpu_is_busy(c, now, percent) ? 1u << c : 0u;
     }
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-    boost.busy_cpus = busy;
-    if (busy != 0) {
-        boost.busy_at = now;
+    bool high = false;
+    for (uint32_t i = 0; i < boost.count; i++) {
+        high |= boost.domains[i].cfg->for_cpu_work && boost.domains[i].raised;
     }
+    note_busy_locked(busy, now, boost.cfg->hold_ms, high);
     spin_unlock_irqrestore(&boost_lock, flags);
 }
 
@@ -720,7 +782,8 @@ static void governor_step(void)
     }
     const uint32_t hold = boost.cfg->hold_ms;
     const bool hold_over = is_past(boost.idle_from, hold);
-    const bool busy_hold_over = !boost.watches_busy || is_past(boost.busy_at, hold);
+    const uint64_t now = timer_get_count();
+    const bool busy_hold_over = busy_hold_is_over_locked(now);
     for (uint32_t i = 0; i < boost.count; i++) {
         struct boost_domain *d = &boost.domains[i];
         const bool live = is_wanted_high_locked(d, uses);
@@ -755,6 +818,9 @@ static void governor_step(void)
         /* From here on a new holder wakes the governor again. */
         if (idle) {
             d->high = false;
+            if (d->cfg->for_cpu_work) {
+                note_lowered_locked(now);
+            }
         }
     }
     spin_unlock_irqrestore(&boost_lock, flags);
@@ -1036,6 +1102,8 @@ void cpu_boost_get_status(struct cpu_boost_status *out)
         .all_high = boost.count != 0,
         .wanted_high = true,
         .busy_cpus = boost.busy_cpus,
+        .watches_busy = boost.watches_busy,
+        .busy_hold_ms = boost.busy_hold_ms,
         .mode = boost.mode,
         .changes = boost.changes,
         .begun = boost.begun,
@@ -1066,6 +1134,10 @@ void cpu_boost_get_status(struct cpu_boost_status *out)
         }
     }
     spin_unlock_irqrestore(&boost_lock, flags);
+    memset(out->load, 0xFF, sizeof(out->load));     /* -1 */
+    for (uint32_t c = BUSY_FIRST_CPU; c < cpu_count && c < MAX_CPUS; c++) {
+        out->load[c] = __atomic_load_n(&watch[c].load, __ATOMIC_RELAXED);
+    }
 }
 
 bool cpu_boost_prompt_rate(const char *domain, uint64_t *hz)
@@ -1175,5 +1247,18 @@ bool cpu_boost_reset_for_test(void)
 bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now, bool was_busy)
 {
     return cpu_is_busy(cpu, now, was_busy ? BUSY_STAY_PERCENT : BUSY_RAISE_PERCENT);
+}
+
+bool cpu_boost_busy_look_for_test(uint32_t cpu, uint64_t now, uint32_t hold_ms, bool high)
+{
+    const bool busy = cpu_is_busy(cpu, now, busy_threshold());
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    note_busy_locked(busy ? 1u << cpu : 0u, now, hold_ms, high);
+    const bool low = busy_hold_is_over_locked(now);
+    if (low) {
+        note_lowered_locked(now);
+    }
+    spin_unlock_irqrestore(&boost_lock, flags);
+    return !low;
 }
 #endif /* ENABLE_BOOT_TESTS */

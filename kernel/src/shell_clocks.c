@@ -212,6 +212,19 @@ static void clocks_print_governor(void)
                  what, (unsigned)s.holders, (unsigned)s.begun,
                  (unsigned)s.raise_failures, (unsigned)s.restore_failures);
     clocks_print_reason(&s);
+    if (!s.watches_busy) {
+        return;
+    }
+    shell_puts("  cpu load  ");
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        if (s.load[c] < 0) {
+            shell_puts(" -");
+        } else {
+            shell_printf(" %d", (int)s.load[c]);
+        }
+    }
+    shell_printf(" %%, at the governor's last look; hold after a busy CPU %u ms\r\n",
+                 (unsigned)s.busy_hold_ms);
 }
 #endif
 

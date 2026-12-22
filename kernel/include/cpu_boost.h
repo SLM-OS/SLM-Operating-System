@@ -22,6 +22,8 @@
 #ifndef CPU_BOOST_H
 #define CPU_BOOST_H
 
+#include "config.h"
+#include "smp.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -55,6 +57,14 @@ struct task;
 #define CPU_BOOST_THROTTLED_NOW 0xFu
 
 #define CPU_BOOST_MAX_DOMAINS   3u
+
+/* The first CPU whose load is watched. With JETSON_HW_TICK=OFF, CPU 0's idle
+ * loop never waits (idle_task_func in sched.c) and would read 100 % for ever. */
+#if defined(PLATFORM_JETSON_ORIN_NANO) && !defined(SMP_NOTIFY_SGI)
+#define BUSY_FIRST_CPU      1u
+#else
+#define BUSY_FIRST_CPU      0u
+#endif
 
 /* What a holder runs. A platform picks the ones it raises its clocks for.
  * Keep in step with `BoostUse` in runtime/src/kernel_ffi.rs. */
@@ -119,6 +129,10 @@ struct cpu_boost_status {
     bool     wanted_high;       /* the ones that should be high now did */
     uint32_t busy_cpus;         /* bit per CPU busy at the last look; always 0
                                  * where no domain is for_cpu_work */
+    bool     watches_busy;      /* one is */
+    uint32_t busy_hold_ms;      /* the hold after the last busy CPU; 0: there
+                                 * was none */
+    int32_t  load[MAX_CPUS];    /* percent, at the last look; -1: not measured */
     enum cpu_boost_mode mode;
     uint32_t changes;           /* clock changes since the mode was set */
     uint32_t holders;
@@ -221,6 +235,9 @@ bool cpu_boost_reset_for_test(void);
 /* One look at `cpu` at the time `now`, as the governor makes it when a CPU was
  * busy (`was_busy`) or none was: whether it is busy. Only without a governor. */
 bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now, bool was_busy);
+/* The whole busy rule for one look at `cpu`, with the thresholds and the hold it
+ * is at: whether the clocks, `high` or not before it, are high after it. */
+bool cpu_boost_busy_look_for_test(uint32_t cpu, uint64_t now, uint32_t hold_ms, bool high);
 #endif
 
 #endif /* CPU_BOOST_H */
