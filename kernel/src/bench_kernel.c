@@ -116,7 +116,7 @@ static void reap_unfinished(struct task *t, volatile uint32_t *done)
 
 #if !defined(PLATFORM_X86_64)
 #define MHZ_WINDOW_US   2000u
-#define MHZ_TIMEOUT_MS  20u         /* in 1 ms sleeps, which last up to a tick */
+#define MHZ_TIMEOUT_MS  100u        /* in 1 ms sleeps, which last up to a tick */
 
 static struct {
     volatile uint32_t active;
