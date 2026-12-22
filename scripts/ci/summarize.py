@@ -6,11 +6,13 @@ usage: summarize.py <dir with one sub-directory per cell> <matrix.json> [summary
 matrix.json is the matrix the run built (build_matrix.py github). Exits 1 if a
 cell in it failed or left no result (cancelled, timed out, artifact missing),
 unless the cell is allowed to fail; also if the matrix is empty, or if
-$BUILD_RESULT (the result of the workflow's build job) is "failure" although
-every gating cell built. It is "cancelled" when an allowed cell times out,
-which fails nothing. An allowed cell that builds gives a warning: its line in the
-workflow's ALLOWED_TO_FAIL can go. The errors and warnings are GitHub
-annotations on stderr.
+$BUILD_RESULT (the result of the workflow's build job) is not "success"
+although every gating cell has a good result: after "Re-run all jobs" those
+can be an earlier attempt's (#1619). One exception: it is "cancelled" when an
+allowed cell times out, so that passes if an allowed cell did not build. An
+allowed cell that builds gives a warning: its line in the workflow's
+ALLOWED_TO_FAIL can go. The errors and warnings are GitHub annotations on
+stderr.
 
 Prints a Markdown table (for $GITHUB_STEP_SUMMARY): cell, build ok/fail,
 warning count, and "new" warnings -- unique warning lines that the cell has
@@ -63,8 +65,12 @@ def judge(cells, matrix, build_result):
     if missing:
         errors.append(f"{len(missing)} cell(s) have no result (cancelled, timed out or "
                       f"artifact missing): {', '.join(missing)}")
-    if build_result == "failure" and not errors:
-        errors.append("a build job failed although every gating cell built")
+    # An allowed cell that fails leaves the job's result "success"; one that
+    # times out makes it "cancelled".
+    explained = build_result == "cancelled" and any(matrix[c] and c not in ok for c in matrix)
+    if build_result != "success" and not explained and not errors:
+        errors.append(f"the build job's result is {build_result!r} although every gating cell has "
+                      "a good result; they may be an earlier attempt's")
     fixed = [c for c in matrix if matrix[c] and c in ok]
     if fixed:
         warnings.append("allowed to fail, but built: remove from ALLOWED_TO_FAIL in "

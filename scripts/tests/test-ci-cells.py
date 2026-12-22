@@ -285,7 +285,23 @@ class Summary(unittest.TestCase):
         self.fails("no build matrix", None, {}, "skipped")
 
     def test_job_failed_after_a_good_build(self):
-        self.fails("a build job failed", {"a": False}, {"a": 0}, "failure")
+        self.fails("the build job's result is 'failure'", {"a": False}, {"a": 0}, "failure")
+
+    def test_results_of_an_earlier_attempt(self):
+        """Re-run all jobs after a green run (#1619): the first attempt's
+        results are still there, so only the build job's result tells."""
+        for result in ("cancelled", "skipped", ""):
+            with self.subTest(result=result):
+                self.fails(f"the build job's result is {result!r}", {"a": False, "b": False},
+                           {"a": 0, "b": 0}, result)
+
+    def test_allowed_cell_explains_only_cancelled(self):
+        matrix = {"a": False, "b": True}
+        self.passes(matrix, {"a": 0, "b": 2}, "cancelled")
+        self.fails("result is 'cancelled'", matrix, {"a": 0, "b": 0}, "cancelled")
+        for result in ("failure", "skipped"):
+            with self.subTest(result=result):
+                self.fails(f"result is {result!r}", matrix, {"a": 0}, result)
 
 
 if __name__ == "__main__":
