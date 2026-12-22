@@ -1,0 +1,81 @@
+{
+ "area": "mem",
+ "verdicts": [
+  {
+   "id": "MEM-1",
+   "verdict": "narrow",
+   "severity": "P2",
+   "reason": "Code is as stated: kernel/mm/vmm.c:1505 kernel_flags = READ|WRITE|EXEC, used for every RAM block at 1527, 1564, 1573; make_block_desc sets PXN only when EXEC is absent; VMM_FLAGS_KERNEL_CODE/_RO (vmm.h:274-276) have no user outside tests; SCTLR_WXN appears only at vmm.h:226. x86-64: 0x83 at trampoline32.S:190 and platform_x86.c:660, EFER gets LME only (trampoline32.S:211, ap_trampoline.S:106), no NXE. docs/mmu.md:88-89 says so. No issue exists (searched W^X, WXN, RWX, read-only kernel text, NX; #29's scope list has no such item). But 'not tracked' is no longer the whole story: open PR #1679 (ADR 0019, proposed, opened after the reviewed commit) states 'kernel memory stays writable and executable at once ... Making it write-xor-execute is separate work under #29'. So the owner knows and has named a home, though #29 itself does not list it and the ADR is unmerged. Needs a second bug to do harm, so P2.",
+   "corrected_claim": "All kernel RAM is mapped RW+X on ARM64 and x86-64 with no read-only text; documented in docs/mmu.md:88-89 and acknowledged in the proposed ADR 0019 (open PR #1679), which assigns write-xor-execute to #29, but #29's scope does not list it and no issue describes the work.",
+   "needs": ""
+  },
+  {
+   "id": "MEM-2",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "engine.rs:1345 takes WeightLease and never calls handle(); engine.init (engine.rs:536-548) makes four separate registry lock acquisitions (copy_graph_into, copy_weight_table_into, get_weights, get_workspace). swap_model (registry.rs:543-623) takes only the registry LOCK, not ENGINE_LOCK (ENGINE_LOCK is used only in engine.rs), and frees old weights and workspace at 613-614. So the claimed interleavings are possible and contradict registry.rs:526-532 and engine.rs:1339-1342. Reran the reviewer's test in my own copy (critic/work-mem, cargo test --features slm): 'leased=0x714bd3e00000 engine_uses=0x714bd4000000 same=false', then 'next alloc_weights=0x714bd4000000 reuses engine block=true'. The interleaving is forced, as the finding says. No open issue: #232 closed, #944 is hardware bring-up only. Extra, by code reading only: the workspace handle is never leased at all, so a swap at any point during run_batch frees the workspace the engine is using (registry.rs:614), a wider window than the one claimed. P2: needs a swap from another session during an inference; result is wrong output from pool memory, not a fault.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "MEM-3",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "tracker.rs probe_on_alloc matches on content key but returns only evicted_block_id; model_mem.rs:1244 passes it to update_feedback; cacheus.rs:398-403 takes the newest history record with that victim_block_id; history is pushed per eviction with candidates[victim].block_id (cacheus.rs:321). So a slot evicted again before the fault gets the later record. Read the reviewer's counters (tracker.rs diff) and work-mem/cargo2.log: the eight pairs match the claim (2831 of 3462). The counter is a proxy (a later tracker entry for the same slot), reasonable since both structures are written at each eviction. The same log shows faults identical with feedback redirected in all 8 traces, so no measured effect on outcomes; cacheus is not the default policy and only bench/test paths create pressure. Real defect, no shown consequence: P3. Not a duplicate: #1528 is the same slot-keying fault in ARCPolicy, #1527 and #1534 do not cover it.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "MEM-4",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "task.c:645-646 and 748-749 map user_stack_page with VMM_FLAG_PMM_OWNED; on task_create_with_priority failure task.c:672-673 and 760-761 call pmm_free_pages(user_stack_page,1) then vmm_destroy_user_l1, whose L3 walk frees every PTE_SW_PMM_OWNED leaf (vmm.c:984-987). Double free by reading. work-mem/build/test-output.log lines 155-161 show one 'PMM: Double-free detected' per call (0x42824000, 0x42826000) with the table full after 58 tasks; the test only fills the table, it does not create the defect. pmm.c:1963 check is under pmm_lock, which is dropped between the two frees, so a cross-CPU order-0 allocation in between would make the second free release a live page (code reading, not shown). Callers are the usertest/mmaptest/userelf shell commands (shell_sys.c:727,744,762) and need a full task table or no kernel stack block; the usual outcome is a WARN. No issue found. P3.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "MEM-5",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "elf.c:188-205 checks p_offset/p_filesz against size and p_vaddr+p_memsz for wrap, never p_filesz <= p_memsz; second pass sizes pages from p_memsz (elf.c:231-237) and copies p_filesz bytes (elf.c:254-258). elf_user.c:75 has the check. Only non-test caller is shell_exec.c:201 with find_elf_program (embedded images), so latent as the finding says. No issue found (#735, #736 are elf_load_user items). P3.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "MEM-6",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "vmm.c:1651-1655 installs a 1 GB Device block at L1[256] on QEMU; vmm.h:62 USER_L1_FIRST 256; vmm_create_user_l1 (vmm.c:680-687) copies L1[0..255] and zeroes 256-511, so per-task tables drop ECAM and reuse that VA. The vmm.h:57-60 comment ('QEMU/Jetson use the low 8') is wrong; docs/mmu.md:82-83 records the overlap as an exception without calling it accepted. No consequence shown: QEMU only, the EL0 tests pass on it, and no kernel path was shown to touch ECAM while a user table is live. An oddity with a possible architectural TLB conflict and no observed effect: P3. No issue found.",
+   "corrected_claim": "",
+   "needs": ""
+  }
+ ],
+ "improved_checked": [
+  {
+   "what": "PMM exact-order merges, range checks, verifier (#1283)",
+   "holds": true,
+   "note": "7181718b is an ancestor of the reviewed commit; range_is_allocated at pmm.c:1063, used at 1974; double-free check at 1963 printed in the MEM-4 log."
+  },
+  {
+   "what": "x86-64 allocator gets only usable ranges (#1569)",
+   "holds": true,
+   "note": "064fd72d ancestor; #1553 closed; Makefile:2320 test-x86-memmap."
+  },
+  {
+   "what": "x86-64 PCI BARs above the identity map (#1611)",
+   "holds": true,
+   "note": "b7f72f46 ancestor; #1564 closed. Code path not exercised by me."
+  },
+  {
+   "what": "DTB reserved in the PMM on every boot path (#1265)",
+   "holds": true,
+   "note": "a07a1383 ancestor (commit title matches). Not rerun."
+  },
+  {
+   "what": "Unload returns GPU weights-pool ranges; pool rejects double/mismatched frees (#1590)",
+   "holds": true,
+   "note": "3e9ba45f ancestor; #1556 closed; oplib_weights_pool.c:168-173 returns -1 on unknown va or size mismatch."
+  }
+ ],
+ "overall": "FAIL"
+}
