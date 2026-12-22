@@ -45,8 +45,9 @@ static struct ivc_channel g_rx;
  * is commit → ring → poll-until-response → consume; the shared
  * g_tx/g_rx channel state can't tolerate a second commit partway
  * through. This lock is held for the full round-trip, which is OK
- * because the whole path is bounded by MRQ_POLL_TIMEOUT_US (100 ms)
- * and no sleep/alloc happens inside it.
+ * because the whole path is bounded by MRQ_POLL_TIMEOUT_US (100 ms),
+ * twice for the first caller after a timeout (take_owed_reply()), and
+ * no sleep/alloc happens inside it.
  */
 static DEFINE_SPINLOCK(g_mrq_lock);
 
