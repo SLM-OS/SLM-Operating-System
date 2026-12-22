@@ -706,14 +706,29 @@ static struct task *pick_ready_locked(struct cpu_runqueue *rq, uint32_t cpu,
  * before HLT returns and are counted, so a task that keeps sleeping looks idle;
  * no governor runs there but the tests'. The Pi 5's governor has no busy rule:
  * its images only wait.
+ *
+ * It stands between idle_task_func's masked check and its wait. All it adds
+ * there is a counter read, which cannot block, print or unmask, so the argument
+ * there holds: an interrupt that arrives in between is pending and ends the wait.
+ *
+ * The ISB keeps the second counter read behind the wait. Without it the CPU may
+ * read the counter before it waits, and count nothing. The first read needs none:
+ * if it comes early, a few instructions are counted as idle.
+ *
+ * idle_time is written by its own CPU's idle task only.
  */
 #if defined(PLATFORM_RASPI5) && !defined(ENABLE_BOOT_TESTS)
 #define IDLE_WAIT(cpu, insn)    __asm__ volatile(insn ::: "memory")
 #else
+#if defined(PLATFORM_X86_64)
+#define IDLE_WAIT_SYNC          ""      /* the interrupt's IRET does it */
+#else
+#define IDLE_WAIT_SYNC          "\n\tisb"
+#endif
 #define IDLE_WAIT(cpu, insn) \
     do { \
         const uint64_t wait_from = timer_get_count(); \
-        __asm__ volatile(insn ::: "memory"); \
+        __asm__ volatile(insn IDLE_WAIT_SYNC ::: "memory"); \
         sched_diag[cpu].idle_time += timer_get_count() - wait_from; \
     } while (0)
 #endif
