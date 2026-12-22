@@ -85,8 +85,43 @@ static int gqa_sass(const struct slm_prog_op *op)
     return (uint64_t)op->rows * group <= 16u ? SLM_SASS_GQA_HMMA_DEC : SLM_SASS_GQA_HMMA_PF;
 }
 
+/* Warps per CTA of slm_mm_*_hmma_bs16, 4 to 8, 16 weight rows each: a CTA per
+ * 128 rows once there are two for each of the 8 SMs (N = 2048), fewer rows per
+ * CTA below that. As bs16_nw in the harness. */
+static uint32_t mm_bs16_nw(uint32_t n)
+{
+    uint32_t nw = n / 256u + (n % 256u != 0u ? 1u : 0u);
+    return nw < 4u ? 4u : nw > 8u ? 8u : nw;
+}
+
+/* Rounds of 16 CTAs (two on each of the 8 SMs) that cover n rows. */
+static uint32_t mm_rounds(uint32_t n, uint32_t rows_per_cta)
+{
+    uint32_t grid = n / rows_per_cta + (n % rows_per_cta != 0u ? 1u : 0u);
+    return grid / 16u + (grid % 16u != 0u ? 1u : 0u);
+}
+
+/* bs16 or bs for a prefill matmul (#1166). Measured, not derived: jetson-nano-2
+ * under JetPack, GPC 1020 MHz, 2026-12-22, us per launch at 64 rows, bs then
+ * bs16 (40 rows chose the same way every time):
+ *
+ *   Q4_K  K 1536  N 8960   512   526      Q4_K  K 2048  N 8192   657   585
+ *         K 1536  N 1536   106   110            K 2048  N 2048   241   150
+ *         K 8960  N 1536   569   605            K 8192  N 2048   915   561
+ *         K 2048  N  512   103   110
+ *   Q6_K  K 8960  N 1536   864   681      Q6_K  K 8192  N 2048  1361   628
+ *         K 2048  N  512   145   123
+ *
+ * Q6_K: bs16 at every shape. Q4_K: bs16 only where its larger CTAs need fewer
+ * rounds of 16 (right column); with equal rounds it lost 3 to 7 %. The rule
+ * depends on N alone and is an extrapolation at any N not in the table. */
+static bool mm_bs16_wins(bool q6, uint32_t n)
+{
+    return q6 || mm_rounds(n, 16u * mm_bs16_nw(n)) < mm_rounds(n, 120u);
+}
+
 /* Decode: B = 1 kernels. Prefill: b8 to 8 rows; past that x in shared memory
- * (bs16) when N is big enough to fill the SMs, otherwise b8 split per x tile.
+ * (bs, bs16) when N is big enough to fill the SMs, otherwise b8 split per x tile.
  * The same choice as scripts/cuda/harness/slm_forward.cu add_mm. */
 int slm_prog_op_sass(const struct slm_prog_op *op)
 {
@@ -109,11 +144,15 @@ int slm_prog_op_sass(const struct slm_prog_op *op)
     case SLM_PROG_K_MM_Q4K:
         return simt ? SLM_SASS_MM_Q4K_SIMT : rows == 1u ? SLM_SASS_MM_Q4K_HMMA_B1
              : rows <= 8u ? SLM_SASS_MM_Q4K_HMMA_B8
-             : big ? SLM_SASS_MM_Q4K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_B8;
+             : !big ? SLM_SASS_MM_Q4K_HMMA_B8
+             : mm_bs16_wins(false, op->dim[1]) ? SLM_SASS_MM_Q4K_HMMA_BS16
+             : SLM_SASS_MM_Q4K_HMMA_BS;
     case SLM_PROG_K_MM_Q6K:
         return simt ? SLM_SASS_MM_Q6K_SIMT : rows == 1u ? SLM_SASS_MM_Q6K_HMMA_B1
              : rows <= 8u ? SLM_SASS_MM_Q6K_HMMA_B8
-             : big ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q6K_HMMA_B8;
+             : !big ? SLM_SASS_MM_Q6K_HMMA_B8
+             : mm_bs16_wins(true, op->dim[1]) ? SLM_SASS_MM_Q6K_HMMA_BS16
+             : SLM_SASS_MM_Q6K_HMMA_BS;
     default:
         return -1;
     }
@@ -128,15 +167,6 @@ static uint32_t mm_nw(uint32_t k, uint32_t n)
     uint32_t nw = k / 256u < 8u ? k / 256u : 8u;
     if (want < nw) nw = want;
     return nw ? nw : 1u;
-}
-
-/* Warps per CTA of slm_mm_*_hmma_bs16, 4 to 8, 16 weight rows each: a CTA per
- * 128 rows once there are two for each of the 8 SMs (N = 2048), fewer rows per
- * CTA below that. As bs16_nw in the harness. */
-static uint32_t mm_bs16_nw(uint32_t n)
-{
-    uint32_t nw = n / 256u + (n % 256u != 0u ? 1u : 0u);
-    return nw < 4u ? 4u : nw > 8u ? 8u : nw;
 }
 
 /* Largest element count a launch can cover: grid fields are 32-bit. */

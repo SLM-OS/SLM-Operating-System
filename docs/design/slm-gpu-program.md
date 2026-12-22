@@ -94,7 +94,8 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 
 | Op | Decode (1 row) | Prefill, up to 8 rows | Prefill, 9 to 64 rows |
 |---|---|---|---|
-| Q4_K / Q6_K matmul, N above 256 | `_b1` | `_b8` | `_bs16` (x in shared memory, grid ceil(N/(16 nw)), block 32 x nw, nw = ceil(N/256) within 4 to 8) |
+| Q6_K matmul, N above 256 | `_b1` | `_b8` | `_bs16` (x in shared memory, grid ceil(N/(16 nw)), block 32 x nw, nw = ceil(N/256) within 4 to 8) |
+| Q4_K matmul, N above 256 | `_b1` | `_b8` | `_bs16` where it needs fewer rounds of 16 CTAs, otherwise `_bs` (x in shared memory, grid ceil(N/120), block 32x8) |
 | Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
@@ -107,11 +108,12 @@ prints one line per session (`older_sass` in `kernel/gpu/slm_prog.c`).
 
 ### Prefill matmuls with 16 rows per tile (#1166)
 
-`scripts/cuda/slm/slm_mm_bs16.cu` replaces `slm_mm_bs.cu` for prefill. A
-weight is `scale * n - offset`, one scale and offset per sub-block, so every
-output needs the sum of x over each sub-block. `_bs` spends one of the 16
-rows of its weight tile on a row of ones, and all 8 warps of a CTA compute the
-same sums again. In `_bs16`:
+`scripts/cuda/slm/slm_mm_bs16.cu` is a second prefill matmul beside
+`slm_mm_bs.cu`, used for the shapes where it is faster. A weight is
+`scale * n - offset`, one scale and offset per sub-block, so every output
+needs the sum of x over each sub-block. `_bs` spends one of the 16 rows of its
+weight tile on a row of ones, and all 8 warps of a CTA compute the same sums
+again. In `_bs16`:
 
 - the warp that loads an x tile computes its sub-block means once per CTA and
   leaves them in shared memory;
@@ -133,9 +135,40 @@ with random x, errors reached 1.6e-2 of the output's RMS against a limit of
 
 The instruction ratios are counted from the SASS
 (`scripts/cuda/harness/mm-bs16-instr.py`); they are not times. Up to 128
-registers, two CTAs of 8 warps fit on an SM. The time per launch has not been
-measured: `scripts/cuda/harness/run-mm-bs16-bench.sh` does that under
-JetPack, checks first.
+registers, two CTAs of 8 warps fit on an SM, 16 on the GPU.
+
+Measured on jetson-nano-2 under JetPack (`run-mm-bs16-bench.sh`, 2026-12-22,
+GPC 1020 MHz, EMC 3199 MHz, L2 scrubbed before each launch, median of 21, 64
+rows). A round is 16 CTAs.
+
+| Type | K | N | `_bs` µs | `_bs16` µs | Time ratio | Instruction ratio | Rounds, `_bs` / `_bs16` | Used |
+|---|---|---|---|---|---|---|---|---|
+| Q4_K | 1536 | 8960 | 511.8 | 525.8 | 1.03 | 0.79 | 5 / 5 | `_bs` |
+| Q4_K | 1536 | 1536 | 105.5 | 110.3 | 1.05 | 0.82 | 1 / 1 | `_bs` |
+| Q4_K | 8960 | 1536 | 569.1 | 604.9 | 1.06 | 0.80 | 1 / 1 | `_bs` |
+| Q4_K | 2048 | 512 | 102.5 | 110.1 | 1.07 | 0.77 | 1 / 1 | `_bs` |
+| Q4_K | 2048 | 8192 | 657.4 | 585.1 | 0.89 | 0.78 | 5 / 4 | `_bs16` |
+| Q4_K | 2048 | 2048 | 241.1 | 150.1 | 0.62 | 0.75 | 2 / 1 | `_bs16` |
+| Q4_K | 8192 | 2048 | 914.5 | 560.8 | 0.61 | 0.74 | 2 / 1 | `_bs16` |
+| Q6_K | 8960 | 1536 | 864.0 | 681.3 | 0.79 | 0.70 | 1 / 1 | `_bs16` |
+| Q6_K | 8192 | 2048 | 1361.1 | 628.1 | 0.46 | 0.65 | 2 / 1 | `_bs16` |
+| Q6_K | 2048 | 512 | 144.8 | 122.8 | 0.85 | 0.66 | 1 / 1 | `_bs16` |
+
+The instruction count does not predict the time. For Q4_K the number of
+rounds does: a round takes 13 to 19 µs per 256-element block of K whichever
+kernel runs, and at 40 rows almost as long as at 64. `_bs16` packs 128 rows into a CTA where
+`_bs` packs 120, so it wins at N = 2048 and 8192, where that saves a round,
+and loses 3 to 7 % where it does not. The rule in `mm_bs16_wins`
+(`kernel/gpu/slm_prog.c`) is that comparison for Q4_K, and always `_bs16` for
+Q6_K. It agrees with the measurements at all ten shapes, at 40 rows too; at
+any other N it is an extrapolation. That rounds are the cause is an inference
+from these times, not a separate experiment.
+
+With that choice the matmuls with N above 256 take 52.1 ms of a 64-row step
+on Qwen2.5-1.5B (54.6 with `_bs` everywhere) and 36.5 ms on Llama-3.2-1B
+(50.6). These are sums of the medians above over the launches of a step, not
+a measured step. Raw data:
+`docs/evidence/gpu-speed-1488/prompt-matmul-board/`.
 
 Checks: `make test-mm-bs16-emu` runs both kernels lane by lane on the host
 against the exact reference, and twenty mutants that must fail. Evidence:

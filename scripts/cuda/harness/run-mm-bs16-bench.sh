@@ -49,7 +49,7 @@ clocks() {
     echo "emc rate: $(cat /sys/kernel/debug/bpmp/debug/clk/emc/rate 2>&1)"
 }
 {
-    echo "host: $(uname -a)"
+    echo "host: $(uname -srvm)" # no host name: the log is committed
     echo "l4t: $(head -1 /etc/nv_tegra_release 2>&1)"
     nvcc --version | tail -2
     clocks

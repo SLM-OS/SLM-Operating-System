@@ -177,6 +177,14 @@ static int mm_nw(int K, int N)
 /* Warps per CTA of slm_mm_*_hmma_bs16, as mm_bs16_nw in kernel/gpu/slm_prog.c. */
 static int mm_bs16_nw(int N) { return std::min(8, std::max(4, (N + 255) / 256)); }
 
+/* bs16 or bs, as mm_bs16_wins there, which has the measurements: Q6_K always,
+ * Q4_K where bs16 needs fewer rounds of 16 CTAs. */
+static bool mm_bs16_wins(bool q6, int N)
+{
+    auto rounds = [N](int rows) { return ((N + rows - 1) / rows + 15) / 16; };
+    return q6 || rounds(16 * mm_bs16_nw(N)) < rounds(120);
+}
+
 static void add_mm(Program &P, const Model &M, const Arena &A, const std::string &name,
                    const std::string &cls, const GgufTensor &t, const float *bias, const half *x,
                    void *out, int B, int flags)
@@ -207,16 +215,17 @@ static void add_mm(Program &P, const Model &M, const Arena &A, const std::string
      * few CTAs to fill the SMs that way and split per x tile instead. */
     if (ranged && N > 256 && !g_b64) {
         /* x in q8_1 rows has the 15-row kernels only. */
-        const bool xq = flags & SLM_MM_XQ;
-        const int bnw = xq ? 8 : mm_bs16_nw(N), per_cta = xq ? 120 : 16 * bnw;
+        const bool xq = flags & SLM_MM_XQ, r16 = !xq && mm_bs16_wins(q6, N);
+        const int bnw = r16 ? mm_bs16_nw(N) : 8, per_cta = r16 ? 16 * bnw : 120;
         const dim3 g2((N + per_cta - 1) / per_cta);
         void *fbs = xq ? (q6 ? (void *)slm_mm_q6k_hmma_bsq : (void *)slm_mm_q4k_hmma_bsq)
-                       : (q6 ? (void *)slm_mm_q6k_hmma_bs16 : (void *)slm_mm_q4k_hmma_bs16);
+                 : r16 ? (q6 ? (void *)slm_mm_q6k_hmma_bs16 : (void *)slm_mm_q4k_hmma_bs16)
+                       : (q6 ? (void *)slm_mm_q6k_hmma_bs : (void *)slm_mm_q4k_hmma_bs);
         P.add_op(name, cls, fbs, g2);
         Op &o = P.ops.back();
         o.block = dim3(32, bnw, 1);
         /* The product's mma; bs16 adds a few per x tile for the block sums. */
-        o.mma = (xq ? (double)mm_grid(N) : ceil(N / 16.0)) * (K / 256) * 16.0 * 8;
+        o.mma = (r16 ? ceil(N / 16.0) : (double)mm_grid(N)) * (K / 256) * 16.0 * 8;
         o.macs = (double)N * K * B;
         o.bytes = (double)gg_row_bytes(t) * N;
         o.tc = true;
@@ -227,7 +236,7 @@ static void add_mm(Program &P, const Model &M, const Arena &A, const std::string
         P.arg(K);
         P.arg(N);
         P.arg(B);
-        P.arg(xq ? flags : flags | bnw << 8);
+        P.arg(r16 ? flags | bnw << 8 : flags);
         return;
     }
     /* Small N: low-register per-tile warps. */

@@ -432,7 +432,6 @@ static void test_encode_kernels(void)
     /* Prefill, big N: x in shared memory. */
     op.rows = 64;
     op.dim[1] = 8960;
-    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q4K_HMMA_BS16, (uint32_t)slm_prog_op_sass(&op));
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_BS16, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(70, l.grid_x);     /* 8960 / (16 * 8) */
     TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
@@ -452,7 +451,6 @@ static void test_encode_kernels(void)
             op.kernel = q6 ? SLM_PROG_K_MM_Q6K : SLM_PROG_K_MM_Q4K;
             op.dim[1] = bs16[i].n;
             uint32_t sass = q6 ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_BS16;
-            TEST_ASSERT_EQUAL_UINT32(sass, (uint32_t)slm_prog_op_sass(&op));
             TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, sass, 0xA000, &l, a));
             TEST_ASSERT_EQUAL_UINT32(bs16[i].nw, l.block_y);
             TEST_ASSERT_EQUAL_UINT32(bs16[i].grid, l.grid_x);
@@ -1735,8 +1733,39 @@ static void test_gqa_falls_back_to_w8_without_hmma_sass(void)
     pmm_free_pages(w, wp);
 }
 
-/* #1166: the same for the prefill matmuls: bs16 when the library has it, bs
- * when it is older, no kernel at all is refused. */
+/* #1166: every shape benched on the board takes the kernel that was faster
+ * there, at both row counts benched, and Q4_K changes over where bs needs one
+ * more round of 16 CTAs. */
+static void test_prefill_matmul_takes_the_faster_kernel(void)
+{
+    static const struct { uint32_t k, n; bool q6, bs16; } shape[] = {
+        { 1536, 8960, false, false }, { 1536, 1536, false, false },
+        { 8960, 1536, false, false }, { 2048, 512, false, false },
+        { 2048, 8192, false, true },  { 2048, 2048, false, true },
+        { 8192, 2048, false, true },  { 8960, 1536, true, true },
+        { 8192, 2048, true, true },   { 2048, 512, true, true },
+        /* Not benched: the edges of the rule. bs fills 16 CTAs at 1920 rows,
+         * bs16 at 2048. */
+        { 2048, 1920, false, false }, { 2048, 1921, false, true },
+        { 2048, 2049, false, false },
+    };
+    for (unsigned i = 0; i < sizeof(shape) / sizeof(shape[0]); i++) {
+        struct slm_prog_op op = {
+            .kernel = shape[i].q6 ? SLM_PROG_K_MM_Q6K : SLM_PROG_K_MM_Q4K,
+            .dim = { shape[i].k, shape[i].n }, .ptr = { 0x100, 0x200, 0x300 },
+        };
+        uint32_t want = shape[i].q6
+            ? (shape[i].bs16 ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q6K_HMMA_BS)
+            : (shape[i].bs16 ? SLM_SASS_MM_Q4K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_BS);
+        op.rows = 64;
+        TEST_ASSERT_EQUAL_UINT32(want, (uint32_t)slm_prog_op_sass(&op));
+        op.rows = 40;
+        TEST_ASSERT_EQUAL_UINT32(want, (uint32_t)slm_prog_op_sass(&op));
+    }
+}
+
+/* #1166: an older operator library, as for GQA above: a shape that takes bs16
+ * runs on bs without it, and no kernel at all is refused. */
 static void test_prefill_matmul_falls_back_to_bs(void)
 {
     static const struct { uint32_t kernel, bs16, bs; } fmt[] = {
@@ -1752,7 +1781,7 @@ static void test_prefill_matmul_falls_back_to_bs(void)
     TEST_ASSERT_EQUAL_INT(0, slm_prog_open(&a, &o));
     for (unsigned i = 0; i < 2u; i++) {
         struct slm_prog_op op = {
-            .kernel = fmt[i].kernel, .rows = 64, .dim = { 1536, 1536 },
+            .kernel = fmt[i].kernel, .rows = 64, .dim = { 2048, 2048 },
             .ptr = { 0x100, 0x200, 0x300 },
         };
         g_fk.no_bs16 = false;
@@ -2397,6 +2426,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_prog_barrier_cap);
     RUN_TEST(test_kernel_lookup_and_batch);
     RUN_TEST(test_gqa_falls_back_to_w8_without_hmma_sass);
+    RUN_TEST(test_prefill_matmul_takes_the_faster_kernel);
     RUN_TEST(test_prefill_matmul_falls_back_to_bs);
     RUN_TEST(test_vm_oplib_write_during_program_build);
     RUN_TEST(test_vm_program_build_during_oplib_write);
