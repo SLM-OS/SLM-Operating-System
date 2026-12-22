@@ -443,29 +443,56 @@ __global__ void slm_rmsnorm_w8(const half *x, const float *gamma, half *out,
     }
 }
 
-/* ---- 8-warp elementwise variants: grid (ceil(total/256)), block (256,1,1) ----
+/* ---- long-running elementwise variants: block (32,8,1) ----
  *
- * Same arguments as slm_add and slm_swiglu. A prefill's SwiGLU is 564000 elements,
- * so at one warp per CTA most of its time could be CTA launches. The SwiGLU also
- * uses __expf and __fdividef, which are within 2 ULP of FP32 and well under the
- * FP16 rounding of the result; the harness checks it against the reference.
+ * slm_add and slm_swiglu plus a last argument, span: each CTA loops over span
+ * chunks of 512 elements (SLM_SPAN_ELEM). A prefill's SwiGLU is 573440 elements,
+ * 17920 CTAs of slm_swiglu, and took about 250 us on jetson-nano-2, a rate of
+ * about 70 CTAs per us that slm_add and slm_rope showed too: the time went into
+ * launching CTAs, not into the arithmetic or the memory (#1166). With span the
+ * grid stays at 64 CTAs or fewer.
+ *
+ * The arithmetic is exactly slm_add's and slm_swiglu's, rounding included, so
+ * the output is the same bit for bit.
  */
 
-__global__ void slm_add_w8(const half *a, const half *b, half *out, int total)
+SLM_INL half slm_silu_up(half gate, half up)
 {
-    const int i = (blockIdx.x << 8) + threadIdx.x;
-    if (i < total) {
-        out[i] = __float2half(__half2float(a[i]) + __half2float(b[i]));
+    const float g = __half2float(gate);
+    const half s = __float2half(g / (1.0f + expf(-g)));
+    return __float2half(__half2float(s) * __half2float(up));
+}
+
+__global__ void slm_add_w8(const half *a, const half *b, half *out, int total, int span)
+{
+    const unsigned n = (unsigned)total;
+    for (int s = 0; s < span; s++) {
+        const unsigned i = SLM_SPAN_ELEM(blockIdx.x, span, s, threadIdx.y, threadIdx.x);
+        if (i + 1u < n) {
+            const float2 x = __half22float2(*reinterpret_cast<const half2 *>(a + i));
+            const float2 y = __half22float2(*reinterpret_cast<const half2 *>(b + i));
+            *reinterpret_cast<half2 *>(out + i) =
+                __floats2half2_rn(x.x + y.x, x.y + y.y);
+        } else if (i < n) {
+            out[i] = __float2half(__half2float(a[i]) + __half2float(b[i]));
+        }
     }
 }
 
-__global__ void slm_swiglu_w8(const half *gate, const half *up, half *out, int total)
+__global__ void slm_swiglu_w8(const half *gate, const half *up, half *out, int total, int span)
 {
-    const int i = (blockIdx.x << 8) + threadIdx.x;
-    if (i < total) {
-        const float g = __half2float(gate[i]);
-        const half s = __float2half(__fdividef(g, 1.0f + __expf(-g)));
-        out[i] = __float2half(__half2float(s) * __half2float(up[i]));
+    const unsigned n = (unsigned)total;
+    for (int s = 0; s < span; s++) {
+        const unsigned i = SLM_SPAN_ELEM(blockIdx.x, span, s, threadIdx.y, threadIdx.x);
+        if (i + 1u < n) {
+            const half2 g = *reinterpret_cast<const half2 *>(gate + i);
+            const half2 u = *reinterpret_cast<const half2 *>(up + i);
+            *reinterpret_cast<half2 *>(out + i) =
+                __halves2half2(slm_silu_up(__low2half(g), __low2half(u)),
+                               slm_silu_up(__high2half(g), __high2half(u)));
+        } else if (i < n) {
+            out[i] = slm_silu_up(gate[i], up[i]);
+        }
     }
 }
 

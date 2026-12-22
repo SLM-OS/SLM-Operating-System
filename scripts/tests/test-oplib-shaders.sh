@@ -126,6 +126,49 @@ else
     echo "SKIP: CPU reference check, no g++"
 fi
 
+# 3a. Packing refuses SASS that is not what the manifest describes: the kernel
+#     would launch an older body with the new block, grid and arguments
+#     (#1166). Fake SASS, with a manifest whose hashes are made to match it.
+python3 - "$ROOT" "$TMP/pack" <<'EOF'
+import hashlib, json, os, struct, subprocess, sys
+root, d = sys.argv[1:]
+os.makedirs(d)
+legacy = json.load(open(root + "/scripts/cuda/operator_library/MANIFEST.json"))
+json.dump(legacy, open(d + "/MANIFEST.json", "w"))
+slm = json.load(open(root + "/scripts/cuda/slm/MANIFEST.json"))
+for i, e in enumerate(slm["entries"]):
+    body = bytes([i + 1]) * 128
+    open(f"{d}/{e['sass']}", "wb").write(body)
+    e["sha256"] = hashlib.sha256(body).hexdigest()
+json.dump(slm, open(d + "/slm.json", "w"))
+
+def pack(*extra):
+    out = d + "/lib.bin"
+    if os.path.exists(out):
+        os.remove(out)
+    r = subprocess.run([sys.executable, root + "/scripts/build-operator-library.py", "--skip-missing",
+                        *extra, "--slm-manifest", d + "/slm.json", d + "/MANIFEST.json", out],
+                       capture_output=True, text=True)
+    data = open(out, "rb").read() if os.path.exists(out) else None
+    return r, data, struct.unpack_from("<I", data, 24)[0] if data else None
+
+r, _, full = pack()
+assert r.returncode == 0 and full, r.stderr
+stale = bytes([0xEE]) * 128
+open(d + "/slm_add_w8_shader.sass", "wb").write(stale)
+r, data, _ = pack()
+assert r.returncode != 0 and data is None, "a stale slm_add_w8 was packed"
+assert "slm_add_w8" in r.stderr and "make oplib-shaders" in r.stderr, r.stderr
+r, data, n = pack("--omit-stale")
+assert r.returncode == 0 and n == full - 1 and stale not in data, (n, full, r.stderr)
+assert "leaving out" in r.stderr and "slm_add_w8" in r.stderr, r.stderr
+print("PASS: packing refuses SASS that differs from the manifest, or leaves it out when told to")
+EOF
+# Only Jetson launches the kernels, so only its build may not leave one out.
+grep -A1 'if(PLATFORM STREQUAL "JETSON_ORIN_NANO")' "$ROOT/CMakeLists.txt" \
+    | grep -q 'set(OPLIB_STALE_OPT "")' || fail "CMakeLists.txt: a Jetson build must refuse stale SASS"
+echo "PASS: a Jetson build refuses stale SASS"
+
 # 3b. Expected block shapes. The GQA HMMA kernels (#1167) are 32 * warps
 #     threads with the warp in threadIdx.y; the warp count comes from
 #     slm_gqa_hmma.cu and must equal the block_y slm_prog.c launches them
@@ -165,7 +208,7 @@ def gqa_hmma_blocks(cu_path, plan_path):
     return want
 
 def expected_block(name, gqa):
-    if name in ("slm_add_w8", "slm_swiglu_w8", "slm_swiglu_q8"):
+    if name == "slm_swiglu_q8":
         return [256, 1, 1]
     if name.startswith("slm_gqa_hmma"):
         assert name in gqa, name + ": no GQ_KERNEL in slm_gqa_hmma.cu"

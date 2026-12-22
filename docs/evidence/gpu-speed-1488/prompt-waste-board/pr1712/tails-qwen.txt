@@ -1,0 +1,132 @@
+===== 2026-12-22T17:37:09Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-22T17:37:09Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:37:09Z cmd: slm prompt 0 --raw --max 32 @/tmp/claude-1000/s/108305706556/scratchpad/images/1712/prompts/qwen-T65.txt
+slm prompt 0 --raw --max 32 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how<|im_end|>\n<|im_start|>assistant\n"
+The document provides an overview of the system as it stands on main in November 2026, including the names of the parts and how they are structured
+[slm] ttft=85 ms  decode=53.862 tok/s  total=661 ms tokens=32 bytes=147 stop=max
+slmos> 
+===== end (567 B, 0.7 s, prompt)
+===== 2026-12-22T17:37:10Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=65  tokens_out=32
+  ttft     : 85 ms
+  prefill  : 65 tokens, 76 ms, 849.4 tok/s
+  decode   : 32 tokens, 575 ms total, 53.8 tok/s
+  stop     : max
+  kv_used  : 96 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (535 B, 0.0 s, prompt)
+===== 2026-12-22T17:37:10Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)
+===== 2026-12-22T17:37:10Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:37:10Z cmd: slm prompt 0 --raw --max 32 @/tmp/claude-1000/s/108305706556/scratchpad/images/1712/prompts/qwen-T200.txt
+slm prompt 0 --raw --max 32 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four a<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It
+[slm] ttft=217 ms  decode=53.788 tok/s  total=793 ms tokens=32 bytes=128 stop=max
+slmos> 
+===== end (1081 B, 0.8 s, prompt)
+===== 2026-12-22T17:37:11Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=200  tokens_out=32
+  ttft     : 217 ms
+  prefill  : 200 tokens, 206 ms, 966.8 tok/s
+  decode   : 32 tokens, 576 ms total, 53.7 tok/s
+  stop     : max
+  kv_used  : 231 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (540 B, 0.0 s, prompt)
+===== 2026-12-22T17:37:11Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)
+===== 2026-12-22T17:37:11Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-22T17:37:11Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (185 B, 0.1 s, prompt)
+===== 2026-12-22T17:37:11Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:37:11Z cmd: slm prompt 0 --raw --max 32 @/tmp/claude-1000/s/108305706556/scratchpad/images/1712/prompts/qwen-T65.txt
+slm prompt 0 --raw --max 32 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how<|im_end|>\n<|im_start|>assistant\n"
+The document provides an overview of the system as it stands on main in November 2026, including the names of the parts and how they are structured
+[slm] ttft=19271 ms  decode=3.359 tok/s  total=28500 ms tokens=32 bytes=147 stop=max
+slmos> 
+===== end (571 B, 28.5 s, prompt)
+===== 2026-12-22T17:37:40Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=65  tokens_out=32
+  ttft     : 19271 ms
+  prefill  : 65 tokens, 19262 ms, 3.3 tok/s
+  decode   : 32 tokens, 9228 ms total, 3.3 tok/s
+  stop     : max
+  kv_used  : 96 / 4096
+  peak mem : 1177 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 423
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (479 B, 0.0 s, prompt)
+===== 2026-12-22T17:37:40Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:37:40Z cmd: slm prompt 0 --raw --max 32 @/tmp/claude-1000/s/108305706556/scratchpad/images/1712/prompts/qwen-T200.txt
+slm prompt 0 --raw --max 32 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four a<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It
+[slm] ttft=59615 ms  decode=3.325 tok/s  total=68938 ms tokens=32 bytes=128 stop=max
+slmos> 
+===== end (1084 B, 69.0 s, prompt)
+===== 2026-12-22T17:38:48Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=200  tokens_out=32
+  ttft     : 59615 ms
+  prefill  : 200 tokens, 59605 ms, 3.3 tok/s
+  decode   : 32 tokens, 9322 ms total, 3.3 tok/s
+  stop     : max
+  kv_used  : 231 / 4096
+  peak mem : 1177 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 423
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (482 B, 0.0 s, prompt)
+===== 2026-12-22T17:38:48Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)

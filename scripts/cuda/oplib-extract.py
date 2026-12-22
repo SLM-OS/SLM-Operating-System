@@ -43,6 +43,9 @@ OPS = {
     "slm_mm_q6k_hmma_b1": ("matmul", "HMMA", "Q6_K", "ceil(N/15),1,1",
                            MM_DOC + ". B must be 1; flags bits 8..15 = nw, block (32,nw,1). "
                            "Prefer this one for B=1."),
+    "slm_mm_q6k_hmma_b1s": ("matmul", "HMMA", "Q6_K", "ceil(N/15),1,1",
+                            MM_DOC + ". B must be 1; one warp per CTA, weights staged through "
+                            "shared memory. Prefer this one for B=1 and N >= 1024 (#1488)."),
     "slm_mm_q4k_hmma_bs": ("matmul", "HMMA", "Q4_K", "ceil(N/120),1,1",
                            MM_DOC + ". B 9..64, x in shared memory; prefer for N > 256."),
     "slm_mm_q6k_hmma_bs": ("matmul", "HMMA", "Q6_K", "ceil(N/120),1,1",
@@ -68,13 +71,16 @@ OPS = {
     "slm_gqa": ("gqa", "SIMT", "FP16", "nhq,B,1",
                 "Online softmax; query row b sees 0..=pos[b]. q,out [B][nhq][hd]; "
                 "k,v [T][nhkv][hd]; hd % 32 == 0, hd <= 256."),
-    "slm_add_w8": ("add", "SIMT", "FP16", "ceil(total/256),1,1", "As slm_add, 8 warps per CTA."),
-    "slm_swiglu_w8": ("swiglu", "SIMT", "FP16", "ceil(total/256),1,1",
-                      "As slm_swiglu, 8 warps per CTA, fast exponent and divide."),
+    "slm_add_w8": ("add", "SIMT", "FP16", "ceil(total/(512*span)),1,1",
+                   "As slm_add, 8 warps and span chunks of 512 elements per CTA. Prefer this one."),
+    "slm_swiglu_w8": ("swiglu", "SIMT", "FP16", "ceil(total/(512*span)),1,1",
+                      "As slm_swiglu, 8 warps and span chunks of 512 elements per CTA. "
+                      "Prefer this one."),
     "slm_rmsnorm_q8": ("rmsnorm", "SIMT", "F32 gamma", "B,1,1",
                        "As slm_rmsnorm_w8, out in q8_1 rows for SLM_MM_XQ (stride n + n/16 halves)."),
     "slm_swiglu_q8": ("swiglu", "SIMT", "FP16", "ceil(total/256),1,1",
-                      "As slm_swiglu_w8 plus row width n, out in q8_1 rows for SLM_MM_XQ."),
+                      "As slm_swiglu with a fast exponent and divide, plus row width n, out in "
+                      "q8_1 rows for SLM_MM_XQ."),
     "slm_gqa_q8": ("gqa", "SIMT", "FP16", "nhq,B,1",
                    "As slm_gqa_w8, out in q8_1 rows of nhq*hd for SLM_MM_XQ."),
     "slm_gqa_w8": ("gqa", "SIMT", "FP16", "nhq,B,1",
@@ -99,8 +105,8 @@ OPS = {
 BLOCKS = {
     "slm_gqa_w8": [32, 8, 1],
     "slm_rmsnorm_w8": [32, 8, 1],
-    "slm_add_w8": [256, 1, 1],
-    "slm_swiglu_w8": [256, 1, 1],
+    "slm_add_w8": [32, 8, 1],
+    "slm_swiglu_w8": [32, 8, 1],
     "slm_rmsnorm_q8": [32, 8, 1],
     "slm_swiglu_q8": [256, 1, 1],
     "slm_gqa_q8": [32, 8, 1],
@@ -131,8 +137,8 @@ ARGS = {
     "slm_gqa": "q, k, v, pos, out, nhq, nhkv, hd, B",
     "slm_gqa_w8": "q, k, v, pos, out, nhq, nhkv, hd, B",
     "slm_rmsnorm_w8": "x, gamma, out, n, B, eps",
-    "slm_add_w8": "a, b, out, total",
-    "slm_swiglu_w8": "gate, up, out, total",
+    "slm_add_w8": "a, b, out, total, span",
+    "slm_swiglu_w8": "gate, up, out, total, span",
     "slm_rmsnorm_q8": "x, gamma, out, n, B, eps",
     "slm_swiglu_q8": "gate, up, out, total, n",
     "slm_gqa_q8": "q, k, v, pos, out, nhq, nhkv, hd, B",
