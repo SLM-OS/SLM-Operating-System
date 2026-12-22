@@ -185,7 +185,7 @@ shell mutation lock; `stop`, `list`, `info`, `status`, `stats`, `gpu`,
 | `slm xload <name> <total>` | Stream a GGUF over the telnet shell into memory, without a LittleFS round trip. |
 | `slm list`, `slm info <handle>` | Loaded models; one model's metadata. |
 | `slm unload <handle>` | Release a model. Refused while a prompt runs on it or while a GPU program maps its weights (including a closed session whose close still waits for the program lock, #1159). Tensors it staged in the GPU weights pool are given back (#1556). |
-| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` is stored but the forward pass is single-threaded. |
+| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` (1 to 64) is the number of CPUs a step on the CPU path may use; default 4 on the Pi 5 and QEMU ARM64, 1 on the Jetson and x86-64 (`SLM_DEFAULT_THREADS`). |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode to end-of-sequence or `--max` (default 256), streaming tokens. `\n`, `\t`, `\\` are unescaped. Ctrl-C stops it. One prompt at a time. |
 | `slm stream <session> [--raw] [--max N]` | Read the prompt from the UART line, then prompt. |
 | `slm stop <session>` | Stop a running prompt from another shell (an atomic flag, no lock). The conversation continues. |
@@ -214,7 +214,7 @@ slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
 [slm] zero-copy from boot memory, 346 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
-[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
 [slm] ttft=77 ms  decode=53.939 tok/s  total=4804 ms tokens=256 bytes=1376 stop=max
@@ -250,13 +250,24 @@ SLM-OS brings the GPU up and submits work is in [`../gpu.md`](../gpu.md).
 **Its output is checked, not assumed:** run `slm outcheck` for a model before
 trusting it. Qwen2.5-1.5B and Llama-3.2-1B pass (Llama since #1431).
 
-**CPU path.** Single-threaded NEON on ARM64
-([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170) for a
-worker pool). It is the reference the GPU program is checked against. With the
-NEON kernels of #1544, and the clock at 2.4 GHz while a prompt runs, it decodes
-SmolLM2-135M on the Pi 5 at 33.70 tok/s. llama.cpp on one thread at the same
-clock is 1.38 times faster
+**CPU path.** NEON on ARM64. It is the reference the GPU program is checked
+against. With the NEON kernels of #1544, and the clock at 2.4 GHz while a prompt
+runs, it decodes SmolLM2-135M on the Pi 5 at 33.70 tok/s on one thread.
+llama.cpp on one thread at the same clock is 1.38 times faster
 ([results](../results.md#other-models-the-cpu-path-and-the-pi-5)).
+
+`--threads K` lets a forward step use up to K CPUs
+([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)). The
+matmul rows and the attention heads are split over them; the norms, RoPE, SiLU,
+the residual adds and the activation quantizer stay on the calling CPU
+(`runtime/src/inference/par.rs`). A row or a head is computed whole by one CPU
+with the same kernel, and nothing is summed across CPUs, so the logits have the
+same bits for any K. Query heads that share a KV head stay together where that
+costs no parallelism: with 4 threads Qwen2.5-1.5B gets 4 chunks of 3 heads,
+while SmolLM2-135M's 9 heads in 3 groups get at most 3 times faster. The pool
+itself is described in
+[`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). Speed with
+more than one thread has not been measured on a board yet.
 
 | Weights | Activations | Dot product |
 |---|---|---|

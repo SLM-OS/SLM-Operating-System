@@ -313,6 +313,11 @@ bool slm_task_runs_masked(void)
     return task_runs_masked(task_current());
 }
 
+uint32_t slm_default_threads(void)
+{
+    return SLM_DEFAULT_THREADS;
+}
+
 /*
  * IPC - Message Queues
  */

@@ -401,6 +401,9 @@ static int harness_run_suites(void)
     /* A killed prompt gives back its gate, session, registry lock and heap
      * (#1636). */
     RUN_SUITE(test_suite_prompt_kill);
+    /* The loops of a decode step on several CPUs (#1170). Leaves the worker
+     * tasks behind, asleep. */
+    RUN_SUITE(test_suite_cpu_par);
 #endif
     /* SLM GPU dispatch counter FFI tests — outside the !X86_64 gate
      * because the suite calls only `slm_runtime_dispatch_stats` /

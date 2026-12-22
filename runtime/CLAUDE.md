@@ -71,6 +71,7 @@ runtime/
 | `inference::ops` | NEON/SSE inference kernels — matmul, conv2d, layernorm, GELU, ... | Complete |
 | `inference::engine` | Top-level `Engine::run` op dispatch | Complete |
 | `inference::gpu` | GPU capability detection, op placement, MNIST GPU fast path via `slm_gpu_*` FFI | Partial (`gpu_execute_matmul` is a stub returning `NotReady`) |
+| `inference::par` | Rows and heads of a decode step on several CPUs (#1170) | Complete |
 | `inference::gpu_slm` | SLM decoder GPU backend over the operator library (cold-channel GA10B) | Wired (M6.A; HMMA, M6.B, deferred) |
 | `slm` | GGUF, tokenizer, forward pass, KV cache, sessions, GPU program (`docs/design/slm-gpu-program.md`) | Complete |
 | `mm::eviction` | Pluggable eviction policies for the model allocator | Complete |
@@ -666,6 +667,28 @@ and the x86-64 disk boot output.
 Issue **#141** (closed 2026-04-16) was fixed by this workaround; it
 can be removed once the upstream LLVM legalizer fix lands or libm 0.2
 splits its f16 paths.
+
+---
+
+## Splitting an SLM op over the CPUs (#1170)
+
+`inference::par` runs independent items of an op (matmul rows, attention heads)
+on the CPUs that `forward_one` claimed for the step. The pool is C
+(`kernel/src/cpu_par.c`, `docs/scheduler.md` "Loops split over the CPUs"). A new
+op uses it by implementing the unsafe trait `par::Job`, whose contract must hold
+at every call site:
+
+- an item is computed whole by one lane, so the result has the same bits for any
+  number of threads: never sum across items;
+- outputs are stored, never added to, and overlap no input, because every item
+  is done again after a worker was lost;
+- scratch memory is per lane (`par::lanes()` parts);
+- nothing the job points to is on the caller's stack: pass a kernel as a `fn`
+  pointer and slices by value, not a closure that borrows locals;
+- no lock, allocation, sleep or nested `par::run`.
+
+`par::with_threads_for_test` runs an op split down to single items in host
+tests, on real threads.
 
 ---
 

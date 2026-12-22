@@ -151,8 +151,12 @@ pub enum OpenPath {
     Deferred,
 }
 
-/// `--threads` when the operator didn't give one (spec default).
-pub const DEFAULT_THREADS: u32 = 4;
+/// `--threads` when the operator didn't give one: `SLM_DEFAULT_THREADS` in
+/// `kernel/include/config.h`, per platform.
+pub fn default_threads() -> u32 {
+    // SAFETY: returns a constant.
+    unsafe { crate::kernel_ffi::slm_default_threads() }
+}
 /// Upper bound on `--threads`. Jetson Orin Nano has six cores.
 pub const MAX_THREADS: u32 = 64;
 
@@ -231,8 +235,8 @@ pub struct Session {
     pub cpu_tokens: u64,
     /// GPU time over [`Self::gpu_tokens`], for `slm gpu`.
     pub gpu_us_per_token: u64,
-    /// What `--threads` asked for. Stored only: the forward path is
-    /// single-threaded until the worker pool lands.
+    /// What `--threads` asked for: the CPUs `forward_one` asks for each step
+    /// ([`crate::inference::par`]). The GPU program does not use it.
     pub threads: u32,
     /// Why the last prompt stopped.
     pub last_stop_reason: StopReason,
@@ -361,7 +365,7 @@ impl Session {
             gpu_tokens: 0,
             cpu_tokens: 0,
             gpu_us_per_token: 0,
-            threads: DEFAULT_THREADS,
+            threads: default_threads(),
             last_stop_reason: StopReason::None,
             pending_token: None,
             prompts_completed: 0,

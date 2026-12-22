@@ -345,9 +345,10 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   exists to say which work. In SLM-OS's own profile, attention over the KV cache
   takes about a quarter of a decode step, and SiLU and softmax are still scalar
   ([#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633)).
-  SLM-OS's CPU forward pass is also single-threaded
-  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)), so
-  llama.cpp on four threads is 2.4 times faster (82.30 tok/s).
+  The SLM-OS figures are on one thread; llama.cpp on four threads is 2.4 times
+  faster (82.30 tok/s). SLM-OS can use several CPUs since
+  [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170), not yet
+  measured on a board.
 - **No CPU prefill comparison exists** on the Jetson: the llama.cpp `-ngl 0`
   runs used the CUDA build, which offloads prompt evaluation to the GPU, so only
   their decode figures are CPU figures.

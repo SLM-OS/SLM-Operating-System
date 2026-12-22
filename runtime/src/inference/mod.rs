@@ -31,6 +31,9 @@ pub mod quant;
 pub mod quant_dot;
 
 #[cfg(feature = "slm")]
+pub mod par;
+
+#[cfg(feature = "slm")]
 pub mod ops_transformer;
 
 #[cfg(feature = "slm")]

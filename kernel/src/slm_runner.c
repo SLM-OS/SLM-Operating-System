@@ -73,7 +73,7 @@ static const slm_runner_config_t SLM_RUNNER_DEFAULT_CONFIG = {
     .top_p          = 0.9f,
     .seed           = 1u,
     .gpu_mode       = SLM_GPU_AUTO,
-    .threads        = 4u,
+    .threads        = SLM_DEFAULT_THREADS,
     .max_new_tokens = 256u,
     .prompt_flags   = 0u,
 };

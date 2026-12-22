@@ -40,7 +40,7 @@ slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
 [slm] zero-copy from boot memory, 346 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
-[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
 [slm] ttft=77 ms  decode=53.939 tok/s  total=4804 ms tokens=256 bytes=1376 stop=max
@@ -210,7 +210,7 @@ full table, including the GPU test verbs, is in
 | `slm xload <name> <total>` | Receive a GGUF over the telnet shell (driven by `scripts/tools/slm-xload.py`). |
 | `slm list` | Loaded models: index, architecture, vocabulary, source size, name. |
 | `slm info <handle>` | One model's metadata. |
-| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp F] [--topk N] [--topp F] [--seed N] [--gpu auto\|cpu\|on] [--threads K]` | Open a session. Defaults: `--ctx 2048`, sampler `topkp` at temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`, `--threads 4`. The banner states the real backend. |
+| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp F] [--topk N] [--topp F] [--seed N] [--gpu auto\|cpu\|on] [--threads K]` | Open a session. Defaults: `--ctx 2048`, sampler `topkp` at temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`, `--threads` 4 on the Pi 5 and 1 on the Jetson. The banner states the real backend. |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode; stream the reply. |
 | `slm stream <session> [--raw] [--max N]` | Read a prompt from the console until a blank line, then run it as `slm prompt`. |
 | `slm stop <session>` | Stop a running prompt from another shell session. Takes no lock, so it never waits for the prompt. |
@@ -273,7 +273,7 @@ session 0  prompts=1  tokens_in=64  tokens_out=256
     SM tensor-pipe counter: n/a (not read: signal selects are not public)
     ...
   backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
-  threads  : 4 (stored; forward is single-threaded)
+  threads  : 1(not used by the GPU program)
 ```
 
 `tier-1` ops run on tensor cores (HMMA), `tier-2` on the ordinary GPU cores
@@ -302,11 +302,13 @@ on the CPU path comes from CPU timers, and SwiGLU counts as `matmul-mlp` there.
 | `cpu` | The CPU path. |
 | `on` | The GPU program, or `slm launch` fails and says why, for example `slm launch: --gpu on, but no GPU program: activation sizes are not multiples of 256; use --gpu auto or cpu` (SmolLM2, board capture) or `... no SLM-OS-built GPU channel (needs a UEFI-direct boot); use --gpu auto or cpu` (QEMU). |
 
-`--threads K` (1 to 64, default 4) is stored on the session and has no effect
-yet: the forward path is single-threaded
-([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)). The
-banner and `slm stats` say so. The CPU path is therefore far slower than the
-GPU program, and slower than llama.cpp's CPU build
+`--threads K` (1 to 64) is the number of CPUs a step on the CPU path may use
+([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)); the
+output does not depend on it. The default is 4 on the Pi 5 and QEMU ARM64 and 1
+on the Jetson and x86-64. More than the board has is the same as all of them,
+and the banner says so: `threads=64(4 CPUs available)`. The GPU program does not
+use it. `slm threads` shows what the worker tasks did, `slm threads reset`
+starts its counters again. The CPU path is far slower than the GPU program, and slower than llama.cpp's CPU build
 ([results](../results.md#other-models-the-cpu-path-and-the-pi-5)): at about
 3 tok/s a 256-token Qwen reply on the Jetson CPU path takes well over a minute,
 so `--max` small numbers there.

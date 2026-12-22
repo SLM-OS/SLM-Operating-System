@@ -380,6 +380,7 @@ syntax.
 | `slm stop <session>`, `reset <session>`, `close <session>` | Stop a running prompt, clear the context, end the session |
 | `slm status`, `slm stats <session> [...]` | Sessions and timing |
 | `slm gpu ...` | GPU operator status, options and checks |
+| `slm threads [reset \| wait spin\|wfe]` | What the CPU workers behind `--threads` did since the boot or the last reset: steps, shared loops, time working and waiting per CPU. `wait` picks how a worker waits between two loops (#1170) |
 | `slm outcheck <handle>` | Compare 16 greedy tokens from the GPU with the CPU path |
 | `slm trace ...` | Record a per-operator trace |
 | `slm runner start\|stop\|status`, `slm ask "<text>"` | Keep a model in a component and send it prompts |

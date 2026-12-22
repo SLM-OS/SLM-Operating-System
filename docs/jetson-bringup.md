@@ -324,8 +324,7 @@ the source, not read from the device tree (DT) or the UEFI memory map.
 CPU inference on Qwen2.5-1.5B Q4_K_M from `/boot/models` (c69438a2, 2026-11-07;
 current figures for every path are in [`results.md`](results.md)), measured after a cold boot with EMC at 3199 MHz: the 64-token prompt
 `bench/475/prompts/p1.txt`, greedy, `--gpu cpu`, 256 tokens gives TTFT 155.8 s
-and 0.400 tok/s. The forward path is single-threaded, so `--threads 4` has no
-effect yet. EMC at 204 MHz gives 165.6 s and 0.384 tok/s, so memory clock is
+and 0.400 tok/s, on one CPU (`--threads` had no effect before #1170). EMC at 204 MHz gives 165.6 s and 0.384 tok/s, so memory clock is
 not what limits the CPU path. `slm load` does feel it: 590 ms at 204 MHz.
 
 ### Onboard RJ45 (RTL8168 on PCIe C8, #25)

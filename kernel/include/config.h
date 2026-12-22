@@ -221,6 +221,18 @@ _Static_assert(RUST_HEAP_MB > 0u, "RUST_HEAP_MB must be positive");
  * were ever stripped. */
 _Static_assert(RUST_HEAP_MB <= 4096u, "RUST_HEAP_MB cannot exceed 4096 (4 GiB sanity ceiling)");
 
+/* CPUs an SLM forward step runs on when `--threads` is not given (#1170,
+ * cpu_par.h). The runtime reads it through slm_default_threads(). The Pi 5
+ * value is provisional until it is measured on a board. Jetson and x86-64
+ * hardware stay at 1 until they are measured; an explicit `--threads K`
+ * works there too. QEMU uses 4 so that the test suite runs the threaded
+ * path. */
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(PLATFORM_X86_64)
+#define SLM_DEFAULT_THREADS     1u
+#else /* PLATFORM_RASPI5, PLATFORM_QEMU_VIRT, host harness */
+#define SLM_DEFAULT_THREADS     4u
+#endif
+
 /* ============================================================================
  * RAM disk — sized to hold staged model files
  * ============================================================================

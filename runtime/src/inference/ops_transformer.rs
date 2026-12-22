@@ -35,6 +35,12 @@
 //! the attention softmax, RoPE, the Q8_K activation quantizer, and the matmul
 //! fallback for F16, F32 and partial-block Q4_K rows.
 //!
+//! # Several CPUs
+//!
+//! The matmul rows and the attention heads are split over the CPUs that
+//! `forward_one` claimed for the step (#1170, [`crate::inference::par`]). The
+//! other ops run on the calling CPU.
+//!
 //! The ops are `no_std`.
 
 #![cfg(feature = "slm")]
@@ -44,6 +50,7 @@ use alloc::vec::Vec;
 
 use crate::inference::fp16::{axpy_f16, dot_f32_f16, narrow, widen, CHUNK};
 use crate::inference::mathf::sqrtf;
+use crate::inference::par;
 use crate::inference::quant::{q8_k_byte_size, quantize_row_q8_k, vec_dot_q4_k_q8_k};
 use crate::inference::quant_dot::{
     quantize_acts_q8_0, vec_dot_q5_0, vec_dot_q6_k, vec_dot_q8_0,
@@ -472,22 +479,57 @@ pub fn matmul_q4k_rows(
     let acts_f32 = acts_f32_scratch.get_mut(..cols)?;
     widen(acts_fp16, acts_f32)?;
     quantize_row_q8_k(acts_f32, q8k)?;
-    dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q4_k_q8_k(row, q8k))
+    dot_rows(weights, row_bytes, out_fp32, q8k, vec_dot_q4_k_q8_k)
 }
 
-/// `out[r] = dot(row r)` over rows of `row_bytes` packed weights. The caller
-/// has checked that `weights` holds exactly `out.len()` rows.
-#[inline]
-fn dot_rows(
+/// `out[r] = dot(row r, acts)` over rows of `row_bytes` packed weights, split
+/// over the CPUs this task holds (#1170). `None` unless `weights` holds exactly
+/// `out.len()` rows. As an op run inside a [`par::Scope`], its slices must not
+/// be on the caller's stack ([`par::Job`]).
+fn dot_rows<A: Copy>(
     weights: &[u8],
     row_bytes: usize,
     out: &mut [f32],
-    dot: impl Fn(&[u8]) -> Option<f32>,
+    acts: &[A],
+    dot: fn(&[u8], &[A]) -> Option<f32>,
 ) -> Option<()> {
-    for (o, row) in out.iter_mut().zip(weights.chunks_exact(row_bytes)) {
-        *o = dot(row)?;
+    if weights.len() != out.len().checked_mul(row_bytes)? {
+        return None;
     }
-    Some(())
+    let job = DotRows { weights, row_bytes, acts, dot, out: out.as_mut_ptr() };
+    par::run(&job, out.len(), row_bytes)
+}
+
+/// The job of [`dot_rows`]; an item is a row.
+struct DotRows<'a, A> {
+    weights: &'a [u8],
+    row_bytes: usize,
+    acts: &'a [A],
+    dot: fn(&[u8], &[A]) -> Option<f32>,
+    /// One element per row, borrowed mutably by [`dot_rows`].
+    out: *mut f32,
+}
+
+impl<A> Clone for DotRows<'_, A> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<A> Copy for DotRows<'_, A> {}
+
+// SAFETY: it reads `weights` and `acts` and stores only `out[items]`, which
+// `dot_rows` holds as `&mut`, so nothing it reads overlaps it. The kernels
+// neither lock nor allocate.
+unsafe impl<A> par::Job for DotRows<'_, A> {
+    fn run(&self, rows: core::ops::Range<usize>, _lane: usize) -> Option<()> {
+        let bytes = rows.start * self.row_bytes..rows.end * self.row_bytes;
+        // SAFETY: `rows` is within `0..out.len()` and no other lane has it.
+        let out = unsafe { core::slice::from_raw_parts_mut(self.out.add(rows.start), rows.len()) };
+        for (o, row) in out.iter_mut().zip(self.weights[bytes].chunks_exact(self.row_bytes)) {
+            *o = (self.dot)(row, self.acts)?;
+        }
+        Some(())
+    }
 }
 
 /// Dispatching multi-row matmul over any supported GGML quant type.
@@ -568,13 +610,13 @@ pub fn matmul_quant_rows(
             let n = quantize_acts_q8_0(acts, q8k_scratch)?;
             let q = &q8k_scratch[..n];
             return if quant_type == GgmlType::Q5_0 {
-                dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q5_0(row, q))
+                dot_rows(weights, row_bytes, out_fp32, q, vec_dot_q5_0)
             } else {
-                dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q8_0(row, q))
+                dot_rows(weights, row_bytes, out_fp32, q, vec_dot_q8_0)
             };
         }
         GgmlType::Q6_K => {
-            return dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q6_k(row, acts));
+            return dot_rows(weights, row_bytes, out_fp32, acts, vec_dot_q6_k);
         }
         _ => {}
     }
@@ -582,7 +624,7 @@ pub fn matmul_quant_rows(
     // Generic fallback: per-row dequantize to F32, then a scalar dot
     // product with the widened activations. Correct for any type
     // `dequantize_row_any` supports, and many times slower than the
-    // kernels above.
+    // kernels above. On one CPU: the rows share `dequant_scratch`.
 
     // For Q4_K (and other K-quants with super-block padding), the
     // stored row may be larger than `cols` floats: `q4_k_byte_size`
@@ -645,8 +687,10 @@ pub fn matmul_quant_rows(
 /// **Causal mask:** implicit. `seq_len` is the count of past+current
 /// positions to attend to; future positions simply aren't passed in.
 ///
-/// `scratch_logits` is a per-head FP32 scratch buffer of length
-/// `seq_len`, reused across heads.
+/// `scratch_logits` holds the FP32 logits of the head being computed, at
+/// least `seq_len`. Inside a [`par::Scope`] the heads are split over the
+/// CPUs if it has `seq_len` for each of [`par::lanes`]; the slices must then
+/// not be on the caller's stack ([`par::Job`]).
 ///
 /// Returns `None` on shape mismatch or when `n_head_q % n_head_kv != 0`.
 pub fn gqa_decode_step(
@@ -678,18 +722,100 @@ pub fn gqa_decode_step(
         return None;
     }
 
-    let group = n_head_q / n_head_kv;
-    let inv_sqrt_head = 1.0 / sqrtf(head_dim as f32);
+    let lanes_fit = seq_len.checked_mul(par::lanes()).is_some_and(|n| n <= scratch_logits.len());
+    let job = GqaHeads {
+        q,
+        k,
+        v,
+        group: n_head_q / n_head_kv,
+        kv_per_pos,
+        head_dim,
+        seq_len,
+        inv_sqrt_head: 1.0 / sqrtf(head_dim as f32),
+        logits: scratch_logits.as_mut_ptr(),
+        out: out.as_mut_ptr(),
+    };
+    if !lanes_fit {
+        return par::Job::run(&job, 0..n_head_q, 0);
+    }
+    // A head reads its part of K and V, 2 bytes an element.
+    let head_bytes = seq_len.saturating_mul(head_dim).saturating_mul(4);
+    let chunk = heads_per_chunk(n_head_q, job.group, par::lanes());
+    par::run_chunks(&job, n_head_q, head_bytes, chunk)
+}
 
-    // FP32 working row: the widened query, then the output sums. Head
-    // dimensions up to GQA_CHUNK (64 and 128 in the models in use) take
-    // one pass; a larger one is processed in slices of that size.
-    let mut wide = [0.0f32; GQA_CHUNK];
+/// Query heads a lane takes at a time: all that share a KV head (`group`), so
+/// that they can be done together, or an even part of a group when whole ones
+/// would leave lanes idle that could help. No chunk spans two groups.
+///
+/// With 4 lanes, Qwen2.5-1.5B (2 groups of 6) gets 4 chunks of 3 heads.
+/// SmolLM2-135M (3 groups of 3) keeps whole groups: 9 heads on 4 lanes put 3 on
+/// some lane however they are dealt, so attention gets at most 3 times faster
+/// there. Only a split inside a head could do better, at the price of two more
+/// loops per layer.
+fn heads_per_chunk(n_head_q: usize, group: usize, lanes: usize) -> usize {
+    let most = n_head_q.div_ceil(lanes.max(1));
+    (1..=group).rev().find(|&d| group % d == 0 && d <= most).unwrap_or(1)
+}
 
-    for hq in 0..n_head_q {
-        let hkv = hq / group;
+/// The job of [`gqa_decode_step`], which checked the lengths; an item is a
+/// query head.
+#[derive(Clone, Copy)]
+struct GqaHeads<'a> {
+    q: &'a [u16],
+    k: &'a [u16],
+    v: &'a [u16],
+    /// Query heads per KV head.
+    group: usize,
+    kv_per_pos: usize,
+    head_dim: usize,
+    seq_len: usize,
+    inv_sqrt_head: f32,
+    /// `seq_len` elements per lane.
+    logits: *mut f32,
+    /// `head_dim` elements per query head.
+    out: *mut u16,
+}
+
+// SAFETY: it reads `q`, `k` and `v` and stores the output rows of `heads` and
+// the logits of `lane`, which `gqa_decode_step` holds as `&mut`, so nothing it
+// reads overlaps them. The kernels neither lock nor allocate.
+unsafe impl par::Job for GqaHeads<'_> {
+    fn run(&self, heads: core::ops::Range<usize>, lane: usize) -> Option<()> {
+        for hq in heads {
+            // SAFETY: `gqa_decode_step` checked that `logits` has `seq_len`
+            // elements for every lane, or runs only lane 0, and that `out` has
+            // `head_dim` for every head. No other lane has this lane or head.
+            let (logits, out) = unsafe {
+                (
+                    core::slice::from_raw_parts_mut(
+                        self.logits.add(lane * self.seq_len),
+                        self.seq_len,
+                    ),
+                    core::slice::from_raw_parts_mut(
+                        self.out.add(hq * self.head_dim),
+                        self.head_dim,
+                    ),
+                )
+            };
+            self.head(hq, logits, out)?;
+        }
+        Some(())
+    }
+}
+
+impl GqaHeads<'_> {
+    /// Attention output of query head `hq`.
+    fn head(&self, hq: usize, scratch_logits: &mut [f32], out_row: &mut [u16]) -> Option<()> {
+        let Self { q, k, v, kv_per_pos, head_dim, seq_len, inv_sqrt_head, .. } = *self;
+        let hkv = hq / self.group;
         let q_off = hq.checked_mul(head_dim)?;
         let q_row = &q[q_off..q_off + head_dim];
+
+        // FP32 working row: the widened query, then the output sums. Head
+        // dimensions up to GQA_CHUNK (64 and 128 in the models in use) take
+        // one pass; a larger one is processed in slices of that size.
+        let mut wide = [0.0f32; GQA_CHUNK];
 
         // 1. Logits[t] = (q · k_t) / sqrt(head_dim) for t in 0..seq_len.
         // The K and V rows are used in FP16 as the cache stores them. The
@@ -729,7 +855,6 @@ pub fn gqa_decode_step(
         }
 
         // 3. out[hq] = sum_t softmax[t] * v[t, hkv].
-        let out_row = &mut out[q_off..q_off + head_dim];
         for (c, out_part) in out_row.chunks_mut(GQA_CHUNK).enumerate() {
             let n = out_part.len();
             let sums = &mut wide[..n];
@@ -741,9 +866,8 @@ pub fn gqa_decode_step(
             }
             narrow(sums, out_part)?;
         }
+        Some(())
     }
-
-    Some(())
 }
 
 /// Elements of a head [`gqa_decode_step`] handles per pass (1 KB of stack).
@@ -1510,6 +1634,92 @@ mod tests {
                     assert!((got - want).abs() < 6e-4, "dim {head_dim} head {hq} [{d}]: {got} {want}");
                 }
             }
+        }
+    }
+
+    /// Each op that is split over CPUs gives the same bits for any number of
+    /// them, below, at and above its rows or heads (#1170).
+    #[test]
+    fn split_ops_do_not_depend_on_the_threads() {
+        use crate::inference::quant::quant_row_bytes;
+        use crate::slm::gguf::GgmlType;
+        let mut rng = crate::inference::fp16::Lcg(1170);
+        let mut fp16 = |n: usize| -> Vec<u16> {
+            (0..n).map(|_| f32_to_f16(rng.next() as i32 as f32 / i32::MAX as f32)).collect()
+        };
+        let threads = [1u32, 2, 3, 4, 5, 9];
+
+        let rows = 5;
+        for (ty, cols, block, d_at) in [
+            (GgmlType::Q5_0, 576usize, 22usize, 0usize),
+            (GgmlType::Q8_0, 576, 34, 0),
+            (GgmlType::Q6_K, 768, 210, 208),
+            (GgmlType::Q4_K, 768, 144, 0),
+        ] {
+            let bytes = rows * quant_row_bytes(ty, cols).unwrap();
+            let mut w: Vec<u8> = fp16(bytes).iter().map(|&h| (h ^ (h >> 8)) as u8).collect();
+            for b in w.chunks_exact_mut(block) {
+                b[d_at..d_at + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
+                if ty == GgmlType::Q4_K {
+                    b[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+                }
+            }
+            let acts = fp16(cols);
+            let results = threads.map(|t| {
+                let mut q8k = vec![0u8; q8_k_byte_size(cols).unwrap()];
+                let (mut dq, mut wide) = (vec![0.0f32; cols], vec![0.0f32; cols]);
+                let mut out = vec![f32::NAN; rows];
+                let (r, split) = par::with_threads_for_test(t, || {
+                    matmul_quant_rows(ty, &w, rows, cols, &acts, &mut q8k, &mut dq, &mut wide, &mut out)
+                });
+                r.unwrap();
+                assert_eq!(split, u32::from(t > 1), "{ty:?} on {t}");
+                out.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+            });
+            assert!(results[0].iter().all(|&b| f32::from_bits(b).is_finite()));
+            assert!(results.iter().all(|r| *r == results[0]), "{ty:?}");
+        }
+
+        let (n_q, n_kv, dim, seq) = (6usize, 2usize, 64usize, 11usize);
+        let (q, k, v) = (fp16(n_q * dim), fp16(seq * n_kv * dim), fp16(seq * n_kv * dim));
+        let run = |t: u32, scratch: usize| {
+            let mut logits = vec![f32::NAN; scratch];
+            let mut out = vec![0xFFFFu16; n_q * dim];
+            let (r, split) = par::with_threads_for_test(t, || {
+                gqa_decode_step(&q, &k, &v, n_q, n_kv, dim, seq, &mut logits, &mut out)
+            });
+            r.unwrap();
+            (out, split)
+        };
+        let (want, _) = run(1, seq);
+        for t in threads {
+            assert_eq!(run(t, seq * t as usize), (want.clone(), u32::from(t > 1)), "gqa on {t}");
+            // Too little scratch for the lanes: one lane does it all.
+            let short = (seq * t as usize - 1).max(seq);
+            assert_eq!(run(t, short), (want.clone(), 0), "gqa on {t}, short scratch");
+        }
+    }
+
+    /// Chunks stay inside a KV group, and are smaller than one only if that
+    /// lets more lanes work.
+    #[test]
+    fn heads_per_chunk_keeps_kv_groups_together() {
+        for (n_q, group, lanes, want) in [
+            (12, 6, 1, 6),
+            (12, 6, 2, 6),
+            (12, 6, 3, 3),
+            (12, 6, 4, 3),
+            (12, 6, 6, 2),
+            (9, 3, 2, 3),
+            (9, 3, 3, 3),
+            (9, 3, 4, 3),
+            (9, 3, 6, 1),
+            (32, 4, 4, 4),
+            (8, 8, 5, 2),
+            (8, 1, 4, 1),
+            (12, 6, 64, 1),
+        ] {
+            assert_eq!(heads_per_chunk(n_q, group, lanes), want, "{n_q}/{group} on {lanes}");
         }
     }
 

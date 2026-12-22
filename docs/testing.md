@@ -404,6 +404,18 @@ missing required tool fails with its name and an optional one only warns.
   see it. `python3 scripts/check-neon-kernels.py <slmos.elf>` checks any other
   ARM64 image.
 
+**The forward pass on several CPUs (#1170)** is tested in two places:
+
+- `test_suite_cpu_par` (`kernel/tests/test_cpu_par.c`, ARM64 and x86-64) tests
+  the worker pool: every item once for any split, callers on any CPU, workers
+  that are slow, preempted, killed, terminated or on a CPU that stops (the last
+  is simulated: the task masks IRQs and spins), and a caller that is terminated.
+  It then runs the small golden model and compares every logit bit for bit with
+  one thread, also while its workers are killed, and stops and kills threaded
+  prompts. Its `cpu_par:` WARN lines are expected.
+- `make runtime-test` splits each op, and the golden model, over 1 to 9 real
+  threads down to single rows, again bit for bit.
+
 The host tests for `scripts/jetson-uefi-deploy.sh` and
 `scripts/tests/jetson-uefi-net-smoke.sh` run them with stub ssh and board
 commands, so the waits a real board needs are set near zero there through

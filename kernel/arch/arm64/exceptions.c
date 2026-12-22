@@ -4,6 +4,7 @@
  * C handlers called from vectors.S
  */
 
+#include "cpu_par.h"
 #include "gic.h"
 #include "timer.h"
 #include "uart.h"
@@ -232,6 +233,10 @@ static void handle_page_fault(struct trap_frame *tf, uint64_t esr, uint64_t far,
         uart_printf("  %d task(s) with broken canaries — see lines above\n",
                     broken);
     }
+
+    /* Nothing below returns to the interrupted task: a loop that waits for
+     * this CPU's worker may stop waiting (#1170). */
+    cpu_par_cpu_lost();
 
 #if defined(PLATFORM_RASPI5)
     /* On Pi 5 the fault halt is cleaner via PSCI CPU_OFF than an

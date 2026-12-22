@@ -1843,6 +1843,54 @@ so the kernel was left as measured:
 Standalone `spinlock_t` objects were not audited beyond these three; the
 rule above covers per-CPU arrays only.
 
+## Loops split over the CPUs (#1170)
+
+`kernel/src/cpu_par.c` runs one loop on several CPUs. The SLM forward pass on
+the CPU uses it for its matmul rows and attention heads
+(`runtime/src/inference/par.rs`). A task claims the pool for one decode step
+(`cpu_par_begin(K)`), runs any number of loops (`cpu_par_for`) and releases it
+(`cpu_par_end`). It uses the scheduler's public calls only.
+
+- **Lanes.** The caller is lane 0 and works too. Every other lane is a worker
+  task pinned to one secondary CPU, priority NORMAL, default stack, IRQs on.
+  CPU 0 has no worker: the shells and `net_pump` live there. A step gets at most
+  the online CPUs, without the caller's own, isolated ones
+  (`sched_isolate_core`) and ones lost to a fault. Workers are created by the
+  first loop that is shared and stay, asleep, until a kill.
+- **Split.** Every lane takes chunks from one atomic counter, so a slow or
+  preempted lane takes fewer. An item is computed whole by one lane.
+- **When a loop returns,** no worker can touch its memory any more. A worker
+  that has not started is told not to; one that has is waited for.
+- **Waiting.** Within a step a worker polls for the next loop for up to 500 µs,
+  yielding every 50 µs, and then sleeps. Outside a step it sleeps. After 500 ms
+  without its CPU reaching the idle loop it sleeps for a tick, because the Pi 5
+  CPU supervisor takes a CPU that does not idle for 6 s for dead. `slm threads
+  wait wfe` makes it poll in WFE instead; the two have not been compared on a
+  board yet.
+- **FP state** needs nothing special: the context switch and the trap frame save
+  q0-q31, FPCR and FPSR, and every task has FPCR 0.
+- **Work stealing** does not affect workers: a pinned task is never stolen. An
+  unpinned caller can be. The worker of the CPU it moves to gets no more loops
+  while the caller is there.
+- **One pool.** A second task that asks for it meanwhile runs its loops alone.
+  So does a caller with IRQs masked, which includes tasks on the secondaries of
+  a cooperative build (`JETSON_HW_TICK=OFF`).
+
+| Event | Result |
+|---|---|
+| Worker slow, preempted or descheduled | The caller waits, yielding and then sleeping between looks, for as long as it takes |
+| `kill` or `slm.task_kill` of a worker | Waits for the chunk (`kill_defer.h`), then the task ends. The next step creates it again |
+| Worker ended by raw `task_kill()` in a chunk | Seen from its slot (generation, or TERMINATED and on no CPU). The caller does the whole loop again |
+| Worker's CPU takes a fatal page fault (ARM64) | The fault handler reports the CPU (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
+| Prompt stopped, disconnected or killed | Acts between two steps, with the pool free |
+| Caller ended by raw `task_kill()` in a loop | The next caller finds it gone, waits for its workers and takes the pool |
+| Worker's CPU hangs, or stops in `panic()` or another exception | No proof that the worker is dead: the caller waits, and the prompt hangs |
+
+A loop done again must give the same bytes, so a loop function stores its
+outputs, never adds to them, and no output overlaps an input. What it reads and
+writes is not on the caller's stack. The contract is in
+`kernel/include/cpu_par.h`; tests: `kernel/tests/test_cpu_par.c`.
+
 ## Work stealing
 
 `kernel/sched/steal_deque.c` implements a Chase–Lev-style deque per
