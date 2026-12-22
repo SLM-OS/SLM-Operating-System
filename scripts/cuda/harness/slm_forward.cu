@@ -316,12 +316,13 @@ static void add_rmsnorm(Program &P, const Model &M, const Arena &A, const std::s
 static void add_add(Program &P, const std::string &name, const half *a, const half *b, half *out,
                     int total)
 {
-    P.add_op(name, "add", (void *)slm_add_w8, dim3((total + 255) / 256));
-    P.ops.back().block = dim3(256);
+    P.add_op(name, "add", (void *)slm_add_w8, dim3(SLM_SPAN_GRID(total)));
+    P.ops.back().block = dim3(32, 8, 1);
     P.arg(a);
     P.arg(b);
     P.arg(out);
     P.arg(total);
+    P.arg((int)SLM_SPAN_OF(total));
 }
 
 static void add_rope(Program &P, const Model &M, const Arena &A, const std::string &name, half *x,
@@ -392,15 +393,13 @@ static void build_program(Program &P, const Model &M, const Arena &A, int B)
         add_mm(P, M, A, b + "ffn_up", "matmul 1536x8960", M.t(b + "ffn_up.weight"), nullptr, A.xn,
                A.u, B, SLM_MM_OUT_F16 | xq_flag());
         P.add_op(b + "swiglu", "swiglu", g_q8 ? (void *)slm_swiglu_q8 : (void *)slm_swiglu_w8,
-                 dim3((B * M.ff + 255) / 256));
-        P.ops.back().block = dim3(256);
+                 g_q8 ? dim3((B * M.ff + 255) / 256) : dim3(SLM_SPAN_GRID(B * M.ff)));
+        P.ops.back().block = g_q8 ? dim3(256) : dim3(32, 8, 1);
         P.arg((const half *)A.g);
         P.arg((const half *)A.u);
         P.arg(A.s);
         P.arg(B * M.ff);
-        if (g_q8) {
-            P.arg(M.ff);
-        }
+        P.arg(g_q8 ? M.ff : (int)SLM_SPAN_OF(B * M.ff));
         add_mm(P, M, A, b + "ffn_down", "matmul 8960x1536", M.t(b + "ffn_down.weight"), nullptr,
                A.s, A.d, B, SLM_MM_OUT_F16 | xq_flag());
         add_add(P, b + "res_ffn", A.x, A.d, A.x, B * H);
@@ -797,7 +796,10 @@ static void check_kernels(const Model &M, Arena &A)
         void *params[] = {&pa, &pb, &o, &tt};
         CK(cudaLaunchKernel((void *)slm_add, dim3((total + 31) / 32), dim3(32), params, 0, nullptr));
         report_h16("add", h_from(A.q, ref.size()), ref.data(), 1.0);
-        CK(cudaLaunchKernel((void *)slm_add_w8, dim3((total + 255) / 256), dim3(256), params, 0, nullptr));
+        int span = (int)SLM_SPAN_OF(total);
+        void *params_w8[] = {&pa, &pb, &o, &tt, &span};
+        CK(cudaLaunchKernel((void *)slm_add_w8, dim3(SLM_SPAN_GRID(total)), dim3(32, 8, 1), params_w8,
+                            0, nullptr));
         report_h16("add_w8", h_from(A.q, ref.size()), ref.data(), 1.0);
     }
 
@@ -838,8 +840,11 @@ static void check_kernels(const Model &M, Arena &A)
         void *params[] = {&pg, &pu, &o, &tt};
         CK(cudaLaunchKernel((void *)slm_swiglu, dim3((total + 31) / 32), dim3(32), params, 0, nullptr));
         report_h16("swiglu", h_from(A.s, ref.size()), ref.data(), 2.0);
-        CK(cudaLaunchKernel((void *)slm_swiglu_w8, dim3((total + 255) / 256), dim3(256), params, 0, nullptr));
-        report_h16("swiglu_w8 fast math", h_from(A.s, ref.size()), ref.data(), 2.0);
+        int span = (int)SLM_SPAN_OF(total);
+        void *params_w8[] = {&pg, &pu, &o, &tt, &span};
+        CK(cudaLaunchKernel((void *)slm_swiglu_w8, dim3(SLM_SPAN_GRID(total)), dim3(32, 8, 1),
+                            params_w8, 0, nullptr));
+        report_h16("swiglu_w8", h_from(A.s, ref.size()), ref.data(), 2.0);
     }
 
     /* RoPE with per-row positions, then KV append, then GQA over a causal mask

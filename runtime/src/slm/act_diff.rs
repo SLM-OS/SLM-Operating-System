@@ -128,7 +128,6 @@ pub fn act_diff_run(model: u32, layer: u32, cos_min: f32) -> Result<i32, &'stati
         targets.push((first + k, ACT_NAMES[k], &cpu.rows[k]));
     }
     let mut first_bad = -1i32;
-    let mut out = Vec::new();
     for (op, name, want) in targets {
         let prep = registry::with_loaded_slm(model as usize, |slm| GpuProgram::prepare(slm, info.vocab_size))
             .ok_or("model not loaded")?;
@@ -139,7 +138,8 @@ pub fn act_diff_run(model: u32, layer: u32, cos_min: f32) -> Result<i32, &'stati
                 BuildError::Failed(w) => w,
             })?;
         for (i, &t) in ids.iter().enumerate() {
-            prog.run(core::slice::from_ref(&t), i, &mut out)?;
+            // The prefix ends before the LM head: there are no logits to read.
+            prog.run_no_logits(core::slice::from_ref(&t), i)?;
         }
         let got = prog.op_output(op, pos).ok_or("op output outside the arena")?;
         let idx = if op == 0 { 0 } else { (op - first + 1) as i32 };

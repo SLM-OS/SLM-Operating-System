@@ -156,7 +156,7 @@ def gqa_hmma_blocks(cu_path, plan_path):
     return want
 
 def expected_block(name, gqa):
-    if name in ("slm_add_w8", "slm_swiglu_w8", "slm_swiglu_q8"):
+    if name == "slm_swiglu_q8":
         return [256, 1, 1]
     if name.startswith("slm_gqa_hmma"):
         assert name in gqa, name + ": no GQ_KERNEL in slm_gqa_hmma.cu"

@@ -984,6 +984,14 @@ fn real_run_case(
         if p < 2 || (prog.max_batch as usize) < p {
             return Err("the prompt does not fit one prefill batch");
         }
+        if p >= 4 {
+            // As a prompt longer than a batch: a step without logits (#1166),
+            // then one with. First, while the KV cache is empty, so the second
+            // step has only the first one's rows to attend to.
+            prog.run_no_logits(&case.ids[..p / 2], 0)?;
+            prog.run(&case.ids[p / 2..], p / 2, &mut out)?;
+            compare(0, &out, rep)?;
+        }
         prog.run(&case.ids, 0, &mut out)?;
         rep.max_rows = rep.max_rows.max(p as u32);
     } else {
