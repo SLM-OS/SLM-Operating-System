@@ -802,6 +802,105 @@ static void test_stale_handle_rejected(void)
     littlefs_remove(mnt, "/stale_b.txt");
 }
 
+/* Slot generations whose increment carries out of 15, 16 and 32 bits. */
+static const uint32_t wrap_starts[] = { 0x7FFFu, 0xFFFFu, UINT32_MAX };
+#define WRAP_STARTS (sizeof(wrap_starts) / sizeof(wrap_starts[0]))
+
+/*
+ * #1707: from generation 0x8000 a handle was negative, which the open read as
+ * "pool full": the slot stayed in use for ever. Each round opens every slot on
+ * both sides of a wrap, and uses the closed handles after it.
+ */
+static void test_file_handle_generation_wrap(void)
+{
+    struct blkdev *dev = ramdisk_create("test_lfs_fwrap", 4096, 32);
+    TEST_ASSERT_NOT_NULL(dev);
+    struct lfs_mount *mnt = littlefs_mount(dev, true);
+    TEST_ASSERT_NOT_NULL(mnt);
+    TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/f", "hello", 5));
+
+    for (size_t s = 0; s < WRAP_STARTS; s++) {
+        int before[LFS_SLM_MAX_FILES];
+        int after[LFS_SLM_MAX_FILES];
+        char buf[8];
+
+        littlefs_set_generation_for_test(mnt, wrap_starts[s]);
+        for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
+            before[i] = littlefs_file_open(mnt, "/f", LFS_O_RDONLY);
+            TEST_ASSERT_GREATER_OR_EQUAL(0, before[i]);
+        }
+        for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
+            TEST_ASSERT_EQUAL_INT(5, littlefs_file_read(mnt, before[i], buf, 5));
+            TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(mnt, before[i]));
+        }
+
+        for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
+            after[i] = littlefs_file_open(mnt, "/f", LFS_O_RDONLY);
+            TEST_ASSERT_GREATER_OR_EQUAL(0, after[i]);
+        }
+        TEST_ASSERT_EQUAL_INT(LFS_ERR_NOMEM,
+                              littlefs_file_open(mnt, "/f", LFS_O_RDONLY));
+        for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
+            TEST_ASSERT_EQUAL_INT(LFS_ERR_BADF,
+                                  littlefs_file_read(mnt, before[i], buf, 5));
+            TEST_ASSERT_EQUAL_INT(LFS_ERR_BADF,
+                                  littlefs_file_close(mnt, before[i]));
+            /* A live handle with the sign bit set is not that handle. */
+            TEST_ASSERT_EQUAL_INT(LFS_ERR_BADF,
+                                  littlefs_file_close(mnt, after[i] | INT32_MIN));
+            TEST_ASSERT_EQUAL_INT(5, littlefs_file_read(mnt, after[i], buf, 5));
+            TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(mnt, after[i]));
+        }
+    }
+
+    TEST_ASSERT_EQUAL_INT(0, littlefs_unmount(mnt));
+    ramdisk_destroy(dev);
+}
+
+/* The same for directory handles, which have their own slots. */
+static void test_dir_handle_generation_wrap(void)
+{
+    struct blkdev *dev = ramdisk_create("test_lfs_dwrap", 4096, 32);
+    TEST_ASSERT_NOT_NULL(dev);
+    struct lfs_mount *mnt = littlefs_mount(dev, true);
+    TEST_ASSERT_NOT_NULL(mnt);
+
+    for (size_t s = 0; s < WRAP_STARTS; s++) {
+        int before[LFS_SLM_MAX_DIRS];
+        int after[LFS_SLM_MAX_DIRS];
+        struct lfs_entry_info info;
+
+        littlefs_set_generation_for_test(mnt, wrap_starts[s]);
+        for (int i = 0; i < LFS_SLM_MAX_DIRS; i++) {
+            before[i] = littlefs_dir_open(mnt, "/");
+            TEST_ASSERT_GREATER_OR_EQUAL(0, before[i]);
+        }
+        for (int i = 0; i < LFS_SLM_MAX_DIRS; i++) {
+            TEST_ASSERT_EQUAL_INT(1, littlefs_dir_read(mnt, before[i], &info));
+            TEST_ASSERT_EQUAL_INT(0, littlefs_dir_close(mnt, before[i]));
+        }
+
+        for (int i = 0; i < LFS_SLM_MAX_DIRS; i++) {
+            after[i] = littlefs_dir_open(mnt, "/");
+            TEST_ASSERT_GREATER_OR_EQUAL(0, after[i]);
+        }
+        TEST_ASSERT_EQUAL_INT(LFS_ERR_NOMEM, littlefs_dir_open(mnt, "/"));
+        for (int i = 0; i < LFS_SLM_MAX_DIRS; i++) {
+            TEST_ASSERT_EQUAL_INT(LFS_ERR_BADF,
+                                  littlefs_dir_read(mnt, before[i], &info));
+            TEST_ASSERT_EQUAL_INT(LFS_ERR_BADF,
+                                  littlefs_dir_close(mnt, before[i]));
+            TEST_ASSERT_EQUAL_INT(LFS_ERR_BADF,
+                                  littlefs_dir_close(mnt, after[i] | INT32_MIN));
+            TEST_ASSERT_EQUAL_INT(1, littlefs_dir_read(mnt, after[i], &info));
+            TEST_ASSERT_EQUAL_INT(0, littlefs_dir_close(mnt, after[i]));
+        }
+    }
+
+    TEST_ASSERT_EQUAL_INT(0, littlefs_unmount(mnt));
+    ramdisk_destroy(dev);
+}
+
 /* ============================================================================
  * VFS Mount Point Tests
  * ============================================================================ */
@@ -907,6 +1006,10 @@ int test_suite_littlefs(void)
     RUN_TEST(test_truncate_through_mount);
     RUN_TEST(test_append_through_mount);
     RUN_TEST(test_stale_handle_rejected);
+
+    /* Handle generation tests (#1707) */
+    RUN_TEST(test_file_handle_generation_wrap);
+    RUN_TEST(test_dir_handle_generation_wrap);
 
     return UNITY_END();
 }
