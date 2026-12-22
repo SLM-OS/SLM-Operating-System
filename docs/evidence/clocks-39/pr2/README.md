@@ -42,6 +42,6 @@ Latency after `clocks fixed`, range of the five-run files:
 | `bench irq`, mean | 257-288 ns | 184-337 ns, and two runs of 28733 and 60924 ns |
 
 Each of the two long `bench irq` means comes from one late timer tick (12.1 and
-5.7 ms), in the first run after `clocks fixed`. The likely cause is the EMC
-change: it keeps interrupts off for 7-11 ms on the CPU that asks for it and on
-one that waits for the same lock (#1729).
+5.7 ms), in the first run, which starts about 0.1 s after `clocks fixed`. The
+likely cause, not proven, is the EMC change: it keeps interrupts off for 7-11 ms
+on the CPU that asks for it and on one that waits for the same lock (#1729).
