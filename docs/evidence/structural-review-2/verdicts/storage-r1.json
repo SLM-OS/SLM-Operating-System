@@ -1,0 +1,89 @@
+{
+ "area": "storage",
+ "verdicts": [
+  {
+   "id": "STOR-1",
+   "verdict": "accept",
+   "severity": "P1",
+   "reason": "Code is as quoted: kernel/src/shell_fs.c:1088-1104 takes any existing file with size <= total as a resume point (resume_offset = info.size), opens LFS_O_RDWR without TRUNC and seeks to the end (:1110-1117); nothing compares contents. scripts/tools/slm-put.py:337 defaults --protocol to auto, :1122 sends data[resume_offset:], :1259 compares only the size. docs/deploy/slm-put.md:51 says binary ignores --no-resume; the doc has no warning about replacing a file. I reran the reviewer's t1.py against the same unmodified 50548717 QEMU_VIRT kernel (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-storage/t1.out): put A rc 0; put B (same size, other bytes) rc 0, 'resuming binary upload at 20000/20000 bytes (from disk)', 'uploaded 19.5 KB', readback not B and equal to A; put C rc 0, 'resuming binary upload at 20000/30000', remote size 30000 (my slm-get of C timed out, so the old-prefix content of C is from the code path, not my readback). Reachability: slm-put.md:65-67 says Pi 5 and Jetson start telnet at boot (NET_TELNETD_AUTOSTART default ON), and auto picks binary over telnet, so the documented default upload path does this. Re-uploading a policy blob, Lua script or kernel image of the same or larger size to the same path is a normal workflow, and the tool reports success. No open issue or PR covers it (searched xput-bin/slm-put/resume/stale; #1422 and #1377 are about the tool's unit tests); origin/main has one later commit (f8c8a987, an ADR) and PRs #1681/#1647 do not touch it. Not P0: the old data is not destroyed and rm before the put avoids it.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "STOR-2",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "kernel/fs/littlefs_slm.c:264 encodes (gen & 0xFFFF) << 16 | idx as int, so generation 0x8000 gives a negative int; alloc_file_handle (:298-310) sets in_use before returning it; littlefs_file_open :631-636 returns on handle < 0 without free_file_handle, and littlefs_dir_open :822-826 the same. Pool is 4 + 4 (kernel/include/littlefs_slm.h:50-51). The comment at :262 says wrap at 65536. I rebuilt the reviewer's host harness against the frozen TREE (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-storage/lfs, real littlefs_slm.c, littlefs_vfs.c, lfs.c) and got the same output: reads fail at 32767, 65536, 98305, 131074 and every read after that, put_file then returns -12, directory opens first fail at 32768. littlefs_vfs.c:33-56 opens and closes a handle per vfs read call, and kernel_cmd.c:352/:439 reads the source in chunks, so the count is reachable by ordinary use over uptime (an 8 MB kernel stage in 4 KB chunks is about 2000 opens). I did not rerun the 33400-cat QEMU run; the host run on the real sources carries the claim. Search found only closed #79 (the change that introduced the generation) and #1524 (model_mem, another pool). P2: needs tens of thousands of opens in one boot; first effect is one failed open, full loss needs about 131000.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "STOR-3",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "kernel/src/shell_fs.c:1503 calls littlefs_rename with no ancestry check, littlefs_slm.c:938-950 passes straight to lfs_rename. Reran in QEMU on the unmodified kernel (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-storage/t1.out): mkdir d, write d/keep.txt, 'mv /mnt/files/d /mnt/files/d/sub' printed 'Moved', then ls /mnt/files/d failed and ls /mnt/files no longer lists d. Host harness rebuilt against TREE: littlefs_rename(/d, /d/sub) = 0, stat /d/keep.txt = -2, root empty after remount. The harness builds with LFS_NO_ASSERT, but the QEMU production kernel shows the same result, so the assert setting did not create it. No issue found (searched rename/mv/directory into itself). P2: needs a mistaken command, but the result is silent loss of a directory tree with a success message, persistent on Pi 5 after a flush.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "STOR-4",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "Static buffers at kernel/src/shell_fs.c:532 (write), :612 (put), :878 (xput chunk), :1684 (append), each filled before littlefs_file_open and written after it. shell.c:95-114 registers append, put, write and xput with mutates=false and shell.c:421 skips shell_mutex for those. The xput-bin comment at shell_fs.c:1062-1071 states the same hazard for its own buffer. Reran the put race on the unmodified kernel, 20 rounds (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-storage/t2.out): 32 of 160 samples held the other session's bytes, e.g. round 1 rb held aa at offsets 0 and 4000 after 'Wrote 15000 bytes to /mnt/files/rb'. The test wrote different files from two telnet sessions and did nothing else to force it. write, append and xput chunk are code reading only, as the finding says; the structure is the same. No issue found. P2: needs two sessions running the same command at once, which a single operator rarely does; when it happens, the file is wrong and the command reports success.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "STOR-5",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "kernel/lib/littlefs/lfs.h:91-92 has LFS_TYPE_REG = 1 and LFS_TYPE_DIR = 2; tree_recurse (shell_fs.c:1945) and find_recurse (:2370, :2375) read lfs_entry_info from littlefs_dir_read and test type == 1. Reran on the unmodified kernel (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-storage/t1.out): 'find /mnt/files f?.txt' and 'find /mnt/files f5.txt' print '(no files found)' with files 1 to 5 levels down; 'tree /mnt/files/n1 9' prints 'f1.txt/' and 'n2  (0 bytes)' and stops. test_shell.c:2264 and :2493 check only the return code. Files directly in the starting directory are still found (printed with a trailing '/'), which matches the title. No issue found. P3: two listing commands give wrong output on every build, no data is touched. The note about 4 directory handles is a remark about a future fix, not part of the defect.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "STOR-6",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "shell_fs.c:1073-1078 sets the static xput_bin_active by atomic exchange; it is cleared only on the function's return paths (:1223 the last one); xget-bin has the same flag at :1301. No task cleanup is registered in shell_fs.c or the telnet code (grep task_set_cleanup: none), and fd is a local closed at :1213 only. Reran on the unmodified kernel (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-storage/t1.out): session 2 got 'XPUT-BIN ready offset=0', 'kill 16' (shell-tcp2) printed 'Task terminated.', then xput-bin from session 1 answered 'reason=busy' twice. The run also killed the UART shell (task 7) first; that task never entered xput-bin and cannot set the flag, so it is not the cause. xget-bin and the leaked handle are code reading, as stated. Open #1500 and #1578 record the general class (kill leaves non-pi_mutex locks and session resources behind) but neither names the transfer flags or the LittleFS handle, so this is a new instance, not a duplicate; it belongs with them. P3: needs an operator to kill a session task in the middle of a binary transfer; a dropped connection is handled.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "STOR-7",
+   "verdict": "narrow",
+   "severity": "P3",
+   "reason": "Code is as described: kernel/src/blob_autoload.c:660 renames the blob to .bak, :665 renames the temp file into place, and the config (which holds size and checksum) is replaced later (:1184); boot skips a blob whose identity fails or mismatches (:1473-1481) and never looks at .bak; :627 unlinks the old .bak at the next set. persistent_lfs_store.c:473-477 records why it avoids f_rename. I rebuilt the FAT harness against the frozen TREE (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-storage/fat) and got the same six result lines as fat/out.txt (9 to 16 cut points with no matching blob; two names at 0, 0, 3, 1, 2, 2 cut points; one dangling EVICTI~3.BLO entry on a freed cluster). The log supports the numbers. Two limits. (1) The 'policy left unloaded, .bak never tried' half is the log-and-skip recovery behaviour that open issue #452 ('better recovery behavior than log-and-skip on broken managed entries', 'damaged config / managed-copy combinations') already tracks; what is new is the cause (blob swapped before the config) and the measured window. (2) The consequence is small: one operator command's window, the kernel falls back to not loading that learned policy, a repeat of the command repairs it, and the only lasting damage seen was one stray short-name entry in 1 of about 490 cut points.",
+   "corrected_claim": "New defect: the FAT path of 'model autoload set' uses f_rename, which the project already avoids elsewhere (persistent_lfs_store.c:473) because a power cut between its two directory writes leaves two names on one cluster chain; in the harness this happened at 0 to 3 of about 80 cut points per set, and in one case a later set freed clusters still named by a leftover short-name entry. The 'policy skipped at the next boot, intact .bak not tried' part is a concrete cause and measurement for open #452, not a separate finding. P3.",
+   "needs": ""
+  }
+ ],
+ "improved_checked": [
+  {
+   "what": "Pi 5 /mnt/files persists on the SD card with sector-level dirty tracking",
+   "holds": true,
+   "note": "PR #1577 MERGED; persistent_lfs_store.c:55-64 has the per-sector valid and dirty bitmaps."
+  },
+  {
+   "what": "kernel promote switches the image by one directory-entry write",
+   "holds": true,
+   "note": "PR #1576 MERGED; kernel_cmd.c:906-912 comment and kernel/src/fat_entry.c exist. Not power-cut tested by me."
+  },
+  {
+   "what": "kernel activate checks the tryboot file set before arming",
+   "holds": true,
+   "note": "PR #1607 MERGED; verify_tryboot_set at kernel_cmd.c:688, called at :735 before arming."
+  },
+  {
+   "what": "Shell write commands and xput-bin report a failed close",
+   "holds": true,
+   "note": "PR #1612 MERGED; shell_fs.c:1213-1216 sets reason=close, write uses report_close_error (:556)."
+  },
+  {
+   "what": "sync and shutdown commands exist, reboot saves /mnt/files first",
+   "holds": true,
+   "note": "PR #1588 MERGED; shell.c:89-91 registers reboot, shutdown and sync. Help text only checked, not the save path."
+  }
+ ],
+ "overall": "FAIL"
+}

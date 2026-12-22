@@ -1,0 +1,143 @@
+diff --git a/kernel/tests/test_slm_load.c b/kernel/tests/test_slm_load.c
+index 66c2e40f..34fb4efd 100644
+--- a/kernel/tests/test_slm_load.c
++++ b/kernel/tests/test_slm_load.c
+@@ -85,6 +85,39 @@ static void test_load_and_get_info_round_trip(void)
+     TEST_ASSERT_EQUAL_INT(0, rust_slm_unload((uint32_t)idx));
+ }
+ 
++#include "uart.h"
++extern int32_t rust_slm_golden_open_greedy(uint32_t handle, uint32_t max_ctx);
++static void test_repro_ctx_oom(void)
++{
++    rust_slm_test_reset();
++    size_t n = 0; build_fixture(64, &n);
++    int idx = rust_slm_load((const uint8_t *)"q", fixture_buf, n);
++    uart_printf("REPRO: load idx=%d, opening ctx=32 then ctx=2048\n", idx);
++    int s = rust_slm_golden_open_greedy((uint32_t)idx, 32u);
++    uart_printf("REPRO: ctx=32 -> %d\n", s);
++    s = rust_slm_golden_open_greedy((uint32_t)idx, 2048u);
++    uart_printf("REPRO: ctx=2048 -> %d (error path worked)\n", s);
++}
++
++static uint8_t nest[64 * 1024];
++static void test_repro_nested(void)
++{
++    rust_slm_test_reset();
++    size_t o = 0;
++    uint32_t v3 = 3, t9 = 9; uint64_t z = 0, one = 1;
++    memcpy(nest, "GGUF", 4); o = 4;
++    memcpy(nest + o, &v3, 4); o += 4;
++    memcpy(nest + o, &z, 8); o += 8;
++    memcpy(nest + o, &one, 8); o += 8;
++    memcpy(nest + o, &one, 8); o += 8;
++    nest[o++] = 'k';
++    memcpy(nest + o, &t9, 4); o += 4;
++    while (o + 12 <= sizeof(nest)) { memcpy(nest + o, &t9, 4); memcpy(nest + o + 4, &one, 8); o += 12; }
++    uart_printf("REPRO: loading %u-byte nested-array GGUF\n", (unsigned)o);
++    int idx = rust_slm_load((const uint8_t *)"n", nest, o);
++    uart_printf("REPRO: nested -> %d (rejected cleanly)\n", idx);
++}
++
+ static void test_unload_releases_slot_for_reuse(void)
+ {
+     rust_slm_test_reset();
+@@ -297,6 +330,8 @@ int test_suite_slm_load(void)
+     UnityBegin("SLM Loader FFI Tests");
+ 
+     RUN_TEST(test_load_and_get_info_round_trip);
++    RUN_TEST(test_repro_ctx_oom);
++    RUN_TEST(test_repro_nested);
+     RUN_TEST(test_unload_releases_slot_for_reuse);
+     RUN_TEST(test_count_tracks_active_slots);
+     RUN_TEST(test_load_rejects_non_gguf_bytes);
+diff --git a/runtime/src/inference/engine.rs b/runtime/src/inference/engine.rs
+index 49a44339..262e4296 100644
+--- a/runtime/src/inference/engine.rs
++++ b/runtime/src/inference/engine.rs
+@@ -1405,6 +1405,8 @@ fn add_swap_operands(a_n: usize, a_ndim: u8, b_n: usize, b_ndim: u8) -> bool {
+ 
+ #[cfg(test)]
+ mod tests {
++    extern crate std;
++    use std::vec::Vec;
+     use super::*;
+ 
+     static MNIST: &[u8] = include_bytes!("../../../models/test/mnist.onnx");
+@@ -1457,4 +1459,52 @@ mod tests {
+         }
+         let _ = registry::unload_model(idx);
+     }
++
++    fn vi(mut v: u64) -> Vec<u8> { let mut o = Vec::new(); loop { let b=(v&0x7f) as u8; v>>=7; if v==0 {o.push(b);break;} o.push(b|0x80);} o }
++    fn ld(f: u64, b: &[u8]) -> Vec<u8> { let mut o = vi(f<<3|2); o.extend(vi(b.len() as u64)); o.extend_from_slice(b); o }
++    fn iv(f: u64, v: u64) -> Vec<u8> { let mut o = vi(f<<3); o.extend(vi(v)); o }
++    fn cat(p: &[Vec<u8>]) -> Vec<u8> { p.concat() }
++    fn init(name: &[u8], dims: &[u64], raw: &[u8]) -> Vec<u8> {
++        let mut o = Vec::new();
++        for d in dims { o.extend(iv(1,*d)); }
++        o.extend(iv(2,1)); o.extend(ld(8,name)); o.extend(ld(13,raw));
++        ld(5,&o)
++    }
++    fn vinfo(f: u64, name: &[u8], dims: &[u64]) -> Vec<u8> {
++        let mut sh = Vec::new();
++        for d in dims { sh.extend(ld(1,&iv(1,*d))); }
++        ld(f,&cat(&[ld(1,name), ld(2,&ld(1,&cat(&[iv(1,1), ld(2,&sh)])))]))
++    }
++    fn node(op: &[u8], ins: &[&[u8]], out: &[u8]) -> Vec<u8> {
++        let mut o = Vec::new();
++        for i in ins { o.extend(ld(1,i)); }
++        o.extend(ld(2,out)); o.extend(ld(4,op));
++        ld(1,&o)
++    }
++    #[test]
++    fn repro_overread() {
++        crate::mm::model_mem::ensure_pools_for_tests(); registry::init();
++        let k: u64 = std::env::var("K").unwrap().parse().unwrap();
++        let g = cat(&[node(b"MatMul",&[b"a",b"b"],b"y"), init(b"a",&[1,k],&[0,0,0x80,0x3f]), init(b"b",&[k,1],&[0,0,0x80,0x3f]),
++                      vinfo(11,b"x",&[1,1]), vinfo(12,b"y",&[1,1])]);
++        let m = ld(7,&g);
++        std::eprintln!("model file {} bytes, K={}", m.len(), k);
++        let idx = registry::load_model(b"bad", &m).expect("LOADED?");
++        std::eprintln!("load_model -> Ok({})", idx);
++        let x=[0f32;1]; let mut y=[0f32;1];
++        let r = unsafe { run_inference(idx, x.as_ptr(), 1, y.as_mut_ptr(), 1) };
++        std::eprintln!("run_inference -> {:?} y={:?}", r, y);
++    }
++    #[test]
++    fn repro_flatten_zero() {
++        crate::mm::model_mem::ensure_pools_for_tests(); registry::init();
++        let g = cat(&[node(b"Flatten",&[b"x"],b"y"), init(b"a",&[1],&[0,0,0x80,0x3f]),
++                      vinfo(11,b"x",&[1u64<<32,1]), vinfo(12,b"y",&[1,1])]);
++        let m = ld(7,&g);
++        let idx = registry::load_model(b"bad", &m).expect("LOADED?");
++        std::eprintln!("model {} bytes loaded Ok({})", m.len(), idx);
++        let x=[0f32;1]; let mut y=[0f32;1];
++        let r = unsafe { run_inference(idx, x.as_ptr(), 1, y.as_mut_ptr(), 1) };
++        std::eprintln!("run_inference -> {:?}", r);
++    }
+ }
+diff --git a/runtime/src/slm/gguf.rs b/runtime/src/slm/gguf.rs
+index 13ab2a06..c5c61ef6 100644
+--- a/runtime/src/slm/gguf.rs
++++ b/runtime/src/slm/gguf.rs
+@@ -2160,4 +2160,19 @@ mod tests {
+         let info = g.validate_for_inference().expect("validate");
+         assert_eq!(info.rope_freq_base, 10_000.0);
+     }
++
++    #[test]
++    fn repro_nested() {
++        extern crate std;
++        let depth: usize = std::env::var("DEPTH").unwrap().parse().unwrap();
++        let mut b: Vec<u8> = Vec::new();
++        b.extend_from_slice(b"GGUF"); b.extend_from_slice(&3u32.to_le_bytes());
++        b.extend_from_slice(&0u64.to_le_bytes()); b.extend_from_slice(&1u64.to_le_bytes());
++        b.extend_from_slice(&1u64.to_le_bytes()); b.push(b'k');
++        b.extend_from_slice(&9u32.to_le_bytes());
++        for _ in 0..depth { b.extend_from_slice(&9u32.to_le_bytes()); b.extend_from_slice(&1u64.to_le_bytes()); }
++        std::eprintln!("file {} bytes", b.len());
++        let r = std::thread::Builder::new().stack_size(256*1024).spawn(move || Gguf::parse(&b).map(|_| ()).map_err(|e| std::format!("{:?}", e))).unwrap().join().unwrap();
++        std::eprintln!("parse -> {:?}", r);
++    }
+ }
