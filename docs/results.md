@@ -13,8 +13,9 @@ documentation refresh), measured
 the same method on 2026-12-08 at commit `05ea3791`, and most of
 [eviction quality](#eviction-quality), from the eviction benchmark review of
 2026-12-14. [Power and energy](#power-and-energy) was measured separately on
-2026-12-15 (UTC), and so was [cross-CPU IPC](#cross-cpu-ipc-after-the-wake-interrupt),
-on two other boards. The CPU-path figures marked #1544 are from 2026-12-19
+2026-12-15 and, for the Jetson, 2026-12-22 (UTC).
+[Cross-CPU IPC](#cross-cpu-ipc-after-the-wake-interrupt) was measured on
+2026-12-15 on two other boards. The CPU-path figures marked #1544 are from 2026-12-19
 (UTC, [evidence][m-1544]), those at 2.4 GHz from 2026-12-20
 ([evidence][m-1544c]). These sections give their own method and evidence. The D1 boards:
 
@@ -146,9 +147,11 @@ llama-bench, the same llama.cpp build without the HTTP server, gives tg256
   a like-for-like stamp would widen SLM-OS's TTFT gap slightly.
 - **Ollama keeps a prompt cache no option turns off.** Every timed Ollama
   request therefore followed a model unload and a 1-token warm-up.
-- **The faster decode comes with higher energy per token.** At the wall plug SLM-OS spends 9 %
-  more energy per token than llama.cpp and 10 % more than Ollama at the same
-  clocks: [Power and energy](#power-and-energy). The VDD_IN row above is the
+- **The faster decode draws more power, at about the same energy per token.** At
+  the wall plug and the same clocks SLM-OS draws 16 % more power than llama.cpp
+  while decoding and spends 1.3 % less energy per token; against Ollama no
+  energy difference is shown (measured 2026-12-22, after the power fixes of
+  #1543): [Power and energy](#power-and-energy). The VDD_IN row above is the
   on-board sensor, read with `tegrastats` on Linux; SLM-OS reads no power-rail
   sensor (`slm stats --power` prints `n/a`,
   [#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
@@ -765,73 +768,103 @@ resolution. The same method is used for both OSes on a board
 
 ## Power and energy
 
-Wall-plug power of the whole board, measured on 2026-12-15 (UTC) on
-jetson-nano-1 and pi-5-2 with the lab's HS300 outlet meter through labctl. It
-includes the board's power supply and that supply's losses, the fan, the storage
-and the USB devices, so it is not comparable with the on-board VDD_IN readings
-above. Each figure is mean ± sample standard deviation over n windows, one per
-cold boot. Method, raw readings and analysis: [`evidence/d1-power/`][pw].
+Wall-plug power of the whole board, measured with the lab's HS300 outlet meter
+through labctl: jetson-nano-1 on 2026-12-22 (UTC), after the power fixes of
+[#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/1543)
+([`evidence/power-1543/`][pw-1543]), and pi-5-2, the Jetson's cold boots and its
+25W decode figures on 2026-12-15 ([`evidence/d1-power/`][pw]), except the Pi 5
+columns marked #1544. The readings include the board's power supply and that
+supply's losses, the fan, the storage and the USB devices, so they are not
+comparable with the on-board VDD_IN readings above. Each figure is mean ± sample
+standard deviation over n windows, one per cold boot. Each evidence directory
+holds the method, the raw readings and the analysis.
 
-**Conditions.** SLM-OS is a rebuild of D1's commit `602a5e55` with D1's flags,
-except in the Pi 5 columns marked #1544 (conditions below that table).
-Idle and decode windows are at least 70 s long. A Jetson decode window repeats
-the 64-token prompt p1 with 256 output tokens, back to back. Energy per token is
-the window's energy over the tokens generated in it, so prompt processing is
-included; decoding fills 97 % of SLM-OS's window and 99 % of Linux's. The
-idle-subtracted row takes off the mean of the two idle windows, model loaded,
-just before and just after the decode window.
+**Conditions.** All SLM-OS images carry D1's build flags, except those of the
+Pi 5 columns marked #1544 (conditions below that table). The Jetson images are
+commit `38222948` ("before") and builds of the three fixes ("after"; the last
+three of the five boots have the same source tree as `21e7ae20` on `main`, the
+first two differ from it in one test file). The 2026-12-15 figures are from a
+rebuild of D1's commit `602a5e55`. The Jetson windows are at least 60 s long
+(at least 70 s on 2026-12-15). A Jetson decode window repeats the 64-token
+prompt p1 with 256 output tokens, back to back. Energy per token is the window's
+energy over the tokens generated in it, so prompt processing is included;
+decoding fills 98 % of SLM-OS's window and 99 % of Linux's. The idle-subtracted
+row takes off the mean of the two idle windows, model loaded, just before and
+just after the decode window.
 
 ### Jetson, Qwen2.5-1.5B
 
 Matched clocks are GPU 1020 MHz, EMC 3199 MHz and CPU 1728 MHz on both sides, as
 each OS reports them: SLM-OS always, Linux in MAXN_SUPER with `jetson_clocks`.
-The 25W columns are Linux in the board's default mode, with lower, dynamic
-clocks (GPU up to 918 MHz, EMC 2133 MHz, CPU up to 1344 MHz).
-n = 5 for every figure, with the two OSes' boots interleaved. Meter coverage was
-97-100 % in every window and no gap between readings exceeded 2.3 s. Bold marks
-the best value in a row where a difference is shown.
+n = 5 for every figure, with the boots of the two SLM-OS builds and of Linux
+interleaved. Meter coverage was 95-100 % in every window used and no gap between
+readings exceeded 2.9 s; three windows fell below the 90 % limit and were
+repeated on new cold boots
+([log](evidence/power-1543/LOG.md)). Bold marks the best value in a row where a
+difference is shown.
 
-| | SLM-OS | llama.cpp, matched clocks | Ollama, matched clocks | llama.cpp, 25W | Ollama, 25W |
-|---|---|---|---|---|---|
-| Idle at the prompt, no model loaded (one Linux window per mode) | 13.58 ± 0.11 W | 10.66 ± 0.01 W | same | **8.01 ± 0.01 W** | same |
-| Idle, model loaded | 13.65 ± 0.12 W | 10.73 ± 0.01 W | 10.73 ± 0.02 W | **8.04 ± 0.01 W** | 8.05 ± 0.01 W |
-| Mean power while decoding | 31.88 ± 0.21 W | 25.14 ± 0.03 W | 25.23 ± 0.04 W | **22.45 ± 0.03 W** | 22.67 ± 0.03 W |
-| Decode speed in these windows, tok/s | **53.88** | 45.27 | 45.48 | 40.78 | 41.26 |
-| **Energy per token, J** | 0.6088 ± 0.0034 | 0.5584 ± 0.0008 | 0.5555 ± 0.0008 | 0.5537 ± 0.0010 | **0.5505 ± 0.0003** |
-| Energy per token, idle subtracted, J | 0.3482 ± 0.0018 | **0.3201 ± 0.0007** | **0.3191 ± 0.0007** | 0.3555 ± 0.0007 | 0.3551 ± 0.0002 |
+| | SLM-OS now | SLM-OS before #1543 | llama.cpp, matched clocks | Ollama, matched clocks |
+|---|---|---|---|---|
+| Idle at the prompt, no model loaded (one Linux window per boot) | **9.84 ± 0.08 W** | 13.03 ± 0.05 W | 10.46 ± 0.02 W | same |
+| Idle, model loaded | **9.93 ± 0.09 W** | 13.12 ± 0.02 W | 10.51 ± 0.02 W | 10.51 ± 0.02 W |
+| Mean power while decoding | 28.95 ± 0.09 W | 31.67 ± 0.03 W | **24.92 ± 0.02 W** | 25.01 ± 0.02 W |
+| Decode speed in these windows, tok/s | 53.85 | **53.91** | 45.28 | 45.49 |
+| **Energy per token, J** | **0.5458 ± 0.0020** | 0.5963 ± 0.0008 | 0.5533 ± 0.0003 | **0.5506 ± 0.0004** |
+| Energy per token, idle subtracted, J | 0.3587 ± 0.0004 | 0.3492 ± 0.0006 | **0.3200 ± 0.0001** | **0.3192 ± 0.0005** |
 
-| | SLM-OS (NVMe) | SD Linux (SD card, 25W mode) |
+Linux in the board's default 25W mode has lower, dynamic clocks (GPU up to
+918 MHz, EMC 2133 MHz, CPU up to 1344 MHz). It idled at 7.87 ± 0.03 W in the
+same session. Its decode figures were not measured again; on 2026-12-15, with a
+USB Ethernet adapter attached that is gone now, they were:
+
+| 2026-12-15, n = 5 | llama.cpp, 25W | Ollama, 25W |
+|---|---|---|
+| Mean power while decoding | 22.45 ± 0.03 W | 22.67 ± 0.03 W |
+| Decode speed, tok/s | 40.78 | 41.26 |
+| Energy per token, J | 0.5537 ± 0.0010 | 0.5505 ± 0.0003 |
+
+| 2026-12-15 | SLM-OS (NVMe) | SD Linux (SD card, 25W mode) |
 |---|---|---|
 | Energy of one cold boot, power-on to console prompt (n=5 each) | **431 ± 6 J** | 575 ± 8 J |
 
-- **SLM-OS uses more energy per token than Linux:** 9 % more than llama.cpp and
-  10 % more than Ollama at matched clocks, and 10-11 % more than they use in
-  the default 25W mode. It decodes 19 % faster than llama.cpp but draws 27 %
-  more power.
-- **SLM-OS idles higher:** 2.9 W (27 %) above Linux at matched clocks and 5.6 W
-  (70 %) above Linux in its default mode. SLM-OS has no frequency scaling or
-  core power gating
+- **Energy per token is now about level with Linux at matched clocks:** 1.3 %
+  below llama.cpp, and no difference shown against Ollama (the means are 0.9 %
+  apart). Before #1543 it was 8 % above both. SLM-OS decodes 19 % faster than
+  llama.cpp and draws 16 % more power while it does.
+- **SLM-OS now idles below Linux at the same clocks,** by 0.6 W (6 %), where it
+  was 2.6 W (25 %) above before. It still idles 2.0 W (25 %) above Linux in the
+  default 25W mode: SLM-OS has no frequency scaling or core power gating
   ([#39](https://github.com/SLM-OS/SLM-Operating-System/issues/39)), so its
-  clocks stay up while idle. The gap at matched clocks was not investigated.
-- **Subtracting idle power does not change the matched-clock result** (9 % more
-  than either). Against 25W Linux no idle-subtracted difference is shown: the
-  2 % between the means shrinks to 1 % by the last third of the window.
-- **Power was still rising slowly during the decode windows**, by 2.1 % from the
-  first to the last third on SLM-OS and by about 1 % on Linux, so longer runs
-  would probably widen SLM-OS's deficit a little. The energy-per-token
-  differences hold in each third of the window.
+  clocks stay up while idle.
+- **Three causes were fixed.** SLM-OS never switched on the GPU's clock gating
+  (PR #1660), its shell polled for input and kept CPU 0 from idling (PR #1658),
+  and the CPU spun while it waited for the GPU (PR #1662). Together they save
+  3.2 W idle and 2.7 W while decoding. In short single windows, clock gating
+  gave most of it: 2.6 W idle and 1.9 W while decoding. Decode speed fell by
+  0.05 tok/s (0.1 %).
+- **The gain comes from idle power.** With idle power subtracted SLM-OS uses
+  12 % more energy per token than llama.cpp or Ollama, and 3 % more than before
+  #1543, because idle power fell by more than decode power did.
+- **Power was still rising slowly during the decode windows**, by 1.3 % from the
+  first to the last third on SLM-OS and by 0.4 % on Linux. SLM-OS's advantage
+  over llama.cpp shrinks from 1.8 % in the first third to 1.0 % in the last, so
+  a longer run may show less of it or none.
+- **The two sessions are not comparable one to one.** With the adapter attached,
+  on 2026-12-15, the older SLM-OS build idled at 13.58 W and used 0.6088 J per
+  token, against 10.66 W and 0.5584 J for llama.cpp.
 - **A cold boot to the prompt takes 25 % less energy on SLM-OS**, because it is
   shorter: mean power over the two windows does not differ measurably (10.1 W).
   The windows, 42.7 s and 57.0 s, run from the power-on command, so they include
   2-7 s before the outlet switches on and are longer than the
   [Boot time](#boot-time) figures.
-  As under [Boot time](#boot-time), the storage is not matched.
+  As under [Boot time](#boot-time), the storage is not matched. This was not
+  measured again after #1543.
 - **Cold boots only.** After a warm reset from SD Linux, SLM-OS decoded 6-10 %
   slower on this board
   ([#1541](https://github.com/SLM-OS/SLM-Operating-System/issues/1541)), so
-  every SLM-OS window follows a cold power-on. Those boots used a hand-set
-  BootNext under a one-off owner exception, because the deploy script could
-  not do it then; `jetson-uefi-deploy.sh --session --no-reboot` does it now
+  every SLM-OS window follows a cold power-on. In the 2026-12-15 session those
+  boots used a hand-set BootNext under a one-off owner exception; the later ones
+  used `jetson-uefi-deploy.sh --session --no-reboot`
   ([#1539](https://github.com/SLM-OS/SLM-Operating-System/issues/1539)).
 - Ollama reuses its prompt cache in these windows, which D1's timed requests
   avoided. That saves it at most about 1 % of the work.
@@ -852,7 +885,9 @@ the best value in a row where a difference is shown.
 
 - **SLM-OS idles 0.32 W (11 %) higher** than Pi OS and boots to the network on
   42 % less energy, from the same SD card. Its end point is a telnet server and
-  Pi OS's is sshd, which does more at start-up.
+  Pi OS's is sshd, which does more at start-up. The idle figure is older than
+  PR #1658, which also changed the telnet input wait on the Pi 5, and was not
+  measured again.
 - **SLM-OS's CPU inference uses 1.4 times llama.cpp's energy per token** at one
   thread and the same clock, 2.4 GHz, and 1.6 times llama.cpp's on four threads.
   With idle power subtracted it uses 1.2 times at one thread. Before the NEON
@@ -1042,6 +1077,7 @@ The campaign report's section 12 gives the reason for each.
 [m-pl]: evidence/bench-2026-12/pi5-linux/manifest.json
 [m-boot]: evidence/bench-2026-12/boot/manifest.json
 [pw]: evidence/d1-power/README.md
+[pw-1543]: evidence/power-1543/README.md
 [xc-j]: evidence/sched1-integration/hw/nano2-timing.tsv
 [xc-p]: evidence/sched1-integration/hw/pi51-timing.tsv
 [xc-js]: evidence/sched1-integration/hw/jetson-nano-2-timing-session.txt
@@ -1068,4 +1104,4 @@ The campaign report's section 12 gives the reason for each.
 [evr-be]: evidence/eviction-review-1/results/breakeven.md
 [evr-hw]: evidence/eviction-review-1/hw-1442/MANIFEST.md
 
-*Last updated: 19 December 2026*
+*Last updated: 22 December 2026*

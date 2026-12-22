@@ -1,0 +1,61 @@
+2 2 56896 None 6006 telnetd: kicked session 2 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  6 s
+    2  192.168.4.128    56896  6 s
+slmos> 
+5 3 59920 None 6007 telnetd: kicked session 3 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  12 s
+    3  192.168.4.128    59920  6 s
+slmos> 
+7 2 47164 None 6008 telnetd: kicked session 2 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  19 s
+    2  192.168.4.128    47164  6 s
+slmos> 
+9 2 47182 None 6007 telnetd: kicked session 2 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  25 s
+    2  192.168.4.128    47182  6 s
+slmos> 
+12 3 36100 None 6008 telnetd: kicked session 3 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  32 s
+    3  192.168.4.128    36100  6 s
+slmos> 
+15 2 56458 None 6002 telnetd: kicked session 2 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  38 s
+    2  192.168.4.128    56458  6 s
+slmos> 
+18 2 56496 None 6006 telnetd: kicked session 2 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  46 s
+    2  192.168.4.128    56496  6 s
+slmos> 
+21 2 49162 None 6001 telnetd: kicked session 2 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  53 s
+    2  192.168.4.128    49162  6 s
+slmos> 
+24 3 43498 None 6001 telnetd: kicked session 3 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  59 s
+    3  192.168.4.128    43498  6 s
+slmos> 
+27 2 43526 None 6005 telnetd: kicked session 2 b'' telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    56874  65 s
+    2  192.168.4.128    43526  6 s
+slmos> 
+kicks 30 slow or never 10 ms median 3 max 6008
