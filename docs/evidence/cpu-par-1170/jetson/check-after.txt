@@ -1,0 +1,12 @@
+esp: fsck clean; fresh mount, caches dropped
+esp:   SLMOS.efi           9456640  96acf75bb19ad09e
+esp:   SLMOS.efi.prev      9260032  b56eb010c6ec4785
+efi: BootCurrent: 0001
+efi: BootOrder: 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006
+efi: Boot0009* SLM-OS Direct
+efi: Boot000E* SLM-OS NVMe
+NV Power Mode: 25W
+1
+disabled
+/root/d1
+5.15.148-tegra

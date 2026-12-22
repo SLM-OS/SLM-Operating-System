@@ -1922,7 +1922,8 @@ the CPU uses it for its matmul rows and attention heads
   CPU supervisor takes a CPU that does not idle for 6 s for dead. `slm threads
   wait wfe` makes it poll in WFE instead. With two threads on a Pi 5 the two
   showed no difference in speed or energy
-  ([one boot](evidence/cpu-par-1170/merged-pi5/README.md)).
+  ([one boot](evidence/cpu-par-1170/merged-pi5/README.md)), and with four on a
+  Jetson none in speed ([one boot](evidence/cpu-par-1170/jetson/README.md)).
 - **Other tasks on a worker's CPU.** One of priority NORMAL takes turns with
   the worker, a higher one runs first. A lower one gets little while a prompt
   runs: the tick of sleep above and any gap longer than 500 µs. The shells,

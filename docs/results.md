@@ -361,6 +361,11 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   too: in a
   [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md) the board,
   on a 15 W supply, reported under-voltage with them.
+- **Several CPUs on the Jetson, a check of one boot, below method:**
+  Qwen2.5-1.5B decoded at 3.35 tok/s with one thread, 5.93 with two, 10.06 with
+  four and 14.81 with six (n=3 prompts of 64 tokens each), with the same text
+  ([evidence](evidence/cpu-par-1170/jetson/README.md)). The default there is
+  still one thread. Power was not measured.
 - **No CPU prefill comparison exists** on the Jetson: the llama.cpp `-ngl 0`
   runs used the CUDA build, which offloads prompt evaluation to the GPU, so only
   their decode figures are CPU figures.

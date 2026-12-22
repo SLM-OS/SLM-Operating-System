@@ -274,8 +274,9 @@ itself is described in
 [`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). For
 the speed there is one [Pi 5 boot with two
 threads](../evidence/cpu-par-1170/merged-pi5/README.md), 1.47 to 1.55 times
-`main` with one, and a [preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)
-with up to four.
+`main` with one, a [preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)
+with up to four, and one [Jetson boot](../evidence/cpu-par-1170/jetson/README.md)
+with up to six (Qwen2.5-1.5B, 4.42 times one thread).
 
 | Weights | Activations | Dot product |
 |---|---|---|

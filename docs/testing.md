@@ -422,7 +422,11 @@ missing required tool fails with its name and an optional one only warns.
   stops and kills threaded prompts. These runs split the ops down to single
   rows and heads; one more, of 2 steps, uses the real 16 KiB per chunk, which
   gives the larger matrices of this model 56 to 113 rows per chunk and a shorter
-  last one. Its `cpu_par:` WARN lines are expected.
+  last one. Its `cpu_par:` WARN lines are expected. Except for the test that
+  runs both wait modes, the tests use the mode that is set, spin by default.
+  To run them with WFE on a board, use `slm threads wait wfe` and then `ktest`
+  in the test kernel's shell, with at most 16 names per call
+  ([a Jetson run](evidence/cpu-par-1170/jetson/README.md)).
 - `test_workers_on_cpus_that_stop` really stops CPUs 1 to 3, each with a worker
   in the middle of a loop: a page fault, a breakpoint (which ends in `panic()`)
   and the stack-overflow panic inside `schedule()`. They stay stopped, so it is

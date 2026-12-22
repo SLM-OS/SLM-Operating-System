@@ -104,4 +104,5 @@ the branch and 0 of 2 on `main`, show no difference between the images.
 ## Not done
 
 Three and four threads on the official 27 W supply, five cold boots per
-setting, a 10-minute run, the 10-boot series, and any run on a Jetson.
+setting, a 10-minute run and the 10-boot series. A [Jetson
+check](../jetson/README.md) was made later the same day.
