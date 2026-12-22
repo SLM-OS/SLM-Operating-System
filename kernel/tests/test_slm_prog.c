@@ -2185,6 +2185,9 @@ static int clk_set(uint32_t hz)
 static const struct cpu_boost_ops g_clk_ops = {
     .get_rate = clk_get, .get_max = clk_max, .set_rate = clk_set,
 };
+static const struct cpu_boost_domain g_clk_domain = {
+    .name = "CPU", .high_hz = CPU_BOOST_TARGET_HZ, .ops = &g_clk_ops,
+};
 
 static int32_t holders_cb(void *user, uint32_t id, const uint8_t *b, size_t n)
 {
@@ -2200,21 +2203,30 @@ static int32_t holders_cb(void *user, uint32_t id, const uint8_t *b, size_t n)
     return 1;
 }
 
-/* A prompt on the GPU program leaves the CPU clock alone (#1544). The same
- * prompt on the CPU path is the control. */
+/* A prompt on the GPU program leaves the clock alone where only CPU prompts
+ * raise it (Pi 5, #1544). The same prompt on the CPU path is the control, and
+ * so is the GPU prompt where those raise it too (Jetson, #39). */
 static void test_e2e_gpu_prompt_leaves_the_cpu_clock_alone(void)
 {
+    static const struct cpu_boost_config configs[] = {
+        { .domains = &g_clk_domain, .count = 1u,
+          .uses = CPU_BOOST_USE(CPU_BOOST_PROMPT_CPU) },
+        { .domains = &g_clk_domain, .count = 1u,
+          .uses = CPU_BOOST_USE(CPU_BOOST_PROMPT_CPU) },
+        { .domains = &g_clk_domain, .count = 1u,
+          .uses = CPU_BOOST_USE(CPU_BOOST_PROMPT_GPU) },
+    };
     uint8_t text[64];
     int32_t text_len = rust_slm_golden_record(slm_golden_greedy_start, greedy_len(),
                                               "prompt.text", text, sizeof(text));
     TEST_ASSERT_TRUE(text_len > 0);
-    static const uint32_t modes[] = { SLM_GPU_ON, SLM_GPU_CPU };
-    uint32_t most[2] = { 0, 0 };
-    for (uint32_t i = 0; i < 2u; i++) {
+    static const uint32_t modes[] = { SLM_GPU_ON, SLM_GPU_CPU, SLM_GPU_ON };
+    uint32_t most[3] = { 0, 0, 0 };
+    for (uint32_t i = 0; i < 3u; i++) {
         TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
         g_clk_calls = 0;
         g_clk_hz = 1500000000u;
-        TEST_ASSERT_EQUAL_INT(0, cpu_boost_start(&g_clk_ops));
+        TEST_ASSERT_EQUAL_INT(0, cpu_boost_start(&configs[i]));
         fake_up();
         int idx = -1;
         tiny_load(&idx);
@@ -2226,7 +2238,7 @@ static void test_e2e_gpu_prompt_leaves_the_cpu_clock_alone(void)
                                                     &most[i]));
         SlmSessionGpuC g;
         TEST_ASSERT_EQUAL_INT(0, rust_slm_session_gpu_info((uint32_t)s, &g));
-        TEST_ASSERT_EQUAL_UINT32(i == 0 ? SLM_PATH_PROGRAM : SLM_PATH_CPU, g.path);
+        TEST_ASSERT_EQUAL_UINT32(i == 1u ? SLM_PATH_CPU : SLM_PATH_PROGRAM, g.path);
         TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close((uint32_t)s));
         TEST_ASSERT_EQUAL_INT(0, rust_slm_unload((uint32_t)idx));
         rust_slm_test_reset();
@@ -2238,6 +2250,7 @@ static void test_e2e_gpu_prompt_leaves_the_cpu_clock_alone(void)
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
     TEST_ASSERT_EQUAL_UINT32(0u, most[0]);
     TEST_ASSERT_EQUAL_UINT32(1u, most[1]);
+    TEST_ASSERT_EQUAL_UINT32(1u, most[2]);
 }
 
 /* #1159 through the production FFI: an idle GPU session is closed while

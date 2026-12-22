@@ -310,8 +310,6 @@ struct slm_prog_backend {
     /* Timeout: GR + MMU fault state to the console. */
     void (*dump_fault)(const char *why);
     bool (*irqs_enabled)(void);
-    /* Optional: raise memory clocks for compute, once per boot. */
-    void (*prepare_clocks)(void);
     /* Optional (#1171): after a timed-out step or a failed evict, bring
      * the channel back (preempt / engine reset, context reload, probe).
      * `t_timeout_us` is when the failure was seen (now_us). Runs with

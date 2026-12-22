@@ -49,7 +49,9 @@ Ampere GPU is blocked at firmware boot
 - **Smoke:** a one-kernel test launch (`nvgpu` shell verbs) whose output is
   checked against a CPU reference.
 - **Memory-clock floor:** the 3199 MHz minimum memory clock SLM-OS asks the
-  boot-and-power processor (BPMP) for at boot; UEFI leaves it at 204 MHz.
+  boot-and-power processor (BPMP) for at boot; UEFI leaves it at 204 MHz. After
+  boot the [clock governor](jetson-bringup.md#clock-governor-39) lowers it while
+  nothing runs.
 
 ---
 
@@ -134,7 +136,7 @@ every consumer on its CPU path. A step that succeeded never runs again, and
 
 | # | Step | What it does |
 |---|---|---|
-| 1 | power | BPMP powers the GPU partition on and enables the GPU clocks at their maximum rate (GPC 1020 MHz on these boards); SLM-OS does not change the rate afterwards; reads NV_PMC_BOOT_0. (Before step 1, `main.c` and `gpu_init()` already read NV_PMC_BOOT_0, NV_PMC_BOOT_42 and NV_PMC_ENABLE, which answer on UEFI-direct boots: [`jetson-bringup.md`](jetson-bringup.md#cold-bring-up-at-a-glance) row 7) |
+| 1 | power | BPMP powers the GPU partition on and enables the GPU clocks at their maximum rate (GPC 1020 MHz on these boards), which the [clock governor](jetson-bringup.md#clock-governor-39) lowers to 306 MHz after boot while nothing runs; reads NV_PMC_BOOT_0. (Before step 1, `main.c` and `gpu_init()` already read NV_PMC_BOOT_0, NV_PMC_BOOT_42 and NV_PMC_ENABLE, which answer on UEFI-direct boots: [`jetson-bringup.md`](jetson-bringup.md#cold-bring-up-at-a-glance) row 7) |
 | 2 | pri | Starts the PRI (register) ring and enables its error interrupts |
 | 3 | engines | FIFO, runlist and PBDMA init; GR engine reset; checks that FECS's registers answer (a read that is not PRI poison; FECS has no firmware yet) |
 | 4 | fb | Frame-buffer MMU flush and debug pages (fault state is read from the FAULT_STATUS registers; no fault buffers) |

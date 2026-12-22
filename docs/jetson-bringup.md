@@ -208,7 +208,7 @@ touches a Tegra block.
 | 0 | Boot entropy (#1308, PR #1324) | `efi_stub_entry`, before ExitBootServices: 32 bytes from EFI_RNG_PROTOCOL into `slmos_boot_entropy`; `rng_init` absorbs and wipes them | none needed (a firmware call) | no protocol: jitter-only entropy, `efi_rng=absent`; GetRNG error: `efi_rng=failed`. The Jetson firmware (UEFI 36.4.7) offers the protocol: `efi_rng=32B` on jetson-nano-2, 10/10 boots, 2026-12-02 (#1308) | `kernel/tests/test_boot_entropy.c`, `make test-qemu-uefi` |
 | 1 | Entry check (ADR 0018) | `jetson_refuse_unsupported_entry()` right after `uart_init()` | `boot_entry_supported(slmos_boot_source)` | anything but `BOOT_SOURCE_UEFI` halts with `unsupported entry` | `make check-jetson-entry-order` |
 | 2 | BPMP | `bpmp_init()`: HSP doorbell discovery and IVC handshake ([below](#bpmp)) | `bpmp_is_available()` (initialised and `MRQ_PING` answered) for every later caller | `BPMP init: rc=<n>`: `hsp_init` -1 (no HSP base) or -2 (DIMENSIONING read all ones); `mrq_init` -1 (no SYSRAM address) or the IVC handshake's -1 (bad arguments) or -2 (BPMP did not acknowledge within 500 ms); per call, `mrq_send` -1..-5 | `kernel/tests/test_bpmp.c` |
-| 3 | EMC floor (#1161) | `emc_hold_boot_begin()`, only if BPMP answers the ping: `MRQ_BWMGR_INT` `CALC_AND_SET` for 3199 MHz | BPMP only, no MMIO | rate checked after every later boot step and every 2 s; `EMC: 3199 MHz at the end of boot (N checks, M drops)`; `clocks` shows the counters | `make check-emc-rate-path` (no `MRQ_CLK` `set_rate` on EMC); `test_emc_hold.c` |
+| 3 | EMC floor (#1161) | `emc_hold_boot_begin()`, only if BPMP answers the ping: `MRQ_BWMGR_INT` `CALC_AND_SET` for 3199 MHz | BPMP only, no MMIO | rate checked after every later boot step and every 2 s; `EMC: 3199 MHz at the end of boot (N checks, M drops)`; `clocks` shows the counters. After boot the [clock governor](#clock-governor-39) sets the floor | `make check-emc-rate-path` (no `MRQ_CLK` `set_rate` on EMC, one owner of the floor); `test_emc_hold.c` |
 | 4 | Fan (#1105) | `tegra_fan_init()`: BPMP clocks PWM3 (`0x032A0000`) and the tachometer (`0x039C0000`), deasserts their resets, sets a level; the control task starts later | `g_fan.ready` (set only after the clocks are on) | -1 without BPMP; `fan: PWM3 setup failed (step N)` | `test_tegra_fan.c` (no `make check-*`) |
 | 5 | cam_i2c, I2C3 (#1235) | `tegra_i2c_cam_boot_hook(bpmp_rc)`: parent, rate, clock, reset, then `tegra_i2c_init` | `tegra_i2c_bus_is_powered`, inside `i2c_bus_acquire()` | -6 `TEGRA_I2C_ERR_NOT_POWERED`, -7 `IMX219_ERR_BUS_WEDGED`, -4 `slm.camera.ERR_NOT_POWERED` | `make check-cam-i2c-cold-order`, `make check-imx219-session` |
 | 6 | PCIe C8 (#25) | `tegra_pcie_c8_boot_hook(bpmp_rc)`: power domain, `vpcie3v3` (PAA.05), clocks and resets, PERST#, link, bus 1 (Type 0), BARs, MSI-X self-test | `pcie_c8_mmio_check()` / `_guard()`; `tegra_pcie_c8_access_begin()`/`_end()` around NIC access; `tegra_pcie_c8_powered_begin()`/`_end()` for root-port-only reads | the cold run returns `TEGRA_PCIE_ERR_*` -20 and -30..-39 (refusals and failures, [`jetson-pcie-investigation.md`](jetson-pcie-investigation.md#error-codes)), printed as `pcie-c8: cold bring-up stopped at <step>: <reason> (rc=<n>, ...)`; C8 stays powered after a late failure such as -35 | `make check-pcie-c8-cold-order` (supply before PERST#, Type 0 config for bus 1), `make check-c8-guard` (no C8 or NIC MMIO outside the guard) |
@@ -319,7 +319,7 @@ the source, not read from the device tree (DT) or the UEFI memory map.
 | PCIe | The generic PCIe layer has no Jetson backend (`pcie: no backend available`). PCIe C8, the only root complex SLM-OS uses on Jetson, is brought up by its own cold run (#25) |
 | Onboard RJ45 | Works on jetson-nano-2; on jetson-nano-1 every recorded boot stopped at the MSI self-test (#1340) (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case |
 | Models from disk | Works ([ADR 0002](adr/0002-uefi-model-delivery.md), [Models on the ESP](deploy/jetson-uefi-direct.md#models-on-the-esp)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it and `slm load` took 346 ms (c69438a2, 2026-11-07; that run's 55.6 s from power-on to `slmos>` predates the caches-on stub copy of 2026-12-01, 90bb8063, which removed about 21 s) |
-| Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
+| Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. After boot it is 204 MHz again until something runs ([clock governor](#clock-governor-39)). `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
 
 CPU inference on Qwen2.5-1.5B Q4_K_M from `/boot/models` (c69438a2, 2026-11-07;
 current figures for every path are in [`results.md`](results.md)), measured after a cold boot with EMC at 3199 MHz: the 64-token prompt
@@ -327,6 +327,37 @@ current figures for every path are in [`results.md`](results.md)), measured afte
 and 0.400 tok/s. The forward path is single-threaded, so `--threads 4` has no
 effect yet. EMC at 204 MHz gives 165.6 s and 0.384 tok/s, so memory clock is
 not what limits the CPU path. `slm load` does feel it: 590 ms at 204 MHz.
+
+### Clock governor (#39)
+
+Boot runs with the GPU at 1020 MHz and the memory (EMC) at 3199 MHz. Once the
+shell is up, the governor (`kernel/sched/cpu_boost.c`, the one that raises the
+CPU clock on the Pi 5) lowers both when nothing needs them:
+
+| Clock | Idle | During inference | How it is set |
+|---|---|---|---|
+| GPU (`gpusysclk`, `gpc0clk`) | 306 MHz | 1020 MHz | `MRQ_CLK` |
+| Memory (EMC) | 204 MHz | 3199 MHz | bandwidth-manager floor (finding 18) |
+| CPU | 1728 MHz | 1728 MHz | not changed yet |
+
+- **What raises them:** a language model prompt on any path, an ONNX inference,
+  and the `slm` GPU check commands. Each registers as a holder and does not wait
+  for the clocks. They go down 1 s after the last holder ends.
+- **What does not:** the scheduling and eviction policies on the GPU, model
+  loading, and everything else. Measure those with `clocks fixed`.
+- **One owner.** One task, `cpu_boost`, makes every clock change after boot, the
+  ones the [`clocks` command](shell.md#clocks) asks for included. It reads
+  every lowering back and tries again if it did not take effect. The EMC check
+  that runs every 2 s from the fan task follows the governor's last request, so
+  a lowering is not counted as a drop. `make check-emc-rate-path` rejects any
+  other caller that sets the floor.
+- **Where it runs:** on the last CPU, with the fan task. An EMC change is one
+  BPMP call of 7 to 11 ms with interrupts masked on the calling CPU, which would
+  hold up the network on CPU 0.
+- **If it is killed,** the fan task starts it again within 2 s and it continues
+  from the stored state. If it cannot start, or BPMP does not answer, the clocks
+  stay as boot left them. If the GPU was not powered up at boot, only the EMC is
+  governed.
 
 ### Onboard RJ45 (RTL8168 on PCIe C8, #25)
 
@@ -567,6 +598,9 @@ logit within 1e-3 for the scheduler, row-0 score 0.673633 within 1e-4
 for eviction. The scheduler reference assumes the default
 `AI_WEIGHTS=synthetic`.
 
+These dispatches do not raise the clocks ([clock governor](#clock-governor-39)),
+so scheduler and eviction GPU latencies are measured after `clocks fixed`.
+
 | Command | Expected |
 |---|---|
 | `nvgpu cold` | `cold: rc=0 done=policies` |
@@ -799,7 +833,9 @@ where the two disagree.
     checks, no drop) and through another client's recompute. An MRQ_CLK
     request can still pull the rate below a floor until the next
     recompute, so `make check-emc-rate-path` (part of `make test`) rejects
-    any `bpmp_clk_set_rate` on the EMC clock. The bisection used a
+    any `bpmp_clk_set_rate` on the EMC clock, and any request for a floor
+    outside `emc_hold.c` and the [clock governor](#clock-governor-39). The
+    bisection used a
     post-request hook in `bpmp.c` that reads EMC back after every BPMP
     request at boot (`kernel/drivers/emc_hold.c`; build with
     `EMC_HOLD_BISECT` set to 1 in that file to log every request).

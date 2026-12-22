@@ -172,6 +172,28 @@ static void test_set_holds_the_granted_rate_not_the_request(void)
     TEST_ASSERT_EQUAL_UINT(1, fake.requests);
 }
 
+/* The clock governor lowers EMC on purpose (#39): the next check finds it at
+ * its new target, and a later drop is judged against that one. */
+static void test_lowered_target_is_not_a_drop(void)
+{
+    struct emc_hold_state s;
+    struct emc_hold_grant g;
+    fake_reset(MHZ(3199), MHZ(204));
+    emc_hold_init(&s, &fake_ops, MHZ(3199));
+    TEST_ASSERT_EQUAL_INT(0, emc_hold_set(&s, MHZ(204), &g));
+    TEST_ASSERT_EQUAL_UINT64(MHZ(204), fake.rate);
+    TEST_ASSERT_EQUAL_INT(EMC_HOLD_OK, emc_hold_check(&s, "runtime", NULL, NULL));
+    TEST_ASSERT_EQUAL_UINT32(0, s.drops);
+    TEST_ASSERT_EQUAL_UINT(1, fake.requests);
+
+    fake.grant = MHZ(3199);
+    TEST_ASSERT_EQUAL_INT(0, emc_hold_set(&s, MHZ(3199), &g));
+    TEST_ASSERT_EQUAL_INT(EMC_HOLD_OK, emc_hold_check(&s, "runtime", NULL, NULL));
+    fake.rate = MHZ(204);
+    TEST_ASSERT_EQUAL_INT(EMC_HOLD_RESTORED, emc_hold_check(&s, "runtime", NULL, NULL));
+    TEST_ASSERT_EQUAL_UINT32(1, s.drops);
+}
+
 static void test_refused_set_keeps_the_target(void)
 {
     /* Held at 3199; a refused request leaves that target alone. */
@@ -301,6 +323,7 @@ int test_suite_emc_hold(void)
     RUN_TEST(test_read_error_does_not_request);
     RUN_TEST(test_failed_readback_after_rerequest_is_unknown);
     RUN_TEST(test_set_holds_the_granted_rate_not_the_request);
+    RUN_TEST(test_lowered_target_is_not_a_drop);
     RUN_TEST(test_refused_set_keeps_the_target);
     RUN_TEST(test_set_below_another_clients_floor);
     RUN_TEST(test_set_without_readback_uses_the_reply);

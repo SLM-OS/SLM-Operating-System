@@ -664,9 +664,9 @@ mod test_ffi_stubs {
         0
     }
 
-    /// Host stubs for the CPU clock boost (#1544): no clock on the host.
+    /// Host stubs for the clock boost (#1544): no clock on the host.
     #[no_mangle]
-    pub extern "C" fn cpu_boost_begin() -> u32 {
+    pub extern "C" fn cpu_boost_begin_for(_use: u32) -> u32 {
         0
     }
 
@@ -8080,10 +8080,14 @@ fn prompt_in_kill_section(
             if lease.path != slm::session::ForwardPath::Cpu {
                 kernel_ffi::set_kill_bound_ms(kernel_ffi::KILL_BOUND_LONG_MS);
             }
-            // Full CPU clock for the prefill and the decode (#1544).
+            // Full clocks for the prefill and the decode (#1544, #39).
             // Declared after the lease, so it ends before the session is
             // free again.
-            let _boost = lease.path.steps_on_cpu().then(kernel_ffi::CpuBoost::new);
+            let _boost = kernel_ffi::CpuBoost::new(if lease.path.steps_on_cpu() {
+                kernel_ffi::BoostUse::PromptCpu
+            } else {
+                kernel_ffi::BoostUse::PromptGpu
+            });
             match slm::decoder::run_prompt(&mut lease, prompt_str, cfg, ffi_cb_trampoline) {
                 Some(_) => 0,
                 None => -1,

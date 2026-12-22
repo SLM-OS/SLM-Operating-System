@@ -87,9 +87,10 @@ pub enum ForwardPath {
 }
 
 impl ForwardPath {
-    /// Whether a prompt on this path gets the CPU clock boost (#1544). Not
-    /// [`ForwardPath::Program`], where the CPU mostly waits for the GPU; a
-    /// program that fails mid-prompt finishes on the CPU without it.
+    /// Whether a prompt on this path raises the clocks as one that computes
+    /// on the CPU (#1544). Not [`ForwardPath::Program`], where the CPU mostly
+    /// waits for the GPU; a program that fails mid-prompt finishes on the CPU
+    /// as the GPU prompt it began as.
     pub fn steps_on_cpu(self) -> bool {
         self != ForwardPath::Program
     }

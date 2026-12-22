@@ -1278,7 +1278,8 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
-    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg
+    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg \
+    test-clock-governor
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1315,6 +1316,17 @@ $(eval $(call host_c_test,test_bcm_mailbox_call,$(HOST_TEST_DIR),\
 test-bcm-mailbox: $(HOST_TEST_DIR)/test_bcm_mailbox_call
 	@echo "Running Pi 5 firmware mailbox tests..."
 	@$(HOST_TEST_DIR)/test_bcm_mailbox_call
+
+# The Jetson's clock table for the governor (#39) against a fake BPMP: which
+# clock each domain sets, and what counts as a failure.
+$(eval $(call host_c_test,test_cpu_boost_tegra,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O1 -g \
+    -DPLATFORM_JETSON_ORIN_NANO -Ikernel/include,\
+    host-tools/clock-governor/test_cpu_boost_tegra.c))
+.PHONY: test-clock-governor
+test-clock-governor: $(HOST_TEST_DIR)/test_cpu_boost_tegra
+	@echo "Running clock governor (Jetson backend) tests..."
+	@$(HOST_TEST_DIR)/test_cpu_boost_tegra
 
 # The WFE pause of the GPU completion wait (#1543): event_wait() against a
 # model of the event register, and that the Jetson's wait calls it.

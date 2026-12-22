@@ -286,7 +286,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `c8 [status\|asfound\|up\|off\|dump]` † | Jetson | PCIe C8 power, link and evidence dump |
 | `camstate` | Jetson | Camera clocks and power domains, from BPMP queries only |
 | `cdcdiag` | Jetson, networking | USB Ethernet transmit state |
-| `clocks [emc <MHz>]` | Jetson | Memory and GPU clock rates; `emc` requests a memory clock floor |
+| `clocks [fixed\|auto\|emc <MHz>]` | Jetson | [Clock rates and clock mode](#clocks) |
 | `csidiag` | Jetson | Capture one IMX219 frame |
 | `hspdiag` | Jetson | HSP mailbox and BPMP doorbell state |
 | `imx219` | Jetson | Power the camera sensor and read its ID |
@@ -465,6 +465,37 @@ were there before the upload.
 The three `use` switches are off at boot. Only Jetson has a GPU driver that
 runs compute, so on other ARM64 platforms work stays on the CPU. See
 [`gpu-compute.md`](gpu-compute.md).
+
+### clocks (Jetson)
+
+```
+clocks
+clocks fixed | auto
+clocks emc <MHz>
+```
+
+`clocks` prints the clock mode, what the clock governor is doing, how often a
+clock changed since the mode was set, each CPU's clock, the memory (EMC) and GPU
+rates BPMP reports, and the counters of the EMC check.
+
+| Mode | GPU | EMC | Set by |
+|------|-----|-----|--------|
+| auto (after boot) | 306 MHz, 1020 MHz during inference | 204 MHz, 3199 MHz during inference | `clocks auto` |
+| fixed | 1020 MHz | 3199 MHz | `clocks fixed` |
+| manual | as it was | the requested rate, as BPMP rounds it | `clocks emc <MHz>` |
+
+Inference means a language model prompt, an ONNX inference or an `slm` GPU check
+(`outcheck`, `gpu opcheck`, `gpu actdiff`, `gpu smoke`, `gpu golden`, `gpu
+profile`). The clocks go down 1 s after the last one ends. The scheduling and
+eviction policies on the GPU don't raise them, so their latencies are measured
+in fixed mode. The CPUs run at 1728 MHz in every mode.
+
+`clocks fixed` returns only when both clocks read back at their high rate. If
+one does not follow, or `cpu ndiv` has changed a CPU's clock, it prints `FAILED`
+and the mode is not fixed. A benchmark in fixed mode is valid if `clocks` still
+shows 0 clock changes afterwards.
+
+How it works: [jetson-bringup.md](jetson-bringup.md#clock-governor-39).
 
 ### nvgpu (Jetson)
 

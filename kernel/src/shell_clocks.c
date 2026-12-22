@@ -3,54 +3,160 @@
  *
  * Memory and GPU clocks bound inference speed, and after a UEFI-direct
  * boot nothing like Linux's governors has raised them, so the rates have
- * to be looked at rather than assumed. `clocks emc <MHz>` requests an EMC
- * floor from BPMP's bandwidth manager (emc_hold.h); BPMP rounds it to a
- * rate in its DVFS table and may run faster for other clients.
+ * to be looked at rather than assumed. The clock governor (cpu_boost.h, #39)
+ * lowers them while nothing runs; `clocks fixed` holds them high for a
+ * benchmark, and `clocks emc <MHz>` tries another memory clock. BPMP rounds
+ * that to a rate in its DVFS table.
  */
 
 #include "bpmp.h"
+#include "cpu_boost.h"
 #include "emc_hold.h"
 #include "platform.h"
 #include "shell.h"
 #include "shell_internal.h"
+#include "smp.h"
 #include "string.h"
 #include "tegra234_clocks.h"
+#include "tegra_cpufreq.h"
 #include <stdint.h>
+
+/* The clock modes (#39). Test kernels have them on every platform, for the
+ * governor's tests. */
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(ENABLE_BOOT_TESTS)
+
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+/* Fixed mode promises 1728 MHz too, but nothing sets the CPU clock except
+ * boot and `cpu ndiv`: only check it. */
+static bool clocks_cpus_at_top(void)
+{
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        const uint32_t ndiv = tegra234_cpufreq_get_ndiv(c);
+        if (ndiv != TEGRA234_NDIV_MAX) {
+            shell_printf("clocks: cpu%u asks for %u MHz; `cpu ndiv %u` first\r\n",
+                         (unsigned)c, (unsigned)(tegra234_ndiv_to_khz(ndiv) / 1000u),
+                         (unsigned)TEGRA234_NDIV_MAX);
+            return false;
+        }
+    }
+    return true;
+}
+#else
+static bool clocks_cpus_at_top(void)
+{
+    return true;
+}
+#endif
+
+static const char *clocks_error(int rc)
+{
+    switch (rc) {
+    case CPU_BOOST_ERR_NONE:
+        return "the clock governor is not running";
+    case CPU_BOOST_ERR_BUSY:
+        return "an earlier change is not finished";
+    case CPU_BOOST_ERR_TIMEOUT:
+        return "the clock governor did not answer; see `clocks`";
+    default:
+        return "a clock did not follow; see the rates in `clocks`";
+    }
+}
+
+/* clocks fixed | auto | emc <MHz>. The governor makes the change; this only
+ * asks and waits. */
+static int clocks_change(int argc, char *argv[])
+{
+    int rc;
+    if (argc == 2 && strcmp(argv[1], "fixed") == 0) {
+        rc = clocks_cpus_at_top() ? cpu_boost_set_mode(CPU_BOOST_FIXED)
+                                  : CPU_BOOST_ERR_CLOCK;
+    } else if (argc == 2 && strcmp(argv[1], "auto") == 0) {
+        rc = cpu_boost_set_mode(CPU_BOOST_AUTO);
+    } else if (argc == 3 && strcmp(argv[1], "emc") == 0) {
+        uint32_t mhz = 0;
+        if (shell_parse_uint(argv[2], &mhz) != 0 || mhz == 0) {
+            shell_puts("Usage: clocks emc <MHz>\r\n");
+            return -1;
+        }
+        if (mhz > CPU_BOOST_EMC_HIGH_HZ / 1000000u) {
+            shell_printf("clocks: emc %u MHz is above the %u MHz top rate\r\n",
+                         (unsigned)mhz, (unsigned)(CPU_BOOST_EMC_HIGH_HZ / 1000000u));
+            return -1;
+        }
+        uint32_t got = 0;
+        rc = cpu_boost_set_manual("EMC", mhz * 1000000u, &got);
+        if (rc == 0) {
+            shell_printf("  emc floor %u MHz, BPMP chose %u MHz\r\n", (unsigned)mhz,
+                         (unsigned)(got / 1000000u));
+        }
+    } else {
+        shell_puts("Usage: clocks [fixed | auto | emc <MHz>]\r\n");
+        return -1;
+    }
+    if (rc != 0) {
+        shell_printf("clocks %s: FAILED, %s\r\n", argv[1], clocks_error(rc));
+        return -1;
+    }
+    return 0;
+}
+
+static void clocks_print_governor(void)
+{
+    static const char *const modes[] = {
+        [CPU_BOOST_AUTO] = "auto", [CPU_BOOST_FIXED] = "fixed",
+        [CPU_BOOST_MANUAL] = "manual",
+    };
+    struct cpu_boost_status s;
+    cpu_boost_get_status(&s);
+    if (!s.available) {
+        shell_puts("  governor   not running: the clocks stay as they are\r\n");
+        return;
+    }
+    shell_printf("  mode       %s, %u clock changes since it was set\r\n",
+                 modes[s.mode], (unsigned)s.changes);
+    const char *what = "clocks low";
+    if (!s.governor_alive) {
+        what = "KILLED, replaced within 2 s";
+    } else if (s.mode == CPU_BOOST_FIXED) {
+        what = "holding the clocks high";
+    } else if (s.mode == CPU_BOOST_MANUAL) {
+        what = "changing nothing";
+    } else if (s.holders != 0) {
+        what = s.all_high ? "clocks high" : "clocks NOT all high (see the log)";
+    } else if (s.retry_ms != 0) {
+        what = "lowering FAILED, trying again";
+    } else if (s.raised) {
+        what = "clocks high, about to be lowered";
+    }
+    shell_printf("  governor   %s; %u inference(s) running, %u since boot, "
+                 "%u failed raises, %u failed restores\r\n",
+                 what, (unsigned)s.holders, (unsigned)s.begun,
+                 (unsigned)s.raise_failures, (unsigned)s.restore_failures);
+}
+#endif
 
 int cmd_clocks(int argc, char *argv[])
 {
-    (void)argc;     /* only the Jetson branch takes arguments */
+    (void)argc;     /* only the platforms with clock modes take arguments */
     (void)argv;
 
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(ENABLE_BOOT_TESTS)
+    if (argc >= 2 && clocks_change(argc, argv) != 0) {
+        return -1;
+    }
+    clocks_print_governor();
+#endif
     if (!bpmp_is_available()) {
         shell_puts("clocks: no BPMP on this platform\r\n");
         return 0;
     }
 #if defined(PLATFORM_JETSON_ORIN_NANO)
-    if (argc == 3 && strcmp(argv[1], "emc") == 0) {
-        uint32_t mhz = 0;
-        if (shell_parse_uint(argv[2], &mhz) != 0 || mhz == 0) {
-            shell_puts("Usage: clocks [emc <MHz>]\r\n");
-            return -1;
-        }
-        if ((uint64_t)mhz * 1000000u > TEGRA234_EMC_MAX_HZ) {
-            shell_printf("clocks: emc %u MHz is above the %llu MHz top rate\r\n",
-                         (unsigned)mhz,
-                         (unsigned long long)(TEGRA234_EMC_MAX_HZ / 1000000u));
-            return -1;
-        }
-        /* A floor through the bandwidth manager, which the boot-time and
-         * runtime checks then hold; an MRQ_CLK rate would not last
-         * (#1161). */
-        uint64_t got = 0;
-        int rc = emc_hold_set_target((uint64_t)mhz * 1000000u, &got);
-        if (rc != 0) {
-            shell_printf("clocks: emc floor rc=%d\r\n", rc);
-            return -1;
-        }
-        shell_printf("  emc floor %u MHz, BPMP chose %llu MHz\r\n", (unsigned)mhz,
-                     (unsigned long long)(got / 1000000u));
+    shell_puts("  cpu       ");
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        shell_printf(" %u", (unsigned)(tegra234_ndiv_to_khz(
+                                tegra234_cpufreq_get_ndiv(c)) / 1000u));
     }
+    shell_puts(" MHz\r\n");
     static const struct {
         uint32_t id;
         const char *name;

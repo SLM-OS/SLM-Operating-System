@@ -899,7 +899,6 @@ static int open_locked(const struct slm_prog_backend *be, const struct slm_prog_
         out->weights_gpu_va = g_wmaps[s->wmap].va;
         out->weights_big = g_wmaps[s->wmap].big;
     }
-    if (be->prepare_clocks) be->prepare_clocks();
 
     /* Data: big pages when PMM gives 64 KB alignment (blocks are aligned
      * to their size, so any block this large is). Zeroed by the allocator,
@@ -1482,23 +1481,6 @@ static bool jb_irqs(void)
     return arch_irqs_enabled() != 0;
 }
 
-/* LPDDR5 at the reference's 3199 MHz (ADR 0001). After a cold boot nothing
- * has asked for it, so the program would otherwise be measured at whatever
- * rate the firmware left. A refusal only costs speed, and `slm gpu` prints
- * the real rate. Asked once per boot. */
-static void jb_prepare_clocks(void)
-{
-    static bool asked;
-    if (asked) return;
-    asked = true;
-    uint64_t before = 0, set = 0;
-    (void)bpmp_clk_get_rate(T234_CLK_EMC, &before);
-    int rc = bpmp_emc_floor_khz(BPMP_BWMGR_CLIENT_GPU, 3199000u, &set);
-    uart_printf("[slm-prog] EMC was %llu MHz; floor request rc=%d, now %llu MHz\n",
-                (unsigned long long)(before / 1000000u), rc,
-                (unsigned long long)(set / 1000000u));
-}
-
 /* The full GR / MMU / PBDMA dump is about 270 UART lines (some 2 s at
  * 115200 baud), all of it before the recovery can start. Once per boot;
  * after that each recovery's line carries the key registers and
@@ -1544,7 +1526,6 @@ static const struct slm_prog_backend *jetson_backend(void)
     g_jb.relax = jb_relax;
     g_jb.dump_fault = jb_dump;
     g_jb.irqs_enabled = jb_irqs;
-    g_jb.prepare_clocks = jb_prepare_clocks;
     g_jb.recover = jb_recover;
     return &g_jb;
 }

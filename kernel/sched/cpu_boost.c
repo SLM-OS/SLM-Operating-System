@@ -1,5 +1,9 @@
 /*
- * cpu_boost.c — raise the CPU clock while SLM prompts run (#1544).
+ * cpu_boost.c — raise the clocks while inference runs (#1544, #39).
+ *
+ * Written for the Pi 5, whose one clock is the CPU's and whose holders are
+ * SLM prompts; the text below speaks of those. The Jetson part is at the end
+ * of this comment.
  *
  * The clock must come back on every way a prompt can end. A prompt that
  * returns, fails or is stopped drops its holder itself (the Rust guard in
@@ -47,6 +51,28 @@
  * there is unsafe: the code that failed, on this CPU or on one that was
  * stopped, may hold mbox_lock, and the call would then spin for ever instead
  * of printing the dump. It also polls for up to a second.
+ *
+ * The Jetson (#39) differs in this:
+ *
+ * - It has two clocks, the GPU and the memory (EMC), each a domain with its
+ *   own state below. Both are raised in the order of the table and lowered in
+ *   reverse. One that fails does not hold up the other.
+ * - They rest at a low rate (low_hz), not at the one they had. Boot runs with
+ *   both high, so the governor starts as if a holder had just ended: `raised`
+ *   is set, and the first restore is what lowers them. No governor, no
+ *   lowering.
+ * - They stay up for hold_ms after the last holder. While they are up, a
+ *   holder that begins or ends does not wake the governor: an ONNX benchmark
+ *   does both many times a second.
+ * - The governor runs on the last CPU, not on CPU 0: an EMC change is one BPMP
+ *   call of 7-11 ms with interrupts masked, and CPU 0 runs the network. A
+ *   fault there halts that CPU for good, with the governor and the fan task on
+ *   it: the clocks then stay where they were.
+ *
+ * The shell changes the mode through a request the governor carries out
+ * (cpu_boost_set_mode), so its clock calls can't cross the governor's. A
+ * request stays in `boost` until it is answered, so a governor that replaces
+ * a killed one finds it.
  */
 
 #include "cpu_boost.h"
@@ -76,6 +102,10 @@
 /* The longest wait between two tries of a failed restore: 30 s. */
 #define BOOST_RETRY_MAX_MS  (60u * period_ms)
 
+/* How long the shell waits for the governor. A killed one is replaced within
+ * 2 s, and a BPMP call that gets no answer takes 100 ms. */
+#define BOOST_ASK_MS        5000u
+
 #if defined(ENABLE_BOOT_TESTS)
 static _Atomic uint32_t period_ms = CPU_BOOST_PERIOD_MS;
 #else
@@ -89,20 +119,50 @@ struct boost_holder {
     uint64_t lost_since;        /* first look that found it lost; 0: not */
 };
 
-/* boost_lock covers all of it except `ops`, set once before the governor
- * starts. Never held across a clock call or a wake. */
+struct boost_domain {
+    const struct cpu_boost_domain *cfg;
+    bool raised;                /* a restore to saved_hz is owed */
+    bool high;                  /* read back at its high rate since */
+    uint32_t saved_hz;
+    uint32_t retry_ms;          /* wait before the next restore; 0: none failed */
+    uint64_t retry_from;        /* when the last restore failed */
+    /* Governor only: one line from here when a failure starts, not one per
+     * prompt or per retry. Cleared by the next success. The mailbox driver
+     * prints its own line for every call that fails. */
+    bool raise_failing;
+    bool restore_failing;
+    bool max_is_low;
+};
+
+/* What the shell asked for; see cpu_boost_set_mode. */
+struct boost_request {
+    enum cpu_boost_mode mode;
+    uint32_t domain;            /* MANUAL: which one ... */
+    uint32_t hz;                /* ... and its rate */
+};
+
+/* boost_lock covers all of it except `cfg` and `count`, set once before the
+ * governor starts. Never held across a clock call or a wake. */
 static DEFINE_SPINLOCK(boost_lock);
 static struct {
-    const struct cpu_boost_ops *ops;
+    const struct cpu_boost_config *cfg;
+    struct boost_domain domains[CPU_BOOST_MAX_DOMAINS];
+    uint32_t count;             /* 0: no backend */
     struct task *governor;
     uint32_t governor_generation;
     struct boost_holder holders[BOOST_MAX_HOLDERS];
     uint32_t last_token;
-    bool raised;
+    uint64_t idle_from;         /* when the last holder ended */
     bool attempted;             /* a raise was tried for the current holders */
-    uint32_t saved_hz;
-    uint32_t retry_ms;          /* wait before the next restore; 0: none failed */
-    uint64_t retry_from;        /* when the last restore failed */
+    uint64_t attempted_at;
+    enum cpu_boost_mode mode;   /* written by the governor only */
+    uint32_t changes;
+    struct boost_request request;
+    uint32_t asked;             /* requests made, and answered: the same when */
+    uint32_t answered;          /* none is open */
+    int answer_rc;
+    uint32_t answer_hz;
+    uint32_t begun;
     uint32_t raises;
     uint32_t restores;
     uint32_t reaped;
@@ -112,16 +172,16 @@ static struct {
     uint32_t throttle_warnings;
 } boost;
 
-/* Governor only: one line from here when a failure starts, not one per
- * prompt or per retry. Cleared by the next success. The mailbox driver
- * prints its own line for every call that fails. */
-static bool raise_failing;
-static bool restore_failing;
-static bool max_is_low;
-
 /* Governor only: throttling was reported, or could not be read, since the
  * last raise. */
 static bool throttle_done;
+
+/* Another CPU's counter may be a little ahead on x86-64: that is 0 ms. */
+static bool is_past(uint64_t from, uint32_t ms)
+{
+    const uint64_t now = timer_get_count();
+    return (now > from ? now - from : 0u) >= timer_get_frequency() * ms / 1000u;
+}
 
 /* ---- Holders ---- */
 
@@ -178,6 +238,7 @@ static uint32_t reap_holders_locked(void)
         if (holder_is_dead(h)) {
             h->token = 0;
             boost.reaped++;
+            boost.idle_from = timer_get_count();
         } else {
             live++;
         }
@@ -199,12 +260,32 @@ static void wake_governor(void)
     }
 }
 
-static uint32_t begin_as(struct task *t)
+/* Whether a holder that begins or ends is news to the governor. Not while
+ * only its own clock decides (hold_ms) or a mode set from the shell does.
+ * Call with boost_lock held. */
+static bool governor_is_needed_locked(void)
 {
-    if (boost.ops == NULL || t == NULL) {
+    if (boost.mode != CPU_BOOST_AUTO) {
+        return false;
+    }
+    if (boost.cfg->hold_ms == 0) {
+        return true;
+    }
+    for (uint32_t i = 0; i < boost.count; i++) {
+        if (!boost.domains[i].high) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint32_t begin_as(struct task *t, enum cpu_boost_use use)
+{
+    if (boost.count == 0 || t == NULL || (boost.cfg->uses & CPU_BOOST_USE(use)) == 0) {
         return 0;
     }
     uint32_t token = 0;
+    bool wake = false;
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     for (uint32_t i = 0; i < BOOST_MAX_HOLDERS; i++) {
         struct boost_holder *h = &boost.holders[i];
@@ -219,18 +300,25 @@ static uint32_t begin_as(struct task *t)
         h->generation = t->generation;
         h->lost_since = 0;
         h->token = token;
+        boost.begun++;
+        wake = governor_is_needed_locked();
         break;
     }
     spin_unlock_irqrestore(&boost_lock, flags);
-    if (token != 0) {
+    if (wake) {
         wake_governor();
     }
     return token;
 }
 
+uint32_t cpu_boost_begin_for(enum cpu_boost_use use)
+{
+    return begin_as(task_current(), use);
+}
+
 uint32_t cpu_boost_begin(void)
 {
-    return begin_as(task_current());
+    return cpu_boost_begin_for(CPU_BOOST_PROMPT_CPU);
 }
 
 void cpu_boost_end(uint32_t token)
@@ -238,16 +326,17 @@ void cpu_boost_end(uint32_t token)
     if (token == 0) {
         return;
     }
-    bool found = false;
+    bool wake = false;
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     for (uint32_t i = 0; i < BOOST_MAX_HOLDERS; i++) {
         if (boost.holders[i].token == token) {
             boost.holders[i].token = 0;
-            found = true;
+            boost.idle_from = timer_get_count();
+            wake = governor_is_needed_locked();
         }
     }
     spin_unlock_irqrestore(&boost_lock, flags);
-    if (found) {
+    if (wake) {
         wake_governor();
     }
 }
@@ -261,12 +350,34 @@ static void count_locked(uint32_t *counter)
     spin_unlock_irqrestore(&boost_lock, flags);
 }
 
-static void set_raised(bool raised, uint32_t saved_hz)
+static void set_raised(struct boost_domain *d, uint32_t saved_hz)
 {
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-    boost.raised = raised;
-    boost.saved_hz = saved_hz;
+    d->raised = true;
+    d->saved_hz = saved_hz;
     spin_unlock_irqrestore(&boost_lock, flags);
+}
+
+static void set_high(struct boost_domain *d)
+{
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    d->high = true;
+    spin_unlock_irqrestore(&boost_lock, flags);
+}
+
+/* Every clock change goes through here, so `changes` misses none. */
+static int set_rate(struct boost_domain *d, uint32_t hz)
+{
+    count_locked(&boost.changes);
+    return d->cfg->ops->set_rate(hz);
+}
+
+/* A domain with a fixed low rate is asked for a round number and BPMP answers
+ * with a rate from its own table: 1 % is the same one. */
+static bool rate_is(const struct boost_domain *d, uint32_t now, uint32_t want)
+{
+    const uint32_t off = now > want ? now - want : want - now;
+    return off <= (d->cfg->low_hz != 0 ? want / 100u : 0u);
 }
 
 /* Whether to print about a failure: only when it starts. */
@@ -280,66 +391,71 @@ static bool failure_is_new(bool *failing)
     return true;
 }
 
-static void raise_failed(const char *what, int rc)
+static void raise_failed(struct boost_domain *d, const char *what, int rc)
 {
     count_locked(&boost.raise_failures);
-    if (failure_is_new(&raise_failing)) {
-        WARN("cpu_boost: %s (rc=%d); prompts run at the clock the CPU has",
-             what, rc);
+    if (failure_is_new(&d->raise_failing)) {
+        WARN("cpu_boost: the %s clock %s (rc=%d); inference runs at the clock "
+             "it has", d->cfg->name, what, rc);
     }
 }
 
-static void raise_clock(void)
+static void raise_clock(struct boost_domain *d)
 {
-    const struct cpu_boost_ops *ops = boost.ops;
-    uint32_t target = CPU_BOOST_TARGET_HZ;
+    const struct cpu_boost_ops *ops = d->cfg->ops;
+    const char *name = d->cfg->name;
+    uint32_t target = d->cfg->high_hz;
     uint32_t max = 0;
     throttle_done = false;
-    if (ops->get_max(&max) == 0 && max != 0) {
+    if (ops->get_max != NULL && ops->get_max(&max) == 0 && max != 0) {
         if (max >= target) {
-            max_is_low = false;
+            d->max_is_low = false;
         } else {
             target = max;
-            if (failure_is_new(&max_is_low)) {
-                WARN("cpu_boost: the firmware allows the CPU only %u Hz, not %u Hz; "
-                     "prompts run at that", max, CPU_BOOST_TARGET_HZ);
+            if (failure_is_new(&d->max_is_low)) {
+                WARN("cpu_boost: the firmware allows the %s only %u Hz, not %u Hz; "
+                     "prompts run at that", name, max, d->cfg->high_hz);
             }
         }
     }
 
     /* `raised` still set here means the last restore has not gone through:
      * the rate to put back is the one already saved. */
-    if (!boost.raised) {
+    if (!d->raised && d->cfg->low_hz != 0) {
+        set_raised(d, d->cfg->low_hz);
+    } else if (!d->raised) {
         uint32_t now = 0;
         const int rc = ops->get_rate(&now);
         if (rc != 0 || now == 0) {
-            raise_failed("cannot read the CPU clock, not raising it", rc);
+            raise_failed(d, "cannot be read, not raising it", rc);
             return;
         }
         if (now >= target) {
+            set_high(d);
             return;             /* already there: nothing to put back */
         }
-        set_raised(true, now);
+        set_raised(d, now);
     }
 
     /* A failed call may still have changed the clock (the reply came too
      * late), so `raised` stays and the saved rate is set again at the end. */
-    const int rc = ops->set_rate(target);
+    const int rc = set_rate(d, target);
     if (rc != 0) {
-        raise_failed("raising the CPU clock failed", rc);
+        raise_failed(d, "could not be raised", rc);
         return;
     }
     uint32_t now = 0;
     const int read_rc = ops->get_rate(&now);
-    if (read_rc != 0 || now <= boost.saved_hz) {
-        raise_failed("the CPU clock did not rise", read_rc);
+    if (read_rc != 0 || now <= d->saved_hz) {
+        raise_failed(d, "did not rise", read_rc);
         return;
     }
     count_locked(&boost.raises);
-    if (now == target) {
-        raise_failing = false;
-    } else if (failure_is_new(&raise_failing)) {
-        WARN("cpu_boost: asked for %u Hz, the CPU clock is at %u Hz", target, now);
+    if (rate_is(d, now, target)) {
+        set_high(d);
+        d->raise_failing = false;
+    } else if (failure_is_new(&d->raise_failing)) {
+        WARN("cpu_boost: asked for %u Hz, the %s clock is at %u Hz", target, name, now);
     }
 }
 
@@ -347,9 +463,9 @@ static void raise_clock(void)
  * stays: the firmware does the protecting. A word that cannot be read is not
  * asked for again until the next raise, because each failed call can take a
  * second and a mailbox buffer. */
-static void look_for_throttling(void)
+static void look_for_throttling(const struct boost_domain *d)
 {
-    const struct cpu_boost_ops *ops = boost.ops;
+    const struct cpu_boost_ops *ops = d->cfg->ops;
     if (ops->get_throttled == NULL || throttle_done) {
         return;
     }
@@ -385,78 +501,269 @@ static uint32_t next_retry_ms(uint32_t last)
     return last >= BOOST_RETRY_MAX_MS / 2u ? BOOST_RETRY_MAX_MS : 2u * last;
 }
 
-static void restore_clock(void)
+static void restore_clock(struct boost_domain *d)
 {
-    const struct cpu_boost_ops *ops = boost.ops;
-    const uint32_t saved = boost.saved_hz;
+    const uint32_t saved = d->saved_hz;
     uint32_t now = 0;
-    const int rc = ops->set_rate(saved);
-    const int read_rc = ops->get_rate(&now);
-    if (read_rc == 0 && now == saved) {
+    const int rc = set_rate(d, saved);
+    const int read_rc = d->cfg->ops->get_rate(&now);
+    if (read_rc == 0 && rate_is(d, now, saved)) {
         irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-        boost.raised = false;
-        boost.saved_hz = 0;
-        boost.retry_ms = 0;
+        d->raised = false;
+        d->saved_hz = 0;
+        d->retry_ms = 0;
         boost.restores++;
         spin_unlock_irqrestore(&boost_lock, flags);
-        if (restore_failing) {
-            restore_failing = false;
-            INFO("cpu_boost: the CPU clock is back at %u Hz", now);
+        if (d->restore_failing) {
+            d->restore_failing = false;
+            INFO("cpu_boost: the %s clock is back at %u Hz", d->cfg->name, now);
         }
         return;
     }
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     boost.restore_failures++;
-    boost.retry_ms = next_retry_ms(boost.retry_ms);
-    boost.retry_from = timer_get_count();
+    d->retry_ms = next_retry_ms(d->retry_ms);
+    d->retry_from = timer_get_count();
     spin_unlock_irqrestore(&boost_lock, flags);
-    if (failure_is_new(&restore_failing)) {
-        WARN("cpu_boost: the CPU clock is NOT back at %u Hz (set rc=%d, read "
-             "rc=%d, %u Hz); trying again, at least every %u s", saved, rc,
-             read_rc, now, BOOST_RETRY_MAX_MS / 1000u);
+    if (failure_is_new(&d->restore_failing)) {
+        WARN("cpu_boost: the %s clock is NOT back at %u Hz (set rc=%d, read "
+             "rc=%d, %u Hz); trying again, at least every %u s", d->cfg->name,
+             saved, rc, read_rc, now, BOOST_RETRY_MAX_MS / 1000u);
     }
-}
-
-/* Call with boost_lock held. */
-static bool retry_is_due_locked(void)
-{
-    return boost.retry_ms == 0 ||
-           timer_get_count() - boost.retry_from >=
-               timer_get_frequency() * boost.retry_ms / 1000u;
 }
 
 static void governor_step(void)
 {
+    bool restore[CPU_BOOST_MAX_DOMAINS] = { false };
+    bool look[CPU_BOOST_MAX_DOMAINS] = { false };
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-    const bool live = reap_holders_locked() != 0;
-    if (live) {
-        boost.retry_ms = 0;     /* its end is worth a try at once */
+    const bool holders = reap_holders_locked() != 0;
+    if (boost.mode == CPU_BOOST_MANUAL) {
+        spin_unlock_irqrestore(&boost_lock, flags);
+        return;
     }
+    const bool live = holders || boost.mode == CPU_BOOST_FIXED;
+    const bool idle = !live && is_past(boost.idle_from, boost.cfg->hold_ms);
     const bool raise = live && !boost.attempted;
-    const bool restore = !live && boost.raised && retry_is_due_locked();
-    /* At every look while raised, and before the first try of the restore:
-     * a prompt can be shorter than a look. */
-    const bool look = boost.raised && !raise &&
-                      (live || (restore && boost.retry_ms == 0));
-    boost.attempted = live;
+    if (raise) {
+        boost.attempted = true;
+        boost.attempted_at = timer_get_count();
+    } else if (!live && is_past(boost.attempted_at, boost.cfg->hold_ms)) {
+        /* The next holder may try again. hold_ms also keeps inferences that
+         * follow each other closely from each trying a raise that fails. */
+        boost.attempted = false;
+    }
+    for (uint32_t i = 0; i < boost.count; i++) {
+        struct boost_domain *d = &boost.domains[i];
+        if (live) {
+            d->retry_ms = 0;    /* its end is worth a try at once */
+        }
+        restore[i] = idle && d->raised &&
+                     (d->retry_ms == 0 || is_past(d->retry_from, d->retry_ms));
+        /* At every look while raised, and before the first try of the
+         * restore: a prompt can be shorter than a look. */
+        look[i] = d->raised && !raise && (live || (restore[i] && d->retry_ms == 0));
+        /* From here on a new holder wakes the governor again. */
+        if (idle) {
+            d->high = false;
+        }
+    }
     spin_unlock_irqrestore(&boost_lock, flags);
 
-    if (look) {
-        look_for_throttling();
+    for (uint32_t i = 0; i < boost.count; i++) {
+        if (look[i]) {
+            look_for_throttling(&boost.domains[i]);
+        }
+        if (raise && !boost.domains[i].high) {
+            raise_clock(&boost.domains[i]);
+        }
     }
-    if (raise) {
-        raise_clock();
-    } else if (restore) {
-        restore_clock();
+    for (uint32_t i = boost.count; i-- > 0;) {
+        if (restore[i]) {
+            restore_clock(&boost.domains[i]);
+        }
     }
+}
+
+/* ---- Modes ---- */
+
+/* The rates are no longer known: those with a low rate of their own have to
+ * be set again, high or low. */
+static void forget_rates(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    for (uint32_t i = 0; i < boost.count; i++) {
+        struct boost_domain *d = &boost.domains[i];
+        d->high = false;
+        if (d->cfg->low_hz != 0) {
+            d->raised = true;
+            d->saved_hz = d->cfg->low_hz;
+        }
+    }
+    boost.attempted = false;
+    spin_unlock_irqrestore(&boost_lock, flags);
+}
+
+static int set_fixed(void)
+{
+    forget_rates();             /* so that every rate is read back now */
+    int rc = 0;
+    for (uint32_t i = 0; i < boost.count; i++) {
+        raise_clock(&boost.domains[i]);
+        if (!boost.domains[i].high) {
+            rc = CPU_BOOST_ERR_CLOCK;
+        }
+    }
+    return rc;
+}
+
+static int set_manual(const struct boost_request *req, uint32_t *got_hz)
+{
+    struct boost_domain *d = &boost.domains[req->domain];
+    forget_rates();
+    const int rc = set_rate(d, req->hz);
+    if (rc != 0) {
+        return CPU_BOOST_ERR_CLOCK;
+    }
+    return d->cfg->ops->get_rate(got_hz) == 0 ? 0 : CPU_BOOST_ERR_CLOCK;
+}
+
+/* Carry out the shell's request, if there is one. It is closed only at the
+ * end, so a governor killed in between leaves it to the next one. */
+static void answer_request(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    const bool open = boost.asked != boost.answered;
+    const struct boost_request req = boost.request;
+    enum cpu_boost_mode mode = boost.mode;
+    spin_unlock_irqrestore(&boost_lock, flags);
+    if (!open) {
+        return;
+    }
+
+    int rc = 0;
+    uint32_t got_hz = 0;
+    switch (req.mode) {
+    case CPU_BOOST_AUTO:
+        if (mode == CPU_BOOST_MANUAL) {
+            forget_rates();
+        }
+        mode = CPU_BOOST_AUTO;
+        break;
+    case CPU_BOOST_FIXED:
+        rc = set_fixed();
+        mode = rc == 0 ? CPU_BOOST_FIXED : CPU_BOOST_AUTO;
+        break;
+    case CPU_BOOST_MANUAL:
+        rc = set_manual(&req, &got_hz);
+        if (rc == 0) {
+            mode = CPU_BOOST_MANUAL;
+        }
+        break;
+    }
+
+    flags = spin_lock_irqsave(&boost_lock);
+    if (rc == 0) {
+        boost.changes = 0;
+    }
+    boost.mode = mode;
+    boost.idle_from = timer_get_count();
+    boost.answer_rc = rc;
+    boost.answer_hz = got_hz;
+    boost.answered++;
+    spin_unlock_irqrestore(&boost_lock, flags);
+}
+
+static int ask_governor(const struct boost_request *req, uint32_t *got_hz)
+{
+    if (boost.count == 0) {
+        return CPU_BOOST_ERR_NONE;
+    }
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    if (boost.asked != boost.answered) {
+        spin_unlock_irqrestore(&boost_lock, flags);
+        return CPU_BOOST_ERR_BUSY;
+    }
+    boost.request = *req;
+    const uint32_t mine = ++boost.asked;
+    spin_unlock_irqrestore(&boost_lock, flags);
+    wake_governor();
+
+    const uint64_t t0 = timer_get_count();
+    while (!is_past(t0, BOOST_ASK_MS)) {
+        flags = spin_lock_irqsave(&boost_lock);
+        const uint32_t answered = boost.answered;
+        const int rc = boost.answer_rc;
+        const uint32_t hz = boost.answer_hz;
+        spin_unlock_irqrestore(&boost_lock, flags);
+        if (answered == mine) {
+            if (got_hz != NULL) {
+                *got_hz = hz;
+            }
+            return rc;
+        }
+        if ((int32_t)(answered - mine) > 0) {
+            return CPU_BOOST_ERR_BUSY;  /* and another shell's came after it */
+        }
+        task_sleep_ms(1);
+    }
+    return CPU_BOOST_ERR_TIMEOUT;
+}
+
+int cpu_boost_set_mode(enum cpu_boost_mode mode)
+{
+    if (mode != CPU_BOOST_AUTO && mode != CPU_BOOST_FIXED) {
+        return CPU_BOOST_ERR_NONE;
+    }
+    const struct boost_request req = { .mode = mode };
+    return ask_governor(&req, NULL);
+}
+
+int cpu_boost_set_manual(const char *domain, uint32_t hz, uint32_t *got_hz)
+{
+    for (uint32_t i = 0; i < boost.count; i++) {
+        if (strcmp(boost.domains[i].cfg->name, domain) == 0) {
+            const struct boost_request req = {
+                .mode = CPU_BOOST_MANUAL, .domain = i, .hz = hz,
+            };
+            return ask_governor(&req, got_hz);
+        }
+    }
+    return CPU_BOOST_ERR_NONE;
+}
+
+void cpu_boost_count_change(void)
+{
+    count_locked(&boost.changes);
+}
+
+/* ---- The governor task ---- */
+
+/* Until the next look, or until the hold after the last holder is over. */
+static uint32_t sleep_ms_until_look(void)
+{
+    uint32_t ms = period_ms;
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    const uint32_t hold = boost.cfg->hold_ms;
+    if (hold != 0 && !is_past(boost.idle_from, hold)) {
+        const uint64_t now = timer_get_count();
+        const uint64_t since = now > boost.idle_from ? now - boost.idle_from : 0u;
+        const uint32_t left = hold - (uint32_t)(since * 1000u / timer_get_frequency());
+        if (left < ms) {
+            ms = left != 0 ? left : 1u;
+        }
+    }
+    spin_unlock_irqrestore(&boost_lock, flags);
+    return ms;
 }
 
 static void governor_entry(void *arg)
 {
     (void)arg;
     for (;;) {
+        answer_request();
         governor_step();
-        task_sleep_ms(period_ms);
+        task_sleep_ms(sleep_ms_until_look());
     }
 }
 
@@ -469,7 +776,7 @@ static int spawn_governor(void)
     if (t == NULL) {
         return -1;
     }
-    t->cpu_affinity = 0;        /* the one CPU it cannot be lost with, see above */
+    t->cpu_affinity = boost.cfg->cpu;
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     boost.governor = t;
     boost.governor_generation = t->generation;
@@ -481,13 +788,20 @@ static int spawn_governor(void)
     return 0;
 }
 
-int cpu_boost_start(const struct cpu_boost_ops *ops)
+int cpu_boost_start(const struct cpu_boost_config *cfg)
 {
-    boost.ops = ops;
+    ASSERT(cfg->count != 0 && cfg->count <= CPU_BOOST_MAX_DOMAINS);
+    boost.cfg = cfg;
+    for (uint32_t i = 0; i < cfg->count; i++) {
+        boost.domains[i].cfg = &cfg->domains[i];
+    }
+    boost.count = cfg->count;
+    forget_rates();             /* boot left them high: lowered hold_ms from now */
+    boost.idle_from = timer_get_count();
     if (spawn_governor() != 0) {
-        boost.ops = NULL;
-        WARN("cpu_boost: cannot create the governor task; prompts run at the "
-             "clock the CPU has");
+        boost.count = 0;
+        WARN("cpu_boost: cannot create the governor task; the clocks stay as "
+             "they are");
         return -1;
     }
     return 0;
@@ -506,7 +820,7 @@ static struct task *governor_if_alive(void)
 
 void cpu_boost_keepalive(void)
 {
-    if (boost.ops != NULL && governor_if_alive() == NULL) {
+    if (boost.count != 0 && governor_if_alive() == NULL) {
         WARN("cpu_boost: the governor task is gone, starting it again");
         (void)spawn_governor();
     }
@@ -517,10 +831,13 @@ void cpu_boost_get_status(struct cpu_boost_status *out)
     const bool alive = governor_if_alive() != NULL;
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     *out = (struct cpu_boost_status){
-        .available = boost.ops != NULL,
+        .available = boost.count != 0,
         .governor_alive = alive,
-        .raised = boost.raised,
-        .saved_hz = boost.saved_hz,
+        .all_high = boost.count != 0,
+        .mode = boost.mode,
+        .changes = boost.changes,
+        .begun = boost.begun,
+        .saved_hz = boost.domains[0].saved_hz,
         .raises = boost.raises,
         .restores = boost.restores,
         .reaped = boost.reaped,
@@ -528,12 +845,30 @@ void cpu_boost_get_status(struct cpu_boost_status *out)
         .restore_failures = boost.restore_failures,
         .warnings = boost.warnings,
         .throttle_warnings = boost.throttle_warnings,
-        .retry_ms = boost.retry_ms,
     };
+    for (uint32_t i = 0; i < boost.count; i++) {
+        const struct boost_domain *d = &boost.domains[i];
+        out->raised |= d->raised;
+        out->all_high &= d->high;
+        if (d->retry_ms > out->retry_ms) {
+            out->retry_ms = d->retry_ms;
+        }
+    }
     for (uint32_t i = 0; i < BOOST_MAX_HOLDERS; i++) {
         out->holders += boost.holders[i].token != 0 ? 1u : 0u;
     }
     spin_unlock_irqrestore(&boost_lock, flags);
+}
+
+uint64_t cpu_boost_prompt_rate(const char *domain, uint64_t now_hz)
+{
+    for (uint32_t i = 0; i < boost.count; i++) {
+        const struct cpu_boost_domain *d = boost.domains[i].cfg;
+        if (strcmp(d->name, domain) == 0 && boost.mode == CPU_BOOST_AUTO) {
+            return d->high_hz;
+        }
+    }
+    return now_hz;
 }
 
 /* ---- Pi 5 backend ---- */
@@ -556,12 +891,25 @@ static int mailbox_set_rate(uint32_t hz)
     return bcm_mailbox_set_clock_rate(BCM_CLOCK_ARM, hz, NULL);
 }
 
-const struct cpu_boost_ops cpu_boost_mailbox_ops = {
+static const struct cpu_boost_ops mailbox_ops = {
     .get_rate = mailbox_get_rate,
     .get_max = mailbox_get_max,
     .set_rate = mailbox_set_rate,
     .get_throttled = bcm_mailbox_get_throttled,
     .get_temperature = bcm_mailbox_get_temperature,
+};
+
+static const struct cpu_boost_domain pi5_cpu = {
+    .name = "CPU", .high_hz = CPU_BOOST_TARGET_HZ, .ops = &mailbox_ops,
+};
+
+/* Only for prompts that compute on the CPU (#1544). hold_ms is 0: the clock
+ * goes back as soon as the last one ends. */
+const struct cpu_boost_config cpu_boost_pi5_config = {
+    .domains = &pi5_cpu,
+    .count = 1,
+    .uses = CPU_BOOST_USE(CPU_BOOST_PROMPT_CPU),
+    .cpu = 0,                   /* the one CPU it cannot be lost with, see above */
 };
 #endif /* PLATFORM_RASPI5 */
 
@@ -570,7 +918,7 @@ const struct cpu_boost_ops cpu_boost_mailbox_ops = {
 #if defined(ENABLE_BOOT_TESTS)
 uint32_t cpu_boost_begin_as_for_test(struct task *t)
 {
-    return begin_as(t);
+    return begin_as(t, CPU_BOOST_PROMPT_CPU);
 }
 
 struct task *cpu_boost_governor_for_test(void)
@@ -597,9 +945,6 @@ bool cpu_boost_reset_for_test(void)
     memset(&boost, 0, sizeof(boost));
     boost.last_token = last_token;      /* an old token must stay unknown */
     spin_unlock_irqrestore(&boost_lock, flags);
-    raise_failing = false;
-    restore_failing = false;
-    max_is_low = false;
     throttle_done = false;
     return true;
 }
