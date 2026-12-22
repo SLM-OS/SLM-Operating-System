@@ -65,3 +65,12 @@ Times are UTC, 2026-12-22.
   every read on these boots, which is the first hardware run of the late-reply
   fix; no reply was late, so the fix's own path was not exercised. Board
   restored (`boards/nano2-check-after-1541.txt`), powered off and released.
+- 15:51 A build of the next commit overwrote the diagnostic image `ee8b008d`.
+  It was rebuilt from a clean checkout of the same commit for the last boot.
+- 15:55-16:10 #1541, two more warm resets: December's source from 25W, and the
+  diagnostic image after SD Linux at MAXN_SUPER with `jetson_clocks` and a
+  llama.cpp run. Both hold the cold rate, so neither was repeated. 25W
+  restored, session slot cleared (`boards/nano2-check-after-1541b.txt`),
+  powered off and released.
+- The BPMP late-reply defect was already filed as #1691, found by a review with
+  a host model.

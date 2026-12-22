@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """One phase of an SLM-OS boot of the #1541 comparison (diagnostic image).
 
-usage: warm_run.py <ip> <arm> <boot> <phase>     arm: cold | warm
+usage: warm_run.py <ip> <arm> <boot> <phase>     arm: cold, warm, ...
 phases, in order on one boot, each its own call:
   base      Qwen2.5-1.5B in the baseline's run order (p1, L512, L2048, six
             each), then p1 15 times back to back, as in the issue
   rereq     ask BPMP for GPC 1020 MHz again (`clocks gpc 1020`), then p1 x 8
   step      ask for 510 MHz, then for 1020 MHz, then p1 x 8
   again     p1 x 8 with nothing changed (control for time and temperature)
+  p15       in place of base: p1 15 times only
+  p15old    the same on an image without `clocks debug`: speed and
+            temperature only
 Around every run: GPU temperature. Before every run and, over a second telnet
 session, 1.5 s into every run: requested and measured GPC rate, measured EMC
 rate, GPU rail ADC. Fails closed: any BPMP reply that is late, missing or
@@ -67,13 +70,15 @@ def main():
 
 
 def run(a, b, arm, boot, phase):
-    if phase == 'base':
+    clk = phase != 'p15old'
+    if phase in ('base', 'p15', 'p15old'):
         for c in ('kernel status', 'cpu', 'clocks', 'thermal'):
             a.cmd(c)
-        fast(b), read(b, SLOW)
+        if clk:
+            fast(b), read(b, SLOW)
         a.cmd('slm load /boot/models/' + rc.MODELS['qwen']['gguf'])
         a.cmd('slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on')
-        todo = ['p1'] * 6 + ['L512'] * 6 + ['L2048'] * 6 + ['p1'] * 15
+        todo = (['p1'] * 6 + ['L512'] * 6 + ['L2048'] * 6 if phase == 'base' else []) + ['p1'] * 15
     else:
         for mhz in {'rereq': (1020,), 'step': (510, 1020), 'again': ()}[phase]:
             text = a.cmd(f'clocks gpc {mhz}')
@@ -82,6 +87,12 @@ def run(a, b, arm, boot, phase):
             print(text.replace('slmos>', '').strip(), flush=True)
         todo = ['p1'] * 8
     for n, name in enumerate(todo, 1):
+        if not clk:
+            q = rc.ask(a, f'{rc.PROMPTS}/{name}.txt')
+            with open(f'{OUT}/runs.jsonl', 'a') as f:
+                f.write(json.dumps(dict(arm=arm, boot=boot, phase=phase, prompt=name, n=n, **q)) + '\n')
+            print(arm, boot, phase, name, n, q['prompt_ms'], q['decode_tok_s'], q['gpu_c_before'], q['gpu_c_after'], flush=True)
+            continue
         idle = fast(b)
         got = {}
 
@@ -104,7 +115,8 @@ def run(a, b, arm, boot, phase):
         print(arm, boot, phase, name, n, q['prompt_ms'], q['decode_tok_s'], f"{g['req_hz'] / 1e6:.0f}/{g['gpc_hz'] / 1e6:.1f} MHz",
               f"emc {g['emc_hz'] / 1e6:.0f}", f"{g['gpu_uv'] / 1000:.1f} mV", q['gpu_c_before'], q['gpu_c_after'],
               f"idle {idle['gpc_hz'] / 1e6:.1f} MHz {idle['gpu_uv'] / 1000:.1f} mV", flush=True)
-    print({k: v[:60] for k, v in read(b, SLOW).items()}, flush=True)
+    if clk:
+        print({k: v[:60] for k, v in read(b, SLOW).items()}, flush=True)
 
 
 if __name__ == '__main__':
