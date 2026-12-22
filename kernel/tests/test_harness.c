@@ -251,6 +251,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_coop_preempt);
     RUN_SUITE(test_suite_cpu_supervisor);
     RUN_SUITE(test_suite_mpidr_lookup);
+    RUN_SUITE(test_suite_event_wait);
     RUN_SUITE(test_suite_pmu);
 #endif
 #if !defined(PLATFORM_X86_64) && !defined(PLATFORM_RASPI5)

@@ -1276,7 +1276,7 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 # platform's `make test`. test-oplib-shaders runs in `make test` too, its
 # real shader build only when nvcc is present (test-oplib-shaders-if-nvcc);
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
-HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
+HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg
 .PHONY: host-unit-tests
@@ -1315,6 +1315,17 @@ $(eval $(call host_c_test,test_bcm_mailbox_call,$(HOST_TEST_DIR),\
 test-bcm-mailbox: $(HOST_TEST_DIR)/test_bcm_mailbox_call
 	@echo "Running Pi 5 firmware mailbox tests..."
 	@$(HOST_TEST_DIR)/test_bcm_mailbox_call
+
+# The WFE pause of the GPU completion wait (#1543): event_wait() against a
+# model of the event register, and that the Jetson's wait calls it.
+$(eval $(call host_c_test,test_event_wait,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -Ikernel/include,\
+    host-tools/event-wait/test_event_wait.c))
+.PHONY: test-event-wait
+test-event-wait: $(HOST_TEST_DIR)/test_event_wait
+	@echo "Running event-wait tests..."
+	@$(HOST_TEST_DIR)/test_event_wait
+	@python3 scripts/tests/test-gpu-wait-wiring.py
 
 # Each kernel's configure rule must wait for the Rust build (#1144).
 .PHONY: test-build-order

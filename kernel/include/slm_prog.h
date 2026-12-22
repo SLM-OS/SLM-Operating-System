@@ -254,6 +254,15 @@ struct slm_prog_vm_lock_stats {
 };
 void slm_prog_vm_lock_stats(struct slm_prog_vm_lock_stats *out);
 
+/* The pauses between two polls of a GPU step or of the lock (#1543), since
+ * boot, and how long they lasted in timer counts, without the yield before
+ * each. `nvgpu wait` prints them. */
+struct slm_prog_wait_stats {
+    uint64_t waits;
+    uint64_t counts;
+};
+void slm_prog_wait_stats(struct slm_prog_wait_stats *out);
+
 const char *slm_prog_strerror(int err);
 
 /* ---- Pure: encode one op ---- */
@@ -296,7 +305,7 @@ struct slm_prog_backend {
     /* One L2 evict, under the dispatch lock. 0 on success. */
     int (*l2_evict)(void);
     uint64_t (*now_us)(void);
-    /* Give the CPU to other tasks; returns quickly if none is ready. */
+    /* Give the CPU to other tasks, then pause for some 20 us at most. */
     void (*relax)(void);
     /* Timeout: GR + MMU fault state to the console. */
     void (*dump_fault)(const char *why);
