@@ -1279,7 +1279,7 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg \
-    test-clock-governor
+    test-clock-governor test-bpmp-mrq
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1316,6 +1316,17 @@ $(eval $(call host_c_test,test_bcm_mailbox_call,$(HOST_TEST_DIR),\
 test-bcm-mailbox: $(HOST_TEST_DIR)/test_bcm_mailbox_call
 	@echo "Running Pi 5 firmware mailbox tests..."
 	@$(HOST_TEST_DIR)/test_bcm_mailbox_call
+
+# The Jetson BPMP request driver against a fake BPMP that answers late or never
+# (#1691). The test compiles the driver into itself.
+$(eval $(call host_c_test,test_mrq_late_reply,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -DPLATFORM_JETSON_ORIN_NANO \
+    -Ikernel/include,\
+    host-tools/bpmp-mrq/test_mrq_late_reply.c))
+.PHONY: test-bpmp-mrq
+test-bpmp-mrq: $(HOST_TEST_DIR)/test_mrq_late_reply
+	@echo "Running BPMP request tests..."
+	@$(HOST_TEST_DIR)/test_mrq_late_reply
 
 # The Jetson's clock table for the governor (#39) against a fake BPMP: which
 # clock each domain sets, and what counts as a failure.
