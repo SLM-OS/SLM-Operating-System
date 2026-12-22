@@ -802,6 +802,7 @@ static void test_stale_handle_rejected(void)
     littlefs_remove(mnt, "/stale_b.txt");
 }
 
+#if defined(ENABLE_BOOT_TESTS)  /* littlefs_set_generation_for_test() */
 /* Slot generations whose increment carries out of 15, 16 and 32 bits. */
 static const uint32_t wrap_starts[] = { 0x7FFFu, 0xFFFFu, UINT32_MAX };
 #define WRAP_STARTS (sizeof(wrap_starts) / sizeof(wrap_starts[0]))
@@ -900,6 +901,8 @@ static void test_dir_handle_generation_wrap(void)
     TEST_ASSERT_EQUAL_INT(0, littlefs_unmount(mnt));
     ramdisk_destroy(dev);
 }
+
+#endif /* ENABLE_BOOT_TESTS */
 
 /* ============================================================================
  * VFS Mount Point Tests
@@ -1007,9 +1010,11 @@ int test_suite_littlefs(void)
     RUN_TEST(test_append_through_mount);
     RUN_TEST(test_stale_handle_rejected);
 
+#if defined(ENABLE_BOOT_TESTS)
     /* Handle generation tests (#1707) */
     RUN_TEST(test_file_handle_generation_wrap);
     RUN_TEST(test_dir_handle_generation_wrap);
+#endif
 
     return UNITY_END();
 }
