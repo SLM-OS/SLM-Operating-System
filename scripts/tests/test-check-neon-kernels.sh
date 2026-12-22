@@ -128,6 +128,11 @@ expect "missing kernel" 1 "neon_f16_axpy: not in the kernel"
 tree
 sed -i 's/ld1	{v0.16b}, \[x0\], #16/ld1	{v0.b}[0], [x0]/' "$WORK/dis"
 expect "single-lane loads only" 1 "no vector load"
+if grep -q "neon_rope_[a-z]*: .*no vector load" <<<"$(python3 "$CHECK" --disassembly "$WORK/dis" 2>&1)"; then
+    echo "FAIL: ld2 does not count as a vector load"; fails=$((fails + 1))
+else
+    echo "PASS: ld2 counts as a vector load"
+fi
 
 tree
 sed -i 's/b\.ne	[0-9a-f]*/b.ne	7fffffff/' "$WORK/dis"

@@ -419,8 +419,40 @@ pub fn kv_attn_neon_self_test() -> crate::inference::fp16::SelfTest {
             t.f16(a[i], b[i]);
         }
     }
+    // Rounding to FP16 hides a last-bit error of the F32 sums. Two equal rows
+    // with opposite weights show it: the reference cancels to 0 exactly, while
+    // a kernel that fuses a multiplication with its addition leaves the
+    // rounding error of one product. The pairs start at an even position in
+    // one round and at an odd one in the next, so that every row of the
+    // kernel's four is the second of a pair once.
+    for round in 0..8usize {
+        for h in data.iter_mut() {
+            let r = rng.next();
+            *h = (r as u16 & 0x83FF) | ((15 + (r >> 20) % 4) as u16) << 10;
+        }
+        let mut w = [0f32; HEADS * SEQ];
+        for t0 in (round % 2..SEQ - 1).step_by(2) {
+            data.copy_within(t0 * STRIDE..(t0 + 1) * STRIDE, (t0 + 1) * STRIDE);
+            for h in 0..HEADS {
+                let x = rng.next() as i32 as f32 / (1u32 << 24) as f32;
+                (w[h * SEQ + t0], w[h * SEQ + t0 + 1]) = (x, -x);
+            }
+        }
+        let (mut a, mut b) = ([7u16; HEADS * STRIDE], [7u16; HEADS * STRIDE]);
+        let rows = |out: &mut [u16], f: SumsFn| {
+            f(&w, Rows::new(&data, SEQ, STRIDE, 128)?, HEADS, out, STRIDE)
+        };
+        t.eq(rows(&mut a, weighted_sums).is_some());
+        t.eq(rows(&mut b, weighted_sums_scalar).is_some());
+        for i in 0..a.len() {
+            t.f16(a[i], b[i]);
+        }
+    }
     t
 }
+
+#[cfg(target_arch = "aarch64")]
+type SumsFn = fn(&[f32], Rows, usize, &mut [u16], usize) -> Option<()>;
 
 // ---------------------------------------------------------------------------
 // Host tests: the row functions and the shape checks

@@ -772,7 +772,43 @@ pub fn vec_ops_neon_self_test() -> crate::inference::fp16::SelfTest {
     silu_check(&mut t);
     softmax_check(&mut t);
     row_ops_check(&mut t);
+    rope_cancel_check(&mut t);
     t
+}
+
+/// RoPE where one half of each result cancels: with `cos == sin` and
+/// `b == a` (or `-a`) the reference's `a*c - b*s` (or `a*s + b*c`) is exactly
+/// 0, while a kernel that fuses a multiplication with the addition leaves the
+/// rounding error of the other product. Rounding to FP16 would hide that error
+/// in a result of ordinary size.
+#[cfg(target_arch = "aarch64")]
+fn rope_cancel_check(t: &mut crate::inference::fp16::SelfTest) {
+    const N: usize = 160;
+    let mut rng = crate::inference::fp16::Lcg(0x1633_CA9C);
+    for round in 0..8usize {
+        let sign = ((round % 2) as u16) << 15;
+        let (mut half, mut cs) = ([0u16; N / 2], [0f32; N]);
+        for (h, cs) in half.iter_mut().zip(cs.chunks_exact_mut(2)) {
+            let r = rng.next();
+            *h = (r as u16 & 0x83FF) | ((15 + (r >> 20) % 4) as u16) << 10;
+            cs.fill(rng.next() as i32 as f32 / (1u32 << 24) as f32);
+        }
+        let x: [u16; N] = core::array::from_fn(|i| half[i / 2] ^ (sign * (i % 2) as u16));
+        let (mut a, mut b) = (x, x);
+        t.eq(rope_interleaved(&cs, &mut a).is_some()
+            && rope_interleaved_scalar(&cs, &mut b).is_some());
+        for i in 0..N {
+            t.f16(a[i], b[i]);
+        }
+        let other = half.map(|h| h ^ sign);
+        let (mut a, mut b) = ((half, other), (half, other));
+        t.eq(rope_split(&cs, &mut a.0, &mut a.1).is_some()
+            && rope_split_scalar(&cs, &mut b.0, &mut b.1).is_some());
+        for i in 0..N / 2 {
+            t.f16(a.0[i], b.0[i]);
+            t.f16(a.1[i], b.1[i]);
+        }
+    }
 }
 
 #[cfg(target_arch = "aarch64")]

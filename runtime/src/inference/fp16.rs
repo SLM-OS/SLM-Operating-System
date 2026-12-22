@@ -30,8 +30,9 @@
 
 use crate::slm::gguf::{f16_to_f32, f32_to_f16};
 
-/// Elements the small stack buffers of the callers hold at a time.
-pub const CHUNK: usize = 64;
+/// Elements the self-test's stack buffers hold at a time.
+#[cfg(target_arch = "aarch64")]
+const CHUNK: usize = 64;
 
 // ---------------------------------------------------------------------------
 // Conversions

@@ -11047,10 +11047,10 @@ pub extern "C" fn rust_component_test() -> i32 {
             fp16::fp16_neon_self_test(), 893_886);
         failures += neon_result(
             b"three-head KV attention NEON vs scalar\0",
-            kv_attn::kv_attn_neon_self_test(), 63_700);
+            kv_attn::kv_attn_neon_self_test(), 66_980);
         failures += neon_result(
             b"exp, SiLU, softmax, norm, add and RoPE NEON vs scalar\0",
-            vec_ops::vec_ops_neon_self_test(), 473_070);
+            vec_ops::vec_ops_neon_self_test(), 475_646);
     }
 
     // Summary
