@@ -510,6 +510,8 @@ int bpmp_thermal_get_temp(uint32_t zone, int32_t *temp_mc)
  * three commands used here: a command word, then the file name or the fd. */
 #define BPMP_DEBUG_NAME_MAX  (IVC_DATA_MAX - 4u)
 #define BPMP_DEBUG_READ_MAX  (IVC_DATA_MAX - 4u)
+/* The first debug request of a boot took longer than mrq_send()'s 100 ms. */
+#define BPMP_DEBUG_TIMEOUT_US 2000000u
 
 struct mrq_debug_open_payload {
     uint32_t cmd;
@@ -549,7 +551,8 @@ int bpmp_debug_read(const char *path, char *buf, uint32_t cap)
 
     struct mrq_debug_open_reply file = { 0 };
     int32_t err = 0;
-    int rc = mrq_send(MRQ_DEBUG, &open_req, sizeof(open_req), &file, sizeof(file), &err);
+    int rc = mrq_send_timeout(MRQ_DEBUG, &open_req, sizeof(open_req), &file, sizeof(file), &err,
+                              BPMP_DEBUG_TIMEOUT_US);
     if (rc != 0 || err != 0) {
         return rc != 0 ? rc : (int)err;
     }
@@ -558,7 +561,8 @@ int bpmp_debug_read(const char *path, char *buf, uint32_t cap)
     uint32_t got = 0;
     while (got < file.datalen && got < cap - 1u) {
         struct mrq_debug_read_reply r = { 0 };
-        rc = mrq_send(MRQ_DEBUG, &fd_req, sizeof(fd_req), &r, sizeof(r), &err);
+        rc = mrq_send_timeout(MRQ_DEBUG, &fd_req, sizeof(fd_req), &r, sizeof(r), &err,
+                              BPMP_DEBUG_TIMEOUT_US);
         if (rc != 0 || err != 0 || r.readlen == 0u || r.readlen > sizeof(r.data)) {
             break;
         }
@@ -571,7 +575,8 @@ int bpmp_debug_read(const char *path, char *buf, uint32_t cap)
     /* Close even after a failed read: BPMP allows one open file. */
     fd_req.cmd = CMD_DEBUG_CLOSE;
     int32_t cerr = 0;
-    int crc = mrq_send(MRQ_DEBUG, &fd_req, sizeof(fd_req), NULL, 0, &cerr);
+    int crc = mrq_send_timeout(MRQ_DEBUG, &fd_req, sizeof(fd_req), NULL, 0, &cerr,
+                               BPMP_DEBUG_TIMEOUT_US);
     if (rc != 0 || err != 0) {
         return rc != 0 ? rc : (int)err;
     }

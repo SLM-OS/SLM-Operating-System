@@ -110,12 +110,21 @@ bool mrq_is_ready(void);
  *   -1         Not initialised.
  *   -2         TX channel busy (prior frame not yet acknowledged).
  *   -3         TX commit rejected (typically wrong IVC state).
- *   -4         Timed out waiting for response.
+ *   -4         Timed out waiting for response, to this request or to an
+ *              earlier one that timed out. In the second case this request
+ *              was not sent.
  *   -5         RX consume failed.
  */
 int mrq_send(uint32_t mrq,
              const void *tx_data, uint32_t tx_len,
              void *rx_data, uint32_t rx_len,
              int32_t *err_out);
+
+/* mrq_send() with its own time limit in place of 100 ms. IRQs are off on this
+ * CPU for as long as it waits, so only for requests BPMP answers slowly. */
+int mrq_send_timeout(uint32_t mrq,
+                     const void *tx_data, uint32_t tx_len,
+                     void *rx_data, uint32_t rx_len,
+                     int32_t *err_out, uint32_t timeout_us);
 
 #endif /* DRIVERS_BPMP_MRQ_H */

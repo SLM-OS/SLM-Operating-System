@@ -30,6 +30,6 @@ Times are UTC, 2026-12-22.
 - `slm unload 0` took 57 s for Qwen on that boot. Not looked into.
 - 11:06 A cold power-on meant for SD Linux missed the F11 menu (the key presses
   were not sent) and booted `SLMOS.efi`. Powered off, nothing measured.
-- 11:10 Before any counted run, `METHOD.md` changed: a fixed run order on every
+- 11:07 Before any counted run, `METHOD.md` changed: a fixed run order on every
   boot instead of alternating orders, and the GPU temperature around every
   request.
