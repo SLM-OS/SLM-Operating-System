@@ -192,6 +192,9 @@ the inputs fixed, evaluated on held-out traces, is
 | Camera (IMX219) | — | — | ✅ | — |
 | Learned policies (framework) | build option | ✅ default | ✅ default | build option |
 
+The only accelerator in use is the Jetson's GPU; support for the Pi 5's Hailo
+NPU is [shelved](docs/hailo.md).
+
 Trained policy models need `AI_WEIGHTS=real EVICTION_MODELS=ON` on every
 platform. Full matrix with reasons for every gap:
 [`docs/fact-sheets/README.md`](docs/fact-sheets/README.md).

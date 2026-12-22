@@ -5,7 +5,8 @@
 # one, run the way the Makefile recipe runs it; where qemu-system-x86_64 is
 # installed, a real QEMU that cannot start (no ISO) is checked too. Also
 # checks that the Makefile's `test` recipe gives both platforms' runs to the
-# script with the right pass code, and the TEST_TIMEOUT defaults (#1628).
+# script with the right pass code, that `make test-task-current-ri` fails when
+# its tests did not run (#1629), and the TEST_TIMEOUT defaults (#1628).
 # Needs no root, no kernel, no network.
 set -u
 
@@ -71,9 +72,12 @@ fake_qemu 124 "booting\\n"
 run 1
 check "a timeout fails" failed
 check "  and says TIMEOUT" says "TIMEOUT - Tests did not complete within 120s"
-fake_qemu 3 "KERNEL PANIC: x\\n"
-run 1
-check "a panic fails" says "CRASHED - Kernel panic"
+for crash in "KERNEL PANIC:Kernel panic" "PAGE FAULT:Kernel page fault detected"; do
+    fake_qemu 3 "${crash%%:*}: x\\n"
+    run 1
+    check "a ${crash%%:*} fails" failed
+    check "  and says so" says "CRASHED - ${crash#*:}"
+done
 
 echo "test-verdict: ARM64 (pass code 0)"
 fake_qemu 0 ""
@@ -101,12 +105,48 @@ fi
 
 echo "test-verdict: Makefile wiring"
 mk=$ROOT/Makefile
+# Whole lines, tab included (#1630): a `|| true` after the verdict or a `-`
+# before the recipe line would make a failed run pass.
+line_count() { grep -cxF "$1" "$mk"; }   # line_count <whole Makefile line>
+tab=$'\t'
 check "x86-64 run goes to the verdict with pass code 1" \
-    grep -qF 'bash scripts/test-verdict.sh $$? 1 $(TEST_OUTPUT) $(TEST_TIMEOUT)' "$mk"
+    [ "$(line_count "${tab}bash scripts/test-verdict.sh \$\$? 1 \$(TEST_OUTPUT) \$(TEST_TIMEOUT)")" = 1 ]
 check "ARM64 run goes to the verdict with pass code 0" \
-    grep -qF 'bash scripts/test-verdict.sh $$? 0 $(TEST_OUTPUT) $(TEST_TIMEOUT)' "$mk"
+    [ "$(line_count "${tab}bash scripts/test-verdict.sh \$\$? 0 \$(TEST_OUTPUT) \$(TEST_TIMEOUT)")" = 1 ]
+check "make does not ignore either run's exit status" \
+    [ "$(line_count "${tab}@\$(QEMU_GUARD) timeout \$(TEST_TIMEOUT) \$(QEMU) \\")" = 2 ]
+check "the output goes to the verdict's file, nothing between the two" \
+    [ "$(grep -xF -A1 "${tab}${tab}> \$(TEST_OUTPUT) 2>&1; \\" "$mk" | grep -c "^${tab}bash scripts/test-verdict.sh ")" = 2 ]
 check "no other PASSED verdict left in the Makefile" \
-    bash -c "! grep -q 'PASSED - All tests passed' '$mk'"
+    bash -c "! grep -q 'PASSED - ' '$mk'"
+
+# make test-task-current-ri (#1629): the real recipe with the fake QEMU.
+# MAKE=true stands in for its `$(MAKE) kernel-test` step, so nothing is built.
+echo "test-verdict: make test-task-current-ri"
+ri() {   # ri <exit code> <output text>: recipe output in $WORK/verdict, status in $VRC
+    fake_qemu "$1" "$2"
+    rm -rf "$WORK/build"
+    mkdir "$WORK/build"
+    env -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS -u MAKELEVEL -u PLATFORM \
+        make -C "$ROOT" --no-print-directory -s test-task-current-ri MAKE=true \
+        QEMU="$WORK/qemu" QEMU_GUARD= BUILD_DIR="$WORK/build" > "$WORK/verdict" 2>&1
+    VRC=$?
+}
+ri_line() { echo "[FILTER] $1 test_x: runs=20 passed=$2 failed=$3 ignored=$4 us min=1 avg=1 max=1\\n"; }
+ri 0 ""
+check "exit 0 with no output fails (the guest powered off)" failed
+ri 0 "$(ri_line '[PASS]' 20 0 0)"
+check "exit 0 without the all-passed line fails" failed
+ri 0 "$(ri_line '[PASS]' 20 0 0)$PASS_LINE\\n"
+check "a run whose tests passed passes" passed
+check "  and shows the per-test lines" says "[FILTER] [PASS] test_x: runs=20 passed=20"
+ri 0 "$(ri_line '[PASS]' 0 0 20)$PASS_LINE\\n"
+check "a run whose tests were ignored fails" [ "$VRC" -ne 0 ]
+check "  and says so" says "FAILED - ignored"
+ri 1 "$(ri_line '[PASS]' 20 0 0)$PASS_LINE\\n"
+check "exit 1 fails even with the all-passed line" failed
+ri 1 "$(ri_line '[FAIL]' 19 1 0)[FAIL] 1 total failure(s)\\n"
+check "a failing test fails" failed
 
 # The hang guard's defaults (#1446, #1628): 240 s on both platforms, 400 s
 # with NET_SSHD=ON. x86-64 had 120 s, about 7 s above its suite's run time.
