@@ -58,6 +58,8 @@ enum passwd_result {
     PASSWD_E_KDF           = -9,    /* scrypt computation failure */
     PASSWD_E_COST          = -10,   /* stored entry's cost factor exceeds
                                        what this build supports */
+    PASSWD_E_TOO_BIG       = -11,   /* the file is larger than one read:
+                                       a change would drop the rest */
 };
 
 /* True iff at least one user is provisioned in /mnt/files/etc/passwd.
@@ -66,8 +68,19 @@ bool passwd_any_users(void);
 
 /* Verify `password` against the stored hash for `username`. Returns
  * PASSWD_OK on a constant-time match, PASSWD_E_WRONG on mismatch,
- * PASSWD_E_NOT_FOUND if the user doesn't exist. */
+ * PASSWD_E_NOT_FOUND if the user doesn't exist, PASSWD_E_IO if the
+ * file could not be read. */
 int passwd_verify(const char *username, const char *password);
+
+/*
+ * adduser / passwd / deluser read the whole file, change one line and
+ * replace the file (/etc/passwd.tmp, then a rename over /etc/passwd).
+ * Only a missing file (LFS_ERR_NOENT) counts as no users. A file that
+ * cannot be read gives PASSWD_E_IO and one larger than the read buffer
+ * PASSWD_E_TOO_BIG, and nothing is written (#1609). One change runs at a
+ * time, and a `kill` of the task waits until the change has ended. A
+ * power cut leaves the old file or the new one, whole.
+ */
 
 /* Add a user with the given password. Generates a random salt via
  * `rng_get_bytes` and stores the scrypt hash. Returns PASSWD_OK or a
@@ -82,5 +95,15 @@ int passwd_set(const char *username, const char *new_password);
 /* Remove a user. Refuses to remove the last remaining user
  * (PASSWD_E_LAST_USER) so the daemon can't lock the operator out. */
 int passwd_deluser(const char *username);
+
+#if defined(ENABLE_BOOT_TESTS)
+/* Tests: called by adduser / passwd / deluser right after the new file
+ * (/etc/passwd.tmp) is opened, before anything is written to it. */
+extern void (*passwd_test_tmp_open_hook)(void);
+/* Tests: the scrypt cost (log2 N) of hashes adduser / passwd make. A sweep
+ * that changes a password once per failing read takes ~10 s per hash at
+ * N=2^15 under QEMU TCG. Verify uses the N stored in each line. */
+extern int passwd_test_log2_n;
+#endif
 
 #endif /* SLMOS_SSH_PASSWD_H */
