@@ -697,8 +697,9 @@ pub fn gqa_decode_step(
 
 /// Query heads a lane takes at a time: all that share a KV head (`group`), or an
 /// even part of a group when whole ones would leave lanes idle that could help,
-/// but [`HEADS`], which go through the cache together, are not split further.
-/// No chunk spans two groups.
+/// but no part is made smaller than [`HEADS`], which go through the cache
+/// together, if the group divides that way (groups of 4 or 8 do not; their
+/// parts are pairs, done one head at a time). No chunk spans two groups.
 ///
 /// With 4 lanes, Qwen2.5-1.5B (2 groups of 6) gets 4 chunks of 3 heads.
 /// SmolLM2-135M (3 groups of 3) keeps whole groups: 9 heads on 4 lanes put 3 on

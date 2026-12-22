@@ -345,9 +345,10 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
     not recorded). The firmware starts throttling at about 80 °C, so a longer
     run or a warmer room may throttle.
 - **What is left of the Pi 5 gap is work per token.** No profile of llama.cpp
-  exists to say which work. In SLM-OS's own profile, attention over the KV cache
-  takes about a quarter of a decode step, and SiLU and softmax are still scalar
-  ([#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633)).
+  exists to say which work. The figures above are from before the kernels of
+  [#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633) for
+  attention, SiLU, softmax, the norms and RoPE, with which one Pi 5 decodes at
+  43.8 tok/s instead of 33.4 ([evidence](evidence/neon-rest-1633/README.md)).
   The SLM-OS figures are on one thread; llama.cpp on four threads is 2.4 times
   faster (82.30 tok/s). SLM-OS can use several CPUs since
   [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170). Final
