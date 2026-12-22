@@ -1008,8 +1008,13 @@ they fail only when more than 75% of the graded wakes take 1 ms or longer.
 With six busy loops on the 8-core build host the worst run of a fixed tree was
 46.5% (57.5% came from `8197e79b`, the tree before the lost-wake fix); with
 the wake reverted to SEV only, the best run was 88%. `make test` therefore
-catches a wake that never ends WFI, not a rare lost one. That is what the
-second target is for:
+catches a wake that never ends WFI, not a rare lost one.
+
+A `BUILD_TYPE=Debug` kernel in real-time QEMU does not grade the ping-pong
+latency: it prints a console line for every wake, which alone takes the round
+trip over 1 ms (#1618). The idle test is still graded there.
+
+For a rare lost wake there is the second target:
 
 ```bash
 make test-sched-wake                        # QEMU ARM64
