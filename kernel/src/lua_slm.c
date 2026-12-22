@@ -5158,6 +5158,7 @@ void lua_slm_init(void) {
 
 #if defined(ENABLE_BOOT_TESTS)
 void (*volatile lua_slm_alloc_hook_for_test)(void);
+bool (*volatile lua_slm_alloc_fail_for_test)(void);
 #endif
 
 /* lua_Alloc on the shared heap; ud is the state's owner tag, so a killed
@@ -5165,6 +5166,12 @@ void (*volatile lua_slm_alloc_hook_for_test)(void);
 static void *lua_slm_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 {
     (void)osize;
+#if defined(ENABLE_BOOT_TESTS)
+    /* Lua relies on a shrink never failing. For a new block osize is a type
+     * tag, not a size. */
+    bool (*fail)(void) = lua_slm_alloc_fail_for_test;
+    if (fail && nsize != 0 && (!ptr || nsize > osize) && fail()) return NULL;
+#endif
     void *p = lua_heap_realloc(ptr, nsize, (uint32_t)(uintptr_t)ud);
 #if defined(ENABLE_BOOT_TESTS)
     void (*hook)(void) = lua_slm_alloc_hook_for_test;
