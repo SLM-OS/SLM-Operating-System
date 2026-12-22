@@ -1,0 +1,31 @@
+[Captured 30 lines in 6.3s, pattern 'closed: reason' matched]
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm] decode 3 steps: gpu 16743 us, wait 16762 us, evict 52 us, whole step 17164 us; last prefill 62 rows gpu 61443 us, without logits 0 rows gpu 0 us
+[slm]   EmbedQ6k N=0: 1 launches, 24 us
+[slm]   RmsNorm N=0: 33 launches, 352 us
+[slm]   MmQ4k N=2048: 40 launches, 2519 us
+[slm]   MmQ4k N=512: 24 launches, 411 us
+[slm]   MmQ6k N=512: 8 launches, 196 us
+[slm]   Rope N=0: 32 launches, 161 us
+[slm]   Gqa N=0: 16 launches, 544 us
+[slm]   Add N=0: 32 launches, 148 us
+[slm]   MmQ4k N=8192: 32 launches, 4851 us
+[slm]   SwiGlu N=0: 16 launches, 80 us
+[slm]   MmQ6k N=2048: 8 launches, 2865 us
+[slm]   MmQ6k N=128256: 1 launches, 4588 us
+[slm] decode 6 steps: gpu 18149 us, wait 18164 us, evict 52 us, whole step 18569 us; last prefill 64 rows gpu 121834 us, without logits 64 rows gpu 109648 us
+[slm]   EmbedQ6k N=0: 1 launches, 24 us
+[slm]   RmsNorm N=0: 33 launches, 352 us
+[slm]   MmQ4k N=2048: 40 launches, 2510 us
+[slm]   MmQ4k N=512: 24 launches, 409 us
+[slm]   MmQ6k N=512: 8 launches, 196 us
+[slm]   Rope N=0: 32 launches, 156 us
+[slm]   Gqa N=0: 16 launches, 3401 us
+[slm]   Add N=0: 32 launches, 146 us
+[slm]   MmQ4k N=8192: 32 launches, 4818 us
+[slm]   SwiGlu N=0: 16 launches, 82 us
+[slm]   MmQ6k N=2048: 8 launches, 2860 us
+[slm]   MmQ6k N=128256: 1 launches, 4605 us
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=22) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-

@@ -286,6 +286,76 @@ static void test_prog_profile_slots(void)
     TEST_ASSERT_EQUAL_UINT32(10u * GA10B_PROG_SEMA_SLOT_BYTES, ga10b_prog_sema_bytes(&p));
 }
 
+/* The cut copy (#1166): the whole pushbuffer is what it is without a cut, and
+ * the copy is it without the launch and barrier after the cut, ending in the
+ * same drain and its own payload. */
+static void test_prog_cut(void)
+{
+    static struct ga10b_prog p, q;
+    static uint32_t plain[PB_DW];
+    uint8_t args[4] = { 1, 2, 3, 4 };
+    struct ga10b_prog_launch l = launch(args, sizeof(args));
+
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_OK, prog_init(&q, 0, GA10B_PROG_BARRIER_WFI));
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_ERR_ARG, ga10b_prog_cut(&q));
+    (void)ga10b_prog_add_launch(&q, &l);
+    uint32_t at_cut = q.pb_dwords;
+    (void)ga10b_prog_add_barrier(&q);
+    (void)ga10b_prog_add_launch(&q, &l);
+    (void)ga10b_prog_finish(&q);
+    memcpy(plain, g_pb, q.pb_dwords * 4u);
+    TEST_ASSERT_EQUAL_UINT64(0, ga10b_prog_gp_entry_cut(&q));
+
+    memset(g_pb, 0, sizeof(g_pb));
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_OK, prog_init(&p, GA10B_PROG_F_CUT, GA10B_PROG_BARRIER_WFI));
+    (void)ga10b_prog_add_launch(&p, &l);
+    TEST_ASSERT_EQUAL_UINT64(0, ga10b_prog_gp_entry_cut(&p));
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_OK, ga10b_prog_cut(&p));
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_ERR_STATE, ga10b_prog_cut(&p));
+    (void)ga10b_prog_add_barrier(&p);
+    (void)ga10b_prog_add_launch(&p, &l);
+    (void)ga10b_prog_finish(&p);
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_ERR_STATE, ga10b_prog_cut(&p));
+
+    TEST_ASSERT_EQUAL_UINT32(q.pb_dwords, p.pb_dwords);
+    TEST_ASSERT_EQUAL_MEMORY(plain, g_pb, q.pb_dwords * 4u);
+    TEST_ASSERT_EQUAL_UINT64(ga10b_prog_gp_entry(&q), ga10b_prog_gp_entry(&p));
+
+    /* The copy: everything up to the cut, then WFI, flush and the release. */
+    const uint32_t *c = g_pb + p.copy_base;
+    TEST_ASSERT_TRUE(p.copy_base >= p.pb_dwords);
+    TEST_ASSERT_EQUAL_UINT32(at_cut + 2u + 6u, p.copy_dwords);
+    TEST_ASSERT_EQUAL_MEMORY(plain, c, at_cut * 4u);
+    TEST_ASSERT_EQUAL_HEX32(HDR_WFI, c[at_cut]);
+    TEST_ASSERT_EQUAL_HEX32(HDR_FLUSH, c[at_cut + 1u]);
+    TEST_ASSERT_EQUAL_HEX32(GA10B_PROG_PAYLOAD_END_CUT, c[at_cut + 3u]);
+    TEST_ASSERT_TRUE(GA10B_PROG_PAYLOAD_END_CUT != GA10B_PROG_PAYLOAD_END);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)(S_VA + GA10B_PROG_SEMA_SLOT_BYTES), c[at_cut + 5u]);
+    TEST_ASSERT_EQUAL_HEX32(0u, c[at_cut + 7u]);
+    uint64_t e = ga10b_prog_gp_entry_cut(&p);
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)(PB_VA + p.copy_base * 4u), (uint32_t)e);
+    TEST_ASSERT_EQUAL_UINT32(p.copy_dwords, (uint32_t)(e >> 42));
+    TEST_ASSERT_EQUAL_UINT64(0, ga10b_prog_gp_entry_marked(&p));
+
+    /* One second copy: marks or a cut. */
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_ERR_ARG,
+                          prog_init(&p, GA10B_PROG_F_MARKS | GA10B_PROG_F_CUT,
+                                    GA10B_PROG_BARRIER_WFI));
+
+    /* The largest program fits what ga10b_prog_sizes asked for. */
+    uint32_t bytes = 0;
+    ga10b_prog_sizes(8u, GA10B_PROG_F_CUT, &bytes, NULL, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_OK, prog_init(&p, GA10B_PROG_F_CUT, GA10B_PROG_BARRIER_WFI_FLUSH));
+    for (int i = 0; i < 8; i++) {
+        TEST_ASSERT_EQUAL_INT(i, ga10b_prog_add_launch(&p, &l));
+        (void)ga10b_prog_add_barrier(&p);
+    }
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_OK, ga10b_prog_cut(&p));
+    TEST_ASSERT_EQUAL_INT(GA10B_PROG_OK, ga10b_prog_finish(&p));
+    TEST_ASSERT_TRUE(p.pb_dwords <= p.copy_base);
+    TEST_ASSERT_TRUE((p.copy_base + p.copy_dwords) * 4u <= bytes);
+}
+
 /* The plain pushbuffer is unchanged by the marked copy, which differs only by
  * its timestamps, on a separate GPFIFO entry. This is what makes a step with
  * stats disabled cost nothing. */
@@ -320,18 +390,18 @@ static void test_prog_marks(void)
     TEST_ASSERT_EQUAL_UINT32(0u, count_dw(GA10B_PROG_PAYLOAD_MARK, p.pb_dwords));
 
     /* The copy: plain plus one 6-dword release, right after the barrier's WFI. */
-    TEST_ASSERT_EQUAL_UINT32(p.pb_dwords + 6u, p.marks_dwords);
-    TEST_ASSERT_TRUE(p.marks_base >= p.pb_dwords);
-    const uint32_t *m = g_pb + p.marks_base;
+    TEST_ASSERT_EQUAL_UINT32(p.pb_dwords + 6u, p.copy_dwords);
+    TEST_ASSERT_TRUE(p.copy_base >= p.pb_dwords);
+    const uint32_t *m = g_pb + p.copy_base;
     uint32_t at = 0;
-    while (at < p.marks_dwords && m[at] != GA10B_PROG_PAYLOAD_MARK) at++;
-    TEST_ASSERT_TRUE(at < p.marks_dwords);
+    while (at < p.copy_dwords && m[at] != GA10B_PROG_PAYLOAD_MARK) at++;
+    TEST_ASSERT_TRUE(at < p.copy_dwords);
     TEST_ASSERT_EQUAL_HEX32(HDR_WFI, m[at - 2u]);
     TEST_ASSERT_EQUAL_HEX32((uint32_t)(S_VA + 2u * GA10B_PROG_SEMA_SLOT_BYTES), m[at + 2u]);
     TEST_ASSERT_EQUAL_HEX32(1u << 5, m[at + 4u]);   /* FLUSH_DISABLE: no L2 flush */
     uint64_t e = ga10b_prog_gp_entry_marked(&p);
-    TEST_ASSERT_EQUAL_HEX32((uint32_t)(PB_VA + p.marks_base * 4u), (uint32_t)e);
-    TEST_ASSERT_EQUAL_UINT32(p.marks_dwords, (uint32_t)(e >> 42));
+    TEST_ASSERT_EQUAL_HEX32((uint32_t)(PB_VA + p.copy_base * 4u), (uint32_t)e);
+    TEST_ASSERT_EQUAL_UINT32(p.copy_dwords, (uint32_t)(e >> 42));
 
     /* Plain steps arm the two slots they use, not the marks. */
     TEST_ASSERT_EQUAL_UINT32(2u * GA10B_PROG_SEMA_SLOT_BYTES, ga10b_prog_sema_bytes(&p));
@@ -362,10 +432,10 @@ static void test_prog_marks(void)
     TEST_ASSERT_EQUAL_INT(GA10B_PROG_OK, prog_init(&p, GA10B_PROG_F_MARKS, GA10B_PROG_BARRIER_FLUSH));
     (void)ga10b_prog_add_launch(&p, &l);
     (void)ga10b_prog_add_barrier(&p);
-    uint32_t before = p.marks_dwords;
+    uint32_t before = p.copy_dwords;
     TEST_ASSERT_EQUAL_INT(0, ga10b_prog_add_mark(&p));
-    TEST_ASSERT_EQUAL_UINT32(before + 7u, p.marks_dwords);
-    TEST_ASSERT_EQUAL_HEX32(HDR_WFI, g_pb[p.marks_base + before]);
+    TEST_ASSERT_EQUAL_UINT32(before + 7u, p.copy_dwords);
+    TEST_ASSERT_EQUAL_HEX32(HDR_WFI, g_pb[p.copy_base + before]);
 }
 
 /* ---- slm_prog_encode: per-kernel ABI ---- */
@@ -594,26 +664,58 @@ static void test_encode_kernels(void)
     g.dim[2] = 512;
     TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&g, SLM_SASS_GQA_W8, 0xA000, &l, a));
 
-    /* Total elements: rows * width, rounded up to whole warps. */
+    /* Total elements: rows * width, in chunks of 512, 8 warps per CTA. */
     struct slm_prog_op s = {
         .kernel = SLM_PROG_K_SWIGLU, .rows = 2, .dim = { 8960 }, .ptr = { 0x10, 0x20, 0x30 },
     };
-    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&s, SLM_SASS_SWIGLU, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_SWIGLU_W8, slm_prog_op_sass(&s));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&s, SLM_SASS_SWIGLU_W8, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(17920, arg32(a, 0x18));
-    TEST_ASSERT_EQUAL_UINT32(560, l.grid_x);
+    TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x1C));
+    TEST_ASSERT_EQUAL_UINT32(0x20, l.args_len);
+    TEST_ASSERT_EQUAL_UINT32(35, l.grid_x);
+    TEST_ASSERT_EQUAL_UINT32(32, l.block_x);
+    TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
 
     struct slm_prog_op sum = {
         .kernel = SLM_PROG_K_ADD, .rows = 1, .dim = { 1537 }, .ptr = { 0x10, 0x20, 0x30 },
     };
-    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&sum, SLM_SASS_ADD, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_ADD_W8, slm_prog_op_sass(&sum));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&sum, SLM_SASS_ADD_W8, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(1537, arg32(a, 0x18));
-    TEST_ASSERT_EQUAL_UINT32(49, l.grid_x);
+    TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x1C));
+    TEST_ASSERT_EQUAL_UINT32(4, l.grid_x);
 
     /* A kernel VA of 0 means the lookup failed, and unknown kinds fail. */
-    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&sum, SLM_SASS_ADD, 0, &l, a));
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&sum, SLM_SASS_ADD_W8, 0, &l, a));
     sum.kernel = SLM_PROG_K_COUNT;
-    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&sum, SLM_SASS_ADD, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&sum, SLM_SASS_ADD_W8, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_INT(-1, slm_prog_op_sass(&sum));
+}
+
+/* #1166: a 64-row SwiGLU used to be 17920 CTAs of one warp, and starting them
+ * took about 250 us. For every batch size of both models' widths the launch now
+ * covers all elements with no whole CTA to spare, on at most 64 CTAs. */
+static void test_elementwise_launches_few_ctas(void)
+{
+    static const uint32_t widths[] = { 32, 1536, 2048, 8192, 8960 };
+    struct ga10b_prog_launch l;
+    uint8_t a[GA10B_PROG_CBUF_ARGS_MAX];
+    for (uint32_t w = 0; w < sizeof(widths) / sizeof(widths[0]); w++) {
+        for (uint32_t rows = 1; rows <= 64u; rows++) {
+            struct slm_prog_op s = {
+                .kernel = SLM_PROG_K_SWIGLU, .rows = rows, .dim = { widths[w] },
+                .ptr = { 0x10, 0x20, 0x30 },
+            };
+            TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&s, SLM_SASS_SWIGLU_W8, 0xA000, &l, a));
+            uint32_t total = rows * widths[w];
+            uint32_t per_cta = arg32(a, 0x1C) * 512u;
+            TEST_ASSERT_TRUE(l.grid_x >= 1u && l.grid_x <= 64u);
+            TEST_ASSERT_EQUAL_UINT32(1, l.grid_y);
+            TEST_ASSERT_TRUE(l.grid_x * per_cta >= total);
+            TEST_ASSERT_TRUE((l.grid_x - 1u) * per_cta < total);
+        }
+    }
 }
 
 /* #1167: GQA runs on the HMMA pair for hd 128 and whole groups, picked by
@@ -842,6 +944,8 @@ static struct {
     uint64_t now;
     unsigned submits, finishes, evicts, tlbs, dumps;
     uint64_t last_gp;
+    uint32_t last_payload;
+    uint32_t stray_payload; /* submit puts this in the end slot (0: nothing) */
     int evict_rc;
     int tlb_rc;             /* what the TLB invalidate returns */
     bool irqs_off;
@@ -859,6 +963,7 @@ static struct {
     bool no_gqa_hmma; /* an operator library from before #1167 */
     bool no_gqa_w8;
     uint32_t last_sass; /* the last kernel looked up */
+    bool last_launch_writes; /* a completed step's last launch stores a zero */
 } g_fk;
 
 static int fk_tlb(void)
@@ -892,11 +997,50 @@ static bool fk_contig(const void *p, uint64_t len)
     return !g_fk.scattered;
 }
 
+static uint32_t *fk_gpu_word(uint64_t va)
+{
+    uint64_t pa = ga10b_vm_lookup(&g_pm_ops, &g_vm, va);
+    return pa != 0u ? (uint32_t *)pm_p2c(NULL, pa) : NULL;
+}
+
+/* The fake GPU computes nothing, but a step that ran has written its logits:
+ * store 0.0f where the last launch of the submitted pushbuffer puts its first
+ * output (`out` is the third kernel argument of a matmul and of an add). */
+static void fk_run_last_launch(uint64_t gp)
+{
+    uint64_t pb = gp & 0xFFFFFFFFFCull;
+    uint32_t dwords = (uint32_t)(gp >> 42) & 0x1FFFFFu;
+    uint64_t qmd_va = 0;
+    for (uint32_t i = 0; i + 1u < dwords; i++) {
+        const uint32_t *w = fk_gpu_word(pb + 4u * i);
+        const uint32_t *next = fk_gpu_word(pb + 4u * (i + 1u));
+        if (w && next && *w == HDR_PCAS_A) {
+            qmd_va = (uint64_t)*next << 8;
+        }
+    }
+    const uint32_t *qmd = fk_gpu_word(qmd_va);
+    if (!qmd) {
+        return;
+    }
+    uint64_t cbuf = qmd[GA10B_QMD_CBUF_ADDR_LO_BASE / 32u] |
+                    ((uint64_t)(qmd[GA10B_QMD_CBUF_ADDR_HI_BASE / 32u] & 0x1FFFFu) << 32);
+    const uint32_t *arg = fk_gpu_word(cbuf + 0x170u);
+    if (!arg) {
+        return;
+    }
+    uint32_t *out = fk_gpu_word(arg[0] | ((uint64_t)arg[1] << 32));
+    if (out) {
+        *out = 0u;
+    }
+}
+
 static int fk_submit(uint64_t gp, const volatile void *slot, uint32_t payload, uint32_t ms)
 {
     (void)ms;
     g_fk.last_gp = gp;
+    g_fk.last_payload = payload;
     g_fk.submits++;
+    if (g_fk.stray_payload != 0u) *(volatile uint32_t *)slot = g_fk.stray_payload;
     if (g_fk.mode == FAKE_REFUSE) return -1;
     if (++g_fk.in_flight > g_fk.max_in_flight) g_fk.max_in_flight = g_fk.in_flight;
     if (g_fk.mode == FAKE_LATE || g_fk.mode == FAKE_SLOW_SUBMIT) {
@@ -908,6 +1052,9 @@ static int fk_submit(uint64_t gp, const volatile void *slot, uint32_t payload, u
         g_fk.mode = FAKE_COMPLETE;
     }
     if (g_fk.mode == FAKE_COMPLETE) {
+        if (g_fk.last_launch_writes) {
+            fk_run_last_launch(gp);
+        }
         *(volatile uint32_t *)slot = payload;
         /* Timestamps 50 us apart. */
         *((volatile uint64_t *)slot + 1) = 1000050u;
@@ -1338,6 +1485,61 @@ static void test_run_marked_uses_the_marked_entry(void)
     pmm_free_pages(w, wp);
 }
 
+/* #1166: a prompt step that needs no logits runs the prefill shape's cut
+ * pushbuffer and waits for the cut's payload; a whole run waits for the whole
+ * program's. A shape without a cut can't be run cut. */
+static void test_run_cut_uses_the_cut_entry(void)
+{
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_args a = open_args(w);
+    TEST_ASSERT_TRUE(a.max_launches[1] >= 2u);
+    struct slm_prog_open_out o;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_open(&a, &o));
+    int32_t h = o.handle;
+    struct slm_prog_op op = {
+        .kernel = SLM_PROG_K_ADD, .rows = 2, .dim = { 256 }, .ptr = { 0x10, 0x20, 0x30 },
+    };
+    struct slm_prog_run_stats st;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_add(h, 1, &op));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_cut(h, 1));
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_ARG, slm_prog_cut(h, 1));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_barrier(h, 1));
+    TEST_ASSERT_EQUAL_INT(1, slm_prog_add(h, 1, &op));
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_ARG, slm_prog_run_cut(h, 1, &st));   /* unfinished */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_finish(h, 1));
+    TEST_ASSERT_EQUAL_UINT32(0, g_fk.submits);
+
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_run(h, 1, &st));
+    uint64_t whole = g_fk.last_gp;
+    TEST_ASSERT_EQUAL_HEX32(GA10B_PROG_PAYLOAD_END, g_fk.last_payload);
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_run_cut(h, 1, &st));
+    TEST_ASSERT_TRUE(g_fk.last_gp != whole);
+    TEST_ASSERT_TRUE((uint32_t)(g_fk.last_gp >> 42) < (uint32_t)(whole >> 42));
+    TEST_ASSERT_EQUAL_HEX32(GA10B_PROG_PAYLOAD_END_CUT, g_fk.last_payload);
+    TEST_ASSERT_EQUAL_UINT64(50, st.gpu_ns);
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_run(h, 1, &st));
+    TEST_ASSERT_EQUAL_UINT64(whole, g_fk.last_gp);
+
+    /* The decode shape has marks, not a cut. */
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_ARG, slm_prog_cut(h, 0));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_add(h, 0, &op));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_finish(h, 0));
+    uint32_t submits = g_fk.submits;
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_ARG, slm_prog_run_cut(h, 0, &st));
+    TEST_ASSERT_EQUAL_UINT32(submits, g_fk.submits);
+
+    /* The wrong pushbuffer's release doesn't end the wait. */
+    g_fk.mode = FAKE_HANG;
+    g_fk.stray_payload = GA10B_PROG_PAYLOAD_END_CUT;
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_TIMEOUT, slm_prog_run(h, 1, &st));
+    slm_prog_close(h);
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
 static void test_run_timeout_is_bounded(void)
 {
     fake_up();
@@ -1480,6 +1682,41 @@ static void test_timeout_with_recovery_frees_and_runs_again(void)
     TEST_ASSERT_EQUAL_HEX64(dva, o2.data_gpu_va);
     TEST_ASSERT_EQUAL_INT(0, slm_prog_run(o2.handle, 0, &st));
     slm_prog_close(o2.handle);
+    TEST_ASSERT_EQUAL_UINT32(0, slm_prog_leaked_sessions());
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
+/* #1166: the same when the step that hangs is a prompt step without logits.
+ * `slm gpu inject hang` can't reach one: it is in the decode program. */
+static void test_cut_timeout_with_recovery(void)
+{
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_args a = open_args(w);
+    struct slm_prog_open_out o;
+    struct slm_prog_op op = {
+        .kernel = SLM_PROG_K_ADD, .rows = 2, .dim = { 256 }, .ptr = { 0x10, 0x20, 0x30 },
+    };
+    struct slm_prog_run_stats st;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_open(&a, &o));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_add(o.handle, 1, &op));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_cut(o.handle, 1));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_barrier(o.handle, 1));
+    TEST_ASSERT_EQUAL_INT(1, slm_prog_add(o.handle, 1, &op));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_finish(o.handle, 1));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_run_cut(o.handle, 1, &st));
+
+    g_fk.mode = FAKE_HANG;
+    g_fk.recover_rc = 0;
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_RECOVERED, slm_prog_run_cut(o.handle, 1, &st));
+    TEST_ASSERT_EQUAL_UINT32(1, g_fk.recovers);
+    TEST_ASSERT_EQUAL_UINT32(SLM_PROG_RECOVER_TIMEOUT, g_fk.recover_why);
+    TEST_ASSERT_EQUAL_INT(0, g_fk.in_flight);
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_DEAD, slm_prog_run_cut(o.handle, 1, &st));
+    slm_prog_close(o.handle);
     TEST_ASSERT_EQUAL_UINT32(0, slm_prog_leaked_sessions());
     fake_down();
     pmm_free_pages(w, wp);
@@ -2209,6 +2446,46 @@ static void test_e2e_hang_falls_back_to_cpu(void)
     fake_down();
 }
 
+/* #1166 through the production FFI: a step that completes without writing its
+ * logits fails, and the CPU path answers. Without the check the prompt would
+ * be sampled from whatever the buffer held. */
+static void test_e2e_unwritten_logits_fall_back_to_cpu(void)
+{
+    uint8_t text[64];
+    uint32_t want[MAX_TOKENS];
+    int32_t text_len = rust_slm_golden_record(slm_golden_greedy_start, greedy_len(),
+                                              "prompt.text", text, sizeof(text));
+    TEST_ASSERT_TRUE(text_len > 0);
+    int32_t wb = rust_slm_golden_record(slm_golden_greedy_start, greedy_len(),
+                                        "greedy.tokens", (uint8_t *)want, sizeof(want));
+    TEST_ASSERT_TRUE(wb > 0);
+    uint32_t want_count = (uint32_t)wb / 4u;
+
+    fake_up();
+    int idx = -1;
+    tiny_load(&idx);
+    int32_t s = -1;
+    open_greedy(idx, &s);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_configure((uint32_t)s, SLM_GPU_ON, 4u));
+    collected_t got = { .count = 0 };
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_prompt_ex((uint32_t)s, text, (size_t)text_len,
+                                                SLM_PROMPT_RAW, want_count, collect_cb, NULL,
+                                                &got));
+    TEST_ASSERT_EQUAL_UINT32(1, g_fk.submits);
+    TEST_ASSERT_EQUAL_UINT32(want_count, got.count);
+    for (uint32_t i = 0; i < want_count; i++) {
+        TEST_ASSERT_EQUAL_UINT32(want[i], got.ids[i]);
+    }
+    SlmSessionGpuC g;
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_gpu_info((uint32_t)s, &g));
+    TEST_ASSERT_EQUAL_UINT32(SLM_PATH_CPU, g.path);
+    TEST_ASSERT_EQUAL_STRING("GPU step wrote no logits", g.note);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close((uint32_t)s));
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_unload((uint32_t)idx));
+    rust_slm_test_reset();
+    fake_down();
+}
+
 /* #1171 through the production FFI: the first step hangs and the backend
  * recovers the channel. The decoder builds the program again and the
  * session stays on the GPU: two opens, the dead one closed without a leak,
@@ -2229,6 +2506,7 @@ static void test_e2e_hang_recovers_and_stays_on_the_gpu(void)
     g_fk.mode = FAKE_HANG;
     g_fk.hang_once = true;
     g_fk.recover_rc = 0;
+    g_fk.last_launch_writes = true;
     collected_t got = { .count = 0 };
     int32_t rc = rust_slm_prompt_ex((uint32_t)s, text, (size_t)text_len, SLM_PROMPT_RAW,
                                     4u, collect_cb, NULL, &got);
@@ -2307,6 +2585,7 @@ static void test_e2e_gpu_prompt_leaves_the_cpu_clock_alone(void)
         g_clk_hz = 1500000000u;
         TEST_ASSERT_EQUAL_INT(0, cpu_boost_start(&g_clk_ops));
         fake_up();
+        g_fk.last_launch_writes = true;
         int idx = -1;
         tiny_load(&idx);
         int32_t s = -1;
@@ -2369,6 +2648,7 @@ static void test_e2e_unload_waits_for_a_deferred_close(void)
 static void test_e2e_golden_reports_divergence(void)
 {
     fake_up();
+    g_fk.last_launch_writes = true;
     int idx = -1;
     tiny_load(&idx);
     SlmGpuGoldenReport r;
@@ -2394,6 +2674,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_prog_inject_hang);
     RUN_TEST(test_prog_profile_slots);
     RUN_TEST(test_encode_kernels);
+    RUN_TEST(test_elementwise_launches_few_ctas);
     RUN_TEST(test_rope_selects_pairing);
     RUN_TEST(test_gqa_selects_hmma);
     RUN_TEST(test_session_maps_and_frees);
@@ -2403,12 +2684,15 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_session_without_weights);
     RUN_TEST(test_run_ok_and_patch);
     RUN_TEST(test_prog_marks);
+    RUN_TEST(test_prog_cut);
     RUN_TEST(test_unavailable_reason_names_the_cause);
     RUN_TEST(test_run_marked_uses_the_marked_entry);
+    RUN_TEST(test_run_cut_uses_the_cut_entry);
     RUN_TEST(test_run_timeout_is_bounded);
     RUN_TEST(test_run_other_failures);
     RUN_TEST(test_dead_session_leaks_arena);
     RUN_TEST(test_timeout_with_recovery_frees_and_runs_again);
+    RUN_TEST(test_cut_timeout_with_recovery);
     RUN_TEST(test_recovery_after_evict_and_when_it_fails);
     RUN_TEST(test_two_sessions_never_overlap);
     RUN_TEST(test_cache_ops_never_skipped_while_another_step_runs);
@@ -2426,6 +2710,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_tlb_failure_on_close_keeps_weights_mapped);
     RUN_TEST(test_e2e_build);
     RUN_TEST(test_e2e_hang_falls_back_to_cpu);
+    RUN_TEST(test_e2e_unwritten_logits_fall_back_to_cpu);
     RUN_TEST(test_e2e_hang_recovers_and_stays_on_the_gpu);
     RUN_TEST(test_e2e_gpu_prompt_leaves_the_cpu_clock_alone);
     RUN_TEST(test_e2e_unload_waits_for_a_deferred_close);

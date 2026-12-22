@@ -1057,18 +1057,18 @@
    "dtype": "FP16",
    "sass": "slm_add_w8_shader.sass",
    "source": "scripts/cuda/slm/slm_ops.cu",
-   "code_bytes": 768,
-   "sha256": "b8be78a43315e428b8317c292e3036ddffa3d1d31e695c06c6055aad4aeab291",
-   "grid": "ceil(total/256),1,1",
+   "code_bytes": 3456,
+   "sha256": "28346e3d129578fc4f796593d58d9f5e87453d7f954de44e71177efbacd4dfb5",
+   "grid": "ceil(total/(512*span)),1,1",
    "block": [
-    256,
-    1,
+    32,
+    8,
     1
    ],
    "smem_bytes": 0,
-   "regs": 12,
+   "regs": 20,
    "hmma_instructions": 0,
-   "cbuf0_size": 380,
+   "cbuf0_size": 384,
    "abi": [
     {
      "name": "a",
@@ -1089,9 +1089,14 @@
      "name": "total",
      "offset": 376,
      "size": 4
+    },
+    {
+     "name": "span",
+     "offset": 380,
+     "size": 4
     }
    ],
-   "doc": "As slm_add, 8 warps per CTA."
+   "doc": "As slm_add, 8 warps and span chunks of 512 elements per CTA. Prefer this one."
   },
   {
    "name": "slm_embed_q4k",
@@ -1805,7 +1810,7 @@
      "size": 4
     }
    ],
-   "doc": "As slm_swiglu_w8 plus row width n, out in q8_1 rows for SLM_MM_XQ."
+   "doc": "As slm_swiglu with a fast exponent and divide, plus row width n, out in q8_1 rows for SLM_MM_XQ."
   },
   {
    "name": "slm_swiglu_w8",
@@ -1814,18 +1819,18 @@
    "dtype": "FP16",
    "sass": "slm_swiglu_w8_shader.sass",
    "source": "scripts/cuda/slm/slm_ops.cu",
-   "code_bytes": 1024,
-   "sha256": "9824299eb3fc36893c33818389d8cf4ec4696e6b0d59dfb4835a37307a844279",
-   "grid": "ceil(total/256),1,1",
+   "code_bytes": 7808,
+   "sha256": "b4a00d1c56bc99e0a5f1a96f5d78356f8424c57d98caab02742c181cbc647e05",
+   "grid": "ceil(total/(512*span)),1,1",
    "block": [
-    256,
-    1,
+    32,
+    8,
     1
    ],
    "smem_bytes": 0,
-   "regs": 14,
+   "regs": 23,
    "hmma_instructions": 0,
-   "cbuf0_size": 380,
+   "cbuf0_size": 384,
    "abi": [
     {
      "name": "gate",
@@ -1846,9 +1851,14 @@
      "name": "total",
      "offset": 376,
      "size": 4
+    },
+    {
+     "name": "span",
+     "offset": 380,
+     "size": 4
     }
    ],
-   "doc": "As slm_swiglu, 8 warps per CTA, fast exponent and divide."
+   "doc": "As slm_swiglu, 8 warps and span chunks of 512 elements per CTA. Prefer this one."
   }
  ]
 }
