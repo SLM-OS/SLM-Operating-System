@@ -123,8 +123,12 @@ there counts as "no users yet" or "no host key yet":
 - If `/mnt/files/etc/passwd` is there but cannot be read, `adduser`,
   `passwd` and `deluser` print `[passwd] cannot read
   /mnt/files/etc/passwd: nothing changed` and return `io error`. A file
-  larger than one read (2304 bytes, only reached by editing it by hand) gives
-  `too large to change`. Before #1609 a failed read counted as an empty file,
+  larger than 2303 bytes (one byte under the 2304-byte read buffer) gives
+  `too large to change`, for `deluser` too; logins still work. The commands
+  since #1609 never write more than 2303 bytes, but a file edited by hand, or
+  one that an earlier image filled to exactly 2304 bytes, can be that large. To recover, on the serial console:
+  `rm /mnt/files/etc/passwd`, then `adduser` each user again (until a user
+  exists sshd refuses every login). Before #1609 a failed read counted as an empty file,
   and the command replaced the file with one that held only its own user.
   sshd reads the file at each login attempt (`passwd_any_users`,
   `passwd_verify`), so every other user's next login was refused; SSH
