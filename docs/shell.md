@@ -475,6 +475,7 @@ The kernel brings the GPU up at boot. These verbs inspect or repeat that work:
 | `nvgpu info` | Bring-up state |
 | `nvgpu cold [<step>]` | Run the cold bring-up, all of it or up to a step |
 | `nvgpu cold check` | Compare the scheduler and eviction pipelines with the CPU |
+| `nvgpu cold cg [on\|off]` | GPU clock gating: state and register read-back, or switch it for a power comparison (on at boot) |
 | `nvgpu run-mnist` | Run MNIST on the GPU |
 | `nvgpu oplib status` | Operator library state |
 | `nvgpu oplib cold` | Attach the operator library to the GPU channel |

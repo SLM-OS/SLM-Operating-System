@@ -21,6 +21,8 @@
 #include "../include/fat32.h"
 #include "../include/fat_entry.h"
 #include "../include/shell_session.h"
+#include "../include/task.h"
+#include "../include/sched.h"
 #include "../include/pmm.h"
 #include "../include/uart.h"
 #include "../include/shell.h"
@@ -1377,20 +1379,85 @@ static void pc_out_flush(struct shell_io *io)
     (void)io;
 }
 
-/* Run a command and keep its output in pc_out. */
+static int pc_out_read(struct shell_io *io)
+{
+    (void)io;
+    return -1;      /* no input: end of file */
+}
+
+static volatile bool pc_capturing;
+
+/* Run a command and keep its output in pc_out. The command gets a session of
+ * its own: the shell task reads the console session, which this task shares
+ * otherwise, and runs whenever the command sleeps (#1638). */
 static int pc_run_captured(const char *cmd)
 {
-    static struct shell_io io;
-    io.write = pc_out_write;
-    io.flush = pc_out_flush;
-    struct shell_session *sess = shell_session_current();
-    struct shell_io *saved = sess->io;
+    static struct shell_io io = {
+        .read_char = pc_out_read,
+        .try_read_char = pc_out_read,
+        .write = pc_out_write,
+        .flush = pc_out_flush,
+    };
     pc_out_len = 0;
     pc_out[0] = '\0';
+    struct shell_session *before = shell_session_current();
+    struct shell_session *sess = shell_session_alloc();
+    if (!sess) {
+        unity_fail(__FILE__, __LINE__, "no free shell session");
+        return -1;
+    }
     sess->io = &io;
+    shell_session_bind(task_current(), sess);
+    pc_capturing = true;
     int rc = shell_execute(cmd);
-    sess->io = saved;
+    pc_capturing = false;
+    shell_session_unbind(task_current());
+    if (before != shell_session_console()) {    /* the default when unbound */
+        shell_session_bind(task_current(), before);
+    }
+    shell_session_free(sess);
     return rc;
+}
+
+/* What another task on the console session finds while a command is captured. */
+static struct {
+    struct shell_io *io;
+    volatile bool seen;
+    volatile bool done;
+} pc_probe;
+
+static void pc_probe_task(void *arg)
+{
+    (void)arg;
+    for (uint32_t ms = 0; ms < 1000 && !pc_capturing; ms++) {
+        task_sleep_ms(1);
+    }
+    pc_probe.io = shell_session_current()->io;
+    pc_probe.seen = pc_capturing;
+    __atomic_store_n(&pc_probe.done, true, __ATOMIC_RELEASE);
+}
+
+/* A captured command that sleeps lets the shell task run, which then reads
+ * its console: that must still be the console, not the capture (#1638). */
+static void test_captured_command_may_sleep(void)
+{
+    struct shell_io *console = shell_session_console()->io;
+    memset(&pc_probe, 0, sizeof(pc_probe));
+    struct task *t = task_create("pc_probe", pc_probe_task, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    scheduler_add_task(t);
+
+    int rc = pc_run_captured("sleep 200");
+    for (uint32_t ms = 0; ms < 2000 && !__atomic_load_n(&pc_probe.done, __ATOMIC_ACQUIRE); ms++) {
+        task_sleep_ms(1);
+    }
+    TEST_ASSERT_TRUE(pc_probe.done);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE_MESSAGE(pc_probe.seen, "the probe did not run during the capture");
+    TEST_ASSERT_TRUE_MESSAGE(pc_probe.io == console,
+                             "another task got the capture as its console");
+    TEST_ASSERT_TRUE(shell_session_console()->io == console);
+    TEST_ASSERT_EQUAL_INT(0, strncmp(pc_out, "Slept ", 6));
 }
 
 /* After a cut that leaves kernel_2712.old, status warns, and a promote
@@ -1890,6 +1957,7 @@ int test_suite_kernel_cmd(void)
     RUN_TEST(test_rollback_after_cut_and_host_edit_frees_no_other_file);
     RUN_TEST(test_promote_after_cut_and_host_edit_frees_no_other_file);
     RUN_TEST(test_stage_after_cut_and_host_edit_frees_no_other_file);
+    RUN_TEST(test_captured_command_may_sleep);
     RUN_TEST(test_status_warns_after_promote_power_cut);
     RUN_TEST(test_stage_and_promote_refuse_fat16);
 #if defined(ENABLE_BOOT_TESTS)
