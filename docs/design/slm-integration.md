@@ -272,8 +272,10 @@ costs no parallelism: with 4 threads Qwen2.5-1.5B gets 4 chunks of 3 heads,
 while SmolLM2-135M's 9 heads in 3 groups get at most 3 times faster. The pool
 itself is described in
 [`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). For
-the speed with more than one thread there is one
-[preliminary Pi 5 run](../evidence/cpu-par-1170/preliminary-pi5/README.md).
+the speed there is one [Pi 5 boot with two
+threads](../evidence/cpu-par-1170/merged-pi5/README.md), about 1.5 times one
+thread, and a [preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)
+with up to four.
 
 | Weights | Activations | Dot product |
 |---|---|---|

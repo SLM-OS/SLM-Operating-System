@@ -92,10 +92,11 @@ power fixes of [#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/154
   starts throttling at about 80 °C, so a longer run or a warmer room may
   throttle.
   SLM-OS's CPU forward pass can use several CPUs
-  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)); only a
-  [preliminary run](docs/evidence/cpu-par-1170/preliminary-pi5/README.md) exists,
-  in which the board, on a 15 W supply, reported under-voltage with three and
-  four threads.
+  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)): two
+  threads were about 1.5 times as fast as one in
+  [one boot](docs/evidence/cpu-par-1170/merged-pi5/README.md). In a
+  [preliminary run](docs/evidence/cpu-par-1170/preliminary-pi5/README.md) with
+  three and four, the board, on a 15 W supply, reported under-voltage.
   [Source](docs/results.md#other-models-the-cpu-path-and-the-pi-5),
   [evidence](docs/evidence/cpu-clock-1544/README.md)
 - **It idles higher than Linux does by default.** On the Jetson SLM-OS idles at

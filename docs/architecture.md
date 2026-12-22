@@ -27,7 +27,7 @@ Ollama under JetPack 6.2.1 on the same board at identical clocks; its time to
 first token is 1.45 times llama.cpp's at a 64-token prompt and about 2.1 times
 at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs (Llama's
 RoPE pairing was fixed in #1431). The CPU forward pass is
-slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, with [preliminary figures](evidence/cpu-par-1170/preliminary-pi5/README.md) only. SLM-OS reaches its
+slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and two were about 1.5 times as fast as one in [one Pi 5 boot](evidence/cpu-par-1170/merged-pi5/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-22 (UTC),
 after the power fixes of #1543, SLM-OS uses about as much energy per token as
