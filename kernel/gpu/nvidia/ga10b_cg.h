@@ -5,7 +5,9 @@
  * block-level (BLCG) clock gating off, so an idle GPU keeps clocking.
  * nvgpu writes "prod" values that turn it on at every power-on; this
  * module writes the same values, reads them back, and can put the
- * values found before the first write back for an A/B measurement.
+ * values found before the first write back for an A/B measurement. It
+ * writes them after the whole bring-up, nvgpu between its steps, and five
+ * of them do not stay as written under nvgpu (ga10b_cg_table.c).
  *
  * No GA10B gating register is in the GR context: none is in the
  * netlist's ctxreg or sw_ctx_load lists. A context switch or a context
@@ -85,7 +87,8 @@ unsigned ga10b_cg_disable(const struct ga10b_gpu_ops *ops, struct ga10b_cg_state
 unsigned ga10b_cg_reload(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_state *st,
                          uint32_t scope);
 
-/* Run a recovery, `fn(arg)`, with the clocks ungated, as nvgpu does: when
+/* Run a recovery, `fn(arg)`, with the clocks ungated (nvgpu ungates SLCG
+ * before it resets a hung engine; this covers the whole table): when
  * gating is on, the saved values are written first and every prod value
  * after it, whatever `fn` returned and whatever it reset. With gating off
  * nothing is written. Returns fn's result; `*written` and `*check` tell

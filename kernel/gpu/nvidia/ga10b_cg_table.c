@@ -257,7 +257,27 @@ const struct ga10b_cg_group ga10b_cg_groups[GA10B_CG_GROUPS] = {
  * jetson-nano-1 (2026-12-21) after SLM-OS had written the values above:
  * these 51 lacked the bits below, and read the same under SD Linux with
  * nvgpu running, which writes the same values. The bits are taken as not
- * implemented on this chip. They are still written, as nvgpu does. */
+ * implemented on this chip. They are still written, as nvgpu does.
+ *
+ * The other 115 read back as written on SLM-OS. Under Linux 110 of them
+ * do, and 5, all in slcg_gr, do not:
+ *
+ *   register                     written     SLM-OS      Linux
+ *   0x409134 (FECS falcon)       0x00000140  0x00000140  0x0003fffe
+ *   0x41a134 (GPCCS falcon)      0x00000140  0x00000140  0x0003fffe
+ *   0x406004                     0x00000000  0x00000000  0x0001fffe
+ *   0x419d24                     0x00000000  0x00000000  0x000000ff
+ *   0x4041f4                     0x00200000  0x00200000  0xbadf1002 (PRI error)
+ *
+ * nvgpu writes the table's values to these five as well, once, before it
+ * loads the ctxsw ucode (trace lines 388-416). A later step setting them
+ * back is the likely reason they read differently; that is not shown.
+ * SLM-OS writes last, so there they stay: it gates clocks in these blocks
+ * that a running nvgpu leaves ungated (0x4041f4: unknown). That this is
+ * safe rests on SLM-OS's own runs on the board, not on nvgpu.
+ *
+ * Raw read-backs: docs/evidence/power-1543/raw/pr1660/slm-readback.json
+ * (register: [written, SLM-OS]) and lx-out.txt (Linux). */
 const struct ga10b_reg_write ga10b_cg_zero_bits[GA10B_CG_ZERO_BITS] = {
     { 0x100d10u, 0x00008200u },
     { 0x100d30u, 0x00008200u },
