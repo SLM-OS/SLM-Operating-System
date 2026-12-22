@@ -36,6 +36,11 @@
 #define PSCI_DISABLED           (-8)
 #define PSCI_INVALID_ADDRESS    (-9)
 
+/* AFFINITY_INFO answers (PSCI, DEN0022, 5.7) */
+#define PSCI_AFF_ON             0
+#define PSCI_AFF_OFF            1
+#define PSCI_AFF_ON_PENDING     2
+
 /* Secondary-CPU wait bound for scheduler_init_primary() to complete.
  * Inner delay is ~100k iterations of a volatile loop. On Pi 5 (~2.4 GHz)
  * that's ~40 us per retry, so 125k retries ≈ 5 s. Matched to allow for
@@ -149,6 +154,13 @@ void smp_init(void);
  */
 int psci_cpu_on(uint64_t target_mpidr, uintptr_t entry_point,
                 uintptr_t context_id);
+
+/*
+ * Ask PSCI for the power state of one CPU: PSCI_AFF_ON, PSCI_AFF_OFF,
+ * PSCI_AFF_ON_PENDING, or a negative PSCI return code. OFF means the CPU
+ * executes nothing any more, and only a CPU_ON changes it. ARM64 only.
+ */
+int psci_affinity_info(uint64_t target_mpidr);
 
 /*
  * Record / read the calling CPU's CurrentEL at boot. Used to verify
