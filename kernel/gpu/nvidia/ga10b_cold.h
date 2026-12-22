@@ -70,6 +70,8 @@ struct ga10b_cold_recovery {
     uint32_t fecs_mb0, fecs_mb6;
     uint32_t fault_status, fault_info, fault_addr_lo;
     uint32_t chan_flags;        /* GA10B_CHAN_RESET_* used */
+    uint32_t cg_written;        /* clock-gating registers written at the end (#1543) */
+    uint32_t cg_differ;         /* ... and how many do not read back as they should */
     /* When the probe failed: where the channel stood. */
     uint32_t eng_status_fail, pbdma_status_fail, gr_status_fail;
     uint32_t fecs_mb0_fail, fecs_mb6_fail, fecs_ctx_fail;
@@ -93,6 +95,25 @@ uint32_t ga10b_cold_recover_get_opts(void);
  * Returns 0 when the probe passed, else a negative code (also in r->rc).
  * Prints nothing: the caller prints one line from `r`. */
 int ga10b_cold_recover(int level, struct ga10b_cold_recovery *r);
+
+/* ---- Clock gating (#1543, ga10b_cg.h) ----
+ *
+ * ga10b_cold_run turns it on when the bring-up is over. These return 0,
+ * GA10B_COLD_ERR_BUSY while a bring-up step or a recovery runs, or -1
+ * when it has not been turned on since boot; ga10b_cold_cg_set(true) then
+ * turns it on if the channel step is done. They print nothing. */
+struct ga10b_cg_check;
+
+/* Write nvgpu's values, or put the values from before the first write
+ * back. `*written`: registers written. The caller keeps GPU work out
+ * (dispatch lock and slm_prog_vm_lock). */
+int ga10b_cold_cg_set(bool on, unsigned *written);
+
+/* Whether gating is on, and a read-back of every gating register. */
+int ga10b_cold_cg_status(bool *on, struct ga10b_cg_check *c);
+
+/* After a GSP falcon reset (`nvgpu acr`): the GSP's gating registers. */
+int ga10b_cold_cg_after_gsp_reset(void);
 
 /* One BAR0 register write of a generated init table. */
 struct ga10b_reg_write {
@@ -161,6 +182,26 @@ static inline bool ga10b_cold_recover_needs_engine_reset(uint32_t chram, uint32_
 {
     return (chram & (1u << 5)) != 0u || (fault_status & 0x80000000u) != 0u ||
            (fault_info & 0x80000000u) != 0u || gr_intr != 0u || gr_exception != 0u;
+}
+
+/* Turn clock gating on at the end of this ga10b_cold_run? Once per boot
+ * (`saved`), when the last step ran or a step failed, and only with the
+ * channel built: by then every unit in the gating table is up and no
+ * later step resets one. A pipeline step (mnist, policies) that failed
+ * does not hold it back. */
+static inline bool ga10b_cold_cg_due(int rc, enum ga10b_cold_step last,
+                                     enum ga10b_cold_step done, bool saved)
+{
+    bool over = rc != 0 || last == (enum ga10b_cold_step)(GA10B_COLD_STEP_COUNT - 1);
+    return over && !saved && done >= GA10B_COLD_CHANNEL;
+}
+
+/* May `nvgpu cold cg on|off` write? Once gating has been on (`saved`),
+ * yes. Before, only "on", and only with the channel built: a bring-up
+ * that the shell ran up to `channel` ends without turning it on. */
+static inline bool ga10b_cold_cg_settable(bool on, bool saved, enum ga10b_cold_step done)
+{
+    return saved || (on && done >= GA10B_COLD_CHANNEL);
 }
 
 /* A PRI read that the ring could not route returns a 0xbadfXXXX

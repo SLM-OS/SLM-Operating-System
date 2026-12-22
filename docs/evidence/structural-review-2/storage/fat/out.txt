@@ -1,0 +1,28 @@
+fs_type 3 csize 1
+1 kinds configured; replacing eviction xgboost: rc 0, 80 card sector writes
+of 81 cut points: 0 leave two names/bad chains at once, 9 leave the policy without a blob that matches its config entry, 0 end in a damaged volume after the next two successful sets
+
+fs_type 3 csize 1
+2 kinds configured; replacing eviction mlp: rc 0, 76 card sector writes
+of 77 cut points: 0 leave two names/bad chains at once, 9 leave the policy without a blob that matches its config entry, 0 end in a damaged volume after the next two successful sets
+
+fs_type 3 csize 1
+3 kinds configured; replacing eviction cacheus_config: rc 0, 82 card sector writes
+ cut after write 62/82: fsck right after the cut: 2
+   cluster 2722 belongs to 0:/slmstore/autoload/EVICTI~3.BLO AND 0:/slmstore/autoload/eviction-cacheus_config.blob.bak
+  then set again rc 0, set eviction xgboost rc 0; fsck: 1
+   0:/slmstore/autoload/EVICTI~3.BLO (21400 bytes) uses FREE cluster 2722
+of 83 cut points: 3 leave two names/bad chains at once, 12 leave the policy without a blob that matches its config entry, 1 end in a damaged volume after the next two successful sets
+
+fs_type 3 csize 1
+4 kinds configured; replacing sched mlp: rc 0, 81 card sector writes
+of 82 cut points: 1 leave two names/bad chains at once, 9 leave the policy without a blob that matches its config entry, 0 end in a damaged volume after the next two successful sets
+
+fs_type 3 csize 1
+5 kinds configured; replacing sched ppo: rc 0, 78 card sector writes
+of 79 cut points: 2 leave two names/bad chains at once, 10 leave the policy without a blob that matches its config entry, 0 end in a damaged volume after the next two successful sets
+
+fs_type 3 csize 1
+8 kinds configured; replacing sched rebalance: rc 0, 87 card sector writes
+of 88 cut points: 2 leave two names/bad chains at once, 16 leave the policy without a blob that matches its config entry, 0 end in a damaged volume after the next two successful sets
+

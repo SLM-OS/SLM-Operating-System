@@ -50,7 +50,7 @@ and pi-5-2 ([evidence](../evidence/eviction-review-1/decide/)).
   zero features, fix candidate-order ties (#1527) and ARC (#1528),
   retrain, and evaluate on held-out and out-of-distribution traces.
 - **Pi 5 GPU or NPU scoring.** VideoCore is not used, and the Hailo-8L
-  path is frozen (ADR 0017).
+  work is [shelved](../hailo.md).
 - **Per-address-space eviction.** The model pools are kernel-global, so
   a per-process policy has nothing to act on.
 

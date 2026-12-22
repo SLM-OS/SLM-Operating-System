@@ -1,0 +1,16 @@
+Serial console of pi-5-2 during the forced kill, build 49276958, 2026-12-21
+(local time), 22 s capture started just before pi_forced_kill.py:
+
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1760 pool_delta= TCP_PCB-2 TCP_SEG-3 SYS_TIMEOUT-1 PBUF_POOL-1
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] cpu_supervisor: CPU 2 idle counter frozen at 71462 for 3 samples (will resurrect at 6)
+[WARN] kill: task 'shell-tcp7' (id=20) did not stop within 5000 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[INFO] Task 'shell-tcp1' (id=19) exiting
+[INFO] cpu_supervisor: attempting resurrect of CPU 2 (idle_loops=71462, frozen 6 samples)
+[WARN] cpu_supervisor: CPU 2 was ALREADY_ON (software wedge); queue drained, online flag restored
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 SYS_TIMEOUT-1 PBUF_POOL-1
+
+The cpu_supervisor lines come from the test's own busy task, which keeps
+CPU 2 from its idle loop for 9 s.

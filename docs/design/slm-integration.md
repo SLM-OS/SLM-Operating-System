@@ -253,9 +253,10 @@ trusting it. Qwen2.5-1.5B and Llama-3.2-1B pass (Llama since #1431).
 **CPU path.** Single-threaded NEON on ARM64
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170) for a
 worker pool). It is the reference the GPU program is checked against. With the
-NEON kernels of #1544, and the clock at 2.4 GHz while a prompt runs, it decodes
-SmolLM2-135M on the Pi 5 at 33.70 tok/s. llama.cpp on one thread at the same
-clock is 1.38 times faster
+NEON kernels of #1544 and #1633, and the clock at 2.4 GHz while a prompt runs,
+it decodes SmolLM2-135M on the Pi 5 at 43.8 tok/s, against 33.4 before #1633 on
+the same board ([evidence](../evidence/neon-rest-1633/README.md)). llama.cpp on
+one thread at the same clock reached 46.40 tok/s
 ([results](../results.md#other-models-the-cpu-path-and-the-pi-5)).
 
 | Weights | Activations | Dot product |
@@ -274,8 +275,13 @@ not make. Its error is at most `sum |w| * step / 2` per row, which a host test
 checks, and it does not show against llama.cpp: teacher-forced on 28 steps of
 SmolLM2-135M (2026-12-19, x86-64 host, `golden_real_model_vs_llama_cpp`), the
 argmax agreed on 27 steps before and after the change, with the same step
-differing. Still scalar: `expf` in SiLU and softmax, RoPE, the Q8_K activation
-quantiser and the arithmetic of the norms and residual adds.
+differing. Query heads that share a KV head go through the cache three at a time
+(`kv_attn.rs`), and SwiGLU, the softmax, RMSNorm, the residual adds and RoPE
+have kernels too (`vec_ops.rs`, #1633). Their `exp` is a polynomial within
+1 ULP of `libm::expf` wherever the result is a normal number (checked for every
+FP32 input from 2^-26 to 128 in magnitude, sampled outside); below about -87.34,
+where the true result is subnormal or smaller, it returns 0. Still scalar: the
+Q8_K activation quantiser.
 
 **Per-op hybrid path.** The forward loop of the CPU path with five operators
 (`rmsnorm_hybrid`, `embedding_lookup_hybrid`, `gqa_decode_hybrid`,

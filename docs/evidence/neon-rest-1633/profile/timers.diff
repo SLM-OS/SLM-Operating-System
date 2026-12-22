@@ -1,0 +1,207 @@
+diff --git a/runtime/src/inference/ops_transformer.rs b/runtime/src/inference/ops_transformer.rs
+index 8e41daaf..b7d2424b 100644
+--- a/runtime/src/inference/ops_transformer.rs
++++ b/runtime/src/inference/ops_transformer.rs
+@@ -50,6 +50,49 @@ use crate::inference::quant_dot::{
+ };
+ use crate::slm::gguf::{Q4_K_BLOCK_ELEMENTS, f16_to_f32, f32_to_f16, q4_k_byte_size};
+ 
++/// #1633 profiling build only, not for merging: ns and count per slot.
++/// 0 KV dot loop, 1 scale and max, 2 softmax exp and sum, 3 normalise,
++/// 4 axpy loop, 5 narrow, 6 SiLU exp loop, 7 SwiGLU element-wise (all, 6
++/// included), 8 Q4_K, 9 Q6_K, 10 Q5_0, 11 Q8_0 matmul except LM head,
++/// 12 LM head, 13 activation widen and quantize (inside 8-12), 14 the cost of
++/// 10,000 `prof` calls.
++pub static PROF: [[core::sync::atomic::AtomicU64; 2]; 15] =
++    [const { [const { core::sync::atomic::AtomicU64::new(0) }; 2] }; 15];
++
++#[inline(always)]
++fn now() -> u64 {
++    crate::kernel_ffi::get_time_ns()
++}
++
++/// Add `now - t0` to `slot`; returns now, so sections can follow each other.
++#[inline(always)]
++fn prof(slot: usize, t0: u64) -> u64 {
++    use core::sync::atomic::Ordering::Relaxed;
++    let t = now();
++    PROF[slot][0].fetch_add(t - t0, Relaxed);
++    PROF[slot][1].fetch_add(1, Relaxed);
++    t
++}
++
++/// Print and clear [`PROF`].
++pub fn prof_dump() {
++    use core::sync::atomic::Ordering::Relaxed;
++    extern "C" {
++        fn shell_printf(fmt: *const u8, ...);
++    }
++    let t0 = now();
++    let mut t = t0;
++    for _ in 0..10_000 {
++        t = prof(14, t);
++    }
++    PROF[14][0].store(t - t0, Relaxed);
++    for (i, s) in PROF.iter().enumerate() {
++        let (ns, n) = (s[0].swap(0, Relaxed), s[1].swap(0, Relaxed));
++        // SAFETY: the format matches the three u64 arguments.
++        unsafe { shell_printf(b"prof %lu ns=%lu n=%lu\n\0".as_ptr(), i as u64, ns, n) };
++    }
++}
++
+ // ---------------------------------------------------------------------------
+ // RMSNorm
+ // ---------------------------------------------------------------------------
+@@ -373,9 +416,11 @@ pub fn silu(x: &mut [u16]) {
+         let f = &mut f[..x.len()];
+         // `widen` and `narrow` only fail on a length mismatch.
+         let _ = widen(x, f);
++        let t = now();
+         for v in f.iter_mut() {
+             *v /= 1.0 + libm::expf(-*v);
+         }
++        prof(6, t);
+         let _ = narrow(f, x);
+     }
+ }
+@@ -470,8 +515,10 @@ pub fn matmul_q4k_rows(
+ 
+     // Quantize the shared activations once.
+     let acts_f32 = acts_f32_scratch.get_mut(..cols)?;
++    let t = now();
+     widen(acts_fp16, acts_f32)?;
+     quantize_row_q8_k(acts_f32, q8k)?;
++    prof(13, t);
+     dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q4_k_q8_k(row, q8k))
+ }
+ 
+@@ -532,6 +579,35 @@ pub fn matmul_quant_rows(
+     dequant_scratch: &mut [f32],
+     acts_f32_scratch: &mut [f32],
+     out_fp32: &mut [f32],
++) -> Option<()> {
++    use crate::slm::gguf::GgmlType;
++    let t = now();
++    let r = matmul_quant_rows_inner(
++        quant_type, weights, rows, cols, acts_fp16, q8k_scratch, dequant_scratch,
++        acts_f32_scratch, out_fp32,
++    );
++    let slot = match quant_type {
++        _ if rows > 16384 => 12,
++        GgmlType::Q4_K => 8,
++        GgmlType::Q6_K => 9,
++        GgmlType::Q5_0 => 10,
++        _ => 11,
++    };
++    prof(slot, t);
++    r
++}
++
++#[inline(never)]
++fn matmul_quant_rows_inner(
++    quant_type: crate::slm::gguf::GgmlType,
++    weights: &[u8],
++    rows: usize,
++    cols: usize,
++    acts_fp16: &[u16],
++    q8k_scratch: &mut [u8],
++    dequant_scratch: &mut [f32],
++    acts_f32_scratch: &mut [f32],
++    out_fp32: &mut [f32],
+ ) -> Option<()> {
+     use crate::inference::quant::{dequantize_row_any, quant_row_bytes};
+     use crate::slm::gguf::GgmlType;
+@@ -560,12 +636,14 @@ pub fn matmul_quant_rows(
+     // Widen activations once into the caller-supplied scratch. Only the
+     // first `cols` are written and read; the rest keeps stale data.
+     let acts = acts_f32_scratch.get_mut(..cols)?;
++    let t = now();
+     widen(acts_fp16, acts)?;
+     let acts: &[f32] = acts;
+ 
+     match quant_type {
+         GgmlType::Q5_0 | GgmlType::Q8_0 => {
+             let n = quantize_acts_q8_0(acts, q8k_scratch)?;
++            prof(13, t);
+             let q = &q8k_scratch[..n];
+             return if quant_type == GgmlType::Q5_0 {
+                 dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q5_0(row, q))
+@@ -696,6 +774,7 @@ pub fn gqa_decode_step(
+         // index arithmetic cannot overflow: `kv_len = seq_len * kv_per_pos`
+         // passed `checked_mul`, and `k` and `v` have that length.
+         let logits = &mut scratch_logits[..seq_len];
++        let t = now();
+         logits.fill(0.0);
+         for (c, q_part) in q_row.chunks(GQA_CHUNK).enumerate() {
+             let n = q_part.len();
+@@ -706,6 +785,7 @@ pub fn gqa_decode_step(
+                 k_off += kv_per_pos;
+             }
+         }
++        let t = prof(0, t);
+         let mut max_logit = f32::NEG_INFINITY;
+         for logit in logits.iter_mut() {
+             *logit *= inv_sqrt_head;
+@@ -715,12 +795,14 @@ pub fn gqa_decode_step(
+         }
+ 
+         // 2. Softmax (numerically stable: subtract max, exp, normalize).
++        let t = prof(1, t);
+         let mut denom: f32 = 0.0;
+         for t in 0..seq_len {
+             let e = libm::expf(scratch_logits[t] - max_logit);
+             scratch_logits[t] = e;
+             denom += e;
+         }
++        let t = prof(2, t);
+         // `denom` is strictly positive after at least one finite
+         // exp() call, but keep the guard for the degenerate case.
+         let inv_denom = if denom > 0.0 { 1.0 / denom } else { 0.0 };
+@@ -729,6 +811,7 @@ pub fn gqa_decode_step(
+         }
+ 
+         // 3. out[hq] = sum_t softmax[t] * v[t, hkv].
++        let mut t = prof(3, t);
+         let out_row = &mut out[q_off..q_off + head_dim];
+         for (c, out_part) in out_row.chunks_mut(GQA_CHUNK).enumerate() {
+             let n = out_part.len();
+@@ -739,7 +822,9 @@ pub fn gqa_decode_step(
+                 axpy_f16(weight, &v[v_off..v_off + n], sums)?;
+                 v_off += kv_per_pos;
+             }
++            t = prof(4, t);
+             narrow(sums, out_part)?;
++            t = prof(5, t);
+         }
+     }
+ 
+@@ -815,6 +900,7 @@ pub fn swiglu_mlp(
+ /// works in FP32. Caller pre-checks `gate.len() >= n` and
+ /// `up.len() >= n`.
+ pub fn swiglu_elementwise(gate: &mut [u16], up: &[u16], n: usize) {
++    let t = now();
+     silu(&mut gate[..n]);
+     let mut gf = [0.0f32; CHUNK];
+     let mut uf = [0.0f32; CHUNK];
+@@ -828,6 +914,7 @@ pub fn swiglu_elementwise(gate: &mut [u16], up: &[u16], n: usize) {
+         }
+         let _ = narrow(gf, gate);
+     }
++    prof(7, t);
+ }
+ 
+ /// SwiGLU MLP block accepting per-weight quant types.
+diff --git a/runtime/src/lib.rs b/runtime/src/lib.rs
+index f7ffffab..4364d12e 100644
+--- a/runtime/src/lib.rs
++++ b/runtime/src/lib.rs
+@@ -7407,6 +7407,9 @@ pub unsafe extern "C" fn rust_slm_telemetry(
+ pub extern "C" fn rust_slm_telemetry_profile(session_id: u32, on: u32) -> i32 {
+     match slm::session::telemetry(session_id as usize) {
+         Some(t) => {
++            if on == 0 {
++                inference::ops_transformer::prof_dump();
++            }
+             t.set_profile(on != 0);
+             0
+         }

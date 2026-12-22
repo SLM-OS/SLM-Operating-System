@@ -1,0 +1,226 @@
+## 2026-12-21T23:09:28Z
+NV Power Mode: 25W
+1
+## genpd
+domain                          status          children                           performance
+    /device                                             runtime status
+----------------------------------------------------------------------------------------------
+nvjpgb                          off-0                                              0
+    /devices/platform/bus@0/13e00000.host1x/15540000.nvjpg  suspended                  0
+gpu                             on                                                 0
+    /devices/platform/bus@0/17000000.gpu                active                     0
+vic                             off-0                                              0
+    /devices/platform/bus@0/13e00000.host1x/15340000.vic  suspended                  0
+vi                              off-0                                              0
+nvjpga                          off-0                                              0
+    /devices/platform/bus@0/13e00000.host1x/15380000.nvjpg  suspended                  0
+nvdec                           off-0                                              0
+    /devices/platform/bus@0/13e00000.host1x/15480000.nvdec  suspended                  0
+ispa                            off-0                                              0
+    /devices/platform/bus@0/13e00000.host1x/14800000.isp  suspended                  0
+mgbebc                          off-0                                              0
+mgbebb                          off-0                                              0
+mgbeba                          off-0                                              0
+mgbea                           off-0                                              0
+pciex8b                         off-0                                              0
+    /devices/platform/bus@0/141e0000.pcie               unsupported                0
+pciex4cc                        off-0                                              0
+pciex4cb                        off-0                                              0
+pciex4ca                        on                                                 0
+    /devices/platform/bus@0/140a0000.pcie               active                     0
+xusbc                           on                                                 0
+    /devices/genpd:0:3610000.usb                        active                     0
+xusbb                           on                                                 0
+    /devices/genpd:0:3550000.usb                        active                     0
+xusba                           on                                                 0
+    /devices/genpd:1:3610000.usb                        active                     0
+    /devices/genpd:1:3550000.usb                        active                     0
+pciex1a                         on                                                 0
+    /devices/platform/bus@0/14100000.pcie               active                     0
+pciex4bb                        on                                                 0
+    /devices/platform/bus@0/14160000.pcie               active                     0
+pciex4ba                        off-0                                              0
+pciex4a                         off-0                                              0
+pciex8a                         off-0                                              0
+disp                            on                                                 0
+    /devices/platform/13800000.display                  suspended                  0
+    /devices/platform/bus@0/3510000.hda                 active                     0
+aud                             off-0                                              0
+    /devices/platform/bus@0/bus@0:aconnect@2900000      suspended                  0
+ofa                             off-0                                              0
+    /devices/platform/bus@0/13e00000.host1x/15a50000.ofa  suspended                  0
+## gpu sysfs
+slcg_enable=1
+blcg_enable=1
+elcg_enable=1
+elpg_enable=1
+aelpg_enable=1
+railgate_enable=0
+golden_img_status=1
+tpc_pg_mask=240
+ptimer_scale_factor=1.8064
+power/runtime_status=active
+power/control=auto
+railgate_delay=500
+## cpuidle
+/sys/devices/system/cpu/cpu0/cpuidle/state0 WFI disable=0 usage=18773446 time=148023692762
+/sys/devices/system/cpu/cpu0/cpuidle/state1 c7 disable=0 usage=5292 time=5583165
+## bpmp clks on
+actmon 19200000
+aon_apb 204000000
+aon_cpu_nic 204000000
+aon_nic 204000000
+axi_cbb 204000000
+aza_2xbit 108000000
+aza_bit 54000000
+bpmp_cpu 204800000
+bpmp_cpu_nic 204800000
+bpmp_nic 204800000
+can1 200000000
+can1_core 50000000
+can1_host 200000000
+clk_32k 32768
+clk_m 19200000
+csite 625000000
+dbgapb 136000000
+dce_cpu 281600000
+dce_cpu_nic 281600000
+dce_nic 281600000
+disp 38400000
+dpaux 24000000
+dsi_core 38400000
+emc 2133000000
+emchub 621999609
+emcsa_emc 533250000
+emcsa_mc 266625000
+emcsa_mpll 2133000000
+emcsb_emc 533250000
+emcsb_mc 266625000
+emcsb_mpll 2133000000
+fr_se 307200000
+fr_seu1 307200000
+fuse 38400000
+gbe_pll0_mgmt 102000000
+gbe_pll1_mgmt 102000000
+gbe_pll2_mgmt 102000000
+gpc0clk 306000000
+gpio_ctl0 19200000
+gpio_ctl1 19200000
+gpio_ctl2 19200000
+gpio_ctl3 19200000
+gpio_ctl4 19200000
+gpio_ctl5 19200000
+gpu_pwr 204000000
+gpusysclk 306000000
+host1x 204000000
+hub 42857142
+i2c1 136000000
+i2c2 136000000
+i2c3 136000000
+i2c5 136000000
+i2c6 136000000
+i2c8 136000000
+jtag_intfc_pre_cg 38400000
+maud 270000000
+mchub 310999804
+nafll_bpmp 204800000
+nafll_cluster0_core 1190400000
+nafll_cluster0_dsu 115200000
+nafll_cluster1_core 729600000
+nafll_cluster1_dsu 115200000
+nafll_dce 281600000
+nafll_gpc0 306000000
+nafll_gpusys 306000000
+nafll_rce 115200000
+nafll_sce 230400000
+nafll_se 307200000
+nafll_seu1 307200000
+osc 38400000
+pex0_c1_core 62500000
+pex0_c4_core 250000000
+pex2_c8_core 62500000
+pex_usb_pad_pll0_mgmt 102000000
+pex_usb_pad_pll1_mgmt 102000000
+pex_usb_pad_pll2_mgmt 102000000
+pex_usb_pad_pll3_mgmt 102000000
+pll_aon 400000000
+pll_c 199999804
+pll_c2 204000000
+pll_c4 781000781
+pllc4_muxed 390500390
+pllc4_vco_div2 390500390
+pll_e 100000000
+plle_hps 100000000
+pll_gbe 100000000
+pllgbe_hps 100000000
+pllg_ref 38400000
+pll_hub 621999609
+pll_m 2133000000
+pll_msb 2133000000
+pllmsb_ud 2133000000
+pllm_ud 2133000000
+pll_p 816000000
+pllp_div17 24000000
+pllp_out0 408000000
+pllp_out5 204000000
+pllp_out_pdiv 408000000
+pllrefe_vcoout 625000000
+pllrefe_vcoout_gated 625000000
+pwm1 408000000
+pwm3 11027028
+pwm4 204000000
+pwm5 408000000
+pwm6 204000000
+pwm7 408000000
+qspi0_2x_pm 199999804
+rce_cpu 115200000
+rce_cpu_nic 115200000
+rce_nic 115200000
+sce_cpu 230400000
+sce_cpu_nic 230400000
+sce_nic 230400000
+sdmmc1 195250195
+sdmmc_legacy_tm 12000000
+seu1 307200000
+soc_therm 40800000
+sor_safe 24000000
+sppll0_clkoutb 42857142
+sppll0_div10 270000000
+sppll0_div25 108000000
+sppll0_vco 2700000000
+tach0 1010526
+tsc 38400000
+tsc_ref 31250000
+tsense 2742858
+uartc 1828571
+uarti 1837837
+uartj 1837837
+utmipll_clkout48 48000000
+utmipll_clkout480 480000000
+utmipll_clkout60 60000000
+utmip_pll 960000000
+xusb_core_dev 102000000
+xusb_core_host 102000000
+xusb_core_mux 102000000
+xusb_core_ss 102000000
+xusb_falcon 408000000
+xusb_fs 48000000
+xusb_ss 120000000
+## fan
+59
+1132
+## regulators on
+regulator-dummy  
+VDD_5V0_SYS  5000000
+VDD_1V8_HS  1800000
+VDD_1V8_AO  1800000
+VDD_3V3_AO  33000000
+VDD_1V8_SYS  1800000
+VDD_AV10_HUB  1100000
+VDD-3V3-SYS  3300000
+VDD_3V3_PCIE enabled 3300000
+VDD_3V3_SD enabled 3300000
+## rails
+VDD_IN 4944mV 1096mA
+VDD_CPU_GPU_CV 4944mV 184mA
+VDD_SOC 4944mV 328mA

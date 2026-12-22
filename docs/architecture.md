@@ -29,9 +29,11 @@ at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs 
 RoPE pairing was fixed in #1431), and the CPU forward pass is
 single-threaded (#1170) and slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
-an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-15 (UTC),
-SLM-OS uses 9 % more energy per token than llama.cpp on the Jetson at matched
-clocks, and idles higher than Linux on both boards.
+an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-22 (UTC),
+after the power fixes of #1543, SLM-OS uses about as much energy per token as
+llama.cpp and Ollama on the Jetson at matched clocks and idles 0.6 W below
+Linux there, but 2.1 W above Linux in the board's default 25W mode. On the Pi 5
+it idles 0.3 W higher than Pi OS (2026-12-15).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -321,7 +323,7 @@ added as options rather than replacements.
 | `ai_mlp` | `kernel/sched/ai/sched_ai.c`, weights `ai_weights_mlp.c` | `AI_SCHED=ON` |
 | `ai_ppo` | `sched_ai.c`, weights `ai_weights_ppo.c` | `AI_SCHED=ON` |
 | `ai_xgb` | `kernel/sched/ai/sched_xgb.c` | `AI_SCHED=ON` |
-| `ai_hailo` | `sched_ai.c` (Hailo backend, frozen with ADR 0017) | `AI_SCHED=ON`, not on x86-64 |
+| `ai_hailo` | `sched_ai.c` (Hailo backend, [shelved](hailo.md)) | `AI_SCHED=ON`, not on x86-64 |
 
 `AI_SCHED` maps to the CMake option `ENABLE_AI_SCHEDULER` and is ON by
 default for Pi 5 and Jetson (`Makefile`). `AI_WEIGHTS=synthetic|real`
@@ -423,25 +425,10 @@ status is in `docs/x86-64-gpu-inference-status.md`. Pi 5 and QEMU have no
 compute GPU. Detail: `docs/gpu.md`,
 `docs/nvidia-gsp.md`, `docs/fact-sheets/gpu-inference.md`.
 
-### Hailo NPU (Pi 5 AI HAT+), frozen
+### Hailo NPU (Pi 5 AI HAT+), shelved
 
-The fitted part is a Hailo-8L (user, 2026-11-14), and the driver and the
-Hailo docs target it: the translator emits the 8L variant
-(`kernel/ai_accel/hailo/hailo_cs_actions.h:251`) and the HEF compile
-wrapper defaults to `hailo8l`. One mismatch remains: the HEF fixture
-fetched by `scripts/tools/fetch-hef-fixtures.sh` is a Hailo-8 build,
-meant for `hailo load` on the device (ADR 0017). The integration does not
-work, and the path is deprecated and frozen (ADR 0017, #1254): the code
-stays and keeps building, and it is not developed further.
-
-`kernel/ai_accel/hailo/`: PCIe bring-up on the Pi 5 (`hailo_pi5.c`,
-`kernel/drivers/pcie/pcie_bcm2712.c`), firmware control RPCs
-(`hailo_control.c`), HEF parsing (`hef_parser.c`, nanopb `hef.pb.c`),
-context-switch translation, VDMA, inference and a boundary trace. Inference
-through it stalls on the IN channel; the investigation (#682, #1001) is
-closed as not planned and written up in `docs/hailo-inference-wedge.md`.
-The path is ADR 0017. Detail: `docs/hailo-protocol-architecture.md`,
-`docs/hailo-lifecycle.md`.
+`kernel/ai_accel/hailo/` stays in the tree and keeps building, but inference
+through it never completes and the work is shelved: [`hailo.md`](hailo.md).
 
 ---
 
@@ -509,7 +496,7 @@ GPIO and I2C. Board notes and solved hardware issues are in the project
 kernel/
   arch/arm64/      boot.S, smp_boot.S, vectors, MMU, UEFI stub, EFI model delivery
   arch/x86_64/     Multiboot2 + bzImage entry, IDT, APIC, ACPI, PCI, SSE kernels
-  ai_accel/hailo/  Hailo NPU driver (frozen), HEF parser, VDMA, trace
+  ai_accel/hailo/  Hailo NPU driver (shelved), HEF parser, VDMA, trace
   drivers/         UARTs, GIC, timer, SDHCI, MACB, virtio, PCIe, BPMP,
                    camera, camrtc, GPIO, I2C, usb/xhci, Tegra cpufreq/fan/EMC
   fs/              littlefs glue
@@ -581,6 +568,8 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   PAN on with checked user copies (#29), and the shell verbs moved to
   user-space ELF programs (ADR 0012). Today the only EL0 ELF consumer is
   the `userelf` verb (`cmd_userelf` in `kernel/src/shell_sys.c`).
+  [ADR 0019](adr/0019-user-mode-isolation.md) (proposed, not started) gives the
+  staged design; it does not need the TTBR1 move first.
 - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path
   (ADR 0018, #1252). On x86-64 GRUB Multiboot2 is the supported path, and
   the two kexec loader variants stay as a lab-only GPU research harness
@@ -590,9 +579,6 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   project-written replacements are acceptable later.
 - **Runtime weight loading.** Load model weights at run time instead of
   compiling them into the image (ADR 0016, #1253).
-- **Hailo.** Frozen (#1254, ADR 0017): the code keeps building, with no
-  new work; deletion is not planned, and a Hailo-10 path stays a
-  far-future item.
 
 ---
 

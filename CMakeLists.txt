@@ -759,6 +759,8 @@ set(KERNEL_SOURCES
     # without Linux (#1088). Driven by `nvgpu cold`.
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cold.c>
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_gr_init_table.c>
+    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cg.c>
+    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cg_table.c>
     # Per-dispatch QMDV03_00 encoder (issue #558 fix): built on every
     # platform below (pure code; the cold MNIST pipeline and its unit
     # tests use it).
@@ -997,6 +999,7 @@ set(KERNEL_SOURCES
     kernel/src/shell_clocks.c
     kernel/src/shell_exec.c
     kernel/src/kill_defer.c
+    kernel/src/input_wait.c
     kernel/src/shell_component.c
     kernel/src/shell_top.c
     # NOTE: kernel/src/slm_shell.c is built as a separate static
@@ -1230,6 +1233,7 @@ set(TEST_SOURCES
     kernel/tests/test_lua_task_kill.c
     kernel/tests/test_cpu_boost.c
     kernel/tests/test_prompt_kill.c
+    kernel/tests/test_input_wait.c
     kernel/tests/test_model_engine.c
     kernel/tests/test_gpu.c
     kernel/tests/test_vfs.c
@@ -1387,6 +1391,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_coop_preempt.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_cpu_supervisor.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_mpidr_lookup.c>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_event_wait.c>
     # UEFI-direct relocation decision (#26) — same platforms as efi_stub.c
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_efi_reloc.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_boot_models.c>
@@ -1889,13 +1894,20 @@ elseif(OPLIB_SASS_FILES)
     set(OPLIB_BLOB_FINAL "${CMAKE_BINARY_DIR}/operator_library.bin")
     set(OPLIB_MANIFEST
         "${CMAKE_SOURCE_DIR}/scripts/cuda/operator_library/MANIFEST.json")
+    # SASS that is not what slm/MANIFEST.json describes stops a Jetson build.
+    # Other platforms never launch it, and nothing rebuilds it for them after a
+    # branch switch, so they leave it out with a warning.
+    set(OPLIB_STALE_OPT "--omit-stale")
+    if(PLATFORM STREQUAL "JETSON_ORIN_NANO")
+        set(OPLIB_STALE_OPT "")
+    endif()
     add_custom_command(
         OUTPUT  "${OPLIB_BLOB_FINAL}"
         COMMAND ${CMAKE_COMMAND} -E echo
                 "[gen] operator_library.bin (auto-detected SASS)"
         COMMAND python3
                 "${CMAKE_SOURCE_DIR}/scripts/build-operator-library.py"
-                --skip-missing
+                --skip-missing ${OPLIB_STALE_OPT}
                 --slm-manifest "${CMAKE_SOURCE_DIR}/scripts/cuda/slm/MANIFEST.json"
                 "${OPLIB_MANIFEST}"
                 "${OPLIB_BLOB_FINAL}"

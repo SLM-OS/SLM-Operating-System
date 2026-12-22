@@ -521,6 +521,17 @@ impl Telemetry {
         });
     }
 
+    /// [`Self::prompt_end`] for a writer that was killed (#1641), perhaps in
+    /// the middle of a write: that write is ended first, or readers would
+    /// find every later copy inconsistent. The writer must be gone.
+    pub fn prompt_lost(&self, stop_reason: u32, kv_used: usize) {
+        let s = self.seq.load(Relaxed);
+        if s & 1 != 0 {
+            self.seq.store(s.wrapping_add(1), Release);
+        }
+        self.prompt_end(stop_reason, kv_used);
+    }
+
     // ---- Readers: any task. ----
 
     /// Copy the figures out. Never waits for the writer beyond a few retries;
@@ -885,5 +896,18 @@ mod tests {
         stop.store(true, Relaxed);
         assert!(reader.join().unwrap() > 0, "no consistent read at all");
         assert_eq!(t.snapshot(0).itl_count, 200_000);
+    }
+
+    /// #1641: a writer killed in the middle of a write leaves the count odd.
+    #[test]
+    fn a_killed_writers_figures_are_readable_again() {
+        let t = Telemetry::new(1, 1 << 20);
+        t.prompt_begin(2, 0, 0);
+        t.seq.store(t.seq.load(Relaxed) + 1, Relaxed); // killed in write()
+        assert_eq!(t.snapshot(0).consistent, 0);
+        t.prompt_lost(1, 7);
+        let s = t.snapshot(0);
+        assert_eq!((s.consistent, s.kv_used), (1, 7));
+        assert!(!t.running.load(Relaxed));
     }
 }

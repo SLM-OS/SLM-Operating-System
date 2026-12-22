@@ -304,17 +304,19 @@ independent of `PLATFORM`:
 | Target | Covers |
 |--------|--------|
 | `test-ga10b-bringup` | GA10B pushbuffer and QMD layout, ACR plumbing, the v7 dispatcher's trailing drain (#1345), the GPU program's `test_prog_drain_*` tests (#1371) |
+| `test-ga10b-cg` | GA10B clock gating (#1543): the register table against nvgpu's groups (and, with the nvgpu trace in `~/slmos-ref`, write by write; it prints SKIP without it), enable, read-back, off, the reload after a GSP reset and a recovery with the clocks ungated on a simulated register file; `scripts/tests/test-ga10b-cg-wiring.py` checks the call sites in Jetson-only code |
 | `test-vbios` | VBIOS parser (BIT, PCIR, FWSEC discovery) on a synthetic image |
 | `test-nvfw` | NVIDIA firmware wrapper parser, both `bin_magic` variants and every rejection path |
 | `test-bringup` | GSP-RM bring-up pure functions (sig-index, DMEMMAPPER patcher, booter layout) |
 | `test-falcon` | Falcon driver on a mock BAR0, including the per-page IMEMT re-arm (kernel/CLAUDE.md) |
 | `test-gsp-platform` | Jetson GSP platform shim (firmware dispatch, `dma_alloc` alignment) |
 | `test-rpc` | GSP-RM RPC ring arithmetic and channel init |
+| `test-event-wait` | `event_wait()` (`kernel/include/event_wait.h`, #1543), the WFE pause of the GPU completion wait, on a model of the Arm event register: a leftover event is consumed before the wait, and an interrupt or a move to another CPU before any instruction never leaves a WFE without an event stream; `scripts/tests/test-gpu-wait-wiring.py` checks that the Jetson-only `jb_relax()` calls it on builds with `SMP_NOTIFY_SGI` and spins only on the others. QEMU's WFE does not sleep, so the length of the real wait is only visible on a board (`nvgpu wait`) |
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 | `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the update retry; also fails when a workflow or `scripts/ci` script calls apt directly |
-| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list; the `qemu-test` jobs keep their written-out names and the x86-64 entry, and nothing in their verdict steps can skip them or swallow the exit code (#1616) |
-| `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; and the Makefile hands both platforms' runs to the script |
+| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616) |
+| `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; the Makefile hands both platforms' runs to the script, checked by whole lines so an ignored exit status fails (#1630); and `make test-task-current-ri`, run with the fake QEMU, fails when its tests did not run or were ignored (#1629) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
 
 The C tests compile the driver sources with the host compiler into
@@ -714,7 +716,8 @@ make test TEST_TIMEOUT=600 TEST_FILTER=... TEST_REPEAT=...   # long runs
 #1262, #1505, #1512) builds the test kernel with `RACE_INJECT=ON
 WORK_STEALING=ON SWO_DIAG=ON` and runs the five `task_current()` / sleep
 queue forcing tests 20 times each (`TASK_CURRENT_RI_REPEAT`); the log is
-`build/kernel-test/test-task-current-ri.log`. Neither `make test` nor the
+`build/test-task-current-ri.log`. A test that fails, is ignored or never runs
+fails the target (#1629). Neither `make test` nor the
 CI skill runs it, and the same tests in the default suite hold no window
 open, so they do not exercise the race: run it by hand after changes to
 `task_current()`, the sleep queue or task exit.
@@ -991,8 +994,11 @@ until `ISR_EL1` shows one pending; `user_task_enter` then restores its own
 mask, so the interrupt is taken at that point if interrupts are open there.
 Without the mask in `user_task_enter` both tests fail on every run: the first
 task faults at a kernel address, the second never reaches EL0. Each prints an
-`[el0-enter]` line. They need no build option, so a hardware test kernel runs
-them too.
+`[el0-enter]` line. They need no build option, so a hardware test kernel with
+the full suite, or a `TEST_FILTER` that names them, runs them too. A
+`BOOT_TESTS_HW_SET=ON` kernel does not: it has only the coherency and
+integration suites. On a Jetson kernel with `JETSON_HW_TICK=OFF` they are
+ignored, because no timer interrupt reaches the kernel there.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 
@@ -1003,8 +1009,13 @@ they fail only when more than 75% of the graded wakes take 1 ms or longer.
 With six busy loops on the 8-core build host the worst run of a fixed tree was
 46.5% (57.5% came from `8197e79b`, the tree before the lost-wake fix); with
 the wake reverted to SEV only, the best run was 88%. `make test` therefore
-catches a wake that never ends WFI, not a rare lost one. That is what the
-second target is for:
+catches a wake that never ends WFI, not a rare lost one.
+
+A `BUILD_TYPE=Debug` kernel in real-time QEMU does not grade the ping-pong
+latency: it prints a console line for every wake, which alone takes the round
+trip over 1 ms (#1618). The idle test is still graded there.
+
+For a rare lost wake there is the second target:
 
 ```bash
 make test-sched-wake                        # QEMU ARM64

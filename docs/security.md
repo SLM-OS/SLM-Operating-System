@@ -10,7 +10,9 @@ is in [`ssh.md`](ssh.md).
 ## What is not protected
 
 SLM-OS is a research kernel. It is not hardened, and it should run only on
-a network where every host is trusted.
+a network where every host is trusted. [ADR 0019](adr/0019-user-mode-isolation.md)
+proposes a threat model and a staged move to user-mode processes; nothing of it
+is built.
 
 - **No isolation (#29).** Every shell, local or remote, runs in the kernel
   with full privileges, and there are no users with different rights
@@ -424,4 +426,4 @@ clients.
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 22 December 2026*

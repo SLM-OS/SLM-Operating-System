@@ -1244,8 +1244,25 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 	@echo "Running GA10B bringup tests..."
 	@$(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 
+# GA10B clock gating (#1543): the register table against nvgpu's groups, and
+# ga10b_cg.c on a simulated register file. With the nvgpu power-on trace in
+# the local reference library the table is compared with it write by write.
+# The second test checks the call sites in Jetson-only code.
+GA10B_NVGPU_TRACE ?= $(HOME)/slmos-ref/derivatives/nvgpu-traces/ga10b-r36.4.7-cold-poweron-2026-11-03.trace
+$(eval $(call host_c_test,test_ga10b_cg,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -g -Ikernel/gpu/nvidia,\
+    host-tools/gsp-harness/test_ga10b_cg.c kernel/gpu/nvidia/ga10b_cg.c \
+    kernel/gpu/nvidia/ga10b_cg_table.c kernel/gpu/nvidia/ga10b_gr_init_table.c))
+.PHONY: test-ga10b-cg
+test-ga10b-cg: export GA10B_NVGPU_TRACE := $(GA10B_NVGPU_TRACE)
+test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
+	@echo "Running GA10B clock-gating tests..."
+	@$(HOST_TEST_DIR)/test_ga10b_cg
+	@python3 scripts/tests/test-ga10b-cg-wiring.py
+
 # `make test` runs the cheap host unit tests (#1470): the GA10B host tests
-# (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing), the VBIOS,
+# (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing; clock gating
+# #1543), the VBIOS,
 # firmware-wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim and
 # RPC ring tests, the GSP firmware extraction script's failure modes, the
 # brace checker's own tests, the CI apt helper's (#1549), the CI build-cell
@@ -1259,9 +1276,9 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # platform's `make test`. test-oplib-shaders runs in `make test` too, its
 # real shader build only when nvcc is present (test-oplib-shaders-if-nvcc);
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
-HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
+HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
-    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict
+    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1298,6 +1315,17 @@ $(eval $(call host_c_test,test_bcm_mailbox_call,$(HOST_TEST_DIR),\
 test-bcm-mailbox: $(HOST_TEST_DIR)/test_bcm_mailbox_call
 	@echo "Running Pi 5 firmware mailbox tests..."
 	@$(HOST_TEST_DIR)/test_bcm_mailbox_call
+
+# The WFE pause of the GPU completion wait (#1543): event_wait() against a
+# model of the event register, and that the Jetson's wait calls it.
+$(eval $(call host_c_test,test_event_wait,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -Ikernel/include,\
+    host-tools/event-wait/test_event_wait.c))
+.PHONY: test-event-wait
+test-event-wait: $(HOST_TEST_DIR)/test_event_wait
+	@echo "Running event-wait tests..."
+	@$(HOST_TEST_DIR)/test_event_wait
+	@python3 scripts/tests/test-gpu-wait-wiring.py
 
 # Each kernel's configure rule must wait for the Rust build (#1144).
 .PHONY: test-build-order
@@ -2341,9 +2369,12 @@ endif
 # under the usual QEMU guards. In the default suite (RACE_INJECT=OFF) the
 # tcm test is a smoke test only: nothing holds the window open. ARM64 only
 # (test_scheduler.c is not built on x86-64). It reconfigures
-# build/kernel-test; the next make test reconfigures it back.
+# build/kernel-test; the next make test reconfigures it back. The verdict is
+# make test's (scripts/test-verdict.sh, #1629); an ignored test fails too.
 .PHONY: test-task-current-ri
 TASK_CURRENT_RI_REPEAT ?= 20
+TASK_CURRENT_RI_TIMEOUT := 900
+TASK_CURRENT_RI_LOG = $(BUILD_DIR)/test-task-current-ri.log
 TASK_CURRENT_RI_TESTS = test_task_current_after_tick_and_migration,test_wake_during_switch_out_tc_forced,test_wake_during_switch_out_tc_witness,test_sleep_queue_slot_reuse_after_misread,test_wake_in_flight_skips_exited_task
 test-task-current-ri:
 ifeq ($(PLATFORM),X86_64)
@@ -2351,7 +2382,7 @@ ifeq ($(PLATFORM),X86_64)
 else
 	$(MAKE) kernel-test RACE_INJECT=ON WORK_STEALING=ON SWO_DIAG=ON \
 		TEST_FILTER=$(TASK_CURRENT_RI_TESTS) TEST_REPEAT=$(TASK_CURRENT_RI_REPEAT)
-	@$(QEMU_GUARD) timeout 900 $(QEMU) \
+	@$(QEMU_GUARD) timeout $(TASK_CURRENT_RI_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) \
 		-cpu $(QEMU_CPU) \
 		-smp cores=$(QEMU_CORES) \
@@ -2359,14 +2390,12 @@ else
 		-nographic \
 		-semihosting \
 		-kernel $(KERNEL_TEST_ELF) \
-		> $(BUILD_DIR)/test-task-current-ri.log 2>&1; \
-	QEMU_EXIT=$$?; \
-	grep -aF "[FILTER] [" $(BUILD_DIR)/test-task-current-ri.log; \
-	if [ $$QEMU_EXIT -eq 0 ]; then \
-		echo "PASSED - task_current() forcing tests"; \
-	else \
-		echo "FAILED (exit $$QEMU_EXIT) - see $(BUILD_DIR)/test-task-current-ri.log"; \
-		exit 1; \
+		> $(TASK_CURRENT_RI_LOG) 2>&1; rc=$$?; \
+	grep -aF "[FILTER] [" $(TASK_CURRENT_RI_LOG); \
+	bash scripts/test-verdict.sh $$rc 0 $(TASK_CURRENT_RI_LOG) $(TASK_CURRENT_RI_TIMEOUT)
+	@# An ignored test leaves the suite's all-passed line in place.
+	@if grep -aq "\[FILTER\].*ignored=[1-9]" $(TASK_CURRENT_RI_LOG); then \
+		echo "FAILED - ignored tests, see $(TASK_CURRENT_RI_LOG)"; exit 1; \
 	fi
 endif
 

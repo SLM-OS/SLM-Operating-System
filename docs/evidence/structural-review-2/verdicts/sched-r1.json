@@ -1,0 +1,65 @@
+{
+ "area": "sched",
+ "verdicts": [
+  {
+   "id": "SCHED-1",
+   "verdict": "accept",
+   "severity": "P1",
+   "reason": "Read kernel/sched/cpu_supervisor.c at 50548717: supervisor_tick (230-256) looks only at sched_diag[c].idle_loops; cpu_supervisor_resurrect (117-172) calls sched_drain_cpu_runqueue at :137 before psci_cpu_on at :153, and the ALREADY_ON branch (:156-169) only restores online. sched.c:459-472 nulls head/tail/zombie and zeroes ready_count without touching the tasks. idle_loops is incremented only in idle_task_func (sched.c:720), so a CPU that always has a runnable task never moves it. File is #if PLATFORM_RASPI5; started from main.c:932 only when ENABLE_BOOT_TESTS is off, so production Pi 5 images have it and test kernels do not. Reviewer's work tree diff is a one-line #if widening to QEMU plus a test file; run2.log:164-173 shows the drain then pinned task 1 last1s=0 state=0 queued_on=-1, LOST=1 of 2; run3/run4 LOST=5 of 10; run2 NORMAL case LOST=0 as stated. Hardware: docs/evidence/prompt-kill-1641/pi-5-2-console.txt:6-12 shows the false positive firing on a healthy CPU 2 under a 9 s busy task. docs/smp.md:100-104 and the file header accept losing tasks on a CPU that really stopped, not on a busy one. No open issue (searched cpu_supervisor, resurrect, idle counter frozen; #216 closed); no commits on origin/main after 50548717; open PR #1681 does not touch the supervisor (and would add multi-CPU load on Pi 5). Loss needs a second task queued on the busy secondary at the 6th sample, which the trigger states honestly; default image and silent permanent task loss justify P1.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "SCHED-2",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "sched.c:3876-3900: affinity written, migration only if state==TASK_READY, returns 0 otherwise. schedule() at sched.c:3252-3258 re-queues current with add_to_cpu_queue_locked(current, this_cpu), no affinity test; migrate_task refuses RUNNING tasks (:1838); steal skips any pinned candidate (:2641) and rebalance too (:3000), so nothing moves it later. pi_mutex.c:346 wakes on assigned_cpu. lua_slm.c:2372-2373 returns rc==0; sched.h:322-333 and docs/lua.md:166 only describe the transit case as 'not moved'. run2.log:155 'rc=0 want cpu1, passes=2893 ran on mask=0x4'. Only production caller is the admin Lua binding (grep); #1495 is a different gap. Consequence is a pin that silently does not take effect for a task that never sleeps; no corruption, admin-only API, hence P3.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "SCHED-3",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "sched.c:2968-2981 chooses idle_cpu by lowest ready_count with no isolated_cores test, then moves the first CPU_AFFINITY_ANY READY task there (:2995-3020 on). Called every heuristic tick (sched_heuristic.c:168), default enabled, interval 100 ticks, imbalance 2. docs/scheduler.md:585-588 promises ANY tasks skip isolated cores. run2.log:158 '2 of 8 ANY tasks ran on cpu3'. Only non-test callers of sched_isolate_core are shell_sys.c:1852 (bench) and AI test helpers, so the cost is a possibly wrong isolation benchmark; no issue found (searched rebalance isolated, isolat).",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "SCHED-4",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "sched.c:1311 increments sched.task_count on every scheduler_add_task_to_cpu; the only decrements are :1549 (remove of a queued task) and :1685 (terminate of a READY task); schedule() dequeuing a task to run does not decrement. sched.h:195 documents 'Number of tasks in system'; printed as Tasks at shell_sys.c:1746 and :8822 and returned by lua_slm.c:1321. run2.log:153 'before=2 after 50 sleeps=52'. No issue found (searched task_count). Wrong statistic only.",
+   "corrected_claim": "",
+   "needs": ""
+  }
+ ],
+ "improved_checked": [
+  {
+   "what": "on_cpu handoff (ADR 0008)",
+   "holds": true,
+   "note": "git grep -c on_cpu: 41 in sched.c at 50548717, none at c69438a2."
+  },
+  {
+   "what": "EL0 registers belong to the task",
+   "holds": true,
+   "note": "context.S saves/restores SP_EL0 and TPIDR_EL0 (lines 58-60, 137-143); grep gives 5 matching lines, not 4 (one is a comment); 0 at c69438a2."
+  },
+  {
+   "what": "task_current() under masked tick",
+   "holds": true,
+   "note": "File is kernel/sched/task.c:973-987 (irq_save_tick around cpu_id + read); at c69438a2 two unprotected reads (task.c:800-804)."
+  },
+  {
+   "what": "lockdep and kill_defer exist",
+   "holds": true,
+   "note": "Both files absent at c69438a2, present now. PR contents of #1640/#1659 not re-read."
+  },
+  {
+   "what": "SGI wake of idle CPU",
+   "holds": true,
+   "note": "smp.h:205-233 defines SMP_NOTIFY_SGI; SGI_RESCHED appears in no kernel source at c69438a2 (only kernel/CLAUDE.md)."
+  }
+ ],
+ "overall": "PASS"
+}

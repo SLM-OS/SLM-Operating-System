@@ -274,7 +274,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word |
 | `coherency regs\|litmus\|neg` † | ARM64 | [Cache-coherency litmus](#coherency) |
 | `gpu ...` | ARM64 | [GPU state and switches](#gpu-arm64) |
-| `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. Inference on the NPU does not complete ([`hailo-inference-wedge.md`](hailo-inference-wedge.md)) |
+| `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. [Shelved](hailo.md): inference on the NPU does not complete |
 | `pmu [probe [iterations]]` † | ARM64 | Performance counter check |
 | `timdiag [...]` | ARM64 | [Timer and interrupt state](#timdiag-diag-and-irqtest) |
 | `emmc-bringup` † | Pi 5 | Run the SD controller bring-up and print each step |
@@ -324,7 +324,13 @@ PCIe block is not powered. The codes are in
 | The shell's own task, or an idle task | Refused |
 | Created but never queued | Refused after up to 1 s; it belongs to the task that created it |
 | Already terminated, or gone before the kill | Reported, not an error |
-| Inside an SLM prompt (`slm prompt`, `slm ask`, the slm-runner, Lua) | Asked to stop, as `slm stop` does. The prompt gives back the prompt gate, its session, the model registry lock and its memory by its normal return path, then the task ends. The command waits up to 5 s for that; a prompt that has not stopped by then (its output blocked) is reported as `Kill pending` and ends when it stops (#1636) |
+| Inside an SLM prompt (`slm prompt`, `slm ask`, the slm-runner, Lua) | Asked to stop, as `slm stop` does. The prompt gives back the prompt gate, its session, the model registry lock and its memory by its normal return path, then the task ends. The command waits up to 20 s for that, 5 s if the session is on the CPU path (launched with `--gpu cpu`, or fallen back to it) (#1636) |
+| Inside a prompt that does not stop in that time | Killed by force, reported by the command and by a `[WARN]` line on the console. The prompt gate and the registry lock are given back; the session is lost and answers `needs a reload` until `slm close <session>`, then `slm launch`. Its memory stays taken until a reboot (#1641) |
+| Inside a prompt that does not stop and that took a `pi_mutex` there | `Kill pending`: it cannot be forced, and ends when its prompt does |
+
+`kill <id> <wait-ms>` sets the wait (1 to 600000 ms, default 5000). The 20 s of
+a session not on `--gpu cpu` are a minimum, because a GPU step that times out
+and recovers by itself can take that long.
 
 It can also report `Task terminated, but its slot could not be reclaimed`, which
 is an error. How tasks, queues and waits work: [`scheduler.md`](scheduler.md).
@@ -469,10 +475,12 @@ The kernel brings the GPU up at boot. These verbs inspect or repeat that work:
 | `nvgpu info` | Bring-up state |
 | `nvgpu cold [<step>]` | Run the cold bring-up, all of it or up to a step |
 | `nvgpu cold check` | Compare the scheduler and eviction pipelines with the CPU |
+| `nvgpu cold cg [on\|off]` | GPU clock gating: state and register read-back, or switch it for a power comparison (on at boot) |
 | `nvgpu run-mnist` | Run MNIST on the GPU |
 | `nvgpu oplib status` | Operator library state |
 | `nvgpu oplib cold` | Attach the operator library to the GPU channel |
 | `nvgpu weights-pool status` | GPU weights pool usage |
+| `nvgpu wait` | Pauses between polls of a GPU-program step: count, total and mean length (about 16 us when the CPU sleeps through them). A pause includes any time the task was preempted in it, so the mean is reliable only on an otherwise idle board. Builds that spin instead (`JETSON_HW_TICK=OFF`, `SECONDARY_PREEMPT=OFF`) say so |
 
 `help nvgpu` and the usage lines list the lower-level verbs.
 
@@ -652,6 +660,10 @@ and [`ssh.md`](ssh.md), QEMU port forwarding in
 - **Output:** command output goes to the session that ran the command. Kernel
   log lines go to the serial console only. A few hardware diagnostics print with
   `uart_printf()` and so also appear only there.
+- **Input wait:** a telnet session with no input for 20 ms sleeps a tick at a
+  time, so an open session does not keep CPU 0 busy; the next byte is read
+  within about a tick ([`scheduler.md`](scheduler.md#waiting-for-shell-input),
+  #1543).
 - **Known limit:** the telnet shell stops serving after about 50 sessions in one
   boot (#1107).
 

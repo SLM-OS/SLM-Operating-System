@@ -35,7 +35,8 @@ is history, kept for the record, and may contradict the current system.
 6. Subsystem references:
    - boot and platform: [`boot-sequence.md`](boot-sequence.md),
      [`platform-abstraction.md`](platform-abstraction.md),
-     [`memory-map.md`](memory-map.md), [`mmu.md`](mmu.md);
+     [`memory-map.md`](memory-map.md), [`mmu.md`](mmu.md),
+     [`pi5-baremetal-status.md`](pi5-baremetal-status.md);
    - scheduling: [`scheduler.md`](scheduler.md), [`smp.md`](smp.md),
      [`perf/context-switch.md`](perf/context-switch.md) (cost ledger);
    - services: [`ipc.md`](ipc.md), [`filesystem.md`](filesystem.md),
@@ -44,7 +45,7 @@ is history, kept for the record, and may contradict the current system.
    - models and GPU: [`design/slm-gpu-program.md`](design/slm-gpu-program.md),
      [`design/slm-integration.md`](design/slm-integration.md),
      [`model-memory.md`](model-memory.md), [`onnx-support.md`](onnx-support.md),
-     [`gpu.md`](gpu.md);
+     [`gpu.md`](gpu.md); shelved: [`hailo.md`](hailo.md);
    - APIs: [`api/`](api/), including
      [`api/onnx-engine.md`](api/onnx-engine.md) (ONNX loader and engine).
 7. Tutorials:

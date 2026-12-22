@@ -1,0 +1,49 @@
+   Compiling scopeguard v1.2.0
+   Compiling libm v0.2.16
+   Compiling bitflags v2.13.2
+   Compiling lock_api v0.4.14
+   Compiling spinning_top v0.2.5
+   Compiling linked_list_allocator v0.10.6
+   Compiling slm-runtime v0.1.0 (/tmp/claude-1000/s/108305706556/scratchpad/hw/wt/runtime)
+    Finished `release` profile [optimized] target(s) in 43.63s
+     Running unittests src/lib.rs (/tmp/claude-1000/s/108305706556/scratchpad/hw/target/x86_64-unknown-linux-gnu/release/deps/slm_runtime-7a84d497c33e2a8f)
+
+running 1 test
+test slm::output_check::tests::scratch_margins ... prompt tokens 65
+step 0 token 31140 "Unfortunately" margin 0.2684
+step 1 token 11 "," margin 11.4494
+step 2 token 1070 " there" margin 0.8376
+step 3 token 374 " is" margin 4.0183
+step 4 token 912 " no" margin 5.1601
+step 5 token 2246 " document" margin 2.3302
+step 6 token 3984 " provided" margin 0.3888
+step 7 token 369 " for" margin 0.6042
+step 8 token 757 " me" margin 5.5968
+step 9 token 311 " to" margin 16.7412
+step 10 token 63179 " summarize" margin 5.3462
+step 11 token 13 "." margin 6.3821
+step 12 token 5321 " Please" margin 0.1766
+step 13 token 4430 " share" margin 1.1928
+step 14 token 279 " the" margin 8.7238
+step 15 token 2246 " document" margin 3.5709
+step 16 token 449 " with" margin 1.3352
+step 17 token 757 " me" margin 5.8100
+step 18 token 11 "," margin 4.1479
+step 19 token 323 " and" margin 5.7806
+step 20 token 358 " I" margin 12.0052
+step 21 token 3358 "'ll" margin 1.3050
+step 22 token 387 " be" margin 3.5625
+step 23 token 6380 " happy" margin 5.9375
+step 24 token 311 " to" margin 18.6054
+step 25 token 7945 " assist" margin 0.9958
+step 26 token 499 " you" margin 2.9970
+step 27 token 304 " in" margin 2.3805
+step 28 token 29385 " summar" margin 1.1944
+step 29 token 4954 "izing" margin 12.5456
+step 30 token 433 " it" margin 2.9120
+step 31 token 304 " in" margin 3.2960
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 420 filtered out; finished in 544.21s
+
+rc=0

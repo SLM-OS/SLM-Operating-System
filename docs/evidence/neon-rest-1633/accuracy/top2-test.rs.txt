@@ -1,0 +1,33 @@
+
+    /// Throwaway for #1633: greedy text of p1 with the top two logits.
+    #[test]
+    #[ignore = "throwaway"]
+    fn t1633_top2() {
+        let bytes = std::fs::read(std::env::var("SLM_GOLDEN_MODEL").unwrap()).unwrap();
+        let text = std::fs::read_to_string(std::env::var("P1").unwrap()).unwrap();
+        let ids = {
+            let gguf = Gguf::parse(&bytes).unwrap();
+            Bbpe::from_gguf(&gguf).unwrap().encode_with_specials(&text)
+        };
+        ensure_mm_initialized_for_tests();
+        reset_for_tests();
+        let model = load_slm(b"real", &bytes).expect("real model loads") as u32;
+        let tok = Bbpe::from_gguf(&Gguf::parse(&bytes).unwrap()).unwrap();
+        let mut session = Session::open_with(model, 400, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
+        let n = session.vocab_size as usize;
+        let mut s = ForwardScratch::new(&session.arch, session.max_ctx, n, session.rope_factors.as_deref());
+        std::println!("prompt {} tokens", ids.len());
+        let mut seq = ids.clone();
+        for step in 0..ids.len() + 40 {
+            registry::with_loaded_slm(model as usize, |slm| forward_one(&mut session, slm, seq[step], &mut s))
+                .flatten().unwrap();
+            if step + 1 < ids.len() { continue; }
+            let l = &s.logits[..n];
+            let a = argmax(l) as usize;
+            let b = (0..n).filter(|&i| i != a).max_by(|&i, &j| l[i].total_cmp(&l[j])).unwrap();
+            std::println!("T {} {:?} {:.4} | {:?} {:.4} | margin {:.4}", step + 1 - ids.len(),
+                tok.decode_with_specials(&[a as u32]), l[a], tok.decode_with_specials(&[b as u32]), l[b], l[a] - l[b]);
+            seq.push(a as u32);
+        }
+        reset_for_tests();
+    }

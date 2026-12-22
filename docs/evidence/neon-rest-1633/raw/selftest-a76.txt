@@ -1,0 +1,27 @@
+pi-5-1, power-on 2026-12-22 02:08:26 UTC. make kernel-test PLATFORM=RASPI5
+TEST_FILTER=test_infer_classify_invalid_model, kernel sources of eb894185, image
+sha256 e2b186c8d25f3fd3c42fc7f321869eb89a58e9d3c262bea71973a43c15f0c050.
+Serial console, the component tests and the summary:
+
+[FILTER] tests=test_infer_classify_invalid_model repeat=1 source=build index=3520
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [FAIL] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [PASS] latency: no inferences to measure
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[FAIL] Component tests had failures
+  [ITER 1/1]  [PASS] test_infer_classify_invalid_model (47 us)
+[FAIL] 1 total failure(s)

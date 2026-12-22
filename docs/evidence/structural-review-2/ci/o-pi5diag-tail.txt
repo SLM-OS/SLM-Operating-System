@@ -1,0 +1,12 @@
+/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/ld: CMakeFiles/slmos.elf.dir/kernel/tests/test_harness.c.obj: in function `harness_run_suites':
+test_harness.c:(.text+0xb84): undefined reference to `test_suite_lockdep_final'
+/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/ld: test_harness.c:(.text+0x1740): undefined reference to `test_suite_lockdep'
+/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/ld: test_harness.c:(.text+0x1764): undefined reference to `test_suite_pd_witness'
+collect2: error: ld returned 1 exit status
+gmake[4]: *** [CMakeFiles/slmos.elf.dir/build.make:5813: slmos.elf] Error 1
+gmake[3]: *** [CMakeFiles/Makefile2:105: CMakeFiles/slmos.elf.dir/all] Error 2
+gmake[2]: *** [Makefile:91: all] Error 2
+make[1]: *** [Makefile:488: _kernel-build] Error 2
+flock: getting lock took 0.000003 seconds
+flock: executing make
+make: *** [Makefile:478: kernel] Error 2
