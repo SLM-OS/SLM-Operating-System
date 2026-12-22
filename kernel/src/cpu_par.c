@@ -675,7 +675,7 @@ uint32_t cpu_par_begin(uint32_t want)
         return 1;
     }
     const uint32_t self = cpu_id();
-    uint32_t cpus[MAX_CPUS];
+    uint32_t cpus[MAX_CPUS] = {0};      /* by lane; [0], the owner, is not used */
     uint32_t lanes = 1;
     for (uint32_t c = 1; c < cpu_count && c < MAX_CPUS && lanes < want; c++) {
         if (cpu_is_usable(c, self)) {

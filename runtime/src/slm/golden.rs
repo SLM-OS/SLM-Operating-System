@@ -1699,15 +1699,24 @@ mod tests {
         reset_for_tests();
     }
 
+    /// With every op split down to one row or head per chunk, and with the real
+    /// grain. That splits only the larger matrices of this model, into chunks
+    /// of 56 to 113 rows and a last one of 30 to 60.
     #[test]
     fn golden_e2e_logits_do_not_depend_on_the_threads() {
+        use crate::inference::par;
         let model = load_tiny();
         for threads in [1, 2, 3, 4, 9] {
-            let (r, split) = crate::inference::par::with_small_chunks_for_test(|| {
-                check_threads(model, &greedy_rec(), &[threads], usize::MAX)
-            });
-            pass(r);
-            assert_eq!(split > 0, threads > 1, "{threads} threads split {split} ops");
+            for grain in [1, par::GRAIN_BYTES] {
+                let (r, split, uneven) = par::with_grain_for_test(grain, || {
+                    check_threads(model, &greedy_rec(), &[threads], usize::MAX)
+                });
+                pass(r);
+                assert_eq!(split > 0, threads > 1, "{threads} threads split {split} ops");
+                if grain > 1 {
+                    assert_eq!(uneven > 0, threads > 1, "{threads} threads: {uneven} of {split}");
+                }
+            }
         }
         reset_for_tests();
     }

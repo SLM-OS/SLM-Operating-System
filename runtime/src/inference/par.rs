@@ -17,7 +17,7 @@ use core::marker::PhantomData;
 /// a chunk has at least one. Large against the cost of taking a chunk (one
 /// atomic add on a shared cache line), small against an op, so that a lane that
 /// is preempted holds the others up for little.
-const GRAIN_BYTES: usize = 16 * 1024;
+pub(crate) const GRAIN_BYTES: usize = 16 * 1024;
 
 #[cfg(not(any(test, feature = "boot_test_hooks")))]
 fn grain() -> usize {
@@ -48,6 +48,18 @@ fn grain() -> usize {
 #[no_mangle]
 pub extern "C" fn rust_slm_test_par_grain(bytes: usize) {
     TEST_GRAIN.store(bytes, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Chunks of two or more items that did not start at item 0. Only such a chunk
+/// shows a mistake in where a job's inputs and outputs start.
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+static LATER_CHUNKS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// [`LATER_CHUNKS`] since the last call.
+#[cfg(all(not(test), feature = "boot_test_hooks"))]
+#[no_mangle]
+pub extern "C" fn rust_slm_test_par_later_chunks() -> u32 {
+    LATER_CHUNKS.swap(0, core::sync::atomic::Ordering::Relaxed)
 }
 
 /// The pool, held for one forward step. It belongs to the task, so the value
@@ -135,6 +147,10 @@ pub fn run_chunks<J: Job>(job: &J, n: usize, item_bytes: usize, chunk: usize) ->
         end: u32,
         lane: u32,
     ) -> bool {
+        #[cfg(all(not(test), feature = "boot_test_hooks"))]
+        if begin > 0 && end - begin > 1 {
+            LATER_CHUNKS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
         // SAFETY: `ctx` is a bytewise copy of the `J` given to `run`, aligned
         // to 16; `J: Copy`.
         let job = unsafe { &*ctx.cast::<J>() };
@@ -196,6 +212,9 @@ mod sys {
         static DEPTH: Cell<u32> = const { Cell::new(0) };
         /// Loops this test thread has split.
         pub static LOOPS: Cell<u32> = const { Cell::new(0) };
+        /// Of these, the ones with a chunk of two or more items after the
+        /// first, and a last chunk that is shorter but has two or more too.
+        pub static UNEVEN: Cell<u32> = const { Cell::new(0) };
         pub static GRAIN: Cell<usize> = const { Cell::new(super::GRAIN_BYTES) };
     }
 
@@ -234,6 +253,9 @@ mod sys {
         // SAFETY: the caller's `ctx_size` readable bytes, at most CTX_MAX.
         unsafe { core::ptr::copy_nonoverlapping(ctx.cast::<u8>(), copy.0.as_mut_ptr(), ctx_size) };
         LOOPS.set(LOOPS.get() + 1);
+        if n > 2 * chunk && n % chunk > 1 {
+            UNEVEN.set(UNEVEN.get() + 1);
+        }
         let (next, ok) = (AtomicU32::new(0), AtomicBool::new(true));
         let work = |lane: u32| {
             loop {
@@ -260,14 +282,22 @@ mod sys {
     }
 }
 
+/// Run `f` with chunks of `grain` bytes, and return how many ops were split and
+/// how many of them unevenly (`sys::UNEVEN`).
+#[cfg(test)]
+pub fn with_grain_for_test<R>(grain: usize, f: impl FnOnce() -> R) -> (R, u32, u32) {
+    sys::GRAIN.set(grain);
+    let before = (sys::LOOPS.get(), sys::UNEVEN.get());
+    let r = f();
+    sys::GRAIN.set(GRAIN_BYTES);
+    (r, sys::LOOPS.get() - before.0, sys::UNEVEN.get() - before.1)
+}
+
 /// Run `f` with chunks of a single item, and return how many ops were split.
 #[cfg(test)]
 pub fn with_small_chunks_for_test<R>(f: impl FnOnce() -> R) -> (R, u32) {
-    sys::GRAIN.set(1);
-    let before = sys::LOOPS.get();
-    let r = f();
-    sys::GRAIN.set(GRAIN_BYTES);
-    (r, sys::LOOPS.get() - before)
+    let (r, split, _) = with_grain_for_test(1, f);
+    (r, split)
 }
 
 /// The same, inside a [`Scope`] of `threads`.

@@ -42,6 +42,7 @@
 
 /* runtime/src/inference/par.rs, runtime/src/slm/golden.rs (tests only). */
 extern void rust_slm_test_par_grain(size_t bytes);
+extern uint32_t rust_slm_test_par_later_chunks(void);
 extern int32_t rust_slm_golden_threads(uint32_t model, const uint8_t *rec,
                                        size_t rec_len, const uint32_t *threads,
                                        size_t n, size_t steps);
@@ -72,9 +73,10 @@ struct board {
 static struct board board, board2;
 
 /* The worker of `cpu` stops inside its first item until released. Every other
- * lane waits in its own first item for that, so the worker surely gets one. */
+ * lane waits in its own first item for that, so the worker surely gets one;
+ * with HOLD_ALL it then waits for the release too. */
 enum hold_mode {
-    HOLD_NONE = 0, HOLD_SPIN, HOLD_FAULT,
+    HOLD_NONE = 0, HOLD_SPIN, HOLD_ALL, HOLD_FAULT,
     /* These really stop the CPU. */
     HOLD_PAGE_FAULT, HOLD_BREAKPOINT, HOLD_STACK_PANIC,
 };
@@ -82,6 +84,7 @@ static struct {
     volatile uint32_t mode;
     volatile uint32_t cpu;
     volatile bool held;
+    volatile bool missed;       /* it did not come within 5 s */
     volatile bool release;
 } hold;
 
@@ -146,7 +149,12 @@ static void hold_here(uint32_t lane)
 {
     const uint64_t t0 = timer_get_count();
     if (lane == 0 || cpu_id() != hold.cpu) {
-        while (!hold.held && !past(t0, 5000u)) {
+        while (!hold.held && !hold.missed) {
+            if (past(t0, 5000u)) {
+                hold.missed = true;
+            }
+        }
+        while (hold.mode == HOLD_ALL && !hold.release && !past(t0, 20000u)) {
         }
         return;
     }
@@ -301,7 +309,7 @@ static void start_caller(uint32_t want, uint32_t salt)
 static void hold_begin(enum hold_mode mode, uint32_t cpu)
 {
     hold.cpu = cpu;
-    hold.held = hold.release = false;
+    hold.held = hold.missed = hold.release = false;
     __atomic_store_n(&hold.mode, (uint32_t)mode, __ATOMIC_RELEASE);
 }
 
@@ -332,6 +340,7 @@ static void expect_pool_works(uint32_t cpu)
     const bool ok = run_loop(&board, 77u, ITEMS, 1u);
     cpu_par_end();
     hold.mode = HOLD_NONE;
+    TEST_ASSERT_FALSE_MESSAGE(hold.missed, "the worker of that CPU took no item for 5 s");
     TEST_ASSERT_TRUE(ok);
     TEST_ASSERT_TRUE(board_ok(&board, 77u, ITEMS, true));
     TEST_ASSERT_TRUE_MESSAGE(ran_on(&board, cpu), "no worker on that CPU");
@@ -367,6 +376,10 @@ static void test_all_cpus_take_part(void)
 {
     NEED_CPUS(2u);
     for (uint32_t cpu = 1; cpu < cpu_count; cpu++) {
+        /* All asleep, so that each has to be woken: a worker that is not wakes
+         * by itself only after a minute (PAR_SLEEP_MS). */
+        TEST_ASSERT_TRUE(test_wait_until("workers asleep", nobody_awake, NULL,
+                                         TEST_WAIT_S(2)) >= 0);
         expect_pool_works(cpu);
     }
 }
@@ -434,28 +447,32 @@ static void test_caller_on_a_secondary(void)
 
 /* A caller that moves onto the CPU of one of its workers in mid-step. */
 static struct {
+    uint32_t want;
     volatile bool moved;
     volatile bool ok;
     volatile uint32_t chunks_there;
+    volatile uint32_t shared;       /* loops posted to any worker after that */
     volatile bool done;
 } mover;
 
 static void mover_entry(void *arg)
 {
     (void)arg;
-    (void)cpu_par_begin(MAX_CPUS);
+    (void)cpu_par_begin(mover.want);
     bool ok = run_loop(&board, 7u, ITEMS, 1u) && board_ok(&board, 7u, ITEMS, true);
     (void)sched_set_task_affinity(task_current(), WORKER_CPU);
     for (uint32_t i = 0; i < 500u && cpu_id() != WORKER_CPU; i++) {
         task_sleep_ms(1);
     }
     mover.moved = cpu_id() == WORKER_CPU;
-    const uint32_t before = stats_now().chunks[WORKER_CPU];
+    const struct cpu_par_stats before = stats_now();
     for (uint32_t i = 0; i < 50u; i++) {
         ok = ok && run_loop(&board, 8u + i, ITEMS, 1u) &&
              board_ok(&board, 8u + i, ITEMS, true);
     }
-    mover.chunks_there = stats_now().chunks[WORKER_CPU] - before;
+    const struct cpu_par_stats after = stats_now();
+    mover.chunks_there = after.chunks[WORKER_CPU] - before.chunks[WORKER_CPU];
+    mover.shared = after.loops - before.loops;
     cpu_par_end();
     mover.ok = ok;
     mover.done = true;
@@ -464,13 +481,20 @@ static void mover_entry(void *arg)
 static void test_caller_migrates_in_a_step(void)
 {
     NEED_CPUS(3u);
-    memset(&mover, 0, sizeof(mover));
-    TEST_ASSERT_NOT_NULL(start_task("par_mover", mover_entry, NULL, CALLER_CPU,
-                                    TASK_PRIORITY_NORMAL));
-    TEST_ASSERT_TRUE(test_wait_flag("mover done", &mover.done, TEST_WAIT_S(10)) >= 0);
-    TEST_ASSERT_TRUE_MESSAGE(mover.moved, "the task did not change its CPU");
-    TEST_ASSERT_TRUE(mover.ok);
-    TEST_ASSERT_EQUAL_UINT32(0u, mover.chunks_there);
+    /* With two lanes the only worker is the one of the CPU it moves to, so
+     * nobody is left to share a loop with. */
+    static const uint32_t wants[] = { 2u, MAX_CPUS };
+    for (uint32_t i = 0; i < 2u; i++) {
+        memset(&mover, 0, sizeof(mover));
+        mover.want = wants[i];
+        TEST_ASSERT_NOT_NULL(start_task("par_mover", mover_entry, NULL, CALLER_CPU,
+                                        TASK_PRIORITY_NORMAL));
+        TEST_ASSERT_TRUE(test_wait_flag("mover done", &mover.done, TEST_WAIT_S(10)) >= 0);
+        TEST_ASSERT_TRUE_MESSAGE(mover.moved, "the task did not change its CPU");
+        TEST_ASSERT_TRUE(mover.ok);
+        TEST_ASSERT_EQUAL_UINT32(0u, mover.chunks_there);
+        TEST_ASSERT_EQUAL_UINT32(wants[i] > 2u && cpu_count > 3u ? 50u : 0u, mover.shared);
+    }
 }
 
 /* One pool: a second task runs its loops alone meanwhile, and both are right. */
@@ -591,28 +615,20 @@ static void busy_entry(void *arg)
     busy_done = true;
 }
 
-static void test_others_run_during_a_long_step(void)
+/* A window longer than the limit of 1 s; whether every CPU ran its other task
+ * and, but for the first two, its idle loop often enough. */
+static bool others_ran(void)
 {
-    NEED_CPUS(3u);
-    stop_all = busy_done = busy_ok = false;
-    cpu_par_reset_stats();
-    for (uint32_t c = 0; c < cpu_count; c++) {
-        ticks_seen[c] = 0;
-        TEST_ASSERT_NOT_NULL(start_task("par_tick", ticker_entry, (void *)(uintptr_t)c, c,
-                                        TASK_PRIORITY_NORMAL));
-    }
-    TEST_ASSERT_NOT_NULL(start_task("par_busy", busy_entry, NULL, CALLER_CPU,
-                                    TASK_PRIORITY_NORMAL));
     /* What the Pi 5 supervisor watches: it calls 6 s without a change dead. */
-    uint32_t seen[MAX_CPUS];
+    uint32_t seen[MAX_CPUS], ticks[MAX_CPUS];
     uint64_t since[MAX_CPUS], worst[MAX_CPUS];
     const uint64_t t0 = timer_get_count();
     for (uint32_t c = 0; c < MAX_CPUS; c++) {
         seen[c] = sched_diag[c].idle_loops;
+        ticks[c] = ticks_seen[c];
         since[c] = t0;
         worst[c] = 0;
     }
-    /* Longer than the limit of 1 s below. */
     while (!past(t0, 1200u)) {
         for (uint32_t c = WORKER_CPU; c < cpu_count; c++) {
             const uint64_t now = timer_get_count();
@@ -626,21 +642,42 @@ static void test_others_run_during_a_long_step(void)
         }
         task_sleep_ms(2);
     }
+    bool ok = true;
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        const uint32_t ran = ticks_seen[c] - ticks[c];
+        const uint64_t ms = worst[c] * 1000u / timer_get_frequency();
+        uart_printf("  cpu_par long step: CPU %u other task ran %u times, idle loop "
+                    "last at most %u ms ago\n", c, ran, (uint32_t)ms);
+        ok = ok && ran >= 20u && ms < 1000u;
+    }
+    return ok;
+}
+
+static void test_others_run_during_a_long_step(void)
+{
+    NEED_CPUS(3u);
+    stop_all = busy_done = busy_ok = false;
+    cpu_par_reset_stats();
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        ticks_seen[c] = 0;
+        TEST_ASSERT_NOT_NULL(start_task("par_tick", ticker_entry, (void *)(uintptr_t)c, c,
+                                        TASK_PRIORITY_NORMAL));
+    }
+    TEST_ASSERT_NOT_NULL(start_task("par_busy", busy_entry, NULL, CALLER_CPU,
+                                    TASK_PRIORITY_NORMAL));
+    /* A host that is short of CPUs can stop a vCPU for a second, which looks
+     * the same; a pool that starves the others does it in every window. */
+    bool ran = false;
+    for (uint32_t i = 0; i < 3u && !ran; i++) {
+        ran = others_ran();
+    }
     const int shell_rc = shell_execute("slm threads");
     stop_all = true;
     const bool ended = test_wait_flag("busy caller done", &busy_done, TEST_WAIT_S(10)) >= 0;
     task_sleep_ms(20);          /* the tickers leave */
     TEST_ASSERT_TRUE(ended && busy_ok);
     TEST_ASSERT_EQUAL_INT(0, shell_rc);
-    for (uint32_t c = 0; c < cpu_count; c++) {
-        const uint64_t ms = worst[c] * 1000u / timer_get_frequency();
-        uart_printf("  cpu_par long step: CPU %u other task ran %u times, idle loop "
-                    "last at most %u ms ago\n", c, ticks_seen[c], (uint32_t)ms);
-        TEST_ASSERT_TRUE_MESSAGE(ticks_seen[c] >= 20u, "a task of this CPU starved");
-        if (c >= WORKER_CPU) {
-            TEST_ASSERT_TRUE_MESSAGE(ms < 1000u, "the CPU did not reach its idle loop");
-        }
-    }
+    TEST_ASSERT_TRUE_MESSAGE(ran, "a CPU's other task or its idle loop starved");
 }
 
 /* ---- Workers that are slow, killed, terminated, or on a stopped CPU ---- */
@@ -929,6 +966,39 @@ static void test_caller_terminated_in_a_loop(void)
     TEST_ASSERT_EQUAL_UINT32(cpu_count - 1u, caller.lanes);
 }
 
+static bool caller_gone(void *ctx)
+{
+    (void)ctx;
+    const struct task *t = caller.task;
+    return __atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) != caller.generation ||
+           (__atomic_load_n(&t->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED &&
+            __atomic_load_n(&t->on_cpu, __ATOMIC_ACQUIRE) == 0);
+}
+
+/* The rest of a dead caller's loop is not done: each worker finishes the item
+ * it is in and takes no other. */
+static void test_dead_callers_loop_stops_early(void)
+{
+    NEED_CPUS(3u);
+    start_held_caller(HOLD_ALL, 22u);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(caller.task, caller.generation));
+    TEST_ASSERT_TRUE(test_wait_until("caller gone", caller_gone, NULL, TEST_WAIT_S(5)) >= 0);
+    const bool early = cpu_par_stop_dead_loop(1u);
+    hold.release = true;
+    const bool stopped = cpu_par_stop_dead_loop(5000u);
+    hold.mode = HOLD_NONE;
+    uint32_t runs = 0;
+    for (uint32_t i = 0; i < ITEMS; i++) {
+        runs += board.runs[i];
+    }
+    uart_printf("  cpu_par dead caller: %u of %u items done\n", runs, ITEMS);
+    TEST_ASSERT_FALSE_MESSAGE(early, "stopped under a running worker");
+    TEST_ASSERT_TRUE(stopped);
+    /* All CPUs but the caller's and CPU 0 have a worker. */
+    TEST_ASSERT_TRUE(runs >= 1u && runs <= cpu_count - 2u);
+    expect_pool_works(WORKER_CPU);
+}
+
 /* Start a caller, let it stop at `point` in the pool's code, terminate it. */
 static void kill_caller_at(enum cpu_par_hold point, uint32_t salt)
 {
@@ -1143,11 +1213,16 @@ static void test_workers_killed_at_random(void)
 #define GOLDEN_STEPS 4u
 static const uint32_t all_cpus = MAX_CPUS;
 
-static int32_t golden_threads(const uint32_t *threads, size_t n)
+static int32_t golden_steps(const uint32_t *threads, size_t n, size_t steps)
 {
     return rust_slm_golden_threads(0u, slm_golden_greedy_start,
                                    (size_t)(slm_golden_greedy_end - slm_golden_greedy_start),
-                                   threads, n, GOLDEN_STEPS);
+                                   threads, n, steps);
+}
+
+static int32_t golden_threads(const uint32_t *threads, size_t n)
+{
+    return golden_steps(threads, n, GOLDEN_STEPS);
 }
 
 /* The model in slot 0; ops split down to single rows and heads. */
@@ -1269,6 +1344,25 @@ static void test_logits_same_bits_for_any_threads(void)
         }
     }
     unload_tiny();
+}
+
+/* The real grain, which leaves the small ops of this model whole and gives the
+ * larger ones chunks of 56 to 113 rows and a shorter last one (golden.rs has
+ * the sizes): a chunk that starts at the wrong row shows only here. */
+static void test_logits_same_bits_with_many_rows_per_chunk(void)
+{
+    NEED_CPUS(2u);
+    static const uint32_t threads = 4u;
+    load_tiny();
+    rust_slm_test_par_grain(0u);
+    (void)rust_slm_test_par_later_chunks();
+    const int32_t rc = golden_steps(&threads, 1u, 2u);
+    const uint32_t later = rust_slm_test_par_later_chunks();
+    uart_printf("  cpu_par logits, real grain: rc %d, %u later chunks of several rows\n",
+                (int)rc, later);
+    unload_tiny();
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE(later > 0);
 }
 
 struct golden_job {
@@ -1565,6 +1659,7 @@ int test_suite_cpu_par(void)
     RUN_TEST(test_worker_cpu_stops);
     RUN_TEST(test_cpu_stops_with_the_worker_preempted);
     RUN_TEST(test_caller_terminated_in_a_loop);
+    RUN_TEST(test_dead_callers_loop_stops_early);
     RUN_TEST(test_caller_terminated_in_begin_and_end);
     RUN_TEST(test_worker_cannot_be_created);
     RUN_TEST(test_stop_dead_loop_during_a_takeover);
@@ -1572,6 +1667,7 @@ int test_suite_cpu_par(void)
     RUN_TEST(test_workers_killed_at_random);
     RUN_TEST(test_unload_waits_for_a_dead_callers_worker);
     RUN_TEST(test_logits_same_bits_for_any_threads);
+    RUN_TEST(test_logits_same_bits_with_many_rows_per_chunk);
     RUN_TEST(test_logits_from_secondary_and_two_tasks);
     RUN_TEST(test_prompts_stop_and_two_sessions);
     RUN_TEST(test_threaded_prompt_killed);

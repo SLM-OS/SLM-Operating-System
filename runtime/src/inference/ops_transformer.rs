@@ -1568,14 +1568,18 @@ mod tests {
         };
         let threads = [1u32, 2, 3, 4, 5, 9];
 
-        let rows = 5;
-        for (ty, cols, block, d_at) in [
+        // Single rows, and chunks of 3, 3 and 2.
+        let kinds = [
             (GgmlType::Q5_0, 576usize, 22usize, 0usize),
             (GgmlType::Q8_0, 576, 34, 0),
             (GgmlType::Q6_K, 768, 210, 208),
             (GgmlType::Q4_K, 768, 144, 0),
-        ] {
-            let bytes = rows * quant_row_bytes(ty, cols).unwrap();
+        ];
+        for ((ty, cols, block, d_at), (rows, chunk)) in
+            kinds.into_iter().flat_map(|kind| [(kind, (5usize, 1usize)), (kind, (8, 3))])
+        {
+            let row_bytes = quant_row_bytes(ty, cols).unwrap();
+            let bytes = rows * row_bytes;
             let mut w: Vec<u8> = fp16(bytes).iter().map(|&h| (h ^ (h >> 8)) as u8).collect();
             for b in w.chunks_exact_mut(block) {
                 b[d_at..d_at + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
@@ -1588,37 +1592,45 @@ mod tests {
                 let mut q8k = vec![0u8; q8_k_byte_size(cols).unwrap()];
                 let (mut dq, mut wide) = (vec![0.0f32; cols], vec![0.0f32; cols]);
                 let mut out = vec![f32::NAN; rows];
-                let (r, split) = par::with_threads_for_test(t, || {
+                let (r, split, uneven) = par::with_grain_for_test(chunk * row_bytes, || {
+                    let _scope = par::Scope::begin(t);
                     matmul_quant_rows(ty, &w, rows, cols, &acts, &mut q8k, &mut dq, &mut wide, &mut out)
                 });
                 r.unwrap();
                 assert_eq!(split, u32::from(t > 1), "{ty:?} on {t}");
+                assert_eq!(uneven, u32::from(t > 1 && chunk > 1), "{ty:?} on {t}");
                 out.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
             });
             assert!(results[0].iter().all(|&b| f32::from_bits(b).is_finite()));
-            assert!(results.iter().all(|r| *r == results[0]), "{ty:?}");
+            assert!(results.iter().all(|r| *r == results[0]), "{ty:?} in chunks of {chunk}");
         }
 
-        let (n_q, n_kv, dim, seq) = (6usize, 2usize, 64usize, 11usize);
-        let (q, k, v) = (fp16(n_q * dim), fp16(seq * n_kv * dim), fp16(seq * n_kv * dim));
-        let run = |t: u32, scratch: usize| {
-            let mut logits = vec![f32::NAN; scratch];
-            let mut out = vec![0xFFFFu16; n_q * dim];
-            let (r, split) = par::with_threads_for_test(t, || {
-                gqa_decode_step(&q, &k, &v, n_q, n_kv, dim, seq, &mut logits, &mut out)
-            });
-            r.unwrap();
-            (out, split)
-        };
-        let (want, _) = run(1, seq);
-        for t in threads {
-            for heads in [1, HEADS] {
-                let got = run(t, heads * seq * t as usize);
-                assert_eq!(got, (want.clone(), u32::from(t > 1)), "gqa on {t}, {heads} together");
+        // KV groups of 3, 4 and 8 heads. One lane does a group of 4 as 3 heads
+        // together and one alone; four lanes do it as two pairs, one at a time.
+        let (dim, seq) = (64usize, 11usize);
+        for (n_q, n_kv) in [(6usize, 2usize), (8, 2), (8, 1)] {
+            let (q, k, v) = (fp16(n_q * dim), fp16(seq * n_kv * dim), fp16(seq * n_kv * dim));
+            let run = |t: u32, scratch: usize| {
+                let mut logits = vec![f32::NAN; scratch];
+                let mut out = vec![0xFFFFu16; n_q * dim];
+                let (r, split) = par::with_threads_for_test(t, || {
+                    gqa_decode_step(&q, &k, &v, n_q, n_kv, dim, seq, &mut logits, &mut out)
+                });
+                r.unwrap();
+                (out, split)
+            };
+            let (want, _) = run(1, seq);
+            assert_eq!(run(1, HEADS * seq).0, want, "{n_q}/{n_kv}: {HEADS} heads together");
+            for t in threads {
+                let what = alloc::format!("{n_q}/{n_kv} heads on {t}");
+                for heads in [1, HEADS] {
+                    let got = run(t, heads * seq * t as usize);
+                    assert_eq!(got, (want.clone(), u32::from(t > 1)), "{what}, {heads} together");
+                }
+                // Too little scratch for the lanes: one lane does it all.
+                let short = (seq * t as usize - 1).max(seq);
+                assert_eq!(run(t, short), (want.clone(), 0), "{what}, short scratch");
             }
-            // Too little scratch for the lanes: one lane does it all.
-            let short = (seq * t as usize - 1).max(seq);
-            assert_eq!(run(t, short), (want.clone(), 0), "gqa on {t}, short scratch");
         }
     }
 
