@@ -1918,8 +1918,9 @@ the CPU uses it for its matmul rows and attention heads
   yielding every 50 µs, and then sleeps. Outside a step it sleeps. After 500 ms
   without its CPU reaching the idle loop it sleeps for a tick, because the Pi 5
   CPU supervisor takes a CPU that does not idle for 6 s for dead. `slm threads
-  wait wfe` makes it poll in WFE instead; the two have not been compared on a
-  board yet.
+  wait wfe` makes it poll in WFE instead. The two have been compared on a board
+  only while it throttled, which does not tell them apart
+  ([preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)).
 - **Other tasks on a worker's CPU.** One of priority NORMAL takes turns with
   the worker, a higher one runs first. A lower one gets little while a prompt
   runs: the tick of sleep above and any gap longer than 500 µs. The shells,
@@ -1936,14 +1937,14 @@ the CPU uses it for its matmul rows and attention heads
 | Event | Result |
 |---|---|
 | Worker slow, preempted or descheduled | The caller waits, yielding and then sleeping between looks, for as long as it takes |
-| `kill` or `slm.task_kill` of a worker | Waits for the chunk (`kill_defer.h`), then the task ends. The next step creates it again |
+| `kill` or `slm.task_kill` of a worker | Waits for the chunk (`kill_defer.h`), then the task ends. After 5 s (#1641) it is ended in the chunk, as by raw `task_kill()`. The next step creates it again |
 | Worker ended by raw `task_kill()` in a chunk | Seen from its slot (generation, or TERMINATED and on no CPU). The caller does the whole loop again |
 | Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
-| Prompt stopped, disconnected or killed | Acts between two steps, with the pool free |
-| Caller ended by raw `task_kill()` in a step | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool |
-| `slm unload` after that | Does the same before it frees the model's pages (`cpu_par_stop_dead_loop()`). If a worker is still in a chunk after 2 s, the pages are kept until a reboot, with a WARN. After a raw kill in an SLM forward step this is not reached today: the dead task still holds the model registry lock, on which the unload and the next forward step block. It matters once that lock is recovered (#1641) |
+| Prompt stopped, disconnected or killed | Acts between two steps, with the pool free. A kill that has waited 5 s ends the prompt by force (#1641), as in the next row |
+| Caller ended in a step, by a forced kill or raw `task_kill()` | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool. It waits 1 s at most. If a worker is still in a chunk then, this step and later ones run on the caller's CPU alone until that worker is done, with one WARN |
+| `slm unload` after that | Stops the loop and waits in the same way before it frees the model's pages (`cpu_par_stop_dead_loop()`). If a worker is still in a chunk after 2 s, the pages are kept until a reboot, with a WARN |
 | No memory or task slot for a worker | One WARN; the loops run on the CPUs that have one. Tried again after 2 s |
-| Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs. A kill of the prompt waits too |
+| Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs until it is killed, which takes 5 s. Later prompts run on one CPU |
 | A CPU stops while it holds its own `rq_lock` | Every CPU that needs that run queue spins, with or without a prompt |
 
 A loop done again must give the same bytes, so a loop function stores its

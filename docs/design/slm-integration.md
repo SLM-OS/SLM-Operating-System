@@ -269,8 +269,9 @@ same bits for any K. Query heads that share a KV head stay together where that
 costs no parallelism: with 4 threads Qwen2.5-1.5B gets 4 chunks of 3 heads,
 while SmolLM2-135M's 9 heads in 3 groups get at most 3 times faster. The pool
 itself is described in
-[`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). Speed with
-more than one thread has not been measured on a board yet.
+[`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). For
+the speed with more than one thread there is one
+[preliminary Pi 5 run](../evidence/cpu-par-1170/preliminary-pi5/README.md).
 
 | Weights | Activations | Dot product |
 |---|---|---|

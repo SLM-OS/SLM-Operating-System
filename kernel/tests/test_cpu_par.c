@@ -1039,6 +1039,32 @@ static void test_stop_dead_loop_during_a_takeover(void)
     TEST_ASSERT_EQUAL_UINT32(1u, stats_now().reclaimed);
 }
 
+/* A dead caller's worker that never finishes: the next caller waits for it
+ * once and for a limited time, runs its loops alone, and so do later ones,
+ * without that wait. Once the worker is done the pool is whole again. */
+static void test_next_caller_with_a_stuck_worker(void)
+{
+    NEED_CPUS(3u);
+    start_held_caller(HOLD_SPIN, 90u);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(caller.task, caller.generation));
+    start_caller(MAX_CPUS, 91u);
+    expect_caller_done(91u, true);
+    TEST_ASSERT_EQUAL_UINT32(1u, caller.lanes);
+    const uint64_t t0 = timer_get_count();
+    bool alone = true;
+    for (uint32_t k = 0; k < 20u; k++) {
+        alone = cpu_par_begin(MAX_CPUS) == 1u && alone;
+        cpu_par_end();
+    }
+    const bool slow = past(t0, 500u);
+    hold.release = true;
+    TEST_ASSERT_TRUE(alone);
+    TEST_ASSERT_FALSE_MESSAGE(slow, "every step waited for the stuck worker");
+    TEST_ASSERT_TRUE(cpu_par_stop_dead_loop(5000u));
+    hold.mode = HOLD_NONE;
+    expect_pool_works(WORKER_CPU);
+}
+
 /* Workers killed all the time, both ways, at whatever they are doing. */
 static volatile bool chaos_done;
 static volatile uint32_t chaos_kills;
@@ -1347,6 +1373,62 @@ static void prompt_entry(void *arg)
     prompt.done = true;
 }
 
+/* A prompt killed by force in a forward step because its workers do not
+ * finish (#1641): another session's prompt runs, with the same tokens, and
+ * `slm unload` keeps the model until the workers are out of it. */
+static void test_forced_kill_with_workers_in_the_model(void)
+{
+    NEED_CPUS(3u);
+    const size_t model = (size_t)(slm_golden_tiny_end - slm_golden_tiny_start) / 4096u;
+    load_tiny_with_reference();
+    const int32_t lost = open_session(4u), other = open_session(4u);
+    TEST_ASSERT_TRUE(lost >= 0 && other >= 0);
+    cpu_par_hold_for_test(CPU_PAR_HOLD_WORKER);
+    prompt.done = false;
+    struct task *t = task_create("par_prompt", prompt_entry, (void *)(uintptr_t)lost);
+    TEST_ASSERT_NOT_NULL(t);
+    const uint32_t generation = t->generation;
+    task_set_affinity(t, CALLER_CPU);
+    scheduler_add_task(t);
+    uint64_t t0 = timer_get_count();
+    while (!cpu_par_held_for_test() && !past(t0, 5000u)) {
+        task_sleep_ms(1);
+    }
+    const bool held = cpu_par_held_for_test();
+    const int rc = task_kill_deferring_wait(t, generation, 100u);
+    const bool finished = prompt.done;
+
+    t0 = timer_get_count();
+    const int32_t next = held ? run_prompt((uint32_t)other, 0u) : -99;
+    const uint32_t ms = (uint32_t)((timer_get_count() - t0) * 1000u / timer_get_frequency());
+    const bool same = prompt.count == want_count &&
+                      memcmp(want_ids, prompt.ids, want_count * sizeof(want_ids[0])) == 0;
+    const int32_t closed = rust_slm_session_close((uint32_t)lost) |
+                           rust_slm_session_close((uint32_t)other);
+    const size_t before = pmm_get_free_pages();
+    start_unload();
+    task_sleep_ms(300);
+    const bool early = unload.done || pmm_get_free_pages() >= before + model / 2u;
+    cpu_par_hold_for_test(CPU_PAR_HOLD_NONE);
+    TEST_ASSERT_TRUE(test_wait_flag("unload done", &unload.done, TEST_WAIT_S(5)) >= 0);
+    task_sleep_ms(20);          /* the unload task's own pages */
+    const bool freed = pmm_get_free_pages() >= before + model / 2u;
+    uart_printf("  cpu_par forced kill: held %d, kill %d, next prompt %d in %u ms, unload %d: "
+                "%s while the workers ran, then %s\n", held, rc, (int)next, ms,
+                (int)unload.rc, early ? "freed" : "kept", freed ? "freed" : "kept");
+    TEST_ASSERT_TRUE_MESSAGE(held, "no worker got into the forward step");
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_FORCED, rc);
+    TEST_ASSERT_FALSE(finished);
+    TEST_ASSERT_EQUAL_INT(0, next);
+    TEST_ASSERT_TRUE_MESSAGE(same, "wrong tokens beside the stuck workers");
+    TEST_ASSERT_EQUAL_INT(0, closed);
+    TEST_ASSERT_EQUAL_INT(0, unload.rc);
+    TEST_ASSERT_FALSE_MESSAGE(early, "freed under a running worker");
+    TEST_ASSERT_TRUE(freed);
+    expect_pool_works(WORKER_CPU);
+    unload_tiny();
+}
+
 /* A threaded prompt killed at varying points: the next one runs, with the same
  * tokens, and the pool is free. */
 #define KILLS 10u
@@ -1436,12 +1518,14 @@ int test_suite_cpu_par(void)
     RUN_TEST(test_caller_terminated_in_begin_and_end);
     RUN_TEST(test_worker_cannot_be_created);
     RUN_TEST(test_stop_dead_loop_during_a_takeover);
+    RUN_TEST(test_next_caller_with_a_stuck_worker);
     RUN_TEST(test_workers_killed_at_random);
     RUN_TEST(test_unload_waits_for_a_dead_callers_worker);
     RUN_TEST(test_logits_same_bits_for_any_threads);
     RUN_TEST(test_logits_from_secondary_and_two_tasks);
     RUN_TEST(test_prompts_stop_and_two_sessions);
     RUN_TEST(test_threaded_prompt_killed);
+    RUN_TEST(test_forced_kill_with_workers_in_the_model);
     RUN_TEST(test_logits_with_workers_killed);
 #if defined(FAULT_DUMP_SELFTEST)
     RUN_TEST(test_workers_on_cpus_that_stop);

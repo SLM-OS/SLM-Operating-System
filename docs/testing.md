@@ -413,9 +413,9 @@ missing required tool fails with its name and an optional one only warns.
   that are slow, preempted, killed, terminated or on a CPU that stops (the last
   is simulated: the task masks IRQs and spins), and a caller that is terminated
   in begin, in a loop, while it creates a worker, and in end. `slm unload` must
-  keep a model's pages while a terminated caller's worker is in a chunk (the
-  caller runs a plain loop: a real forward step would leave the registry lock
-  held, #1641).
+  keep a model's pages while a terminated caller's worker is in a chunk. One
+  test kills a real prompt by force (#1641) while its workers are held inside a
+  forward step: another session's prompt must run, and the unload must wait.
   It then runs the small golden model and compares every logit bit for bit with
   one thread, also while its workers are killed, and stops and kills threaded
   prompts. Its `cpu_par:` WARN lines are expected.

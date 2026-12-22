@@ -223,7 +223,9 @@ _Static_assert(RUST_HEAP_MB <= 4096u, "RUST_HEAP_MB cannot exceed 4096 (4 GiB sa
 
 /* CPUs an SLM forward step runs on when `--threads` is not given (#1170,
  * cpu_par.h). The runtime reads it through slm_default_threads(). The Pi 5
- * value is provisional until it is measured on a board. Jetson and x86-64
+ * value is provisional: in a preliminary run pi-5-1 reported under-voltage
+ * with 3 and 4 threads at 2.4 GHz, and 4 were slower than 2
+ * (docs/evidence/cpu-par-1170/preliminary-pi5/). Jetson and x86-64
  * hardware stay at 1 until they are measured; an explicit `--threads K`
  * works there too. QEMU uses 4 so that the test suite runs the threaded
  * path. */

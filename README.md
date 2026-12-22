@@ -90,8 +90,10 @@ boards on 2026-12-15 (UTC) with a rebuild of `602a5e55`.
   71.9-74.1 °C, still rising; room temperature not recorded); the firmware
   starts throttling at about 80 °C, so a longer run or a warmer room may
   throttle.
-  SLM-OS's CPU forward pass can use several CPUs, but that has not been measured
-  on a board ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
+  SLM-OS's CPU forward pass can use several CPUs
+  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)); only a
+  [preliminary run](docs/evidence/cpu-par-1170/preliminary-pi5/README.md) exists,
+  in which the board reported under-voltage with three and four threads.
   [Source](docs/results.md#other-models-the-cpu-path-and-the-pi-5),
   [evidence](docs/evidence/cpu-clock-1544/README.md)
 - **It uses more energy than Linux.** On the Jetson at matched clocks, decoding

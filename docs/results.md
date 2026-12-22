@@ -347,8 +347,10 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   ([#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633)).
   The SLM-OS figures are on one thread; llama.cpp on four threads is 2.4 times
   faster (82.30 tok/s). SLM-OS can use several CPUs since
-  [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170), not yet
-  measured on a board.
+  [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170). Final
+  figures are open: in a
+  [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md) the board
+  reported under-voltage with three and four threads.
 - **No CPU prefill comparison exists** on the Jetson: the llama.cpp `-ngl 0`
   runs used the CUDA build, which offloads prompt evaluation to the GPU, so only
   their decode figures are CPU figures.

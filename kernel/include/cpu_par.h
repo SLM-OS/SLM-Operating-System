@@ -136,6 +136,7 @@ enum cpu_par_hold {
     CPU_PAR_HOLD_SPAWN,         /* a worker is created, not yet queued */
     CPU_PAR_HOLD_END,           /* cpu_par_end(), pool not yet free */
     CPU_PAR_REFUSE_SPAWN,       /* no hold: creating a worker fails */
+    CPU_PAR_HOLD_WORKER,        /* not owners: every worker, in a chunk */
 };
 void cpu_par_hold_for_test(enum cpu_par_hold point);
 /* Whether an owner has stopped there since. */

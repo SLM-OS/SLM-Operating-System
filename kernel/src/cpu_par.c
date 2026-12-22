@@ -56,22 +56,25 @@
  *
  * `kill` and Lua's slm.task_kill of a worker: it is in a kill-deferred
  * section (kill_defer.h) from before it takes a loop until after it finished,
- * so the kill waits for that chunk and nothing is lost. The worker is
- * created again when the next step needs it.
+ * so the kill waits for that chunk and nothing is lost. A chunk that takes
+ * longer than the kill waits (5 s, #1641) is lost with the worker and done
+ * again. The worker is created again when the next step needs it.
  *
- * An owner that is terminated raw in mid-loop leaves the pool claimed and
- * its workers running. They use only the job copy in the pool and what it
- * points to, which is not on the owner's stack (contract) and which nobody
- * frees, since a raw-terminated task runs no destructor. The exception is a
- * model's weights, which `slm unload` frees: it calls
- * cpu_par_stop_dead_loop() first. That, or the next begin, whichever comes
- * first, finds the owner gone, stops its loop after the chunks in progress,
- * waits for the workers and takes the pool over. Until then the pool stays
- * claimed and the workers finish that one loop. A killed prompt doesn't come
- * here: it ends between steps (#1636). Today neither the unload nor the next
- * forward step gets this far after a raw kill in a forward step: they block
- * on the registry lock, which the dead task still holds. The wait matters once
- * that lock is recovered from a dead holder (#1641).
+ * A killed prompt ends between two steps, with the pool free (#1636). One
+ * that does not get there in time is stopped by force (#1641), perhaps in
+ * mid-loop because a worker does not finish. Like any owner that is
+ * terminated raw it leaves the pool claimed and its workers running. They use
+ * only the job copy in the pool and what it points to, which is not on the
+ * owner's stack (contract) and which nobody frees: a task that is stopped
+ * runs no destructor, and the recovery (rust_slm_recover_killed()) gives back
+ * locks, not memory. The exception is a model's weights, which `slm unload`
+ * frees, also with that prompt's registry lock recovered: it calls
+ * cpu_par_stop_dead_loop() first and keeps the pages if a worker is still
+ * reading them. That, or the next begin, whichever comes first, finds the
+ * owner gone, stops its loop after the chunks in progress, waits for the
+ * workers and takes the pool over. Until then the pool stays claimed and the
+ * workers finish that one loop. The wait in begin is bounded too: if a worker
+ * never finishes, the loops of later callers run on their own CPU.
  *
  * While a task waits for a dead owner's workers, pool_owner holds that task
  * with PAR_TAKEOVER set, so that "the owner is alive" alone never passes for
@@ -130,6 +133,8 @@
 /* After a worker could not be created. Each try prints the allocator's own
  * error lines, and a step is one token. */
 #define PAR_SPAWN_RETRY_MS  2000u
+/* cpu_par_begin() waits this long, once, for a dead owner's workers. */
+#define PAR_TAKEOVER_MS     1000u
 
 enum par_state {
     PAR_PARKED = 0,
@@ -193,6 +198,8 @@ static par_id_t lost_task[MAX_CPUS];
 static uint32_t wait_mode;      /* enum cpu_par_wait */
 static bool spawn_failing;      /* owner only: warn when it starts */
 static uint64_t spawn_failed_at;
+/* A dead owner whose workers cpu_par_begin() has waited for in vain. */
+static par_id_t stuck_owner;
 
 /* Owner only, but `busy`, which the refused task counts. */
 static struct {
@@ -324,6 +331,9 @@ static uint32_t run_chunks(uint32_t lane)
         const uint32_t c = __atomic_fetch_add(&job.next, 1u, __ATOMIC_RELAXED);
         if (c >= job.chunks) {
             break;
+        }
+        if (lane != 0) {
+            HOLD_AT(CPU_PAR_HOLD_WORKER);
         }
         const uint64_t begin = (uint64_t)c * job.chunk;
         const uint64_t end = begin + job.chunk;
@@ -512,10 +522,6 @@ static bool join_worker(uint32_t cpu, uint64_t limit)
             __atomic_store_n(&w->state, PAR_IDLE, __ATOMIC_RELEASE);
             break;
         }
-        if (now - start > limit) {
-            finished = false;
-            break;
-        }
         if (cpu_is_lost(cpu) &&
             (tried == 0 || now - tried > us_to_ticks(PAR_KILL_RETRY_MS * 1000u))) {
             /* Not the task the fault stopped, so it waits on the queue of a
@@ -524,6 +530,10 @@ static bool join_worker(uint32_t cpu, uint64_t limit)
             tried = now;
             (void)task_kill(task_of(w->id), generation_of(w->id));
             continue;
+        }
+        if (now - start > limit) {
+            finished = false;
+            break;
         }
         if (now - start < us_to_ticks(PAR_JOIN_YIELD_US)) {
             yield();
@@ -659,9 +669,20 @@ uint32_t cpu_par_begin(uint32_t want)
         mine = __atomic_compare_exchange_n(&pool_owner, &owner, me, false,
                                            __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     } else {
-        mine = owner_is_gone(owner) && take_over(owner, me, PAR_NO_LIMIT);
+        /* Bounded: a worker may never finish, and this task holds the locks
+         * of a prompt. Without the pool the step runs on this CPU alone. The
+         * next steps only look whether that worker is done by now. */
+        const par_id_t gone = owner;
+        const bool looked = __atomic_load_n(&stuck_owner, __ATOMIC_RELAXED) == gone;
+        mine = owner_is_gone(gone) &&
+               take_over(gone, me, looked ? 0u : us_to_ticks(PAR_TAKEOVER_MS * 1000u));
         if (mine) {
             __atomic_store_n(&pool_owner, me, __ATOMIC_RELEASE);
+        } else if (!looked && __atomic_load_n(&pool_owner, __ATOMIC_ACQUIRE) == gone &&
+                   owner_is_gone(gone)) {
+            __atomic_store_n(&stuck_owner, gone, __ATOMIC_RELAXED);
+            WARN("cpu_par: a worker does not finish the loop of an ended task; "
+                 "loops run on one CPU until it does");
         }
     }
     if (!mine) {

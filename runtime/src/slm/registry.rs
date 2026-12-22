@@ -979,11 +979,11 @@ pub fn unload_slm(index: usize) -> Result<(), LoadError> {
     }
     if let Some(ptr) = entry.weight_pages {
         // A forward step holds the registry lock from start to end, so no
-        // live task is in one on this model. A task that was terminated in
-        // one may have left workers that still read these pages (#1170).
-        // Such a task leaves the lock held too, so this can only come up once
-        // the lock is recovered from a dead holder (#1641). The wait only
-        // decides to keep the pages, never to free them.
+        // live task is in one on this model. A prompt that was killed by
+        // force in one (#1641) may have left workers that still read these
+        // pages (#1170), and `lock_registry` above has taken the lock back
+        // from it. The wait only decides to keep the pages, never to free
+        // them.
         if !par::stop_dead_op(DEAD_OP_WAIT_MS) {
             kernel_ffi::print(
                 b"[WARN] slm unload: a worker of a terminated prompt still reads the model; \
