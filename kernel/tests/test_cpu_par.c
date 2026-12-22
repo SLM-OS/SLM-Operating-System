@@ -950,6 +950,7 @@ static void test_caller_terminated_in_begin_and_end(void)
     static const enum cpu_par_hold at[] = {
         CPU_PAR_HOLD_BEGIN, CPU_PAR_HOLD_END, CPU_PAR_HOLD_SPAWN,
     };
+    expect_pool_works(WORKER_CPU);      /* its worker exists */
     for (uint32_t i = 0; i < 2u * sizeof(at) / sizeof(at[0]); i++) {
         const enum cpu_par_hold point = at[i / 2u];
         const bool by_begin = (i & 1u) == 0;
