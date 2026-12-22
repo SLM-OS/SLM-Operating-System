@@ -848,9 +848,9 @@ pub fn forward_one(
         // Each lane needs its own logits. Sized for the whole context at
         // once, so that a longer sequence does not allocate again.
         let logits_len = seq_len.checked_mul(par::lanes())?;
-        if scratch.attn_logits.len() < logits_len {
-            let len = session.max_ctx.max(seq_len).checked_mul(par::lanes())?;
-            scratch.attn_logits.resize(len, 0.0);
+        let whole = session.max_ctx.max(seq_len).checked_mul(par::lanes())?;
+        if scratch.attn_logits.len() < whole {
+            scratch.attn_logits.resize(whole, 0.0);
         }
         let k_view = session.kv.k_view_with_pending(layer)?;
         let v_view = session.kv.v_view_with_pending(layer)?;

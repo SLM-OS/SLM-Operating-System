@@ -40,11 +40,14 @@ slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
 [slm] zero-copy from boot memory, 346 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
-[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
 [slm] ttft=77 ms  decode=53.939 tok/s  total=4804 ms tokens=256 bytes=1376 stop=max
 ```
+
+Builds since #1170 print `threads=1(not used by the GPU program)` in the launch
+line, and the same in `slm stats`, in place of the `threads` text above.
 
 The launch line says which forward path the session got. `backend=GPU
 program(...)` means the whole forward pass runs as one GPU program of 423
@@ -273,7 +276,7 @@ session 0  prompts=1  tokens_in=64  tokens_out=256
     SM tensor-pipe counter: n/a (not read: signal selects are not public)
     ...
   backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
-  threads  : 1(not used by the GPU program)
+  threads  : 4 (stored; forward is single-threaded)
 ```
 
 `tier-1` ops run on tensor cores (HMMA), `tier-2` on the ordinary GPU cores

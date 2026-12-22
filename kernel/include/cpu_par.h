@@ -106,7 +106,7 @@ struct cpu_par_stats {
     uint32_t lost_cpus;         /* mask of CPUs out of the pool after a fault */
     uint64_t step_ns;           /* begin to end, steps with more than one lane */
     uint64_t join_ns;           /* the caller waiting for workers in loops */
-    uint32_t chunks[MAX_CPUS];  /* pieces done: [0] by callers, [cpu] by its worker */
+    uint64_t chunks[MAX_CPUS];  /* pieces done: [0] by callers, [cpu] by its worker */
     uint64_t run_ns[MAX_CPUS];  /* worker of `cpu`: in loops */
     uint64_t wait_ns[MAX_CPUS]; /* ... awake with nothing to do */
 };

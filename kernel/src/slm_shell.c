@@ -791,11 +791,11 @@ static int slm_threads(int argc, char *argv[])
                  (unsigned long)s.spawned, (unsigned long)s.spawn_failures,
                  (unsigned long)s.wakes, (unsigned long)s.naps,
                  (unsigned long)s.reclaimed);
-    shell_printf("caller   : %lu chunks\r\n", (unsigned long)s.chunks[0]);
+    shell_printf("caller   : %llu chunks\r\n", (unsigned long long)s.chunks[0]);
     for (uint32_t c = 1; c < MAX_CPUS; c++) {
         if (s.chunks[c] == 0 && s.wait_ns[c] == 0) continue;
-        shell_printf("CPU %lu    : %lu chunks, %llu us working, %llu us waiting awake\r\n",
-                     (unsigned long)c, (unsigned long)s.chunks[c],
+        shell_printf("CPU %lu    : %llu chunks, %llu us working, %llu us waiting awake\r\n",
+                     (unsigned long)c, (unsigned long long)s.chunks[c],
                      (unsigned long long)(s.run_ns[c] / 1000u),
                      (unsigned long long)(s.wait_ns[c] / 1000u));
     }

@@ -1,0 +1,37 @@
+#1170: two deliberate errors in kernel/src/cpu_par.c, each run once on
+2026-12-21 (QEMU ARM64, 4 CPUs, TEST_FILTER) on top of commit df986124.
+Lines copied from the console; build paths shortened. Each error was one
+changed line and was reverted afterwards.
+
+1. SPLIT ERROR
+   run_chunks(): every chunk but the last leaves out its last item
+   (`(uint32_t)end - 1u` instead of `(uint32_t)end`).
+
+  cpu_par: item 0 of 2: 0 runs, 0x0, want 0x9e3779d0
+    FAILED at kernel/tests/test_cpu_par.c:316 - ok
+  [ITER 1/1]  [FAIL] test_every_item_once_for_any_split (6634 us)
+  cpu_par logits: 1 threads, spin: rc 0, 0 steps, 0 loops shared, 0 posts taken back
+  cpu_par logits: 2 threads, spin: rc 1, 1 steps, 17 loops shared, 3 posts taken back
+    FAILED at kernel/tests/test_cpu_par.c:948
+  [ITER 1/1]  [FAIL] test_logits_same_bits_for_any_threads (481348 us)
+    FAILED at kernel/tests/test_cpu_par.c:980
+  [ITER 1/1]  [FAIL] test_logits_from_secondary_and_two_tasks (58669 us)
+
+2. REMOVED JOIN
+   join_worker() returns at once when the worker is RUNNING
+   (`if (posted != PAR_RUNNING || cpu != 0)`; a worker's CPU is never 0).
+
+  [ITER 1/1]  [PASS] test_every_item_once_for_any_split (15757 us)
+    FAILED at kernel/tests/test_cpu_par.c:613 - the caller gave up on a live worker
+  [ITER 1/1]  [FAIL] test_slow_worker_is_waited_for (2514827 us)
+  cpu_par logits: 1 threads, spin: rc 0, 0 steps, 0 loops shared, 0 posts taken back
+  cpu_par logits: 2 threads, spin: rc 1, 1 steps, 17 loops shared, 2 posts taken back
+    FAILED at kernel/tests/test_cpu_par.c:948
+  [ITER 1/1]  [FAIL] test_logits_same_bits_for_any_threads (561005 us)
+    FAILED at kernel/tests/test_cpu_par.c:980
+  [ITER 1/1]  [FAIL] test_logits_from_secondary_and_two_tasks (143103 us)
+
+   test_every_item_once_for_any_split passed in this run: its items are so
+   short that no worker was still in one when the caller returned.
+
+Without the errors the same tests pass (`make test`, ARM64 and x86-64).

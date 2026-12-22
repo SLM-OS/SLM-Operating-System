@@ -130,7 +130,7 @@ struct par_worker {
     /* Written by the worker only. */
     uint64_t run_ticks CACHE_LINE_ALIGNED;
     uint64_t wait_ticks;
-    uint32_t chunks;
+    uint64_t chunks;
     uint32_t naps;
 } CACHE_LINE_ALIGNED;
 CACHE_LINE_ASSERT_PADDED(struct par_worker);
@@ -171,8 +171,7 @@ static bool spawn_failing;      /* owner only: warn when it starts */
 /* Owner only, but `busy`, which the refused task counts. */
 static struct {
     uint32_t steps, busy, loops, revoked, lost, spawned, spawn_failures, reclaimed, wakes;
-    uint32_t chunks;
-    uint64_t step_ticks, join_ticks;
+    uint64_t chunks, step_ticks, join_ticks;
 } stats;
 
 static inline void relax(void)
@@ -395,8 +394,9 @@ static void spawn_worker(uint32_t cpu)
     w->id = 0;
     __atomic_store_n(&w->state, PAR_IDLE, __ATOMIC_RELAXED);
     __atomic_store_n(&w->asleep, 0u, __ATOMIC_RELAXED);
-    /* The prompts' priority: above it a worker would hold off the other
-     * tasks of its CPU, below it any of them would stop a step. */
+    /* Higher, a worker would hold off the ordinary tasks of its CPU; lower,
+     * any of them would stop a step. The shells, net_pump and the CPU
+     * supervisor are lower, but run on CPU 0, which has no worker. */
     struct task *t = task_create_with_priority(names[cpu], worker_entry, w,
                                                TASK_PRIORITY_NORMAL);
     if (t == NULL) {
@@ -592,6 +592,8 @@ static uint32_t post(uint32_t max)
             __atomic_exchange_n(&w->asleep, 0u, __ATOMIC_SEQ_CST) != 0 &&
             !task_never_runs(w->id)) {
             STAT_ADD(stats.wakes, 1u);
+            /* Killed since the check, with its slot in use again: the new
+             * task gets one early wake, which sleepers must stand anyway. */
             task_sleep_wake(task_of(w->id));
         }
     }

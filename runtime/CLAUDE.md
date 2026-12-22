@@ -46,6 +46,7 @@ runtime/
         ├── mathf.rs     # No-libm scalar math (#141 workaround)
         ├── ops.rs       # Conv2D, MatMul, LayerNorm, GELU, ...
         ├── ops_transformer.rs # Transformer op kernels for the SLM decoder
+        ├── par.rs       # Rows and heads on several CPUs (#1170)
         ├── quant.rs     # Dequantizers, Q8_K activations, Q4_K row dot
         ├── quant_dot.rs # Q5_0, Q8_0 and Q6_K row dots, Q8_0 activations
         ├── fp16.rs      # Bulk FP16 conversion, attention dot and weighted sum

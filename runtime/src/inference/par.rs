@@ -324,9 +324,8 @@ mod tests {
             let _outer = Scope::begin(3);
             let _inner = Scope::begin(5);
             assert_eq!(lanes(), 3, "an inner scope gets the outer one's lanes");
-            // Another test may lower the grain meanwhile, so an op with no
-            // bytes at all stands for a small one.
-            run(&job, 50, 0).unwrap();
+            // Less than two grains.
+            run(&job, 50, 1).unwrap();
         }
         assert_eq!(lanes(), 1);
         assert_eq!(sys::LOOPS.get(), before);

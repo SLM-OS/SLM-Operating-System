@@ -1867,6 +1867,10 @@ the CPU uses it for its matmul rows and attention heads
   CPU supervisor takes a CPU that does not idle for 6 s for dead. `slm threads
   wait wfe` makes it poll in WFE instead; the two have not been compared on a
   board yet.
+- **Other tasks on a worker's CPU.** One of priority NORMAL takes turns with
+  the worker, a higher one runs first. A lower one gets little while a prompt
+  runs: the tick of sleep above and any gap longer than 500 µs. The shells,
+  `net_pump` and the CPU supervisor are lower, but run on CPU 0.
 - **FP state** needs nothing special: the context switch and the trap frame save
   q0-q31, FPCR and FPSR, and every task has FPCR 0.
 - **Work stealing** does not affect workers: a pinned task is never stolen. An
