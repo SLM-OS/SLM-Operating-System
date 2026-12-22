@@ -76,6 +76,42 @@ static void check_rope_coverage(int hd)
     fails += !ok;
 }
 
+/*
+ * slm_add_w8's and slm_swiglu_w8's control flow (#1166): over the whole grid,
+ * every element is written exactly once and none past the end, on at most 64
+ * CTAs. 573440 and 524288 are Qwen's and Llama's SwiGLU at 64 rows.
+ * Only the index arithmetic of slm_chunks.h is the kernels' own here. The loop
+ * and its two branches are a copy, so this cannot see an error in theirs:
+ * ew_w8_check.cu runs the compiled kernels on the board for that.
+ */
+static void check_span_coverage(unsigned total)
+{
+    const unsigned span = SLM_SPAN_OF(total), grid = SLM_SPAN_GRID(total);
+    std::vector<uint8_t> visits(total, 0);
+    bool ok = grid >= 1 && grid <= 64;
+    for (unsigned cta = 0; cta < grid; cta++) {
+        for (unsigned w = 0; w < 8; w++) {
+            for (unsigned l = 0; l < 32; l++) {
+                for (unsigned s = 0; s < span; s++) {
+                    const unsigned i = SLM_SPAN_ELEM(cta, span, s, w, l);
+                    if (i + 1u < total) {
+                        visits[i]++;
+                        visits[i + 1]++;
+                    } else if (i < total) {
+                        visits[i]++;
+                    }
+                }
+            }
+        }
+    }
+    for (uint8_t v : visits) {
+        ok = ok && v == 1;
+    }
+    printf("span coverage total=%-6u grid %2u span %2u every element once: %s\n", total, grid, span,
+           ok ? "PASS" : "FAIL");
+    fails += !ok;
+}
+
 static void cmp_f32(const char *name, const float *got, const std::vector<float> &want, float tol)
 {
     double worst = 0;
@@ -249,6 +285,10 @@ int main(int argc, char **argv)
     }
     for (int hd : {32, 64, 128, 256}) {
         check_rope_coverage(hd);
+    }
+    for (unsigned total : {1u, 2u, 511u, 512u, 513u, 1537u, 8960u, 32767u, 32768u, 32769u, 98304u,
+                           524288u, 573440u}) {
+        check_span_coverage(total);
     }
     check_q4k_map(R.at("q4k.bytes").data());
     check_q6k_map(R.at("q6k.bytes").data());

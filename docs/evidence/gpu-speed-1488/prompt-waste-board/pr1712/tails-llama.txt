@@ -1,0 +1,136 @@
+===== 2026-12-22T17:33:55Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-22T17:33:55Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:33:55Z cmd: slm prompt 0 --raw --max 32 @/tmp/claude-1000/s/108305706556/scratchpad/images/1712/prompts/llama-T65.txt
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Unfortunately, there is no document provided for me to summarize. However, I can try to create a summary based on the text you provided. Here is a five
+[slm] ttft=74 ms  decode=60.317 tok/s  total=588 ms tokens=32 bytes=151 stop=max
+slmos> 
+===== end (669 B, 0.6 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=65  tokens_out=32
+  ttft     : 74 ms
+  prefill  : 65 tokens, 69 ms, 929.4 tok/s
+  decode   : 32 tokens, 513 ms total, 60.3 tok/s
+  stop     : max
+  kv_used  : 96 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (534 B, 0.0 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm prompt 0 --raw --max 32 @/tmp/claude-1000/s/108305706556/scratchpad/images/1712/prompts/llama-T200.txt
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The document describes the current state of the SLM-OS system, which is a bare-metal operating system
+[slm] ttft=223 ms  decode=57.346 tok/s  total=764 ms tokens=32 bytes=155 stop=max
+slmos> 
+===== end (1247 B, 0.8 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=200  tokens_out=32
+  ttft     : 223 ms
+  prefill  : 200 tokens, 218 ms, 914.3 tok/s
+  decode   : 32 tokens, 540 ms total, 57.3 tok/s
+  stop     : max
+  kv_used  : 231 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (539 B, 0.0 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (185 B, 0.1 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:33:56Z cmd: slm prompt 0 --raw --max 32 @/tmp/claude-1000/s/108305706556/scratchpad/images/1712/prompts/llama-T65.txt
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Unfortunately, there is no document provided for me to summarize. Please share the document with me, and I'll be happy to assist you in summarizing it in
+[slm] ttft=16717 ms  decode=3.866 tok/s  total=24735 ms tokens=32 bytes=153 stop=max
+slmos> 
+===== end (675 B, 24.7 s, prompt)
+===== 2026-12-22T17:34:21Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=65  tokens_out=32
+  ttft     : 16717 ms
+  prefill  : 65 tokens, 16712 ms, 3.8 tok/s
+  decode   : 32 tokens, 8017 ms total, 3.8 tok/s
+  stop     : max
+  kv_used  : 96 / 4096
+  peak mem : 898 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 243
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (478 B, 0.0 s, prompt)
+===== 2026-12-22T17:34:21Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:34:21Z cmd: slm prompt 0 --raw --max 32 @/tmp/claude-1000/s/108305706556/scratchpad/images/1712/prompts/llama-T200.txt
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The document describes the current state of the SLM-OS system, which is a bare-metal operating system
+[slm] ttft=51820 ms  decode=3.810 tok/s  total=59956 ms tokens=32 bytes=155 stop=max
+slmos> 
+===== end (1250 B, 60.0 s, prompt)
+===== 2026-12-22T17:35:21Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=200  tokens_out=32
+  ttft     : 51820 ms
+  prefill  : 200 tokens, 51815 ms, 3.8 tok/s
+  decode   : 32 tokens, 8136 ms total, 3.8 tok/s
+  stop     : max
+  kv_used  : 231 / 4096
+  peak mem : 898 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 243
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+===== end (481 B, 0.0 s, prompt)
+===== 2026-12-22T17:35:21Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)

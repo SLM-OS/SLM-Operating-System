@@ -13,6 +13,10 @@
 //! 3. submits one GPFIFO entry and waits without holding a lock;
 //! 4. reads the last position's logits after one L2 evict.
 //!
+//! Only a prompt's last step needs its logits. The earlier ones run a second,
+//! shorter pushbuffer without the final norm and the LM head, and read nothing
+//! back ([`GpuProgram::run_no_logits`], #1166).
+//!
 //! KV append is not a separate op: the K and V projections write straight
 //! into the cache slot of the current position, so nothing is copied.
 //!
@@ -123,6 +127,12 @@ pub const GOLDEN_EXACT_TOLERANCE: f32 = 0.1;
 const BENCH_RMS_EPS: f32 = crate::slm::gguf::DEFAULT_RMS_NORM_EPS;
 /// Keep in step with `slm_prog_encode` and `Q4K_TILE_ROWS` in the kernels.
 const MM_TILE_ROWS: u64 = 15;
+/// Put in `logits[0]` before a step whose logits are read. A NaN no kernel
+/// produces (GPU arithmetic gives the default NaN), so finding it afterwards
+/// means the LM head never wrote and the rest of the buffer is an older
+/// step's (#1166).
+const LOGITS_UNWRITTEN: u32 = 0x7FC5_1A5E;
+const ERR_NO_LOGITS: &str = "GPU step wrote no logits";
 
 extern "C" {
     fn slm_prog_available() -> i32;
@@ -132,12 +142,14 @@ extern "C" {
     fn slm_prog_add(h: i32, shape: u32, op: *const ProgOp) -> i32;
     fn slm_prog_barrier(h: i32, shape: u32) -> i32;
     fn slm_prog_mark(h: i32, shape: u32) -> i32;
+    fn slm_prog_cut(h: i32, shape: u32) -> i32;
     fn slm_prog_finish(h: i32, shape: u32) -> i32;
     fn slm_prog_patch(h: i32, shape: u32, idx: u32, op: *const ProgOp) -> i32;
     fn slm_prog_update(h: i32, shape: u32, idx: u32, op: *const ProgOp) -> i32;
     fn slm_prog_clean(h: i32, p: *const u8, len: usize);
     fn slm_prog_invalidate(h: i32, p: *const u8, len: usize);
     fn slm_prog_run(h: i32, shape: u32, stats: *mut RunStats) -> i32;
+    fn slm_prog_run_cut(h: i32, shape: u32, stats: *mut RunStats) -> i32;
     fn slm_prog_run_marked(h: i32, shape: u32, stats: *mut RunStats, ns: *mut u64, cap: u32) -> i32;
     fn slm_prog_max_batch(simt: bool) -> u32;
     fn slm_prog_profile(h: i32, shape: u32, ns: *mut u64, cap: u32) -> u32;
@@ -544,6 +556,10 @@ pub struct Plan {
     /// Indices of ops with position-dependent cbufs.
     pub patch: Vec<u32>,
     pub batched: bool,
+    /// The first op that only serves the logits: the final norm. Nothing
+    /// before it, and nothing in a later step, reads what it and the LM head
+    /// write.
+    pub logits_from: usize,
 }
 
 struct PlanBuilder {
@@ -557,7 +573,14 @@ struct PlanBuilder {
 impl PlanBuilder {
     fn new(batched: bool) -> Self {
         Self {
-            plan: Plan { ops: Vec::new(), class: Vec::new(), barrier_before: Vec::new(), patch: Vec::new(), batched },
+            plan: Plan {
+                ops: Vec::new(),
+                class: Vec::new(),
+                barrier_before: Vec::new(),
+                patch: Vec::new(),
+                batched,
+                logits_from: 0,
+            },
             mm_class: OpClass::MatmulAttn,
             written: Vec::new(),
             read: Vec::new(),
@@ -710,6 +733,7 @@ pub fn build_plan(d: &ModelDesc, a: &Arena, batched: bool, simt: bool) -> Plan {
         pb.push(add(a.m, Buf::M));
     }
     // Only the last position produces logits.
+    pb.plan.logits_from = pb.plan.ops.len();
     pb.push(norm(
         Ref::DataLastRow { off: a.x, stride: hidden_row },
         d.out_norm,
@@ -813,8 +837,9 @@ pub struct GpuProgram {
     decode_wait_us: u64,
     decode_evict_us: u64,
     decode_wall_ns: u64,
-    prefill_last_gpu_ns: u64,
-    prefill_last_rows: u32,
+    /// The last batched step, (rows, GPU ns): with logits, and without.
+    prefill_last: (u32, u64),
+    prefill_last_cut: (u32, u64),
     pub gpu_ns_total: u64,
     pub wait_us_total: u64,
     pub evict_us_total: u64,
@@ -1041,8 +1066,8 @@ impl GpuProgram {
             decode_wait_us: 0,
             decode_evict_us: 0,
             decode_wall_ns: 0,
-            prefill_last_gpu_ns: 0,
-            prefill_last_rows: 0,
+            prefill_last: (0, 0),
+            prefill_last_cut: (0, 0),
             gpu_ns_total: 0,
             wait_us_total: 0,
             evict_us_total: 0,
@@ -1121,6 +1146,14 @@ impl GpuProgram {
         let mut mark_class = Vec::new();
         let mut cur = plan.class.first().copied().unwrap_or(OpClass::Embed);
         for (i, (op, &bar)) in plan.ops.iter().zip(plan.barrier_before.iter()).enumerate() {
+            if shape == SHAPE_PREFILL && i == plan.logits_from {
+                // From here on, only a step that reads logits runs it.
+                // SAFETY: the handle is ours and open.
+                let rc = unsafe { slm_prog_cut(h, shape) };
+                if rc < 0 {
+                    return Err(rc);
+                }
+            }
             if bar {
                 // SAFETY: the handle is ours and open.
                 let rc = unsafe { slm_prog_barrier(h, shape) };
@@ -1195,6 +1228,18 @@ impl GpuProgram {
     /// logits. Waits with IRQs on, so no spinlock may be held across this
     /// call.
     pub fn run(&mut self, tokens: &[u32], pos: usize, out: &mut Vec<f32>) -> Result<(), &'static str> {
+        self.run_step(tokens, pos, Some(out))
+    }
+
+    /// The same step for a caller that doesn't need the logits: it fills the
+    /// KV cache as [`run`](Self::run) does. A batch leaves out the final norm
+    /// and the LM head; a single row runs the whole decode program, and only
+    /// the copy of the logits is saved.
+    pub fn run_no_logits(&mut self, tokens: &[u32], pos: usize) -> Result<(), &'static str> {
+        self.run_step(tokens, pos, None)
+    }
+
+    fn run_step(&mut self, tokens: &[u32], pos: usize, out: Option<&mut Vec<f32>>) -> Result<(), &'static str> {
         let t0 = crate::kernel_ffi::get_time_ns();
         // The KV cache and RoPE table hold max_ctx positions: past that the
         // GPU would write the next layer's cache (or past the arena).
@@ -1212,9 +1257,15 @@ impl GpuProgram {
 
         let mut stats = RunStats::default();
         let marked = self.profile && shape == SHAPE_DECODE && !self.mark_class.is_empty();
+        let cut = shape == SHAPE_PREFILL && out.is_none();
+        if out.is_some() {
+            self.arm_logits();
+        }
         // SAFETY: the handle is ours; stats and mark_ns outlive the call.
         let rc = unsafe {
-            if marked {
+            if cut {
+                slm_prog_run_cut(self.h, shape, &mut stats)
+            } else if marked {
                 let cap = self.mark_ns.len() as u32;
                 slm_prog_run_marked(self.h, shape, &mut stats, self.mark_ns.as_mut_ptr(), cap)
             } else {
@@ -1233,7 +1284,9 @@ impl GpuProgram {
                 self.last_class_ns[*class as usize] += *ns;
             }
         }
-        self.read_logits(out);
+        if let Some(out) = out {
+            self.read_logits(out)?;
+        }
         if shape == SHAPE_DECODE {
             self.decode_steps += 1;
             self.decode_gpu_ns = self.decode_gpu_ns.wrapping_add(stats.gpu_ns);
@@ -1241,9 +1294,10 @@ impl GpuProgram {
             self.decode_evict_us = self.decode_evict_us.wrapping_add(stats.evict_us);
             let t = crate::kernel_ffi::get_time_ns().wrapping_sub(t0);
             self.decode_wall_ns = self.decode_wall_ns.wrapping_add(t);
+        } else if cut {
+            self.prefill_last_cut = (rows, stats.gpu_ns);
         } else {
-            self.prefill_last_gpu_ns = stats.gpu_ns;
-            self.prefill_last_rows = rows;
+            self.prefill_last = (rows, stats.gpu_ns);
         }
         self.steps += 1;
         self.tokens += rows as u64;
@@ -1298,16 +1352,34 @@ impl GpuProgram {
         Ok(())
     }
 
-    fn read_logits(&mut self, out: &mut Vec<f32>) {
+    /// Mark the logits unwritten, so `read_logits` can tell this step's from
+    /// an older one's.
+    fn arm_logits(&mut self) {
+        let p = (self.data_cpu + self.arena.logits as usize) as *mut u32;
+        // SAFETY: the logits buffer holds `vocab` (at least one) f32s, 256 B
+        // aligned, and no step of this program is running.
+        unsafe {
+            p.write(LOGITS_UNWRITTEN);
+            slm_prog_clean(self.h, p as *const u8, 4);
+        }
+    }
+
+    /// Copy the step's logits to `out`, or empty it and fail if the LM head
+    /// didn't write them.
+    fn read_logits(&mut self, out: &mut Vec<f32>) -> Result<(), &'static str> {
         let n = self.dims.vocab as usize;
         let p = (self.data_cpu + self.arena.logits as usize) as *const u8;
+        out.clear();
         // SAFETY: the logits buffer holds `vocab` f32s, 256 B aligned, and
         // the GPU is done with it: slm_prog_run returned after an evict.
         unsafe {
             slm_prog_invalidate(self.h, p, n * 4);
-            out.clear();
+            if (p as *const u32).read() == LOGITS_UNWRITTEN {
+                return Err(ERR_NO_LOGITS);
+            }
             out.extend_from_slice(core::slice::from_raw_parts(p as *const f32, n));
         }
+        Ok(())
     }
 
     /// Copy of the KV cache's FP16 rows, for tests of what a step wrote.
@@ -1360,14 +1432,16 @@ impl GpuProgram {
         let mut line = String::new();
         let _ = write!(
             line,
-            "[slm] decode {} steps: gpu {} us, wait {} us, evict {} us, whole step {} us; last prefill {} rows gpu {} us\n\0",
+            "[slm] decode {} steps: gpu {} us, wait {} us, evict {} us, whole step {} us; last prefill {} rows gpu {} us, without logits {} rows gpu {} us\n\0",
             self.decode_steps,
             self.decode_gpu_ns / 1000 / n,
             self.decode_wait_us / n,
             self.decode_evict_us / n,
             self.decode_wall_ns / 1000 / n,
-            self.prefill_last_rows,
-            self.prefill_last_gpu_ns / 1000
+            self.prefill_last.0,
+            self.prefill_last.1 / 1000,
+            self.prefill_last_cut.0,
+            self.prefill_last_cut.1 / 1000
         );
         crate::kernel_ffi::print(line.as_bytes());
         // One line per (kernel, output width), summed over the layers.
@@ -1758,6 +1832,19 @@ pub fn golden_run(model: u32, rec: &[u8], batched: bool, rep: &mut GoldenReport)
     };
     let mut pos = 0usize;
     if batched && ids.len() >= 2 && (prog.max_batch as usize) >= ids.len() {
+        // As a prompt longer than a batch: a step without logits (#1166), then
+        // one with. The fixture's prompt is short, so its greedy tokens go in
+        // too. First, while the KV cache is empty, so the second step has only
+        // the first one's rows to attend to.
+        let fed: Vec<u32> = ids.iter().chain(tokens.iter()).copied().take(steps.min(prog.max_batch as usize)).collect();
+        let half = fed.len() / 2;
+        if half >= 2 {
+            prog.run_no_logits(&fed[..half], 0)?;
+            prog.reference_step(&mem, &fed[..half], 0, &mut exact)?;
+            prog.run(&fed[half..], half, &mut out)?;
+            prog.reference_step(&mem, &fed[half..], half, &mut exact)?;
+            compare(fed.len() - 1, &out, &exact, rep);
+        }
         prog.run(&ids, 0, &mut out)?;
         prog.reference_step(&mem, &ids, 0, &mut exact)?;
         pos = ids.len();
@@ -2442,6 +2529,8 @@ pub mod soft {
         pub step: Vec<u8>,
         pub shapes: [Vec<(ProgOp, usize)>; 2],
         pub barriers: [Vec<usize>; 2],
+        /// Launches before each shape's cut.
+        pub cuts: [Option<usize>; 2],
         pub runs: u32,
         pub open: bool,
     }
@@ -2463,6 +2552,13 @@ pub mod soft {
         /// (the first op's rows), across programs.
         pub opens: u32,
         pub run_rows: Vec<u32>,
+        /// Which of those left out the final norm and the LM head (#1166).
+        pub run_cut: Vec<bool>,
+        /// A whole prefill run does only what comes before the cut: logits
+        /// that are an older step's.
+        pub whole_runs_stop_at_cut: bool,
+        /// During the first run, ask this session to stop.
+        pub stop_session: Option<u32>,
         /// Run every RoPE op half-split, whatever its pairing flag: the
         /// GPU program before #1431, for the fixture's fail-before test.
         pub force_rope_half_split: bool,
@@ -2488,6 +2584,9 @@ pub mod soft {
         defer_close: false,
         opens: 0,
         run_rows: Vec::new(),
+        run_cut: Vec::new(),
+        whole_runs_stop_at_cut: false,
+        stop_session: None,
         force_rope_half_split: false,
     });
 
@@ -2502,6 +2601,9 @@ pub mod soft {
             defer_close: false,
             opens: 0,
             run_rows: Vec::new(),
+            run_cut: Vec::new(),
+            whole_runs_stop_at_cut: false,
+            stop_session: None,
             force_rope_half_split: false,
         };
         finish_deferred_closes();
@@ -2555,6 +2657,7 @@ pub mod soft {
             step,
             shapes: [Vec::new(), Vec::new()],
             barriers: [Vec::new(), Vec::new()],
+            cuts: [None, None],
             runs: 0,
             open: true,
         };
@@ -2618,6 +2721,14 @@ pub mod soft {
     extern "C" fn slm_prog_mark(_h: i32, _shape: u32) -> i32 {
         0
     }
+    #[no_mangle]
+    extern "C" fn slm_prog_cut(_h: i32, shape: u32) -> i32 {
+        let mut g = STATE.lock().unwrap();
+        let s = g.as_mut().unwrap();
+        let at = s.shapes[shape as usize].len();
+        assert!(s.cuts[shape as usize].replace(at).is_none(), "cut twice");
+        0
+    }
     /// One microsecond per interval, so a test can add up what reaches a class.
     #[no_mangle]
     extern "C" fn slm_prog_run_marked(h: i32, shape: u32, stats: *mut RunStats, ns: *mut u64, cap: u32) -> i32 {
@@ -2649,8 +2760,19 @@ pub mod soft {
     extern "C" fn slm_prog_invalidate(_h: i32, _p: *const u8, _len: usize) {}
     #[no_mangle]
     extern "C" fn slm_prog_run(_h: i32, shape: u32, _stats: *mut RunStats) -> i32 {
+        run_ops(shape, false)
+    }
+    #[no_mangle]
+    extern "C" fn slm_prog_run_cut(_h: i32, shape: u32, _stats: *mut RunStats) -> i32 {
+        run_ops(shape, true)
+    }
+
+    fn run_ops(shape: u32, cut: bool) -> i32 {
         let mut g = STATE.lock().unwrap();
         let s = g.as_mut().unwrap();
+        let Some(cut_at) = s.cuts[shape as usize].or((!cut).then_some(usize::MAX)) else {
+            return -1; // as the kernel's: no cut in this shape
+        };
         let run = s.runs;
         s.runs += 1;
         {
@@ -2663,9 +2785,17 @@ pub mod soft {
                 }
             }
             k.run_rows.push(s.shapes[shape as usize].first().map_or(0, |x| x.0.rows));
+            k.run_cut.push(cut);
+            if let Some(sid) = k.stop_session.take() {
+                crate::slm::session::request_stop(sid as usize).unwrap();
+            }
         }
-        let half_split = KNOBS.lock().unwrap().force_rope_half_split;
-        let ops: Vec<ProgOp> = s.shapes[shape as usize].iter().map(|x| x.0).collect();
+        let (half_split, lose_tail) = {
+            let k = KNOBS.lock().unwrap();
+            (k.force_rope_half_split, k.whole_runs_stop_at_cut)
+        };
+        let n = if cut || lose_tail { cut_at } else { usize::MAX };
+        let ops: Vec<ProgOp> = s.shapes[shape as usize].iter().take(n).map(|x| x.0).collect();
         for op in &ops {
             if half_split && op.kernel == Kernel::Rope as u32 {
                 exec(s, &ProgOp { scal: [0, 0], ..*op });
@@ -2694,7 +2824,7 @@ pub mod soft {
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::slm::golden::Records;
     use crate::slm::registry::{self, load_slm, reset_for_tests, with_loaded_slm};
@@ -2945,6 +3075,15 @@ mod tests {
         .unwrap()
         .map_err(|_| ())
         .expect("build")
+    }
+
+    /// For the decoder's tests: `f` on the tiny model's program.
+    pub(crate) fn with_tiny_program(f: impl FnOnce(&mut GpuProgram)) {
+        soft::reset_knobs();
+        let mut p = build_tiny(load_tiny(), 16);
+        f(&mut p);
+        drop(p);
+        reset_for_tests();
     }
 
     fn step_prog(p: &mut GpuProgram, _model: u32, toks: &[u32], pos: usize, out: &mut Vec<f32>) {
@@ -3306,6 +3445,195 @@ mod tests {
         reset_for_tests();
     }
 
+    /// #1166: the cut keeps every op whose output a later step or the KV cache
+    /// needs, and drops the two that only make logits.
+    #[test]
+    fn logits_cut_drops_the_final_norm_and_the_lm_head() {
+        let d = fake_desc(QWEN_1_5B);
+        let a = Arena::compute(&d.dims, 4096, 64).unwrap();
+        for batched in [false, true] {
+            let p = build_plan(&d, &a, batched, false);
+            assert_eq!(p.logits_from, p.ops.len() - 2);
+            let (body, tail) = p.ops.split_at(p.logits_from);
+            assert_eq!(tail[0].kernel, Kernel::RmsNorm);
+            assert_eq!(tail[1].writes, [Buf::Logits]);
+            assert!(body.iter().all(|o| !o.writes.contains(&Buf::Logits)));
+            for li in 0..28 {
+                assert!(body.iter().any(|o| o.writes.contains(&Buf::KvK(li))));
+                assert!(body.iter().any(|o| o.writes.contains(&Buf::KvV(li))));
+            }
+            // What the tail writes, the next step writes before reading.
+            for b in tail.iter().flat_map(|o| o.writes.iter()) {
+                let r = body.iter().position(|o| o.reads.contains(b)).unwrap_or(usize::MAX);
+                let w = body.iter().position(|o| o.writes.contains(b)).unwrap_or(0);
+                assert!(w < r, "{b:?} is read before it is written");
+            }
+        }
+    }
+
+    /// The fixture's prompt is three tokens; with its greedy reply there are
+    /// enough to split.
+    fn long_ids() -> Vec<u32> {
+        let r = rec();
+        let mut ids = r.u32s("prompt.ids").unwrap();
+        ids.extend(r.u32s("greedy.tokens").unwrap());
+        assert!(ids.len() >= 6);
+        ids
+    }
+
+    /// A fresh session's answer to a prompt of several batches, with the
+    /// prompt's token count and the path it ended on. `gpu_mode` as in
+    /// `rust_slm_session_configure`: 1 the CPU, 2 the program. The two paths'
+    /// answers differ on this model (they round differently, and it is
+    /// nearly random), so each is compared with its own.
+    fn ask(gpu_mode: u32) -> (Vec<u32>, usize, ForwardPath) {
+        let model = load_tiny();
+        let sid = open_session(model);
+        assert_eq!(crate::rust_slm_session_configure(sid, gpu_mode, 4), 0);
+        let got = prompt_on_session(sid, b"hello the hello the hello the hello", 6);
+        let snap = snapshot(sid);
+        assert_eq!(crate::rust_slm_session_close(sid), 0);
+        (got, snap.tokens_in as usize, snap.path)
+    }
+
+    /// #1166: a step without logits leaves the same KV cache, so the step
+    /// after it gives bit for bit what it gives after a whole step. It
+    /// doesn't touch the logits.
+    #[test]
+    fn run_no_logits_fills_the_cache_as_run_does() {
+        soft::reset_knobs();
+        let model = load_tiny();
+        let ids = long_ids();
+        let head = ids.len() - 2;
+        let (mut whole, mut cut, mut scrap) = (Vec::new(), Vec::new(), Vec::new());
+        let mut p = build_tiny(model, 64);
+        p.run(&ids[..head], 0, &mut scrap).unwrap();
+        p.run(&ids[head..], head, &mut whole).unwrap();
+        drop(p);
+        let mut p = build_tiny(model, 64);
+        let logits = p.data_ptr() + p.arena.logits as usize;
+        p.run_no_logits(&ids[..head], 0).unwrap();
+        // SAFETY: inside the program's data region.
+        assert_eq!(unsafe { (logits as *const u32).read() }, 0, "nothing wrote the logits");
+        p.run(&ids[head..], head, &mut cut).unwrap();
+        assert_eq!(whole, cut);
+        assert_eq!(soft::knobs().run_cut, [false, false, true, false]);
+        assert_eq!(p.history, ids, "a replay needs the rows of both");
+        drop(p);
+        reset_for_tests();
+    }
+
+    /// #1166: only the last batch of a prompt makes logits, every decode step
+    /// does, and every way to split the prompt gives the same output as one
+    /// batch.
+    #[test]
+    fn only_the_last_prompt_batch_makes_logits() {
+        soft::reset_knobs();
+        let (want, n_ids, _) = ask(2);
+        assert!(n_ids >= 6 && want.len() >= 6, "{n_ids} {want:?}");
+        assert!(soft::knobs().run_cut.iter().all(|&c| !c), "one batch: every step has logits");
+        for max_batch in 2..n_ids as u32 {
+            soft::reset_knobs();
+            soft::knobs().max_batch = max_batch;
+            let (got, _, path) = ask(2);
+            assert_eq!(got, want, "max_batch {max_batch}");
+            assert_eq!(path, ForwardPath::Program);
+            let prompt_steps = n_ids.div_ceil(max_batch as usize);
+            let k = soft::knobs();
+            assert!(k.run_cut.len() > prompt_steps);
+            for (i, &cut) in k.run_cut.iter().enumerate() {
+                assert_eq!(cut, i + 1 < prompt_steps, "max_batch {max_batch} run {i}: {:?}", k.run_rows);
+            }
+        }
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
+    /// #1166: a whole step whose LM head never ran leaves an older step's
+    /// logits in the arena. The step fails instead of returning them, and the
+    /// session gives the right output on the CPU.
+    #[test]
+    fn stale_logits_are_refused() {
+        soft::reset_knobs();
+        let model = load_tiny();
+        let r = rec();
+        let ids = long_ids();
+        let mut out = Vec::new();
+        let mut p = build_tiny(model, 64);
+        p.run(&ids[..2], 0, &mut out).unwrap();
+        assert!(!out.is_empty());
+        soft::knobs().whole_runs_stop_at_cut = true;
+        assert_eq!(p.run(&ids[2..4], 2, &mut out), Err(ERR_NO_LOGITS));
+        assert!(out.is_empty(), "no old logits to sample from");
+        assert!(!p.channel_recovered());
+        drop(p);
+
+        let want = r.u32s("greedy.tokens").unwrap();
+        let sid = open_session(model);
+        assert_eq!(crate::rust_slm_session_configure(sid, 2, 4), 0);
+        let got = prompt_on_session(sid, r.get("prompt.text").unwrap(), want.len() as u32);
+        assert_eq!(got, want);
+        let snap = snapshot(sid);
+        assert_eq!((snap.path, snap.gpu_note), (ForwardPath::Cpu, Some(ERR_NO_LOGITS)));
+        assert_eq!(crate::rust_slm_session_close(sid), 0);
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
+    /// #1166: a prompt step without logits fails. The recovered channel
+    /// replays it without logits; the CPU path takes over with the same
+    /// output. Either way the prompt's last step still has its logits.
+    #[test]
+    fn a_failed_step_without_logits_changes_nothing() {
+        soft::reset_knobs();
+        let (on_gpu, n_ids, _) = ask(2);
+        // A fallback this early replays everything, so all of it is the CPU's.
+        let (on_cpu, _, _) = ask(1);
+        assert!(n_ids > 5, "runs 0 and 1 below must be steps without logits");
+        for (run, rc, path, want) in [
+            (0, ERR_RECOVERED, ForwardPath::Program, &on_gpu),
+            (1, ERR_RECOVERED, ForwardPath::Program, &on_gpu),
+            (0, -6, ForwardPath::Cpu, &on_cpu),
+            (1, -6, ForwardPath::Cpu, &on_cpu),
+        ] {
+            soft::reset_knobs();
+            {
+                let mut k = soft::knobs();
+                k.max_batch = 2;
+                k.fail_run = Some((run, rc));
+            }
+            let (got, _, ended_on) = ask(2);
+            assert_eq!(&got, want, "run {run} rc {rc}");
+            assert_eq!(ended_on, path, "run {run} rc {rc}");
+        }
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
+    /// #1166: a stop that arrives during a step without logits. The step fed
+    /// its tokens, so they count, and the prompt ends as stopped.
+    #[test]
+    fn stop_during_a_step_without_logits() {
+        soft::reset_knobs();
+        let model = load_tiny();
+        let sid = open_session(model);
+        {
+            let mut k = soft::knobs();
+            k.max_batch = 2;
+            k.stop_session = Some(sid);
+        }
+        assert_eq!(crate::rust_slm_session_configure(sid, 2, 4), 0);
+        let got = prompt_on_session(sid, rec().get("prompt.text").unwrap(), 4);
+        assert!(got.is_empty());
+        let snap = snapshot(sid);
+        assert_eq!(snap.last_stop_reason, session::StopReason::Stopped);
+        assert_eq!((snap.tokens_in, snap.kv_len, snap.gpu_tokens), (2, 2, 2));
+        assert_eq!(soft::knobs().run_cut, [true]);
+        assert_eq!(crate::rust_slm_session_close(sid), 0);
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
     /// #1171: a step timed out and the kernel recovered the channel. The
     /// session builds its program again, replays its steps on it with the
     /// same rows in the same order, and carries on on the GPU: same output,
@@ -3464,8 +3792,11 @@ mod tests {
         assert_eq!(rep.exact_first_bad_step, -1, "{rep:?}");
         assert!(rep.exact_max_err_milli < 100, "{rep:?}");
         let mut rep = GoldenReport::default();
+        soft::knobs().run_cut.clear();
         golden_run(model, GREEDY, true, &mut rep).unwrap();
         assert_eq!(rep.first_bad_step, -1, "{rep:?}");
+        // The batched run also covers a step without logits (#1166).
+        assert_eq!(soft::knobs().run_cut[..3], [true, false, false]);
 
         // Failing the first step is reported as an error, not a pass.
         soft::KNOBS.lock().unwrap().fail_run = Some((0, -6));

@@ -1,0 +1,34 @@
+===== 2026-12-22T17:45:56Z cmd: slm gpu golden
+slm gpu golden
+slm gpu golden: PASS, 10 steps, 10 same top token, vs llama.cpp max 1423 milli (first over 1500 at step -1), vs exact max 21 milli (first over 100 at step -1), 176 us/token
+slmos> 
+===== end (197 B, 0.1 s, prompt)
+===== 2026-12-22T17:45:56Z cmd: slm gpu golden batch
+slm gpu golden batch
+slm gpu golden: PASS, 9 steps, 9 same top token, vs llama.cpp max 1428 milli (first over 1500 at step -1), vs exact max 22 milli (first over 100 at step -1), 95 us/token
+slmos> 
+===== end (200 B, 0.2 s, prompt)
+===== 2026-12-22T17:45:56Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 368 ms
+slmos> 
+===== end (300 B, 0.4 s, prompt)
+===== 2026-12-22T17:45:56Z cmd: slm golden 0
+slm golden 0
+slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token (first miss at step -1), vs exact max 39 milli (first over 100 at step -1, logit -1: got 0 want 0 milli), 17930 us/token
+slmos> 
+===== end (256 B, 1.8 s, prompt)
+===== 2026-12-22T17:45:58Z cmd: slm golden 0 batch
+slm golden 0 batch
+slm golden: PASS (GPU program, batch), 2 cases, largest step 64 rows, 14 steps, 14 with llama.cpp's top token (first miss at step -1), vs exact max 41 milli (first over 100 at step -1, logit -1: got 0 want 0 milli), 1730 us/token
+slmos> 
+===== end (258 B, 0.7 s, prompt)
+===== 2026-12-22T17:45:59Z cmd: slm golden 0 drop-bias
+slm golden 0 drop-bias
+slm golden: FAIL (GPU program, per token, drop-bias), 2 cases, largest step 1 rows, 12 steps, 4 with llama.cpp's top token (first miss at step 0), vs exact max 28821 milli (first over 100 at step 0, logit 0: got 5287 want 9040 milli), 17933 us/token
+slm golden: mutation zeroed 8192 bias bytes, restored: yes
+Command returned error: -1
+slmos> 
+===== end (370 B, 1.8 s, prompt)
