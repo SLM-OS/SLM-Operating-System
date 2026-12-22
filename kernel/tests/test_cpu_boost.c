@@ -2370,6 +2370,7 @@ static void test_busy_window(void)
         TEST_IGNORE_MESSAGE("every slot has a CPU");
     }
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    cpu_boost_set_period_for_test(TEST_PERIOD_MS);
     const uint64_t window = timer_get_frequency() * TEST_PERIOD_MS / 1000u;
     volatile uint32_t *idle = &sched_diag[c].idle_loops;
     volatile uint32_t *tick = &sched_diag[c].tick;
