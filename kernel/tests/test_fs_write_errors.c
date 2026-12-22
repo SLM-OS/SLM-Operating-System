@@ -224,6 +224,7 @@ static void teardown(void)
 
 static bool setup(void)
 {
+    teardown();             /* what a test that failed left behind */
     disk = ramdisk_create("test_werr", 4096, 64);
     mnt = disk ? littlefs_mount_at(MNT, disk, true) : NULL;
     session = shell_session_alloc();
@@ -254,10 +255,22 @@ static int read_file(struct lfs_mount *m, const char *path, char *buf, size_t ca
 
 static bool holds(const char *want, size_t len)
 {
-    static char buf[6000];
+    static char buf[160000];
     return read_file(mnt, "/f", buf, sizeof(buf)) == (int)len &&
            memcmp(buf, want, len) == 0;
 }
+
+/* Where xput-bin keeps an upload of /f until it is complete. */
+#define PART "/f.xput-tmp"
+
+static int size_of(const char *path)
+{
+    struct lfs_entry_info info;
+    const int err = littlefs_stat_path(mnt, path, &info);
+    return err < 0 ? err : (int)info.size;
+}
+
+static int root_entries(struct lfs_mount *m);
 
 static bool all_handles_free(void)
 {
@@ -286,9 +299,11 @@ struct write_case {
     const char *claim;          /* printed on success only */
     const char *close_error;    /* printed when the close failed; NULL = the
                                  * close of this command has nothing to write */
+    bool        else_before;    /* /f holds `before` or `after`, nothing else */
 };
 
 static char src[5000];          /* more than LittleFS keeps in its cache */
+static char big[140000];        /* more than one 128 KB block of xput-bin */
 
 static void sweep(const struct write_case *c)
 {
@@ -318,14 +333,16 @@ static void sweep(const struct write_case *c)
 
         const bool saved = holds(c->after, c->after_len);
         const bool claimed = strstr(peer.out, c->claim) != NULL;
+        const bool torn = c->else_before && !saved &&
+                          !holds(c->before, strlen(c->before));
         if (Unity.current_test_failed) {
             return;
         }
         if ((rc == 0) != claimed || (rc == 0 && !saved) || (!hit && rc != 0) ||
-            !all_handles_free()) {
+            torn || !all_handles_free()) {
             uart_snprintf(msg, sizeof(msg),
-                          "`%s`, write %u fails: rc=%d claimed=%d saved=%d",
-                          c->cmd, k, rc, claimed, saved);
+                          "`%s`, write %u fails: rc=%d claimed=%d saved=%d torn=%d",
+                          c->cmd, k, rc, claimed, saved, torn);
             unity_fail(__FILE__, __LINE__, msg);
             return;
         }
@@ -434,7 +451,15 @@ static void test_xput_bin_reports_failed_close(void)
         .after = "new", .after_len = 3, .claim = "XPUT-BIN done",
         .close_error = "XPUT-BIN err received=0 reason=close\r\n",
     };
+    static const struct write_case over_larger = {
+        .before = "an older, longer file",
+        .cmd = "xput-bin " MNT "/f 3", .payload = "new",
+        .after = "new", .after_len = 3, .claim = "XPUT-BIN done",
+        .close_error = "XPUT-BIN err received=0 reason=close\r\n",
+        .else_before = true,
+    };
     run_case(&c);
+    run_case(&over_larger);
 
     /* The peer drops after 3 of 5 bytes and the card refuses them: the error
      * line must not count them as stored. */
@@ -445,21 +470,21 @@ static void test_xput_bin_reports_failed_close(void)
         TEST_ASSERT_TRUE(shell_execute("xput-bin " MNT "/f 5") != 0);
         arm(0);
         TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN err received=0 reason=closed\r\n"));
-        TEST_ASSERT_TRUE(holds("", 0));
+        TEST_ASSERT_TRUE(size_of("/f") < 0);
 
-        /* With a working card they are stored and counted. */
+        /* With a working card they are stored and counted, beside the file. */
         peer.payload = "new";
         peer.payload_left = 3;
         peer.fail_after_read = false;
         TEST_ASSERT_TRUE(shell_execute("xput-bin " MNT "/f 5") != 0);
         TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN err received=3 reason=closed\r\n"));
-        TEST_ASSERT_TRUE(holds("new", 3));
+        TEST_ASSERT_TRUE(size_of("/f") < 0);
+        TEST_ASSERT_EQUAL_INT(3, size_of(PART));
     }
     teardown();
 
     /* The card refuses the second block (a block is 128 KB): the first one was
      * taken, but LittleFS drops it with the failed file. */
-    static char big[140000];
     if (setup()) {
         peer.payload = big;
         peer.payload_left = sizeof(big);
@@ -467,7 +492,155 @@ static void test_xput_bin_reports_failed_close(void)
         TEST_ASSERT_TRUE(shell_execute("xput-bin " MNT "/f 140000") != 0);
         arm(0);
         TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN err received=0 reason=write\r\n"));
+        TEST_ASSERT_TRUE(size_of("/f") < 0);
+    }
+    teardown();
+}
+
+/* ---- xput-bin and a file that is already there (#1706) ---- */
+
+static uint32_t fnv1a32(const char *data, size_t len)
+{
+    uint32_t h = 0x811C9DC5u;
+    for (size_t i = 0; i < len; i++) {
+        h = (h ^ (uint8_t)data[i]) * 0x01000193u;
+    }
+    return h;
+}
+
+/* Run `cmd` with a peer that sends `len` bytes and then closes. */
+static int upload(const char *cmd, const char *payload, size_t len)
+{
+    peer.len = 0;
+    peer.out[0] = '\0';
+    peer.payload = payload;
+    peer.payload_left = len;
+    return shell_execute(cmd);
+}
+
+/* An upload of the same path with other contents: the file must become what
+ * was sent, whatever the size of the old one, and all of it must be asked
+ * for. The host tool of before #1706 sends this command too. */
+static void test_xput_bin_replaces_other_contents(void)
+{
+    static const char *const old[] = { "OLD-DATA", "OLD", "OLD-DATA, longer", "" };
+
+    if (setup()) {
+        for (size_t i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
+            TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/f", old[i], strlen(old[i])));
+            TEST_ASSERT_EQUAL_INT(0, upload("xput-bin " MNT "/f 8", "new-data", 8));
+            TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN ready offset=0\r\n"));
+            TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN done size=8\r\n"));
+            TEST_ASSERT_TRUE(holds("new-data", 8));
+            TEST_ASSERT_EQUAL_INT(1, root_entries(mnt));
+        }
+        /* To an empty file, and a directory is not replaced. */
+        TEST_ASSERT_EQUAL_INT(0, upload("xput-bin " MNT "/f 0", "", 0));
         TEST_ASSERT_TRUE(holds("", 0));
+        TEST_ASSERT_EQUAL_INT(0, littlefs_mkdir(mnt, "/d"));
+        TEST_ASSERT_TRUE(upload("xput-bin " MNT "/d 3", "new", 3) != 0);
+        TEST_ASSERT_NULL(strstr(peer.out, "ready"));
+        TEST_ASSERT_EQUAL_INT(2, root_entries(mnt));
+    }
+    teardown();
+}
+
+static void fill_big(void)
+{
+    for (size_t i = 0; i < sizeof(big); i++) {
+        big[i] = (char)(i * 7u + i / 251u);
+    }
+}
+
+/* A cut upload goes on where it stopped only if the caller's checksum matches
+ * the partial copy; anything else starts at 0. */
+static void test_xput_bin_resumes_a_proven_prefix(void)
+{
+    static const uint32_t cut = 135000;
+    const uint32_t len = sizeof(big);
+    char cmd[96];
+
+    fill_big();
+    const uint32_t sum = fnv1a32(big, cut);
+    const struct {
+        uint32_t have;
+        uint32_t sum;
+        uint32_t offset;
+    } tries[] = {
+        { cut, sum, cut },
+        { cut, sum ^ 1u, 0 },                       /* other contents */
+        { cut - 1, fnv1a32(big, cut - 1), 0 },      /* not the size it has */
+        { 0, 0x811C9DC5u, 0 },
+    };
+
+    if (setup()) {
+        for (size_t i = 0; i < sizeof(tries) / sizeof(tries[0]); i++) {
+            TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/f", "old", 3));
+            TEST_ASSERT_TRUE(upload("xput-bin " MNT "/f 140000", big, cut) != 0);
+            TEST_ASSERT_NOT_NULL(strstr(peer.out,
+                                        "XPUT-BIN err received=135000 reason=closed\r\n"));
+            TEST_ASSERT_TRUE(holds("old", 3));
+            TEST_ASSERT_EQUAL_INT((int)cut, size_of(PART));
+
+            uart_snprintf(cmd, sizeof(cmd), "xput-bin " MNT "/f %u %u %u",
+                          (unsigned)len, (unsigned)tries[i].have, (unsigned)tries[i].sum);
+            const uint32_t from = tries[i].offset;
+            TEST_ASSERT_EQUAL_INT(0, upload(cmd, big + from, len - from));
+            uart_snprintf(cmd, sizeof(cmd), "XPUT-BIN ready offset=%u\r\n", (unsigned)from);
+            TEST_ASSERT_NOT_NULL(strstr(peer.out, cmd));
+            TEST_ASSERT_TRUE(holds(big, len));
+            TEST_ASSERT_EQUAL_INT(1, root_entries(mnt));
+        }
+
+        /* All of it arrived before the cut: nothing is left to send. */
+        TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, PART, "new", 3));
+        uart_snprintf(cmd, sizeof(cmd), "xput-bin " MNT "/f 3 3 %u",
+                      (unsigned)fnv1a32("new", 3));
+        TEST_ASSERT_EQUAL_INT(0, upload(cmd, "", 0));
+        TEST_ASSERT_TRUE(holds("new", 3));
+
+        /* A partial copy longer than the new file, then bad arguments. */
+        TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, PART, "new-data", 8));
+        uart_snprintf(cmd, sizeof(cmd), "xput-bin " MNT "/f 3 8 %u",
+                      (unsigned)fnv1a32("new-data", 8));
+        TEST_ASSERT_EQUAL_INT(0, upload(cmd, "abc", 3));
+        TEST_ASSERT_TRUE(holds("abc", 3));
+        TEST_ASSERT_TRUE(upload("xput-bin " MNT "/f 3 2", "new", 3) != 0);
+        TEST_ASSERT_TRUE(upload("xput-bin " MNT "/f 3 2 0x1", "new", 3) != 0);
+        TEST_ASSERT_TRUE(holds("abc", 3));
+
+        /* A card that cannot read the partial copy proves nothing. */
+        TEST_ASSERT_TRUE(upload("xput-bin " MNT "/f 140000", big, cut) != 0);
+        uart_snprintf(cmd, sizeof(cmd), "xput-bin " MNT "/f %u %u %u",
+                      (unsigned)len, (unsigned)cut, (unsigned)sum);
+        arm_reads(20);
+        TEST_ASSERT_EQUAL_INT(0, upload(cmd, big, len));
+        TEST_ASSERT_TRUE(bad.hit);
+        arm(0);
+        TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN ready offset=0\r\n"));
+        TEST_ASSERT_TRUE(holds(big, len));
+    }
+    teardown();
+}
+
+/* No room for the old and the new file at once: the old one stays, the partial
+ * copy gives its blocks back, the rest of the payload is not left for the
+ * shell to run as commands, and the next upload works. */
+static void test_xput_bin_full_disk_keeps_old_file(void)
+{
+    fill_big();
+    if (setup()) {
+        TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/f", big, sizeof(big)));
+        TEST_ASSERT_TRUE(upload("xput-bin " MNT "/f 139999", big + 1, 139999) != 0);
+        TEST_ASSERT_NOT_NULL(strstr(peer.out, "XPUT-BIN err received=0 reason=write\r\n"));
+        TEST_ASSERT_EQUAL_INT(0, (int)peer.payload_left);
+        TEST_ASSERT_TRUE(holds(big, sizeof(big)));
+        TEST_ASSERT_EQUAL_INT(1, root_entries(mnt));
+
+        TEST_ASSERT_EQUAL_INT(0, upload("xput-bin " MNT "/f 50000", big + 1, 50000));
+        TEST_ASSERT_TRUE(holds(big + 1, 50000));
+        TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/src", "s", 1));
+        TEST_ASSERT_TRUE(all_handles_free());
     }
     teardown();
 }
@@ -1395,6 +1568,9 @@ int test_suite_fs_write_errors(void)
     RUN_TEST(test_truncate_reports_failed_close);
     RUN_TEST(test_xput_finish_reports_failed_close);
     RUN_TEST(test_xput_bin_reports_failed_close);
+    RUN_TEST(test_xput_bin_replaces_other_contents);
+    RUN_TEST(test_xput_bin_resumes_a_proven_prefix);
+    RUN_TEST(test_xput_bin_full_disk_keeps_old_file);
     RUN_TEST(test_read_error_then_read_again);
     RUN_TEST(test_cp_read_error_keeps_destination);
 #if defined(NET_SSHD)
