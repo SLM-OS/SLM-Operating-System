@@ -355,6 +355,11 @@ it also builds every shader (about 40 s; with a toolkit other than the pinned
 entry, block shapes included, against the build. Without nvcc the step ends
 with `real build SKIP: no nvcc ...`; CI's runners have no toolkit.
 
+Two GPU kernels can be run lane by lane on the host, each against an exact
+reference and with mutants that must fail: `make test-gqa-emu` (attention,
+#1167) and `make test-mm-b1s-emu` (the one-row Q6_K matmul for large N,
+#1488). Neither is part of `make test`; run the one whose kernel changed.
+
 Each `check-*` target in `make test` runs its checker over the real tree
 every time, and its self-test (`scripts/tests/test-check-*.sh`, and
 `test-check-braces`) only when one of the self-test's inputs changed since

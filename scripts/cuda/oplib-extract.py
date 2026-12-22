@@ -43,6 +43,9 @@ OPS = {
     "slm_mm_q6k_hmma_b1": ("matmul", "HMMA", "Q6_K", "ceil(N/15),1,1",
                            MM_DOC + ". B must be 1; flags bits 8..15 = nw, block (32,nw,1). "
                            "Prefer this one for B=1."),
+    "slm_mm_q6k_hmma_b1s": ("matmul", "HMMA", "Q6_K", "ceil(N/15),1,1",
+                            MM_DOC + ". B must be 1; one warp per CTA, weights staged through "
+                            "shared memory. Prefer this one for B=1 and N >= 1024 (#1488)."),
     "slm_mm_q4k_hmma_bs": ("matmul", "HMMA", "Q4_K", "ceil(N/120),1,1",
                            MM_DOC + ". B 9..64, x in shared memory; prefer for N > 256."),
     "slm_mm_q6k_hmma_bs": ("matmul", "HMMA", "Q6_K", "ceil(N/120),1,1",
