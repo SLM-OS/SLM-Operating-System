@@ -444,7 +444,8 @@ gives the same reason.
 
 A prompt raises the GPU to 1020 MHz and the memory to 3199 MHz, and both go down
 1 s after it ends ([clock governor](../jetson-bringup.md#clock-governor-39)), so
-`slm gpu` between prompts reads 204 and 306 MHz. The GPU program makes no clock
+`slm gpu` between prompts reads 204 and 306 MHz (the memory a few seconds later,
+when BPMP lets it down). The GPU program makes no clock
 call of its own. `slm stats --gpu` prints the rates prompts run at.
 
 A step that times out (5 s) prints the GR and MMU fault state (in full at

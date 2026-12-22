@@ -1285,6 +1285,9 @@ static struct jet_clock {
     volatile uint32_t asked;        /* the rate it was last asked for */
     volatile int set_rc;            /* set fails and changes nothing */
     volatile bool ignores;          /* set succeeds and changes nothing */
+    volatile uint32_t reads;        /* what it reads, whatever was asked; 0:
+                                     * what was asked */
+    volatile int get_rc;
     volatile uint32_t sets;
     volatile uint32_t failed_sets;
     volatile bool hold_set;
@@ -1305,8 +1308,8 @@ static uint32_t jet_real_hz(uint32_t asked)
 
 static int jet_get(uint32_t i, uint32_t *hz)
 {
-    *hz = jet_real_hz(jet[i].asked);
-    return 0;
+    *hz = jet[i].reads != 0 ? jet[i].reads : jet_real_hz(jet[i].asked);
+    return jet[i].get_rc;
 }
 
 static int jet_set(uint32_t i, uint32_t hz)
@@ -1342,8 +1345,8 @@ static const struct cpu_boost_ops jet_emc_ops = {
     .get_rate = jet_emc_get, .set_rate = jet_emc_set,
 };
 static const struct cpu_boost_domain jet_domains[] = {
-    { "GPU", CPU_BOOST_GPU_HIGH_HZ, CPU_BOOST_GPU_LOW_HZ, &jet_gpu_ops },
-    { "EMC", CPU_BOOST_EMC_HIGH_HZ, CPU_BOOST_EMC_LOW_HZ, &jet_emc_ops },
+    { "GPU", CPU_BOOST_GPU_HIGH_HZ, CPU_BOOST_GPU_LOW_HZ, &jet_gpu_ops, false },
+    { "EMC", CPU_BOOST_EMC_HIGH_HZ, CPU_BOOST_EMC_LOW_HZ, &jet_emc_ops, true },
 };
 
 static bool jet_are(void *ctx)
@@ -1596,25 +1599,72 @@ static void test_jet_failing_raise_is_not_tried_per_inference(void)
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
 }
 
-/* A clock that does not come down is tried again; the other one is down
- * meanwhile. */
-static void test_jet_failed_restore_is_retried(void)
+/* `bad` is how clock `i` fails to come down: it is tried again, with one line
+ * in the log, and the other clock is down meanwhile. */
+static void check_jet_failed_restore(uint32_t i, struct jet_clock bad, const char *what)
 {
     setup_jet();
     const uint32_t token = begin_jet(CPU_BOOST_PROMPT_GPU);
     TEST_ASSERT_TRUE(token != 0u);
-    jet[EMC].ignores = true;
+    jet[i].set_rc = bad.set_rc;
+    jet[i].get_rc = bad.get_rc;
+    jet[i].ignores = bad.ignores;
+    jet[i].reads = bad.reads;
     cpu_boost_end(token);
-    TEST_ASSERT_TRUE(test_wait_until("two failed restores", two_restore_failures,
-                                     NULL, TEST_WAIT_S(3)) >= 0);
-    TEST_ASSERT_EQUAL_UINT32(jet_low[GPU], jet[GPU].asked);
-    TEST_ASSERT_EQUAL_UINT32(jet_high[EMC], jet[EMC].asked);
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_until("two failed restores", two_restore_failures,
+                                             NULL, TEST_WAIT_S(3)) >= 0, what);
+    TEST_ASSERT_EQUAL_UINT32(jet_low[1u - i], jet[1u - i].asked);
     TEST_ASSERT_TRUE(status().raised);
     TEST_ASSERT_TRUE(status().retry_ms != 0u);
-    jet[EMC].ignores = false;
-    TEST_ASSERT_TRUE(wait_jet_low("restored in the end"));
+    jet[i].set_rc = 0;
+    jet[i].get_rc = 0;
+    jet[i].ignores = false;
+    jet[i].reads = 0;
+    TEST_ASSERT_TRUE_MESSAGE(wait_jet_low("restored in the end"), what);
     TEST_ASSERT_EQUAL_UINT32(1u, status().warnings);
     TEST_ASSERT_EQUAL_UINT32(0u, status().retry_ms);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* The GPU has to read its low rate. */
+static void test_jet_failed_restore_is_retried(void)
+{
+    check_jet_failed_restore(GPU, (struct jet_clock){ .ignores = true }, "GPU stays high");
+}
+
+/* The EMC's low rate is a floor. A refused floor is a failure even though the
+ * clock reads above it, and so are a failed readback and a rate below it. */
+static void test_jet_refused_floor_is_retried(void)
+{
+    check_jet_failed_restore(EMC, (struct jet_clock){ .set_rc = -1 }, "floor refused");
+    check_jet_failed_restore(EMC, (struct jet_clock){ .get_rc = -1 }, "readback failed");
+    check_jet_failed_restore(EMC, (struct jet_clock){ .reads = 102000000u }, "below the floor");
+}
+
+/* BPMP accepts the floor and keeps the EMC higher for a while (#39): that is
+ * a lowered clock. No warning, no second try, no extra change. */
+static void test_jet_clock_above_its_floor_is_lowered(void)
+{
+    setup_jet();
+    const uint32_t token = begin_jet(CPU_BOOST_PROMPT_GPU);
+    TEST_ASSERT_TRUE(token != 0u);
+    jet_sets = 0;
+    jet[EMC].reads = 2133000000u;
+    TEST_ASSERT_EQUAL_STRING("", clocks_emc_note(jet[EMC].reads));
+    cpu_boost_end(token);
+    TEST_ASSERT_TRUE(wait_jet_low("floor lowered"));
+    task_sleep_ms(3u * JET_HOLD_MS);
+    TEST_ASSERT_EQUAL_UINT32(2u, jet_sets);
+    TEST_ASSERT_EQUAL_UINT32(0u, status().restore_failures);
+    TEST_ASSERT_EQUAL_UINT32(0u, status().warnings);
+    TEST_ASSERT_NOT_NULL(strstr(clocks_emc_note(jet[EMC].reads), "still holds the memory"));
+    TEST_ASSERT_EQUAL_STRING("", clocks_emc_note(CPU_BOOST_EMC_LOW_HZ));
+
+    /* Raising is not done until the high rate is read. */
+    TEST_ASSERT_EQUAL_INT(CPU_BOOST_ERR_CLOCK, cpu_boost_set_mode(CPU_BOOST_FIXED));
+    jet[EMC].reads = 0;             /* it came down */
+    TEST_ASSERT_TRUE(wait_jet_low("lowered again"));
+    TEST_ASSERT_EQUAL_UINT32(0u, status().restore_failures);
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
 }
 
@@ -1856,6 +1906,10 @@ static void test_jet_clocks_command(void)
     TEST_ASSERT_EQUAL_INT(0, run_clocks("emc", "1600"));
     TEST_ASSERT_NOT_NULL(strstr(clocks_out, "BPMP chose 1596 MHz"));
     TEST_ASSERT_NOT_NULL(strstr(clocks_out, "manual, 0 clock changes"));
+    jet[EMC].reads = jet_high[EMC];
+    TEST_ASSERT_EQUAL_INT(0, run_clocks("emc", "1600"));
+    TEST_ASSERT_NOT_NULL(strstr(clocks_out, "now at 3199 MHz"));
+    jet[EMC].reads = 0;
     TEST_ASSERT_EQUAL_UINT64(1596u, cpu_boost_prompt_rate("EMC", 1596u));
 
     /* Refused before the governor is asked. */
@@ -1931,6 +1985,8 @@ int test_suite_cpu_boost(void)
     RUN_TEST(test_jet_one_clock_fails_to_rise);
     RUN_TEST(test_jet_failing_raise_is_not_tried_per_inference);
     RUN_TEST(test_jet_failed_restore_is_retried);
+    RUN_TEST(test_jet_refused_floor_is_retried);
+    RUN_TEST(test_jet_clock_above_its_floor_is_lowered);
     RUN_TEST(test_jet_fixed_mode_ignores_holders);
     RUN_TEST(test_jet_fixed_mode_left_during_a_prompt);
     RUN_TEST(test_jet_fixed_mode_that_fails);

@@ -111,7 +111,8 @@ void emc_hold_runtime_check(void);
  * granted rate (emc_hold_set). Called by the clock governor only
  * (cpu_boost_tegra.c); `make check-emc-rate-path` keeps it so. SLM-OS asks
  * for no floor in another client's name, because BPMP takes the highest of
- * them all and the EMC could then not be lowered (#39).
+ * them all and the EMC could then not be lowered (#39). BPMP may also keep
+ * the EMC above the floor by itself, for some seconds after memory traffic.
  * 0 on success; *got is the rate BPMP chose.
  */
 int emc_hold_set_target(uint64_t hz, uint64_t *got);

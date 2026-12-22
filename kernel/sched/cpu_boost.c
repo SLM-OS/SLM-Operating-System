@@ -61,6 +61,10 @@
  *   both high, so the governor starts as if a holder had just ended: `raised`
  *   is set, and the first restore is what lowers them. No governor, no
  *   lowering.
+ * - The low rate of the EMC is a floor (low_is_floor). BPMP keeps the EMC
+ *   higher for some seconds after memory traffic and lowers it by itself:
+ *   2133 MHz 1.3 s after a GPU prompt, 665 at 2.2 s, 204 by 3.8 s
+ *   (jetson-nano-1, 2026-12-22). So reading more than 204 MHz is no failure.
  * - They stay up for hold_ms after the last holder. While they are up, a
  *   holder that begins or ends does not wake the governor: an ONNX benchmark
  *   does both many times a second.
@@ -501,13 +505,23 @@ static uint32_t next_retry_ms(uint32_t last)
     return last >= BOOST_RETRY_MAX_MS / 2u ? BOOST_RETRY_MAX_MS : 2u * last;
 }
 
+/* Whether a restore that returned `rc` and then read `now` is done. A floor
+ * has to be accepted: a clock that is high by itself says nothing. */
+static bool is_restored(const struct boost_domain *d, int rc, uint32_t now)
+{
+    if (d->cfg->low_is_floor) {
+        return rc == 0 && (now >= d->saved_hz || rate_is(d, now, d->saved_hz));
+    }
+    return rate_is(d, now, d->saved_hz);
+}
+
 static void restore_clock(struct boost_domain *d)
 {
     const uint32_t saved = d->saved_hz;
     uint32_t now = 0;
     const int rc = set_rate(d, saved);
     const int read_rc = d->cfg->ops->get_rate(&now);
-    if (read_rc == 0 && rate_is(d, now, saved)) {
+    if (read_rc == 0 && is_restored(d, rc, now)) {
         irq_flags_t flags = spin_lock_irqsave(&boost_lock);
         d->raised = false;
         d->saved_hz = 0;

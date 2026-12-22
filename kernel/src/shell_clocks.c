@@ -85,7 +85,10 @@ static int clocks_change(int argc, char *argv[])
         }
         uint32_t got = 0;
         rc = cpu_boost_set_manual("EMC", mhz * 1000000u, &got);
-        if (rc == 0) {
+        if (rc == 0 && got / 1000000u > mhz) {
+            shell_printf("  emc floor %u MHz, now at %u MHz: BPMP may hold it higher "
+                         "for some seconds\r\n", (unsigned)mhz, (unsigned)(got / 1000000u));
+        } else if (rc == 0) {
             shell_printf("  emc floor %u MHz, BPMP chose %u MHz\r\n", (unsigned)mhz,
                          (unsigned)(got / 1000000u));
         }
@@ -98,6 +101,18 @@ static int clocks_change(int argc, char *argv[])
         return -1;
     }
     return 0;
+}
+
+/* What to say after an EMC rate: why it is not at its floor, or nothing. */
+const char *clocks_emc_note(uint64_t hz)
+{
+    struct cpu_boost_status s;
+    cpu_boost_get_status(&s);
+    const bool lowered = s.available && s.mode == CPU_BOOST_AUTO && s.holders == 0 &&
+                         !s.raised;
+    return lowered && hz > CPU_BOOST_EMC_LOW_HZ + CPU_BOOST_EMC_LOW_HZ / 100u
+               ? "; BPMP still holds the memory higher, it comes down within seconds"
+               : "";
 }
 
 static void clocks_print_governor(void)
@@ -114,7 +129,7 @@ static void clocks_print_governor(void)
     }
     shell_printf("  mode       %s, %u clock changes since it was set\r\n",
                  modes[s.mode], (unsigned)s.changes);
-    const char *what = "clocks low";
+    const char *what = "clocks lowered";
     if (!s.governor_alive) {
         what = "KILLED, replaced within 2 s";
     } else if (s.mode == CPU_BOOST_FIXED) {
@@ -172,9 +187,10 @@ int cmd_clocks(int argc, char *argv[])
         if (rc != 0) {
             shell_printf("  %-10s rc=%d\r\n", clocks[i].name, rc);
         } else {
-            shell_printf("  %-10s %llu MHz (%llu Hz)\r\n", clocks[i].name,
+            shell_printf("  %-10s %llu MHz (%llu Hz)%s\r\n", clocks[i].name,
                          (unsigned long long)(hz / 1000000u),
-                         (unsigned long long)hz);
+                         (unsigned long long)hz,
+                         clocks[i].id == TEGRA234_CLK_EMC ? clocks_emc_note(hz) : "");
         }
     }
     struct emc_hold_state h;

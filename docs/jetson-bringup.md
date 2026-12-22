@@ -342,15 +342,21 @@ CPU clock on the Pi 5) lowers both when nothing needs them:
 
 - **What raises them:** a language model prompt on any path, an ONNX inference,
   and the `slm` GPU check commands. Each registers as a holder and does not wait
-  for the clocks. They go down 1 s after the last holder ends.
+  for the clocks. They are lowered 1 s after the last holder ends.
 - **What does not:** the scheduling and eviction policies on the GPU, model
   loading, and everything else. Measure those with `clocks fixed`.
 - **One owner.** One task, `cpu_boost`, makes every clock change after boot, the
   ones the [`clocks` command](shell.md#clocks) asks for included. It reads
-  every lowering back and tries again if it did not take effect. The EMC check
-  that runs every 2 s from the fan task follows the governor's last request, so
-  a lowering is not counted as a drop. `make check-emc-rate-path` rejects any
-  other caller that sets the floor.
+  every lowering back and tries again if it did not take effect.
+- **The EMC's 204 MHz are a floor, not a rate.** BPMP keeps the EMC higher for
+  some seconds after memory traffic and lowers it by itself: 2133 MHz 1.3 s after
+  a GPU prompt, 665 MHz at 2.2 s, 204 MHz by 3.8 s. So a lowering has worked when
+  BPMP accepted the floor and the EMC reads at or above it. Raising it, and
+  `clocks fixed`, need 3199 MHz read back. BPMP also raises the EMC by itself
+  under load.
+- **The EMC check** that runs every 2 s from the fan task follows the governor's
+  last request, so a lowering is not counted as a drop. `make
+  check-emc-rate-path` rejects any other caller that sets the floor.
 - **Where it runs:** on the last CPU, with the fan task. An EMC change is one
   BPMP call of 7 to 11 ms with interrupts masked on the calling CPU, which would
   hold up the network on CPU 0.
@@ -358,6 +364,22 @@ CPU clock on the Pi 5) lowers both when nothing needs them:
   from the stored state. If it cannot start, or BPMP does not answer, the clocks
   stay as boot left them. If the GPU was not powered up at boot, only the EMC is
   governed.
+
+Measured on jetson-nano-1 at 7956785f, one cold boot, 2026-12-22:
+
+| What | From idle clocks (auto) | Fixed mode |
+|---|---|---|
+| GPU prompt, decode | 53.70-53.80 tok/s | 53.85-53.86 tok/s |
+| GPU prompt, first token | 77-80 ms | 76-77 ms |
+| Scheduler policy on the GPU, average per dispatch | 682-683 µs | 148 µs |
+| ONNX (`bench infer-stress 2 20`), average | 2.94-3.01 ms | the same range |
+| 2 MB RAM copy, median | 1233 µs | 1217 µs |
+| `bench context 1`, mean / p50 / p99 (one run) | 190 / 160 / 1376 ns | 163 / 160 / 192 ns |
+
+`slm load` took 0.6 s and `slm launch` 0.2 s from idle clocks. The clocks came
+back to 306 and 204 MHz after a normal end, `slm stop`, a `kill` of the prompt's
+task, a killed governor (replaced within 2.6 s) and a killed governor with the
+connection dropped during the same prompt.
 
 ### Onboard RJ45 (RTL8168 on PCIe C8, #25)
 
@@ -834,9 +856,10 @@ where the two disagree.
     request can still pull the rate below a floor until the next
     recompute, so `make check-emc-rate-path` (part of `make test`) rejects
     any `bpmp_clk_set_rate` on the EMC clock, and any request for a floor
-    outside `emc_hold.c` and the [clock governor](#clock-governor-39). The
-    bisection used a
-    post-request hook in `bpmp.c` that reads EMC back after every BPMP
+    outside `emc_hold.c` and the [clock governor](#clock-governor-39). A
+    floor is a minimum: lowering it does not lower the EMC at once, because
+    BPMP keeps it higher for some seconds after memory traffic (#39). The
+    bisection used a post-request hook in `bpmp.c` that reads EMC back after every BPMP
     request at boot (`kernel/drivers/emc_hold.c`; build with
     `EMC_HOLD_BISECT` set to 1 in that file to log every request).
 19. **Only what ends by `__data_end` survives the hand-off** (#1224).

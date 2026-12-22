@@ -86,6 +86,8 @@ static void test_table(void)
     CHECK(strcmp(c->domains[1].name, "EMC") == 0);
     CHECK(c->domains[1].low_hz == 204000000u && c->domains[1].high_hz == 3199000000u);
     CHECK(c->domains[1].high_hz == TEGRA234_EMC_MAX_HZ);
+    /* BPMP may run the EMC faster than asked, never the GPU. */
+    CHECK(c->domains[1].low_is_floor && !c->domains[0].low_is_floor);
     CHECK(c->hold_ms == 1000u && c->cpu == 5u && c->uses == CPU_BOOST_USE_ALL);
 }
 

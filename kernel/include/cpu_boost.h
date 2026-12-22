@@ -79,6 +79,10 @@ struct cpu_boost_domain {
     uint32_t low_hz;            /* the rest of the time; 0: whatever the
                                  * clock was at before the raise */
     const struct cpu_boost_ops *ops;
+    bool low_is_floor;          /* low_hz is a minimum, and the hardware may
+                                 * run faster by itself: a lowering is done
+                                 * once it is accepted, at any rate from there
+                                 * up. A raise must still reach high_hz. */
 };
 
 struct cpu_boost_config {

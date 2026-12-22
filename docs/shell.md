@@ -486,9 +486,15 @@ rates BPMP reports, and the counters of the EMC check.
 
 Inference means a language model prompt, an ONNX inference or an `slm` GPU check
 (`outcheck`, `gpu opcheck`, `gpu actdiff`, `gpu smoke`, `gpu golden`, `gpu
-profile`). The clocks go down 1 s after the last one ends. The scheduling and
-eviction policies on the GPU don't raise them, so their latencies are measured
-in fixed mode. The CPUs run at 1728 MHz in every mode.
+profile`). The clocks go down 1 s after the last one ends. The 204 MHz are a
+minimum: after memory traffic BPMP keeps the EMC higher for a few seconds, and
+`clocks` says so next to the rate. The CPUs run at 1728 MHz in every mode.
+
+The scheduling and eviction policies on the GPU don't raise the clocks, so their
+latencies are measured in fixed mode. The scheduler policy (`sched policy
+ai_mlp`, `gpu use sched on`, off by default) took 682-683 µs per dispatch on
+average at idle clocks and 148 µs in fixed mode, 4.6 times less (jetson-nano-1,
+one boot, 2026-12-22, two runs of 48-49 dispatches each).
 
 `clocks fixed` returns only when both clocks read back at their high rate. If
 one does not follow, or `cpu ndiv` has changed a CPU's clock, it prints `FAILED`

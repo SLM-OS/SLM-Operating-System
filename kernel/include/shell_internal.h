@@ -152,6 +152,9 @@ int cmd_csidiag(int argc, char **argv);
 
 /* In the Jetson's command table only; the kernel tests call it. */
 int cmd_clocks(int argc, char **argv);
+/* Says why an EMC rate is above its floor in auto mode with nothing running;
+ * "" when there is nothing to explain. */
+const char *clocks_emc_note(uint64_t hz);
 
 /* Dashboard command (shell_top.c) */
 int cmd_top(int argc, char **argv);

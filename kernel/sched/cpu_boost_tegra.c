@@ -74,10 +74,11 @@ static const struct cpu_boost_ops emc_ops = {
     .get_rate = emc_get_rate, .set_rate = emc_set_rate,
 };
 
-/* In the order they are raised: the GPU takes 1 ms, the EMC 10 ms. */
+/* In the order they are raised: the GPU takes 1 ms, the EMC 10 ms. The EMC
+ * is asked for as a floor, and BPMP runs it faster when there is traffic. */
 static const struct cpu_boost_domain domains[] = {
-    { "GPU", CPU_BOOST_GPU_HIGH_HZ, CPU_BOOST_GPU_LOW_HZ, &gpu_ops },
-    { "EMC", CPU_BOOST_EMC_HIGH_HZ, CPU_BOOST_EMC_LOW_HZ, &emc_ops },
+    { "GPU", CPU_BOOST_GPU_HIGH_HZ, CPU_BOOST_GPU_LOW_HZ, &gpu_ops, false },
+    { "EMC", CPU_BOOST_EMC_HIGH_HZ, CPU_BOOST_EMC_LOW_HZ, &emc_ops, true },
 };
 #define GPU_DOMAINS     1u
 #define ALL_DOMAINS     (sizeof(domains) / sizeof(domains[0]))
