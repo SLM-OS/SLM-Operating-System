@@ -100,3 +100,24 @@ commit 10fd22f6):
   cpu_par unload, dead caller: kept while the worker ran, then freed
   cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
   cpu_par unload, live caller: freed while the worker ran, then freed
+
+With #1659 merged, on commit 598f83a6 (QEMU ARM64), one kernel each:
+
+8. THE NEXT CALLER WAITS WITHOUT A BOUND
+   cpu_par_begin() takes over with PAR_NO_LIMIT.
+
+    FAILED at kernel/tests/test_cpu_par.c:313 - the caller never came back from the loop
+    FAILED at kernel/tests/test_cpu_par.c:1052
+  [ITER 1/1]  [FAIL] test_next_caller_with_a_stuck_worker (11010010 us)
+
+9. ERROR 5 AGAIN, WITH A REAL FORCED KILL
+   unload_slm() without par::stop_dead_op(); the prompt is killed by force in a
+   forward step while its workers are held.
+
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1321 ms, unload 0: freed while the workers ran, then freed
+    FAILED at kernel/tests/test_cpu_par.c:1426 - freed under a running worker
+  [ITER 1/1]  [FAIL] test_forced_kill_with_workers_in_the_model (2079357 us)
+
+Without the errors both pass, 3 of 3 runs:
+
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1304 ms, unload 0: kept while the workers ran, then freed
