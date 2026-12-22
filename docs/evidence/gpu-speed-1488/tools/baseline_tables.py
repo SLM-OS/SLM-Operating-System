@@ -100,11 +100,13 @@ def window(a, b):
     return dict(joules=e, watts=e / (b - a), coverage=1 - lost / (b - a))
 
 
+# void.txt: "<cycle> <label> <reason>", windows that something else disturbed
+void = {tuple(x.split()[:2]) for x in open(f'{raw}/void.txt')} if os.path.exists(f'{raw}/void.txt') else set()
 wins = []
 for line in open(f'{raw}/windows.jsonl'):
     d = json.loads(line)
     r = window(ts(d['since']), ts(d['until']))
-    if r is None or d.get('void'):
+    if r is None or (str(d['cycle']), d['label']) in void:
         print('window not used (void or no samples):', d['cycle'], d['label'])
         continue
     r.update(cycle=d['cycle'], label=d['label'], since=d['since'], until=d['until'], seconds=d['seconds'], tokens=d.get('tokens'))

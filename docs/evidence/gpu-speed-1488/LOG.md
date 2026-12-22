@@ -27,9 +27,23 @@ Times are UTC, 2026-12-22.
   across launches, so its runs still had the profile on, except the last one,
   which follows `slm gpu opts wfi lean`. Unprofiled Llama figures: that run and
   the first in `unprofiled-lean.txt`.
-- `slm unload 0` took 57 s for Qwen on that boot. Not looked into.
+- `slm unload 0` took 57 s for Qwen on that boot, and again on baseline cycle
+  1, where Llama's had not returned after 120 s and ended the script after its
+  last measurement (#1682). From cycle 2 on the script leaves out the last
+  model's unload: the board is powered off next. Cycle 1 therefore has no "end"
+  entry in `state-slmos-1.txt`.
 - 11:06 A cold power-on meant for SD Linux missed the F11 menu (the key presses
   were not sent) and booted `SLMOS.efi`. Powered off, nothing measured.
 - 11:07 Before any counted run, `METHOD.md` changed: a fixed run order on every
   boot instead of alternating orders, and the GPU temperature around every
   request.
+- 11:11 Cycle 1 starts. The board's clock is set over the network about 30 s
+  after boot, so from cycle 2 on the Linux script starts after it is in sync.
+- 11:33 and 11:43 `make test` on `5f885ead` stopped at its 240 s limit twice,
+  at different tests and with no failed test; other sessions had the 8-core
+  host at a load of 20-25. With `TEST_TIMEOUT=900` and nothing else changed it
+  passed (rc 0).
+- 12:33 Cycle 2: the BPMP readings for #1541
+  (`warm-reset/linux-cold-bpmp-c2.txt`) were started too early and put a GPU
+  load into the last idle window (Ollama, Llama). That window is void
+  (`baseline/raw/void.txt`). The decode window had ended.
