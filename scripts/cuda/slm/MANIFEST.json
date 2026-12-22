@@ -73,6 +73,74 @@
    "doc": "As slm_gqa_w8 with Q.K^T and P.V on HMMA. hd == 128, B * (nhq/nhkv) <= 16. Prefer this one for decode (#1167)."
   },
   {
+   "name": "slm_gqa_hmma_dec_hd64",
+   "op": "gqa",
+   "tier": "HMMA",
+   "dtype": "FP16",
+   "sass": "slm_gqa_hmma_dec_hd64_shader.sass",
+   "source": "scripts/cuda/slm/slm_gqa_hmma.cu",
+   "code_bytes": 16384,
+   "sha256": "e6a8466bf33a213cf215c6c5727fa64d140d8ab723c3afe5ef3e90d1c2105da7",
+   "grid": "nhkv,hd/32,1",
+   "block": [
+    32,
+    8,
+    1
+   ],
+   "smem_bytes": 8704,
+   "regs": 91,
+   "hmma_instructions": 16,
+   "cbuf0_size": 408,
+   "abi": [
+    {
+     "name": "q",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "k",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "v",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "pos",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 384,
+     "size": 8
+    },
+    {
+     "name": "nhq",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "nhkv",
+     "offset": 396,
+     "size": 4
+    },
+    {
+     "name": "hd",
+     "offset": 400,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 404,
+     "size": 4
+    }
+   ],
+   "doc": "As slm_gqa_hmma_dec for hd == 64, B * (nhq/nhkv) <= 8 (#1488)."
+  },
+  {
    "name": "slm_gqa_hmma_pf",
    "op": "gqa",
    "tier": "HMMA",
@@ -139,6 +207,74 @@
     }
    ],
    "doc": "As slm_gqa_w8 with Q.K^T and P.V on HMMA. hd == 128, any B. Prefer this one for prefill (#1167)."
+  },
+  {
+   "name": "slm_gqa_hmma_pf_hd64",
+   "op": "gqa",
+   "tier": "HMMA",
+   "dtype": "FP16",
+   "sass": "slm_gqa_hmma_pf_hd64_shader.sass",
+   "source": "scripts/cuda/slm/slm_gqa_hmma.cu",
+   "code_bytes": 21376,
+   "sha256": "66151c8a51eda9376cdf9e5bfcaf6718b931a813be95b788a2638837b26acb0e",
+   "grid": "nhkv,ceil(ceil(B*nhq/nhkv/16)/4),1",
+   "block": [
+    32,
+    4,
+    1
+   ],
+   "smem_bytes": 8192,
+   "regs": 100,
+   "hmma_instructions": 24,
+   "cbuf0_size": 408,
+   "abi": [
+    {
+     "name": "q",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "k",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "v",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "pos",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 384,
+     "size": 8
+    },
+    {
+     "name": "nhq",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "nhkv",
+     "offset": 396,
+     "size": 4
+    },
+    {
+     "name": "hd",
+     "offset": 400,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 404,
+     "size": 4
+    }
+   ],
+   "doc": "As slm_gqa_hmma_pf for hd == 64, any B (#1488)."
   },
   {
    "name": "slm_mm_q4k_hmma_b1",
@@ -265,6 +401,69 @@
     }
    ],
    "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. B must be 1; flags bits 8..15 = nw, block (32,nw,1). Prefer this one for B=1."
+  },
+  {
+   "name": "slm_mm_q6k_hmma_b1s",
+   "op": "matmul",
+   "tier": "HMMA",
+   "dtype": "Q6_K",
+   "sass": "slm_mm_q6k_hmma_b1s_shader.sass",
+   "source": "scripts/cuda/slm/slm_mm_b1s.cu",
+   "code_bytes": 9728,
+   "sha256": "419ee24ad173ba3fc51d773873c8e901ae4ae64112b162fb82be086591aa1e34",
+   "grid": "ceil(N/15),1,1",
+   "block": [
+    32,
+    1,
+    1
+   ],
+   "smem_bytes": 3840,
+   "regs": 72,
+   "hmma_instructions": 16,
+   "cbuf0_size": 400,
+   "abi": [
+    {
+     "name": "x",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "W",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "bias",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "K",
+     "offset": 384,
+     "size": 4
+    },
+    {
+     "name": "N",
+     "offset": 388,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "flags",
+     "offset": 396,
+     "size": 4
+    }
+   ],
+   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. B must be 1; one warp per CTA, weights staged through shared memory. Prefer this one for B=1 and N >= 1024 (#1488)."
   },
   {
    "name": "slm_mm_q4k_hmma_ahead",
@@ -1120,18 +1319,18 @@
    "dtype": "FP16",
    "sass": "slm_add_w8_shader.sass",
    "source": "scripts/cuda/slm/slm_ops.cu",
-   "code_bytes": 768,
-   "sha256": "b8be78a43315e428b8317c292e3036ddffa3d1d31e695c06c6055aad4aeab291",
-   "grid": "ceil(total/256),1,1",
+   "code_bytes": 3456,
+   "sha256": "28346e3d129578fc4f796593d58d9f5e87453d7f954de44e71177efbacd4dfb5",
+   "grid": "ceil(total/(512*span)),1,1",
    "block": [
-    256,
-    1,
+    32,
+    8,
     1
    ],
    "smem_bytes": 0,
-   "regs": 12,
+   "regs": 20,
    "hmma_instructions": 0,
-   "cbuf0_size": 380,
+   "cbuf0_size": 384,
    "abi": [
     {
      "name": "a",
@@ -1152,9 +1351,14 @@
      "name": "total",
      "offset": 376,
      "size": 4
+    },
+    {
+     "name": "span",
+     "offset": 380,
+     "size": 4
     }
    ],
-   "doc": "As slm_add, 8 warps per CTA."
+   "doc": "As slm_add, 8 warps and span chunks of 512 elements per CTA. Prefer this one."
   },
   {
    "name": "slm_embed_q4k",
@@ -1454,7 +1658,7 @@
      "size": 4
     }
    ],
-   "doc": "As slm_gqa, positions split across 8 warps. Prefer this one where slm_gqa_hmma_dec/_pf do not apply (hd != 128 or nhq not a multiple of nhkv)."
+   "doc": "As slm_gqa, positions split across 8 warps. Prefer this one where the slm_gqa_hmma_* pairs do not apply (hd other than 64 and 128, or nhq not a multiple of nhkv)."
   },
   {
    "name": "slm_kv_append",
@@ -1868,7 +2072,7 @@
      "size": 4
     }
    ],
-   "doc": "As slm_swiglu_w8 plus row width n, out in q8_1 rows for SLM_MM_XQ."
+   "doc": "As slm_swiglu with a fast exponent and divide, plus row width n, out in q8_1 rows for SLM_MM_XQ."
   },
   {
    "name": "slm_swiglu_w8",
@@ -1877,18 +2081,18 @@
    "dtype": "FP16",
    "sass": "slm_swiglu_w8_shader.sass",
    "source": "scripts/cuda/slm/slm_ops.cu",
-   "code_bytes": 1024,
-   "sha256": "9824299eb3fc36893c33818389d8cf4ec4696e6b0d59dfb4835a37307a844279",
-   "grid": "ceil(total/256),1,1",
+   "code_bytes": 7808,
+   "sha256": "b4a00d1c56bc99e0a5f1a96f5d78356f8424c57d98caab02742c181cbc647e05",
+   "grid": "ceil(total/(512*span)),1,1",
    "block": [
-    256,
-    1,
+    32,
+    8,
     1
    ],
    "smem_bytes": 0,
-   "regs": 14,
+   "regs": 23,
    "hmma_instructions": 0,
-   "cbuf0_size": 380,
+   "cbuf0_size": 384,
    "abi": [
     {
      "name": "gate",
@@ -1909,9 +2113,14 @@
      "name": "total",
      "offset": 376,
      "size": 4
+    },
+    {
+     "name": "span",
+     "offset": 380,
+     "size": 4
     }
    ],
-   "doc": "As slm_swiglu, 8 warps per CTA, fast exponent and divide."
+   "doc": "As slm_swiglu, 8 warps and span chunks of 512 elements per CTA. Prefer this one."
   }
  ]
 }

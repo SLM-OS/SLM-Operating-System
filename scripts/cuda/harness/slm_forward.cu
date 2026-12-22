@@ -27,6 +27,7 @@
 #include "../slm/slm_mm_q4k.cu"
 #include "../slm/slm_mm_q6k.cu"
 #include "../slm/slm_mm_b1.cu"
+#include "../slm/slm_mm_b1s.cu"
 #include "../slm/slm_mm_bs.cu"
 #include "../slm/slm_mm_bs16.cu"
 #include "../slm/slm_ops.cu"
@@ -177,6 +178,10 @@ static int mm_nw(int K, int N)
 /* Warps per CTA of slm_mm_q6k_hmma_bs16, as mm_bs16_nw in kernel/gpu/slm_prog.c. */
 static int mm_bs16_nw(int N) { return std::min(8, std::max(4, (N + 255) / 256)); }
 
+/* One-row Q6_K with weights staged through shared memory (#1488): the rule of
+ * slm_prog.c, MM_B1S_MIN_N. */
+static bool mm_staged(bool q6, int N) { return q6 && N >= 1024; }
+
 static void add_mm(Program &P, const Model &M, const Arena &A, const std::string &name,
                    const std::string &cls, const GgufTensor &t, const float *bias, const half *x,
                    void *out, int B, int flags)
@@ -194,6 +199,8 @@ static void add_mm(Program &P, const Model &M, const Arena &A, const std::string
     if (g_simt) {
         f = q6 ? (void *)slm_mm_q6k_simt : (void *)slm_mm_q4k_simt;
         grid = dim3(N, B, 1);
+    } else if (B == 1 && mm_staged(q6, N)) {
+        f = (void *)slm_mm_q6k_hmma_b1s;
     } else if (B == 1) {
         f = q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1;
         nw = mm_nw(K, N);
@@ -327,12 +334,13 @@ static void add_rmsnorm(Program &P, const Model &M, const Arena &A, const std::s
 static void add_add(Program &P, const std::string &name, const half *a, const half *b, half *out,
                     int total)
 {
-    P.add_op(name, "add", (void *)slm_add_w8, dim3((total + 255) / 256));
-    P.ops.back().block = dim3(256);
+    P.add_op(name, "add", (void *)slm_add_w8, dim3(SLM_SPAN_GRID(total)));
+    P.ops.back().block = dim3(32, 8, 1);
     P.arg(a);
     P.arg(b);
     P.arg(out);
     P.arg(total);
+    P.arg((int)SLM_SPAN_OF(total));
 }
 
 static void add_rope(Program &P, const Model &M, const Arena &A, const std::string &name, half *x,
@@ -403,15 +411,13 @@ static void build_program(Program &P, const Model &M, const Arena &A, int B)
         add_mm(P, M, A, b + "ffn_up", "matmul 1536x8960", M.t(b + "ffn_up.weight"), nullptr, A.xn,
                A.u, B, SLM_MM_OUT_F16 | xq_flag());
         P.add_op(b + "swiglu", "swiglu", g_q8 ? (void *)slm_swiglu_q8 : (void *)slm_swiglu_w8,
-                 dim3((B * M.ff + 255) / 256));
-        P.ops.back().block = dim3(256);
+                 g_q8 ? dim3((B * M.ff + 255) / 256) : dim3(SLM_SPAN_GRID(B * M.ff)));
+        P.ops.back().block = g_q8 ? dim3(256) : dim3(32, 8, 1);
         P.arg((const half *)A.g);
         P.arg((const half *)A.u);
         P.arg(A.s);
         P.arg(B * M.ff);
-        if (g_q8) {
-            P.arg(M.ff);
-        }
+        P.arg(g_q8 ? M.ff : (int)SLM_SPAN_OF(B * M.ff));
         add_mm(P, M, A, b + "ffn_down", "matmul 8960x1536", M.t(b + "ffn_down.weight"), nullptr,
                A.s, A.d, B, SLM_MM_OUT_F16 | xq_flag());
         add_add(P, b + "res_ffn", A.x, A.d, A.x, B * H);
@@ -522,14 +528,16 @@ static void report_h16(const char *name, const std::vector<uint16_t> &got, const
 {
     double worst = 0;
     double sum = 0;
+    size_t nan = 0; /* std::max drops a NaN, so an unwritten output would pass */
     for (size_t i = 0; i < got.size(); i++) {
         const double e = ulp_err(got[i], want[i]);
+        nan += std::isnan(e);
         worst = std::max(worst, e);
         sum += e;
     }
-    const bool ok = worst <= tol_ulp;
-    printf("  %-26s max %8.2f ULP16, mean %6.3f, tol %.1f: %s\n", name, worst,
-           sum / got.size(), tol_ulp, ok ? "PASS" : "FAIL");
+    const bool ok = worst <= tol_ulp && nan == 0;
+    printf("  %-26s max %8.2f ULP16, mean %6.3f, NaN %zu, tol %.1f: %s\n", name, worst,
+           sum / got.size(), nan, tol_ulp, ok ? "PASS" : "FAIL");
     if (!ok) {
         g_fails++;
     }
@@ -559,6 +567,13 @@ static h16 h_from(const half *p, size_t n)
 static void h_up(half *d, const h16 &v)
 {
     CK(cudaMemcpy(d, v.data(), v.size() * 2, cudaMemcpyHostToDevice));
+}
+
+/* NaN in every output, so that what a kernel leaves out does not keep the
+ * right answer of the launch before. */
+static void h_poison(half *d, size_t n)
+{
+    CK(cudaMemset(d, 0xFF, n * 2));
 }
 
 static void check_kernels(const Model &M, Arena &A)
@@ -629,6 +644,9 @@ static void check_kernels(const Model &M, Arena &A)
             if (B == 1) {
                 variants.push_back({"hmma_b1", q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1});
                 variants.push_back({"hmma_b1w", q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1});
+                if (q6) {
+                    variants.push_back({"hmma_b1s", (void *)slm_mm_q6k_hmma_b1s});
+                }
             }
             if (B <= 8) {
                 variants.push_back({"hmma_b8", q6 ? (void *)slm_mm_q6k_hmma_b8 : (void *)slm_mm_q4k_hmma_b8});
@@ -794,9 +812,9 @@ static void check_kernels(const Model &M, Arena &A)
         report_h16("rmsnorm_w8 B=5", h_from(A.xn, ref.size()), ref.data(), 2.0);
     }
 
-    /* Residual add. */
-    {
-        const int total = 3 * H;
+    /* Residual add: one span, several, and an odd total. ew_w8_check.cu has
+     * more sizes and mutants, and needs no model. */
+    for (const int total : {3 * H, 64 * H, 64 * H - 255}) {
         const h16 a = rand_h(total, 2.0f), b = rand_h(total, 2.0f);
         h16 ref(total);
         ref_add(a.data(), b.data(), total, ref.data());
@@ -806,9 +824,14 @@ static void check_kernels(const Model &M, Arena &A)
         half *o = A.q;
         int tt = total;
         void *params[] = {&pa, &pb, &o, &tt};
+        h_poison(A.q, total);
         CK(cudaLaunchKernel((void *)slm_add, dim3((total + 31) / 32), dim3(32), params, 0, nullptr));
         report_h16("add", h_from(A.q, ref.size()), ref.data(), 1.0);
-        CK(cudaLaunchKernel((void *)slm_add_w8, dim3((total + 255) / 256), dim3(256), params, 0, nullptr));
+        h_poison(A.q, total);
+        int span = (int)SLM_SPAN_OF(total);
+        void *params_w8[] = {&pa, &pb, &o, &tt, &span};
+        CK(cudaLaunchKernel((void *)slm_add_w8, dim3(SLM_SPAN_GRID(total)), dim3(32, 8, 1), params_w8,
+                            0, nullptr));
         report_h16("add_w8", h_from(A.q, ref.size()), ref.data(), 1.0);
     }
 
@@ -835,9 +858,8 @@ static void check_kernels(const Model &M, Arena &A)
         report_h16("add_bias B=3", h_from(A.q, ref.size()), ref.data(), 1.0);
     }
 
-    /* SwiGLU. */
-    {
-        const int total = 2 * M.ff;
+    /* SwiGLU: as the add; 3 rows of Qwen's 8960 end in half a chunk. */
+    for (const int total : {2 * M.ff, 3 * M.ff, 64 * M.ff, 64 * M.ff - 255}) {
         const h16 g = rand_h(total, 2.0f), u = rand_h(total, 2.0f);
         h16 ref(total);
         ref_swiglu(g.data(), u.data(), total, ref.data());
@@ -847,10 +869,15 @@ static void check_kernels(const Model &M, Arena &A)
         half *o = A.s;
         int tt = total;
         void *params[] = {&pg, &pu, &o, &tt};
+        h_poison(A.s, total);
         CK(cudaLaunchKernel((void *)slm_swiglu, dim3((total + 31) / 32), dim3(32), params, 0, nullptr));
         report_h16("swiglu", h_from(A.s, ref.size()), ref.data(), 2.0);
-        CK(cudaLaunchKernel((void *)slm_swiglu_w8, dim3((total + 255) / 256), dim3(256), params, 0, nullptr));
-        report_h16("swiglu_w8 fast math", h_from(A.s, ref.size()), ref.data(), 2.0);
+        h_poison(A.s, total);
+        int span = (int)SLM_SPAN_OF(total);
+        void *params_w8[] = {&pg, &pu, &o, &tt, &span};
+        CK(cudaLaunchKernel((void *)slm_swiglu_w8, dim3(SLM_SPAN_GRID(total)), dim3(32, 8, 1),
+                            params_w8, 0, nullptr));
+        report_h16("swiglu_w8", h_from(A.s, ref.size()), ref.data(), 2.0);
     }
 
     /* RoPE with per-row positions, then KV append, then GQA over a causal mask
@@ -1064,12 +1091,14 @@ static void check_q8(const Model &M, Arena &A)
             int flags = SLM_MM_XQ;
             const char *kn;
             if (B == 1) {
-                f = q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1;
-                const int nw = mm_nw(K, N);
+                const bool staged = mm_staged(q6, N);
+                f = staged ? (void *)slm_mm_q6k_hmma_b1s
+                           : q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1;
+                const int nw = staged ? 1 : mm_nw(K, N);
                 flags |= nw << 8;
                 grid = dim3(mm_grid(N));
                 block = dim3(32, nw, 1);
-                kn = "b1";
+                kn = staged ? "b1s" : "b1";
             } else if (B <= 8 || N <= 256) {
                 f = q6 ? (void *)slm_mm_q6k_hmma_b8 : (void *)slm_mm_q4k_hmma_b8;
                 flags |= SLM_MM_SPLIT_XT;

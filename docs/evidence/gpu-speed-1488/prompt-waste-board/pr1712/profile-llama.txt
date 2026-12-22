@@ -1,0 +1,67 @@
+===== 2026-12-22T17:40:26Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 592 ms
+slmos> 
+===== end (299 B, 0.6 s, prompt)
+===== 2026-12-22T17:40:26Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-22T17:40:26Z cmd: slm prompt 0 --raw --max 4 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p60.txt
+slm prompt 0 --raw --max 4 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy
+[slm] ttft=66 ms  decode=57.967 tok/s  total=118 ms tokens=4 bytes=12 stop=max
+slmos> 
+===== end (559 B, 0.1 s, prompt)
+===== 2026-12-22T17:40:27Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)
+===== 2026-12-22T17:40:27Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-22T17:40:27Z cmd: slm prompt 0 --raw --max 4 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 4 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary
+[slm] ttft=714 ms  decode=49.851 tok/s  total=774 ms tokens=4 bytes=17 stop=max
+slmos> 
+===== end (2265 B, 0.8 s, prompt)
+===== 2026-12-22T17:40:27Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)
+===== 2026-12-22T17:40:28Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-22T17:40:28Z cmd: slm gpu opts wfi lean
+slm gpu opts wfi lean
+ok, for the next `slm launch`
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-22T17:40:28Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 412 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (245 B, 0.0 s, prompt)
+===== 2026-12-22T17:40:28Z cmd: thermal
+thermal
+thermal (C): cpu=49.4 gpu=51.5 soc0=49.0 soc1=48.2 soc2=49.1 tj=51.5
+slmos> 
+===== end (86 B, 0.0 s, prompt)
+===== 2026-12-22T17:40:28Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222165654, sha b56d26c9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)

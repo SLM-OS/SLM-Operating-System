@@ -35,8 +35,10 @@ SLM_SASS = {
     "slm_embed_q6k": [("ids", 0x160), ("table", 0x168), ("out", 0x170), ("K", 0x178), ("B", 0x17C)],
     "slm_rmsnorm_w8": [("x", 0x160), ("gamma", 0x168), ("out", 0x170), ("n", 0x178), ("B", 0x17C),
                     ("eps", 0x180)],
-    "slm_add": [("a", 0x160), ("b", 0x168), ("out", 0x170), ("total", 0x178)],
-    "slm_swiglu": [("gate", 0x160), ("up", 0x168), ("out", 0x170), ("total", 0x178)],
+    # #1166: 8 warps and `span` chunks per CTA, not one warp of 32 elements.
+    "slm_add_w8": [("a", 0x160), ("b", 0x168), ("out", 0x170), ("total", 0x178), ("span", 0x17C)],
+    "slm_swiglu_w8": [("gate", 0x160), ("up", 0x168), ("out", 0x170), ("total", 0x178),
+                      ("span", 0x17C)],
     "slm_rope": [("x", 0x160), ("out", 0x168), ("table", 0x170), ("pos", 0x178), ("nh", 0x180),
                  ("hd", 0x184), ("B", 0x188)],
     "slm_gqa_w8": [("q", 0x160), ("k", 0x168), ("v", 0x170), ("pos", 0x178), ("out", 0x180),
@@ -50,6 +52,16 @@ SLM_SASS = {
     # arguments. Appended so every earlier kernel keeps its op kind.
     "slm_rope_norm": [("x", 0x160), ("out", 0x168), ("table", 0x170), ("pos", 0x178), ("nh", 0x180),
                       ("hd", 0x184), ("B", 0x188)],
+    # #1488: Q6_K at one row and large N, weights staged through shared memory.
+    "slm_mm_q6k_hmma_b1s": MM,
+    # #1488: the HMMA GQA pair for head dim 64 (Llama-3.2-1B), slm_gqa_w8's
+    # arguments. Appended, as above.
+    "slm_gqa_hmma_dec_hd64": [("q", 0x160), ("k", 0x168), ("v", 0x170), ("pos", 0x178),
+                              ("out", 0x180), ("nhq", 0x188), ("nhkv", 0x18C), ("hd", 0x190),
+                              ("B", 0x194)],
+    "slm_gqa_hmma_pf_hd64": [("q", 0x160), ("k", 0x168), ("v", 0x170), ("pos", 0x178),
+                             ("out", 0x180), ("nhq", 0x188), ("nhkv", 0x18C), ("hd", 0x190),
+                             ("B", 0x194)],
     # #1166: the prefill matmuls, slm_mm_*_hmma_bs's arguments.
     "slm_mm_q4k_hmma_ahead": MM,
     "slm_mm_q6k_hmma_bs16": MM,

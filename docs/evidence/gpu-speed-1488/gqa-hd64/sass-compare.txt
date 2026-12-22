@@ -1,0 +1,15 @@
+base slm_gqa_hmma_dec regs 122 smem 13312 code 19840 hmma 20 [] eb6c35ca03eae022b19c471aa60e42dd23b1040dc9b561bddb81cb4c7a9c49b6
+base slm_gqa_hmma_pf regs 182 smem 16384 code 25088 hmma 48 [] 3800fb386ddf12fb87304697c6d14a027af53bdd8910bd61bf71adb173d1c44c
+new slm_gqa_hmma_dec regs 122 smem 13312 code 19840 hmma 20 [] eb6c35ca03eae022b19c471aa60e42dd23b1040dc9b561bddb81cb4c7a9c49b6
+new slm_gqa_hmma_dec_hd64 regs 91 smem 8704 code 16384 hmma 16 [] e6a8466bf33a213cf215c6c5727fa64d140d8ab723c3afe5ef3e90d1c2105da7
+new slm_gqa_hmma_pf regs 182 smem 16384 code 25088 hmma 48 [] 3800fb386ddf12fb87304697c6d14a027af53bdd8910bd61bf71adb173d1c44c
+new slm_gqa_hmma_pf_hd64 regs 100 smem 8192 code 21376 hmma 24 [] 66151c8a51eda9376cdf9e5bfcaf6718b931a813be95b788a2638837b26acb0e
+var slm_gqa_hmma_dec regs 122 smem 13312 code 19840 hmma 20 [] eb6c35ca03eae022b19c471aa60e42dd23b1040dc9b561bddb81cb4c7a9c49b6
+var slm_gqa_hmma_dec_hd64 regs 91 smem 8704 code 16384 hmma 16 [] e6a8466bf33a213cf215c6c5727fa64d140d8ab723c3afe5ef3e90d1c2105da7
+var slm_gqa_hmma_dec_hd64_p16 regs 80 smem 8704 code 15872 hmma 12 [] 301890d30e8b16ee4c8ccbc6c52549f554d1ae56bafff308d7f08cebbfa21f6e
+var slm_gqa_hmma_dec_hd64_s16 regs 77 smem 4608 code 15744 hmma 12 [] b83e047c34a999ef033cdfe5a7ae1878795be2cd8921ae9855d6bd7178d1419b
+var slm_gqa_hmma_dec_p16 regs 121 smem 13312 code 18816 hmma 18 [] 9cb1da86e94a388627fb3edcd9564fa51317f54a4a9ad77ecfd6f27fc03b0bb8
+var slm_gqa_hmma_pf regs 182 smem 16384 code 25088 hmma 48 [] 3800fb386ddf12fb87304697c6d14a027af53bdd8910bd61bf71adb173d1c44c
+var slm_gqa_hmma_pf_hd64 regs 100 smem 8192 code 21376 hmma 24 [] 66151c8a51eda9376cdf9e5bfcaf6718b931a813be95b788a2638837b26acb0e
+var slm_gqa_hmma_pf_hd64_p16 regs 96 smem 8192 code 20608 hmma 16 [] 73da089e2cebd21806392b782f6e9536b18ca2b1602e5491effac7af52233635
+var slm_gqa_hmma_pf_p16 regs 182 smem 16384 code 24448 hmma 32 [] ec036e527121264775b0c6c7c124a72fb23cdd922d7c8c93293f8f4a4262bf52

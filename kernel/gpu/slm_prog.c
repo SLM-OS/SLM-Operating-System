@@ -49,13 +49,14 @@ static inline void put32(uint8_t *a, uint32_t cbuf_off, uint32_t v)
     memcpy(a + (cbuf_off - GA10B_PROG_CBUF_ARGS_BASE), &v, 4);
 }
 
-enum mm_variant { MM_SIMT, MM_B1, MM_B8, MM_BS, MM_AHEAD, MM_BS16, MM_B64 };
+enum mm_variant { MM_SIMT, MM_B1, MM_B1S, MM_B8, MM_BS, MM_AHEAD, MM_BS16, MM_B64 };
 
 static enum mm_variant mm_variant_of(uint32_t sass)
 {
     switch (sass) {
     case SLM_SASS_MM_Q4K_SIMT: case SLM_SASS_MM_Q6K_SIMT: return MM_SIMT;
     case SLM_SASS_MM_Q4K_HMMA_B1: case SLM_SASS_MM_Q6K_HMMA_B1: return MM_B1;
+    case SLM_SASS_MM_Q6K_HMMA_B1S: return MM_B1S;
     case SLM_SASS_MM_Q4K_HMMA_BS: case SLM_SASS_MM_Q6K_HMMA_BS: return MM_BS;
     case SLM_SASS_MM_Q4K_HMMA_AHEAD: return MM_AHEAD;
     case SLM_SASS_MM_Q6K_HMMA_BS16: return MM_BS16;
@@ -64,26 +65,72 @@ static enum mm_variant mm_variant_of(uint32_t sass)
     }
 }
 
-/* GQA heads per KV head, or 0 when the HMMA kernels' shape does not hold:
- * head dim 128 and whole groups (scripts/cuda/slm/slm_gqa_hmma.cu). */
-static uint32_t gqa_hmma_group(const struct slm_prog_op *op)
+/* The HMMA GQA kernels (scripts/cuda/slm/slm_gqa_hmma.cu), one pair per head
+ * dim: 128 (#1167, Qwen2.5-1.5B) and 64 (#1488, Llama-3.2-1B). */
+struct gqa_hmma_pair {
+    uint32_t hd;
+    uint32_t dec, pf;
+    uint32_t dec_rows;  /* M rows (batch rows * group) one decode tile takes */
+    uint32_t dec_dims;  /* output dims one decode CTA writes */
+};
+static const struct gqa_hmma_pair g_gqa_hmma[] = {
+    { 128u, SLM_SASS_GQA_HMMA_DEC, SLM_SASS_GQA_HMMA_PF, 16u, 16u },
+    { 64u, SLM_SASS_GQA_HMMA_DEC_HD64, SLM_SASS_GQA_HMMA_PF_HD64, 8u, 32u },
+};
+
+/* The pair for this op and its query heads per KV head, or NULL when no pair
+ * fits: another head dim, or groups that are not whole. */
+static const struct gqa_hmma_pair *gqa_hmma_for(const struct slm_prog_op *op, uint32_t *group)
 {
     uint32_t nhq = op->dim[0], nhkv = op->dim[1];
-    if (op->dim[2] != 128u || nhkv == 0u || nhq == 0u || nhq % nhkv != 0u) return 0u;
-    return nhq / nhkv;
+    if (nhkv == 0u || nhq == 0u || nhq % nhkv != 0u) return NULL;
+    for (size_t i = 0; i < sizeof(g_gqa_hmma) / sizeof(g_gqa_hmma[0]); i++) {
+        if (g_gqa_hmma[i].hd == op->dim[2]) {
+            *group = nhq / nhkv;
+            return &g_gqa_hmma[i];
+        }
+    }
+    return NULL;
 }
 
-/* GQA (#1167): Q.K^T and P.V on HMMA when the shape allows, the decode kernel
- * while one 16-row M tile holds every row's heads of a KV head (Qwen2.5-1.5B:
- * up to 2 rows), the prefill kernel past that. Faster than slm_gqa_w8 at every
- * KV length measured (64 to 4096), so the choice depends on rows only, which a
- * prebuilt program can make. Other shapes (the tiny test model, hd 32) keep
- * slm_gqa_w8. */
+static bool gqa_sass_is_hmma(uint32_t sass)
+{
+    for (size_t i = 0; i < sizeof(g_gqa_hmma) / sizeof(g_gqa_hmma[0]); i++) {
+        if (sass == g_gqa_hmma[i].dec || sass == g_gqa_hmma[i].pf) return true;
+    }
+    return false;
+}
+
+/* GQA: Q.K^T and P.V on HMMA when the shape allows, the decode kernel while
+ * one M tile holds every row's heads of a KV head (Qwen2.5-1.5B and
+ * Llama-3.2-1B: up to 2 rows), the prefill kernel past that. The hd 128 pair
+ * is faster than slm_gqa_w8 at every KV length measured (64 to 4096, #1167),
+ * so the choice depends on rows only, which a prebuilt program can make. Other
+ * shapes (the tiny test model, hd 32) keep slm_gqa_w8. */
 static int gqa_sass(const struct slm_prog_op *op)
 {
-    uint32_t group = gqa_hmma_group(op);
-    if (group == 0u) return SLM_SASS_GQA_W8;
-    return (uint64_t)op->rows * group <= 16u ? SLM_SASS_GQA_HMMA_DEC : SLM_SASS_GQA_HMMA_PF;
+    uint32_t group = 0u;
+    const struct gqa_hmma_pair *p = gqa_hmma_for(op, &group);
+    if (!p) return SLM_SASS_GQA_W8;
+    return (int)((uint64_t)op->rows * group <= p->dec_rows ? p->dec : p->pf);
+}
+
+/* Smallest N for the one-row Q6_K kernel that stages weights through shared
+ * memory (#1488, scripts/cuda/slm/slm_mm_b1s.cu). It runs one warp per 15 rows
+ * and never more, so a small N (attn_v, 256 or 512 rows) would leave the 8 SMs
+ * nearly empty; 1024 rows give each about 9 warps. Time against b1 on SLM-OS:
+ * 0.71 at N = 1536 (Qwen2.5-1.5B's ffn_down), the smallest N of that model or
+ * Llama-3.2-1B that gets b1s. Under JetPack, where both kernels are slower:
+ * 0.93 at 1024, 1.04 at 512, 1.36 at 256 (all 2026-12-22). */
+#define MM_B1S_MIN_N 1024u
+
+/* What b1s needs of its weights: an even address, because its lanes shift by
+ * whole 16-bit halves, and an extent that its uint32_t offsets, counted from
+ * the address rounded down to 16 bytes, can hold. */
+static bool b1s_weights_ok(uint64_t w, uint32_t k, uint32_t n)
+{
+    uint64_t row_bytes = (uint64_t)(k / 256u) * 210u;
+    return (w & 1u) == 0u && (w & 15u) + row_bytes * n <= UINT32_MAX;
 }
 
 /* Warps per CTA of slm_mm_q6k_hmma_bs16, 4 to 8, 16 weight rows each: 128 rows
@@ -117,9 +164,9 @@ int slm_prog_op_sass(const struct slm_prog_op *op)
          * flag is refused, not guessed. */
         if (op->scal[0] & ~SLM_PROG_ROPE_NORM) return -1;
         return (op->scal[0] & SLM_PROG_ROPE_NORM) ? SLM_SASS_ROPE_NORM : SLM_SASS_ROPE;
-    case SLM_PROG_K_SWIGLU: return SLM_SASS_SWIGLU;
+    case SLM_PROG_K_SWIGLU: return SLM_SASS_SWIGLU_W8;
     case SLM_PROG_K_GQA: return gqa_sass(op);
-    case SLM_PROG_K_ADD: return SLM_SASS_ADD;
+    case SLM_PROG_K_ADD: return SLM_SASS_ADD_W8;
     case SLM_PROG_K_EMBED_Q4K: return SLM_SASS_EMBED_Q4K;
     case SLM_PROG_K_EMBED_Q6K: return SLM_SASS_EMBED_Q6K;
     case SLM_PROG_K_MM_Q4K:
@@ -129,7 +176,9 @@ int slm_prog_op_sass(const struct slm_prog_op *op)
              : (op->ptr[1] & 15u) == 0u ? SLM_SASS_MM_Q4K_HMMA_AHEAD
              : SLM_SASS_MM_Q4K_HMMA_BS;
     case SLM_PROG_K_MM_Q6K:
-        return simt ? SLM_SASS_MM_Q6K_SIMT : rows == 1u ? SLM_SASS_MM_Q6K_HMMA_B1
+        return simt ? SLM_SASS_MM_Q6K_SIMT
+             : rows == 1u ? (op->dim[1] >= MM_B1S_MIN_N ? SLM_SASS_MM_Q6K_HMMA_B1S
+                                                        : SLM_SASS_MM_Q6K_HMMA_B1)
              : rows <= 8u ? SLM_SASS_MM_Q6K_HMMA_B8
              : big ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q6K_HMMA_B8;
     default:
@@ -157,6 +206,18 @@ static bool total_of(const struct slm_prog_op *op, uint32_t *total)
     return true;
 }
 
+/* CTAs of an elementwise launch and, in *span, the chunks of 512 elements each
+ * one does. The GPU starts about 70 CTAs per us, so one warp of 32 elements per
+ * CTA made a 64-row SwiGLU wait for 17920 launches (#1166). 64 CTAs of 8 warps
+ * are twice what the 8 SMs hold at once. As SLM_SPAN_OF and SLM_SPAN_GRID in
+ * scripts/cuda/slm/slm_chunks.h. */
+static uint32_t elementwise_grid(uint32_t total, uint32_t *span)
+{
+    uint32_t chunks = (total + 511u) / 512u;
+    *span = (chunks + 63u) / 64u;
+    return (chunks + *span - 1u) / *span;
+}
+
 int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader_va,
                     struct ga10b_prog_launch *l, uint8_t *args)
 {
@@ -177,16 +238,16 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
     l->grid_z = 1;
 
     uint32_t rows = op->rows;
-    uint32_t total = 0;
+    uint32_t total = 0, span = 1;
     switch (op->kernel) {
     case SLM_PROG_K_MM_Q4K:
     case SLM_PROG_K_MM_Q6K: {
         uint32_t k = op->dim[0], n = op->dim[1], flags = op->scal[0];
         enum mm_variant v = mm_variant_of(sass);
         if (k == 0u || n == 0u || !op->ptr[0] || !op->ptr[1] || !op->ptr[2] ||
-            (op->ptr[0] & 15u) || (v == MM_AHEAD && (op->ptr[1] & 15u)) ||
-            (v == MM_B1 && rows != 1u) ||
-            (rows > 64u && v != MM_SIMT)) {
+            (op->ptr[0] & 15u) || ((v == MM_B1 || v == MM_B1S) && rows != 1u) ||
+            (rows > 64u && v != MM_SIMT) || (v == MM_AHEAD && (op->ptr[1] & 15u)) ||
+            (v == MM_B1S && !b1s_weights_ok(op->ptr[1], k, n))) {
             return -1;
         }
         l->grid_x = (n + 14u) / 15u;    /* a tile holds 15 weight rows */
@@ -201,6 +262,8 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
             flags |= nw << 8;
             break;
         }
+        case MM_B1S:
+            break;      /* one warp per tile, as the defaults above */
         case MM_BS:
             l->grid_x = (n + 119u) / 120u;
             l->block_y = 8;
@@ -272,8 +335,10 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
         put64(args, 0x168, op->ptr[1]);
         put64(args, 0x170, op->ptr[2]);
         put32(args, 0x178, total);
-        l->args_len = 0x1C;
-        l->grid_x = (total + 31u) / 32u;
+        l->grid_x = elementwise_grid(total, &span);
+        put32(args, 0x17C, span);
+        l->args_len = 0x20;
+        l->block_y = 8;
         return 0;
     case SLM_PROG_K_ROPE:
         if (op->dim[0] == 0u || op->dim[1] == 0u || (op->dim[1] & 31u) ||
@@ -307,13 +372,15 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
         put32(args, 0x190, op->dim[2]);
         put32(args, 0x194, rows);
         l->args_len = 0x38;
-        if (sass == SLM_SASS_GQA_HMMA_DEC || sass == SLM_SASS_GQA_HMMA_PF) {
-            /* Grids from slm_gqa_hmma.cu: a CTA per KV head and 16 output
-             * dims (decode, 8 warps), or per KV head and four 16-row M
-             * tiles (prefill, 4 warps). The kernels write nothing outside
-             * their shape, so refuse it here. */
-            uint32_t group = gqa_hmma_group(op);
-            if (group == 0u) return -1;
+        if (gqa_sass_is_hmma(sass)) {
+            /* Grids from slm_gqa_hmma.cu: a CTA per KV head and dec_dims
+             * output dims (decode, 8 warps), or per KV head and four 16-row
+             * M tiles (prefill, 4 warps). The kernels write nothing outside
+             * their shape, the other head dim's included, so refuse it
+             * here. */
+            uint32_t group = 0u;
+            const struct gqa_hmma_pair *p = gqa_hmma_for(op, &group);
+            if (!p || (sass != p->dec && sass != p->pf)) return -1;
             /* q, k and v are read 16 bytes at a time, pos as u32, out
              * written 4 bytes at a time. */
             if (((op->ptr[0] | op->ptr[1] | op->ptr[2]) & 15u) != 0u ||
@@ -322,9 +389,9 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
             }
             uint64_t m = (uint64_t)rows * group;
             l->grid_x = op->dim[1];
-            if (sass == SLM_SASS_GQA_HMMA_DEC) {
-                if (m > 16u) return -1;
-                l->grid_y = op->dim[2] / 16u;
+            if (sass == p->dec) {
+                if (m > p->dec_rows) return -1;
+                l->grid_y = p->hd / p->dec_dims;
                 l->block_y = 8;
             } else {
                 l->grid_y = (uint32_t)(((m + 15u) / 16u + 3u) / 4u);
@@ -366,6 +433,8 @@ struct prog_session {
     int wmap;
     /* GQA fell back to slm_gqa_w8 (no HMMA SASS) and that was printed. */
     bool gqa_w8_noted;
+    /* The same for Q6_K at one row: no slm_mm_q6k_hmma_b1s, so b1. */
+    bool q6k_b1_noted;
     /* The same for prefill matmuls on slm_mm_*_hmma_bs (older SASS). */
     bool mm_bs_noted;
     struct prog_shape shapes[SLM_PROG_SHAPES];
@@ -749,10 +818,12 @@ static uint32_t align256(uint32_t v)
     return (v + 255u) & ~255u;
 }
 
-/* Only decode steps are profiled, so only they carry the marked copy. */
-static uint32_t shape_marks(unsigned shape)
+/* The second pushbuffer of a shape. Only decode steps are profiled, so they
+ * carry the marked copy; only prompt steps can do without logits, so they
+ * carry the cut one (#1166). */
+static uint32_t shape_copy(unsigned shape)
 {
-    return shape == 0u ? GA10B_PROG_F_MARKS : 0u;
+    return shape == 0u ? GA10B_PROG_F_MARKS : GA10B_PROG_F_CUT;
 }
 
 static uint64_t control_bytes(const struct slm_prog_open_args *a)
@@ -764,7 +835,7 @@ static uint64_t control_bytes(const struct slm_prog_open_args *a)
     for (unsigned s = 0; s < SLM_PROG_SHAPES; s++) {
         if (a->max_launches[s] == 0u) continue;
         uint32_t pb, q, c, se;
-        ga10b_prog_sizes(a->max_launches[s], f | shape_marks(s), &pb, &q, &c, &se);
+        ga10b_prog_sizes(a->max_launches[s], f | shape_copy(s), &pb, &q, &c, &se);
         total += (uint64_t)align256(pb) + align256(q) + align256(c) + align256(se);
     }
     return (total + GA10B_PAGE_SIZE - 1u) & ~(uint64_t)(GA10B_PAGE_SIZE - 1u);
@@ -986,7 +1057,7 @@ static int open_locked(const struct slm_prog_backend *be, const struct slm_prog_
     for (unsigned i = 0; i < SLM_PROG_SHAPES; i++) {
         if (a->max_launches[i] == 0u) continue;
         uint32_t pb, q, c, se;
-        uint32_t fi = sized | shape_marks(i);
+        uint32_t fi = sized | shape_copy(i);
         ga10b_prog_sizes(a->max_launches[i], fi, &pb, &q, &c, &se);
         struct ga10b_prog_mem m_pb = { (uint8_t *)s->control.cpu + off, s->control_va + off, pb };
         off += align256(pb);
@@ -996,7 +1067,7 @@ static int open_locked(const struct slm_prog_backend *be, const struct slm_prog_
         off += align256(c);
         struct ga10b_prog_mem m_s = { (uint8_t *)s->control.cpu + off, s->control_va + off, se };
         off += align256(se);
-        uint32_t spf = pf | shape_marks(i);
+        uint32_t spf = pf | shape_copy(i);
         if (i == 0u && (a->flags & SLM_PROG_FLAG_INJECT_HANG)) spf |= GA10B_PROG_F_INJECT_HANG;
         if (ga10b_prog_init(&s->shapes[i].p, &m_pb, &m_q, &m_c, &m_s, a->max_launches[i], spf,
                             (enum ga10b_prog_barrier)a->barrier) != GA10B_PROG_OK) {
@@ -1046,20 +1117,21 @@ static struct prog_shape *shape_of(struct prog_session *s, uint32_t shape)
     return &s->shapes[shape];
 }
 
-/* The kernel an operator library built before `sass` has for the same op, or -1:
- * slm_gqa_w8 for the HMMA GQA pair (#1167), bs for the prefill matmuls (#1166). */
+/* The kernel that does the same op in an operator library built before `sass`
+ * existed, or -1: slm_gqa_w8 for an HMMA GQA pair (#1167 for head dim 128,
+ * #1488 for 64), the b1 kernel for b1s (#1488), bs for the prefill matmuls
+ * (#1166). Slower, but better than refusing the whole program. */
 static int older_sass(int sass)
 {
-    switch (sass) {
-    case SLM_SASS_GQA_HMMA_DEC: case SLM_SASS_GQA_HMMA_PF: return SLM_SASS_GQA_W8;
-    case SLM_SASS_MM_Q4K_HMMA_AHEAD: return SLM_SASS_MM_Q4K_HMMA_BS;
-    case SLM_SASS_MM_Q6K_HMMA_BS16: return SLM_SASS_MM_Q6K_HMMA_BS;
-    default: return -1;
-    }
+    if (gqa_sass_is_hmma((uint32_t)sass)) return SLM_SASS_GQA_W8;
+    if (sass == SLM_SASS_MM_Q6K_HMMA_B1S) return SLM_SASS_MM_Q6K_HMMA_B1;
+    if (sass == SLM_SASS_MM_Q4K_HMMA_AHEAD) return SLM_SASS_MM_Q4K_HMMA_BS;
+    if (sass == SLM_SASS_MM_Q6K_HMMA_BS16) return SLM_SASS_MM_Q6K_HMMA_BS;
+    return -1;
 }
 
 /* *fell_back (may be NULL) is set to the older kernel when the op had to take
- * one, and left alone otherwise. */
+ * one, and is left alone otherwise. */
 static int encode_for(const struct prog_session *s, const struct slm_prog_op *op,
                       struct ga10b_prog_launch *l, uint8_t *args, int *fell_back)
 {
@@ -1067,8 +1139,6 @@ static int encode_for(const struct prog_session *s, const struct slm_prog_op *op
     if (sass < 0) return SLM_PROG_ERR_ARG;
     uint64_t va = 0;
     if (s->be->kernel_va((uint32_t)sass, &va) != 0) {
-        /* An older operator library: run its kernel for the op rather than
-         * refuse the whole program. */
         sass = older_sass(sass);
         if (sass < 0 || s->be->kernel_va((uint32_t)sass, &va) != 0) return SLM_PROG_ERR_NO_KERNEL;
         if (fell_back) *fell_back = sass;
@@ -1088,6 +1158,11 @@ static int slm_prog_add_locked(int32_t h, uint32_t shape, const struct slm_prog_
     if (rc != 0) return rc;
     /* Building the program, never on the dispatch path: one line a session for
      * each kind of fallback. */
+    if (fell_back == SLM_SASS_MM_Q6K_HMMA_B1 && !s->q6k_b1_noted) {
+        s->q6k_b1_noted = true;
+        uart_puts("[slm-prog] no slm_mm_q6k_hmma_b1s in the operator library (SASS older than "
+                  "#1488): one-row Q6_K matmuls run on slm_mm_q6k_hmma_b1\n");
+    }
     if ((fell_back == SLM_SASS_MM_Q4K_HMMA_BS || fell_back == SLM_SASS_MM_Q6K_HMMA_BS) &&
         !s->mm_bs_noted) {
         s->mm_bs_noted = true;
@@ -1096,8 +1171,8 @@ static int slm_prog_add_locked(int32_t h, uint32_t shape, const struct slm_prog_
     }
     if (fell_back == SLM_SASS_GQA_W8 && !s->gqa_w8_noted) {
         s->gqa_w8_noted = true;
-        uart_puts("[slm-prog] no HMMA GQA kernel in the operator library (SASS older than "
-                  "#1167): GQA runs on slm_gqa_w8\n");
+        uart_puts("[slm-prog] no HMMA GQA kernel for this head dim in the operator library "
+                  "(SASS older than #1167, or #1488 for head dim 64): GQA runs on slm_gqa_w8\n");
     }
     rc = ga10b_prog_add_launch(&ps->p, &l);
     return rc < 0 ? SLM_PROG_ERR_ARG : rc;
@@ -1141,6 +1216,22 @@ int slm_prog_mark(int32_t h, uint32_t shape)
     int rc = prog_lock(backend(), HOLD_PROG);
     if (rc != 0) return rc;
     rc = slm_prog_mark_locked(h, shape);
+    prog_unlock();
+    return rc;
+}
+
+static int slm_prog_cut_locked(int32_t h, uint32_t shape)
+{
+    struct prog_shape *ps = shape_of(session(h), shape);
+    if (!ps) return SLM_PROG_ERR_ARG;
+    return ga10b_prog_cut(&ps->p) == GA10B_PROG_OK ? 0 : SLM_PROG_ERR_ARG;
+}
+
+int slm_prog_cut(int32_t h, uint32_t shape)
+{
+    int rc = prog_lock(backend(), HOLD_PROG);
+    if (rc != 0) return rc;
+    rc = slm_prog_cut_locked(h, shape);
     prog_unlock();
     return rc;
 }
@@ -1267,9 +1358,13 @@ static void describe_timeout(const struct prog_session *s, const struct ga10b_pr
     s->be->dump_fault(what);
 }
 
+/* Which of a shape's pushbuffers a step submits. */
+enum run_kind { RUN_WHOLE, RUN_MARKED, RUN_CUT };
+
 static int run_step_locked(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats,
-                           bool marked, uint64_t *ns, uint32_t cap)
+                           enum run_kind kind, uint64_t *ns, uint32_t cap)
 {
+    bool marked = kind == RUN_MARKED;
     struct prog_session *s = session(h);
     struct prog_shape *ps = shape_of(s, shape);
     if (!ps || !ps->p.finished) return SLM_PROG_ERR_ARG;
@@ -1278,13 +1373,16 @@ static int run_step_locked(int32_t h, uint32_t shape, struct slm_prog_run_stats 
     const struct ga10b_gpu_ops *ops = be->ops;
 
     const struct ga10b_prog *p = &ps->p;
+    uint64_t entry = marked ? ga10b_prog_gp_entry_marked(p)
+                   : kind == RUN_CUT ? ga10b_prog_gp_entry_cut(p) : ga10b_prog_gp_entry(p);
+    if (entry == 0u) return SLM_PROG_ERR_ARG;
+    uint32_t end_payload = kind == RUN_CUT ? GA10B_PROG_PAYLOAD_END_CUT : GA10B_PROG_PAYLOAD_END;
     uint32_t sema_len = ga10b_prog_sema_bytes(p);
     ga10b_prog_sema_arm(p);
     ops->cache_clean(ops->ctx, p->sema.cpu, sema_len);
     uint8_t *marks = NULL;
     uint32_t marks_len = 0;
     if (marked) {
-        if (!(p->flags & GA10B_PROG_F_MARKS)) return SLM_PROG_ERR_ARG;
         marks = p->sema.cpu + ga10b_prog_mark_slot0(p) * GA10B_PROG_SEMA_SLOT_BYTES;
         marks_len = ga10b_prog_marks_bytes(p);
         memset(marks, 0, marks_len);
@@ -1292,9 +1390,8 @@ static int run_step_locked(int32_t h, uint32_t shape, struct slm_prog_run_stats 
     }
 
     uint64_t t0 = be->now_us();
-    int rc = be->submit(marked ? ga10b_prog_gp_entry_marked(p) : ga10b_prog_gp_entry(p),
-                        p->sema.cpu + GA10B_PROG_SEMA_END * GA10B_PROG_SEMA_SLOT_BYTES,
-                        GA10B_PROG_PAYLOAD_END, SLM_PROG_STEP_TIMEOUT_MS);
+    int rc = be->submit(entry, p->sema.cpu + GA10B_PROG_SEMA_END * GA10B_PROG_SEMA_SLOT_BYTES,
+                        end_payload, SLM_PROG_STEP_TIMEOUT_MS);
     if (rc != 0) {
         /* Nothing reached the GPU: not fatal to the session's state, but
          * the session can't run this step; Rust moves it to the CPU. */
@@ -1306,7 +1403,7 @@ static int run_step_locked(int32_t h, uint32_t shape, struct slm_prog_run_stats 
     bool done = false;
     for (;;) {
         ops->cache_inval(ops->ctx, p->sema.cpu, 2u * GA10B_PROG_SEMA_SLOT_BYTES);
-        if (ga10b_prog_sema_payload(p, GA10B_PROG_SEMA_END) == GA10B_PROG_PAYLOAD_END) {
+        if (ga10b_prog_sema_payload(p, GA10B_PROG_SEMA_END) == end_payload) {
             done = true;
             break;
         }
@@ -1344,8 +1441,8 @@ static int run_step_locked(int32_t h, uint32_t shape, struct slm_prog_run_stats 
     return 0;
 }
 
-static int run_step(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats, bool marked,
-                    uint64_t *ns, uint32_t cap)
+static int run_step(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats,
+                    enum run_kind kind, uint64_t *ns, uint32_t cap)
 {
     const struct slm_prog_backend *be = backend();
     if (!be) return SLM_PROG_ERR_ARG;
@@ -1353,20 +1450,25 @@ static int run_step(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats,
     if (be->irqs_enabled && !be->irqs_enabled()) return SLM_PROG_ERR_IRQS_OFF;
     int rc = prog_lock(be, HOLD_PROG);
     if (rc != 0) return rc;
-    rc = run_step_locked(h, shape, stats, marked, ns, cap);
+    rc = run_step_locked(h, shape, stats, kind, ns, cap);
     prog_unlock();
     return rc;
 }
 
 int slm_prog_run(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats)
 {
-    return run_step(h, shape, stats, false, NULL, 0u);
+    return run_step(h, shape, stats, RUN_WHOLE, NULL, 0u);
+}
+
+int slm_prog_run_cut(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats)
+{
+    return run_step(h, shape, stats, RUN_CUT, NULL, 0u);
 }
 
 int slm_prog_run_marked(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats,
                         uint64_t *ns, uint32_t cap)
 {
-    return run_step(h, shape, stats, true, ns, cap);
+    return run_step(h, shape, stats, RUN_MARKED, ns, cap);
 }
 
 /* No lock, for the reason session_ops gives: the timestamps are this

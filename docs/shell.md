@@ -161,7 +161,7 @@ board.
 | `append <path> <content>` | All | Append text to a file |
 | `cat <path> [offset] [length]` | All | Show a file: 1024 bytes by default, up to 4095 at a time. Offset and length work on mounted files only |
 | `cd [path]` | All | Change directory (default `/`) |
-| `cp <src> <dst>` | All | Copy a file, also between mounts |
+| `cp <src> <dst>` | All | Copy a file, also between mounts. The copy is written to `<dst>.cp-tmp` and renamed over `<dst>` at the end, so a read or write error leaves `<dst>` as it was (#1609); the destination's mount needs room for both while it runs |
 | `df [path]` | All | Blocks used and free, the longest file operation, and on an SD card store the longest card command, wait for the card and time with interrupts off |
 | `find <path> <pattern>` | All | Find files by name; `*` and `?` are wildcards |
 | `grep <pattern> <path>` | All | Lines containing a substring, with line numbers |
