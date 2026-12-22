@@ -483,7 +483,7 @@ BPMP IPC (`kernel/drivers/bpmp/`), Tegra PCIe C8
 (`kernel/drivers/pcie/pcie_tegra194.c`), CPU frequency sync to CPU 0's
 NDIV (`kernel/drivers/tegra_cpufreq.c`, #1053, #26), fan control
 (`kernel/drivers/tegra_fan.c`, #1105), EMC floor (`emc_hold.c`, #1161),
-GPU and EMC clock scaling (`kernel/sched/cpu_boost.c` with
+CPU, GPU and EMC clock scaling (`kernel/sched/cpu_boost.c` with
 `cpu_boost_tegra.c`, #39; [clock governor](jetson-bringup.md#clock-governor-39)),
 camera RCE and IMX219 (`kernel/drivers/camrtc/`, `kernel/drivers/camera/`),
 GPIO and I2C. Board notes and solved hardware issues are in the project

@@ -11,7 +11,8 @@
  * A platform describes its clocks in a struct cpu_boost_config: one domain
  * per clock, each with its own rates and its own access functions. The Pi 5
  * has one, the CPU, whose resting rate is whatever the firmware had. The
- * Jetson has the GPU and the memory (EMC), which rest at a low rate. The
+ * Jetson has the CPU, the GPU and the memory (EMC), which rest at a low rate;
+ * its CPU and EMC are also raised while a CPU is busy with anything else. The
  * kernel tests use fakes. Elsewhere there is no governor, and
  * cpu_boost_begin_for() returns 0 and does nothing.
  *
@@ -30,18 +31,22 @@ struct task;
  * maximum for the clock lowers it, nothing raises it. */
 #define CPU_BOOST_TARGET_HZ     2400000000u
 
-/* The Jetson's rates (#39 has the power measured at each). */
+/* The Jetson's rates (#39 has the power measured at each). The CPU's are
+ * TEGRA234_NDIV_IDLE and TEGRA234_NDIV_MAX in tegra_cpufreq.h. */
+#define CPU_BOOST_CPU_LOW_HZ    729600000u
+#define CPU_BOOST_CPU_HIGH_HZ   1728000000u
 #define CPU_BOOST_GPU_LOW_HZ    306000000u
 #define CPU_BOOST_GPU_HIGH_HZ   1020000000u
 #define CPU_BOOST_EMC_LOW_HZ    204000000u
 #define CPU_BOOST_EMC_HIGH_HZ   3199000000u
 
-/* How long the Jetson's clocks stay up after the last holder ended, so that
- * back-to-back prompts don't switch in between. */
+/* How long the Jetson's clocks stay up after the last holder ended or a CPU
+ * was last seen busy, so that back-to-back prompts don't switch in between. */
 #define CPU_BOOST_JETSON_HOLD_MS 1000u
 
-/* How often the governor looks for holders whose task is gone and for
- * throttling. Also the first wait after a failed restore, which doubles with
+/* How often the governor looks for holders whose task is gone, for throttling
+ * and for busy CPUs, and the shortest time a CPU is watched before it counts
+ * as busy. Also the first wait after a failed restore, which doubles with
  * every further failure up to 60 times this. */
 #define CPU_BOOST_PERIOD_MS     500u
 
@@ -83,6 +88,7 @@ struct cpu_boost_domain {
                                  * run faster by itself: a lowering is done
                                  * once it is accepted, at any rate from there
                                  * up. A raise must still reach high_hz. */
+    bool follows_busy;          /* also raised while a CPU is busy */
 };
 
 struct cpu_boost_config {
@@ -107,6 +113,9 @@ struct cpu_boost_status {
     bool     raised;            /* a domain is raised, or a raise or restore
                                  * is not settled */
     bool     all_high;          /* every domain read back at its high rate */
+    bool     wanted_high;       /* the ones that should be high now did */
+    uint32_t busy_cpus;         /* bit per CPU busy at the last look; always 0
+                                 * where no domain follows busy CPUs */
     enum cpu_boost_mode mode;
     uint32_t changes;           /* clock changes since the mode was set */
     uint32_t holders;
@@ -205,6 +214,9 @@ void cpu_boost_set_period_for_test(uint32_t ms);
 /* Kill the governor, remove the backend and clear every counter. Makes no
  * clock call. Returns false if the governor did not go away. */
 bool cpu_boost_reset_for_test(void);
+/* One look at `cpu` at the time `now`, as the governor makes it: whether it is
+ * busy. Only without a governor. */
+bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now);
 #endif
 
 #endif /* CPU_BOOST_H */

@@ -9,6 +9,7 @@
  * that to a rate in its DVFS table.
  */
 
+#include "bench_kernel.h"
 #include "bpmp.h"
 #include "cpu_boost.h"
 #include "emc_hold.h"
@@ -24,29 +25,6 @@
 /* The clock modes (#39). Test kernels have them on every platform, for the
  * governor's tests. */
 #if defined(PLATFORM_JETSON_ORIN_NANO) || defined(ENABLE_BOOT_TESTS)
-
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-/* Fixed mode promises 1728 MHz too, but nothing sets the CPU clock except
- * boot and `cpu ndiv`: only check it. */
-static bool clocks_cpus_at_top(void)
-{
-    for (uint32_t c = 0; c < cpu_count; c++) {
-        const uint32_t ndiv = tegra234_cpufreq_get_ndiv(c);
-        if (ndiv != TEGRA234_NDIV_MAX) {
-            shell_printf("clocks: cpu%u asks for %u MHz; `cpu ndiv %u` first\r\n",
-                         (unsigned)c, (unsigned)(tegra234_ndiv_to_khz(ndiv) / 1000u),
-                         (unsigned)TEGRA234_NDIV_MAX);
-            return false;
-        }
-    }
-    return true;
-}
-#else
-static bool clocks_cpus_at_top(void)
-{
-    return true;
-}
-#endif
 
 static const char *clocks_error(int rc)
 {
@@ -68,8 +46,7 @@ static int clocks_change(int argc, char *argv[])
 {
     int rc;
     if (argc == 2 && strcmp(argv[1], "fixed") == 0) {
-        rc = clocks_cpus_at_top() ? cpu_boost_set_mode(CPU_BOOST_FIXED)
-                                  : CPU_BOOST_ERR_CLOCK;
+        rc = cpu_boost_set_mode(CPU_BOOST_FIXED);
     } else if (argc == 2 && strcmp(argv[1], "auto") == 0) {
         rc = cpu_boost_set_mode(CPU_BOOST_AUTO);
     } else if (argc == 3 && strcmp(argv[1], "emc") == 0) {
@@ -103,6 +80,54 @@ static int clocks_change(int argc, char *argv[])
     return 0;
 }
 
+/* `cpu ndiv <n>`: every core's clock, in manual mode like `clocks emc`. */
+int clocks_cpu_ndiv(int argc, char *argv[])
+{
+    uint32_t ndiv = 0;
+    if (argc != 3 || shell_parse_uint(argv[2], &ndiv) != 0) {
+        shell_printf("usage: cpu ndiv <%u-%u>  (MHz = 12.8 x NDIV; 105 = 1344, 135 = 1728)\r\n",
+                     (unsigned)TEGRA234_NDIV_MIN, (unsigned)TEGRA234_NDIV_MAX);
+        return -1;
+    }
+    if (tegra234_cpufreq_pin_target(ndiv) == 0) {
+        shell_printf("cpu ndiv: %u refused (allowed %u-%u)\r\n", (unsigned)ndiv,
+                     (unsigned)TEGRA234_NDIV_MIN, (unsigned)TEGRA234_NDIV_MAX);
+        return -1;
+    }
+    uint32_t got = 0;
+    int rc = cpu_boost_set_manual("CPU", tegra234_ndiv_to_khz(ndiv) * 1000u, &got);
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    if (rc == CPU_BOOST_ERR_NONE) {
+        /* No governor since boot: nobody else touches the registers. */
+        rc = tegra234_cpufreq_set_all(ndiv) == (int)cpu_count ? 0 : CPU_BOOST_ERR_CLOCK;
+        got = tegra234_ndiv_to_khz(tegra234_cpufreq_get_ndiv(0)) * 1000u;
+    }
+#endif
+    if (rc != 0) {
+        shell_printf("cpu ndiv %u: FAILED, %s\r\n", (unsigned)ndiv, clocks_error(rc));
+        return -1;
+    }
+    shell_printf("cpu ndiv: every core asks for %u MHz; `clocks auto` ends manual mode\r\n",
+                 (unsigned)(got / 1000000u));
+    return 0;
+}
+
+/* The speed each core runs at, counted. Its clock register only holds what it
+ * asks for, and a cluster runs at its highest core's request. */
+void clocks_print_measured(void)
+{
+    shell_puts("  cpu ran at");
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        const uint32_t mhz = bench_cpu_mhz(c);
+        if (mhz != 0) {
+            shell_printf(" %u", (unsigned)mhz);
+        } else {
+            shell_puts(" -");
+        }
+    }
+    shell_puts(" MHz, measured over 2 ms each\r\n");
+}
+
 /* What to say after an EMC rate: why it is not at its floor, or nothing. */
 const char *clocks_emc_note(uint64_t hz)
 {
@@ -113,6 +138,39 @@ const char *clocks_emc_note(uint64_t hz)
     return lowered && hz > CPU_BOOST_EMC_LOW_HZ + CPU_BOOST_EMC_LOW_HZ / 100u
                ? "; BPMP still holds the memory higher, it comes down within seconds"
                : "";
+}
+
+/* What keeps the clocks where they are, so that a busy CPU nobody expects is
+ * not taken for a clock that fails to come down. */
+static void clocks_print_reason(const struct cpu_boost_status *s)
+{
+    shell_puts("  because    ");
+    if (s->mode == CPU_BOOST_FIXED) {
+        shell_puts("`clocks fixed` was given\r\n");
+        return;
+    }
+    if (s->mode == CPU_BOOST_MANUAL) {
+        shell_puts("a rate was set by hand\r\n");
+        return;
+    }
+    if (s->holders != 0) {
+        shell_printf("%u inference(s) running%s", (unsigned)s->holders,
+                     s->busy_cpus != 0 ? "; " : "");
+    }
+    if (s->busy_cpus != 0) {
+        shell_puts("busy CPU:");
+        for (uint32_t c = 0; c < cpu_count; c++) {
+            if ((s->busy_cpus & (1u << c)) != 0) {
+                shell_printf(" %u", (unsigned)c);
+            }
+        }
+        shell_puts(s->holders != 0 ? "" : " (CPU and EMC only)");
+    } else if (s->holders == 0) {
+        shell_puts(s->raised && s->retry_ms == 0
+                       ? "hold after an inference or a busy CPU"
+                       : "no inference and no busy CPU");
+    }
+    shell_puts("\r\n");
 }
 
 static void clocks_print_governor(void)
@@ -136,8 +194,8 @@ static void clocks_print_governor(void)
         what = "holding the clocks high";
     } else if (s.mode == CPU_BOOST_MANUAL) {
         what = "changing nothing";
-    } else if (s.holders != 0) {
-        what = s.all_high ? "clocks high" : "clocks NOT all high (see the log)";
+    } else if (s.holders != 0 || s.busy_cpus != 0) {
+        what = s.wanted_high ? "clocks high" : "clocks NOT all high (see the log)";
     } else if (s.retry_ms != 0) {
         what = "lowering FAILED, trying again";
     } else if (s.raised) {
@@ -147,6 +205,7 @@ static void clocks_print_governor(void)
                  "%u failed raises, %u failed restores\r\n",
                  what, (unsigned)s.holders, (unsigned)s.begun,
                  (unsigned)s.raise_failures, (unsigned)s.restore_failures);
+    clocks_print_reason(&s);
 }
 #endif
 
@@ -160,13 +219,14 @@ int cmd_clocks(int argc, char *argv[])
         return -1;
     }
     clocks_print_governor();
+    clocks_print_measured();
 #endif
     if (!bpmp_is_available()) {
         shell_puts("clocks: no BPMP on this platform\r\n");
         return 0;
     }
 #if defined(PLATFORM_JETSON_ORIN_NANO)
-    shell_puts("  cpu       ");
+    shell_puts("  cpu asks  ");
     for (uint32_t c = 0; c < cpu_count; c++) {
         shell_printf(" %u", (unsigned)(tegra234_ndiv_to_khz(
                                 tegra234_cpufreq_get_ndiv(c)) / 1000u));

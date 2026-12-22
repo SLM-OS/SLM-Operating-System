@@ -7,11 +7,14 @@
  * the rate emc_hold.c checks every 2 s is always the governor's last one, and
  * a lowered EMC is not a drop.
  *
- * Not here yet: the CPU clusters, which stay at 1728 MHz. They become a
- * domain in front of the GPU, because their clock changes fastest.
+ * The CPU clock is a register per core (tegra_cpufreq.c), written for all of
+ * them from the governor's CPU, as at boot. A cluster runs at its highest
+ * core's request, so one core that kept the old rate would keep its cluster
+ * there: all are read back. What reads back is the request; `clocks` measures
+ * the speed.
  *
  * host-tools/clock-governor/test_cpu_boost_tegra.c runs this file against a
- * fake BPMP.
+ * fake BPMP and fake CPU registers.
  */
 
 #include "cpu_boost.h"
@@ -23,8 +26,38 @@
 #include "bpmp.h"
 #include "emc_hold.h"
 #include "platform.h"
+#include "smp.h"
+#include "tegra_cpufreq.h"
 #include "tegra_fan.h"
 #include "../gpu/nvidia/ga10b_cold.h"
+
+/* A core has no clock register, or reads another rate than CPU 0. */
+#define CPU_CLOCKS_DIFFER   (-1001)
+
+#define HZ_PER_NDIV         (TEGRA234_KHZ_PER_NDIV * 1000u)
+_Static_assert(CPU_BOOST_CPU_LOW_HZ == TEGRA234_NDIV_IDLE * HZ_PER_NDIV, "CPU low rate");
+_Static_assert(CPU_BOOST_CPU_HIGH_HZ == TEGRA234_NDIV_MAX * HZ_PER_NDIV, "CPU high rate");
+
+static int cpu_get_rate(uint32_t *hz)
+{
+    const uint32_t ndiv = tegra234_cpufreq_get_ndiv(0);
+    *hz = ndiv * HZ_PER_NDIV;
+    for (uint32_t c = 1; c < cpu_count; c++) {
+        if (tegra234_cpufreq_get_ndiv(c) != ndiv) {
+            return CPU_CLOCKS_DIFFER;
+        }
+    }
+    return ndiv != 0 ? 0 : CPU_CLOCKS_DIFFER;
+}
+
+static int cpu_set_rate(uint32_t hz)
+{
+    const int written = tegra234_cpufreq_set_all(hz / HZ_PER_NDIV);
+    if (written < 0) {
+        return written;         /* outside the table: nothing was written */
+    }
+    return (uint32_t)written == cpu_count ? 0 : CPU_CLOCKS_DIFFER;
+}
 
 /* The two GPU clocks read rates more than 1 % apart: only one followed. */
 #define GPU_CLOCKS_DIFFER   (-1000)
@@ -66,6 +99,10 @@ static int emc_set_rate(uint32_t hz)
     return emc_hold_set_target(hz, NULL);
 }
 
+static const struct cpu_boost_ops cpu_ops = {
+    .get_rate = cpu_get_rate, .set_rate = cpu_set_rate,
+};
+
 static const struct cpu_boost_ops gpu_ops = {
     .get_rate = gpu_get_rate, .set_rate = gpu_set_rate,
 };
@@ -74,17 +111,22 @@ static const struct cpu_boost_ops emc_ops = {
     .get_rate = emc_get_rate, .set_rate = emc_set_rate,
 };
 
-/* In the order they are raised: the GPU takes 1 ms, the EMC 10 ms. The EMC
- * is asked for as a floor, and BPMP runs it faster when there is traffic. */
-static const struct cpu_boost_domain domains[] = {
-    { "GPU", CPU_BOOST_GPU_HIGH_HZ, CPU_BOOST_GPU_LOW_HZ, &gpu_ops, false },
-    { "EMC", CPU_BOOST_EMC_HIGH_HZ, CPU_BOOST_EMC_LOW_HZ, &emc_ops, true },
+/* In the order they are raised, the fastest first: the CPUs take 20-60 us,
+ * the GPU 1 ms, the EMC 10 ms. The EMC is asked for as a floor, and BPMP runs
+ * it faster when there is traffic. */
+static const struct cpu_boost_domain cpu_domain = {
+    "CPU", CPU_BOOST_CPU_HIGH_HZ, CPU_BOOST_CPU_LOW_HZ, &cpu_ops, false, true,
 };
-#define GPU_DOMAINS     1u
-#define ALL_DOMAINS     (sizeof(domains) / sizeof(domains[0]))
+static const struct cpu_boost_domain gpu_domain = {
+    "GPU", CPU_BOOST_GPU_HIGH_HZ, CPU_BOOST_GPU_LOW_HZ, &gpu_ops, false, false,
+};
+static const struct cpu_boost_domain emc_domain = {
+    "EMC", CPU_BOOST_EMC_HIGH_HZ, CPU_BOOST_EMC_LOW_HZ, &emc_ops, true, true,
+};
 
 const struct cpu_boost_config *cpu_boost_tegra_config(void)
 {
+    static struct cpu_boost_domain domains[CPU_BOOST_MAX_DOMAINS];
     static struct cpu_boost_config cfg;
     uint32_t emc = 0;
     if (emc_get_rate(&emc) != 0) {
@@ -95,10 +137,15 @@ const struct cpu_boost_config *cpu_boost_tegra_config(void)
      * and it stays there. That step never runs again once it succeeded, and
      * the channel recovery (#1171) leaves the clocks alone, so nothing else
      * moves a GPU clock the governor looks after. */
-    const uint32_t first = ga10b_cold_progress() >= GA10B_COLD_POWER ? 0u : GPU_DOMAINS;
+    uint32_t count = 0;
+    domains[count++] = cpu_domain;
+    if (ga10b_cold_progress() >= GA10B_COLD_POWER) {
+        domains[count++] = gpu_domain;
+    }
+    domains[count++] = emc_domain;
     cfg = (struct cpu_boost_config){
-        .domains = &domains[first],
-        .count = (uint32_t)ALL_DOMAINS - first,
+        .domains = domains,
+        .count = count,
         .uses = CPU_BOOST_USE_ALL,
         .hold_ms = CPU_BOOST_JETSON_HOLD_MS,
         .cpu = tegra_fan_task_cpu(),

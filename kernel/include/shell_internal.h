@@ -155,6 +155,9 @@ int cmd_clocks(int argc, char **argv);
 /* Says why an EMC rate is above its floor in auto mode with nothing running;
  * "" when there is nothing to explain. */
 const char *clocks_emc_note(uint64_t hz);
+/* `cpu ndiv <n>` and the measured clock of each core, for cmd_cpu(). */
+int clocks_cpu_ndiv(int argc, char **argv);
+void clocks_print_measured(void);
 
 /* Dashboard command (shell_top.c) */
 int cmd_top(int argc, char **argv);

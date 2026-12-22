@@ -330,21 +330,54 @@ not what limits the CPU path. `slm load` does feel it: 590 ms at 204 MHz.
 
 ### Clock governor (#39)
 
-Boot runs with the GPU at 1020 MHz and the memory (EMC) at 3199 MHz. Once the
-shell is up, the governor (`kernel/sched/cpu_boost.c`, the one that raises the
-CPU clock on the Pi 5) lowers both when nothing needs them:
+Boot runs with the CPUs at 1728 MHz, the GPU at 1020 MHz and the memory (EMC) at
+3199 MHz. Once the shell is up, the governor (`kernel/sched/cpu_boost.c`, the
+one that raises the CPU clock on the Pi 5) lowers them when nothing needs them:
 
-| Clock | Idle | During inference | How it is set |
-|---|---|---|---|
-| GPU (`gpusysclk`, `gpc0clk`) | 306 MHz | 1020 MHz | `MRQ_CLK` |
-| Memory (EMC) | 204 MHz | 3199 MHz | bandwidth-manager floor (finding 18) |
-| CPU | 1728 MHz | 1728 MHz | not changed yet |
+| Clock | Idle | During inference | CPU busy with something else | How it is set |
+|---|---|---|---|---|
+| CPU, all six cores | 730 MHz (NDIV 57) | 1728 MHz (NDIV 135) | 1728 MHz | a register per core |
+| GPU (`gpusysclk`, `gpc0clk`) | 306 MHz | 1020 MHz | 306 MHz | `MRQ_CLK` |
+| Memory (EMC) | 204 MHz | 3199 MHz | 3199 MHz | bandwidth-manager floor (finding 18) |
 
-- **What raises them:** a language model prompt on any path, an ONNX inference,
-  and the `slm` GPU check commands. Each registers as a holder and does not wait
-  for the clocks. They are lowered 1 s after the last holder ends.
-- **What does not:** the scheduling and eviction policies on the GPU, model
-  loading, and everything else. Measure those with `clocks fixed`.
+They are raised in the order of the table and lowered in the reverse order.
+
+- **Inference raises all three:** a language model prompt on any path, an ONNX
+  inference, and the `slm` GPU check commands. Each registers as a holder and
+  does not wait for the clocks. They are lowered 1 s after the last holder ends.
+- **A busy CPU raises CPU and EMC.** Every 500 ms the governor compares two
+  counters of each CPU, the passes through its idle loop and its timer ticks. A
+  CPU with at least two ticks and no idle pass over 500 ms or more is busy: it
+  computed, or it polled with `yield()`. The two clocks go down 1 s after the
+  last look that found one. A single tick is not enough, because a look can fall
+  between the tick that wakes an idle CPU and its next pass.
+- **The delay.** A CPU that becomes busy runs at 730 MHz for 0.5 to 1 s until the
+  governor has seen it. Work shorter than that stays slow, and so does work that
+  sleeps in between, however often it runs. Inference does not wait for a look.
+- **Network traffic** raises the clocks when it keeps CPU 0 from idling, a large
+  transfer for example. `net_pump` on a quiet network, open telnet sessions, the
+  fan task and the governor itself sleep between their passes and don't.
+- **Components that poll** count as busy while they do. The echo service polls
+  with `yield()` for up to 60 s, the listener for up to 30 s without a message
+  (`kernel/src/component_runtime.c`).
+- **No false "busy".** A CPU without timer ticks is never busy: one that is
+  offline or halted, and CPUs 1-5 in a `JETSON_HW_TICK=OFF` build, where only
+  CPU 0 can raise the clocks this way.
+- **What does not raise the GPU:** the scheduling and eviction policies on it,
+  and everything that is not inference. Measure those with `clocks fixed`.
+- **Cost.** The governor reads two counters per CPU and the timer once or twice
+  per look, in the wakeup it had already (2 per second). It sends no interrupt
+  and takes no lock for it, nothing was added to the scheduler, and BPMP is
+  called only to change a clock.
+- **What the CPU registers say** is what each core asks for, and a cluster runs
+  at its highest core's request. The governor writes and reads back all cores.
+  `clocks` and `cpu` also measure the speed of each core, over 2 ms, by its cycle
+  counter.
+- **Time does not follow the CPU clock.** Ticks, sleeps, timeouts and
+  `timer_busy_wait_us()` use the 31.25 MHz system counter. The loops in the GPU
+  and Falcon code that count iterations take up to 2.4 times longer at 730 MHz;
+  they are minimum delays or limits on polling, so a longer one is safe.
+  Benchmarks report real time: run them after `clocks fixed`.
 - **One owner.** One task, `cpu_boost`, makes every clock change after boot, the
   ones the [`clocks` command](shell.md#clocks) asks for included. It reads
   every lowering back and tries again if it did not take effect.
@@ -362,13 +395,16 @@ CPU clock on the Pi 5) lowers both when nothing needs them:
   hold up the network on CPU 0.
 - **If it is killed,** the fan task starts it again within 2 s and it continues
   from the stored state. If it cannot start, or BPMP does not answer, the clocks
-  stay as boot left them. If the GPU was not powered up at boot, only the EMC is
-  governed.
+  stay as boot left them. If the GPU was not powered up at boot, only the CPU and
+  the EMC are governed.
 - **Limit: only the fan task replaces it.** If the fan driver or its task did
   not start (a `[WARN] fan:` line at boot), a killed governor stays dead, the
   clocks stay as they were and `clocks fixed`, `auto` and `emc` fail until a
   reboot. A fault that halts the last CPU stops both tasks with the same
   result, and `clocks` cannot tell: it still shows the governor as running.
+
+The figures below are from the governor's first version, which left the CPUs at
+1728 MHz and had no rule for busy CPUs.
 
 Measured on jetson-nano-1 at 7956785f, one cold boot, 2026-12-22:
 
