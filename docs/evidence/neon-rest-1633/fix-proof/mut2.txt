@@ -1,0 +1,25 @@
+  SLM-OS v0.4.0 build 20261222012642 (eb894185-dirty)
+running kernel: SLM-OS 0.4.0 (build 20261222012642, sha eb894185-dirty)
+running kernel: SLM-OS 0.4.0 (build 20261222012642, sha eb894185-dirty)
+running kernel: SLM-OS 0.4.0 (build 20261222012642, sha eb894185-dirty)
+[INFO] Component tests passed
+    FAILED at kernel/tests/test_net.c:1167 - net_init failed with a NIC driver registered: -1 (unspecified error)
+  [FAIL] test_net_init_live
+[FAIL] 1 test(s) failed
+    FAILED at kernel/tests/test_net_require.c:93 - net_init failed: -1 (unspecified error)
+  [FAIL] test_net_require_dhcp_bound
+    FAILED at kernel/tests/test_net_require.c:273 - net_init failed: -1 (unspecified error)
+  [FAIL] test_net_require_loopback_tcp_round_trip
+[FAIL] 2 test(s) failed
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 368 mismatches
+  [FAIL] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 319 mismatches
+  [FAIL] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[FAIL] Component tests had failures
+[FAIL] 5 total failure(s)

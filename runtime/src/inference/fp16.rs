@@ -1,5 +1,6 @@
 //! Bulk FP16 kernels for the SLM decoder: widening, narrowing, and the two
-//! loops of attention over the KV cache (#1544).
+//! loops of attention over the KV cache for one row (#1544). Heads that share
+//! a KV head go through [`crate::inference::kv_attn`], three at a time.
 //!
 //! Each kernel has a scalar reference (`*_scalar`) that defines the result and
 //! runs on every other architecture, and on aarch64 a NEON loop that matches it
@@ -29,8 +30,9 @@
 
 use crate::slm::gguf::{f16_to_f32, f32_to_f16};
 
-/// Elements the small stack buffers of the callers hold at a time.
-pub const CHUNK: usize = 64;
+/// Elements the self-test's stack buffers hold at a time.
+#[cfg(target_arch = "aarch64")]
+const CHUNK: usize = 64;
 
 // ---------------------------------------------------------------------------
 // Conversions
@@ -163,6 +165,12 @@ fn dot_lanes(q: &[f32], k: &[u16], mut s: [f32; 8]) -> f32 {
     for (i, (&a, &b)) in q.iter().zip(k).enumerate() {
         s[i % 8] += a * f16_to_f32(b);
     }
+    reduce_lanes(s)
+}
+
+/// Add up eight running sums in the order the kernels do.
+#[inline]
+pub(crate) fn reduce_lanes(s: [f32; 8]) -> f32 {
     ((s[0] + s[4]) + (s[1] + s[5])) + ((s[2] + s[6]) + (s[3] + s[7]))
 }
 
