@@ -491,13 +491,16 @@ profile`). Loading or launching a model raises the CPU and the EMC like a busy
 CPU, but at once. A CPU is busy when it is at least 90 % loaded for 500 ms at the
 low clocks, and stays busy until its load is under 20 % at the high ones, so
 other work runs at the low clocks for its first 0.5 to 1 s. The clocks go down
-1 s after the last inference, model load or busy CPU. The 204 MHz are a minimum:
+1 s after the last inference, model load or busy CPU; after busy CPUs that follow
+each other within 10 s the wait grows, up to 30 s. The 204 MHz are a minimum:
 after memory traffic BPMP keeps the EMC higher for a few seconds, and `clocks`
 says so next to the rate.
 
 The `because` line names the reason for the clocks: the inferences and model
-loads running, the busy CPUs by number, the 1 s hold, or the mode. `top` shows
-what runs on a busy CPU.
+loads running, the busy CPUs by number, the hold, or the mode. `top` shows what
+runs on a busy CPU. The `cpu load` line has the load of each CPU, in percent of
+the time between the governor's last two looks, 0.5 s or more, and the hold that
+follows the last busy CPU. A `-` is a CPU that is not measured.
 
 Latency figures need `clocks fixed`. A short benchmark does not load a CPU for
 long enough to raise the clocks: `bench context 1 1000` reads 161-162 ns in fixed

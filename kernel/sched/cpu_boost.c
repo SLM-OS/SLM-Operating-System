@@ -300,8 +300,9 @@ static uint32_t reap_holders_locked(void)
  *
  * a load that raised the clocks cannot lower them, for work up to N times
  * faster at the high clocks. The CPU clock makes N 2.4. The EMC's makes it
- * more for work that waits for memory: an iperf3 receive is estimated at 3 to
- * 3.5 (docs/jetson-bringup.md). BUSY_SPEEDUP leaves some room above that.
+ * more for work that waits for memory: an iperf3 receive stops at 403 Mbit/s at
+ * the low clocks, about what makes 29 % at the high ones, so 3 or a little more
+ * (docs/jetson-bringup.md). BUSY_SPEEDUP leaves some room above that.
  *
  * The lower threshold holds for every CPU while one is busy, so that a task
  * which moves to another CPU stays busy there.

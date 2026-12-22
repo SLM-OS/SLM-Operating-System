@@ -358,22 +358,33 @@ They are raised in the order of the table and lowered in the reverse order.
   one limit the clocks would go down, the CPU would fill up, and they would go up
   again, for ever. A load that raised them is at least 90 % at the low clocks,
   so it is at least 22 % at the high ones if they do the work up to four times
-  as fast. The CPU clock alone is 2.4 times as fast, and receiving from the
-  network, which also waits for the memory, is estimated at 3 to 3.5 times.
-  Sending at 941 Mbit/s was a load of 30.8 % at full clocks
-  ([table](networking.md#onboard-rj45-jetson-rtl8168-on-pcie-c8-25)), so a lower
-  limit near 35 % would have been too high.
+  as fast. The CPU clock alone is 2.4 times as fast. Receiving from the network
+  also waits for the memory: at the low clocks it stops at 403 Mbit/s, a rate at
+  which iperf3 reports a CPU use of about 29 % at the high ones (table below), so
+  a lower limit near 35 % would have been too high.
+- **The hold grows if the clocks cycle.** The memory clock alone differs 15.7
+  times, so some work can still be over 90 % at the low clocks and under 20 % at
+  the high ones. If a CPU is busy again within 10 s of a lowering, the hold after
+  it doubles: 1, 2, 4 s and so on up to 30 s. In a simulated 5 minutes of such
+  work the clocks changed 27 times instead of about 200. After a pause of more
+  than 10 s the hold is 1 s again. Bursts of work that come closer together than
+  that keep the clocks up in between. The hold after an inference or a model load
+  does not grow.
 - **The delay.** A CPU that becomes busy runs at 730 MHz for 0.5 to 1 s until the
   governor has seen it. Work shorter than that stays slow, and so does work that
   loads the CPU less than 90 % at 730 MHz. Inference and model loads do not wait
-  for a look. After the load ends, the clocks stay up for 1 to 1.5 s.
+  for a look. After the load ends, the clocks stay up for 1 to 1.5 s, or longer
+  with a grown hold.
 - **Network traffic** raises the clocks when it fills CPU 0, a large transfer for
   example, so its first 0.5 to 1 s run at the low clocks. `net_pump` on a quiet
   network, open telnet sessions, the fan task and the governor itself sleep
   between their passes and don't raise them.
-- **Components that poll** count as busy while they do. The echo service polls
-  with `yield()` for up to 60 s, the listener for up to 30 s without a message
-  (`kernel/src/component_runtime.c`).
+- **Components that poll** with `yield()` load their CPU to 100 % although they
+  only wait, so CPU and EMC go up 0.5 to 1 s after they start and down 1 s after
+  they end. `echo` ends 60 s after its start, whether messages come or not.
+  `listener` and `sensor_monitor` end 30 s after their last message, so messages
+  that keep coming keep the clocks up. `digit_classifier` sleeps between its
+  looks and does not raise them (`kernel/src/component_runtime.c`).
 - **No false "busy".** A CPU without timer ticks is never busy, for example one
   that is offline or halted. In a `JETSON_HW_TICK=OFF` build the ticks are made in
   `schedule()`: a CPU waiting in its idle loop takes none, a task that polls with
@@ -388,7 +399,8 @@ They are raised in the order of the table and lowered in the reverse order.
   twice per look, in the wakeup it had already (2 per second). It sends no
   interrupt and takes no lock for it, and BPMP is called only to change a clock.
 - **A clock that does not rise** is tried again while it is still wanted, after
-  0.5 s and then after twice as long each time, up to 30 s, as a lowering is.
+  0.5 s and then after twice as long each time, up to 30 s, as a lowering is. A
+  prompt that starts during such a wait has it tried at once.
   Both are counted (`clocks`). If BPMP stops answering, the CPU clock still
   follows the rule, because it does not go through BPMP. One request waits 100 ms
   with interrupts masked, the next waits up to 100 ms for the late reply, and
@@ -447,16 +459,38 @@ and 204 MHz after `slm stop`, a killed prompt, a killed loop, a loop together
 with a prompt, and a killed governor with the connection dropped; no raise and no
 lowering failed, and `slm outcheck` passed.
 
-Network throughput, jetson-nano-1 at 4c8620d2 (CPUs at 1728 MHz in both columns),
-iperf3 over the RJ45 from and to jetson-nano-2, 3 runs of 10 s, 2026-12-22:
+At 2d6c0cba, with the load rule and the model loads (jetson-nano-1, one cold boot,
+2026-12-22), `slm load` took 349 ms (359 ms on main), decode ran at 53.52-53.54
+tok/s with a first token after 79 ms and then 74-75 ms, and a Lua loop had not
+raised the clocks after 0.7 s and had after 1.4 s. No raise and no lowering
+failed.
 
-| Direction | auto, EMC at 204 MHz | `clocks fixed` |
-|---|---|---|
-| To jetson-nano-1 | 440-442 Mbit/s | 941 Mbit/s |
-| From jetson-nano-1 | 829-835 Mbit/s | 936-939 Mbit/s |
+Network throughput, iperf3 over the RJ45 of jetson-nano-1 from and to
+jetson-nano-2, 3 runs of 10 s each, 2026-12-22. The first two rows are clocks
+set or left low, without the busy rule:
 
-The busy rule is there to close this gap after the first 0.5 to 1 s of a
-transfer. Not measured on the board yet.
+| Clocks | Build | To jetson-nano-1 | From jetson-nano-1 |
+|---|---|---|---|
+| CPU 729 MHz, EMC 204 MHz, set by hand | 0db2e349 | 403 Mbit/s | 709-716 Mbit/s |
+| CPU 1728 MHz, EMC 204 MHz | 4c8620d2 | 440-442 Mbit/s | 829-835 Mbit/s |
+| auto, from idle clocks | 2d6c0cba | 894-913 Mbit/s | 900-915 Mbit/s |
+| `clocks fixed` | 4c8620d2 | 941 Mbit/s | 936-939 Mbit/s |
+
+In auto mode the first second runs at 495-676 Mbit/s to the board and 732-786
+from it. After that, receiving stays at 933-944 every second, and sending is
+mostly at 937-940 with dips to 843. `clocks` was read about once a second during
+these runs and measures each core for 2 ms, which may be what causes the dips;
+that is not shown. A steady 420 Mbit/s to the board for 30 s came through at
+419-420 every second. In all 8 runs the clocks rose once and fell once, after the
+run. A send at a limited rate was not tested.
+
+The CPU use iperf3 reported for the board was 71-73 % receiving at line rate,
+29 % at 420 Mbit/s, and 92-94 % sending. This is not the load the governor uses:
+`iperf3d` counts the ticks that find a task running, on all CPUs together, and
+the governor the time a CPU did not wait. The 30.8 % for sending in the
+[#25 table](networking.md#onboard-rj45-jetson-rtl8168-on-pcie-c8-25) is the same
+iperf3 figure from an earlier build; why it differs is not known. The `cpu load`
+line of `clocks` shows the governor's.
 
 The figures below are from the governor's first version, which left the CPUs at
 1728 MHz and had no rule for busy CPUs.
