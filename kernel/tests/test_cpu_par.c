@@ -979,6 +979,40 @@ static void test_caller_terminated_in_begin_and_end(void)
     }
 }
 
+/* No memory or task slot for a worker: the loops run on the CPUs there are,
+ * and creation is tried again after a while, not at every step (a token). */
+static void test_worker_cannot_be_created(void)
+{
+    NEED_CPUS(3u);
+    expect_pool_works(WORKER_CPU);
+    struct task *w = cpu_par_worker_for_test(WORKER_CPU);
+    TEST_ASSERT_NOT_NULL(w);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(w, w->generation));
+    cpu_par_reset_stats();
+    cpu_par_hold_for_test(CPU_PAR_REFUSE_SPAWN);
+    bool ok = true;
+    for (uint32_t k = 0; ok && k < 20u; k++) {
+        (void)cpu_par_begin(MAX_CPUS);
+        ok = run_loop(&board, k, ITEMS, 1u) && board_ok(&board, k, ITEMS, true) &&
+             !ran_on(&board, WORKER_CPU);
+        cpu_par_end();
+    }
+    const uint32_t failures = stats_now().spawn_failures;
+    cpu_par_hold_for_test(CPU_PAR_HOLD_NONE);
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_EQUAL_UINT32(1u, failures);
+    /* The next try comes 2 s after the failure. */
+    const uint64_t t0 = timer_get_count();
+    while (cpu_par_worker_for_test(WORKER_CPU) == NULL && !past(t0, 10000u)) {
+        task_sleep_ms(200);
+        (void)cpu_par_begin(MAX_CPUS);
+        (void)run_loop(&board, 1u, ITEMS, 1u);
+        cpu_par_end();
+    }
+    TEST_ASSERT_FALSE_MESSAGE(past(t0, 9000u), "the worker was never created again");
+    expect_pool_works(WORKER_CPU);
+}
+
 /* A live task that waits for a dead caller's worker, to take the pool over,
  * does not make the pool look clean. */
 static void test_stop_dead_loop_during_a_takeover(void)
@@ -1399,6 +1433,7 @@ int test_suite_cpu_par(void)
     RUN_TEST(test_cpu_stops_with_the_worker_preempted);
     RUN_TEST(test_caller_terminated_in_a_loop);
     RUN_TEST(test_caller_terminated_in_begin_and_end);
+    RUN_TEST(test_worker_cannot_be_created);
     RUN_TEST(test_stop_dead_loop_during_a_takeover);
     RUN_TEST(test_workers_killed_at_random);
     RUN_TEST(test_unload_waits_for_a_dead_callers_worker);

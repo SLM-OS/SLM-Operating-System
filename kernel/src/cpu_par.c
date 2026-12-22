@@ -68,7 +68,10 @@
  * first, finds the owner gone, stops its loop after the chunks in progress,
  * waits for the workers and takes the pool over. Until then the pool stays
  * claimed and the workers finish that one loop. A killed prompt doesn't come
- * here: it ends between steps (#1636).
+ * here: it ends between steps (#1636). Today neither the unload nor the next
+ * forward step gets this far after a raw kill in a forward step: they block
+ * on the registry lock, which the dead task still holds. The wait matters once
+ * that lock is recovered from a dead holder (#1641).
  *
  * While a task waits for a dead owner's workers, pool_owner holds that task
  * with PAR_TAKEOVER set, so that "the owner is alive" alone never passes for
@@ -124,6 +127,9 @@
 #define PAR_JOIN_YIELD_US   2000u
 /* Between two tries to kill a worker stranded on a stopped CPU. */
 #define PAR_KILL_RETRY_MS   5000u
+/* After a worker could not be created. Each try prints the allocator's own
+ * error lines, and a step is one token. */
+#define PAR_SPAWN_RETRY_MS  2000u
 
 enum par_state {
     PAR_PARKED = 0,
@@ -186,6 +192,7 @@ static par_id_t lost_task[MAX_CPUS];
 
 static uint32_t wait_mode;      /* enum cpu_par_wait */
 static bool spawn_failing;      /* owner only: warn when it starts */
+static uint64_t spawn_failed_at;
 
 /* Owner only, but `busy`, which the refused task counts. */
 static struct {
@@ -238,8 +245,10 @@ static void hold_at(uint32_t point)
     }
 }
 #define HOLD_AT(point)  hold_at(point)
+#define SPAWN_REFUSED() (__atomic_load_n(&hold_point, __ATOMIC_ACQUIRE) == CPU_PAR_REFUSE_SPAWN)
 #else
 #define HOLD_AT(point)  ((void)0)
+#define SPAWN_REFUSED() false
 #endif
 
 /* ---- Tasks ---- */
@@ -446,8 +455,8 @@ static void spawn_worker(uint32_t cpu)
     /* Higher, a worker would hold off the ordinary tasks of its CPU; lower,
      * any of them would stop a step. The shells, net_pump and the CPU
      * supervisor are lower, but run on CPU 0, which has no worker. */
-    struct task *t = task_create_with_priority(names[cpu], worker_entry, w,
-                                               TASK_PRIORITY_NORMAL);
+    struct task *t = SPAWN_REFUSED() ? NULL :
+        task_create_with_priority(names[cpu], worker_entry, w, TASK_PRIORITY_NORMAL);
     if (t != NULL) {
         task_set_affinity(t, cpu);
         w->id = id_of(t);       /* before the add: the task may run at once */
@@ -457,6 +466,7 @@ static void spawn_worker(uint32_t cpu)
     irq_restore(flags);
     if (t == NULL) {
         STAT_ADD(stats.spawn_failures, 1u);
+        spawn_failed_at = timer_get_count();
         if (!spawn_failing) {
             spawn_failing = true;
             WARN("cpu_par: cannot create the worker of CPU %u; loops run on fewer CPUs", cpu);
@@ -686,7 +696,11 @@ static uint32_t post(uint32_t max)
         for (uint32_t lane = 1; lane < step.lanes; lane++) {
             const uint32_t cpu = step.cpu[lane];
             if (task_never_runs(workers[cpu].id) && !cpu_is_lost(cpu)) {
-                spawn_worker(cpu);
+                workers[cpu].id = 0;
+                if (!spawn_failing || timer_get_count() - spawn_failed_at >
+                                          us_to_ticks(PAR_SPAWN_RETRY_MS * 1000u)) {
+                    spawn_worker(cpu);
+                }
             }
         }
     }

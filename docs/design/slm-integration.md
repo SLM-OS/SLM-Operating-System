@@ -176,7 +176,8 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
 The `slm` command (entry in the static table, `kernel/src/shell.c`; verbs in
 `cmd_slm`, `kernel/src/slm_shell.c`). Verbs that change global state take the
 shell mutation lock; `stop`, `list`, `info`, `status`, `stats`, `gpu`,
-`runner` and `ask` do not, so they answer while another shell's prompt runs.
+`threads`, `runner` and `ask` do not, so they answer while another shell's
+prompt runs.
 `slm help` prints the usage.
 
 | Command | Behaviour |
@@ -196,6 +197,7 @@ shell mutation lock; `stop`, `list`, `info`, `status`, `stats`, `gpu`,
 | `slm gpu ops [reset]` | Per-op hybrid path: how often each op ran on the GPU, on the CPU by design, or on the CPU after a GPU error (#1349). |
 | `slm gpu opcheck <handle>` | Each GPU-program kernel at several row counts on the real model's tensors against an exact reference. |
 | `slm gpu profile <session> ...`, `slm gpu opts ...`, `slm gpu smoke`, `slm gpu inject hang\|fault` | Profiling, barrier options for the next launch, a synthetic program, fault injection for the recovery path ([`slm-gpu-program.md`](slm-gpu-program.md)). |
+| `slm threads [reset \| wait spin\|wfe]` | What the CPU workers behind `--threads` did: steps, shared loops, time working and waiting per CPU (#1170). |
 | `slm outcheck <handle>` | 16 greedy tokens of a fixed prompt on the GPU program and on the CPU path, same boot. PASS if identical, or if the first divergence is at a CPU top-2 margin under 0.2 (#1345). |
 | `slm runner start\|stop\|status`, `slm ask [--timeout S] "<text>"` | The in-kernel slm-runner service on the message bus (see "Component Integration"). |
 
