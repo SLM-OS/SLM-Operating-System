@@ -235,9 +235,13 @@ bool cpu_boost_reset_for_test(void);
 /* One look at `cpu` at the time `now`, as the governor makes it when a CPU was
  * busy (`was_busy`) or none was: whether it is busy. Only without a governor. */
 bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now, bool was_busy);
-/* The whole busy rule for one look at `cpu`, with the thresholds and the hold it
- * is at: whether the clocks, `high` or not before it, are high after it. */
-bool cpu_boost_busy_look_for_test(uint32_t cpu, uint64_t now, uint32_t hold_ms, bool high);
+/* Run the governor in simulated time, from this task: install `cfg` at the time
+ * `now` without starting the task, and then make its look at a later `now`, which
+ * does everything the task does. It looks only at `cpu`, a slot of sched_diag[].
+ * The time stays at `now` in between. Ends with cpu_boost_reset_for_test(). */
+void cpu_boost_simulate_for_test(const struct cpu_boost_config *cfg, uint32_t cpu,
+                                 uint64_t now);
+void cpu_boost_step_for_test(uint64_t now);
 #endif
 
 #endif /* CPU_BOOST_H */

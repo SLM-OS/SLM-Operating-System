@@ -138,8 +138,7 @@ struct boost_domain {
     const struct cpu_boost_domain *cfg;
     bool raised;                /* a restore to saved_hz is owed */
     bool high;                  /* read back at its high rate since */
-    bool attempted;             /* a raise was tried since it is wanted high */
-    uint64_t attempted_at;
+    bool attempted;             /* a raise was tried since it was last let go */
     uint32_t saved_hz;
     uint32_t reached_hz;        /* read back after the last raise; 0: unknown */
     uint32_t raise_retry_ms;    /* wait before the next raise; 0: none failed,
@@ -178,9 +177,10 @@ static struct {
     uint64_t idle_from;         /* when the last holder ended */
     uint32_t busy_cpus;         /* bit per CPU busy at the last look */
     uint64_t busy_at;           /* the last look that found one */
-    bool busy_period;           /* one was found since the last lowering */
-    uint32_t busy_hold_ms;      /* wait from busy_at to the lowering */
-    uint64_t busy_lowered_at;   /* when the last busy period ended; 0: none */
+    bool busy_period;           /* the busy rule keeps the clocks up */
+    uint32_t busy_hold_ms;      /* wait from busy_at to the end of the period */
+    uint64_t busy_lowered_at;   /* when that last lowered the clocks; 0: other
+                                 * reasons kept them up then */
     enum cpu_boost_mode mode;   /* written by the governor only */
     uint32_t changes;
     struct boost_request request;
@@ -202,15 +202,32 @@ static struct {
  * last raise. */
 static bool throttle_done;
 
-/* Another CPU's counter may be a little ahead on x86-64: that is 0 ms. */
+/* The time for everything below. A test can set it and run governor_step()
+ * itself; it then moves by one count per read. */
+#if defined(ENABLE_BOOT_TESTS)
+static _Atomic uint64_t test_now;       /* 0: the timer */
+static uint32_t test_cpu = MAX_CPUS;    /* the only CPU looked at, if below */
+
+static uint64_t time_now(void)
+{
+    return test_now != 0 ? test_now++ : timer_get_count();
+}
+#else
+static uint64_t time_now(void)
+{
+    return timer_get_count();
+}
+#endif
+
 static uint64_t ms_to_count(uint32_t ms)
 {
     return timer_get_frequency() * ms / 1000u;
 }
 
+/* Another CPU's counter may be a little ahead on x86-64: that is 0 ms. */
 static bool is_past(uint64_t from, uint32_t ms)
 {
-    const uint64_t now = timer_get_count();
+    const uint64_t now = time_now();
     return (now > from ? now - from : 0u) >= ms_to_count(ms);
 }
 
@@ -245,7 +262,7 @@ static bool holder_is_dead(struct boost_holder *h)
     }
     if (__atomic_load_n(&h->task->state, __ATOMIC_ACQUIRE) == TASK_RUNNING &&
         !task_is_current_somewhere(h->task)) {
-        const uint64_t now = timer_get_count();
+        const uint64_t now = time_now();
         if (h->lost_since == 0) {
             h->lost_since = now;
             return false;
@@ -269,7 +286,7 @@ static uint32_t reap_holders_locked(void)
         if (holder_is_dead(h)) {
             h->token = 0;
             boost.reaped++;
-            boost.idle_from = timer_get_count();
+            boost.idle_from = time_now();
         } else {
             uses |= CPU_BOOST_USE(h->use);
         }
@@ -301,11 +318,12 @@ static uint32_t reap_holders_locked(void)
  * a load that raised the clocks cannot lower them, for work up to N times
  * faster at the high clocks. The CPU clock makes N 2.4. The EMC's makes it
  * more for work that waits for memory: an iperf3 receive stops at 403 Mbit/s at
- * the low clocks, about what makes 29 % at the high ones, so 3 or a little more
+ * the low clocks, and 420 Mbit/s are a load of 34 % at the high ones, so about 3
  * (docs/jetson-bringup.md). BUSY_SPEEDUP leaves some room above that.
  *
- * The lower threshold holds for every CPU while one is busy, so that a task
- * which moves to another CPU stays busy there.
+ * The lower threshold holds for every CPU and until the hold is over, so that a
+ * task which moves to another CPU stays busy there, and a load that dips under
+ * it for one window keeps the clocks.
  *
  * No pair of thresholds covers every load: the EMC's rates are 15.7 apart, so
  * work that waits for memory can speed up by more than 4. Its clocks go up and
@@ -328,7 +346,10 @@ static uint32_t reap_holders_locked(void)
  *   CPUs that are off, halted by a fault, or not started. With
  *   JETSON_HW_TICK=OFF schedule() makes the ticks, at most one per call, so a
  *   task that never yields is missed. CPU 0 never waits in its idle loop on
- *   that build (idle_task_func), so it is not watched.
+ *   that build (idle_task_func), so it is not watched. The others wait in WFE
+ *   there with no tick to end it: a CPU that took two ticks early in a window
+ *   and then waited past its end reads busy for that window, and raises the CPU
+ *   and EMC clocks for one hold. The next look finds the wait, or no ticks.
  *
  * Both words are aligned and written by their CPU with one store each: a load
  * cannot tear, and an old value is only an earlier look.
@@ -381,64 +402,61 @@ static bool cpu_is_busy(uint32_t cpu, uint64_t now, uint32_t percent)
     return w->busy;
 }
 
-static uint32_t busy_threshold(void)
-{
-    return boost.busy_cpus != 0 ? BUSY_STAY_PERCENT : BUSY_RAISE_PERCENT;
-}
-
-/* What a look found. A busy CPU while the clocks are low begins a busy period,
- * and decides how long the hold at its end is. While they are high already, an
- * inference for example, it begins none. The three below are called with
- * boost_lock held. */
-static void note_busy_locked(uint32_t busy, uint64_t now, uint32_t hold_ms, bool high)
-{
-    boost.busy_cpus = busy;
-    if (busy == 0) {
-        return;
-    }
-    if (!boost.busy_period) {
-        const bool again = !high && boost.busy_lowered_at != 0 &&
-                           now - boost.busy_lowered_at < ms_to_count(BUSY_AGAIN_MS);
-        const uint32_t twice = 2u * boost.busy_hold_ms;
-        boost.busy_hold_ms = !again ? hold_ms :
-                             twice < BUSY_HOLD_MAX_MS ? twice : BUSY_HOLD_MAX_MS;
-        boost.busy_period = !high;
-    }
-    boost.busy_at = now;
-}
-
-static bool busy_hold_is_over_locked(uint64_t now)
-{
-    return boost.busy_cpus == 0 && now - boost.busy_at >= ms_to_count(boost.busy_hold_ms);
-}
-
-/* The clocks of the busy rule go down. */
-static void note_lowered_locked(uint64_t now)
-{
-    if (boost.busy_period) {
-        boost.busy_period = false;
-        boost.busy_lowered_at = now;
-    }
-}
-
-static void look_for_busy_cpus(void)
+/* A bit for each CPU busy at the look at `now`. Only the governor writes
+ * `busy_period`. */
+static uint32_t find_busy_cpus(uint64_t now)
 {
     if (!boost.watches_busy) {
-        return;
+        return 0;
     }
-    const uint64_t now = timer_get_count();
-    const uint32_t percent = busy_threshold();
+    const uint32_t percent = boost.busy_period ? BUSY_STAY_PERCENT : BUSY_RAISE_PERCENT;
+#if defined(ENABLE_BOOT_TESTS)
+    if (test_cpu < MAX_CPUS) {
+        return cpu_is_busy(test_cpu, now, percent) ? 1u << test_cpu : 0u;
+    }
+#endif
     uint32_t busy = 0;
     for (uint32_t c = BUSY_FIRST_CPU; c < cpu_count && c < MAX_CPUS; c++) {
         busy |= cpu_is_busy(c, now, percent) ? 1u << c : 0u;
     }
-    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-    bool high = false;
-    for (uint32_t i = 0; i < boost.count; i++) {
-        high |= boost.domains[i].cfg->for_cpu_work && boost.domains[i].raised;
+    return busy;
+}
+
+/* What the look at `now` found, and whether the busy rule lets the clocks go. It
+ * keeps them up for a busy period: from the first look that finds a busy CPU
+ * until the hold after the last one is over. `others`: something else keeps
+ * them up now.
+ *
+ * The hold grows only when the rule's own changes follow each other: this period
+ * raised the clocks, and the end of the one before lowered them. Call with
+ * boost_lock held. */
+static bool busy_rule_is_over_locked(uint32_t busy, uint64_t now, bool others)
+{
+    boost.busy_cpus = busy;
+    if (busy != 0) {
+        if (!boost.busy_period) {
+            bool high = false;
+            for (uint32_t i = 0; i < boost.count; i++) {
+                high |= boost.domains[i].cfg->for_cpu_work && boost.domains[i].raised;
+            }
+            const bool again = !high && boost.busy_lowered_at != 0 &&
+                               now - boost.busy_lowered_at < ms_to_count(BUSY_AGAIN_MS);
+            const uint32_t twice = 2u * boost.busy_hold_ms;
+            boost.busy_hold_ms = !again ? boost.cfg->hold_ms :
+                                 twice < BUSY_HOLD_MAX_MS ? twice : BUSY_HOLD_MAX_MS;
+            boost.busy_period = true;
+        }
+        boost.busy_at = now;
+        return false;
     }
-    note_busy_locked(busy, now, boost.cfg->hold_ms, high);
-    spin_unlock_irqrestore(&boost_lock, flags);
+    if (boost.busy_period) {
+        if (now - boost.busy_at < ms_to_count(boost.busy_hold_ms)) {
+            return false;
+        }
+        boost.busy_period = false;
+        boost.busy_lowered_at = others ? 0u : now;
+    }
+    return true;
 }
 
 /* Outside boost_lock. The governor can be killed and its slot reused
@@ -527,7 +545,7 @@ void cpu_boost_end(uint32_t token)
     for (uint32_t i = 0; i < BOOST_MAX_HOLDERS; i++) {
         if (boost.holders[i].token == token) {
             boost.holders[i].token = 0;
-            boost.idle_from = timer_get_count();
+            boost.idle_from = time_now();
             wake = governor_is_needed_locked();
         }
     }
@@ -740,7 +758,7 @@ static void restore_clock(struct boost_domain *d)
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     boost.restore_failures++;
     d->retry_ms = next_retry_ms(d->retry_ms);
-    d->retry_from = timer_get_count();
+    d->retry_from = time_now();
     spin_unlock_irqrestore(&boost_lock, flags);
     if (failure_is_new(&d->restore_failing)) {
         WARN("cpu_boost: the %s clock is NOT back at %u Hz (set rc=%d, read "
@@ -765,7 +783,7 @@ static void raise_wanted(struct boost_domain *d)
     raise_clock(d);
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     d->raise_retry_ms = d->high || d->cfg->low_hz == 0 ? 0u : next_retry_ms(d->raise_retry_ms);
-    d->raise_retry_from = timer_get_count();
+    d->raise_retry_from = time_now();
     spin_unlock_irqrestore(&boost_lock, flags);
 }
 
@@ -774,21 +792,21 @@ static void governor_step(void)
     bool raise[CPU_BOOST_MAX_DOMAINS] = { false };
     bool restore[CPU_BOOST_MAX_DOMAINS] = { false };
     bool look[CPU_BOOST_MAX_DOMAINS] = { false };
-    look_for_busy_cpus();
+    const uint64_t now = time_now();
+    const uint32_t busy = find_busy_cpus(now);
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     const uint32_t uses = reap_holders_locked();
+    const bool hold_over = is_past(boost.idle_from, boost.cfg->hold_ms);
+    const bool busy_over = busy_rule_is_over_locked(
+        busy, now, boost.mode != CPU_BOOST_AUTO || uses != 0 || !hold_over);
     if (boost.mode == CPU_BOOST_MANUAL) {
         spin_unlock_irqrestore(&boost_lock, flags);
         return;
     }
-    const uint32_t hold = boost.cfg->hold_ms;
-    const bool hold_over = is_past(boost.idle_from, hold);
-    const uint64_t now = timer_get_count();
-    const bool busy_hold_over = busy_hold_is_over_locked(now);
     for (uint32_t i = 0; i < boost.count; i++) {
         struct boost_domain *d = &boost.domains[i];
         const bool live = is_wanted_high_locked(d, uses);
-        const bool idle = !live && hold_over && (busy_hold_over || !d->cfg->for_cpu_work);
+        const bool idle = !live && hold_over && (busy_over || !d->cfg->for_cpu_work);
         /* A raise that failed for a busy CPU is tried at once for a holder that
          * begins later, once per series of holders as below. */
         const bool failed = d->raise_retry_ms != 0;
@@ -800,13 +818,6 @@ static void governor_step(void)
         if (raise[i]) {
             d->holder_tried |= uses != 0;
             d->attempted = true;
-            d->attempted_at = timer_get_count();
-        } else if (!live && d->attempted && is_past(d->attempted_at, hold)) {
-            /* The next holder may try again. hold_ms also keeps inferences
-             * that follow each other closely from each trying a raise that
-             * fails. */
-            d->attempted = false;
-            d->raise_retry_ms = 0;
         }
         if (live) {
             d->retry_ms = 0;    /* its end is worth a try at once */
@@ -816,12 +827,13 @@ static void governor_step(void)
         /* At every look while raised, and before the first try of the
          * restore: a prompt can be shorter than a look. */
         look[i] = d->raised && !raise[i] && (live || (restore[i] && d->retry_ms == 0));
-        /* From here on a new holder wakes the governor again. */
+        /* From here on a new holder wakes the governor again, and the clock is
+         * raised for whatever wants it next. Not before: inferences that follow
+         * each other closely would each try a raise that fails. */
         if (idle) {
             d->high = false;
-            if (d->cfg->for_cpu_work) {
-                note_lowered_locked(now);
-            }
+            d->attempted = false;
+            d->raise_retry_ms = 0;
         }
     }
     spin_unlock_irqrestore(&boost_lock, flags);
@@ -923,7 +935,7 @@ static void answer_request(void)
         boost.changes = 0;
     }
     boost.mode = mode;
-    boost.idle_from = timer_get_count();
+    boost.idle_from = time_now();
     boost.answer_rc = rc;
     boost.answer_hz = got_hz;
     boost.answered++;
@@ -945,7 +957,7 @@ static int ask_governor(const struct boost_request *req, uint32_t *got_hz)
     spin_unlock_irqrestore(&boost_lock, flags);
     wake_governor();
 
-    const uint64_t t0 = timer_get_count();
+    const uint64_t t0 = time_now();
     while (!is_past(t0, BOOST_ASK_MS)) {
         flags = spin_lock_irqsave(&boost_lock);
         const uint32_t answered = boost.answered;
@@ -1002,7 +1014,7 @@ static uint32_t sleep_ms_until_look(void)
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     const uint32_t hold = boost.cfg->hold_ms;
     if (hold != 0 && !is_past(boost.idle_from, hold)) {
-        const uint64_t now = timer_get_count();
+        const uint64_t now = time_now();
         const uint64_t since = now > boost.idle_from ? now - boost.idle_from : 0u;
         const uint32_t left = hold - (uint32_t)(since * 1000u / timer_get_frequency());
         if (left < ms) {
@@ -1046,7 +1058,7 @@ static int spawn_governor(void)
     return 0;
 }
 
-int cpu_boost_start(const struct cpu_boost_config *cfg)
+static void install(const struct cpu_boost_config *cfg)
 {
     ASSERT(cfg->count != 0 && cfg->count <= CPU_BOOST_MAX_DOMAINS);
     boost.cfg = cfg;
@@ -1056,7 +1068,12 @@ int cpu_boost_start(const struct cpu_boost_config *cfg)
     }
     boost.count = cfg->count;
     forget_rates();             /* boot left them high: lowered hold_ms from now */
-    boost.idle_from = timer_get_count();
+    boost.idle_from = time_now();
+}
+
+int cpu_boost_start(const struct cpu_boost_config *cfg)
+{
+    install(cfg);
     if (spawn_governor() != 0) {
         boost.count = 0;
         WARN("cpu_boost: cannot create the governor task; the clocks stay as "
@@ -1242,24 +1259,27 @@ bool cpu_boost_reset_for_test(void)
     spin_unlock_irqrestore(&boost_lock, flags);
     throttle_done = false;
     memset(watch, 0, sizeof(watch));
+    test_now = 0;
+    test_cpu = MAX_CPUS;
     return true;
+}
+
+void cpu_boost_simulate_for_test(const struct cpu_boost_config *cfg, uint32_t cpu,
+                                 uint64_t now)
+{
+    test_now = now;
+    test_cpu = cpu;
+    install(cfg);
+}
+
+void cpu_boost_step_for_test(uint64_t now)
+{
+    test_now = now;
+    governor_step();
 }
 
 bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now, bool was_busy)
 {
     return cpu_is_busy(cpu, now, was_busy ? BUSY_STAY_PERCENT : BUSY_RAISE_PERCENT);
-}
-
-bool cpu_boost_busy_look_for_test(uint32_t cpu, uint64_t now, uint32_t hold_ms, bool high)
-{
-    const bool busy = cpu_is_busy(cpu, now, busy_threshold());
-    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
-    note_busy_locked(busy ? 1u << cpu : 0u, now, hold_ms, high);
-    const bool low = busy_hold_is_over_locked(now);
-    if (low) {
-        note_lowered_locked(now);
-    }
-    spin_unlock_irqrestore(&boost_lock, flags);
-    return !low;
 }
 #endif /* ENABLE_BOOT_TESTS */
