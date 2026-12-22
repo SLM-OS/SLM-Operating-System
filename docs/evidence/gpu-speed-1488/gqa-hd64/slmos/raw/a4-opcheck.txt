@@ -1,0 +1,25 @@
+===== 2026-12-22T19:31:35Z cmd: slm list
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+slmos> 
+===== end (218 B, 0.0 s, prompt)
+===== 2026-12-22T19:31:35Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 49.4 s, prompt)
+===== 2026-12-22T19:32:24Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=1  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 361 ms
+slmos> 
+===== end (300 B, 0.4 s, prompt)
+===== 2026-12-22T19:32:25Z cmd: slm gpu opcheck 1
+slm gpu opcheck 1
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 32.5 s, prompt)

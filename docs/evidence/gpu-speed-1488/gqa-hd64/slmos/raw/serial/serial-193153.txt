@@ -1,0 +1,51 @@
+[Captured 50 lines in 22.1s, pattern 'closed: reason' matched]
+[opcheck] mm_q rows=1 ok: max 0 rms 0 milli, 0 over, gpu 49 us
+[opcheck] mm_q vs q8k rows=1 BAD: max 58 rms 14 milli, 36 over, gpu 47 us
+[opcheck] mm_k rows=1 ok: max 0 rms 0 milli, 0 over, gpu 19 us
+[opcheck] mm_k vs q8k rows=1 BAD: max 78 rms 18 milli, 26 over, gpu 19 us
+[opcheck] mm_gate rows=1 ok: max 0 rms 0 milli, 0 over, gpu 162 us
+[opcheck] mm_gate vs q8k rows=1 BAD: max 35 rms 7 milli, 1 over, gpu 160 us
+[opcheck] mm_down rows=1 ok: max 0 rms 0 milli, 0 over, gpu 399 us
+[opcheck] mm_o rows=1 ok: max 0 rms 0 milli, 0 over, gpu 48 us
+[opcheck] mm_o vs q8k rows=1 ok: max 16 rms 4 milli, 0 over, gpu 48 us
+[opcheck] embed rows=1 ok: max 0 rms 0 milli, 0 over, gpu 25 us
+[opcheck] rmsnorm rows=1 ok: max 0 rms 0 milli, 0 over, gpu 13 us
+[opcheck] add rows=1 ok: max 0 rms 0 milli, 0 over, gpu 5 us
+[opcheck] swiglu rows=1 ok: max 0 rms 0 milli, 0 over, gpu 8 us
+[opcheck] rope rows=1 ok: max 0 rms 0 milli, 0 over, gpu 8 us
+[opcheck] rope_norm rows=1 ok: max 0 rms 0 milli, 0 over, gpu 7 us
+[opcheck] gqa rows=1 ok: max 0 rms 0 milli, 0 over, gpu 14 us
+[opcheck] mm_q rows=2 ok: max 7 rms 0 milli, 0 over, gpu 124 us
+[opcheck] mm_k rows=2 ok: max 0 rms 0 milli, 0 over, gpu 75 us
+[opcheck] mm_gate rows=2 ok: max 1 rms 0 milli, 0 over, gpu 287 us
+[opcheck] mm_down rows=2 ok: max 1 rms 0 milli, 0 over, gpu 841 us
+[opcheck] mm_o rows=2 ok: max 0 rms 0 milli, 0 over, gpu 123 us
+[opcheck] embed rows=2 ok: max 0 rms 0 milli, 0 over, gpu 24 us
+[opcheck] rmsnorm rows=2 ok: max 0 rms 0 milli, 0 over, gpu 13 us
+[opcheck] add rows=2 ok: max 0 rms 0 milli, 0 over, gpu 5 us
+[opcheck] swiglu rows=2 ok: max 0 rms 0 milli, 0 over, gpu 13 us
+[opcheck] rope rows=2 ok: max 0 rms 0 milli, 0 over, gpu 6 us
+[opcheck] rope_norm rows=2 ok: max 0 rms 0 milli, 0 over, gpu 7 us
+[opcheck] gqa rows=2 ok: max 1 rms 0 milli, 0 over, gpu 14 us
+[opcheck] mm_q rows=9 ok: max 7 rms 0 milli, 0 over, gpu 227 us
+[opcheck] mm_k rows=9 ok: max 1 rms 0 milli, 0 over, gpu 100 us
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[opcheck] mm_gate rows=9 ok: max 3 rms 0 milli, 0 over, gpu 617 us
+[opcheck] mm_down rows=9 ok: max 7 rms 0 milli, 0 over, gpu 1260 us
+[opcheck] mm_o rows=9 ok: max 0 rms 0 milli, 0 over, gpu 229 us
+[opcheck] embed rows=9 ok: max 0 rms 0 milli, 0 over, gpu 25 us
+[opcheck] rmsnorm rows=9 ok: max 0 rms 0 milli, 0 over, gpu 13 us
+[opcheck] add rows=9 ok: max 0 rms 0 milli, 0 over, gpu 11 us
+[opcheck] swiglu rows=9 ok: max 0 rms 0 milli, 0 over, gpu 45 us
+[opcheck] rope rows=9 ok: max 0 rms 0 milli, 0 over, gpu 11 us
+[opcheck] rope_norm rows=9 ok: max 0 rms 0 milli, 0 over, gpu 10 us
+[opcheck] gqa rows=9 ok: max 1 rms 0 milli, 0 over, gpu 21 us
+[opcheck] mm_q rows=63 ok: max 7 rms 0 milli, 0 over, gpu 267 us
+[opcheck] mm_k rows=63 ok: max 3 rms 0 milli, 0 over, gpu 108 us
+[slm] outcheck GPU program: [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4340 3560 3298 5341 6527 606 5989 6893 1855 2976 5438 6194 217 5970 4980 1475
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3474 at 10383 rms(d)=0.0723 rms(cpu)=2.3466 cos=0.999527 (n=128256)
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=14) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-

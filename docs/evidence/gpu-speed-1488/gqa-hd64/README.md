@@ -22,9 +22,9 @@
   case at positions 30 and 50 and the `block` mutants. It ends in PASS and
   all twelve mutants fail. Without that case the decode kernel's `block`
   mutant was not caught; the prefill kernel's was, at 63 and 64 rows.
-
-No single full-length `make test-gqa-emu` run has ended in PASS: the only one
-is `emu-full.log`.
+- `emu-full-round1.log`: `make test-gqa-emu`, full length, after review. It
+  ends in PASS: 0 of 349 checks failed at head dim 128, 0 of 460 at 64, and
+  all twelve mutants fail.
 
 ## Board
 
@@ -47,6 +47,63 @@ MAXN_SUPER with `jetson_clocks`. The kernels are the shipped SASS
   and the Qwen run at about 49.7 C: the cool-down stopped at its 5-minute
   limit. The 40.8 C reading is from the failed first attempt.
 - `check-before.txt`, `check-after.txt`: the board's boot state, unchanged.
+- `orin-memcheck/`: compute-sanitizer memcheck on the same SASS, a later boot
+  the same day, Llama shape. 0 errors at 2048 and at 4096 positions, up to 64
+  rows; 0 of 44 and 0 of 16 checks failed. `memrun.sh` runs only the memcheck
+  part of `run-gqa-bench.sh`.
 
 In both `env.log` files the board's hostname is replaced with `HOST`. That is
 the only edit to the logs.
+
+## SLM-OS
+
+jetson-nano-2, 2026-12-22, image 58acead1 (`slmos/SHA256SUMS`), three cold
+power-on boots: A (all checks), A' (speed again) and B (the fixture build).
+`slmos/CHECKS.md` holds the procedure and the pass bars, set before each run.
+
+Speed, tok/s and ms to first token. "Before" is the five-boot baseline of the
+#1541 branch; "after" is two boots, each the median of runs 2 to 6
+(`slmos/raw/slmos-runs.jsonl`). Both boots gave the same rounded figures
+within 0.01 tok/s.
+
+| Model, prompt | First token before | after | Decode before | after |
+|---|---|---|---|---|
+| Llama p1 | 95 | 88 | 57.86 | 62.04 |
+| Llama L512 | 747 | 459 | 50.39 | 61.54 |
+| Llama L2048 | 6214 | 1872 | 33.94 | 59.72 |
+| Qwen p1 (control) | 77 | 77 | 53.66 | 53.66 |
+| Qwen L512 (control) | 567 | 567 | 53.09 | 53.10 |
+| Qwen L2048 (control) | 2325 | 2325 | 50.93 | 50.94 |
+
+- All six texts are the baseline's. `slm outcheck` is identical for both models
+  in both boots, `slm gpu opcheck` has 0 failures for both. opcheck ran twice
+  on Llama, because the first serial capture missed part of the first run; both
+  runs had 0 failures.
+- Attention per decode step (`a6-*`, `serial/`): 0.544 to 0.173 ms after p1,
+  13.129 to 0.815 ms after L2048. The last prompt step of L2048 took 63.7 ms,
+  from 331.8.
+- A GPU hang injected during a Llama prompt was recovered and 66 tokens were
+  replayed; the text is that of a run without the hang.
+- Fixture (`boot-B.txt`): `program_max_abs` 31560 micro against a naive
+  reference, limit 100000.
+- 68, 540 and 2280 tokens, #1488's lengths: 89, 512 and 2111 ms, 62.2, 61.6 and
+  59.6 tok/s, one run each. At 540 the text is the CPU path's. At 68 it differs
+  at step 29 (" a", CPU " an"), where the CPU's top-2 margin is 0.037: a
+  near-tie (`margin-llama-T68.txt`, limit 0.2).
+- Past 2048 positions (check A8, a 2559-token prompt, `long-gpu.txt` and
+  `long-cpu.txt`): the first 12 tokens are the CPU path's; at step 12 the GPU
+  picks " S" and the CPU " document". The CPU's top-2 margin there is 0.043, a
+  near-tie. The margin is from the same CPU path run on the host
+  (`margin-llama-A8.txt`); its 16 tokens are those of the board's CPU run.
+- Control with the old kernel (`control-w8-gpu.txt`): image da0d6d3d, main with
+  #1710 and without these kernels, so Llama's attention runs on `slm_gqa_w8`.
+  It gives the same GPU text as 58acead1 at 68 tokens and after the 2559-token
+  prompt, the two places where the GPU and CPU texts differ. The differences
+  do not come from the head dim 64 kernels.
+- Up to the context limit: the `full` run did not meet its bar, `context full`
+  near 4096, because the model ended its answer at position 3762. It had no
+  timeout, fallback or `[ERROR]`. A separate run, whose bar was set before it,
+  starts at 4092 tokens and stops with `context full` at 4096 (`a11.log`).
+
+MAC addresses in the boot logs are replaced with `MAC`; the logs are otherwise
+unedited.
