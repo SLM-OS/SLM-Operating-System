@@ -68,3 +68,35 @@ Without the errors, on ARM64:
   [ITER 1/1]  [PASS] test_workers_on_cpus_that_stop (2106998 us)
 
 It passes on x86-64 as well.
+
+A caller that is terminated: three more errors, on top of commit b1f2ed42
+(QEMU ARM64, 4 CPUs, TEST_FILTER). Errors 5 and 6 were in one kernel, one run.
+Error 7 was in another, together with 5 and 6; the lane it loses made the
+other two tests fail in further ways, so only its own test is quoted.
+
+5. UNLOAD DOES NOT WAIT
+   unload_slm() frees the pages without par::stop_dead_op().
+
+  cpu_par unload, dead caller: freed while the worker ran, then freed
+    FAILED at kernel/tests/test_cpu_par.c:1179
+  [ITER 1/1]  [FAIL] test_unload_waits_for_a_dead_callers_worker (352670 us)
+
+6. A TAKEOVER COUNTS AS A LIVE CALLER
+   cpu_par_stop_dead_loop() without its test of PAR_TAKEOVER.
+
+    FAILED at kernel/tests/test_cpu_par.c:1037 - a dead caller's worker was still running
+  [ITER 1/1]  [FAIL] test_stop_dead_loop_during_a_takeover (140188 us)
+
+7. A WORKER CREATED WITH IRQS ON
+   spawn_worker() without the masked section.
+
+    FAILED at kernel/tests/test_cpu_par.c:331 - no worker on that CPU
+    FAILED at kernel/tests/test_cpu_par.c:960
+  [ITER 1/1]  [FAIL] test_caller_terminated_in_begin_and_end (162115913 us)
+
+Without the errors the tests pass (10 of 10 runs each on ARM64 and x86-64, on
+commit 10fd22f6):
+
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+  cpu_par unload, live caller: freed while the worker ran, then freed
