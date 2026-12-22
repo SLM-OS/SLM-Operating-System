@@ -1,5 +1,9 @@
 # 16-row prefill matmuls after the precision fix, on the board (#1166)
 
+The Q4_K `_bs16` kernel timed here, and with it the choice in `mm_bs16_wins`,
+have been dropped since for `slm_mm_q4k_hmma_ahead` (`../prompt-matmul-board-3/`).
+The Q6_K kernel is unchanged. "This branch" below means the branch at `817a9ccd`.
+
 Second run of `scripts/cuda/harness/run-mm-bs16-bench.sh` on jetson-nano-2,
 2026-12-22 20:16 UTC, under SD Linux (JetPack), GPU 1020 MHz, memory 3199 MHz,
 CPU 1728 MHz in every sample. It is a kernel benchmark, not an SLM-OS run.

@@ -3,8 +3,9 @@
 #
 #   1. mm_bs16_emu_test on scripts/cuda/slm/slm_mm_bs16.cu: every case of
 #      mm_bs16_check.h, lane by lane, must pass, and slm_mm_bs.cu's too.
-#   2. Mutants of the source must fail, 12 for q4k and 13 for q6k, each on cases
-#      picked so that the mutation matters:
+#   2. Mutants of the source must fail, 15 for q4k (slm_mm_q4k_hmma_ahead) and 13
+#      for q6k (slm_mm_q6k_hmma_bs16), each on cases picked so that the mutation
+#      matters. Both:
 #        sum       a batch gets its neighbour's sub-block sum
 #        lo        the sum is a single FP16, without its low part
 #        floor     the low part at the scale of the mean, as first committed
@@ -13,12 +14,19 @@
 #                  there that the lost part stays within the pass rule)
 #        offset    row r0's offset is dropped
 #        row15     tile row 15 reads the weights of row 14
+#        lastrow   the row past N counts as valid
+#        sumset    one set of sums instead of two
+#        barrier   no barrier between a pass's writes and its reads
+#        subblock  a sum lands in the wrong sub-block
+#      q4k, the copies issued ahead:
+#        wait      a pass does not wait for its copies
+#        slot      they go into the slot of the pass that is running
+#        header    one set of block headers instead of two
+#        permute   weights 2 and 3 of a word change places
+#        lastoff   the last block's offsets are not applied
+#      q6k, 4 to 8 warps:
 #        ctarows   CTAs step by 8 warps when the launch has 6 (N = 1536)
 #        xtiles    x tiles 6 and 7 are not loaded when there are 6 warps
-#        lastrow   the row past N counts as valid (N = 1530)
-#        sumset    one set of sums instead of two
-#        barrier   no barrier after x and the sums are written
-#        subblock  a sum lands in the wrong sub-block
 #      A mutant run in which no case ran is an error, not a pass: a filter that
 #      matches nothing, or only cases the mutation leaves alone, proves nothing.
 #   3. With nvcc, the cubin is launchable by SLM-OS (oplib-extract.py's rules),
@@ -59,7 +67,7 @@ mutant() { # <format> <name> <sed command> <case filter>
     local id="$1-$2" dir="$WORK/$1-$2"
     mkdir -p "$dir"
     # Only inside this format's functions; lo and floor change the shared split.
-    local in="/^B16_FN void b16_(${1}_body|${1%k}_put)\\(/,/^}/"
+    local in="/^B16_FN void b16_${1%k}/,/^}/"
     case $2 in lo | floor*) in='1,$' ;; esac
     sed -E "$in { $3
 }" "$SRC" > "$dir/slm_mm_bs16.cu"
@@ -86,28 +94,43 @@ mutant() { # <format> <name> <sed command> <case filter>
 }
 
 for f in q4k q6k; do
-    g=g; sum='s/b16_split\(g \? m0\[1\] : m0\[0\]\)/b16_split(m0[0])/'
-    sub='s/\[2 \* c \+ g\]\[j\]/[2 * c + g][j ^ 1]/'
-    if [ $f = q6k ]; then
-        g=gr; sum='s/b16_split\(hi4 \? m\[1\] : m\[0\]\)/b16_split(m[0])/'
+    C="$f K 768 N 40 B 64"
+    if [ $f = q4k ]; then
+        nw=8 small="2e-4 mix" last="q4k K 768 N 8 "
+        sum='s/b16_split\(g \? m0\[1\] : m0\[0\]\)/b16_split(m0[0])/'
+        sub='s/\[2 \* c \+ g\]\[j\]/[2 * c + g][j ^ 1]/'
+        row15='s/S\.aw \? wrow : 0/S.aw ? wrow - (lane >> 1 == 15) : 0/'
+        lastrow='s/wrow < N/wrow <= N/'
+        sumset='s/\*d = sm->s\[bset\]/*d = sm->s[0]/'
+        mutant q4k wait '/b16_wait1\(\);/d' "$C"
+        mutant q4k slot 's/np, ahead, lane, w\)/np, slot, lane, w)/' "$C"
+        mutant q4k header 's/sm->h\[\(p >> 2\) & 1\]/sm->h[0]/' "$C"
+        mutant q4k permute 's/0x4342/0x4243/' "$C"
+        mutant q4k lastoff 's/j == 0 && p > 0/j == 0 \&\& p > 0 \&\& p < np/' "$C"
+    else
+        nw=4 small="2e-4 pos mix" last="q6k K 512 N 1530 B 64 nw 6"
+        sum='s/b16_split\(hi4 \? m\[1\] : m\[0\]\)/b16_split(m[0])/'
         sub='s/sb = ht \+ 2 \* \(gr & 3\)/sb = (ht ^ 1) + 2 * (gr \& 3)/'
+        row15='s/has1 \? \(size_t\)r1 : 0/has1 ? (size_t)(r1 - (gr == 7)) : 0/'
+        lastrow='s/has1 = r1 < N/has1 = r1 <= N/'
+        sumset='/bset \^= 1;/d'
+        mutant q6k ctarows 's/cta \* nw \+ w/cta * 8 + w/' "q6k K 512 N 1536 B 64 nw 6"
+        mutant q6k xtiles 's/t1 = w \+ nw/t1 = w + 8/' "q6k K 512 N 1536 B 64 nw 6"
     fi
-    mutant $f sum "$sum" "$f K 768 N 40 B 64"
-    mutant $f lo 's/return hi \| \(slm_f2h\(.*\) << 16\);/return hi;/' "$f K 1536 N 64 B 64 nw 4 spike"
-    small="2e-4 mix"
-    [ $f = q6k ] && small="2e-4 pos mix"
+    mutant $f sum "$sum" "$C"
+    mutant $f lo 's/return hi \| \(slm_f2h\(.*\) << 16\);/return hi;/' \
+        "$f K 1536 N 64 B 64 nw $nw spike"
     for x in $small; do
-        mutant $f floor-$x 's/^#define B16_LO 2048.0f/#define B16_LO 1.0f/; s/m0 << 4, m1 << 4,/p0, p1,/' \
-            "$f K 768 N 64 B 64 nw 4 $x"
+        mutant $f "floor-$x" \
+            's/^#define B16_LO 2048.0f/#define B16_LO 1.0f/; s/m0 << 4, m1 << 4,/p0, p1,/' \
+            "$f K 768 N 64 B 64 nw $nw $x"
     done
-    mutant $f offset 's/float o0 = -/float o0 = -0.0f * /' "$f K 768 N 40 B 64"
-    mutant $f row15 "s/has1 \\? \\(size_t\\)r1 : 0/has1 ? (size_t)(r1 - ($g == 7)) : 0/" "$f K 768 N 40 B 64"
-    mutant $f ctarows 's/cta \* nw \+ w/cta * 8 + w/' "$f K 512 N 1536 B 64 nw 6"
-    mutant $f xtiles 's/t1 = w \+ nw/t1 = w + 8/' "$f K 512 N 1536 B 64 nw 6"
-    mutant $f lastrow 's/has1 = r1 < N/has1 = r1 <= N/' "$f K 512 N 1530 B 64 nw 6"
-    mutant $f sumset '/bset \^= 1;/d' "$f K 768 N 40 B 64"
-    mutant $f barrier '/b16_sync\(\);/d' "$f K 768 N 40 B 64"
-    mutant $f subblock "$sub" "$f K 768 N 40 B 64"
+    mutant $f offset 's/float o0 = -/float o0 = -0.0f * /' "$C"
+    mutant $f row15 "$row15" "$C"
+    mutant $f lastrow "$lastrow" "$last"
+    mutant $f sumset "$sumset" "$C"
+    mutant $f barrier '/b16_sync\(\);/d' "$C"
+    mutant $f subblock "$sub" "$C"
 done
 
 if command -v nvcc > /dev/null; then
@@ -123,7 +146,7 @@ spec = importlib.util.spec_from_file_location("ox", here + "/../oplib-extract.py
 ox = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ox)
 kernels = ox.read_kernels(cubin)
-want = {"slm_mm_q4k_hmma_bs16", "slm_mm_q6k_hmma_bs16"}
+want = {"slm_mm_q4k_hmma_ahead", "slm_mm_q6k_hmma_bs16"}
 assert set(kernels) == want, sorted(kernels)
 sass = subprocess.run(["nvdisasm", "-c", cubin], capture_output=True, text=True, check=True).stdout
 low = {int(m, 16) for m in re.findall(r"c\[0x0\]\[(0x[0-9a-f]+)\]", sass)}

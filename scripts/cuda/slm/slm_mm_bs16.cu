@@ -1,13 +1,18 @@
 /*
- * slm_mm_bs16.cu - prefill matmul with x in shared memory and 16 weight rows
+ * slm_mm_bs16.cu - prefill matmuls with x in shared memory and 16 weight rows
  * per tile (#1166): out[B,N] = x[B,K] @ W[N,K]^T + bias[N].
  *
+ *   slm_mm_q4k_hmma_ahead   Q4_K, x and weights staged in shared memory ahead
+ *   slm_mm_q6k_hmma_bs16    Q6_K
+ *
  * Contract, arguments and cbuf ABI of slm_mm_bs.cu: B in 9..64, x 16-byte
- * aligned, K a multiple of 256. Launch: block (32, nw, 1), grid
- * (ceil(N / (16 nw)), 1, 1), nw = 4..8 in flags bits 8..11. slm_prog.c picks
- * nw = ceil(N / 256) within 4..8, which keeps 13 to 16 CTAs for the 8 SMs down
- * to N = 769: 6 warps at N = 1536, 8 from N = 1793 up. A smaller N makes fewer
- * CTAs, 8 at N = 512.
+ * aligned, K a multiple of 256; the Q4_K kernel also needs W 16-byte aligned.
+ *
+ * Launch, Q4_K: block (32, 8, 1), grid (ceil(N / 128), 1, 1).
+ * Launch, Q6_K: block (32, nw, 1), grid (ceil(N / (16 nw)), 1, 1), nw = 4..8 in
+ * flags bits 8..11. slm_prog.c picks nw = ceil(N / 256) within 4..8, which keeps
+ * 13 to 16 CTAs for the 8 SMs down to N = 769: 6 warps at N = 1536, 8 from
+ * N = 1793 up. A smaller N makes fewer CTAs, 8 at N = 512.
  *
  * What differs from slm_mm_bs.cu. A weight is scale * n - offset (Q4_K) or
  * scale * (n - 32) (Q6_K) with one scale and offset per sub-block, so each
@@ -18,7 +23,7 @@
  *
  *   - The warp that loads an x tile computes its sub-block sums, once per CTA,
  *     with a few mma against a constant, and leaves them in shared memory.
- *   - The offsets of a whole block are applied at its end by an mma whose 16
+ *   - The offsets of a whole block are applied after it by an mma whose 16
  *     columns are sub-blocks: A holds the integer mins (Q4_K) or scales (Q6_K),
  *     B the sums.
  *   - Tile row 15 is free for weights: 16 rows per tile, not 15.
@@ -39,9 +44,10 @@
  * the 2^11 (the mutant "floor") the error stops shrinking at 2^-25, and
  * activations of +-6e-4 and below fail the pass rule.
  *
- * Buffers. As in slm_mm_bs.cu, x has two sets and one barrier per pass. The
- * sums have two sets as well, one per block: they are read after the last pass
- * of their block, when another warp may already be in the next one.
+ * Buffers. One barrier per pass. The sums have two sets, one per block: they are
+ * read after the last pass of their block, when another warp may already be in
+ * the next one. For Q6_K x has two sets, as in slm_mm_bs.cu; the Q4_K kernel's
+ * rings are described above its body.
  *
  * Host emulation: with SLM_BS16_EMU defined, mm_bs16_emu_test.cpp supplies the
  * b16_* primitives and runs the bodies lane by lane (make test-mm-bs16-emu).
@@ -63,14 +69,24 @@ B16_FN void b16_mma(float (&c)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32
     slm_mma(c[0], c[1], c[2], c[3], a0, a1, a2, a3, b0, b1);
 }
 B16_FN void b16_sync() { __syncthreads(); }
-B16_FN slm_x16 b16_ld16(const void *p) { return *reinterpret_cast<const slm_x16 *>(p); }
+/* 16 bytes from global to shared memory, both 16-byte aligned. They are there
+ * after a wait that covers their group. */
+B16_FN void b16_cp16(void *dst, const void *src)
+{
+    const uint32_t d = (uint32_t)__cvta_generic_to_shared(dst);
+    __asm__ volatile("cp.async.cg.shared.global [%0], [%1], 16;\n" ::"r"(d), "l"(src));
+}
+B16_FN void b16_commit() { __asm__ volatile("cp.async.commit_group;\n" ::); }
+B16_FN void b16_wait1() { __asm__ volatile("cp.async.wait_group 1;\n" ::); }
+B16_FN void b16_wait0() { __asm__ volatile("cp.async.wait_group 0;\n" ::); }
+B16_FN uint32_t b16_perm(uint32_t v, uint32_t s) { return __byte_perm(v, 0u, s); }
 #endif
 
 #define B16_ROWS 16      /* weight rows per warp */
 #define B16_XT 8         /* x tiles of 8 batch rows */
 #define B16_Q4_BLOCK 144 /* bytes: header 16, nibbles 128 */
 #define B16_Q6_BLOCK 210 /* bytes: ql 128, qh 64, scales 16, d 2 */
-#define B16_N4 0x000F000Fu
+#define B16_N4 0x0F0F0F0Fu
 #define B16_N6 0x003F003Fu
 #define B16_2P24 16777216.0f    /* raw FP16 bits n below 1024 are n * 2^-24 */
 #define B16_INV32 0x28002800u   /* FP16 1/32, twice */
@@ -118,51 +134,87 @@ B16_FN void b16_finish(const float (&acc)[B16_XT][4], const float *bias, void *o
     }
 }
 
-/* ---- Q4_K: 8 sub-blocks of 32 elements per block ---- */
+/* ---- Q4_K: 8 sub-blocks of 32 elements per block, loads issued ahead ----
+ *
+ * A pass is 64 elements of K (sub-blocks 2j and 2j+1), four to a block. x,
+ * weights and block headers reach shared memory by cp.async, issued two passes
+ * before the pass that reads them.
+ *
+ * Rings. x and weights have three slots of one pass. Pass p waits for its own
+ * copies and, after its barrier, issues those of pass p + 2 into the slot of
+ * pass p - 1: a warp that reaches that barrier is done with pass p - 1. Headers
+ * have two sets, one per block, and only their own warp reads them. The offsets
+ * of a block are applied one barrier after its last pass, in the next block, so
+ * there is one barrier more than there are passes.
+ *
+ * x stays as it lies in memory; one byte permute per register pairs the weights
+ * to match it. W is 16-byte aligned (GGUF pads tensors to 32 bytes, and a row is
+ * a multiple of 144). Launch: 8 warps whatever N is, grid ceil(N / 128).
+ */
+
+#define B16_Q4_WARPS 8
+#define B16_Q4_RING 3
 
 struct b16_q4_smem {
-    /* [set][x tile][group][lane][nibble]: 8 elements, paired for bytes 0,2 1,3. */
-    slm_x16 x[2][B16_XT][8][4][2];
+    slm_x16 x[B16_Q4_RING][B16_XT][2][8][4];           /* [slot][x tile][nibble][batch][lane] */
+    slm_x16 w[B16_Q4_RING][B16_Q4_WARPS][B16_ROWS][2]; /* [slot][warp][tile row][16 bytes] */
+    slm_x16 h[2][B16_Q4_WARPS][B16_ROWS];              /* [set][warp][tile row] */
     /* [set][x tile][batch][sub-block pair][hi, lo]: means of two sub-blocks. */
     uint32_t s[2][B16_XT][8][4][2];
 };
 
-/* Elements (0,2) (1,3) (4,6) (5,7), as the weight registers pair them. */
-B16_FN slm_x16 b16_pair(const slm_x16 &v)
+/* What one lane copies, fixed for the launch: per pass 16 bytes of x for each
+ * nibble half and 16 of weights, per block 16 of a header. */
+struct b16_q4_src {
+    const uint8_t *x, *w, *h;
+    bool ax, aw, ah;
+};
+
+/* Issue the copies of pass p and close their group, empty past the end of K. */
+B16_FN void b16_q4_issue(b16_q4_smem *sm, const b16_q4_src &S, int p, int np, int slot, int lane,
+                         int w)
 {
-    return {(v.w0 & 0xFFFFu) | (v.w1 << 16), (v.w0 >> 16) | (v.w1 & 0xFFFF0000u),
-            (v.w2 & 0xFFFFu) | (v.w3 << 16), (v.w2 >> 16) | (v.w3 & 0xFFFF0000u)};
+    if (p < np) {
+        const int g = lane >> 2, c = lane & 3;
+        if (S.ax) {
+            b16_cp16(&sm->x[slot][w][0][g][c], S.x + p * 128);
+            b16_cp16(&sm->x[slot][w][1][g][c], S.x + p * 128 + 64);
+        }
+        const uint32_t blk = (uint32_t)(p >> 2) * B16_Q4_BLOCK;
+        if (S.aw) {
+            b16_cp16(&sm->w[slot][w][lane >> 1][lane & 1], S.w + blk + (p & 3) * 32);
+        }
+        if ((p & 3) == 0 && S.ah) {
+            b16_cp16(&sm->h[(p >> 2) & 1][w][lane & 15], S.h + blk);
+        }
+    }
+    b16_commit();
 }
 
-/* Publish one x tile of pass j (sub-blocks 2j and 2j+1) and its means. */
-B16_FN void b16_q4_put(b16_q4_smem *sm, int set, int bset, int xt, int j, int g, int c,
-                       const slm_x16 &xl, const slm_x16 &xh)
+/* Means of sub-blocks 2j and 2j+1 for the x tile this warp loaded. */
+B16_FN void b16_q4_means(b16_q4_smem *sm, int slot, int bset, int w, int j, int g, int c)
 {
-    const slm_x16 pl = b16_pair(xl), ph = b16_pair(xh);
-    sm->x[set][xt][g][c][0] = pl;
-    sm->x[set][xt][g][c][1] = ph;
+    const slm_x16 xl = sm->x[slot][w][0][g][c], xh = sm->x[slot][w][1][g][c];
     float m0[4] = {0.0f, 0.0f, 0.0f, 0.0f}, m1[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    b16_mma(m0, B16_INV32, B16_INV32, B16_INV32, B16_INV32, pl.w0, pl.w1);
-    b16_mma(m0, B16_INV32, B16_INV32, B16_INV32, B16_INV32, pl.w2, pl.w3);
-    b16_mma(m1, B16_INV32, B16_INV32, B16_INV32, B16_INV32, ph.w0, ph.w1);
-    b16_mma(m1, B16_INV32, B16_INV32, B16_INV32, B16_INV32, ph.w2, ph.w3);
+    b16_mma(m0, B16_INV32, B16_INV32, B16_INV32, B16_INV32, xl.w0, xl.w1);
+    b16_mma(m0, B16_INV32, B16_INV32, B16_INV32, B16_INV32, xl.w2, xl.w3);
+    b16_mma(m1, B16_INV32, B16_INV32, B16_INV32, B16_INV32, xh.w0, xh.w1);
+    b16_mma(m1, B16_INV32, B16_INV32, B16_INV32, B16_INV32, xh.w2, xh.w3);
     /* Every C row holds the same means: rows 0 and 1 store batches 2c, 2c+1. */
     if (g < 2) {
         const uint32_t a = b16_split(g ? m0[1] : m0[0]);
         const uint32_t b = b16_split(g ? m1[1] : m1[0]);
-        uint32_t *d = sm->s[bset][xt][2 * c + g][j];
+        uint32_t *d = sm->s[bset][w][2 * c + g][j];
         d[0] = (a & 0xFFFFu) | (b << 16);
         d[1] = (a >> 16) | (b & 0xFFFF0000u);
     }
 }
 
-/* Factor of sub-block is: 2^24 * d * scale (ggml's 6-bit packing). */
-B16_FN float b16_q4_scale(uint32_t w1, uint32_t w3, int is, float d)
+/* 6-bit scale of sub-block is (ggml's packing). */
+B16_FN uint32_t b16_q4_scale(uint32_t w1, uint32_t w3, int is)
 {
     const int s = (is & 3) * 8;
-    const uint32_t sc = is < 4 ? (w1 >> s) & 0x3Fu
-                               : ((w3 >> s) & 0x0Fu) | (((w1 >> s) >> 2) & 0x30u);
-    return B16_2P24 * d * (float)sc;
+    return is < 4 ? (w1 >> s) & 0x3Fu : ((w3 >> s) & 0x0Fu) | (((w1 >> s) >> 2) & 0x30u);
 }
 
 /* The mins of sub-blocks 2c and 2c+1, one per half. */
@@ -180,25 +232,46 @@ B16_FN uint32_t b16_q4_hi(uint32_t m)
     return b16_2h((float)(m & 0xFFFFu) / 512.0f, (float)(m >> 16) / 512.0f);
 }
 
+/* The offsets of the block in set bset: -dmin * min * 32 * mean, over its 8
+ * sub-blocks. A holds min * 2^-9 for hi, and min * 2^-20 (raw bits) for lo. */
+B16_FN void b16_q4_offsets(const b16_q4_smem *sm, int bset, int w, int g, int c,
+                           float (&acc)[B16_XT][4])
+{
+    const slm_x16 h0 = sm->h[bset][w][g], h1 = sm->h[bset][w][g + 8];
+    const uint32_t m0 = b16_q4_mins(h0.w2, h0.w3, c), m1 = b16_q4_mins(h1.w2, h1.w3, c);
+    const uint32_t p0 = b16_q4_hi(m0), p1 = b16_q4_hi(m1);
+    const float o0 = -32.0f * 512.0f * slm_h2f(h0.w0 >> 16);
+    const float o1 = -32.0f * 512.0f * slm_h2f(h1.w0 >> 16);
+#pragma unroll
+    for (int xt = 0; xt < B16_XT; xt++) {
+        const uint32_t *s = sm->s[bset][xt][g][c];
+        float h[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        b16_mma(h, p0, p1, m0 << 4, m1 << 4, s[0], s[1]);
+        acc[xt][0] = fmaf(o0, h[0], acc[xt][0]);
+        acc[xt][1] = fmaf(o0, h[1], acc[xt][1]);
+        acc[xt][2] = fmaf(o1, h[2], acc[xt][2]);
+        acc[xt][3] = fmaf(o1, h[3], acc[xt][3]);
+    }
+}
+
 B16_FN void b16_q4k_body(const half *x, const uint8_t *W, void *out, const float *bias, int K,
                          int N, int B, int flags, int lane, int w, int cta, b16_q4_smem *sm)
 {
-    const int nw = B16_NW(flags);
     const int g = lane >> 2, c = lane & 3;
-    const int nb = K >> 8;
-    const size_t row_bytes = (size_t)nb * B16_Q4_BLOCK;
-    const int r0 = (cta * nw + w) * B16_ROWS + g, r1 = r0 + 8;
-    const bool has0 = r0 < N, has1 = r1 < N;
-    const uint8_t *w0 = W + (has0 ? (size_t)r0 : 0) * row_bytes;
-    const uint8_t *w1 = W + (has1 ? (size_t)r1 : 0) * row_bytes;
-    /* Eight x tiles for nw >= 4 warps: warp w loads tile w, and w + nw if any. */
-    const int t1 = w + nw;
-    const bool two = t1 < B16_XT;
-    const int bat0 = w * 8 + g, bat1 = t1 * 8 + g;
-    const bool act0 = bat0 < B, act1 = two && bat1 < B;
-    const half *xr0 = x + (size_t)bat0 * K + 8 * c;
-    const half *xr1 = x + (size_t)bat1 * K + 8 * c;
-    int set = 0, bset = 0;
+    const int np = (K >> 8) * 4;
+    const size_t row_bytes = (size_t)(K >> 8) * B16_Q4_BLOCK;
+    const int base = (cta * B16_Q4_WARPS + w) * B16_ROWS;
+
+    /* Rows past N and batches past B are not copied: each is a row or a column
+     * of its own in the mma, and its outputs are not stored. */
+    b16_q4_src S;
+    const int bat = w * 8 + g, wrow = base + (lane >> 1), hrow = base + (lane & 15);
+    S.ax = bat < B;
+    S.aw = wrow < N;
+    S.ah = lane < 16 && hrow < N;
+    S.x = (const uint8_t *)(x + (size_t)(S.ax ? bat : 0) * K + 8 * c);
+    S.w = W + (size_t)(S.aw ? wrow : 0) * row_bytes + 16 + 16 * (lane & 1);
+    S.h = W + (size_t)(S.ah ? hrow : 0) * row_bytes;
 
     float acc[B16_XT][4];
 #pragma unroll
@@ -209,78 +282,60 @@ B16_FN void b16_q4k_body(const half *x, const uint8_t *W, void *out, const float
         }
     }
 
-    for (int b = 0; b < nb; b++) {
-        const uint8_t *blk0 = w0 + b * B16_Q4_BLOCK;
-        const uint8_t *blk1 = w1 + b * B16_Q4_BLOCK;
-        const slm_x16 h0 = b16_ld16(blk0);
-        const slm_x16 h1 = b16_ld16(blk1);
-        const float d0 = slm_h2f(h0.w0 & 0xFFFFu), d1 = slm_h2f(h1.w0 & 0xFFFFu);
-
-        for (int j = 0; j < 4; j++) {
-            const int e = (b << 8) + (j << 6);
-            slm_x16 xl0 = {0, 0, 0, 0}, xh0 = {0, 0, 0, 0};
-            slm_x16 xl1 = {0, 0, 0, 0}, xh1 = {0, 0, 0, 0};
-            if (act0) {
-                xl0 = b16_ld16(xr0 + e);
-                xh0 = b16_ld16(xr0 + e + 32);
-            }
-            if (act1) {
-                xl1 = b16_ld16(xr1 + e);
-                xh1 = b16_ld16(xr1 + e + 32);
-            }
-            const uint64_t q0 = *reinterpret_cast<const uint64_t *>(blk0 + 16 + (j << 5) + 8 * c);
-            const uint64_t q1 = *reinterpret_cast<const uint64_t *>(blk1 + 16 + (j << 5) + 8 * c);
-            b16_q4_put(sm, set, bset, w, j, g, c, xl0, xh0);
-            if (two) {
-                b16_q4_put(sm, set, bset, t1, j, g, c, xl1, xh1);
-            }
-            b16_sync();
-
-            const uint32_t u0a = (uint32_t)q0, u0b = (uint32_t)(q0 >> 32);
-            const uint32_t u1a = (uint32_t)q1, u1b = (uint32_t)(q1 >> 32);
-#pragma unroll
-            for (int hi = 0; hi < 2; hi++) {
-                const int ns = hi * 4;
-                const uint32_t a0a = (u0a >> ns) & B16_N4, a2a = (u0a >> (ns + 8)) & B16_N4;
-                const uint32_t a1a = (u1a >> ns) & B16_N4, a3a = (u1a >> (ns + 8)) & B16_N4;
-                const uint32_t a0b = (u0b >> ns) & B16_N4, a2b = (u0b >> (ns + 8)) & B16_N4;
-                const uint32_t a1b = (u1b >> ns) & B16_N4, a3b = (u1b >> (ns + 8)) & B16_N4;
-                const float k0 = b16_q4_scale(h0.w1, h0.w3, 2 * j + hi, d0);
-                const float k1 = b16_q4_scale(h1.w1, h1.w3, 2 * j + hi, d1);
-#pragma unroll
-                for (int xt = 0; xt < B16_XT; xt++) {
-                    const slm_x16 xv = sm->x[set][xt][g][c][hi];
-                    float h[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-                    b16_mma(h, a0a, a1a, a2a, a3a, xv.w0, xv.w1);
-                    b16_mma(h, a0b, a1b, a2b, a3b, xv.w2, xv.w3);
-                    acc[xt][0] = fmaf(k0, h[0], acc[xt][0]);
-                    acc[xt][1] = fmaf(k0, h[1], acc[xt][1]);
-                    acc[xt][2] = fmaf(k1, h[2], acc[xt][2]);
-                    acc[xt][3] = fmaf(k1, h[3], acc[xt][3]);
-                }
-            }
-            set ^= 1;
+    b16_q4_issue(sm, S, 0, np, 0, lane, w);
+    b16_q4_issue(sm, S, 1, np, 1, lane, w);
+    int slot = 0, ahead = 2; /* slots of pass p and of pass p + 2 */
+    for (int p = 0;; p++) {
+        const int j = p & 3, bset = (p >> 2) & 1;
+        b16_wait1(); /* for every group but the last: pass p has landed */
+        b16_sync();
+        b16_q4_issue(sm, S, p + 2, np, ahead, lane, w);
+        ahead = ahead == B16_Q4_RING - 1 ? 0 : ahead + 1;
+        if (j == 0 && p > 0) {
+            b16_q4_offsets(sm, bset ^ 1, w, g, c, acc);
         }
-
-        /* Offsets of the block: -dmin * min * 32 * mean, over its 8 sub-blocks.
-         * A holds min * 2^-9 for hi, and min * 2^-20 (raw bits) for lo. */
-        const uint32_t m0 = b16_q4_mins(h0.w2, h0.w3, c), m1 = b16_q4_mins(h1.w2, h1.w3, c);
-        const uint32_t p0 = b16_q4_hi(m0), p1 = b16_q4_hi(m1);
-        const float o0 = -32.0f * 512.0f * slm_h2f(h0.w0 >> 16);
-        const float o1 = -32.0f * 512.0f * slm_h2f(h1.w0 >> 16);
-#pragma unroll
-        for (int xt = 0; xt < B16_XT; xt++) {
-            const uint32_t *s = sm->s[bset][xt][g][c];
-            float h[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            b16_mma(h, p0, p1, m0 << 4, m1 << 4, s[0], s[1]);
-            acc[xt][0] = fmaf(o0, h[0], acc[xt][0]);
-            acc[xt][1] = fmaf(o0, h[1], acc[xt][1]);
-            acc[xt][2] = fmaf(o1, h[2], acc[xt][2]);
-            acc[xt][3] = fmaf(o1, h[3], acc[xt][3]);
+        if (p == np) {
+            break;
         }
-        bset ^= 1;
+        b16_q4_means(sm, slot, bset, w, j, g, c);
+
+        /* Read again in every pass: held in registers over the loop, the headers
+         * cost the second CTA per SM (134 registers in the trial). */
+        const slm_x16 h0 = sm->h[bset][w][g], h1 = sm->h[bset][w][g + 8];
+        const float d0 = B16_2P24 * slm_h2f(h0.w0 & 0xFFFFu);
+        const float d1 = B16_2P24 * slm_h2f(h1.w0 & 0xFFFFu);
+        const uint64_t q0 = *(const uint64_t *)((const uint8_t *)sm->w[slot][w][g] + 8 * c);
+        const uint64_t q1 = *(const uint64_t *)((const uint8_t *)sm->w[slot][w][g + 8] + 8 * c);
+#pragma unroll
+        for (int hi = 0; hi < 2; hi++) {
+            const int ns = hi * 4;
+            const uint32_t v0a = ((uint32_t)q0 >> ns) & B16_N4;
+            const uint32_t v0b = ((uint32_t)(q0 >> 32) >> ns) & B16_N4;
+            const uint32_t v1a = ((uint32_t)q1 >> ns) & B16_N4;
+            const uint32_t v1b = ((uint32_t)(q1 >> 32) >> ns) & B16_N4;
+            /* Elements (0,1) and (2,3) of each word, raw FP16 subnormals. */
+            const uint32_t a0a = b16_perm(v0a, 0x4140), a2a = b16_perm(v0a, 0x4342);
+            const uint32_t a0b = b16_perm(v0b, 0x4140), a2b = b16_perm(v0b, 0x4342);
+            const uint32_t a1a = b16_perm(v1a, 0x4140), a3a = b16_perm(v1a, 0x4342);
+            const uint32_t a1b = b16_perm(v1b, 0x4140), a3b = b16_perm(v1b, 0x4342);
+            const float k0 = d0 * (float)b16_q4_scale(h0.w1, h0.w3, 2 * j + hi);
+            const float k1 = d1 * (float)b16_q4_scale(h1.w1, h1.w3, 2 * j + hi);
+#pragma unroll
+            for (int xt = 0; xt < B16_XT; xt++) {
+                const slm_x16 xv = sm->x[slot][xt][hi][g][c];
+                float h[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                b16_mma(h, a0a, a1a, a2a, a3a, xv.w0, xv.w1);
+                b16_mma(h, a0b, a1b, a2b, a3b, xv.w2, xv.w3);
+                acc[xt][0] = fmaf(k0, h[0], acc[xt][0]);
+                acc[xt][1] = fmaf(k0, h[1], acc[xt][1]);
+                acc[xt][2] = fmaf(k1, h[2], acc[xt][2]);
+                acc[xt][3] = fmaf(k1, h[3], acc[xt][3]);
+            }
+        }
+        slot = slot == B16_Q4_RING - 1 ? 0 : slot + 1;
     }
-    b16_finish(acc, bias, out, N, B, r0, c, flags);
+    b16_wait0();
+    b16_finish(acc, bias, out, N, B, base + g, c, flags);
 }
 
 /* ---- Q6_K: 16 sub-blocks of 16 elements per block ---- */
@@ -469,8 +524,8 @@ B16_FN void b16_q6k_body(const half *x, const uint8_t *W, void *out, const float
 }
 
 #ifndef SLM_BS16_EMU
-__global__ void slm_mm_q4k_hmma_bs16(const half *x, const uint8_t *W, void *out, const float *bias,
-                                     int K, int N, int B, int flags)
+__global__ void slm_mm_q4k_hmma_ahead(const half *x, const uint8_t *W, void *out,
+                                      const float *bias, int K, int N, int B, int flags)
 {
     __shared__ __align__(16) b16_q4_smem sm;
     b16_q4k_body(x, W, out, bias, K, N, B, flags, threadIdx.x, threadIdx.y, blockIdx.x, &sm);

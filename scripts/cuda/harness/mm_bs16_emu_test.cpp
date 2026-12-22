@@ -1,12 +1,13 @@
 /*
- * mm_bs16_emu_test.cpp - slm_mm_q4k_hmma_bs16 and slm_mm_q6k_hmma_bs16 on the
+ * mm_bs16_emu_test.cpp - slm_mm_q4k_hmma_ahead and slm_mm_q6k_hmma_bs16 on the
  * host, lane by lane (#1166).
  *
  * Runs scripts/cuda/slm/slm_mm_bs16.cu through gqa_emu.h on every case of
  * mm_bs16_check.h against the exact reference, with the warps in lockstep and
- * serialised between barriers in both orders. W and x end at a PROT_NONE page,
- * so a read past either faults. Outputs start as NaN and have a guard value
- * past the last row.
+ * serialised between barriers in both orders, and the Q4_K kernel's cp.async
+ * landing as late and as early as its waits allow. W and x end at a PROT_NONE
+ * page, so a read past either faults. Outputs start as NaN and have a guard
+ * value past the last row.
  *
  *   g++ -O2 -std=c++17 -fopenmp -I. -I../slm mm_bs16_emu_test.cpp -o mm_bs16_emu
  *   ./mm_bs16_emu [--full] [--only <text>] [--bs16-only]
@@ -48,10 +49,27 @@ B16_FN void b16_mma(float (&c)[4], uint32_t a0, uint32_t a1, uint32_t a2, uint32
     gq_mma(c, a0, a1, a2, a3, b0, b1);
 }
 B16_FN void b16_sync() { gq_syncthreads(); }
-B16_FN slm_x16 b16_ld16(const void *p)
+B16_FN void b16_cp16(void *dst, const void *src)
 {
-    const gq_u4 v = gq_ld16(p);
-    return {v.x, v.y, v.z, v.w};
+    if (((uintptr_t)dst | (uintptr_t)src) & 15) {
+        gqemu::die("cp.async at an address that is not 16-byte aligned");
+    }
+    volatile uint8_t probe = *(const uint8_t *)src; /* fault at issue, not at the wait */
+    (void)probe;
+    gq_cp16(dst, src, true);
+}
+B16_FN void b16_commit() { gq_cp_commit(); }
+B16_FN void b16_wait1() { gq_cp_wait1(); }
+B16_FN void b16_wait0() { gq_cp_wait0(); }
+/* prmt with a zero second operand. */
+B16_FN uint32_t b16_perm(uint32_t v, uint32_t s)
+{
+    uint32_t r = 0;
+    for (int i = 0; i < 4; i++) {
+        const uint32_t k = (s >> (4 * i)) & 7;
+        r |= (k < 4 ? (v >> (8 * k)) & 0xFFu : 0u) << (8 * i);
+    }
+    return r;
 }
 
 #define SLM_BS16_EMU 1
@@ -142,9 +160,9 @@ static bool run(const BsCase &c, const BsData &d, const char *name)
     const Guarded w(d.w.data(), d.w.size()), x(d.x.data(), d.x.size() * 2);
     const size_t esz = c.f16 ? 2 : 4, bytes = (size_t)c.B * c.N * esz;
     std::vector<uint8_t> out(bytes + 64, 0xFF);
-    const int nw = bs16_nw(c.N), flags = (c.f16 ? 1 : 0) | nw << 8;
+    const int nw = bs16_nw(c.q6, c.N), flags = (c.f16 ? 1 : 0) | (c.q6 ? nw << 8 : 0);
     const float *bias = c.bias ? d.bias.data() : nullptr;
-    for (int cta = 0; cta < bs16_grid(c.N); cta++) {
+    for (int cta = 0; cta < bs16_grid(c.q6, c.N); cta++) {
         if (c.q6) {
             gqemu::run_cta(nw, &s6, sizeof(s6), [&](int lane, int wp) {
                 b16_q6k_body((const half *)x.p, w.p, out.data(), bias, c.K, c.N, c.B, flags, lane,
@@ -238,9 +256,18 @@ int main(int argc, char **argv)
             return 2;
         }
     }
-    const std::pair<gqemu::Sched, const char *> modes[] = {{gqemu::GQ_EMU_LOCKSTEP, "bs16"},
-                                                            {gqemu::GQ_EMU_SERIAL, "bs16/S"},
-                                                            {gqemu::GQ_EMU_SERIAL_REV, "bs16/R"}};
+    /* Warp order between barriers, then when cp.async lands (E: at issue, else
+     * at the wait). Q6_K has no cp.async: the first three cover it. */
+    const struct {
+        gqemu::Sched sched;
+        gqemu::CpMode cp;
+        const char *name;
+    } modes[] = {{gqemu::GQ_EMU_LOCKSTEP, gqemu::GQ_EMU_CP_LATE, "bs16"},
+                 {gqemu::GQ_EMU_SERIAL, gqemu::GQ_EMU_CP_LATE, "bs16/S"},
+                 {gqemu::GQ_EMU_SERIAL_REV, gqemu::GQ_EMU_CP_LATE, "bs16/R"},
+                 {gqemu::GQ_EMU_LOCKSTEP, gqemu::GQ_EMU_CP_EARLY, "bs16/E"},
+                 {gqemu::GQ_EMU_SERIAL, gqemu::GQ_EMU_CP_EARLY, "bs16/SE"},
+                 {gqemu::GQ_EMU_SERIAL_REV, gqemu::GQ_EMU_CP_EARLY, "bs16/RE"}};
     int fails = 0, checks = 0;
     uint32_t seed = 1;
     printf("mm_bs16_emu_test: %s\n", BS16_KERNEL_SRC);
@@ -256,8 +283,12 @@ int main(int argc, char **argv)
             checks++;
         }
         for (const auto &m : modes) {
-            gqemu::sched_mode() = m.first;
-            fails += !run(c, d, m.second);
+            if (c.q6 && m.cp == gqemu::GQ_EMU_CP_EARLY) {
+                continue;
+            }
+            gqemu::sched_mode() = m.sched;
+            gqemu::cp_mode() = m.cp;
+            fails += !run(c, d, m.name);
             checks++;
             if (c.N * (long)c.K > 1000000) {
                 break; /* the full shapes run once */

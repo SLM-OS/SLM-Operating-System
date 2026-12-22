@@ -161,7 +161,7 @@ def expected_block(name, gqa):
     if name.startswith("slm_gqa_hmma"):
         assert name in gqa, name + ": no GQ_KERNEL in slm_gqa_hmma.cu"
         return gqa[name]
-    if name.endswith(("_w8", "_bs", "_bsq", "_q8")):
+    if name.endswith(("_w8", "_bs", "_bsq", "_ahead", "_q8")):
         return [32, 8, 1]
     if name.endswith(("_b1", "_bs16")):
         return [32, "nw", 1]

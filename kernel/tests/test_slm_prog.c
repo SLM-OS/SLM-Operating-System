@@ -432,40 +432,53 @@ static void test_encode_kernels(void)
     /* Prefill, big N: x in shared memory. */
     op.rows = 64;
     op.dim[1] = 8960;
-    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_BS16, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_AHEAD, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(70, l.grid_x);     /* 8960 / (16 * 8) */
     TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
     TEST_ASSERT_TRUE(l.barrier_count >= 1u);
-    TEST_ASSERT_EQUAL_UINT32(1u | (8u << 8), arg32(a, 0x2C));
+    TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x2C));
 
-    /* #1166: warps per CTA follow N, so that N = 769 to 2048 makes 13 to 16
-     * CTAs, about two for each of the 8 SMs. A smaller N makes fewer: 4 warps
-     * are the fewest. The grid must cover every row. */
-    static const struct { uint32_t n, nw, grid; } bs16[] = {
-        { 257, 4, 5 },   { 1024, 4, 16 }, { 1025, 5, 13 }, { 1536, 6, 16 },
-        { 1537, 7, 14 }, { 1793, 8, 15 }, { 2048, 8, 16 }, { 2049, 8, 17 },
+    /* #1166: 128 rows per CTA, and the grid must cover every row. Q6_K: warps
+     * per CTA follow N, so that N = 769 to 2048 makes 13 to 16 CTAs, about two
+     * for each of the 8 SMs. A smaller N makes fewer: 4 warps are the fewest. */
+    static const struct { uint32_t n, ahead, nw, bs16; } shape[] = {
+        { 257, 3, 4, 5 },     { 1024, 8, 4, 16 },   { 1025, 9, 5, 13 },
+        { 1536, 12, 6, 16 },  { 1537, 13, 7, 14 },  { 1793, 15, 8, 15 },
+        { 2048, 16, 8, 16 },  { 2049, 17, 8, 17 },
     };
-    for (unsigned i = 0; i < sizeof(bs16) / sizeof(bs16[0]); i++) {
-        for (unsigned q6 = 0; q6 < 2u; q6++) {
-            op.kernel = q6 ? SLM_PROG_K_MM_Q6K : SLM_PROG_K_MM_Q4K;
-            op.dim[1] = bs16[i].n;
-            uint32_t sass = q6 ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_BS16;
-            TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, sass, 0xA000, &l, a));
-            TEST_ASSERT_EQUAL_UINT32(bs16[i].nw, l.block_y);
-            TEST_ASSERT_EQUAL_UINT32(bs16[i].grid, l.grid_x);
-            TEST_ASSERT_EQUAL_UINT32(1u | (bs16[i].nw << 8), arg32(a, 0x2C));
-            /* Up to 128 registers, two CTAs of 8 warps fit on an SM. */
-            TEST_ASSERT_TRUE(l.register_count_v <= 128u);
-            TEST_ASSERT_EQUAL_UINT32(q6 ? 24576u : 20480u, l.smem_size_bytes);
-        }
+    for (unsigned i = 0; i < sizeof(shape) / sizeof(shape[0]); i++) {
+        op.dim[1] = shape[i].n;
+        op.kernel = SLM_PROG_K_MM_Q4K;
+        TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_AHEAD, 0xA000, &l, a));
+        TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
+        TEST_ASSERT_EQUAL_UINT32(shape[i].ahead, l.grid_x);
+        TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x2C));
+        /* Up to 128 registers, two CTAs of 8 warps fit on an SM. */
+        TEST_ASSERT_TRUE(l.register_count_v <= 128u);
+        TEST_ASSERT_EQUAL_UINT32(45056, l.smem_size_bytes);
+        op.kernel = SLM_PROG_K_MM_Q6K;
+        TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_BS16, 0xA000, &l, a));
+        TEST_ASSERT_EQUAL_UINT32(shape[i].nw, l.block_y);
+        TEST_ASSERT_EQUAL_UINT32(shape[i].bs16, l.grid_x);
+        TEST_ASSERT_EQUAL_UINT32(1u | (shape[i].nw << 8), arg32(a, 0x2C));
+        TEST_ASSERT_TRUE(l.register_count_v <= 128u);
+        TEST_ASSERT_EQUAL_UINT32(24576, l.smem_size_bytes);
     }
-    op.kernel = SLM_PROG_K_MM_Q4K;
     op.rows = 65;                               /* x tiles stop at 64 rows */
-    TEST_ASSERT_TRUE(slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_BS16, 0xA000, &l, a) < 0);
+    TEST_ASSERT_TRUE(slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_BS16, 0xA000, &l, a) < 0);
+    op.kernel = SLM_PROG_K_MM_Q4K;
+    TEST_ASSERT_TRUE(slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_AHEAD, 0xA000, &l, a) < 0);
 
-    /* Its predecessor, for an operator library without it: no nw in flags. */
+    /* It copies weights 16 bytes at a time: bs for any other address. */
     op.rows = 64;
     op.dim[1] = 8960;
+    uint64_t weights = op.ptr[1];
+    op.ptr[1] = weights + 8u;
+    TEST_ASSERT_TRUE(slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_AHEAD, 0xA000, &l, a) < 0);
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q4K_HMMA_BS, (uint32_t)slm_prog_op_sass(&op));
+    op.ptr[1] = weights;
+
+    /* Its predecessor, also for an operator library without it. */
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_BS, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(75, l.grid_x);     /* ceil(8960 / 120) */
     TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
@@ -847,7 +860,7 @@ static int fk_kernel_va(uint32_t sass, uint64_t *va)
     g_fk.last_sass = sass;
     if (g_fk.no_gqa_hmma && (sass == SLM_SASS_GQA_HMMA_DEC || sass == SLM_SASS_GQA_HMMA_PF)) return -1;
     if (g_fk.no_gqa_w8 && sass == SLM_SASS_GQA_W8) return -1;
-    if (g_fk.no_bs16 && (sass == SLM_SASS_MM_Q4K_HMMA_BS16 || sass == SLM_SASS_MM_Q6K_HMMA_BS16)) {
+    if (g_fk.no_bs16 && (sass == SLM_SASS_MM_Q4K_HMMA_AHEAD || sass == SLM_SASS_MM_Q6K_HMMA_BS16)) {
         return -1;
     }
     if (g_fk.no_q6k && sass == SLM_SASS_MM_Q6K_HMMA_B1) return -1;
@@ -1736,43 +1749,36 @@ static void test_gqa_falls_back_to_w8_without_hmma_sass(void)
     pmm_free_pages(w, wp);
 }
 
-/* #1166: every shape benched on the board takes the kernel that was faster
- * there, at both row counts benched, and Q4_K changes over where bs needs one
- * more round of 16 CTAs. */
+/* #1166: every shape benched on the board, at the row counts benched, takes the
+ * kernel that replaced bs. */
 static void test_prefill_matmul_takes_the_faster_kernel(void)
 {
-    static const struct { uint32_t k, n; bool q6, bs16; } shape[] = {
-        { 1536, 8960, false, false }, { 1536, 1536, false, false },
-        { 8960, 1536, false, false }, { 2048, 512, false, false },
-        { 2048, 8192, false, true },  { 2048, 2048, false, true },
-        { 8192, 2048, false, true },  { 8960, 1536, true, true },
-        { 8192, 2048, true, true },   { 2048, 512, true, true },
-        /* Not benched: the edges of the rule. bs fills 16 CTAs at 1920 rows,
-         * bs16 at 2048. */
-        { 2048, 1920, false, false }, { 2048, 1921, false, true },
-        { 2048, 2049, false, false },
+    static const struct { uint32_t k, n; bool q6; } shape[] = {
+        { 1536, 8960, false }, { 1536, 1536, false }, { 8960, 1536, false },
+        { 2048, 512, false },  { 2048, 8192, false }, { 2048, 2048, false },
+        { 8192, 2048, false }, { 8960, 1536, true },  { 8192, 2048, true },
+        { 2048, 512, true },
     };
+    static const uint32_t rows[] = { 9, 16, 24, 40, 64 };
     for (unsigned i = 0; i < sizeof(shape) / sizeof(shape[0]); i++) {
         struct slm_prog_op op = {
             .kernel = shape[i].q6 ? SLM_PROG_K_MM_Q6K : SLM_PROG_K_MM_Q4K,
             .dim = { shape[i].k, shape[i].n }, .ptr = { 0x100, 0x200, 0x300 },
         };
-        uint32_t want = shape[i].q6
-            ? (shape[i].bs16 ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q6K_HMMA_BS)
-            : (shape[i].bs16 ? SLM_SASS_MM_Q4K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_BS);
-        op.rows = 64;
-        TEST_ASSERT_EQUAL_UINT32(want, (uint32_t)slm_prog_op_sass(&op));
-        op.rows = 40;
-        TEST_ASSERT_EQUAL_UINT32(want, (uint32_t)slm_prog_op_sass(&op));
+        uint32_t want = shape[i].q6 ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_AHEAD;
+        for (unsigned r = 0; r < sizeof(rows) / sizeof(rows[0]); r++) {
+            op.rows = rows[r];
+            TEST_ASSERT_EQUAL_UINT32(want, (uint32_t)slm_prog_op_sass(&op));
+        }
     }
 }
 
-/* #1166: an older operator library, as for GQA above: a shape that takes bs16
- * runs on bs without it, and no kernel at all is refused. */
+/* #1166: an older operator library, as for GQA above: the op runs on bs, and no
+ * kernel at all is refused. */
 static void test_prefill_matmul_falls_back_to_bs(void)
 {
     static const struct { uint32_t kernel, bs16, bs; } fmt[] = {
-        { SLM_PROG_K_MM_Q4K, SLM_SASS_MM_Q4K_HMMA_BS16, SLM_SASS_MM_Q4K_HMMA_BS },
+        { SLM_PROG_K_MM_Q4K, SLM_SASS_MM_Q4K_HMMA_AHEAD, SLM_SASS_MM_Q4K_HMMA_BS },
         { SLM_PROG_K_MM_Q6K, SLM_SASS_MM_Q6K_HMMA_BS16, SLM_SASS_MM_Q6K_HMMA_BS },
     };
     fake_up();

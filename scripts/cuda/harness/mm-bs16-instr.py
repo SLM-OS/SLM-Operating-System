@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Instructions issued per launch by the prefill matmuls, from their SASS (#1166).
+"""Instructions issued per launch by the Q6_K prefill matmuls, from their SASS (#1166).
+
+Q6_K only: the Q4_K kernel, slm_mm_q4k_hmma_ahead, has a different loop.
 
 The benchmark compares two times; this gives the ratio the instruction counts
 alone would predict, so the two can be set side by side. For each kernel it
@@ -10,9 +12,9 @@ it guards a whole loop, half the time for a two-way choice, and by the share of
 warps that load a second x tile when it holds that tile's mma. The result is
 an estimate of warp instructions, not a cycle count.
 
-    mm-bs16-instr.py <bs.cubin> <bs16.cubin>
+    mm-bs16-instr.py <cubin of slm_mm_bs.cu> <cubin of slm_mm_bs16.cu>
 
-Prints one line per shape: q6 K N <bs instructions> <bs16 instructions>.
+Prints one line per shape: 1 (for Q6_K) K N <bs instructions> <bs16 instructions>.
 """
 import importlib.util
 import re
@@ -25,10 +27,9 @@ spec = importlib.util.spec_from_file_location("oplib_extract", HERE.parent / "op
 ox = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ox)
 
-# As mm_bs16_bench.cu: (q6, K, N).
-SHAPES = [(0, 1536, 8960), (0, 1536, 1536), (0, 8960, 1536), (1, 8960, 1536),
-          (0, 2048, 8192), (0, 2048, 2048), (0, 8192, 2048), (1, 8192, 2048),
-          (0, 2048, 512), (1, 2048, 512)]
+# The Q6_K shapes of mm_bs16_bench.cu: (K, N).
+SHAPES = [(8960, 1536), (8192, 2048), (2048, 512)]
+BS = "slm_mm_q6k_hmma_bs"
 
 
 def disassemble(cubin, mangled):
@@ -97,12 +98,11 @@ def main():
     for cubin in sys.argv[1:]:
         for name, k in ox.read_kernels(cubin).items():
             code[name] = disassemble(cubin, k["mangled"])
-    for q6, k, n in SHAPES:
-        f = "slm_mm_q%dk_hmma_bs" % (6 if q6 else 4)
+    for k, n in SHAPES:
         nw = min(8, max(4, (n + 255) // 256))
-        old = -(-n // 120) * 8 * per_warp(code[f], k // 256, 0.0)
-        new = -(-n // (16 * nw)) * nw * per_warp(code[f + "16"], k // 256, (8 - nw) / nw)
-        print(f"{q6} {k} {n} {old:.0f} {new:.0f}")
+        old = -(-n // 120) * 8 * per_warp(code[BS], k // 256, 0.0)
+        new = -(-n // (16 * nw)) * nw * per_warp(code[BS + "16"], k // 256, (8 - nw) / nw)
+        print(f"1 {k} {n} {old:.0f} {new:.0f}")
 
 
 if __name__ == "__main__":

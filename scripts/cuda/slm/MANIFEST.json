@@ -267,23 +267,23 @@
    "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. B must be 1; flags bits 8..15 = nw, block (32,nw,1). Prefer this one for B=1."
   },
   {
-   "name": "slm_mm_q4k_hmma_bs16",
+   "name": "slm_mm_q4k_hmma_ahead",
    "op": "matmul",
    "tier": "HMMA",
    "dtype": "Q4_K",
-   "sass": "slm_mm_q4k_hmma_bs16_shader.sass",
+   "sass": "slm_mm_q4k_hmma_ahead_shader.sass",
    "source": "scripts/cuda/slm/slm_mm_bs16.cu",
-   "code_bytes": 24960,
-   "sha256": "a1e666dad279a1059f8255cb39af34407d7fc004d32edeac5c297cec38b1ee43",
-   "grid": "ceil(N/(16*nw)),1,1",
+   "code_bytes": 16000,
+   "sha256": "1c752d588abf80e95c123bdfe104bfdfc89fa399b2e65b82ba2cdce07bd49de9",
+   "grid": "ceil(N/128),1,1",
    "block": [
     32,
-    "nw",
+    8,
     1
    ],
-   "smem_bytes": 20480,
-   "regs": 98,
-   "hmma_instructions": 48,
+   "smem_bytes": 45056,
+   "regs": 110,
+   "hmma_instructions": 44,
    "cbuf0_size": 400,
    "abi": [
     {
@@ -327,7 +327,7 @@
      "size": 4
     }
    ],
-   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. B 9..64; flags bits 8..11 = nw, 4..8, block (32,nw,1). As slm_mm_q4k_hmma_bs with 16 rows per tile (#1166)."
+   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. B 9..64, w 16-byte aligned. As slm_mm_q4k_hmma_bs with 16 rows per tile and the weights staged ahead (#1166)."
   },
   {
    "name": "slm_mm_q6k_hmma_bs16",

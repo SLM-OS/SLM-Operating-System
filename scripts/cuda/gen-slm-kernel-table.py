@@ -50,8 +50,8 @@ SLM_SASS = {
     # arguments. Appended so every earlier kernel keeps its op kind.
     "slm_rope_norm": [("x", 0x160), ("out", 0x168), ("table", 0x170), ("pos", 0x178), ("nh", 0x180),
                       ("hd", 0x184), ("B", 0x188)],
-    # #1166: prefill matmuls with 16 rows per tile, slm_mm_*_hmma_bs's arguments.
-    "slm_mm_q4k_hmma_bs16": MM,
+    # #1166: the prefill matmuls, slm_mm_*_hmma_bs's arguments.
+    "slm_mm_q4k_hmma_ahead": MM,
     "slm_mm_q6k_hmma_bs16": MM,
 }
 

@@ -95,7 +95,7 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 | Op | Decode (1 row) | Prefill, up to 8 rows | Prefill, 9 to 64 rows |
 |---|---|---|---|
 | Q6_K matmul, N above 256 | `_b1` | `_b8` | `_bs16` (x in shared memory, grid ceil(N/(16 nw)), block 32 x nw, nw = ceil(N/256) within 4 to 8) |
-| Q4_K matmul, N above 256 | `_b1` | `_b8` | `_bs16` where it needs fewer rounds of 16 CTAs, otherwise `_bs` (x in shared memory, grid ceil(N/120), block 32x8) |
+| Q4_K matmul, N above 256 | `_b1` | `_b8` | `_ahead` (x and weights in shared memory, grid ceil(N/128), block 32x8); `_bs` if the weights are not 16-byte aligned |
 | Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
@@ -108,18 +108,25 @@ prints one line per session (`older_sass` in `kernel/gpu/slm_prog.c`).
 
 ### Prefill matmuls with 16 rows per tile (#1166)
 
-`scripts/cuda/slm/slm_mm_bs16.cu` is a second prefill matmul beside
-`slm_mm_bs.cu`, used for the shapes where it is faster. A weight is
-`scale * n - offset`, one scale and offset per sub-block, so every output
+`scripts/cuda/slm/slm_mm_bs16.cu` holds two prefill matmuls that replace those
+of `slm_mm_bs.cu`: `slm_mm_q4k_hmma_ahead` and `slm_mm_q6k_hmma_bs16`. A weight
+is `scale * n - offset`, one scale and offset per sub-block, so every output
 needs the sum of x over each sub-block. `_bs` spends one of the 16 rows of its
 weight tile on a row of ones, and all 8 warps of a CTA compute the same sums
-again. In `_bs16`:
+again. In both new kernels:
 
 - the warp that loads an x tile computes its sub-block means once per CTA and
   leaves them in shared memory;
-- the offsets of a 256-element block are applied together at its end, by one
+- the offsets of a 256-element block are applied together after it, by one
   mma (Q4_K) or two (Q6_K) whose 16 columns are sub-blocks;
 - the freed tile row holds a weight row, 16 per tile instead of 15.
+
+The Q4_K kernel also stages its weights and block headers in shared memory
+next to x. `cp.async` copies them two passes (128 elements of K) before the
+pass that reads them. `cp.async` moves 16 bytes at a time, so the weights must
+be 16-byte aligned; GGUF pads tensors to 32 bytes. For a tensor at any other
+address `slm_prog_op_sass` takes `_bs`, and `slm_prog_encode` refuses the new
+kernel.
 
 Each mean is stored as two FP16 values, the rounded mean and the remainder.
 One FP16 value is not enough. In the emulation, on five layers of
@@ -133,77 +140,81 @@ kernels take any finite FP16 x. The mean is stored to within 2^-22 of itself or
 2^-36, whichever is larger. Emulated errors with FP32 outputs, K = 768,
 N = 64, B = 64:
 
-| x | `_bs` | `_bs16` |
-|---|---|---|
-| ±6e-4, ±2e-4, ±2e-5; small x of one sign | 7e-7 to 1.1e-6 | 5e-7 to 3.0e-6 |
-| one small row among ordinary ones, against that row's own RMS | 9e-7 to 1.2e-6 | 7e-7 to 1.1e-6 |
-| near FP16's largest value, both signs or one | 9e-7 to 1.1e-6 | 7e-7 to 3.1e-6 |
+| x | `_bs` | `_ahead` (Q4_K) | `_bs16` (Q6_K) |
+|---|---|---|---|
+| ±6e-4, ±2e-4, ±2e-5; small x of one sign | 7e-7 to 1.1e-6 | 5e-7 to 7.1e-7 | 1.2e-6 to 3.0e-6 |
+| one small row among ordinary ones, against that row's own RMS | 9e-7 to 1.2e-6 | 7e-7 | 1.1e-6 |
+| near FP16's largest value, both signs or one | 9e-7 to 1.1e-6 | 7e-7 | 1.2e-6 to 3.1e-6 |
 
 The emulation computes each mma exactly. The tensor cores may round
-differently, so the board benchmark repeats these cases.
+differently, so the board benchmark repeats these cases. On jetson-nano-2 the
+new kernels passed all 85 checks; the first version, without the 2^11, failed
+11 of them, all with small x.
 
 Real activations are larger. Over the first 128 tokens of a prompt on the CPU
-path, the smallest RMS of one row of x read by a `_bs16` matmul was 7.4e-3 on
-Llama-3.2-1B (`ffn_down`, layer 0) and 6.0e-2 on Qwen2.5-1.5B (`ffn_down`,
-layer 0). On the 64-row windows holding the smallest rows, with the model's
-own weights, the first version stayed within 6.7e-5 of a row's RMS and the
-current one within 4.8e-6
-(`docs/evidence/gpu-speed-1488/prompt-matmul-host/real-activations.txt`). One
-prompt per model is not a bound.
+path, the smallest RMS of one row of x read by a matmul with N above 256 was
+7.4e-3 on Llama-3.2-1B (`ffn_down`, layer 0) and 6.0e-2 on Qwen2.5-1.5B
+(`ffn_down`, layer 0). Both of those are Q6_K; on the 64-row windows holding
+them, with the model's own weights, `_bs16` stayed within 4.8e-6 of a row's RMS
+(`docs/evidence/gpu-speed-1488/prompt-matmul-host/real-activations.txt`). For
+`_ahead`, one window of Llama's `attn_output` input was run the same way, with
+rows down to 1.3e-2: within 1.7e-6. On Qwen's weights it was run with random x
+only (`prompt-matmul-host-2/real-weights.txt`). One prompt per model is not a
+bound.
 
-| Kernel | Registers | Shared memory | Warp instructions, of `_bs` = 1 |
-|---|---|---|---|
-| `slm_mm_q4k_hmma_bs` | 104 | 16 KB | 1 |
-| `slm_mm_q4k_hmma_bs16` | 98 | 20 KB | 0.79 at N = 8960, 0.82 at N = 1536 (K = 1536) |
-| `slm_mm_q6k_hmma_bs` | 118 | 16 KB | 1 |
-| `slm_mm_q6k_hmma_bs16` | 110 | 24 KB | 0.71 (N = 1536, K = 8960) |
+| Kernel | Registers | Shared memory |
+|---|---|---|
+| `slm_mm_q4k_hmma_bs` | 104 | 16 KB |
+| `slm_mm_q4k_hmma_ahead` | 110 | 44 KB |
+| `slm_mm_q6k_hmma_bs` | 118 | 16 KB |
+| `slm_mm_q6k_hmma_bs16` | 110 | 24 KB |
 
-The instruction ratios are counted from the SASS
-(`scripts/cuda/harness/mm-bs16-instr.py`); they are not times. Up to 128
-registers, two CTAs of 8 warps fit on an SM, 16 on the GPU. They need shared
-memory for two as well, and Q6_K's 24 KB is the most any kernel here takes.
-SLM-OS sets only the launch descriptor's SHARED_MEMORY_SIZE; whether an SM then
-runs two of these CTAs at once under SLM-OS is not shown until a board run.
+Up to 128 registers, two CTAs of 8 warps fit on an SM, 16 on the GPU. They
+need shared memory for two as well: 88 KB for `_ahead`, of the SM's 164 KB.
+44 KB per CTA is the most any kernel here takes. SLM-OS sets only the launch
+descriptor's SHARED_MEMORY_SIZE; whether an SM then runs two of these CTAs at
+once under SLM-OS is not shown until a board run.
 
 Measured on jetson-nano-2 under JetPack (`run-mm-bs16-bench.sh`, 2026-12-22,
-GPC 1020 MHz, EMC 3199 MHz, L2 scrubbed before each launch, median of 21, 64
-rows). A round is 16 CTAs. The `_bs16` times are those of the kernels before
-the remainder was scaled by 2^11, which adds about 1 % to their instructions;
-the current ones have not been timed yet.
+GPC 1020 MHz, EMC 3199 MHz, L2 scrubbed before each launch, median of 21), at
+64 rows, and the range of the ratio over 64, 40, 24, 16 and 9 rows:
 
-| Type | K | N | `_bs` µs | `_bs16` µs | Time ratio | Instruction ratio | Rounds, `_bs` / `_bs16` | Used |
-|---|---|---|---|---|---|---|---|---|
-| Q4_K | 1536 | 8960 | 511.8 | 525.8 | 1.03 | 0.79 | 5 / 5 | `_bs` |
-| Q4_K | 1536 | 1536 | 105.5 | 110.3 | 1.05 | 0.82 | 1 / 1 | `_bs` |
-| Q4_K | 8960 | 1536 | 569.1 | 604.9 | 1.06 | 0.80 | 1 / 1 | `_bs` |
-| Q4_K | 2048 | 512 | 102.5 | 110.1 | 1.07 | 0.77 | 1 / 1 | `_bs` |
-| Q4_K | 2048 | 8192 | 657.4 | 585.1 | 0.89 | 0.78 | 5 / 4 | `_bs16` |
-| Q4_K | 2048 | 2048 | 241.1 | 150.1 | 0.62 | 0.75 | 2 / 1 | `_bs16` |
-| Q4_K | 8192 | 2048 | 914.5 | 560.8 | 0.61 | 0.74 | 2 / 1 | `_bs16` |
-| Q6_K | 8960 | 1536 | 864.0 | 681.3 | 0.79 | 0.70 | 1 / 1 | `_bs16` |
-| Q6_K | 8192 | 2048 | 1361.1 | 628.1 | 0.46 | 0.65 | 2 / 1 | `_bs16` |
-| Q6_K | 2048 | 512 | 144.8 | 122.8 | 0.85 | 0.66 | 1 / 1 | `_bs16` |
+| Type | K | N | `_bs` µs | New µs | Time ratio | Ratio, 9 to 64 rows |
+|---|---|---|---|---|---|---|
+| Q4_K | 1536 | 8960 | 508.4 | 338.0 | 0.66 | 0.64 to 0.66 |
+| Q4_K | 1536 | 1536 | 105.8 | 80.1 | 0.76 | 0.73 to 0.76 |
+| Q4_K | 8960 | 1536 | 569.2 | 405.6 | 0.71 | 0.68 to 0.71 |
+| Q4_K | 2048 | 8192 | 653.0 | 387.7 | 0.59 | 0.56 to 0.59 |
+| Q4_K | 2048 | 2048 | 240.8 | 104.4 | 0.43 | 0.42 to 0.43 |
+| Q4_K | 8192 | 2048 | 910.2 | 374.6 | 0.41 | 0.35 to 0.41 |
+| Q4_K | 2048 | 512 | 102.1 | 67.3 | 0.66 | 0.65 to 0.66 |
+| Q6_K | 8960 | 1536 | 865.4 | 707.5 | 0.82 | 0.74 to 0.82 |
+| Q6_K | 8192 | 2048 | 1356.6 | 624.3 | 0.46 | 0.45 to 0.46 |
+| Q6_K | 2048 | 512 | 143.7 | 121.7 | 0.85 | 0.77 to 0.85 |
 
-The instruction count does not predict the time. For Q4_K the number of
-rounds does: a round takes 13 to 19 µs per 256-element block of K whichever
-kernel runs, and at 40 rows almost as long as at 64. `_bs16` packs 128 rows into a CTA where
-`_bs` packs 120, so it wins at N = 2048 and 8192, where that saves a round,
-and loses 3 to 7 % where it does not. The rule in `mm_bs16_wins`
-(`kernel/gpu/slm_prog.c`) is that comparison for Q4_K, and always `_bs16` for
-Q6_K. It agrees with the measurements at all ten shapes, at 40 rows too.
-Everything else is extrapolated: any other N or K, for both types, and 9 to 39
-rows. For Q6_K, "always" rests on three shapes. That rounds are the cause is an
-inference from these times, not a separate experiment.
+The new kernel was faster at all 50 points, so `slm_prog_op_sass` takes it for
+every prompt step of 9 to 64 rows with N above 256. Extrapolated: any N or K
+not in the table, and the row counts between the five timed.
 
-With that choice the matmuls with N above 256 take 52.1 ms of a 64-row step
-on Qwen2.5-1.5B (54.6 with `_bs` everywhere) and 36.5 ms on Llama-3.2-1B
-(50.6). These are sums of the medians above over the launches of a step, not
-a measured step. Raw data:
-`docs/evidence/gpu-speed-1488/prompt-matmul-board/`.
+These matmuls take 39.0 ms of a 64-row step on Qwen2.5-1.5B (54.5 with `_bs`)
+and 26.3 ms on Llama-3.2-1B (50.3). These are sums of the medians over the
+launches of a step, not a measured step.
+
+A Q4_K kernel with 16 rows per tile but without the staged weights was tried
+first and dropped: it was 3 to 7 % slower than `_bs` at four of the seven
+Q4_K shapes at 64 rows, and `_ahead` takes 0.61 to 0.75 of its time over all
+seven shapes and five row counts. Staging the weights, loading them ahead and
+the 16th row each contributed in the trial that led to `_ahead`. Waiting for
+loads was not the main cost there. What limits the kernel now is not known.
 
 Checks: `make test-mm-bs16-emu` runs both kernels and `_bs` lane by lane on the
-host against the exact reference, and 25 mutants that must fail. Evidence:
-`docs/evidence/gpu-speed-1488/prompt-matmul-host/`.
+host against the exact reference, the Q4_K kernel with its copies landing as
+early and as late as they may, and 28 mutants that must fail.
+
+Evidence, in `docs/evidence/gpu-speed-1488/`: `prompt-matmul-board-3` (the
+times above), `prompt-matmul-host-2`, `prompt-matmul-ahead-trial`;
+`prompt-matmul-board` and `prompt-matmul-board-2` hold the dropped kernel's
+runs.
 
 ### RoPE pairing and frequency factors (#1431)
 

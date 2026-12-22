@@ -49,7 +49,7 @@ static inline void put32(uint8_t *a, uint32_t cbuf_off, uint32_t v)
     memcpy(a + (cbuf_off - GA10B_PROG_CBUF_ARGS_BASE), &v, 4);
 }
 
-enum mm_variant { MM_SIMT, MM_B1, MM_B8, MM_BS, MM_BS16, MM_B64 };
+enum mm_variant { MM_SIMT, MM_B1, MM_B8, MM_BS, MM_AHEAD, MM_BS16, MM_B64 };
 
 static enum mm_variant mm_variant_of(uint32_t sass)
 {
@@ -57,7 +57,8 @@ static enum mm_variant mm_variant_of(uint32_t sass)
     case SLM_SASS_MM_Q4K_SIMT: case SLM_SASS_MM_Q6K_SIMT: return MM_SIMT;
     case SLM_SASS_MM_Q4K_HMMA_B1: case SLM_SASS_MM_Q6K_HMMA_B1: return MM_B1;
     case SLM_SASS_MM_Q4K_HMMA_BS: case SLM_SASS_MM_Q6K_HMMA_BS: return MM_BS;
-    case SLM_SASS_MM_Q4K_HMMA_BS16: case SLM_SASS_MM_Q6K_HMMA_BS16: return MM_BS16;
+    case SLM_SASS_MM_Q4K_HMMA_AHEAD: return MM_AHEAD;
+    case SLM_SASS_MM_Q6K_HMMA_BS16: return MM_BS16;
     case SLM_SASS_MM_Q4K_HMMA_B64: case SLM_SASS_MM_Q6K_HMMA_B64: return MM_B64;
     default: return MM_B8;
     }
@@ -85,7 +86,7 @@ static int gqa_sass(const struct slm_prog_op *op)
     return (uint64_t)op->rows * group <= 16u ? SLM_SASS_GQA_HMMA_DEC : SLM_SASS_GQA_HMMA_PF;
 }
 
-/* Warps per CTA of slm_mm_*_hmma_bs16, 4 to 8, 16 weight rows each: 128 rows
+/* Warps per CTA of slm_mm_q6k_hmma_bs16, 4 to 8, 16 weight rows each: 128 rows
  * per CTA from N = 1793 up, fewer below, to keep 13 to 16 CTAs for the 8 SMs.
  * Below N = 769 four warps make fewer than that. As bs16_nw in the harness. */
 static uint32_t mm_bs16_nw(uint32_t n)
@@ -94,37 +95,15 @@ static uint32_t mm_bs16_nw(uint32_t n)
     return nw < 4u ? 4u : nw > 8u ? 8u : nw;
 }
 
-/* Rounds of 16 CTAs (two on each of the 8 SMs) that cover n rows. */
-static uint32_t mm_rounds(uint32_t n, uint32_t rows_per_cta)
-{
-    uint32_t grid = n / rows_per_cta + (n % rows_per_cta != 0u ? 1u : 0u);
-    return grid / 16u + (grid % 16u != 0u ? 1u : 0u);
-}
-
-/* bs16 or bs for a prefill matmul (#1166). Measured, not derived: jetson-nano-2
- * under JetPack, GPC 1020 MHz, 2026-12-22, us per launch at 64 rows, bs then
- * bs16 (40 rows chose the same way every time):
- *
- *   Q4_K  K 1536  N 8960   512   526      Q4_K  K 2048  N 8192   657   585
- *         K 1536  N 1536   106   110            K 2048  N 2048   241   150
- *         K 8960  N 1536   569   605            K 8192  N 2048   915   561
- *         K 2048  N  512   103   110
- *   Q6_K  K 8960  N 1536   864   681      Q6_K  K 8192  N 2048  1361   628
- *         K 2048  N  512   145   123
- *
- * Q6_K: bs16 at every shape. Q4_K: bs16 only where its larger CTAs need fewer
- * rounds of 16 (right column); with equal rounds it lost 3 to 7 %.
- *
- * Extrapolated, not measured: any N or K not in the table, for both types (that
- * Q6_K always gains rests on three shapes), and 9 to 39 rows. */
-static bool mm_bs16_wins(bool q6, uint32_t n)
-{
-    return q6 || mm_rounds(n, 16u * mm_bs16_nw(n)) < mm_rounds(n, 120u);
-}
-
 /* Decode: B = 1 kernels. Prefill: b8 to 8 rows; past that x in shared memory
- * (bs, bs16) when N is big enough to fill the SMs, otherwise b8 split per x tile.
- * The same choice as scripts/cuda/harness/slm_forward.cu add_mm. */
+ * when N is big enough to fill the SMs, otherwise b8 split per x tile. The same
+ * choice as scripts/cuda/harness/slm_forward.cu add_mm.
+ *
+ * With x in shared memory (#1166), Q4_K takes the kernel that loads ahead and
+ * Q6_K the one with 16 rows per tile. Both were faster than bs at every shape
+ * and row count timed (docs/design/slm-gpu-program.md); other N and K are
+ * extrapolated. The Q4_K one copies weights with cp.async, 16 bytes at a time:
+ * a tensor that is not 16-byte aligned stays on bs. */
 int slm_prog_op_sass(const struct slm_prog_op *op)
 {
     if (!op) return -1;
@@ -147,14 +126,12 @@ int slm_prog_op_sass(const struct slm_prog_op *op)
         return simt ? SLM_SASS_MM_Q4K_SIMT : rows == 1u ? SLM_SASS_MM_Q4K_HMMA_B1
              : rows <= 8u ? SLM_SASS_MM_Q4K_HMMA_B8
              : !big ? SLM_SASS_MM_Q4K_HMMA_B8
-             : mm_bs16_wins(false, op->dim[1]) ? SLM_SASS_MM_Q4K_HMMA_BS16
+             : (op->ptr[1] & 15u) == 0u ? SLM_SASS_MM_Q4K_HMMA_AHEAD
              : SLM_SASS_MM_Q4K_HMMA_BS;
     case SLM_PROG_K_MM_Q6K:
         return simt ? SLM_SASS_MM_Q6K_SIMT : rows == 1u ? SLM_SASS_MM_Q6K_HMMA_B1
              : rows <= 8u ? SLM_SASS_MM_Q6K_HMMA_B8
-             : !big ? SLM_SASS_MM_Q6K_HMMA_B8
-             : mm_bs16_wins(true, op->dim[1]) ? SLM_SASS_MM_Q6K_HMMA_BS16
-             : SLM_SASS_MM_Q6K_HMMA_BS;
+             : big ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q6K_HMMA_B8;
     default:
         return -1;
     }
@@ -207,7 +184,8 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
         uint32_t k = op->dim[0], n = op->dim[1], flags = op->scal[0];
         enum mm_variant v = mm_variant_of(sass);
         if (k == 0u || n == 0u || !op->ptr[0] || !op->ptr[1] || !op->ptr[2] ||
-            (op->ptr[0] & 15u) || (v == MM_B1 && rows != 1u) ||
+            (op->ptr[0] & 15u) || (v == MM_AHEAD && (op->ptr[1] & 15u)) ||
+            (v == MM_B1 && rows != 1u) ||
             (rows > 64u && v != MM_SIMT)) {
             return -1;
         }
@@ -225,6 +203,10 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
         }
         case MM_BS:
             l->grid_x = (n + 119u) / 120u;
+            l->block_y = 8;
+            break;
+        case MM_AHEAD:
+            l->grid_x = n / 128u + (n % 128u != 0u ? 1u : 0u);
             l->block_y = 8;
             break;
         case MM_BS16: {
@@ -384,7 +366,7 @@ struct prog_session {
     int wmap;
     /* GQA fell back to slm_gqa_w8 (no HMMA SASS) and that was printed. */
     bool gqa_w8_noted;
-    /* The same for prefill matmuls on slm_mm_*_hmma_bs (no bs16 SASS). */
+    /* The same for prefill matmuls on slm_mm_*_hmma_bs (older SASS). */
     bool mm_bs_noted;
     struct prog_shape shapes[SLM_PROG_SHAPES];
 };
@@ -1065,12 +1047,12 @@ static struct prog_shape *shape_of(struct prog_session *s, uint32_t shape)
 }
 
 /* The kernel an operator library built before `sass` has for the same op, or -1:
- * slm_gqa_w8 for the HMMA GQA pair (#1167), bs for bs16 (#1166). */
+ * slm_gqa_w8 for the HMMA GQA pair (#1167), bs for the prefill matmuls (#1166). */
 static int older_sass(int sass)
 {
     switch (sass) {
     case SLM_SASS_GQA_HMMA_DEC: case SLM_SASS_GQA_HMMA_PF: return SLM_SASS_GQA_W8;
-    case SLM_SASS_MM_Q4K_HMMA_BS16: return SLM_SASS_MM_Q4K_HMMA_BS;
+    case SLM_SASS_MM_Q4K_HMMA_AHEAD: return SLM_SASS_MM_Q4K_HMMA_BS;
     case SLM_SASS_MM_Q6K_HMMA_BS16: return SLM_SASS_MM_Q6K_HMMA_BS;
     default: return -1;
     }
@@ -1109,8 +1091,8 @@ static int slm_prog_add_locked(int32_t h, uint32_t shape, const struct slm_prog_
     if ((fell_back == SLM_SASS_MM_Q4K_HMMA_BS || fell_back == SLM_SASS_MM_Q6K_HMMA_BS) &&
         !s->mm_bs_noted) {
         s->mm_bs_noted = true;
-        uart_puts("[slm-prog] no slm_mm_*_hmma_bs16 in the operator library (SASS older than "
-                  "#1166): prefill matmuls run on slm_mm_*_hmma_bs\n");
+        uart_puts("[slm-prog] no #1166 prefill matmuls in the operator library (older SASS): "
+                  "they run on slm_mm_*_hmma_bs\n");
     }
     if (fell_back == SLM_SASS_GQA_W8 && !s->gqa_w8_noted) {
         s->gqa_w8_noted = true;

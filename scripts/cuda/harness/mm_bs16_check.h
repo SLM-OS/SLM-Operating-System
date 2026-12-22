@@ -70,20 +70,15 @@ struct BsData {
     std::vector<double> ref; /* [B][N] */
 };
 
-/* Warps per CTA and the grid, as kernel/gpu/slm_prog.c launches the kernels. */
-static inline int bs16_nw(int N)
+/* Warps per CTA and the grid, as kernel/gpu/slm_prog.c launches the kernels:
+ * slm_mm_q4k_hmma_ahead always has 8 warps, slm_mm_q6k_hmma_bs16 4 to 8. */
+static inline int bs16_nw(bool q6, int N)
 {
-    return std::min(8, std::max(4, (N + 255) / 256));
+    return q6 ? std::min(8, std::max(4, (N + 255) / 256)) : 8;
 }
-static inline int bs16_grid(int N)
+static inline int bs16_grid(bool q6, int N)
 {
-    return (N + 16 * bs16_nw(N) - 1) / (16 * bs16_nw(N));
-}
-
-/* mm_bs16_wins there: does the program take bs16 for this prefill matmul? */
-static inline bool bs16_wins(bool q6, int N)
-{
-    return q6 || (bs16_grid(N) + 15) / 16 < ((N + 119) / 120 + 15) / 16;
+    return (N + 16 * bs16_nw(q6, N) - 1) / (16 * bs16_nw(q6, N));
 }
 
 static inline std::string bs_name(const BsCase &c)
@@ -92,7 +87,7 @@ static inline std::string bs_name(const BsCase &c)
                                      "mix", "big", "bigpos", "real"};
     return std::string(c.q6 ? "q6k" : "q4k") + " K " + std::to_string(c.K) + " N " +
            std::to_string(c.N) + " B " + std::to_string(c.B) + " nw " +
-           std::to_string(bs16_nw(c.N)) + " " + xs[c.x] + (c.bias ? " bias" : "") +
+           std::to_string(bs16_nw(c.q6, c.N)) + " " + xs[c.x] + (c.bias ? " bias" : "") +
            (c.f16 ? " f16" : " f32");
 }
 
@@ -191,7 +186,9 @@ static inline bool bs_report(const char *kernel, const BsCase &c, const BsData &
 /* Both formats. N: one row, every way the last tile and the last CTA can be
  * short, and 1536, where 6 warps fill 16 CTAs exactly. B: the kernels' limits,
  * a short last x tile, and more than 8 nw rows, where the tiles past the warp
- * count come from a warp's second load. */
+ * count come from a warp's second load. The warp counts named below are Q6_K's.
+ * K = 256 is the shortest: Q4_K has four passes then, of which two are issued
+ * before the loop. */
 static inline std::vector<BsCase> bs_cases(bool full)
 {
     std::vector<BsCase> v;

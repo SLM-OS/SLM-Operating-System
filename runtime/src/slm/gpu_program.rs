@@ -3734,9 +3734,8 @@ mod tests {
             ("slm_mm_q4k_hmma_b8", 6912),
             ("slm_mm_q6k_hmma_b8", 10112),
             ("slm_mm_q4k_hmma_bs", 16000),
-            // Prefill only (#1166): decode never runs them. Sizes with the
-            // scaled low part of the sums, 128 bytes over their first build.
-            ("slm_mm_q4k_hmma_bs16", 24960),
+            // Prefill only (#1166): decode never runs them.
+            ("slm_mm_q4k_hmma_ahead", 16000),
             ("slm_mm_q6k_hmma_bs16", 28032),
         ] {
             let got = code_bytes(name);
