@@ -379,7 +379,7 @@ reasons for every gap.
 | Generative SLM, GPU | — | — | ✅ Qwen2.5-1.5B (one GPU program for the whole forward pass); Llama-3.2-1B since #1431 | ❌ blocked ([#185](https://github.com/SLM-OS/SLM-Operating-System/issues/185)) |
 | Camera | — | — | ✅ IMX219 | — |
 | Learned-policy framework (trained models only with `AI_WEIGHTS=real EVICTION_MODELS=ON`) | ✅ (`AI_SCHED=ON`) | ✅ framework on by default | ✅ framework on by default; MLPs can run on the GPU | ✅ (`AI_SCHED=ON`) |
-| Hailo-8L NPU (Pi 5 AI HAT+) | — | ❌ inference never completes; path frozen ([ADR 0017](adr/0017-hailo-path.md)) | — | — |
+| Hailo-8L NPU (Pi 5 AI HAT+) | — | ❌ inference never completes; [shelved](hailo.md) | — | — |
 
 Camera and the RJ45 work on main but were not re-measured in D1 (the RJ45 of
 jetson-nano-1 has no cable).

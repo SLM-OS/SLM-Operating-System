@@ -119,7 +119,7 @@ A Linux on the same hardware serves for:
 
 What is installed on the lab card's Pi OS is recorded in
 [`lab-operations.md`](lab-operations.md). The Hailo AI HAT+ work that
-first motivated this card is frozen ([ADR 0017](adr/0017-hailo-path.md)).
+first motivated this card is shelved ([`hailo.md`](hailo.md)).
 
 ---
 
