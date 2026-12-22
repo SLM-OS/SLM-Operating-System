@@ -426,6 +426,13 @@ extern "C" {
     fn kill_defer_exit();
     /// Whether a kill is pending for the calling task.
     fn kill_defer_requested() -> bool;
+    /// How long the current section may go without polling the above before
+    /// a kill stops the task by force (#1641).
+    fn kill_defer_set_bound_ms(ms: u32);
+    /// Names the calling task; `u64::MAX` without one (#1641).
+    fn kill_defer_task_token() -> u64;
+    /// Whether the task a token names never runs again.
+    fn kill_defer_task_gone(token: u64) -> bool;
 
     // -------------------------------------------------------------------------
     // IPC - Message Queues
@@ -756,6 +763,34 @@ pub fn kill_deferred<R: Copy, F: FnOnce() -> R>(f: F) -> Option<R> {
     // SAFETY: `f` and all it owned are dropped by now. May not return.
     unsafe { kill_defer_exit() };
     Some(r)
+}
+
+/// The bound for sections that can go long without a poll and still end by
+/// themselves (#1641): a GPU step waits up to 9 s for the GPU program lock
+/// and as long again for its own timeout and channel recovery
+/// (`SLM_PROG_STEP_TIMEOUT_MS`, `kernel/include/slm_prog.h`), and a model
+/// load copies and parses up to 2 GiB. A task stopped by force inside a GPU
+/// step would keep that lock until a reboot.
+pub const KILL_BOUND_LONG_MS: u32 = 20_000;
+
+/// Let the current [`kill_deferred`] section go `ms` without polling
+/// [`kill_requested`] before a kill stops the task by force.
+pub fn set_kill_bound_ms(ms: u32) {
+    // SAFETY: no pointers; the kernel records it for the calling task.
+    unsafe { kill_defer_set_bound_ms(ms) }
+}
+
+/// Names the calling task, to put on something it takes (#1641).
+pub fn task_token() -> u64 {
+    // SAFETY: reads this CPU's current task; no side effects.
+    unsafe { kill_defer_task_token() }
+}
+
+/// Whether the task `token` names was killed or ended: what it held, it no
+/// longer uses.
+pub fn task_gone(token: u64) -> bool {
+    // SAFETY: takes any value; reads a task slot the kernel checks.
+    unsafe { kill_defer_task_gone(token) }
 }
 
 /// Whether someone killed this task while it is in a

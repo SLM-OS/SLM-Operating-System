@@ -2269,10 +2269,11 @@ static int l_task_create(lua_State *L) {
  * dequeued but unreclaimed.) Refuses the calling task (task_exit is the
  * path for self-termination) and the idle task id 0. A task inside an SLM
  * prompt is asked to stop and ends when the prompt has released what it held
- * (task_kill_deferring, #1636). Returns true when the task was killed and
- * its slot reclaimed, false on any refusal (unknown id, idle, self, already
- * terminated, holds a lock, did not settle) and while such a kill is still
- * pending after KILL_DEFER_WAIT_MS.
+ * (task_kill_deferring, #1636), or is stopped by force after
+ * KILL_DEFER_WAIT_MS (#1641). Returns true when the task was killed and
+ * its slot reclaimed, by force too, false on any refusal (unknown id, idle,
+ * self, already terminated, holds a lock, did not settle) and while a kill
+ * that could not be forced is still pending.
  */
 static int l_task_kill(lua_State *L) {
     if (!L) return 0;
@@ -2299,8 +2300,10 @@ static int l_task_kill(lua_State *L) {
     }
 
     /* As the shell's `kill`: a task inside an SLM prompt is asked to stop and
-     * ends once the prompt released what it held (#1636). */
-    lua_pushboolean(L, task_kill_deferring(t, gen) == TASK_KILL_OK);
+     * ends once the prompt released what it held (#1636), or is stopped by
+     * force if it does not in time (#1641). */
+    const int rc = task_kill_deferring(t, gen);
+    lua_pushboolean(L, rc == TASK_KILL_OK || rc == TASK_KILL_FORCED);
     return 1;
 }
 

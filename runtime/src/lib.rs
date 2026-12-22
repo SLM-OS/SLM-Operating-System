@@ -694,6 +694,42 @@ mod test_ffi_stubs {
         false
     }
 
+    #[no_mangle]
+    pub extern "C" fn kill_defer_set_bound_ms(_ms: u32) {}
+
+    #[no_mangle]
+    pub extern "C" fn kill_defer_task_token() -> u64 {
+        fake_task::token()
+    }
+
+    #[no_mangle]
+    pub extern "C" fn kill_defer_task_gone(token: u64) -> bool {
+        fake_task::gone(token)
+    }
+
+    /// Which task a host test thread says it is, and which tasks were
+    /// killed (#1641). Thread-local: tests run in parallel.
+    pub mod fake_task {
+        use std::cell::{Cell, RefCell};
+        use std::vec::Vec;
+        std::thread_local! {
+            static ME: Cell<u64> = const { Cell::new(1) };
+            static KILLED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+        }
+        pub fn token() -> u64 {
+            ME.with(Cell::get)
+        }
+        pub fn become_task(token: u64) {
+            ME.with(|c| c.set(token));
+        }
+        pub fn kill(token: u64) {
+            KILLED.with(|k| k.borrow_mut().push(token));
+        }
+        pub fn gone(token: u64) -> bool {
+            KILLED.with(|k| k.borrow().contains(&token))
+        }
+    }
+
     /// Host stubs for the eviction-telemetry hooks in
     /// `kernel/src/admin_telemetry.c`, referenced by
     /// `mm::eviction::registry`. Observational only — dropping the
@@ -6715,10 +6751,25 @@ pub unsafe extern "C" fn rust_slm_load(
     }
     let name_slice = core::slice::from_raw_parts(name, name_len);
     let data_slice = core::slice::from_raw_parts(data, data_len);
-    match slm::registry::load_slm(name_slice, data_slice) {
+    in_long_kill_section(|| match slm::registry::load_slm(name_slice, data_slice) {
         Ok(idx) => idx as i32,
         Err(_) => -1,
-    }
+    })
+}
+
+/// Run `f`, which allocates or takes a session or the registry lock, so that
+/// a kill meanwhile lets it finish first (#1641). For work that does not
+/// poll: the kill waits [`kernel_ffi::KILL_BOUND_LONG_MS`]. Also gives back
+/// what an earlier killed task left. -1, with nothing taken, if a kill is
+/// already pending.
+#[cfg(feature = "slm")]
+fn in_long_kill_section(f: impl FnOnce() -> i32) -> i32 {
+    kernel_ffi::kill_deferred(|| {
+        kernel_ffi::set_kill_bound_ms(kernel_ffi::KILL_BOUND_LONG_MS);
+        rust_slm_recover_killed();
+        f()
+    })
+    .unwrap_or(-1)
 }
 
 /// Like [`rust_slm_load`], but takes ownership of a caller-supplied
@@ -6768,10 +6819,15 @@ pub unsafe extern "C" fn rust_slm_load_take_pages(
         Some(p) => p,
         None => return -1,
     };
-    match slm::registry::load_slm_take_pages(name_slice, weight_ptr, pages, data_len) {
-        Ok(idx) => idx as i32,
-        Err(_) => -1,
-    }
+    // A kill meanwhile ends the task in here, so a caller that can be killed
+    // would lose `data` if the load failed. `slm xload` holds the shell
+    // mutation lock, which refuses the kill.
+    in_long_kill_section(|| {
+        match slm::registry::load_slm_take_pages(name_slice, weight_ptr, pages, data_len) {
+            Ok(idx) => idx as i32,
+            Err(_) => -1,
+        }
+    })
 }
 
 /// Load a SLM from memory the registry only borrows: boot-delivered
@@ -6809,10 +6865,12 @@ pub unsafe extern "C" fn rust_slm_load_borrow_pages(
         Some(p) => p,
         None => return -1,
     };
-    match slm::registry::load_slm_borrow_pages(name_slice, weight_ptr, pages, data_len) {
-        Ok(idx) => idx as i32,
-        Err(_) => -1,
-    }
+    in_long_kill_section(|| {
+        match slm::registry::load_slm_borrow_pages(name_slice, weight_ptr, pages, data_len) {
+            Ok(idx) => idx as i32,
+            Err(_) => -1,
+        }
+    })
 }
 
 /// Unload a SLM by slot index.
@@ -6821,6 +6879,11 @@ pub unsafe extern "C" fn rust_slm_load_borrow_pages(
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_unload(index: u32) -> i32 {
+    in_long_kill_section(|| unload_in_kill_section(index))
+}
+
+#[cfg(feature = "slm")]
+fn unload_in_kill_section(index: u32) -> i32 {
     // The shell doesn't hold its mutation lock across a decode, so a
     // second session can get here while a prompt uses this model.
     if slm::session::model_busy(index) {
@@ -7168,6 +7231,21 @@ const SLM_SAMPLER_TOP_K: u32 = 2;
 const SLM_SAMPLER_TOP_P: u32 = 3;
 const SLM_SAMPLER_TOP_K_TOP_P: u32 = 4;
 
+/// Mirrors `SLM_ERR_NEEDS_RELOAD` in `kernel/include/slm_ffi.h`: the session
+/// was lost with a killed task (#1641).
+#[cfg(feature = "slm")]
+const SLM_ERR_NEEDS_RELOAD: i32 = -17;
+
+/// The FFI code for a session slot that could not be used.
+#[cfg(feature = "slm")]
+fn slot_error_code(e: slm::session::SlotError) -> i32 {
+    match e {
+        slm::session::SlotError::Busy => SLM_ERR_BUSY,
+        slm::session::SlotError::NeedsReload => SLM_ERR_NEEDS_RELOAD,
+        slm::session::SlotError::Empty => -1,
+    }
+}
+
 /// Mirrors `SLM_ERR_BUSY` in `kernel/include/slm_ffi.h`.
 #[cfg(feature = "slm")]
 const SLM_ERR_BUSY: i32 = -3;
@@ -7269,22 +7347,24 @@ pub extern "C" fn rust_slm_session_open(
         _ => return -1,
     };
 
-    // Deferred: `slm launch` and slm-runner choose the path with
-    // `rust_slm_session_configure` straight after (#1362).
-    let session = match slm::session::Session::open_with(
-        model_handle,
-        max_ctx_us,
-        sampler,
-        seed,
-        slm::session::OpenPath::Deferred,
-    ) {
-        Some(s) => s,
-        None => return -1,
-    };
-    match slm::session::insert(session) {
-        Some(idx) => idx as i32,
-        None => -1,
-    }
+    in_long_kill_section(|| {
+        // Deferred: `slm launch` and slm-runner choose the path with
+        // `rust_slm_session_configure` straight after (#1362).
+        let session = match slm::session::Session::open_with(
+            model_handle,
+            max_ctx_us,
+            sampler,
+            seed,
+            slm::session::OpenPath::Deferred,
+        ) {
+            Some(s) => s,
+            None => return -1,
+        };
+        match slm::session::insert(session) {
+            Some(idx) => idx as i32,
+            None => -1,
+        }
+    })
 }
 
 /// Apply `slm launch --gpu` / `--threads` to an open session.
@@ -7302,18 +7382,21 @@ pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, thr
     if threads == 0 || threads > slm::session::MAX_THREADS {
         return -1;
     }
-    // Leased, not under the table lock: building a program allocates and
-    // zeroes the arena and maps the weights, which takes a while.
-    let mut lease = match slm::session::checkout(session_id as usize) {
-        Ok(l) => l,
-        Err(slm::session::SlotError::Busy) => return SLM_ERR_BUSY,
-        Err(slm::session::SlotError::Empty) => return -1,
-    };
-    lease.threads = threads;
-    match lease.choose_path(mode) {
-        Ok(()) => 0,
-        Err(_) => SLM_ERR_GPU_PROGRAM,
-    }
+    in_long_kill_section(|| {
+        // Leased, not under the table lock: building a program allocates and
+        // zeroes the arena and maps the weights, which takes a while.
+        let mut lease = match slm::session::checkout(session_id as usize) {
+            Ok(l) => l,
+            Err(e) => return slot_error_code(e),
+        };
+        #[cfg(feature = "boot_test_hooks")]
+        kill_hold::wait(kill_hold::CONFIGURE);
+        lease.threads = threads;
+        match lease.choose_path(mode) {
+            Ok(()) => 0,
+            Err(_) => SLM_ERR_GPU_PROGRAM,
+        }
+    })
 }
 
 /// Where a session's forward steps run, for `slm launch` and `slm gpu`.
@@ -7441,18 +7524,21 @@ pub extern "C" fn rust_slm_session_gpu_profile(session_id: u32) -> i32 {
     // and `slm stats`. A prompt for it that arrives then (`slm prompt`, or a
     // bus prompt when this is slm-runner's session) gets SLM_ERR_BUSY instead
     // of waiting. The print takes milliseconds, so neither matters.
-    let lease = match slm::session::checkout(session_id as usize) {
-        Ok(l) => l,
-        Err(slm::session::SlotError::Busy) => return SLM_ERR_BUSY,
-        Err(slm::session::SlotError::Empty) => return -1,
-    };
-    match lease.gpu.as_ref() {
-        Some(p) => {
-            p.print_profile();
-            0
+    in_long_kill_section(|| {
+        let lease = match slm::session::checkout(session_id as usize) {
+            Ok(l) => l,
+            Err(e) => return slot_error_code(e),
+        };
+        #[cfg(feature = "boot_test_hooks")]
+        kill_hold::wait(kill_hold::PROFILE);
+        match lease.gpu.as_ref() {
+            Some(p) => {
+                p.print_profile();
+                0
+            }
+            None => -1,
         }
-        None => -1,
-    }
+    })
 }
 
 /// `slm gpu inject`: failure for the next launch's decode program. 0 none,
@@ -7570,6 +7656,50 @@ pub extern "C" fn rust_slm_session_busy(session_id: u32) -> i32 {
     }
 }
 
+/// 1 if the session was lost with a killed task and must be closed and opened
+/// again (#1641), 0 if not, -1 on a bad id. Same lock as
+/// [`rust_slm_session_busy`].
+#[no_mangle]
+#[cfg(feature = "slm")]
+pub extern "C" fn rust_slm_session_needs_reload(session_id: u32) -> i32 {
+    match slm::session::snapshot(session_id as usize) {
+        Some(snap) => i32::from(snap.state == slm::session::SessionState::NeedsReload),
+        None => -1,
+    }
+}
+
+/// Give back what killed tasks still hold (#1641): the prompt gate, the
+/// registry lock, and session slots, which then answer
+/// `SLM_ERR_NEEDS_RELOAD` until they are closed. Called after every kill
+/// (`kill_defer.c`), and before a prompt or anything else that takes a
+/// session, for a task that left its CPU only later or was stopped by
+/// `task_kill()` directly. Only touches what names a task that never runs
+/// again, so it is safe at any time from any task. Returns 1 if it found
+/// anything.
+#[no_mangle]
+pub extern "C" fn rust_slm_recover_killed() -> u32 {
+    #[cfg(feature = "slm")]
+    {
+        let lock = slm::registry::recover_killed_holder();
+        let gate = ffi_cb::recover_killed();
+        let lost = slm::session::recover_killed();
+        for id in 0..slm::session::SLM_MAX_SESSIONS {
+            if lost & (1 << id) != 0 {
+                // No allocation: this may run with little heap left.
+                let mut line = *b"[slm] session ? was lost with the killed task that used it and needs a \
+reload: slm close ?, then slm launch\n\0";
+                for c in line.iter_mut().filter(|c| **c == b'?') {
+                    *c = b'0' + id as u8;
+                }
+                kernel_ffi::print(&line);
+            }
+        }
+        u32::from(lock || gate || lost != 0)
+    }
+    #[cfg(not(feature = "slm"))]
+    0
+}
+
 /// Number of ops the tier table currently routes to the GPU.
 #[no_mangle]
 #[cfg(feature = "slm")]
@@ -7630,14 +7760,17 @@ pub extern "C" fn rust_slm_session_close(session_id: u32) -> i32 {
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_session_close_seq(session_id: u32, seq: u64) -> i32 {
-    match slm::session::remove_seq(session_id as usize, seq) {
+    in_long_kill_section(|| match slm::session::remove_seq(session_id as usize, seq) {
         Ok(mut session) => {
             session.close();
             0
         }
-        Err(slm::session::SlotError::Busy) => SLM_ERR_BUSY,
-        Err(slm::session::SlotError::Empty) => -1,
-    }
+        // Lost with a killed task (#1641): closing it frees the slot.
+        Err(slm::session::SlotError::NeedsReload) => {
+            if slm::session::discard_lost_seq(session_id as usize, seq) { 0 } else { -1 }
+        }
+        Err(e) => slot_error_code(e),
+    })
 }
 
 /// Reset a session's KV cache and counters for a fresh conversation.
@@ -7653,12 +7786,12 @@ pub extern "C" fn rust_slm_session_reset(session_id: u32) -> i32 {
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_session_reset_seq(session_id: u32, seq: u64) -> i32 {
+    rust_slm_recover_killed();
     // Under the session table lock, which masks IRQs (#1104): a reset only
     // stores to fields and clears Vec<u32>s (no allocation, no free).
     match slm::session::try_with_session_seq(session_id as usize, seq, |s| s.reset()) {
         Ok(()) => 0,
-        Err(slm::session::SlotError::Busy) => SLM_ERR_BUSY,
-        Err(slm::session::SlotError::Empty) => -1,
+        Err(e) => slot_error_code(e),
     }
 }
 
@@ -7685,7 +7818,7 @@ pub type RustSlmPollCb = unsafe extern "C" fn(user: *mut core::ffi::c_void) -> i
 /// without `lazy_static` / `OnceCell` machinery.
 #[cfg(feature = "slm")]
 mod ffi_cb {
-    use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
+    use core::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering};
 
     static CB: AtomicUsize = AtomicUsize::new(0);
     static POLL: AtomicUsize = AtomicUsize::new(0);
@@ -7695,8 +7828,10 @@ mod ffi_cb {
     /// `rust_slm_prompt` calls (different sessions, possibly different
     /// CPUs) would race on `install` and deliver tokens to the wrong
     /// user pointer. `try_install` returns `false` if a prompt is
-    /// already in flight; the caller surfaces `-1`.
-    static BUSY: AtomicBool = AtomicBool::new(false);
+    /// already in flight; the caller surfaces `SLM_ERR_BUSY`.
+    /// 0, or the task whose prompt it is, so that [`recover_killed`] can
+    /// tell a running prompt from one whose task was killed (#1641).
+    static HOLDER: AtomicU64 = AtomicU64::new(0);
 
     /// Acquire the bridge or return `false` if another prompt is in
     /// flight. Pairs with [`clear`].
@@ -7705,10 +7840,9 @@ mod ffi_cb {
         poll: Option<super::RustSlmPollCb>,
         user: *mut core::ffi::c_void,
     ) -> bool {
-        if BUSY
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .is_err()
-        {
+        // One attempt: a busy caller is refused, never waits.
+        let me = super::kernel_ffi::task_token();
+        if HOLDER.compare_exchange(0, me, Ordering::Acquire, Ordering::Relaxed).is_err() {
             return false;
         }
         CB.store(cb as usize, Ordering::SeqCst);
@@ -7721,7 +7855,23 @@ mod ffi_cb {
         CB.store(0, Ordering::SeqCst);
         POLL.store(0, Ordering::SeqCst);
         USER.store(core::ptr::null_mut(), Ordering::SeqCst);
-        BUSY.store(false, Ordering::Release);
+        HOLDER.store(0, Ordering::Release);
+    }
+
+    /// Open the gate if the task whose prompt held it was killed. Returns
+    /// whether it did. Never waits.
+    pub fn recover_killed() -> bool {
+        let was = HOLDER.load(Ordering::Acquire);
+        if was == 0 || !super::kernel_ffi::task_gone(was) {
+            return false;
+        }
+        // Take the gate before clearing it: of two callers one does.
+        let me = super::kernel_ffi::task_token();
+        if HOLDER.compare_exchange(was, me, Ordering::Acquire, Ordering::Relaxed).is_err() {
+            return false;
+        }
+        clear();
+        true
     }
 
     pub fn dispatch(token_id: u32, bytes: &[u8]) -> bool {
@@ -7756,10 +7906,12 @@ mod ffi_cb {
 /// Test-only (`kernel/tests/test_cpu_boost.c`, #1544): give back what a
 /// prompt held whose task was stopped at once by a raw kill (`task_kill()`
 /// or `scheduler_terminate_task()`, which the governor tests use), so the
-/// next test can run one. The shell's `kill` and Lua's `slm.task_kill` let
-/// the prompt release everything first (#1636, `kill_defer.h`), so after
-/// them this finds nothing; `kernel/tests/test_prompt_kill.c` checks that.
-/// Returns 1 if the registry lock was held.
+/// next test can run one, on the same session: unlike
+/// [`rust_slm_recover_killed`] it empties the slot. The shell's `kill` and
+/// Lua's `slm.task_kill` let the prompt release everything first (#1636,
+/// `kill_defer.h`), so after them this finds nothing;
+/// `kernel/tests/test_prompt_kill.c` checks that. Returns 1 if the registry
+/// lock was held.
 #[cfg(all(feature = "slm", feature = "boot_test_hooks"))]
 #[no_mangle]
 pub extern "C" fn rust_slm_test_abandon_prompt(session_id: u32) -> u32 {
@@ -7917,6 +8069,8 @@ fn prompt_in_kill_section(
     poll: Option<RustSlmPollCb>,
     user: *mut core::ffi::c_void,
 ) -> i32 {
+    // Only after a kill that could not wait (#1641).
+    rust_slm_recover_killed();
     // Acquire the FFI bridge — fails if another prompt is already in
     // flight on a different session, so the cb + user pointer pair
     // can't get clobbered cross-CPU.
@@ -7926,7 +8080,11 @@ fn prompt_in_kill_section(
     let rc = match slm::session::checkout_seq(session_id as usize, seq) {
         Ok(mut lease) => {
             #[cfg(feature = "boot_test_hooks")]
-            prompt_start_hold::wait();
+            kill_hold::wait(kill_hold::PROMPT);
+            // A CPU step polls for a kill well within the default bound.
+            if lease.path != slm::session::ForwardPath::Cpu {
+                kernel_ffi::set_kill_bound_ms(kernel_ffi::KILL_BOUND_LONG_MS);
+            }
             // Full CPU clock for the prefill and the decode (#1544).
             // Declared after the lease, so it ends before the session is
             // free again.
@@ -7936,8 +8094,7 @@ fn prompt_in_kill_section(
                 None => -1,
             }
         }
-        Err(slm::session::SlotError::Busy) => SLM_ERR_BUSY,
-        Err(slm::session::SlotError::Empty) => -1,
+        Err(e) => slot_error_code(e),
     };
     ffi_cb::clear();
     rc
@@ -7950,39 +8107,61 @@ fn ffi_poll_trampoline() -> bool {
     kernel_ffi::kill_requested() || ffi_cb::poll()
 }
 
-/// Test-only (#1636): hold a prompt right after it took the gate and its
-/// session, before the decode, so a test can kill it at prompt start.
+/// Test-only (#1636, #1641): hold a task at one point where it has something
+/// taken, so a test can kill it exactly there. The hold does not look for the
+/// kill: a held task is one that does not stop.
 #[cfg(all(feature = "slm", feature = "boot_test_hooks"))]
-mod prompt_start_hold {
-    use core::sync::atomic::{AtomicBool, Ordering};
+pub(crate) mod kill_hold {
+    use core::sync::atomic::{AtomicU32, Ordering};
 
-    static HOLD: AtomicBool = AtomicBool::new(false);
-    static HELD: AtomicBool = AtomicBool::new(false);
+    /// A prompt that took the gate and its session, before the decode.
+    pub const PROMPT: u32 = 1;
+    /// Any reader of the model registry, with the registry lock held: where
+    /// a forward step on real weights spends its time.
+    pub const REGISTRY: u32 = 2;
+    /// `rust_slm_load`, the file parsed, before it allocates the pages.
+    pub const LOAD: u32 = 3;
+    /// `rust_slm_unload`, lock held, about to empty the slot.
+    pub const UNLOAD: u32 = 4;
+    /// `rust_slm_session_configure`, with the session taken.
+    pub const CONFIGURE: u32 = 5;
+    /// `rust_slm_session_gpu_profile`, with the session taken.
+    pub const PROFILE: u32 = 6;
+
+    static HOLD: AtomicU32 = AtomicU32::new(0);
+    static HELD: AtomicU32 = AtomicU32::new(0);
 
     extern "C" {
         fn task_backoff_sleep_ms(ms: u32);
     }
 
-    pub fn wait() {
-        while HOLD.load(Ordering::Acquire) {
-            HELD.store(true, Ordering::Release);
-            // SAFETY: task context, no lock held (the gate and the lease
-            // are flags, not locks).
+    pub fn wait(point: u32) {
+        if HOLD.load(Ordering::Acquire) != point {
+            return;
+        }
+        while HOLD.load(Ordering::Acquire) == point {
+            HELD.store(point, Ordering::Release);
+            // SAFETY: task context, no IRQ-masking lock held (the registry
+            // lock is a yielding one).
             unsafe { task_backoff_sleep_ms(1) };
         }
-        HELD.store(false, Ordering::Release);
+        HELD.store(0, Ordering::Release);
     }
 
-    /// `on` != 0 holds every prompt that starts until it is cleared.
+    /// Hold every task that reaches `point`; 0 lets them go on.
     #[no_mangle]
-    pub extern "C" fn rust_slm_test_hold_prompt_start(on: u32) {
-        HOLD.store(on != 0, Ordering::Release);
+    pub extern "C" fn rust_slm_test_hold_at(point: u32) {
+        HOLD.store(point, Ordering::Release);
+        if point == 0 {
+            // A task killed in the hold leaves this set.
+            HELD.store(0, Ordering::Release);
+        }
     }
 
-    /// 1 while a prompt waits in the hold.
+    /// The point a task is held at, 0 if none.
     #[no_mangle]
-    pub extern "C" fn rust_slm_test_prompt_start_held() -> u32 {
-        u32::from(HELD.load(Ordering::Acquire))
+    pub extern "C" fn rust_slm_test_held_at() -> u32 {
+        HELD.load(Ordering::Acquire)
     }
 }
 

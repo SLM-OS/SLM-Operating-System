@@ -1674,7 +1674,10 @@ extern int rust_slm_load(const uint8_t *name, const uint8_t *data, size_t data_l
  * Like rust_slm_load, but takes ownership of a caller-supplied
  * pmm_alloc_pages(pages) allocation. On success the registry owns
  * the buffer and the caller MUST NOT free it. On failure (-1) the
- * caller still owns `data` and MUST free it.
+ * caller still owns `data` and MUST free it. A deferred kill ends the
+ * calling task inside this call (#1641), so a caller that a kill does not
+ * refuse would lose `data` if the load failed; `slm xload` holds the shell
+ * mutation lock, which refuses it.
  *
  * Used by `slm xload` on Jetson-class memory where allocating two
  * order-19 buddies (input + weight buffer) is not possible.
@@ -2252,6 +2255,23 @@ extern int32_t rust_slm_fixture_check(uint32_t model, uint32_t fixture, SlmFixtu
 /* Returned by rust_slm_session_configure for --gpu on without a program. */
 #define SLM_ERR_GPU_PROGRAM  (-16)
 
+/* Returned for a session whose task was killed without its cleanup (#1641,
+ * kill_defer.h): the session is lost. rust_slm_session_close frees its slot;
+ * then open a new one. */
+#define SLM_ERR_NEEDS_RELOAD (-17)
+
+/* 1 if this session answers SLM_ERR_NEEDS_RELOAD, 0 if not, -1 on a bad id.
+ * Same short lock as rust_slm_session_busy. */
+extern int32_t rust_slm_session_needs_reload(uint32_t session_id);
+
+/* Give back what killed tasks still hold: the prompt gate, the model registry
+ * lock, session slots (SLM_ERR_NEEDS_RELOAD from then on, one console line
+ * each). Touches only what belongs to a task that never runs again, so any
+ * task may call it at any time. task_kill_deferring() does after each kill;
+ * a prompt, and most calls that take a session or a model, before they
+ * start. Returns 1 if it found anything. */
+extern uint32_t rust_slm_recover_killed(void);
+
 /* Where a session's forward steps run. */
 #define SLM_PATH_PROGRAM 0u
 #define SLM_PATH_PER_OP  1u
@@ -2454,6 +2474,7 @@ typedef int32_t (*RustSlmPollCb)(void *user);
  * didn't fit in the context (SLM_STOP_CONTEXT_FULL). -1 on error (NULL
  * pointer when length is non-zero, invalid UTF-8, no such session).
  * SLM_ERR_BUSY when a prompt is already running on any session.
+ * SLM_ERR_NEEDS_RELOAD when the session was lost with a killed task.
  */
 extern int32_t rust_slm_prompt(
     uint32_t session_id,

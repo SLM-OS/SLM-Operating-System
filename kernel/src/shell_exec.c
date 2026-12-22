@@ -240,13 +240,16 @@ int cmd_run(int argc, char *argv[])
     return 0;
 }
 
+/* The longest wait `kill` takes for a task in an SLM prompt. */
+#define KILL_WAIT_MAX_MS 600000u
+
 /*
- * kill <pid> - Terminate a task by ID
+ * kill <pid> [wait-ms] - Terminate a task by ID
  */
 int cmd_kill(int argc, char *argv[])
 {
     if (argc < 2) {
-        shell_puts("Usage: kill <pid>\r\n");
+        shell_puts("Usage: kill <pid> [wait-ms]\r\n");
         shell_puts("  Terminates a task by its process ID.\r\n");
         shell_puts("  Use 'tasks' to see running task IDs.\r\n");
         return -1;
@@ -255,6 +258,12 @@ int cmd_kill(int argc, char *argv[])
     uint32_t pid;
     if (shell_parse_uint(argv[1], &pid) != 0) {
         shell_printf("Invalid PID: %s\r\n", argv[1]);
+        return -1;
+    }
+    uint32_t wait_ms = 0;       /* KILL_DEFER_WAIT_MS */
+    if (argc > 2 && (shell_parse_uint(argv[2], &wait_ms) != 0 || wait_ms == 0u ||
+                     wait_ms > KILL_WAIT_MAX_MS)) {
+        shell_printf("Invalid wait: %s (1 to %u ms)\r\n", argv[2], KILL_WAIT_MAX_MS);
         return -1;
     }
 
@@ -301,15 +310,23 @@ int cmd_kill(int argc, char *argv[])
      * target linked in its wait. The generation pins the slot looked up
      * above. A task inside an SLM prompt is asked to stop instead and ends
      * once the prompt has released its gate, session, locks and memory
-     * (#1636, kill_defer.h). */
-    int rc = task_kill_deferring(target, target_gen);
+     * (#1636, kill_defer.h); one that does not within the wait is stopped
+     * by force (#1641). */
+    int rc = task_kill_deferring_wait(target, target_gen, wait_ms);
     switch (rc) {
     case TASK_KILL_OK:
         shell_puts("Task terminated.\r\n");
         return 0;
+    case TASK_KILL_FORCED:
+        shell_puts("Task killed by force: it did not stop in time, so its SLM "
+                   "prompt did not clean up. Its memory is lost until a "
+                   "reboot; `slm status` names a session that needs a "
+                   "reload\r\n");
+        return 0;
     case TASK_KILL_PENDING:
         shell_puts("Kill pending: the task is in an SLM prompt that has not "
-                   "stopped yet; it ends when the prompt does\r\n");
+                   "stopped yet and could not be stopped by force; it ends "
+                   "when the prompt does\r\n");
         return 0;
     case TASK_KILL_ALREADY:
         shell_printf("Task %lu is already terminated\r\n", (unsigned long)pid);

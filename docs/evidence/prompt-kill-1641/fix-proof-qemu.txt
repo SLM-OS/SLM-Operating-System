@@ -1,0 +1,1056 @@
+=== KD_MUT=1 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (80663 us)
+slmos>   prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (97679 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (186655 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (102688 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2135143 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (60528 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (60401 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (55086 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (55677 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (137492 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck: kill returned after 206 ms: Killing task 'prompt_kill' (pid=34)...
+  prompt-kill stuck in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_stuck_prompt_is_killed_by_force (243263 us)
+qemu rc 0
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill spinning in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_spinning_prompt_is_killed_by_force (144790 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck under the registry lock: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_forced_kill_frees_the_registry_lock (96502 us)
+[WARN] kill: task 'prompt_kill' (id=9) did not stop within 50 ms; killed without its cleanup (#1641)
+  [ITER 1/1]  [PASS] test_forced_kill_during_unload (122916 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (29231 us)
+[WARN] kill: task 'prompt_kill' (id=11) did not stop within 400 ms; killed without its cleanup (#1641)
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 405 ms
+  [ITER 1/1]  [PASS] test_section_bound_extends_the_wait (434246 us)
+  prompt-kill kill after two refusals: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_holder_is_refused_and_its_prompt_goes_on (98579 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+  prompt-kill kill after a refusal at the end: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_held_at_the_end_refuses_the_kill (55323 us)
+  prompt-kill kill after an abandoned claim: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill abandoned claim: the next kill took 0 ms
+  prompt-kill second kill of an unstarted prompt: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_abandoned_claim_binds_nobody (69329 us)
+[WARN] task_destroy: task 'prompt_kill' (id=19) still on a CPU after 2 s; leaking the slot (#1213)
+    FAILED at kernel/tests/test_prompt_kill.c:1008 - a TERMINATED task opened a section
+  [ITER 1/1]  [FAIL] test_leaked_kill_keeps_the_request (2022601 us)
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_request_does_not_outlive_its_task (43551 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill claimed at the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill in the decode: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill race: 7 kills before the first token, 4 refused the prompt, 16 in the decode (one of each arranged)
+  [ITER 1/1]  [PASS] test_kill_races_the_prompt_start (358197 us)
+qemu rc 1
+=== KD_MUT=2 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (80806 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (67312 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (159558 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (106562 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2135143 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (60645 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (60031 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (54328 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (47579 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (138841 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck: kill returned after 207 ms: Killing task 'prompt_kill' (pid=34)...
+  prompt-kill stuck in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_stuck_prompt_is_killed_by_force (249057 us)
+qemu rc 0
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill spinning in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_spinning_prompt_is_killed_by_force (141586 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck under the registry lock: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_forced_kill_frees_the_registry_lock (80997 us)
+[WARN] kill: task 'prompt_kill' (id=9) did not stop within 50 ms; killed without its cleanup (#1641)
+  [ITER 1/1]  [PASS] test_forced_kill_during_unload (117616 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (30876 us)
+[WARN] kill: task 'prompt_kill' (id=11) did not stop within 400 ms; killed without its cleanup (#1641)
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 403 ms
+  [ITER 1/1]  [PASS] test_section_bound_extends_the_wait (436997 us)
+  prompt-kill kill after two refusals: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_holder_is_refused_and_its_prompt_goes_on (90392 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+  prompt-kill kill after a refusal at the end: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_held_at_the_end_refuses_the_kill (55101 us)
+    FAILED at kernel/tests/test_prompt_kill.c:950 - a dead killer's claim still refuses the prompt
+  [ITER 1/1]  [FAIL] test_abandoned_claim_binds_nobody (4025959 us)
+[WARN] task_destroy: task 'prompt_kill' (id=17) still on a CPU after 2 s; leaking the slot (#1213)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (2032947 us)
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_request_does_not_outlive_its_task (45432 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill claimed at the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill in the decode: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill race: 7 kills before the first token, 4 refused the prompt, 16 in the decode (one of each arranged)
+  [ITER 1/1]  [PASS] test_kill_races_the_prompt_start (388557 us)
+qemu rc 1
+=== KD_MUT=3 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (74846 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (57322 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (136944 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (84981 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2128417 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (61450 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (52365 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+    FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:456 - !(killer.done)
+  prompt-kill kill during configure: session busy 0, next prompt rc -17 (0 tokens), heap 69032 -> 69032 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:229 - the prompt after the kill did not run
+  [ITER 1/1]  [FAIL] test_kill_during_session_configure (52194 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+    FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:456 - !(killer.done)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc -17 (0 tokens), heap 75696 -> 75696 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:229 - the prompt after the kill did not run
+  [ITER 1/1]  [FAIL] test_kill_during_gpu_profile (57524 us)
+    FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:456 - !(killer.done)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 82360 -> 140616 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:231 - the killed prompt's heap was not freed
+qemu rc 124
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill spinning in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_spinning_prompt_is_killed_by_force (135417 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck under the registry lock: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_forced_kill_frees_the_registry_lock (81431 us)
+    FAILED at kernel/tests/test_prompt_kill.c:735
+  [ITER 1/1]  [FAIL] test_forced_kill_during_unload (39906 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (27942 us)
+[WARN] kill: task 'prompt_kill' (id=11) did not stop within 400 ms; killed without its cleanup (#1641)
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 402 ms
+  [ITER 1/1]  [PASS] test_section_bound_extends_the_wait (426433 us)
+  prompt-kill kill after two refusals: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_holder_is_refused_and_its_prompt_goes_on (78167 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+  prompt-kill kill after a refusal at the end: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_held_at_the_end_refuses_the_kill (46421 us)
+  prompt-kill kill after an abandoned claim: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill abandoned claim: the next kill took 0 ms
+  prompt-kill second kill of an unstarted prompt: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_abandoned_claim_binds_nobody (54176 us)
+[WARN] task_destroy: task 'prompt_kill' (id=19) still on a CPU after 2 s; leaking the slot (#1213)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (2028342 us)
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_request_does_not_outlive_its_task (37855 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill claimed at the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill in the decode: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill race: 7 kills before the first token, 2 refused the prompt, 18 in the decode (one of each arranged)
+  [ITER 1/1]  [PASS] test_kill_races_the_prompt_start (280157 us)
+qemu rc 1
+=== KD_MUT=4 ===
+--- image A ---
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+  [ITER 1/1]  [FAIL] test_prompt_after_shell_kill (75886 us)
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+  [ITER 1/1]  [FAIL] test_prompt_after_lua_task_kill (52598 us)
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill kill in a row: session busy 0, next prompt rc -17 (0 tokens), heap 69032 -> 78512 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:229 - the prompt after the kill did not run
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+  [ITER 1/1]  [FAIL] test_ten_kills_in_a_row (32052278 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+slmos>     FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:354 - !(killer.done)
+  [ITER 1/1]  [FAIL] test_kill_waits_for_the_callback (78819 us)
+    FAILED at kernel/tests/test_prompt_kill.c:415
+  [ITER 1/1]  [FAIL] test_kill_pending_ends_with_the_prompt (24852 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+    FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:456 - !(killer.done)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc -17 (0 tokens), heap 101336 -> 101336 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:229 - the prompt after the kill did not run
+  [ITER 1/1]  [FAIL] test_kill_at_prompt_start (48283 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+    FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:456 - !(killer.done)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc -17 (0 tokens), heap 108000 -> 108000 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:229 - the prompt after the kill did not run
+  [ITER 1/1]  [FAIL] test_kill_while_holding_the_registry_lock (50503 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+    FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:456 - !(killer.done)
+  prompt-kill kill during configure: session busy 0, next prompt rc -17 (0 tokens), heap 114664 -> 114664 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:229 - the prompt after the kill did not run
+  [ITER 1/1]  [FAIL] test_kill_during_session_configure (52211 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+    FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:456 - !(killer.done)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc -17 (0 tokens), heap 121328 -> 121328 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:229 - the prompt after the kill did not run
+  [ITER 1/1]  [FAIL] test_kill_during_gpu_profile (48680 us)
+    FAILED at kernel/tests/test_prompt_kill.c:333 - the task was killed inside its prompt
+    FAILED at kernel/tests/test_prompt_kill.c:456 - !(killer.done)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 127992 -> 186248 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:231 - the killed prompt's heap was not freed
+qemu rc 124
+--- image B ---
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+    FAILED at kernel/tests/test_prompt_kill.c:706
+  [ITER 1/1]  [FAIL] test_spinning_prompt_is_killed_by_force (72436 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+    FAILED at kernel/tests/test_prompt_kill.c:717
+  [ITER 1/1]  [FAIL] test_forced_kill_frees_the_registry_lock (20749 us)
+    FAILED at kernel/tests/test_prompt_kill.c:735
+  [ITER 1/1]  [FAIL] test_forced_kill_during_unload (38641 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (33318 us)
+slmos> [WARN] kill: task 'prompt_kill' (id=11) did not stop within 400 ms; killed without its cleanup (#1641)
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 401 ms
+  [ITER 1/1]  [PASS] test_section_bound_extends_the_wait (425038 us)
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+  [ITER 1/1]  [FAIL] test_mutex_holder_is_refused_and_its_prompt_goes_on (74256 us)
+    FAILED at kernel/tests/test_prompt_kill.c:812 - test_wait_flag("job parked", &job_parked, ((uint64_t)(3) * 1000000u)) >= 0
+    FAILED at kernel/tests/test_prompt_kill.c:910
+  [ITER 1/1]  [FAIL] test_mutex_held_at_the_end_refuses_the_kill (4023403 us)
+    FAILED at kernel/tests/test_prompt_kill.c:950 - a dead killer's claim still refuses the prompt
+  [ITER 1/1]  [FAIL] test_abandoned_claim_binds_nobody (4032257 us)
+[WARN] task_destroy: task 'prompt_kill' (id=17) still on a CPU after 2 s; leaking the slot (#1213)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (2045783 us)
+    FAILED at kernel/tests/test_prompt_kill.c:1034 - kill_defer_in_section_for_test(job.task, job.generation)
+  [ITER 1/1]  [FAIL] test_request_does_not_outlive_its_task (22608 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 182432 -> 182432 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:1083
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 182432 -> 182432 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 182432 -> 182432 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+    FAILED at kernel/tests/test_prompt_kill.c:215 - !job.done || (may_refuse && job.rc == -1)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill kill racing the start: session busy 0, next prompt rc -17 (0 tokens), heap 182432 -> 191896 bytes, registry lock free
+    FAILED at kernel/tests/test_prompt_kill.c:229 - the prompt after the kill did not run
+    FAILED at kernel/tests/test_prompt_kill.c:1111 - the kill did not end the task
+  [ITER 1/1]  [FAIL] test_kill_races_the_prompt_start (47598 us)
+qemu rc 1
+=== KD_MUT=41 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (76472 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (88673 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (190082 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (100595 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2126638 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (67522 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (59920 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (60362 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (61244 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (147220 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck: kill returned after 204 ms: Killing task 'prompt_kill' (pid=34)...
+  prompt-kill stuck in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_stuck_prompt_is_killed_by_force (236393 us)
+qemu rc 0
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill spinning in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_spinning_prompt_is_killed_by_force (129426 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck under the registry lock: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_forced_kill_frees_the_registry_lock (81406 us)
+[WARN] kill: task 'prompt_kill' (id=9) did not stop within 50 ms; killed without its cleanup (#1641)
+  [ITER 1/1]  [PASS] test_forced_kill_during_unload (118317 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (32988 us)
+[WARN] kill: task 'prompt_kill' (id=11) did not stop within 400 ms; killed without its cleanup (#1641)
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 407 ms
+  [ITER 1/1]  [PASS] test_section_bound_extends_the_wait (434935 us)
+  prompt-kill kill after two refusals: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_holder_is_refused_and_its_prompt_goes_on (79407 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+[WARN] kill: task 'prompt_kill' (id=13) did not stop within 5000 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+    FAILED at kernel/tests/test_prompt_kill.c:911 - test_wait_flag("kill done", &killer.done, ((uint64_t)(5) * 1000000u)) >= 0
+  [ITER 1/1]  [FAIL] test_mutex_held_at_the_end_refuses_the_kill (6027053 us)
+  prompt-kill kill after an abandoned claim: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill abandoned claim: the next kill took 0 ms
+  prompt-kill second kill of an unstarted prompt: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_abandoned_claim_binds_nobody (55842 us)
+[WARN] task_destroy: task 'prompt_kill' (id=19) still on a CPU after 2 s; leaking the slot (#1213)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (2028876 us)
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_request_does_not_outlive_its_task (66227 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill claimed at the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill in the decode: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill race: 8 kills before the first token, 2 refused the prompt, 17 in the decode (one of each arranged)
+  [ITER 1/1]  [PASS] test_kill_races_the_prompt_start (331538 us)
+qemu rc 1
+=== KD_MUT=42 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (88336 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (55589 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (144169 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (95478 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2129398 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (53317 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (62041 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (59029 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (59263 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (140051 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck: kill returned after 207 ms: Killing task 'prompt_kill' (pid=34)...
+  prompt-kill stuck in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_stuck_prompt_is_killed_by_force (240044 us)
+qemu rc 0
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill spinning in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_spinning_prompt_is_killed_by_force (178138 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck under the registry lock: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_forced_kill_frees_the_registry_lock (84363 us)
+[WARN] kill: task 'prompt_kill' (id=9) did not stop within 50 ms; killed without its cleanup (#1641)
+  [ITER 1/1]  [PASS] test_forced_kill_during_unload (117707 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (28820 us)
+[WARN] kill: task 'prompt_kill' (id=11) did not stop within 400 ms; killed without its cleanup (#1641)
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 404 ms
+  [ITER 1/1]  [PASS] test_section_bound_extends_the_wait (428715 us)
+    FAILED at kernel/tests/test_prompt_kill.c:854 - !(kill_defer_pending_for_test(job.task, job.generation))
+  [ITER 1/1]  [FAIL] test_mutex_holder_is_refused_and_its_prompt_goes_on (21462 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+    FAILED at kernel/tests/test_prompt_kill.c:913 - !(kill_defer_pending_for_test(job.task, job.generation))
+  [ITER 1/1]  [FAIL] test_mutex_held_at_the_end_refuses_the_kill (25485 us)
+    FAILED at kernel/tests/test_prompt_kill.c:950 - a dead killer's claim still refuses the prompt
+  [ITER 1/1]  [FAIL] test_abandoned_claim_binds_nobody (4024880 us)
+[WARN] task_destroy: task 'prompt_kill' (id=17) still on a CPU after 2 s; leaking the slot (#1213)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (2031709 us)
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_request_does_not_outlive_its_task (40351 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill claimed at the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill in the decode: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill race: 4 kills before the first token, 3 refused the prompt, 20 in the decode (one of each arranged)
+  [ITER 1/1]  [PASS] test_kill_races_the_prompt_start (364579 us)
+qemu rc 1
+=== KD_MUT=43 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (74290 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (74971 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (147345 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (85781 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2128551 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (61396 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (59722 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (53008 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (59640 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (140887 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck: kill returned after 205 ms: Killing task 'prompt_kill' (pid=34)...
+  prompt-kill stuck in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_stuck_prompt_is_killed_by_force (236315 us)
+qemu rc 0
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill spinning in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_spinning_prompt_is_killed_by_force (141465 us)
+    FAILED at kernel/tests/test_prompt_kill.c:441 - the job did not reach the hold
+    FAILED at kernel/tests/test_prompt_kill.c:717
+  [ITER 1/1]  [FAIL] test_forced_kill_frees_the_registry_lock (4026285 us)
+    FAILED at kernel/tests/test_prompt_kill.c:441 - the job did not reach the hold
+    FAILED at kernel/tests/test_prompt_kill.c:735
+  [ITER 1/1]  [FAIL] test_forced_kill_during_unload (4039621 us)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:750
+  [ITER 1/1]  [FAIL] test_next_prompt_recovers_after_a_raw_kill (4027420 us)
+    FAILED at kernel/tests/test_prompt_kill.c:777 - test_wait_flag("in the section", &job.blocked, ((uint64_t)(3) * 1000000u)) >= 0
+  [ITER 1/1]  [FAIL] test_section_bound_extends_the_wait (4021745 us)
+[WARN] kill: task 'prompt_kill' (id=12) did not stop within 5000 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=12) did not stop within 5000 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+    FAILED at kernel/tests/test_prompt_kill.c:852
+  [ITER 1/1]  [FAIL] test_mutex_holder_is_refused_and_its_prompt_goes_on (12029614 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+    FAILED at kernel/tests/test_prompt_kill.c:916 - the refused kill still stopped the next prompt
+  [ITER 1/1]  [FAIL] test_mutex_held_at_the_end_refuses_the_kill (4030498 us)
+[WARN] kill: task 'prompt_kill' (id=15) did not stop within 5000 ms; killed without its cleanup (#1641)
+    FAILED at kernel/tests/test_prompt_kill.c:933 - kill_defer_claim_held_for_test()
+    FAILED at kernel/tests/test_prompt_kill.c:950 - a dead killer's claim still refuses the prompt
+  [ITER 1/1]  [FAIL] test_abandoned_claim_binds_nobody (17018461 us)
+[WARN] task_destroy: task 'prompt_kill' (id=17) still on a CPU after 2 s; leaking the slot (#1213)
+[WARN] kill: task 'prompt_kill' (id=17) did not stop within 5000 ms and does not leave its CPU; what it holds stays taken until it does (#1641)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (7033359 us)
+    FAILED at kernel/tests/test_prompt_kill.c:185 - the prompt did not start
+    FAILED at kernel/tests/test_prompt_kill.c:1028
+  [ITER 1/1]  [FAIL] test_request_does_not_outlive_its_task (4023231 us)
+[WARN] kill: task 'prompt_kill' (id=19) did not stop within 5000 ms; killed without its cleanup (#1641)
+    FAILED at kernel/tests/test_prompt_kill.c:1067
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 85192 -> 85192 bytes, registry lock free
+  prompt-kill race: 0 kills before the first token, 24 refused the prompt, 0 in the decode (one of each arranged)
+    FAILED at kernel/tests/test_prompt_kill.c:1119 - no kill came before the prompt
+  [ITER 1/1]  [FAIL] test_kill_races_the_prompt_start (5212965 us)
+qemu rc 1
+=== KD_MUT=5 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (72165 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (53421 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (137354 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (92778 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2152763 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (61511 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (62113 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (62626 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (56384 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (151329 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck: kill returned after 205 ms: Killing task 'prompt_kill' (pid=34)...
+  prompt-kill stuck in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_stuck_prompt_is_killed_by_force (237649 us)
+qemu rc 0
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill spinning in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_spinning_prompt_is_killed_by_force (145615 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck under the registry lock: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_forced_kill_frees_the_registry_lock (80887 us)
+[WARN] kill: task 'prompt_kill' (id=9) did not stop within 50 ms; killed without its cleanup (#1641)
+  [ITER 1/1]  [PASS] test_forced_kill_during_unload (122514 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (30595 us)
+[WARN] kill: task 'prompt_kill' (id=11) did not stop within 400 ms; killed without its cleanup (#1641)
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 406 ms
+  [ITER 1/1]  [PASS] test_section_bound_extends_the_wait (433923 us)
+[WARN] kill of task 'prompt_kill' (id=12) refused at the end of its prompt: it holds a pi_mutex
+    FAILED at kernel/tests/test_prompt_kill.c:865 - the refused kill stopped the prompt
+  [ITER 1/1]  [FAIL] test_mutex_holder_is_refused_and_its_prompt_goes_on (71917 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+  prompt-kill kill after a refusal at the end: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_held_at_the_end_refuses_the_kill (53630 us)
+  prompt-kill kill after an abandoned claim: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill abandoned claim: the next kill took 0 ms
+  prompt-kill second kill of an unstarted prompt: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_abandoned_claim_binds_nobody (56634 us)
+[WARN] task_destroy: task 'prompt_kill' (id=19) still on a CPU after 2 s; leaking the slot (#1213)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (2032101 us)
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_request_does_not_outlive_its_task (50222 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill claimed at the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill in the decode: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill race: 8 kills before the first token, 1 refused the prompt, 18 in the decode (one of each arranged)
+  [ITER 1/1]  [PASS] test_kill_races_the_prompt_start (340866 us)
+qemu rc 1
+=== KD_MUT=61 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (80382 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (69726 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (175499 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (96519 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-1); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-1); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (130086 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (59629 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (59618 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (66513 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (60240 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (136180 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms and cannot be killed by force (-1); it ends when its prompt does
+  prompt-kill stuck: kill returned after 202 ms: Killing task 'prompt_kill' (pid=34)...
+    FAILED at kernel/tests/test_prompt_kill.c:692 - strstr(cap.buf, "killed by force") expected not NULL
+  [ITER 1/1]  [FAIL] test_stuck_prompt_is_killed_by_force (224250 us)
+qemu rc 1
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms and cannot be killed by force (-1); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms and cannot be killed by force (-1); it ends when its prompt does
+    FAILED at kernel/tests/test_prompt_kill.c:706
+  [ITER 1/1]  [FAIL] test_spinning_prompt_is_killed_by_force (176819 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms and cannot be killed by force (-1); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms and cannot be killed by force (-1); it ends when its prompt does
+    FAILED at kernel/tests/test_prompt_kill.c:717
+  [ITER 1/1]  [FAIL] test_forced_kill_frees_the_registry_lock (126070 us)
+[WARN] kill: task 'prompt_kill' (id=9) did not stop within 50 ms and cannot be killed by force (-1); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=9) did not stop within 50 ms and cannot be killed by force (-1); it ends when its prompt does
+    FAILED at kernel/tests/test_prompt_kill.c:735
+  [ITER 1/1]  [FAIL] test_forced_kill_during_unload (157939 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (45033 us)
+[WARN] kill: task 'prompt_kill' (id=11) did not stop within 400 ms and cannot be killed by force (-1); it ends when its prompt does
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 403 ms
+    FAILED at kernel/tests/test_prompt_kill.c:783
+  [ITER 1/1]  [FAIL] test_section_bound_extends_the_wait (434229 us)
+  prompt-kill kill after two refusals: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_holder_is_refused_and_its_prompt_goes_on (82845 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+  prompt-kill kill after a refusal at the end: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_held_at_the_end_refuses_the_kill (47612 us)
+  prompt-kill kill after an abandoned claim: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill abandoned claim: the next kill took 0 ms
+  prompt-kill second kill of an unstarted prompt: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_abandoned_claim_binds_nobody (48883 us)
+[WARN] task_destroy: task 'prompt_kill' (id=19) still on a CPU after 2 s; leaking the slot (#1213)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (2033472 us)
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_request_does_not_outlive_its_task (47934 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill claimed at the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill in the decode: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 91840 -> 91840 bytes, registry lock free
+  prompt-kill race: 1 kills before the first token, 1 refused the prompt, 25 in the decode (one of each arranged)
+  [ITER 1/1]  [PASS] test_kill_races_the_prompt_start (443294 us)
+qemu rc 1
+=== KD_MUT=62 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (85493 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (75271 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (177407 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (88936 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2141384 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (63634 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (59787 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (60428 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (62454 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (137563 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms; killed without its cleanup (#1641)
+  prompt-kill stuck: kill returned after 204 ms: Killing task 'prompt_kill' (pid=34)...
+    FAILED at kernel/tests/test_prompt_kill.c:640
+  [ITER 1/1]  [FAIL] test_stuck_prompt_is_killed_by_force (231917 us)
+qemu rc 1
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+    FAILED at kernel/tests/test_prompt_kill.c:640
+  [ITER 1/1]  [FAIL] test_spinning_prompt_is_killed_by_force (132837 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms; killed without its cleanup (#1641)
+qemu rc 124
+=== KD_MUT=7 ===
+--- image A ---
+  prompt-kill shell kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_shell_kill (83064 us)
+  prompt-kill slm.task_kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_prompt_after_lua_task_kill (62030 us)
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill in a row: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_ten_kills_in_a_row (156205 us)
+  prompt-kill kill during the callback: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_waits_for_the_callback (87673 us)
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+[WARN] kill: task 'prompt_kill' (id=21) did not stop within 30 ms and cannot be killed by force (-4: it holds a pi_mutex); it ends when its prompt does
+  prompt-kill pending kill: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_pending_ends_with_the_prompt (2143662 us)
+  prompt-kill kill at prompt start: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_at_prompt_start (63115 us)
+  prompt-kill kill under the registry lock: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_while_holding_the_registry_lock (57328 us)
+  prompt-kill kill during configure: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_session_configure (54323 us)
+  prompt-kill kill during slm gpu profile: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_gpu_profile (73535 us)
+  prompt-kill kill during load: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  prompt-kill kill during unload: session busy 0, next prompt rc 0 (3 tokens), heap 69032 -> 69032 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_kill_during_model_load_and_unload (134173 us)
+[WARN] kill: task 'prompt_kill' (id=34) did not stop within 200 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck: kill returned after 205 ms: Killing task 'prompt_kill' (pid=34)...
+  prompt-kill stuck in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_stuck_prompt_is_killed_by_force (248313 us)
+qemu rc 0
+--- image B ---
+slmos> [WARN] kill: task 'prompt_kill' (id=7) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill spinning in the callback: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_spinning_prompt_is_killed_by_force (137202 us)
+[WARN] kill: task 'prompt_kill' (id=8) did not stop within 50 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill stuck under the registry lock: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_forced_kill_frees_the_registry_lock (82284 us)
+[WARN] kill: task 'prompt_kill' (id=9) did not stop within 50 ms; killed without its cleanup (#1641)
+  [ITER 1/1]  [PASS] test_forced_kill_during_unload (137056 us)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+  prompt-kill raw task_kill: refused with 'needs a reload' in 0 ms; another session and a reopened one both ran
+  [ITER 1/1]  [PASS] test_next_prompt_recovers_after_a_raw_kill (36959 us)
+[WARN] kill: task 'prompt_kill' (id=11) did not stop within 20 ms; killed without its cleanup (#1641)
+  prompt-kill bound: a 20 ms kill of a section with a 400 ms bound took 33 ms
+    FAILED at kernel/tests/test_prompt_kill.c:784 - ms >= 400u
+  [ITER 1/1]  [FAIL] test_section_bound_extends_the_wait (55187 us)
+  prompt-kill kill after two refusals: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_holder_is_refused_and_its_prompt_goes_on (94801 us)
+[WARN] kill of task 'prompt_kill' (id=13) refused at the end of its prompt: it holds a pi_mutex
+  prompt-kill kill after a refusal at the end: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_mutex_held_at_the_end_refuses_the_kill (58650 us)
+  prompt-kill kill after an abandoned claim: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill abandoned claim: the next kill took 0 ms
+  prompt-kill second kill of an unstarted prompt: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_abandoned_claim_binds_nobody (52448 us)
+[WARN] task_destroy: task 'prompt_kill' (id=19) still on a CPU after 2 s; leaking the slot (#1213)
+  [ITER 1/1]  [PASS] test_leaked_kill_keeps_the_request (2034988 us)
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  [ITER 1/1]  [PASS] test_request_does_not_outlive_its_task (50682 us)
+  prompt-kill kill before the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill claimed at the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill in the decode: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill kill racing the start: session busy 0, next prompt rc 0 (3 tokens), heap 166272 -> 166272 bytes, registry lock free
+  prompt-kill race: 7 kills before the first token, 2 refused the prompt, 18 in the decode (one of each arranged)
+  [ITER 1/1]  [PASS] test_kill_races_the_prompt_start (272591 us)
+qemu rc 1
