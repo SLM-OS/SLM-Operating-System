@@ -194,10 +194,7 @@ want shared memory on an SM at once, more than any earlier kernel, and the QMD
 leaves the `*_SM_CONFIG_SHARED_MEM_SIZE` fields at zero, which Mesa fills in.
 CUDA sets up its own launches, so the bench says nothing about it.
 
-Raw logs: `docs/evidence/gpu-speed-1488/lm-head-board/`. Four files named in
-its `SHA256SUMS.board` are left out because they hold the board's Linux
-hostname or MAC addresses: `lmhead/env.log`, `lmhead.out`, `lmhead.dmesg` and
-`dmesg-start.txt`.
+Raw logs: `docs/evidence/gpu-speed-1488/lm-head-board/`.
 
 Checks: `make test-mm-b1s-emu` runs the source lane by lane on the host
 against an exact reference on random blocks (error at most 8e-7 of the RMS
