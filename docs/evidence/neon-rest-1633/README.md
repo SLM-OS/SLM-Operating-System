@@ -31,17 +31,25 @@ The cause is unknown
 ([#1667](https://github.com/SLM-OS/SLM-Operating-System/issues/1667)). The means
 above include the slow requests.
 
-**The final code, one boot.** 387fd3fc is the branch with `main` df6b27d4 merged
-in; the runtime source is that of 80fbf58d. One cold boot is a check, not a new
-figure for the table:
+**After two later merges of `main`, one boot each.** One cold boot is a check, not
+a new figure for the tables above, which don't include these two:
 
-- The console from power-on to the DHCP lease
-  ([capture](raw/head-boot1-console.txt)) has no `[ERROR]` line.
-- Five timed requests ([capture](raw/head-boot1.txt)): 41.28, 44.23, 42.69, 44.21
-  and 44.21 tok/s, mean 43.33. Time to first token 1357 to 1359 ms.
-- Slow decode in 2 of the boot's 7 requests, a long time to first token in none.
-  The table above does not include them.
-- The text is the one 80fbf58d gave, character for character.
+| | 387fd3fc | 525bdddc, the final code |
+|---|---|---|
+| `main` merged in | df6b27d4 | 5405aade |
+| Five timed requests, tok/s | 41.28, 44.23, 42.69, 44.21, 44.21 | 43.21, 44.72, 44.76, 43.20, 44.76 |
+| Mean, tok/s | 43.33 | 44.13 |
+| Time to first token | 1357 to 1359 ms | 1345 to 1449 ms |
+| Slow decode, of the boot's 7 requests | 2 | 2 |
+| Long time to first token, of 7 | 0 | 4 |
+| Text against 80fbf58d's | identical | identical |
+| `[ERROR]` lines, power-on to DHCP lease | 0 | 0 |
+| Captures | [console](raw/head-boot1-console.txt), [run](raw/head-boot1.txt) | [console](raw/head-boot2-console.txt), [run](raw/head-boot2.txt) |
+
+The firmware's throttle word was 0x0 before, during and after the 525bdddc run,
+its "since boot" bits included. Under-voltage and throttling therefore don't
+explain that boot's slow requests. The merges did not change
+`runtime/src/inference/`, so the self-test on the A76 was not repeated.
 
 An earlier build of the branch (e57c0e1a, one boot, five requests) decoded at
 44.99 tok/s. Its kernels are the same source; the difference of 1.3 % to the
@@ -150,8 +158,8 @@ general.
 ## Method
 
 - Images: default `make kernel PLATFORM=RASPI5`. sha256 `d0e0ad27...` (`main`),
-  `8e5b0502...` (80fbf58d), `b80ca4e6...` (e57c0e1a), `45ea1d22...` (387fd3fc).
-  The timing images are `3a32f868...` and `a8713378...`.
+  `8e5b0502...` (80fbf58d), `b80ca4e6...` (e57c0e1a), `45ea1d22...` (387fd3fc),
+  `f2127bde...` (525bdddc). The timing images are `3a32f868...` and `a8713378...`.
 - Each boot: at least 25 s without power, power on, the model loaded from the
   card, `--ctx 4096 --sampler greedy --seed 1 --gpu cpu`, one request discarded,
   five timed, one profiled ([`tools/pi_run.py`](tools/pi_run.py)). Prompt p1 of
