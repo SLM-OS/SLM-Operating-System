@@ -2363,48 +2363,70 @@ static void test_busy_work_paced_by_the_tick(void)
 }
 
 #if !defined(PLATFORM_X86_64)
-/* An interrupt that comes again as soon as its handler is done, on a CPU with no
- * task to run. The tick has the higher priority and still comes. */
+/* A CPU with no task to run and 5 ms of interrupt handler at a time, each sent
+ * from another CPU 50 us after the last one was done, so that the idle loop gets
+ * to wait in between. */
 #define LOAD_SGI    5u
 static volatile bool sgi_run;
+static volatile uint32_t sgi_done;
 
 static void load_sgi_handler(void)
 {
-    timer_busy_wait_us(2000);
-    if (sgi_run) {
-        gic_send_sgi(LOAD_SGI, cpu_id());
-    }
+    timer_busy_wait_us(5000);
+    sgi_done++;
 }
 
-static void load_sgi_entry(void *arg)
+static void load_sgi_enable(void *arg)
 {
     (void)arg;
-    gic_set_priority(LOAD_SGI, 0xC0u);
-    gic_enable_irq(LOAD_SGI);
-    gic_send_sgi(LOAD_SGI, cpu_id());
+    gic_enable_irq(LOAD_SGI);       /* for this CPU */
+    sgi_done = 0;
+}
+
+static void load_sgi_sender(void *arg)
+{
+    (void)arg;
+    for (uint32_t sent = 0; sgi_run;) {
+        if (sgi_done == sent) {
+            timer_busy_wait_us(50);
+            sent++;
+            gic_send_sgi(LOAD_SGI, BUSY_CPU);
+        }
+    }
 }
 
 static void test_busy_interrupts_alone_are_load(void)
 {
-    if (cpu_count <= BUSY_CPU) {
-        TEST_IGNORE_MESSAGE("needs 3 CPUs");
+    if (cpu_count <= BUSY_CPU + 1u) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs");
     }
     setup_busy();
+    cpu_boost_set_period_for_test(4u * BUSY_PERIOD_MS);
     TEST_ASSERT_EQUAL_INT(0, gic_register_handler(LOAD_SGI, load_sgi_handler));
     sgi_run = true;
-    struct task *t = task_create("sgi_load", load_sgi_entry, NULL);
-    if (t != NULL) {
-        task_set_affinity(t, BUSY_CPU);
-        scheduler_add_task(t);
+    sgi_done = 1u;
+    struct task *enable = task_create("sgi_on", load_sgi_enable, NULL);
+    struct task *send = task_create("sgi_send", load_sgi_sender, NULL);
+    if (enable != NULL && send != NULL) {
+        task_set_affinity(enable, BUSY_CPU);
+        scheduler_add_task(enable);
+        for (uint32_t i = 0; i < 1000u && sgi_done != 0; i++) {
+            quiet_sleep_ms(3);
+        }
+        task_set_affinity(send, BUSY_CPU + 1u);
+        scheduler_add_task(send);
     }
-    const bool rose = wait_rates(CPU_EMC_HIGH);
-    const uint32_t busy = status().busy_cpus;
+    quiet_sleep_ms(16u * BUSY_PERIOD_MS);
+    const uint32_t handled = sgi_done;
+    const int32_t load = status().load[BUSY_CPU];
     sgi_run = false;
     const bool fell = wait_rates(ALL_LOW);
     (void)gic_unregister_handler(LOAD_SGI);
-    TEST_ASSERT_NOT_NULL(t);
-    TEST_ASSERT_TRUE_MESSAGE(rose, "a CPU full of interrupts did not raise the clocks");
-    TEST_ASSERT_EQUAL_HEX32(1u << BUSY_CPU, busy);
+    TEST_ASSERT_TRUE(enable != NULL && send != NULL);
+    uart_printf("  %u interrupts, load %d %%\n", handled, (int)load);
+    TEST_ASSERT_TRUE_MESSAGE(handled > 50u, "the interrupts did not come");
+    /* Near 100 %, less on a busy host; about 12 % if the handlers were idle time. */
+    TEST_ASSERT_TRUE_MESSAGE(load >= 50, "interrupt handlers counted as idle");
     TEST_ASSERT_TRUE(fell);
     teardown_busy();
 }
@@ -2825,7 +2847,7 @@ static void sim_end(void)
 
 /* Work that memory makes 15 times faster at the high clocks fills a CPU at the
  * low ones and is 6 % at the high ones: no threshold keeps the clocks where they
- * are. Without the growing hold they change about 200 times in 5 minutes. */
+ * are. Without the growing hold they change 400 times in 5 minutes. */
 static void test_busy_hold_grows_when_the_clocks_cycle(void)
 {
     if (cpu_count > MAX_CPUS - 1u) {

@@ -366,7 +366,7 @@ They are raised in the order of the table and lowered in the reverse order.
   times, so some work can still be over 90 % at the low clocks and under 20 % at
   the high ones. If a CPU is busy again within 10 s of a lowering, the hold after
   it doubles: 1, 2, 4 s and so on up to 30 s. In a simulated 5 minutes of such
-  work the clocks changed 27 times instead of about 200. After a pause of more
+  work the clocks changed 27 times instead of 400. After a pause of more
   than 10 s the hold is 1 s again. Bursts of work that come closer together than
   that keep the clocks up in between. The hold after an inference or a model load
   does not grow.
