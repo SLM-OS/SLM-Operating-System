@@ -1,0 +1,156 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ef4b519b..58f131a0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -156,7 +156,7 @@ if(PI5_SECONDARY_PREEMPT)
+     set(SECONDARY_PREEMPT ON)
+ endif()
+ if(SECONDARY_PREEMPT)
+-    if(PLATFORM STREQUAL "RASPI5" OR PLATFORM STREQUAL "JETSON_ORIN_NANO")
++    if(NOT PLATFORM STREQUAL "X86_64")
+         add_compile_definitions(SECONDARY_PREEMPT=1)
+     else()
+         message(STATUS "SECONDARY_PREEMPT=ON ignored on PLATFORM=${PLATFORM} "
+diff --git a/kernel/sched/cpu_supervisor.c b/kernel/sched/cpu_supervisor.c
+index 015c52d8..047db542 100644
+--- a/kernel/sched/cpu_supervisor.c
++++ b/kernel/sched/cpu_supervisor.c
+@@ -38,7 +38,7 @@
+ 
+ #include "config.h"
+ 
+-#if defined(PLATFORM_RASPI5)
++#if defined(PLATFORM_RASPI5) || defined(PLATFORM_QEMU_VIRT)
+ 
+ #include "smp.h"
+ #include "sched.h"
+diff --git a/kernel/tests/test_cpu_supervisor.c b/kernel/tests/test_cpu_supervisor.c
+index f17092f5..1cddbe06 100644
+--- a/kernel/tests/test_cpu_supervisor.c
++++ b/kernel/tests/test_cpu_supervisor.c
+@@ -110,9 +110,125 @@ static void test_get_stats_null_safe(void)
+  * (`cpu resurrect <N>`) for manual operator use.
+  */
+ 
++#include "sched.h"
++#include "task.h"
++#include "timer.h"
++#include "uart.h"
++#define RV_N 12
++static volatile uint32_t rv_stop, rv_cnt[RV_N], rv_mask[RV_N], rv_done[RV_N];
++static struct task *rv_t[RV_N];
++static void rv_busy(void *a)
++{
++    uint32_t i = (uint32_t)(uintptr_t)a;
++    while (!rv_stop) {
++        rv_cnt[i]++;
++        rv_mask[i] |= 1u << cpu_id();
++        timer_busy_wait_us(1000);
++        yield();
++    }
++    rv_done[i] = 1;
++}
++static void rv_spawn(uint32_t i, uint32_t aff, uint32_t cpu)
++{
++    rv_cnt[i] = rv_mask[i] = rv_done[i] = 0;
++    rv_t[i] = task_create("rv", rv_busy, (void *)(uintptr_t)i);
++    if (aff != CPU_AFFINITY_ANY) { task_set_affinity(rv_t[i], aff); }
++    scheduler_add_task_to_cpu(rv_t[i], cpu);
++}
++static uint32_t rv_finish(const char *what, uint32_t n)
++{
++    uint32_t c0[RV_N], lost = 0;
++    for (uint32_t i = 0; i < n; i++) { c0[i] = rv_cnt[i]; }
++    sleep_ms(1000);
++    for (uint32_t i = 0; i < n; i++) {
++        int q = sched_test_find_queued(rv_t[i]);
++        uint32_t d = rv_cnt[i] - c0[i];
++        if (d == 0) { lost++; }
++        uart_printf("RV %s task %u: total=%u last1s=%u state=%d queued_on=%d cpumask=0x%x aff=%u\n",
++            what, i, rv_cnt[i], d, (int)rv_t[i]->state, q, rv_mask[i], rv_t[i]->cpu_affinity);
++    }
++    rv_stop = 1;
++    sleep_ms(500);
++    for (uint32_t i = 0; i < n; i++) {
++        uart_printf("RV %s task %u: finished=%u\n", what, i, rv_done[i]);
++    }
++    rv_stop = 0;
++    uart_printf("RV %s LOST=%u of %u\n", what, lost, n);
++    return lost;
++}
++static void test_rv_pinned(void)
++{
++    rv_stop = 0;
++    rv_spawn(0, 2, 2); rv_spawn(1, 2, 2);
++    sleep_ms(3000);
++    uart_printf("RV pinned before supervisor: %u %u\n", rv_cnt[0], rv_cnt[1]);
++    cpu_supervisor_start();
++    sleep_ms(8000);
++    rv_finish("pinned", 2);
++}
++static void test_rv_any(void)
++{
++    rv_stop = 0;
++    for (uint32_t i = 0; i < 10; i++) { rv_spawn(i, CPU_AFFINITY_ANY, i % cpu_count); }
++    sleep_ms(10000);
++    rv_finish("any", 10);
++}
++static void test_rv_low(void)
++{
++    rv_stop = 0;
++    cpu_supervisor_start();
++    for (uint32_t i = 0; i < 10; i++) {
++        rv_cnt[i] = rv_mask[i] = rv_done[i] = 0;
++        rv_t[i] = task_create_with_priority("rv", rv_busy, (void *)(uintptr_t)i, TASK_PRIORITY_LOW);
++        scheduler_add_task_to_cpu(rv_t[i], i % cpu_count);
++    }
++    sleep_ms(10000);
++    rv_finish("low-any", 10);
++}
++static void test_rv_affinity(void)
++{
++    rv_stop = 0;
++    rv_spawn(0, 2, 2);
++    sleep_ms(200);
++    int rc = sched_set_task_affinity(rv_t[0], 1);
++    sleep_ms(100);
++    rv_mask[0] = 0;
++    uint32_t c = rv_cnt[0];
++    sleep_ms(3000);
++    uart_printf("RV affinity rc=%d want cpu1, passes=%u ran on mask=0x%x aff=%u\n",
++        rc, rv_cnt[0] - c, rv_mask[0], rv_t[0]->cpu_affinity);
++    rv_stop = 1; sleep_ms(300); rv_stop = 0;
++}
++static void test_rv_isolate(void)
++{
++    rv_stop = 0;
++    int rc = sched_isolate_core(3);
++    for (uint32_t i = 0; i < 8; i++) { rv_spawn(i, CPU_AFFINITY_ANY, i < 6 ? 1 : 2); }
++    sleep_ms(4500);
++    uint32_t on3 = 0;
++    for (uint32_t i = 0; i < 8; i++) { if (rv_mask[i] & 8u) { on3++; } }
++    uart_printf("RV isolate rc=%d isolated=0x%x ANY tasks that ran on cpu3=%u of 8\n",
++        rc, sched_get_isolated_cores(), on3);
++    rv_stop = 1; sleep_ms(500); rv_stop = 0;
++    sched_unisolate_core(3);
++}
++static void test_rv_count(void)
++{
++    struct sched_stats a, b;
++    scheduler_get_stats(&a);
++    for (int i = 0; i < 50; i++) { sleep_ms(2); }
++    scheduler_get_stats(&b);
++    uart_printf("RV task_count before=%u after 50 sleeps=%u\n", a.task_count, b.task_count);
++}
+ int test_suite_cpu_supervisor(void)
+ {
+     UNITY_BEGIN();
++    RUN_TEST(test_rv_count);
++    RUN_TEST(test_rv_low);
++    RUN_TEST(test_rv_affinity);
++    RUN_TEST(test_rv_isolate);
++    RUN_TEST(test_rv_pinned);
++    RUN_TEST(test_rv_any);
+     RUN_TEST(test_resurrect_rejects_cpu_zero);
+     RUN_TEST(test_resurrect_rejects_out_of_range);
+     RUN_TEST(test_resurrect_rejects_unconfigured_cpu);
