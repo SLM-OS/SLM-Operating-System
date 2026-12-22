@@ -183,7 +183,7 @@ The start trigger has four conditions, and all must hold. **Verdict: not ready. 
 | The D2 documentation refresh is finished | **Yes** | #1419 closed 2026-12-16; batches 7a and 7b in #1557, batch 9 in #1649. |
 | `make test` and CI green on main for two weeks without a flaky rerun | **No** | See below. |
 
-**CI history since 2026-12-08.** Of 15 nightly runs on main, 14 ended green on the first attempt and one was cancelled (47954804069). Six of the 14 tested the same commit. Only the 5 since 2026-12-17 prove a passing matrix: before that a failed cell left the run green (run 49198908877 is one example, and #1597 lists 10 such cells). On pull requests, 13 runs passed only on a second attempt, mostly for package-server errors (#1549). Three runs had a flaky test failure:
+**CI history since 2026-12-08.** Of 15 nightly runs on main, 14 ended green on the first attempt and one was cancelled (47954804069). Six of the 14 tested the same commit. Only the 5 since 2026-12-17 prove a passing matrix: before that a failed cell left the run green (run 49198908877 is one example, and #1597 lists 10 such cells). On pull requests, 13 runs passed only on a second attempt, mostly for package-server errors (#1549). Three runs had an intermittent test failure:
 
 - run 47953260721 (#1367);
 - run 50003320401, `test_el0_sp_kept_with_two_tasks_on_one_cpu`, passed on a rerun of the same commit. This was a real race, found and fixed the same day (#1599, #1580);
