@@ -49,7 +49,7 @@ static inline void put32(uint8_t *a, uint32_t cbuf_off, uint32_t v)
     memcpy(a + (cbuf_off - GA10B_PROG_CBUF_ARGS_BASE), &v, 4);
 }
 
-enum mm_variant { MM_SIMT, MM_B1, MM_B8, MM_BS, MM_B64 };
+enum mm_variant { MM_SIMT, MM_B1, MM_B8, MM_BS, MM_BS16, MM_B64 };
 
 static enum mm_variant mm_variant_of(uint32_t sass)
 {
@@ -57,6 +57,7 @@ static enum mm_variant mm_variant_of(uint32_t sass)
     case SLM_SASS_MM_Q4K_SIMT: case SLM_SASS_MM_Q6K_SIMT: return MM_SIMT;
     case SLM_SASS_MM_Q4K_HMMA_B1: case SLM_SASS_MM_Q6K_HMMA_B1: return MM_B1;
     case SLM_SASS_MM_Q4K_HMMA_BS: case SLM_SASS_MM_Q6K_HMMA_BS: return MM_BS;
+    case SLM_SASS_MM_Q4K_HMMA_BS16: case SLM_SASS_MM_Q6K_HMMA_BS16: return MM_BS16;
     case SLM_SASS_MM_Q4K_HMMA_B64: case SLM_SASS_MM_Q6K_HMMA_B64: return MM_B64;
     default: return MM_B8;
     }
@@ -85,7 +86,7 @@ static int gqa_sass(const struct slm_prog_op *op)
 }
 
 /* Decode: B = 1 kernels. Prefill: b8 to 8 rows; past that x in shared memory
- * (bs) when N is big enough to fill the SMs, otherwise b8 split per x tile.
+ * (bs16) when N is big enough to fill the SMs, otherwise b8 split per x tile.
  * The same choice as scripts/cuda/harness/slm_forward.cu add_mm. */
 int slm_prog_op_sass(const struct slm_prog_op *op)
 {
@@ -108,11 +109,11 @@ int slm_prog_op_sass(const struct slm_prog_op *op)
     case SLM_PROG_K_MM_Q4K:
         return simt ? SLM_SASS_MM_Q4K_SIMT : rows == 1u ? SLM_SASS_MM_Q4K_HMMA_B1
              : rows <= 8u ? SLM_SASS_MM_Q4K_HMMA_B8
-             : big ? SLM_SASS_MM_Q4K_HMMA_BS : SLM_SASS_MM_Q4K_HMMA_B8;
+             : big ? SLM_SASS_MM_Q4K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_B8;
     case SLM_PROG_K_MM_Q6K:
         return simt ? SLM_SASS_MM_Q6K_SIMT : rows == 1u ? SLM_SASS_MM_Q6K_HMMA_B1
              : rows <= 8u ? SLM_SASS_MM_Q6K_HMMA_B8
-             : big ? SLM_SASS_MM_Q6K_HMMA_BS : SLM_SASS_MM_Q6K_HMMA_B8;
+             : big ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q6K_HMMA_B8;
     default:
         return -1;
     }
@@ -127,6 +128,15 @@ static uint32_t mm_nw(uint32_t k, uint32_t n)
     uint32_t nw = k / 256u < 8u ? k / 256u : 8u;
     if (want < nw) nw = want;
     return nw ? nw : 1u;
+}
+
+/* Warps per CTA of slm_mm_*_hmma_bs16, 4 to 8, 16 weight rows each: a CTA per
+ * 128 rows once there are two for each of the 8 SMs (N = 2048), fewer rows per
+ * CTA below that. As bs16_nw in the harness. */
+static uint32_t mm_bs16_nw(uint32_t n)
+{
+    uint32_t nw = n / 256u + (n % 256u != 0u ? 1u : 0u);
+    return nw < 4u ? 4u : nw > 8u ? 8u : nw;
 }
 
 /* Largest element count a launch can cover: grid fields are 32-bit. */
@@ -185,6 +195,13 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
             l->grid_x = (n + 119u) / 120u;
             l->block_y = 8;
             break;
+        case MM_BS16: {
+            uint32_t nw = mm_bs16_nw(n);
+            l->grid_x = (n + 16u * nw - 1u) / (16u * nw);
+            l->block_y = nw;
+            flags |= nw << 8;
+            break;
+        }
         case MM_B64:
             /* One CTA per (tile, x tile): flags SPLIT_XT, the whole K as the range. */
             l->grid_y = (rows + 7u) >> 3;
@@ -335,6 +352,8 @@ struct prog_session {
     int wmap;
     /* GQA fell back to slm_gqa_w8 (no HMMA SASS) and that was printed. */
     bool gqa_w8_noted;
+    /* The same for prefill matmuls on slm_mm_*_hmma_bs (no bs16 SASS). */
+    bool mm_bs_noted;
     struct prog_shape shapes[SLM_PROG_SHAPES];
 };
 
@@ -1013,22 +1032,32 @@ static struct prog_shape *shape_of(struct prog_session *s, uint32_t shape)
     return &s->shapes[shape];
 }
 
-/* *fell_back (may be NULL) is set when GQA had to take slm_gqa_w8. */
+/* The kernel an operator library built before `sass` has for the same op, or -1:
+ * slm_gqa_w8 for the HMMA GQA pair (#1167), bs for bs16 (#1166). */
+static int older_sass(int sass)
+{
+    switch (sass) {
+    case SLM_SASS_GQA_HMMA_DEC: case SLM_SASS_GQA_HMMA_PF: return SLM_SASS_GQA_W8;
+    case SLM_SASS_MM_Q4K_HMMA_BS16: return SLM_SASS_MM_Q4K_HMMA_BS;
+    case SLM_SASS_MM_Q6K_HMMA_BS16: return SLM_SASS_MM_Q6K_HMMA_BS;
+    default: return -1;
+    }
+}
+
+/* *fell_back (may be NULL) is set to the older kernel when the op had to take
+ * one, and left alone otherwise. */
 static int encode_for(const struct prog_session *s, const struct slm_prog_op *op,
-                      struct ga10b_prog_launch *l, uint8_t *args, bool *fell_back)
+                      struct ga10b_prog_launch *l, uint8_t *args, int *fell_back)
 {
     int sass = slm_prog_op_sass(op);
     if (sass < 0) return SLM_PROG_ERR_ARG;
     uint64_t va = 0;
     if (s->be->kernel_va((uint32_t)sass, &va) != 0) {
-        /* An operator library built before the HMMA GQA pair (#1167) has
-         * slm_gqa_w8 only: run that rather than refuse the whole program. */
-        if (sass != SLM_SASS_GQA_HMMA_DEC && sass != SLM_SASS_GQA_HMMA_PF) {
-            return SLM_PROG_ERR_NO_KERNEL;
-        }
-        sass = SLM_SASS_GQA_W8;
-        if (s->be->kernel_va((uint32_t)sass, &va) != 0) return SLM_PROG_ERR_NO_KERNEL;
-        if (fell_back) *fell_back = true;
+        /* An older operator library: run its kernel for the op rather than
+         * refuse the whole program. */
+        sass = older_sass(sass);
+        if (sass < 0 || s->be->kernel_va((uint32_t)sass, &va) != 0) return SLM_PROG_ERR_NO_KERNEL;
+        if (fell_back) *fell_back = sass;
     }
     return slm_prog_encode(op, (uint32_t)sass, va, l, args) == 0 ? 0 : SLM_PROG_ERR_ARG;
 }
@@ -1040,11 +1069,18 @@ static int slm_prog_add_locked(int32_t h, uint32_t shape, const struct slm_prog_
     if (!ps || !op) return SLM_PROG_ERR_ARG;
     struct ga10b_prog_launch l;
     uint8_t args[GA10B_PROG_CBUF_ARGS_MAX];
-    bool fell_back = false;
+    int fell_back = -1;
     int rc = encode_for(s, op, &l, args, &fell_back);
     if (rc != 0) return rc;
-    /* Building the program, never on the dispatch path: one line a session. */
-    if (fell_back && !s->gqa_w8_noted) {
+    /* Building the program, never on the dispatch path: one line a session for
+     * each kind of fallback. */
+    if ((fell_back == SLM_SASS_MM_Q4K_HMMA_BS || fell_back == SLM_SASS_MM_Q6K_HMMA_BS) &&
+        !s->mm_bs_noted) {
+        s->mm_bs_noted = true;
+        uart_puts("[slm-prog] no slm_mm_*_hmma_bs16 in the operator library (SASS older than "
+                  "#1166): prefill matmuls run on slm_mm_*_hmma_bs\n");
+    }
+    if (fell_back == SLM_SASS_GQA_W8 && !s->gqa_w8_noted) {
         s->gqa_w8_noted = true;
         uart_puts("[slm-prog] no HMMA GQA kernel in the operator library (SASS older than "
                   "#1167): GQA runs on slm_gqa_w8\n");

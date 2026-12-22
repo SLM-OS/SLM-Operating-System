@@ -355,6 +355,15 @@ it also builds every shader (about 40 s; with a toolkit other than the pinned
 entry, block shapes included, against the build. Without nvcc the step ends
 with `real build SKIP: no nvcc ...`; CI's runners have no toolkit.
 
+Two CUDA kernels also run on the host, lane by lane, against an exact
+reference: `make test-gqa-emu` (HMMA attention, #1167) and
+`make test-mm-bs16-emu` (the prefill matmuls with 16 rows per tile, #1166).
+Both then check that deliberately broken copies of the source fail, and with
+nvcc that the cubin is launchable by SLM-OS. They take minutes and are not
+part of `make test`: run the one whose kernel source changed. The emulation
+adds in FP32 and does not model how the tensor core truncates, so it does not
+replace the kernel's benchmark on the board, which repeats the same cases.
+
 Each `check-*` target in `make test` runs its checker over the real tree
 every time, and its self-test (`scripts/tests/test-check-*.sh`, and
 `test-check-braces`) only when one of the self-test's inputs changed since

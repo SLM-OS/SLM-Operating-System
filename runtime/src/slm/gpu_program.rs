@@ -3734,6 +3734,9 @@ mod tests {
             ("slm_mm_q4k_hmma_b8", 6912),
             ("slm_mm_q6k_hmma_b8", 10112),
             ("slm_mm_q4k_hmma_bs", 16000),
+            // Prefill only (#1166), sizes of their first build.
+            ("slm_mm_q4k_hmma_bs16", 24832),
+            ("slm_mm_q6k_hmma_bs16", 27904),
         ] {
             let got = code_bytes(name);
             assert!(got <= budget, "{name}: {got} bytes of SASS, budget {budget}");

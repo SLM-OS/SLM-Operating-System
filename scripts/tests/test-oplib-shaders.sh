@@ -163,7 +163,7 @@ def expected_block(name, gqa):
         return gqa[name]
     if name.endswith(("_w8", "_bs", "_bsq", "_q8")):
         return [32, 8, 1]
-    if name.endswith("_b1"):
+    if name.endswith(("_b1", "_bs16")):
         return [32, "nw", 1]
     return [32, 1, 1]
 

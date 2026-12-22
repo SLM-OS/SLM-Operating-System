@@ -94,15 +94,52 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 
 | Op | Decode (1 row) | Prefill, up to 8 rows | Prefill, 9 to 64 rows |
 |---|---|---|---|
-| Q4_K / Q6_K matmul, N above 256 | `_b1` | `_b8` | `_bs` (x in shared memory, grid ceil(N/120), block 32x8) |
+| Q4_K / Q6_K matmul, N above 256 | `_b1` | `_b8` | `_bs16` (x in shared memory, grid ceil(N/(16 nw)), block 32 x nw, nw = ceil(N/256) within 4 to 8) |
 | Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
 | GQA, other shapes (tiny test model) | `slm_gqa_w8` | `slm_gqa_w8` | `slm_gqa_w8` |
 
-The `_bs` kernels use 104 (Q4_K) and 118 (Q6_K) registers and 16 KB of
-shared memory. x must be 16-byte aligned. Shaders come from
-`make oplib-shaders` with host CUDA 12.0.
+x must be 16-byte aligned. Shaders come from `make oplib-shaders` with host
+CUDA 12.0. When the operator library in use is older than a kernel in this
+table, the program takes that kernel's predecessor (`slm_gqa_w8`, `_bs`) and
+prints one line per session (`older_sass` in `kernel/gpu/slm_prog.c`).
+
+### Prefill matmuls with 16 rows per tile (#1166)
+
+`scripts/cuda/slm/slm_mm_bs16.cu` replaces `slm_mm_bs.cu` for prefill. A
+weight is `scale * n - offset`, one scale and offset per sub-block, so every
+output needs the sum of x over each sub-block. `_bs` spends one of the 16
+rows of its weight tile on a row of ones, and all 8 warps of a CTA compute the
+same sums again. In `_bs16`:
+
+- the warp that loads an x tile computes its sub-block means once per CTA and
+  leaves them in shared memory;
+- the offsets of a 256-element block are applied together at its end, by one
+  mma (Q4_K) or two (Q6_K) whose 16 columns are sub-blocks;
+- the freed tile row holds a weight row, 16 per tile instead of 15.
+
+Each mean is stored as two FP16 values, the rounded mean and the remainder.
+One FP16 value is not enough. In the emulation, on layers of Qwen2.5-1.5B
+with random x, errors reached 1.6e-2 of the output's RMS against a limit of
+1e-3; with the pair the largest was 1.3e-5.
+
+| Kernel | Registers | Shared memory | Warp instructions, of `_bs` = 1 |
+|---|---|---|---|
+| `slm_mm_q4k_hmma_bs` | 104 | 16 KB | 1 |
+| `slm_mm_q4k_hmma_bs16` | 98 | 20 KB | 0.79 at N = 8960, 0.82 at N = 1536 (K = 1536) |
+| `slm_mm_q6k_hmma_bs` | 118 | 16 KB | 1 |
+| `slm_mm_q6k_hmma_bs16` | 110 | 24 KB | 0.70 (N = 1536, K = 8960) |
+
+The instruction ratios are counted from the SASS
+(`scripts/cuda/harness/mm-bs16-instr.py`); they are not times. Up to 128
+registers, two CTAs of 8 warps fit on an SM. The time per launch has not been
+measured: `scripts/cuda/harness/run-mm-bs16-bench.sh` does that under
+JetPack, checks first.
+
+Checks: `make test-mm-bs16-emu` runs both kernels lane by lane on the host
+against the exact reference, and twenty mutants that must fail. Evidence:
+`docs/evidence/gpu-speed-1488/prompt-matmul-host/`.
 
 ### RoPE pairing and frequency factors (#1431)
 

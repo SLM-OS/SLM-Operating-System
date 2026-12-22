@@ -267,6 +267,132 @@
    "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. B must be 1; flags bits 8..15 = nw, block (32,nw,1). Prefer this one for B=1."
   },
   {
+   "name": "slm_mm_q4k_hmma_bs16",
+   "op": "matmul",
+   "tier": "HMMA",
+   "dtype": "Q4_K",
+   "sass": "slm_mm_q4k_hmma_bs16_shader.sass",
+   "source": "scripts/cuda/slm/slm_mm_bs16.cu",
+   "code_bytes": 24832,
+   "sha256": "eedfc7ed554b428d6d61115e2fe115ee7709978a8a4cf41a6e3ba2d6a8d3c3d1",
+   "grid": "ceil(N/(16*nw)),1,1",
+   "block": [
+    32,
+    "nw",
+    1
+   ],
+   "smem_bytes": 20480,
+   "regs": 98,
+   "hmma_instructions": 48,
+   "cbuf0_size": 400,
+   "abi": [
+    {
+     "name": "x",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "W",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "bias",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "K",
+     "offset": 384,
+     "size": 4
+    },
+    {
+     "name": "N",
+     "offset": 388,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "flags",
+     "offset": 396,
+     "size": 4
+    }
+   ],
+   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. B 9..64; flags bits 8..11 = nw, 4..8, block (32,nw,1). As slm_mm_q4k_hmma_bs with 16 rows per tile (#1166)."
+  },
+  {
+   "name": "slm_mm_q6k_hmma_bs16",
+   "op": "matmul",
+   "tier": "HMMA",
+   "dtype": "Q6_K",
+   "sass": "slm_mm_q6k_hmma_bs16_shader.sass",
+   "source": "scripts/cuda/slm/slm_mm_bs16.cu",
+   "code_bytes": 27904,
+   "sha256": "1431f7f616f1d591d9ff61c3e15b84681cf8e029dcaa1f31a157ee7a68e177d3",
+   "grid": "ceil(N/(16*nw)),1,1",
+   "block": [
+    32,
+    "nw",
+    1
+   ],
+   "smem_bytes": 24576,
+   "regs": 110,
+   "hmma_instructions": 56,
+   "cbuf0_size": 400,
+   "abi": [
+    {
+     "name": "x",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "W",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "bias",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "K",
+     "offset": 384,
+     "size": 4
+    },
+    {
+     "name": "N",
+     "offset": 388,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "flags",
+     "offset": 396,
+     "size": 4
+    }
+   ],
+   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. B 9..64; flags bits 8..11 = nw, 4..8, block (32,nw,1). As slm_mm_q6k_hmma_bs with 16 rows per tile (#1166)."
+  },
+  {
    "name": "slm_mm_q4k_hmma_bs",
    "op": "matmul",
    "tier": "HMMA",

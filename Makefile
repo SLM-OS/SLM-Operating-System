@@ -1037,6 +1037,14 @@ test-jetson-uefi-layout:
 test-gqa-emu:
 	@bash scripts/cuda/harness/gqa-emu-test.sh $(GQA_EMU_ARGS)
 
+# The 16-row prefill matmuls (#1166, scripts/cuda/slm/slm_mm_bs16.cu), the same
+# way: lane by lane against the exact reference, twenty mutants that must fail,
+# and the cubin's launch rules with nvcc. About five minutes on an idle host;
+# MM_BS16_EMU_ARGS=--full adds the models' full shapes.
+.PHONY: test-mm-bs16-emu
+test-mm-bs16-emu:
+	@bash scripts/cuda/harness/mm-bs16-emu-test.sh $(MM_BS16_EMU_ARGS)
+
 # The real-model golden (#1165). The 1.1 GB Qwen2.5-1.5B GGUF is too big for
 # CI, so the check runs on hardware: this builds a Jetson image with the
 # fixture for `slm golden` embedded (scripts/fixtures/slm/
@@ -2509,6 +2517,7 @@ help:
 	@echo "  jetson-real-golden    Jetson image with the real-model golden for \`slm golden\` (#1165)"
 	@echo "  slm-real-golden-host  The real-model golden on the host (needs the 1.1 GB GGUF)"
 	@echo "  test-gqa-emu          HMMA GQA kernel lane by lane on the host, plus mutants (GQA_EMU_ARGS=--quick)"
+	@echo "  test-mm-bs16-emu      16-row prefill matmuls the same way (MM_BS16_EMU_ARGS=--full)"
 	@echo ""
 	@echo "Utility targets:"
 	@echo "  info           Show build configuration"

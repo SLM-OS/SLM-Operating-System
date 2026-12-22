@@ -47,6 +47,12 @@ OPS = {
                            MM_DOC + ". B 9..64, x in shared memory; prefer for N > 256."),
     "slm_mm_q6k_hmma_bs": ("matmul", "HMMA", "Q6_K", "ceil(N/120),1,1",
                            MM_DOC + ". B 9..64, x in shared memory; prefer for N > 256."),
+    "slm_mm_q4k_hmma_bs16": ("matmul", "HMMA", "Q4_K", "ceil(N/(16*nw)),1,1",
+                             MM_DOC + ". B 9..64; flags bits 8..11 = nw, 4..8, block (32,nw,1). "
+                             "As slm_mm_q4k_hmma_bs with 16 rows per tile (#1166)."),
+    "slm_mm_q6k_hmma_bs16": ("matmul", "HMMA", "Q6_K", "ceil(N/(16*nw)),1,1",
+                             MM_DOC + ". B 9..64; flags bits 8..11 = nw, 4..8, block (32,nw,1). "
+                             "As slm_mm_q6k_hmma_bs with 16 rows per tile (#1166)."),
     "slm_mm_q4k_hmma_bsq": ("matmul", "HMMA", "Q4_K", "ceil(N/120),1,1",
                             MM_DOC + ". As slm_mm_q4k_hmma_bs with x in q8_1 rows (SLM_MM_XQ)."),
     "slm_mm_q6k_hmma_bsq": ("matmul", "HMMA", "Q6_K", "ceil(N/120),1,1",
@@ -106,6 +112,8 @@ BLOCKS = {
     "slm_mm_q6k_hmma_b1": [32, "nw", 1],
     "slm_mm_q4k_hmma_bs": [32, 8, 1],
     "slm_mm_q6k_hmma_bs": [32, 8, 1],
+    "slm_mm_q4k_hmma_bs16": [32, "nw", 1],
+    "slm_mm_q6k_hmma_bs16": [32, "nw", 1],
     "slm_mm_q4k_hmma_bsq": [32, 8, 1],
     "slm_mm_q6k_hmma_bsq": [32, 8, 1],
 }
