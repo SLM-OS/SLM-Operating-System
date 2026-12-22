@@ -205,7 +205,7 @@ static void clocks_print_governor(void)
     } else if (s.retry_ms != 0) {
         what = "lowering FAILED, trying again";
     } else if (s.raised) {
-        what = "clocks high, about to be lowered";
+        what = "clocks high until the hold ends";
     }
     shell_printf("  governor   %s; %u inference(s) or load(s) running, %u since "
                  "boot, %u failed raises, %u failed restores\r\n",
