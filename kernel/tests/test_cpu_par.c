@@ -26,7 +26,6 @@
 #include "fault_dump.h"
 #include "kill_defer.h"
 #include "lua_slm.h"
-#include "pmm.h"
 #include "sched.h"
 #include "sched_diag.h"
 #include "shell.h"
@@ -1159,6 +1158,14 @@ static void unload_entry(void *arg)
     unload.done = true;
 }
 
+/* Count frees of the tiny model's weights. The number of free pages does not
+ * tell: tasks of other suites end at any time and give their stacks back. */
+static void watch_the_model(void)
+{
+    const size_t size = (size_t)(slm_golden_tiny_end - slm_golden_tiny_start);
+    slm_watch_frees_for_test((size + 4095u) / 4096u);
+}
+
 static void start_unload(void)
 {
     unload.rc = -99;
@@ -1174,7 +1181,6 @@ static void start_unload(void)
 static void test_unload_waits_for_a_dead_callers_worker(void)
 {
     NEED_CPUS(3u);
-    const size_t model = (size_t)(slm_golden_tiny_end - slm_golden_tiny_start) / 4096u;
     for (uint32_t round = 0; round < 3u; round++) {
         const bool dead = round < 2u, too_long = round == 1u;
         load_tiny();
@@ -1182,18 +1188,17 @@ static void test_unload_waits_for_a_dead_callers_worker(void)
         if (dead) {
             TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(caller.task, caller.generation));
         }
-        const size_t before = pmm_get_free_pages();
+        watch_the_model();
         start_unload();
         task_sleep_ms(300);
         const bool early = unload.done;
-        const bool freed_early = pmm_get_free_pages() >= before + model / 2u;
+        const bool freed_early = slm_watched_frees_for_test() != 0;
         if (too_long) {
             TEST_ASSERT_TRUE(test_wait_flag("unload gave up", &unload.done, TEST_WAIT_S(5)) >= 0);
         }
         hold.release = true;
         TEST_ASSERT_TRUE(test_wait_flag("unload done", &unload.done, TEST_WAIT_S(5)) >= 0);
-        task_sleep_ms(20);      /* the unload task's own pages */
-        const bool freed = pmm_get_free_pages() >= before + model / 2u;
+        const bool freed = slm_watched_frees_for_test() != 0;
         uart_printf("  cpu_par unload, %s caller%s: %s while the worker ran, then %s\n",
                     dead ? "dead" : "live", too_long ? ", worker stuck" : "",
                     freed_early ? "freed" : "kept", freed ? "freed" : "kept");
@@ -1379,7 +1384,6 @@ static void prompt_entry(void *arg)
 static void test_forced_kill_with_workers_in_the_model(void)
 {
     NEED_CPUS(3u);
-    const size_t model = (size_t)(slm_golden_tiny_end - slm_golden_tiny_start) / 4096u;
     load_tiny_with_reference();
     const int32_t lost = open_session(4u), other = open_session(4u);
     TEST_ASSERT_TRUE(lost >= 0 && other >= 0);
@@ -1405,14 +1409,13 @@ static void test_forced_kill_with_workers_in_the_model(void)
                       memcmp(want_ids, prompt.ids, want_count * sizeof(want_ids[0])) == 0;
     const int32_t closed = rust_slm_session_close((uint32_t)lost) |
                            rust_slm_session_close((uint32_t)other);
-    const size_t before = pmm_get_free_pages();
+    watch_the_model();
     start_unload();
     task_sleep_ms(300);
-    const bool early = unload.done || pmm_get_free_pages() >= before + model / 2u;
+    const bool early = unload.done || slm_watched_frees_for_test() != 0;
     cpu_par_hold_for_test(CPU_PAR_HOLD_NONE);
     TEST_ASSERT_TRUE(test_wait_flag("unload done", &unload.done, TEST_WAIT_S(5)) >= 0);
-    task_sleep_ms(20);          /* the unload task's own pages */
-    const bool freed = pmm_get_free_pages() >= before + model / 2u;
+    const bool freed = slm_watched_frees_for_test() != 0;
     uart_printf("  cpu_par forced kill: held %d, kill %d, next prompt %d in %u ms, unload %d: "
                 "%s while the workers ran, then %s\n", held, rc, (int)next, ms,
                 (int)unload.rc, early ? "freed" : "kept", freed ? "freed" : "kept");

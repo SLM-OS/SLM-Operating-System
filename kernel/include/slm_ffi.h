@@ -47,6 +47,12 @@ void *slm_alloc_pages(size_t count);
  * @count: Number of pages to free
  */
 void slm_free_pages(void *addr, size_t count);
+#if defined(ENABLE_BOOT_TESTS)
+/* Count the slm_free_pages() calls for exactly `count` pages from now on: a
+ * model's pages, told apart from what other tasks free meanwhile. */
+void slm_watch_frees_for_test(size_t count);
+uint32_t slm_watched_frees_for_test(void);
+#endif
 
 /*
  * Map a region into the kernel virtual address space.

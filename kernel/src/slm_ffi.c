@@ -55,8 +55,29 @@ void *slm_alloc_pages(size_t count)
     return pmm_alloc_pages(count);
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+static size_t watched_size;
+static uint32_t watched_frees;
+
+void slm_watch_frees_for_test(size_t count)
+{
+    __atomic_store_n(&watched_size, count, __ATOMIC_RELAXED);
+    __atomic_store_n(&watched_frees, 0u, __ATOMIC_RELEASE);
+}
+
+uint32_t slm_watched_frees_for_test(void)
+{
+    return __atomic_load_n(&watched_frees, __ATOMIC_ACQUIRE);
+}
+#endif
+
 void slm_free_pages(void *addr, size_t count)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    if (count == __atomic_load_n(&watched_size, __ATOMIC_RELAXED)) {
+        __atomic_fetch_add(&watched_frees, 1u, __ATOMIC_ACQ_REL);
+    }
+#endif
     /* The Rust `kernel_ffi::free_pages` shim calls this with the
      * exact pointer that was handed to it. Two producers feed those
      * pointers today:
