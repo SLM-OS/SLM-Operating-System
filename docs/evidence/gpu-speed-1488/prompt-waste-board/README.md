@@ -8,6 +8,11 @@ steps without logits").
 |---|---|---|
 | `pr1712/` | `b56d26c9` | A: goldens. B: the kernel, output, hang and profile checks. C1 and C2: speed |
 | `main/` | `50548717`, golden image | two boots: goldens, and prompts of 65 and 200 tokens |
+| `ew-w8/` | none, SD Linux (JetPack) | `run-ew-w8-check.sh`: `slm_add_w8` and `slm_swiglu_w8`, loaded from the SASS that `MANIFEST.json` describes. 0 of 38 checks failed, no element left unwritten, every output bit for bit that of the old kernel; all three mutants caught in both kernels |
+
+The times in `ew-w8/check.log` are not comparable with the others: nothing
+fixed the clocks, and `env.log` reads GPU 306 MHz and memory 2133 MHz before
+the run.
 
 The five boots of `50548717` that the speed figures are compared with are not
 in this directory. They are the #1488 baseline.
