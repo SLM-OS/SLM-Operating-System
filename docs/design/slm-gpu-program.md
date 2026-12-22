@@ -452,8 +452,8 @@ A step that times out (5 s) prints the GR and MMU fault state (in full at
 the first timeout of a boot only), then the channel is recovered (#1171,
 [ADR 0006](../adr/0006-gpu-channel-recovery.md)):
 `[gpu] channel recovered: level N ...`. Level 1 preempts the channel and
-resets it; level 2, when level 1 fails, also resets the GR engine. The
-injected hang and fault both need level 2: about 125 ms from the timeout to a
+resets it; level 2, when level 1 fails, also resets the GR engine. Clock
+gating is off meanwhile ([gpu.md](../gpu.md#clock-gating)). The injected hang and fault both need level 2: about 125 ms from the timeout to a
 working channel. The session then builds its program again and replays its
 steps on the GPU: `[slm] GPU step timed out; the channel was recovered, the
 program rebuilt and N tokens replayed on the GPU`. Its output is the same as

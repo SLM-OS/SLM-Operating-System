@@ -525,6 +525,9 @@ resumes them from the shell.
 | mnist | MNIST v7 pipeline: shaders from the embedded operator library, weights from the embedded `mnist.onnx`, cbufs, outputs, QMD pool |
 | policies | Scheduler MLP (kind 1) and eviction Q-net (kind 2) v7 pipelines built and stored next to MNIST's; operator library attached to the channel's VM (#1092) |
 
+After the last step the kernel turns the GPU's clock gating on
+([`gpu.md`](gpu.md#clock-gating), #1543).
+
 The firmware is the L4T set embedded at build time
 (`GA10B_FIRMWARE_DIR`, auto-detected at `~/jetson-ga10b-firmware`); the
 MNIST shaders are the `scripts/cuda/operator_library/*_shader.sass`
@@ -567,6 +570,7 @@ for eviction. The scheduler reference assumes the default
 | Command | Expected |
 |---|---|
 | `nvgpu cold` | `cold: rc=0 done=policies` |
+| `nvgpu cold cg` | `clock gating: on, read-back ...`; the registers that differ, if any, are listed |
 | `nvgpu cold check` | `check sched: PASS - argmax 8 ...`, `check eviction: PASS - row 0 score bits 0x3f2c733x ...` |
 | `gpu use inference on`, `gpu use sched on`, `sched policy ai_mlp`, `bench sched-policy`, `sched stats` | `ok` > 0 under `GPU dispatch (ai_mlp)` |
 | `gpu use eviction on`, `eviction policy mlp`, `eviction stats` after eviction traffic | `ok` > 0, `scores rejected 0` |

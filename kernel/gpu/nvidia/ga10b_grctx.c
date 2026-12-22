@@ -825,7 +825,9 @@ static int golden_hw(const struct ga10b_gpu_ops *o, struct ga10b_grctx *g,
     wr(o, GR_SMS_GLOBAL_ESR_REPORT_MASK, glob | GA10B_SM_GLOBAL_ESR_REPORT);
     /* gv11b_gr_init_preemption_state: gfxp_wfi_timeout_unit = usec. */
     rmw(o, GR_DEBUG_2, GR_DEBUG_2_GFXP_WFI_UNIT_M, 0u);
-    /* nvgpu_cg_blcg_gr_load_enable skipped (clock gating only). */
+    /* nvgpu_cg_blcg_gr_load_enable is not repeated here: ga10b_cold.c
+     * writes the clock-gating values after the last bring-up step, and
+     * the context image holds no gating register (ga10b_cg.h, #1543). */
     if ((rc = wait_idle(o, g)) != 0) return rc;
 
     /* ---- commit_hw_state (obj_ctx.c:691) ---- */

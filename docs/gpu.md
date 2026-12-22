@@ -155,6 +155,66 @@ low-secure PMU fails the same way. This is why step 7 exists.
 Each step touches only blocks its predecessors powered: touching an unpowered
 block's registers raises "Unhandled Exception in EL3" and stops the board.
 
+### Clock gating
+
+Out of reset, GA10B's block-level (BLCG) and second-level (SLCG) clock gating
+is off, and an idle GPU keeps clocking. When the steps are over, SLM-OS writes
+the 166 gating values nvgpu writes at power-on (`kernel/gpu/nvidia/ga10b_cg.c`,
+table `ga10b_cg_table.c`, #1543), also when only the mnist or policies step
+failed. Engine-level gating (ELCG) was already automatic: step 9 writes it.
+
+In short windows on a running board (jetson-nano-1, 2026-12-21, 9-30 s, one or
+a few each, same clocks), writing the values by hand took idle power from 12.78
+to 10.16 W and decode power from 31.3 to 29.4 W, with decode speed at 53.91
+and 53.86 tok/s.
+
+- **nvgpu writes the groups between its power-on steps; SLM-OS writes them all
+  at the end.** That is the order the measurement above used. It also means
+  that SLM-OS ends with gating on in blocks where a running nvgpu does not have
+  it (the five registers below).
+- **A recovery runs with the clocks ungated.** nvgpu ungates SLCG before it
+  resets a hung GR engine; SLM-OS puts back the values from before the first
+  write, for all 166 registers, before the level 1 preempt, and writes the
+  gating values again at the end, whichever level ran and whether or not it
+  succeeded. This also restores what the GR engine reset of level 2 loses.
+  Unlike nvgpu, SLM-OS leaves ELCG automatic meanwhile. On jetson-nano-1
+  (2026-12-21) 10 injected hangs and 5 injected faults all recovered at level 2
+  with `166 rewritten, 0 differ`, in about 107 ms each, and a level 1 recovery
+  by hand left all 166 as wanted. A recovery that fails has not run on a board.
+  `nvgpu acr` resets the GSP and writes the GSP's 4 values.
+- **51 registers do not read back as written:** each lacks bits such as 0x8200
+  that nvgpu writes as 1. They read the same under Linux with nvgpu running
+  (jetson-nano-1, 2026-12-21), so the bits are taken as not implemented and
+  the read-back check expects 0 there (`ga10b_cg_zero_bits`).
+- **5 registers read back as written on SLM-OS, but differently under Linux**
+  with nvgpu running (same board and day):
+
+  | Register | Written, and read on SLM-OS | Read under Linux |
+  |---|---|---|
+  | 0x409134 (FECS falcon SLCG) | 0x00000140 | 0x0003fffe |
+  | 0x41a134 (GPCCS falcon SLCG) | 0x00000140 | 0x0003fffe |
+  | 0x406004 | 0x00000000 | 0x0001fffe |
+  | 0x419d24 | 0x00000000 | 0x000000ff |
+  | 0x4041f4 | 0x00200000 | 0xbadf1002 (not readable there) |
+
+  nvgpu writes the same values at power-on, before it loads the ctxsw
+  microcode, and not again. A later step setting them back is the likely
+  reason; that is not shown. SLM-OS writes last, so its values stay. For these
+  blocks, nvgpu's example does not show that gating is safe; the evidence is
+  SLM-OS's own runs on the board. Raw read-backs:
+  [`slm-readback.json`](evidence/power-1543/raw/pr1660/slm-readback.json)
+  (register: written, read) and
+  [`lx-out.txt`](evidence/power-1543/raw/pr1660/lx-out.txt).
+- **Boot line:** `ga10b-cold: clock gating on: 166 registers written, read-back
+  N match, N differ, N unreadable`, with a warning when one differs. A failed
+  read-back does not stop the bring-up. The `[gpu] channel recovered` line
+  carries the count rewritten.
+- `nvgpu cold cg` reads the registers back and lists up to 8 that differ.
+  `nvgpu cold cg off` restores the values read before the first write and
+  `nvgpu cold cg on` writes nvgpu's again; both wait for GPU work to be out of
+  the way (`slm_prog_vm_lock` and the dispatch lock). A recovery keeps the
+  chosen state.
+
 ---
 
 ## Memory
