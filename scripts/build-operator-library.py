@@ -42,6 +42,7 @@ and kernel/include/gpu_handoff.h's enums in lockstep.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import struct
@@ -131,6 +132,11 @@ def main() -> int:
                          "host builds that want to pack whichever kernels "
                          "have been compiled on Jetson today without "
                          "blocking the whole library on the longest pole.")
+    ap.add_argument("--omit-stale", action="store_true",
+                    help="Leave out a --slm-manifest kernel whose SASS is not "
+                         "the one its manifest describes, with a warning. "
+                         "Without this flag that is a fatal error. For builds "
+                         "with no GA10B: they need no current shaders.")
     args = ap.parse_args()
 
     with args.manifest.open("r") as f:
@@ -230,6 +236,18 @@ def main() -> int:
             sass_bytes = sass_path.read_bytes()
             if len(sass_bytes) % 64 != 0:
                 raise SystemExit(f"{sass_path}: {len(sass_bytes)} B, not a multiple of 64")
+            # slm_prog.c launches the kernel with the block, grid and arguments
+            # of this manifest. An older body under the same name takes them
+            # without an error and leaves outputs unwritten (#1166).
+            digest = hashlib.sha256(sass_bytes).hexdigest()
+            if digest != e["sha256"]:
+                what = (f"{sass_path}: sha256 {digest[:16]}..., but {args.slm_manifest} "
+                        f"describes {e['name']} as {e['sha256'][:16]}...")
+                if not args.omit_stale:
+                    raise SystemExit(f"{what}\n  The SASS is from other sources: run "
+                                     f"`make oplib-shaders` (needs CUDA 12.0).")
+                sys.stderr.write(f"[build-operator-library] leaving out {what}\n")
+                continue
             resolved.append((gen.SLM_OP_KIND_BASE + idx, _TIERS[e["tier"]], _DTYPES["FP16"],
                              0, sass_bytes, str(sass_path)))
 
