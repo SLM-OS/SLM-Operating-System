@@ -109,8 +109,8 @@ Host-side tests: `python3 scripts/tools/test_slm_tooling.py`.
 Hardware validation, on pi-5-2, was recorded in April 2026, before `binary`
 existed: direct telnet, telnet with `--labctl`, serial, `framed` probing and
 resume over telnet and serial, `legacy` resume over telnet. `binary` was not part
-of that list; the QEMU run above used it, and so did the QEMU checks of #1706 (replacing, resuming
-and a full filesystem, 2026-12-22).
+of that list; the QEMU run above used it, and so did the QEMU checks of #1706
+(replacing, resuming and a full filesystem, 2026-12-22).
 
 ## Notes
 
