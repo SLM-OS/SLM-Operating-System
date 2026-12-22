@@ -26,6 +26,7 @@
 #include "fault_dump.h"
 #include "kill_defer.h"
 #include "lua_slm.h"
+#include "pmm.h"
 #include "sched.h"
 #include "sched_diag.h"
 #include "shell.h"
@@ -921,6 +922,88 @@ static void test_caller_terminated_in_a_loop(void)
     TEST_ASSERT_EQUAL_UINT32(cpu_count - 1u, caller.lanes);
 }
 
+/* Start a caller, let it stop at `point` in the pool's code, terminate it. */
+static void kill_caller_at(enum cpu_par_hold point, uint32_t salt)
+{
+    cpu_par_hold_for_test(point);
+    start_caller(MAX_CPUS, salt);
+    bool held = false;
+    const uint64_t t0 = timer_get_count();
+    while (!held && !past(t0, 5000u)) {
+        held = cpu_par_held_for_test();
+        task_sleep_ms(1);
+    }
+    const int rc = held ? task_kill(caller.task, caller.generation) : -99;
+    cpu_par_hold_for_test(CPU_PAR_HOLD_NONE);
+    TEST_ASSERT_TRUE_MESSAGE(held, "the caller never got there");
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, rc);
+    /* Killed with IRQs masked, it runs on until its next tick, and may even
+     * finish by then. */
+    TEST_ASSERT_TRUE(!caller.done || point == CPU_PAR_HOLD_SPAWN);
+}
+
+/* Terminated in begin, in end and while it creates a worker: the pool is taken
+ * back by the next caller, or by cpu_par_stop_dead_loop(), with every lane. */
+static void test_caller_terminated_in_begin_and_end(void)
+{
+    NEED_CPUS(3u);
+    static const enum cpu_par_hold at[] = {
+        CPU_PAR_HOLD_BEGIN, CPU_PAR_HOLD_END, CPU_PAR_HOLD_SPAWN,
+    };
+    for (uint32_t i = 0; i < 2u * sizeof(at) / sizeof(at[0]); i++) {
+        const enum cpu_par_hold point = at[i / 2u];
+        const bool by_begin = (i & 1u) == 0;
+        if (point == CPU_PAR_HOLD_SPAWN) {
+            struct task *w = cpu_par_worker_for_test(WORKER_CPU);
+            TEST_ASSERT_NOT_NULL(w);
+            TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(w, w->generation));
+        }
+        cpu_par_reset_stats();
+        kill_caller_at(point, 50u + i);
+        const struct task *const w = cpu_par_worker_for_test(WORKER_CPU);
+        const uint32_t generation = w != NULL ? w->generation : 0u;
+        const uint32_t dead = caller.done ? 0u : 1u;
+        if (!by_begin) {
+            TEST_ASSERT_TRUE(cpu_par_stop_dead_loop(1000u));
+            TEST_ASSERT_TRUE(stats_now().reclaimed == dead || point == CPU_PAR_HOLD_SPAWN);
+        }
+        start_caller(MAX_CPUS, 60u + i);
+        expect_caller_done(60u + i, true);
+        TEST_ASSERT_TRUE(stats_now().reclaimed == dead || point == CPU_PAR_HOLD_SPAWN);
+        TEST_ASSERT_EQUAL_UINT32(cpu_count - 1u, caller.lanes);
+        expect_pool_works(WORKER_CPU);
+        /* Also the worker that the dead caller was creating is that one. */
+        TEST_ASSERT_NOT_NULL(w);
+        TEST_ASSERT_EQUAL_PTR(w, cpu_par_worker_for_test(WORKER_CPU));
+        TEST_ASSERT_EQUAL_UINT32(generation, w->generation);
+    }
+}
+
+/* A live task that waits for a dead caller's worker, to take the pool over,
+ * does not make the pool look clean. */
+static void test_stop_dead_loop_during_a_takeover(void)
+{
+    NEED_CPUS(3u);
+    cpu_par_reset_stats();
+    TEST_ASSERT_TRUE(cpu_par_stop_dead_loop(0u));       /* nothing to stop */
+    start_held_caller(HOLD_SPIN, 70u);
+    TEST_ASSERT_TRUE_MESSAGE(cpu_par_stop_dead_loop(0u), "waited for a live caller");
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(caller.task, caller.generation));
+    TEST_ASSERT_FALSE(cpu_par_stop_dead_loop(30u));     /* nobody took it over yet */
+    start_caller(MAX_CPUS, 71u);
+    task_sleep_ms(100);
+    const bool early = caller.begun;
+    const bool clean = cpu_par_stop_dead_loop(30u);
+    hold.release = true;
+    const bool later = cpu_par_stop_dead_loop(5000u);
+    expect_caller_done(71u, true);
+    hold.mode = HOLD_NONE;
+    TEST_ASSERT_FALSE(early);
+    TEST_ASSERT_FALSE_MESSAGE(clean, "a dead caller's worker was still running");
+    TEST_ASSERT_TRUE(later);
+    TEST_ASSERT_EQUAL_UINT32(1u, stats_now().reclaimed);
+}
+
 /* Workers killed all the time, both ways, at whatever they are doing. */
 static volatile bool chaos_done;
 static volatile uint32_t chaos_kills;
@@ -1001,6 +1084,69 @@ static void unload_tiny(void)
         (void)rust_slm_session_close(i);
     }
     rust_slm_test_reset();
+}
+
+static struct {
+    volatile int32_t rc;
+    volatile bool done;
+} unload;
+
+static void unload_entry(void *arg)
+{
+    (void)arg;
+    unload.rc = rust_slm_unload(0u);
+    unload.done = true;
+}
+
+static void start_unload(void)
+{
+    unload.rc = -99;
+    unload.done = false;
+    TEST_ASSERT_NOT_NULL(start_task("par_unload", unload_entry, NULL, 0u,
+                                    TASK_PRIORITY_NORMAL));
+}
+
+/* `slm unload` while a worker is in a chunk. The worker stands for one that
+ * reads the model: the pool does not know what a loop reads. A dead caller's
+ * worker keeps the pages until it is done, or for good if that takes too long;
+ * a live caller's is on another model and is not waited for. */
+static void test_unload_waits_for_a_dead_callers_worker(void)
+{
+    NEED_CPUS(3u);
+    const size_t model = (size_t)(slm_golden_tiny_end - slm_golden_tiny_start) / 4096u;
+    for (uint32_t round = 0; round < 3u; round++) {
+        const bool dead = round < 2u, too_long = round == 1u;
+        load_tiny();
+        start_held_caller(HOLD_SPIN, 80u + round);
+        if (dead) {
+            TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(caller.task, caller.generation));
+        }
+        const size_t before = pmm_get_free_pages();
+        start_unload();
+        task_sleep_ms(300);
+        const bool early = unload.done;
+        const bool freed_early = pmm_get_free_pages() >= before + model / 2u;
+        if (too_long) {
+            TEST_ASSERT_TRUE(test_wait_flag("unload gave up", &unload.done, TEST_WAIT_S(5)) >= 0);
+        }
+        hold.release = true;
+        TEST_ASSERT_TRUE(test_wait_flag("unload done", &unload.done, TEST_WAIT_S(5)) >= 0);
+        task_sleep_ms(20);      /* the unload task's own pages */
+        const bool freed = pmm_get_free_pages() >= before + model / 2u;
+        uart_printf("  cpu_par unload, %s caller%s: %s while the worker ran, then %s\n",
+                    dead ? "dead" : "live", too_long ? ", worker stuck" : "",
+                    freed_early ? "freed" : "kept", freed ? "freed" : "kept");
+        if (!dead) {
+            expect_caller_done(80u + round, true);
+        }
+        hold.mode = HOLD_NONE;
+        TEST_ASSERT_EQUAL_INT(0, unload.rc);
+        TEST_ASSERT_EQUAL_INT(dead ? 0 : 1, early ? 1 : 0);
+        TEST_ASSERT_TRUE_MESSAGE(freed_early == !dead, "freed under a running worker");
+        TEST_ASSERT_TRUE(freed == !too_long);
+        expect_pool_works(WORKER_CPU);
+    }
+    unload_tiny();
 }
 
 static void test_logits_same_bits_for_any_threads(void)
@@ -1252,7 +1398,10 @@ int test_suite_cpu_par(void)
     RUN_TEST(test_worker_cpu_stops);
     RUN_TEST(test_cpu_stops_with_the_worker_preempted);
     RUN_TEST(test_caller_terminated_in_a_loop);
+    RUN_TEST(test_caller_terminated_in_begin_and_end);
+    RUN_TEST(test_stop_dead_loop_during_a_takeover);
     RUN_TEST(test_workers_killed_at_random);
+    RUN_TEST(test_unload_waits_for_a_dead_callers_worker);
     RUN_TEST(test_logits_same_bits_for_any_threads);
     RUN_TEST(test_logits_from_secondary_and_two_tasks);
     RUN_TEST(test_prompts_stop_and_two_sessions);
@@ -1264,6 +1413,7 @@ int test_suite_cpu_par(void)
 
     /* A failed assert leaves its test early: let everything go. */
     stop_all = true;
+    cpu_par_hold_for_test(CPU_PAR_HOLD_NONE);
     hold.release = true;
     hog.out = true;
     task_sleep_ms(50);

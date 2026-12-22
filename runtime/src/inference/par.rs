@@ -78,6 +78,15 @@ pub fn lanes() -> usize {
     unsafe { sys::cpu_par_lanes() as usize }
 }
 
+/// Before memory that ops read is freed, and once no live task can start an op
+/// on it: end the op of a caller that was terminated in the middle of one. True
+/// if none of its workers is left; false if one still runs after `wait_ms`, and
+/// the memory must be kept. Sleeps.
+pub fn stop_dead_op(wait_ms: u32) -> bool {
+    // SAFETY: task context, by this function's contract.
+    unsafe { sys::cpu_par_stop_dead_loop(wait_ms) }
+}
+
 /// Independent items of one op.
 ///
 /// # Safety
@@ -157,6 +166,7 @@ mod sys {
         pub fn cpu_par_begin(want: u32) -> u32;
         pub fn cpu_par_end();
         pub fn cpu_par_lanes() -> u32;
+        pub fn cpu_par_stop_dead_loop(wait_ms: u32) -> bool;
         pub fn cpu_par_for(
             f: unsafe extern "C" fn(*const c_void, u32, u32, u32) -> bool,
             ctx: *const c_void,
@@ -206,6 +216,11 @@ mod sys {
 
     pub unsafe fn cpu_par_lanes() -> u32 {
         LANES.get()
+    }
+
+    /// Host threads are never terminated in an op.
+    pub unsafe fn cpu_par_stop_dead_loop(_wait_ms: u32) -> bool {
+        true
     }
 
     pub unsafe fn cpu_par_for(

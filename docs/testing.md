@@ -410,7 +410,9 @@ missing required tool fails with its name and an optional one only warns.
 - `test_suite_cpu_par` (`kernel/tests/test_cpu_par.c`, ARM64 and x86-64) tests
   the worker pool: every item once for any split, callers on any CPU, workers
   that are slow, preempted, killed, terminated or on a CPU that stops (the last
-  is simulated: the task masks IRQs and spins), and a caller that is terminated.
+  is simulated: the task masks IRQs and spins), and a caller that is terminated
+  in begin, in a loop, while it creates a worker, and in end. `slm unload` must
+  keep a model's pages while a terminated caller's worker is in a chunk.
   It then runs the small golden model and compares every logit bit for bit with
   one thread, also while its workers are killed, and stops and kills threaded
   prompts. Its `cpu_par:` WARN lines are expected.
@@ -419,6 +421,9 @@ missing required tool fails with its name and an optional one only warns.
   and the stack-overflow panic inside `schedule()`. They stay stopped, so it is
   only in `FAULT_DUMP_SELFTEST=ON` kernels and runs alone, on ARM64 and x86-64:
   `make test FAULT_DUMP_SELFTEST=ON TEST_FILTER=test_workers_on_cpus_that_stop`.
+  No CI job builds such a kernel, so this is a manual check: run it on both
+  architectures after a change to `cpu_par.c`, `fault_dump.c` or an exception
+  or panic path.
 - `make runtime-test` splits each op, and the golden model, over 1 to 9 real
   threads down to single rows, again bit for bit.
 

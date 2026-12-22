@@ -62,9 +62,17 @@
  * An owner that is terminated raw in mid-loop leaves the pool claimed and
  * its workers running. They use only the job copy in the pool and what it
  * points to, which is not on the owner's stack (contract) and which nobody
- * frees, since a raw-terminated task runs no destructor. The next begin
- * finds the owner gone, waits for the workers and takes the pool over. A
- * killed prompt doesn't come here: it ends between steps (#1636).
+ * frees, since a raw-terminated task runs no destructor. The exception is a
+ * model's weights, which `slm unload` frees: it calls
+ * cpu_par_stop_dead_loop() first. That, or the next begin, whichever comes
+ * first, finds the owner gone, stops its loop after the chunks in progress,
+ * waits for the workers and takes the pool over. Until then the pool stays
+ * claimed and the workers finish that one loop. A killed prompt doesn't come
+ * here: it ends between steps (#1636).
+ *
+ * While a task waits for a dead owner's workers, pool_owner holds that task
+ * with PAR_TAKEOVER set, so that "the owner is alive" alone never passes for
+ * "no worker of a dead owner is left".
  *
  * Where the workers run. One pinned to each secondary CPU, none on CPU 0,
  * where net_pump and the shells live. Pinned tasks are never stolen or
@@ -155,6 +163,11 @@ static struct {
     uint32_t failed;
 } job CACHE_LINE_ALIGNED;
 
+/* Set in pool_owner: the owner still waits for the workers of a dead one.
+ * Free in a par_id_t, whose low half is a slot number. */
+#define PAR_TAKEOVER    0x80000000u
+_Static_assert(MAX_TASKS < PAR_TAKEOVER, "a slot number must leave the bit free");
+
 static par_id_t pool_owner CACHE_LINE_ALIGNED;  /* 0: free */
 
 /* The owner's; nobody else touches it while the pool is claimed. */
@@ -206,6 +219,28 @@ static uint64_t ticks_to_ns(uint64_t ticks)
 #define STAT_ADD(field, v)  __atomic_fetch_add(&(field), (v), __ATOMIC_RELAXED)
 #define STAT_GET(field)     __atomic_load_n(&(field), __ATOMIC_RELAXED)
 #define STAT_ZERO(field)    __atomic_store_n(&(field), 0u, __ATOMIC_RELAXED)
+
+#if defined(ENABLE_BOOT_TESTS)
+static uint32_t hold_point;     /* enum cpu_par_hold */
+static bool hold_reached;
+
+/* Tests stop the owner here until it is killed or let go. With IRQs masked a
+ * kill takes effect after the section, so go on once it is marked. */
+static void hold_at(uint32_t point)
+{
+    while (__atomic_load_n(&hold_point, __ATOMIC_ACQUIRE) == point) {
+        __atomic_store_n(&hold_reached, true, __ATOMIC_RELEASE);
+        if (!arch_irqs_enabled() &&
+            __atomic_load_n(&task_current()->state, __ATOMIC_ACQUIRE) == TASK_TERMINATED) {
+            return;
+        }
+        relax();
+    }
+}
+#define HOLD_AT(point)  hold_at(point)
+#else
+#define HOLD_AT(point)  ((void)0)
+#endif
 
 /* ---- Tasks ---- */
 
@@ -404,11 +439,22 @@ static void spawn_worker(uint32_t cpu)
     w->id = 0;
     __atomic_store_n(&w->state, PAR_IDLE, __ATOMIC_RELAXED);
     __atomic_store_n(&w->asleep, 0u, __ATOMIC_RELAXED);
+    /* IRQs masked: a kill of this task from another CPU then takes effect
+     * after the worker is known and queued. In between it would cost a task
+     * slot, or this CPU's lane, until a reboot. */
+    const irq_flags_t flags = irq_save();
     /* Higher, a worker would hold off the ordinary tasks of its CPU; lower,
      * any of them would stop a step. The shells, net_pump and the CPU
      * supervisor are lower, but run on CPU 0, which has no worker. */
     struct task *t = task_create_with_priority(names[cpu], worker_entry, w,
                                                TASK_PRIORITY_NORMAL);
+    if (t != NULL) {
+        task_set_affinity(t, cpu);
+        w->id = id_of(t);       /* before the add: the task may run at once */
+        HOLD_AT(CPU_PAR_HOLD_SPAWN);
+        scheduler_add_task(t);
+    }
+    irq_restore(flags);
     if (t == NULL) {
         STAT_ADD(stats.spawn_failures, 1u);
         if (!spawn_failing) {
@@ -418,17 +464,17 @@ static void spawn_worker(uint32_t cpu)
         return;
     }
     spawn_failing = false;
-    task_set_affinity(t, cpu);
-    w->id = id_of(t);           /* before the add: the task may run at once */
     STAT_ADD(stats.spawned, 1u);
-    scheduler_add_task(t);
 }
 
 /* ---- The owner's side ---- */
 
-/* Take the loop back from `w`, or wait until it is done with it. Returns
- * false if the worker was lost in the loop. */
-static bool join_worker(uint32_t cpu)
+#define PAR_NO_LIMIT    UINT64_MAX
+
+/* Take the loop back from the worker of `cpu`, or wait until it is done with
+ * it. Returns false if the worker was lost in the loop, or if it is still
+ * RUNNING after `limit` ticks. */
+static bool join_worker(uint32_t cpu, uint64_t limit)
 {
     struct par_worker *w = &workers[cpu];
     uint32_t posted = PAR_POSTED;
@@ -454,6 +500,10 @@ static bool join_worker(uint32_t cpu)
             finished = __atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != PAR_RUNNING;
             w->id = 0;
             __atomic_store_n(&w->state, PAR_IDLE, __ATOMIC_RELEASE);
+            break;
+        }
+        if (now - start > limit) {
+            finished = false;
             break;
         }
         if (cpu_is_lost(cpu) &&
@@ -503,6 +553,72 @@ uint32_t cpu_par_lanes(void)
     return pool_is_mine() ? step.lanes : 1u;
 }
 
+static bool owner_is_gone(par_id_t owner)
+{
+    return owner != 0 && task_never_runs(owner & ~(par_id_t)PAR_TAKEOVER);
+}
+
+/* Claim the pool of the dead owner `gone` for `me` once no worker is in that
+ * owner's loop, whose result is nobody's. On success pool_owner is `me` with
+ * PAR_TAKEOVER, for the caller to replace. False, with the pool as before, if
+ * another task was faster or a worker is still RUNNING after `limit` ticks. */
+static bool take_over(par_id_t gone, par_id_t me, uint64_t limit)
+{
+    par_id_t owner = gone;
+    if (!__atomic_compare_exchange_n(&pool_owner, &owner, me | PAR_TAKEOVER, false,
+                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        return false;
+    }
+    __atomic_store_n(&job.failed, 1u, __ATOMIC_RELAXED);    /* no more chunks */
+    const uint64_t start = timer_get_count();
+    for (uint32_t c = 1; c < MAX_CPUS; c++) {
+        const uint64_t waited = timer_get_count() - start;
+        (void)join_worker(c, waited < limit ? limit - waited : 0u);
+        if (__atomic_load_n(&workers[c].state, __ATOMIC_ACQUIRE) == PAR_RUNNING) {
+            __atomic_store_n(&pool_owner, gone, __ATOMIC_RELEASE);
+            return false;
+        }
+    }
+    STAT_ADD(stats.reclaimed, 1u);
+    return true;
+}
+
+/* Every worker, not only this step's: a pool taken over from a dead owner can
+ * have more of them IDLE. */
+static void park_and_release(void)
+{
+    for (uint32_t c = 1; c < MAX_CPUS; c++) {
+        uint32_t idle = PAR_IDLE;
+        (void)__atomic_compare_exchange_n(&workers[c].state, &idle, PAR_PARKED, false,
+                                          __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    }
+    HOLD_AT(CPU_PAR_HOLD_END);
+    __atomic_store_n(&pool_owner, 0u, __ATOMIC_RELEASE);
+}
+
+bool cpu_par_stop_dead_loop(uint32_t wait_ms)
+{
+    const par_id_t me = id_of(task_current());
+    const uint64_t limit = arch_irqs_enabled() ? us_to_ticks((uint64_t)wait_ms * 1000u) : 0u;
+    const uint64_t start = timer_get_count();
+    for (;;) {
+        const par_id_t owner = __atomic_load_n(&pool_owner, __ATOMIC_ACQUIRE);
+        const uint64_t waited = timer_get_count() - start;
+        if (owner_is_gone(owner)) {
+            if (me != 0 && take_over(owner, me, waited < limit ? limit - waited : 0u)) {
+                park_and_release();
+                return true;
+            }
+        } else if ((owner & PAR_TAKEOVER) == 0) {
+            return true;        /* free, or a live owner's own loops */
+        }
+        if (me == 0 || timer_get_count() - start >= limit) {
+            return false;
+        }
+        task_backoff_sleep_ms(1u);
+    }
+}
+
 uint32_t cpu_par_begin(uint32_t want)
 {
     const par_id_t me = id_of(task_current());
@@ -528,21 +644,21 @@ uint32_t cpu_par_begin(uint32_t want)
     if (lanes < 2u) {
         return 1;
     }
-    const bool reclaim = owner != 0;
-    if ((reclaim && !task_never_runs(owner)) ||
-        !__atomic_compare_exchange_n(&pool_owner, &owner, me, false,
-                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    bool mine;
+    if (owner == 0) {
+        mine = __atomic_compare_exchange_n(&pool_owner, &owner, me, false,
+                                           __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    } else {
+        mine = owner_is_gone(owner) && take_over(owner, me, PAR_NO_LIMIT);
+        if (mine) {
+            __atomic_store_n(&pool_owner, me, __ATOMIC_RELEASE);
+        }
+    }
+    if (!mine) {
         STAT_ADD(stats.busy, 1u);
         return 1;
     }
-    if (reclaim) {
-        /* The dead owner's loop may still be running: `job` is not free
-         * before every worker left it. The result is nobody's. */
-        for (uint32_t c = 1; c < MAX_CPUS; c++) {
-            (void)join_worker(c);
-        }
-        STAT_ADD(stats.reclaimed, 1u);
-    }
+    HOLD_AT(CPU_PAR_HOLD_BEGIN);
     step.depth = 1;
     step.lanes = lanes;
     memcpy(step.cpu, cpus, sizeof(cpus));
@@ -558,15 +674,8 @@ void cpu_par_end(void)
     if (!pool_is_mine() || --step.depth != 0) {
         return;
     }
-    /* Every worker, not only this step's: a pool taken over from a dead
-     * owner can have more of them IDLE. */
-    for (uint32_t c = 1; c < MAX_CPUS; c++) {
-        uint32_t idle = PAR_IDLE;
-        (void)__atomic_compare_exchange_n(&workers[c].state, &idle, PAR_PARKED, false,
-                                          __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-    }
     STAT_ADD(stats.step_ticks, timer_get_count() - step.begun);
-    __atomic_store_n(&pool_owner, 0u, __ATOMIC_RELEASE);
+    park_and_release();
 }
 
 /* Post the job to at most `max` workers; returns the CPUs as a mask. */
@@ -639,7 +748,7 @@ bool cpu_par_for(cpu_par_fn fn, const void *ctx, size_t ctx_size, uint32_t n, ui
 
     bool lost = false;
     for (uint32_t cpu = 1; cpu < MAX_CPUS; cpu++) {
-        if (((mask >> cpu) & 1u) && !join_worker(cpu)) {
+        if (((mask >> cpu) & 1u) && !join_worker(cpu, PAR_NO_LIMIT)) {
             lost = true;
         }
     }
@@ -729,6 +838,17 @@ struct task *cpu_par_worker_for_test(uint32_t cpu)
 {
     const par_id_t id = STAT_GET(workers[cpu].id);
     return id != 0 && !task_never_runs(id) ? task_of(id) : NULL;
+}
+
+void cpu_par_hold_for_test(enum cpu_par_hold point)
+{
+    __atomic_store_n(&hold_reached, false, __ATOMIC_RELEASE);
+    __atomic_store_n(&hold_point, (uint32_t)point, __ATOMIC_RELEASE);
+}
+
+bool cpu_par_held_for_test(void)
+{
+    return __atomic_load_n(&hold_reached, __ATOMIC_ACQUIRE);
 }
 
 bool cpu_par_asleep_for_test(uint32_t cpu)

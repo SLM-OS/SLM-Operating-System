@@ -1887,7 +1887,8 @@ the CPU uses it for its matmul rows and attention heads
 | Worker ended by raw `task_kill()` in a chunk | Seen from its slot (generation, or TERMINATED and on no CPU). The caller does the whole loop again |
 | Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
 | Prompt stopped, disconnected or killed | Acts between two steps, with the pool free |
-| Caller ended by raw `task_kill()` in a loop | The next caller finds it gone, waits for its workers and takes the pool |
+| Caller ended by raw `task_kill()` in a step | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool |
+| `slm unload` after that | Does the same before it frees the model's pages (`cpu_par_stop_dead_loop()`). If a worker is still in a chunk after 2 s, the pages are kept until a reboot, with a WARN |
 | Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs. A kill of the prompt waits too |
 | A CPU stops while it holds its own `rq_lock` | Every CPU that needs that run queue spins, with or without a prompt |
 

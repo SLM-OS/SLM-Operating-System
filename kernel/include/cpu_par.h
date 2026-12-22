@@ -75,6 +75,16 @@ uint32_t cpu_par_max_lanes(void);
  */
 bool cpu_par_for(cpu_par_fn fn, const void *ctx, size_t ctx_size, uint32_t n, uint32_t chunk);
 
+/*
+ * Call before freeing memory that loops of other tasks read, once no live
+ * task can start a loop on it any more. If the pool's owner was terminated in
+ * mid-step, stops its loop after the chunks in progress, waits until no
+ * worker is in one, and frees the pool. True: no worker of a dead owner is
+ * left, and the memory may go. False: one still runs after `wait_ms`, so the
+ * memory must be kept. A live owner is not waited for. Task context; sleeps.
+ */
+bool cpu_par_stop_dead_loop(uint32_t wait_ms);
+
 /* This CPU stops for good: the task it runs never continues. Called on that
  * CPU, IRQs masked, when no path back to the task is left, by
  * fault_dump_end(), which every fatal exception and panic() ends with. */
@@ -119,6 +129,16 @@ void cpu_par_reset_stats(void);
 struct task;
 /* The worker task of `cpu`, NULL if there is none alive. */
 struct task *cpu_par_worker_for_test(uint32_t cpu);
+/* Stop owners at a point in the pool's code; _NONE lets them go on. */
+enum cpu_par_hold {
+    CPU_PAR_HOLD_NONE = 0,
+    CPU_PAR_HOLD_BEGIN,         /* cpu_par_begin(), pool just claimed */
+    CPU_PAR_HOLD_SPAWN,         /* a worker is created, not yet queued */
+    CPU_PAR_HOLD_END,           /* cpu_par_end(), pool not yet free */
+};
+void cpu_par_hold_for_test(enum cpu_par_hold point);
+/* Whether an owner has stopped there since. */
+bool cpu_par_held_for_test(void);
 /* Whether that worker sleeps, or is about to. */
 bool cpu_par_asleep_for_test(uint32_t cpu);
 /* Undo cpu_par_cpu_lost() for a CPU that did not really stop. */

@@ -25,6 +25,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::inference::par;
 use crate::kernel_ffi;
 use crate::loader::error::LoadError;
 use crate::slm::gguf::{
@@ -870,6 +871,10 @@ fn adopt_pages(
     insert_entry(entry)
 }
 
+/// How long [`unload_slm`] waits for the workers of a terminated prompt. They
+/// need the rest of one chunk, microseconds to milliseconds, and their CPU.
+const DEAD_OP_WAIT_MS: u32 = 2000;
+
 /// Free the slot at `index`. Returns `LoadError::InvalidFormat` if
 /// the slot is empty or the index is out of range, and `LoadError::InUse`
 /// while a GPU program (even an idle session's) maps its weights, or a
@@ -905,10 +910,22 @@ pub fn unload_slm(index: usize) -> Result<(), LoadError> {
         return Ok(());
     }
     if let Some(ptr) = entry.weight_pages {
+        // A forward step holds the registry lock from start to end, so no
+        // live task is in one on this model. A task that was terminated in
+        // one may have left workers that still read these pages (#1170).
+        // The wait only decides to keep the pages, never to free them.
+        if !par::stop_dead_op(DEAD_OP_WAIT_MS) {
+            kernel_ffi::print(
+                b"[WARN] slm unload: a worker of a terminated prompt still reads the model; \
+its memory is kept until a reboot (#1170)\n\0",
+            );
+            return Ok(());
+        }
         // SAFETY: `ptr` was returned by `alloc_pages(weight_pages_count)`
         // in `load_slm` and has not been freed since. The slot was
         // taken out of the table above, so no concurrent reader can
-        // observe the now-stale pointer.
+        // observe the now-stale pointer, and no worker is left in a loop
+        // that was given it.
         unsafe {
             kernel_ffi::free_pages(ptr, entry.weight_pages_count as usize);
         }
