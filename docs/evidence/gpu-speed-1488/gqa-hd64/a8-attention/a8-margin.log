@@ -1,6 +1,5 @@
 threads 4, opt-level 3, 2026-12-22T20:06:15Z
     Finished `release` profile [optimized] target(s) in 0.01s
-     Running unittests src/lib.rs (/tmp/claude-1000/s/108305706556/scratchpad/c/mg/target/x86_64-unknown-linux-gnu/release/deps/slm_runtime-0dc607469854e279)
 
 running 1 test
 test slm::output_check::tests::scratch_long ... 2048 tokens

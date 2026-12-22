@@ -94,7 +94,8 @@ within 0.01 tok/s.
   `long-cpu.txt`): the first 12 tokens are the CPU path's; at step 12 the GPU
   picks " S" and the CPU " document". The CPU's top-2 margin there is 0.043, a
   near-tie. The margin is from the same CPU path run on the host
-  (`margin-llama-A8.txt`); its 16 tokens are those of the board's CPU run.
+  (`a8-attention/a8-margin.log`), not from logits on the board; its 16 tokens
+  are those of the board's CPU run.
 - Control with the old kernel (`control-w8-gpu.txt`): image da0d6d3d, main with
   #1710 and without these kernels, so Llama's attention runs on `slm_gqa_w8`.
   It gives the same GPU text as 58acead1 at 68 tokens and after the 2559-token
@@ -107,3 +108,45 @@ within 0.01 tok/s.
 
 MAC addresses in the boot logs are replaced with `MAC`; the logs are otherwise
 unedited.
+
+## Attention error past 2048 positions
+
+Host, 2026-12-22, kernel source of 40ed823b, files in `a8-attention/`. The q, K
+and V of the A8 run on the CPU path, all 16 layers, went through the hd64
+kernels (in the lane emulator), `slm_gqa_w8` (emulated) and an exact reference
+in double (`compare.cpp`). The bar, written down before the run (`bar.txt`), is
+the op's stated tolerance: at most 4 FP16 ULP, and 0.002|ref| + 0.03.
+
+| Rows | Largest error, ULP: hd64 / w8 / CPU path | RMS error over output RMS: hd64 / w8 |
+|---|---|---|
+| positions 2048 to 2111, prefill kernel | 0.70 / 0.51 / 0.59 | 2.0748e-4 / 2.0747e-4 |
+| positions 2495 to 2558, prefill kernel | 0.75 / 0.51 / 0.58 | 2.0707e-4 / 2.0706e-4 |
+| position 2570, decode kernel | 0.51 / 0.50 / 0.51 | 2.0726e-4 / 2.0726e-4 |
+
+hd64 meets the bar in every layer (`attention-summary.txt`,
+`attention-errors.txt`). In both prefill batches its largest error is above
+w8's in all 16 layers, by 0.03 to 0.24 ULP (most in layer 12, positions 2495 to
+2558). Its RMS error is at most 0.033 % above w8's in any layer. Rounding the
+output to FP16 alone gives up to 0.5 ULP.
+
+Cause: two differences from `slm_gqa_w8` together. The prefill kernel runs all
+positions of a row in one softmax chain, where w8 has eight interleaved ones,
+and it holds the weights P as two FP16 parts, where w8 has FP32. `ablate.cpp`
+gives the emulated w8 each change alone and both (`ablate-2495.txt`, positions
+2495 to 2558, 16 layers; the other batch was not run). With both, the largest
+error equals hd64's to four decimals in 12 layers and is 0.004 to 0.023 ULP
+above it in the other 4. In layer 12:
+
+| hd64 | w8 | w8, FP16 parts only | w8, one chain only | w8, both |
+|---|---|---|---|---|
+| 0.7463 | 0.5079 | 0.5106 | 0.5253 | 0.7463 |
+
+The likely mechanism, read from the code and not measured separately: the FP16
+parts have an absolute rounding floor of about 2^-25, and with one chain more
+weights are small against the running maximum, so more of them lose bits. The
+decode kernel has the FP16 parts but eight chains.
+
+Limits: the emulator computes each mma exactly and models `__expf` with
+`exp2f`; the tensor cores may round differently. This is the error of each
+attention op on the CPU path's inputs, not an error of the logits. Both batches
+lie past position 2048, so nothing here compares with short contexts.
