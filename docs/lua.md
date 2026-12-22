@@ -376,9 +376,8 @@ hash_checked, hash_verified, sha256, dest}`.
 
 ### Hailo NPU
 
-The Hailo integration is frozen and inference on it does not complete
-([ADR 0017](adr/0017-hailo-path.md),
-[`hailo-inference-wedge.md`](hailo-inference-wedge.md)). The table exists on
+The Hailo work is shelved, and inference on the NPU does not complete
+([`hailo.md`](hailo.md)). The table exists on
 the admin surface of every ARM64 build; on x86-64 `slm.hailo` is `nil`.
 Without the hardware, `status` reports `available = false`, `load` and `infer`
 return `nil`, and `unload` returns `false`.
