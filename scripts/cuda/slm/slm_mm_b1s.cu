@@ -30,9 +30,15 @@
  *
  * Over a sub-block, out += d * sc * (H - 32 * S), as in the b1 kernel.
  *
- * Reads: whole 16-byte chunks that hold any byte of a block, so up to 14
- * bytes past the last block of W when its size is not a multiple of 16. GGUF
- * pads tensor data to 32 bytes.
+ * W must be 2-byte aligned and end within 4 GB of W rounded down to 16 bytes
+ * (offsets are uint32_t); slm_prog_encode refuses anything else.
+ *
+ * Reads: whole aligned 16-byte chunks that hold at least one byte of a block.
+ * With W 16-byte aligned and N a multiple of 8 the tensor is a multiple of 16
+ * bytes long (8 x 210 = 105 x 16), so nothing past it is read. That holds for
+ * every Q6_K tensor of Qwen2.5-1.5B and Llama-3.2-1B. For another N up to 14
+ * bytes past the end are read, in the same chunk as its last byte and so in a
+ * page that is mapped for the tensor anyway.
  *
  * Host emulation: with SLM_B1S_EMU defined, mm_b1s_emu_test.cpp supplies the
  * b1s_* primitives and runs the body lane by lane (make test-mm-b1s-emu).

@@ -89,8 +89,21 @@ static int gqa_sass(const struct slm_prog_op *op)
  * memory (#1488, scripts/cuda/slm/slm_mm_b1s.cu). It runs one warp per 15 rows
  * and never more, so a small N (attn_v, 256 or 512 rows) would leave the 8 SMs
  * nearly empty; 1024 rows give each about 9 warps. Time against b1 under
- * JetPack: 0.93 at N = 1024, 1.04 at 512, 1.36 at 256 (2026-12-22). */
+ * JetPack: 0.93 at N = 1024, 1.04 at 512, 1.36 at 256 (2026-12-22). b1 is
+ * slower there than on SLM-OS, so 1024 is not shown to be the crossover here.
+ * No Q6_K tensor of Qwen2.5-1.5B or Llama-3.2-1B has N from 1024 to 1535; the
+ * smallest that gets b1s is Qwen's ffn_down (1536). If that is slower than b1
+ * on SLM-OS, the limit goes above 1536. */
 #define MM_B1S_MIN_N 1024u
+
+/* What b1s needs of its weights: an even address, because its lanes shift by
+ * whole 16-bit halves, and an extent that its uint32_t offsets, counted from
+ * the address rounded down to 16 bytes, can hold. */
+static bool b1s_weights_ok(uint64_t w, uint32_t k, uint32_t n)
+{
+    uint64_t row_bytes = (uint64_t)(k / 256u) * 210u;
+    return (w & 1u) == 0u && (w & 15u) + row_bytes * n <= UINT32_MAX;
+}
 
 /* Decode: B = 1 kernels. Prefill: b8 to 8 rows; past that x in shared memory
  * (bs) when N is big enough to fill the SMs, otherwise b8 split per x tile.
@@ -176,7 +189,8 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
         enum mm_variant v = mm_variant_of(sass);
         if (k == 0u || n == 0u || !op->ptr[0] || !op->ptr[1] || !op->ptr[2] ||
             (op->ptr[0] & 15u) || ((v == MM_B1 || v == MM_B1S) && rows != 1u) ||
-            (rows > 64u && v != MM_SIMT)) {
+            (rows > 64u && v != MM_SIMT) ||
+            (v == MM_B1S && !b1s_weights_ok(op->ptr[1], k, n))) {
             return -1;
         }
         l->grid_x = (n + 14u) / 15u;    /* a tile holds 15 weight rows */

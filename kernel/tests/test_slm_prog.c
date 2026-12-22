@@ -456,6 +456,26 @@ static void test_encode_kernels(void)
     }
     TEST_ASSERT_TRUE(l.smem_size_bytes >= 16u * 240u);  /* 16 rows of a block */
     TEST_ASSERT_EQUAL_UINT32(0, l.barrier_count);       /* the SASS has none */
+    /* The staged kernel shifts by whole halves: an odd weight address is
+     * refused, an even one that is not 16-byte aligned is fine. */
+    op.ptr[1] = 0x2001;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    op.ptr[1] = 0x200E;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    /* Its offsets are uint32_t from the address rounded down to 16 bytes.
+     * K 256: 210 bytes a row, and 20452225 rows are 4294967250 bytes, 46 short
+     * of 2^32. One more row wraps. */
+    op.dim[0] = 256;
+    op.dim[1] = 20452225;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    op.dim[1] = 20452226;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    /* The extent is computed in 64 bits: this one is 0 modulo 2^32. */
+    op.dim[0] = 1u << 31;
+    op.dim[1] = 1u << 31;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    op.ptr[1] = 0x2000;
+    op.dim[0] = 2048;
     op.dim[1] = 1023;
     TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q6K_HMMA_B1, (uint32_t)slm_prog_op_sass(&op));
     op.dim[1] = 128256;
