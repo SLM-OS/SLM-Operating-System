@@ -88,7 +88,8 @@ static int gqa_sass(const struct slm_prog_op *op)
 /* Smallest N for the one-row Q6_K kernel that stages weights through shared
  * memory (#1488, scripts/cuda/slm/slm_mm_b1s.cu). It runs one warp per 15 rows
  * and never more, so a small N (attn_v, 256 or 512 rows) would leave the 8 SMs
- * nearly empty; 1024 rows give each about 9 warps. */
+ * nearly empty; 1024 rows give each about 9 warps. Time against b1 under
+ * JetPack: 0.93 at N = 1024, 1.04 at 512, 1.36 at 256 (2026-12-22). */
 #define MM_B1S_MIN_N 1024u
 
 /* Decode: B = 1 kernels. Prefill: b8 to 8 rows; past that x in shared memory
