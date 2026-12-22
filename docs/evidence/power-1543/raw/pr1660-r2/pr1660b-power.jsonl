@@ -1,0 +1,5 @@
+{"cmd": "nvgpu cold recover", "t": "2026-12-22T00:50:59.040Z", "out": "nvgpu cold recover\nnvgpu cold recover: ok\nslmos> "}
+{"cmd": "slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on", "t": "2026-12-22T00:50:59.112Z", "out": "slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on\n[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1\nslmos> "}
+{"cmd": "slm status", "t": "2026-12-22T00:50:59.296Z", "out": "slm status\nmodels=1 sessions=1 (run `slm gpu` for per-op tier state)\nslmos> "}
+{"cmd": "nvgpu cold cg", "t": "2026-12-22T00:50:59.299Z", "out": "nvgpu cold cg\nclock gating: on, read-back 166 match, 0 differ, 0 unreadable\nslmos> "}
+{"label": "idle-r2", "since": "2026-12-22T00:51:05.303Z", "until": "2026-12-22T00:51:20.303Z"}

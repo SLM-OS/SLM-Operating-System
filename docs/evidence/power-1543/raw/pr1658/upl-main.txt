@@ -1,0 +1,24 @@
+ 16:44:23 up 30 days,  1:50,  8 users,  load average: 10.80, 15.89, 16.00
+xput-bin 2097152 bytes 0.174 s 12.06 MB/s
+xput-bin 2097152 bytes 0.172 s 12.17 MB/s
+xput-bin 2097152 bytes 0.169 s 12.39 MB/s
+xput-bin 2097152 bytes 0.167 s 12.55 MB/s
+xput-bin 2097152 bytes 0.170 s 12.33 MB/s
+xput-bin 2097152 bytes 0.172 s 12.18 MB/s
+xput-bin 2097152 bytes 0.174 s 12.08 MB/s
+xput-bin 2097152 bytes 0.168 s 12.49 MB/s
+xput-bin 2097152 bytes 0.183 s 11.49 MB/s
+xput-bin 2097152 bytes 0.178 s 11.81 MB/s
+xput-bin 131072 bytes 0.013 s 9.79 MB/s
+xput-bin 131072 bytes 0.013 s 9.90 MB/s
+xput-bin 131072 bytes 0.031 s 4.18 MB/s
+xput-bin 131072 bytes 0.014 s 9.52 MB/s
+xput-bin 131072 bytes 0.016 s 8.35 MB/s
+xput-bin 131072 bytes 0.014 s 9.23 MB/s
+xput-bin 131072 bytes 0.017 s 7.71 MB/s
+xput-bin 131072 bytes 0.014 s 9.54 MB/s
+xput-bin 131072 bytes 0.018 s 7.37 MB/s
+xput-bin 131072 bytes 0.027 s 4.80 MB/s
+[slm-xload] streamed 105454144 bytes in 11.8s (8.52 MB/s)
+[slm-xload] streamed 105454144 bytes in 8.6s (11.70 MB/s)
+[slm-xload] streamed 105454144 bytes in 7.3s (13.87 MB/s)
