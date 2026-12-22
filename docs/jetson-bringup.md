@@ -374,11 +374,29 @@ Measured on jetson-nano-1 at 7956785f, one cold boot, 2026-12-22:
 | Scheduler policy on the GPU, average per dispatch | 682-683 µs | 148 µs |
 | ONNX (`bench infer-stress 2 20`), average | 2.94-3.01 ms | the same range |
 | 2 MB RAM copy, median | 1233 µs | 1217 µs |
-| `bench context 1`, mean / p50 / p99 (one run) | 190 / 160 / 1376 ns | 163 / 160 / 192 ns |
 
-`slm load` took 0.6 s and `slm launch` 0.2 s from idle clocks. The clocks came
-back to 306 and 204 MHz after a normal end, `slm stop`, a `kill` of the prompt's
-task, a killed governor (replaced within 2.6 s) and a killed governor with the
+Against main, jetson-nano-1, one cold boot per image, 2026-12-22:
+
+| What | main c62cbab3 | Governor 767f8984 |
+|---|---|---|
+| Model load, as `slm load` prints it | 359 ms | 608 ms (EMC at 204 MHz) |
+| `slm launch` | 0.12 s | 0.13 s |
+| First token, first prompt | 74 ms | 78 ms |
+| First token, later prompts | 73 ms | 73 ms (2.2 s apart, so the GPU was low again) |
+| Decode | 53.50-53.51 tok/s | 53.47-53.72 tok/s |
+| `bench context 1 1000`, mean of 5 runs right after boot | 161.8 ns (160-163) | fixed 163.2 ns (161-165), auto 162.8 ns (161-165) |
+
+`bench context` was also compared within that boot, in 6 rounds of 3 runs with
+the modes alternating, the first run right after `bench eviction-decide`: auto
+164.2, 161.7 and 162.0 ns, fixed 161.3, 161.0 and 161.0 ns. In auto mode single
+switches took up to 2.8 µs; p95 stayed at 192 ns. Two earlier single runs in auto
+mode, after other GPU benches, read means of 190 and 268 ns with a p99 of 1376
+and 1696 ns. These rounds did not reproduce that, and its cause is not known.
+
+Nine GPU prompts at 767f8984 gave no failed raise and no failed lowering; the
+EMC read 204 MHz by 4.3 s after a prompt. The clocks came back to 306 and
+204 MHz after a normal end, `slm stop`, a `kill` of the prompt's task, a killed
+governor (replaced within 2.6 s at 7956785f) and a killed governor with the
 connection dropped during the same prompt.
 
 ### Onboard RJ45 (RTL8168 on PCIe C8, #25)
