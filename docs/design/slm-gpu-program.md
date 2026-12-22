@@ -181,7 +181,11 @@ near tie (#1167, PR #1178).
 Checks: `make test-gqa-emu` runs the kernel source lane by lane on the host
 against the exact reference, at head dims 128 and 64, and mutants that must
 fail; `gqa_bench --checks-only` (`--shape llama` for head dim 64) runs the
-same cases on the board.
+same cases on the board. `run-gqa-bench.sh --prepare <dir>` makes a bundle on
+the host: it builds the kernels with the pinned nvcc 12.0, stops unless their
+code matches `MANIFEST.json`, and the board only loads them. The #1167 table
+above came from kernels compiled on the board by its own CUDA toolkit, not from the
+shipped SASS.
 
 ### GQA on tensor cores at head dim 64 (#1488)
 
