@@ -12,6 +12,14 @@
  * within 1e-3 of the output's RMS) and `slm gpu opcheck`'s (0.002 |ref| +
  * 0.03), both. An FP16 output may also be off by its own rounding, which the
  * first rule was not written for.
+ *
+ * A third rule takes the first one per batch row, against that row's own RMS:
+ * over the whole batch, a wrong row of small activations hides behind the
+ * others. It needs N of 32 or more for the row's RMS to mean anything.
+ *
+ * The 0.03 belongs to activations of ordinary size. For x near FP16's limit it
+ * is scaled by |x| / 2, its ratio to the x of BSX_PLAIN; the relative rules are
+ * the strict ones there.
  */
 #ifndef MM_BS16_CHECK_H
 #define MM_BS16_CHECK_H
@@ -25,8 +33,28 @@
 
 /* x of a case: plain random; random plus a constant, so that every sub-block
  * sum is large and the offsets matter most; or mostly small with a few values
- * near FP16's limit, as hidden states have, only larger. */
-enum BsX { BSX_PLAIN, BSX_MEAN, BSX_SPIKE };
+ * near FP16's limit, as hidden states have, only larger. Then the scales a sum
+ * stored in FP16 can go wrong at: +-6e-4, +-2e-4, +-2e-5 (FP16 subnormals), 1e-4
+ * to 5e-4 all of one sign, one row in eight of +-2e-4 among plain ones, +-60000,
+ * and 30000 to 65000 all of one sign. */
+enum BsX { BSX_PLAIN, BSX_MEAN, BSX_SPIKE, BSX_6EM4, BSX_2EM4, BSX_2EM5, BSX_POS, BSX_MIX, BSX_BIG,
+           BSX_BIGPOS, BSX_REAL /* x comes from a file */ };
+
+static inline float bs_x(BsX kind, float u /* -2..2 */, int b, int k)
+{
+    switch (kind) {
+    case BSX_MEAN: return u + 3.0f + 0.1f * b;
+    case BSX_SPIKE: return u * ((k % 389 == 5 + b) ? 15000.0f : 0.5f);
+    case BSX_6EM4: return u * 3e-4f;
+    case BSX_2EM4: return u * 1e-4f;
+    case BSX_2EM5: return u * 1e-5f;
+    case BSX_POS: return (u + 3.0f) * 1e-4f;
+    case BSX_MIX: return b % 8 == 3 ? u * 1e-4f : u;
+    case BSX_BIG: return u * 30000.0f;
+    case BSX_BIGPOS: return 47500.0f + u * 8750.0f;
+    default: return u;
+    }
+}
 
 struct BsCase {
     bool q6;
@@ -52,9 +80,16 @@ static inline int bs16_grid(int N)
     return (N + 16 * bs16_nw(N) - 1) / (16 * bs16_nw(N));
 }
 
+/* mm_bs16_wins there: does the program take bs16 for this prefill matmul? */
+static inline bool bs16_wins(bool q6, int N)
+{
+    return q6 || (bs16_grid(N) + 15) / 16 < ((N + 119) / 120 + 15) / 16;
+}
+
 static inline std::string bs_name(const BsCase &c)
 {
-    static const char *const xs[] = {"plain", "mean", "spike"};
+    static const char *const xs[] = {"plain", "mean", "spike", "6e-4", "2e-4", "2e-5", "pos",
+                                     "mix", "big", "bigpos", "real"};
     return std::string(c.q6 ? "q6k" : "q4k") + " K " + std::to_string(c.K) + " N " +
            std::to_string(c.N) + " B " + std::to_string(c.B) + " nw " +
            std::to_string(bs16_nw(c.N)) + " " + xs[c.x] + (c.bias ? " bias" : "") +
@@ -85,13 +120,7 @@ static inline BsData bs_make(const BsCase &c, uint32_t seed)
     d.x.resize((size_t)c.B * c.K);
     for (int b = 0; b < c.B; b++) {
         for (int k = 0; k < c.K; k++) {
-            float v = ux(rng);
-            if (c.x == BSX_MEAN) {
-                v += 3.0f + 0.1f * b;
-            } else if (c.x == BSX_SPIKE) {
-                v *= (k % 389 == 5 + b) ? 15000.0f : 0.5f;
-            }
-            d.x[(size_t)b * c.K + k] = gg_f32_to_f16(v);
+            d.x[(size_t)b * c.K + k] = gg_f32_to_f16(bs_x(c.x, ux(rng), b, k));
         }
     }
     if (c.bias) {
@@ -128,25 +157,34 @@ static inline BsData bs_make(const BsCase &c, uint32_t seed)
 /* out: [B][N] FP32, or FP16 when c.f16. Prints one line, returns the verdict. */
 static inline bool bs_report(const char *kernel, const BsCase &c, const BsData &d, const void *out)
 {
-    double sq = 0, worst = 0;
-    for (double v : d.ref) {
-        sq += v * v;
+    double sq = 0, worst = 0, row_worst = 0;
+    std::vector<double> row(c.B, 0.0);
+    for (size_t i = 0; i < d.ref.size(); i++) {
+        sq += d.ref[i] * d.ref[i];
+        row[i / c.N] += d.ref[i] * d.ref[i];
     }
     const double rms = sqrt(sq / d.ref.size());
+    const double abs_tol = 0.03 * (c.x == BSX_BIG || c.x == BSX_BIGPOS ? 30000.0 : 1.0);
     size_t over = 0, at = 0;
     for (size_t i = 0; i < d.ref.size(); i++) {
         const double g = c.f16 ? gg_f16_to_f32(((const uint16_t *)out)[i]) : ((const float *)out)[i];
         const double e = fabs(g - d.ref[i]), a = fabs(d.ref[i]);
-        if (!(e <= 1e-3 * rms + (c.f16 ? a / 1024.0 : 0.0)) || !(e <= 0.002 * a + 0.03)) {
+        const double own = c.f16 ? a / 1024.0 : 0.0, rrms = sqrt(row[i / c.N] / c.N);
+        const bool row_ok = c.N < 32 || e <= 1e-3 * rrms + own;
+        if (!(e <= 1e-3 * rms + own) || !(e <= 0.002 * a + abs_tol) || !row_ok) {
             over++;
         }
         if (!(e <= worst)) {
             worst = e;
             at = i;
         }
+        if (c.N >= 32 && !(e / rrms <= row_worst)) {
+            row_worst = e / rrms;
+        }
     }
-    printf("  %-8s %-46s max_err %.2e (%.1e of rms) at b %zu n %zu, %zu over: %s\n", kernel,
-           bs_name(c).c_str(), worst, worst / rms, at / c.N, at % c.N, over, over ? "FAIL" : "PASS");
+    printf("  %-8s %-46s max_err %.2e (%.1e of rms, %.1e of its row's) at b %zu n %zu, %zu over: %s\n",
+           kernel, bs_name(c).c_str(), worst, worst / rms, row_worst, at / c.N, at % c.N, over,
+           over ? "FAIL" : "PASS");
     return over == 0;
 }
 
@@ -166,6 +204,10 @@ static inline std::vector<BsCase> bs_cases(bool full)
         }
         v.push_back({q6, 1536, 64, 64, BSX_MEAN, false, false});
         v.push_back({q6, 1536, 64, 64, BSX_SPIKE, false, false});
+        for (BsX x : {BSX_6EM4, BSX_2EM4, BSX_2EM5, BSX_POS, BSX_MIX, BSX_BIG, BSX_BIGPOS}) {
+            v.push_back({q6, 768, 64, 64, x, false, false});
+        }
+        v.push_back({q6, 1536, 64, 64, BSX_2EM4, false, true});
         v.push_back({q6, 2048, 48, 64, BSX_MEAN, true, true});
         v.push_back({q6, 256 * 35, 32, 64, BSX_PLAIN, false, false});
         v.push_back({q6, 256, 1300, 64, BSX_PLAIN, false, false}); /* 6 warps, last CTA short */

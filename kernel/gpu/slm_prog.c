@@ -85,9 +85,9 @@ static int gqa_sass(const struct slm_prog_op *op)
     return (uint64_t)op->rows * group <= 16u ? SLM_SASS_GQA_HMMA_DEC : SLM_SASS_GQA_HMMA_PF;
 }
 
-/* Warps per CTA of slm_mm_*_hmma_bs16, 4 to 8, 16 weight rows each: a CTA per
- * 128 rows once there are two for each of the 8 SMs (N = 2048), fewer rows per
- * CTA below that. As bs16_nw in the harness. */
+/* Warps per CTA of slm_mm_*_hmma_bs16, 4 to 8, 16 weight rows each: 128 rows
+ * per CTA from N = 1793 up, fewer below, to keep 13 to 16 CTAs for the 8 SMs.
+ * Below N = 769 four warps make fewer than that. As bs16_nw in the harness. */
 static uint32_t mm_bs16_nw(uint32_t n)
 {
     uint32_t nw = n / 256u + (n % 256u != 0u ? 1u : 0u);
@@ -113,8 +113,10 @@ static uint32_t mm_rounds(uint32_t n, uint32_t rows_per_cta)
  *         K 2048  N  512   145   123
  *
  * Q6_K: bs16 at every shape. Q4_K: bs16 only where its larger CTAs need fewer
- * rounds of 16 (right column); with equal rounds it lost 3 to 7 %. The rule
- * depends on N alone and is an extrapolation at any N not in the table. */
+ * rounds of 16 (right column); with equal rounds it lost 3 to 7 %.
+ *
+ * Extrapolated, not measured: any N or K not in the table, for both types (that
+ * Q6_K always gains rests on three shapes), and 9 to 39 rows. */
 static bool mm_bs16_wins(bool q6, uint32_t n)
 {
     return q6 || mm_rounds(n, 16u * mm_bs16_nw(n)) < mm_rounds(n, 120u);

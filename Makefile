@@ -1038,8 +1038,8 @@ test-gqa-emu:
 	@bash scripts/cuda/harness/gqa-emu-test.sh $(GQA_EMU_ARGS)
 
 # The 16-row prefill matmuls (#1166, scripts/cuda/slm/slm_mm_bs16.cu), the same
-# way: lane by lane against the exact reference, twenty mutants that must fail,
-# and the cubin's launch rules with nvcc. About five minutes on an idle host;
+# way: lane by lane against the exact reference, 25 mutants that must fail, and
+# the cubin's launch rules with nvcc. Several minutes on an idle host;
 # MM_BS16_EMU_ARGS=--full adds the models' full shapes.
 .PHONY: test-mm-bs16-emu
 test-mm-bs16-emu:

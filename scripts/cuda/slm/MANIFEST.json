@@ -273,8 +273,8 @@
    "dtype": "Q4_K",
    "sass": "slm_mm_q4k_hmma_bs16_shader.sass",
    "source": "scripts/cuda/slm/slm_mm_bs16.cu",
-   "code_bytes": 24832,
-   "sha256": "eedfc7ed554b428d6d61115e2fe115ee7709978a8a4cf41a6e3ba2d6a8d3c3d1",
+   "code_bytes": 24960,
+   "sha256": "a1e666dad279a1059f8255cb39af34407d7fc004d32edeac5c297cec38b1ee43",
    "grid": "ceil(N/(16*nw)),1,1",
    "block": [
     32,
@@ -336,8 +336,8 @@
    "dtype": "Q6_K",
    "sass": "slm_mm_q6k_hmma_bs16_shader.sass",
    "source": "scripts/cuda/slm/slm_mm_bs16.cu",
-   "code_bytes": 27904,
-   "sha256": "1431f7f616f1d591d9ff61c3e15b84681cf8e029dcaa1f31a157ee7a68e177d3",
+   "code_bytes": 28032,
+   "sha256": "2b301ba7f8305f35367662cdcc919924b12504b14894295c11ddda61d1361ee7",
    "grid": "ceil(N/(16*nw)),1,1",
    "block": [
     32,

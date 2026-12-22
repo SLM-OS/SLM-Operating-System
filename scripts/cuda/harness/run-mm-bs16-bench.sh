@@ -5,16 +5,21 @@
 # On the development host, with the pinned nvcc 12.0:
 #   run-mm-bs16-bench.sh --prepare <dir>
 # fills <dir> with everything the board needs: this script, the benchmark's
-# source, both cubins from nvcc 12.0 and the instruction counts. Copy <dir> to
-# the board and run, as root:
+# source, the cubins from nvcc 12.0 (_bs, _bs16, and _bs16 as first committed)
+# and the instruction counts. It stops if a kernel's SASS is not the one in
+# MANIFEST.json, and writes the hashes to kernels.txt. Copy <dir> to the board
+# and run, as root:
 #   bash <dir>/run-mm-bs16-bench.sh
 # Nothing else is needed there but the CUDA toolkit in /usr/local/cuda, which
 # compiles only the benchmark, not the kernels. No power mode or clock is
 # changed; both are read before and after.
 #
 # Logs in <dir>: env.log, build.log, bench.log, mm_bs16_bench_raw.csv,
-# env-after.log. Exit 0 when the checks pass and the timing finished.
+# env-after.log. The last line of bench.log is the verdict on the choice between
+# _bs and _bs16: KEEP, CHANGE or STOP, by the rule at the top of the benchmark's
+# source. Exit 0 when the checks pass and the timing finished.
 set -u
+OLD_REV=ab659873 # the _bs16 kernels before the fix for small activations
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ "${1:-}" = --prepare ]; then
@@ -25,10 +30,41 @@ if [ "${1:-}" = --prepare ]; then
     mkdir -p "$OUT"
     nvcc -arch=sm_87 -O3 --cubin -I"$HERE/../slm" "$HERE/../slm/slm_mm_bs.cu" -o "$OUT/bs.cubin"
     nvcc -arch=sm_87 -O3 --cubin -I"$HERE/../slm" "$HERE/../slm/slm_mm_bs16.cu" -o "$OUT/bs16.cubin"
+    TMP="$(mktemp -d)"
+    trap 'rm -rf "$TMP"' EXIT
+    git -C "$HERE" show "$OLD_REV:scripts/cuda/slm/slm_mm_bs16.cu" > "$TMP/old.cu"
+    nvcc -arch=sm_87 -O3 --cubin -I"$HERE/../slm" "$TMP/old.cu" -o "$OUT/old.cubin"
+    python3 - "$HERE" "$OUT" "$OLD_REV" <<'PY'
+# The board loads these cubins, so the code measured is the operator library's
+# if its sha256 is the one in MANIFEST.json (of OLD_REV for the old kernels).
+import hashlib, importlib.util, json, subprocess, sys
+here, out, old = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("ox", here + "/../oplib-extract.py")
+ox = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ox)
+def manifest(text):
+    return {e["name"]: e["sha256"] for e in json.loads(text)["entries"]}
+now = manifest(open(here + "/../slm/MANIFEST.json").read())
+was = manifest(subprocess.run(["git", "-C", here, "show", old + ":scripts/cuda/slm/MANIFEST.json"],
+                              capture_output=True, text=True, check=True).stdout)
+bad = 0
+with open(out + "/kernels.txt", "w") as f:
+    f.write("SASS sha256 of each kernel in the cubins, against MANIFEST.json, nvcc 12.0\n")
+    for cubin, want, suffix in (("bs", now, "_bs"), ("bs16", now, "_bs16"), ("old", was, "_bs16")):
+        kernels = ox.read_kernels(f"{out}/{cubin}.cubin")
+        for fmt in ("q4k", "q6k"):
+            name = f"slm_mm_{fmt}_hmma{suffix}"
+            h = hashlib.sha256(kernels[name]["code"]).hexdigest()
+            ok = h == want[name]
+            bad += not ok
+            f.write(f"{cubin + '.cubin':11} {name:21} {h} {'same' if ok else 'DIFFERS'}\n")
+print(open(out + "/kernels.txt").read(), end="")
+sys.exit(f"{bad} kernels differ from MANIFEST.json: run `make oplib-shaders`" if bad else 0)
+PY
     python3 "$HERE/mm-bs16-instr.py" "$OUT/bs.cubin" "$OUT/bs16.cubin" > "$OUT/instr.txt"
     cp "$HERE/run-mm-bs16-bench.sh" "$HERE/mm_bs16_bench.cu" "$HERE/mm_bs16_check.h" \
         "$HERE/gguf_lite.h" "$OUT/"
-    (cd "$OUT" && sha256sum -- *.cubin *.cu *.h instr.txt run-mm-bs16-bench.sh > SHA256SUMS)
+    (cd "$OUT" && sha256sum -- *.cubin *.cu *.h instr.txt kernels.txt run-mm-bs16-bench.sh > SHA256SUMS)
     echo "prepared $OUT:"
     ls -l "$OUT"
     exit 0
@@ -57,7 +93,8 @@ clocks() {
 cat env.log
 nvcc -O3 -std=c++17 -arch=sm_87 -Xcompiler -fopenmp -lgomp -lcuda mm_bs16_bench.cu \
     -o mm_bs16_bench > build.log 2>&1 || { cat build.log; echo "build failed"; exit 2; }
-OMP_NUM_THREADS=6 timeout 900 ./mm_bs16_bench bs.cubin bs16.cubin --instr instr.txt \
+cat kernels.txt >> env.log
+OMP_NUM_THREADS=6 timeout 900 ./mm_bs16_bench bs.cubin bs16.cubin --old old.cubin --instr instr.txt \
     > bench.log 2>&1
 rc=$?
 grep -vE ': PASS$' bench.log

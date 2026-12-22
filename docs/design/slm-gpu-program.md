@@ -122,24 +122,54 @@ again. In `_bs16`:
 - the freed tile row holds a weight row, 16 per tile instead of 15.
 
 Each mean is stored as two FP16 values, the rounded mean and the remainder.
-One FP16 value is not enough. In the emulation, on layers of Qwen2.5-1.5B
-with random x, errors reached 1.6e-2 of the output's RMS against a limit of
-1e-3; with the pair the largest was 1.3e-5.
+One FP16 value is not enough. In the emulation, on five layers of
+Qwen2.5-1.5B with random x between about 1 and 100 in size, errors reached
+1.6e-2 of the output's RMS against a limit of 1e-3.
+
+The remainder is stored multiplied by 2^11. Without that, as first committed,
+it ran into FP16's smallest step and the error stopped shrinking with x: 3e-3
+to 4e-3 of the output's RMS at x within ±2e-4, over the limit. With it the
+kernels take any finite FP16 x. The mean is stored to within 2^-22 of itself or
+2^-36, whichever is larger. Emulated errors with FP32 outputs, K = 768,
+N = 64, B = 64:
+
+| x | `_bs` | `_bs16` |
+|---|---|---|
+| ±6e-4, ±2e-4, ±2e-5; small x of one sign | 7e-7 to 1.1e-6 | 5e-7 to 3.0e-6 |
+| one small row among ordinary ones, against that row's own RMS | 9e-7 to 1.2e-6 | 7e-7 to 1.1e-6 |
+| near FP16's largest value, both signs or one | 9e-7 to 1.1e-6 | 7e-7 to 3.1e-6 |
+
+The emulation computes each mma exactly. The tensor cores may round
+differently, so the board benchmark repeats these cases.
+
+Real activations are larger. Over the first 128 tokens of a prompt on the CPU
+path, the smallest RMS of one row of x read by a `_bs16` matmul was 7.4e-3 on
+Llama-3.2-1B (`ffn_down`, layer 0) and 6.0e-2 on Qwen2.5-1.5B (`ffn_down`,
+layer 0). On the 64-row windows holding the smallest rows, with the model's
+own weights, the first version stayed within 6.7e-5 of a row's RMS and the
+current one within 4.8e-6
+(`docs/evidence/gpu-speed-1488/prompt-matmul-host/real-activations.txt`). One
+prompt per model is not a bound.
 
 | Kernel | Registers | Shared memory | Warp instructions, of `_bs` = 1 |
 |---|---|---|---|
 | `slm_mm_q4k_hmma_bs` | 104 | 16 KB | 1 |
 | `slm_mm_q4k_hmma_bs16` | 98 | 20 KB | 0.79 at N = 8960, 0.82 at N = 1536 (K = 1536) |
 | `slm_mm_q6k_hmma_bs` | 118 | 16 KB | 1 |
-| `slm_mm_q6k_hmma_bs16` | 110 | 24 KB | 0.70 (N = 1536, K = 8960) |
+| `slm_mm_q6k_hmma_bs16` | 110 | 24 KB | 0.71 (N = 1536, K = 8960) |
 
 The instruction ratios are counted from the SASS
 (`scripts/cuda/harness/mm-bs16-instr.py`); they are not times. Up to 128
-registers, two CTAs of 8 warps fit on an SM, 16 on the GPU.
+registers, two CTAs of 8 warps fit on an SM, 16 on the GPU. They need shared
+memory for two as well, and Q6_K's 24 KB is the most any kernel here takes.
+SLM-OS sets only the launch descriptor's SHARED_MEMORY_SIZE; whether an SM then
+runs two of these CTAs at once under SLM-OS is not shown until a board run.
 
 Measured on jetson-nano-2 under JetPack (`run-mm-bs16-bench.sh`, 2026-12-22,
 GPC 1020 MHz, EMC 3199 MHz, L2 scrubbed before each launch, median of 21, 64
-rows). A round is 16 CTAs.
+rows). A round is 16 CTAs. The `_bs16` times are those of the kernels before
+the remainder was scaled by 2^11, which adds about 1 % to their instructions;
+the current ones have not been timed yet.
 
 | Type | K | N | `_bs` µs | `_bs16` µs | Time ratio | Instruction ratio | Rounds, `_bs` / `_bs16` | Used |
 |---|---|---|---|---|---|---|---|---|
@@ -160,9 +190,10 @@ kernel runs, and at 40 rows almost as long as at 64. `_bs16` packs 128 rows into
 `_bs` packs 120, so it wins at N = 2048 and 8192, where that saves a round,
 and loses 3 to 7 % where it does not. The rule in `mm_bs16_wins`
 (`kernel/gpu/slm_prog.c`) is that comparison for Q4_K, and always `_bs16` for
-Q6_K. It agrees with the measurements at all ten shapes, at 40 rows too; at
-any other N it is an extrapolation. That rounds are the cause is an inference
-from these times, not a separate experiment.
+Q6_K. It agrees with the measurements at all ten shapes, at 40 rows too.
+Everything else is extrapolated: any other N or K, for both types, and 9 to 39
+rows. For Q6_K, "always" rests on three shapes. That rounds are the cause is an
+inference from these times, not a separate experiment.
 
 With that choice the matmuls with N above 256 take 52.1 ms of a 64-row step
 on Qwen2.5-1.5B (54.6 with `_bs` everywhere) and 36.5 ms on Llama-3.2-1B
@@ -170,8 +201,8 @@ on Qwen2.5-1.5B (54.6 with `_bs` everywhere) and 36.5 ms on Llama-3.2-1B
 a measured step. Raw data:
 `docs/evidence/gpu-speed-1488/prompt-matmul-board/`.
 
-Checks: `make test-mm-bs16-emu` runs both kernels lane by lane on the host
-against the exact reference, and twenty mutants that must fail. Evidence:
+Checks: `make test-mm-bs16-emu` runs both kernels and `_bs` lane by lane on the
+host against the exact reference, and 25 mutants that must fail. Evidence:
 `docs/evidence/gpu-speed-1488/prompt-matmul-host/`.
 
 ### RoPE pairing and frequency factors (#1431)

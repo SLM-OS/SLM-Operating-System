@@ -5,8 +5,9 @@
  * Contract, arguments and cbuf ABI of slm_mm_bs.cu: B in 9..64, x 16-byte
  * aligned, K a multiple of 256. Launch: block (32, nw, 1), grid
  * (ceil(N / (16 nw)), 1, 1), nw = 4..8 in flags bits 8..11. slm_prog.c picks
- * nw = ceil(N / 256) within 4..8, so that a small N still gives each of the 8
- * SMs two CTAs: 6 warps at N = 1536, 8 from N = 1793 up.
+ * nw = ceil(N / 256) within 4..8, which keeps 13 to 16 CTAs for the 8 SMs down
+ * to N = 769: 6 warps at N = 1536, 8 from N = 1793 up. A smaller N makes fewer
+ * CTAs, 8 at N = 512.
  *
  * What differs from slm_mm_bs.cu. A weight is scale * n - offset (Q4_K) or
  * scale * (n - 32) (Q6_K) with one scale and offset per sub-block, so each
@@ -25,10 +26,18 @@
  * Sums in FP16. A single FP16 value per sum fails the pass rule of
  * mm_bs16_check.h, on real weights too (the mutant "lo"): its rounding error is
  * up to 2^-11 of an offset term that is often larger than the output. Each sum
- * is therefore stored as two FP16 values, hi and lo = sum - hi. A Q4_K block
- * has 8 sub-blocks, so hi and lo fill the 16 columns of one mma; a Q6_K block
- * has 16 and takes two mma. The integers in A are exact. The means are stored,
- * not the sums (1/32 and 1/16), so a large activation cannot overflow FP16.
+ * is therefore stored as two FP16 values, hi and lo = 2^11 (sum - hi). A Q4_K
+ * block has 8 sub-blocks, so hi and lo fill the 16 columns of one mma; a Q6_K
+ * block has 16 and takes two mma. A holds exact values, 2^11 smaller in the lo
+ * columns. The means are stored, not the sums (1/32 and 1/16), so a large
+ * activation cannot overflow FP16.
+ *
+ * Domain: any finite FP16 x. A mean is stored to within 2^-22 of itself or
+ * 2^-36, whichever is larger. At the top, |sum - hi| is at most 16 (FP16's
+ * largest values are 32 apart), so lo is at most 2^15 and does not overflow. At
+ * the bottom, lo's smallest step of 2^-24 stands for 2^-35 of the mean. Without
+ * the 2^11 (the mutant "floor") the error stops shrinking at 2^-25, and
+ * activations of +-6e-4 and below fail the pass rule.
  *
  * Buffers. As in slm_mm_bs.cu, x has two sets and one barrier per pass. The
  * sums have two sets as well, one per block: they are read after the last pass
@@ -68,11 +77,19 @@ B16_FN slm_x16 b16_ld16(const void *p) { return *reinterpret_cast<const slm_x16 
 #define B16_INV16 0x2C002C00u   /* FP16 1/16, twice */
 #define B16_NW(flags) (((flags) >> 8) & 0xF)
 
+#define B16_LO 2048.0f          /* the remainder of a mean is stored times 2^11 */
+
 /* A mean as two FP16 values: hi in the low half, the remainder in the high. */
 B16_FN uint32_t b16_split(float v)
 {
     const uint32_t hi = slm_f2h(v);
-    return hi | (slm_f2h(v - slm_h2f(hi)) << 16);
+    return hi | (slm_f2h((v - slm_h2f(hi)) * B16_LO) << 16);
+}
+
+/* Two FP16 values from floats. */
+B16_FN uint32_t b16_2h(float a, float b)
+{
+    return slm_f2h(a) | (slm_f2h(b) << 16);
 }
 
 /* Store the accumulators: acc[xt][0..1] rows r0, acc[xt][2..3] rows r0 + 8. */
@@ -157,6 +174,12 @@ B16_FN uint32_t b16_q4_mins(uint32_t w2, uint32_t w3, int c)
     return (p & 0x3Fu) | ((p << 8) & 0x3F0000u);
 }
 
+/* The same mins as FP16 values, times 2^-9. */
+B16_FN uint32_t b16_q4_hi(uint32_t m)
+{
+    return b16_2h((float)(m & 0xFFFFu) / 512.0f, (float)(m >> 16) / 512.0f);
+}
+
 B16_FN void b16_q4k_body(const half *x, const uint8_t *W, void *out, const float *bias, int K,
                          int N, int B, int flags, int lane, int w, int cta, b16_q4_smem *sm)
 {
@@ -239,15 +262,17 @@ B16_FN void b16_q4k_body(const half *x, const uint8_t *W, void *out, const float
             set ^= 1;
         }
 
-        /* Offsets of the block: -dmin * min * 32 * mean, over its 8 sub-blocks. */
+        /* Offsets of the block: -dmin * min * 32 * mean, over its 8 sub-blocks.
+         * A holds min * 2^-9 for hi, and min * 2^-20 (raw bits) for lo. */
         const uint32_t m0 = b16_q4_mins(h0.w2, h0.w3, c), m1 = b16_q4_mins(h1.w2, h1.w3, c);
-        const float o0 = -32.0f * B16_2P24 * slm_h2f(h0.w0 >> 16);
-        const float o1 = -32.0f * B16_2P24 * slm_h2f(h1.w0 >> 16);
+        const uint32_t p0 = b16_q4_hi(m0), p1 = b16_q4_hi(m1);
+        const float o0 = -32.0f * 512.0f * slm_h2f(h0.w0 >> 16);
+        const float o1 = -32.0f * 512.0f * slm_h2f(h1.w0 >> 16);
 #pragma unroll
         for (int xt = 0; xt < B16_XT; xt++) {
             const uint32_t *s = sm->s[bset][xt][g][c];
             float h[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            b16_mma(h, m0, m1, m0, m1, s[0], s[1]);
+            b16_mma(h, p0, p1, m0 << 4, m1 << 4, s[0], s[1]);
             acc[xt][0] = fmaf(o0, h[0], acc[xt][0]);
             acc[xt][1] = fmaf(o0, h[1], acc[xt][1]);
             acc[xt][2] = fmaf(o1, h[2], acc[xt][2]);
@@ -297,10 +322,10 @@ B16_FN void b16_q6_put(b16_q6_smem *sm, int set, int bset, int xt, int ht, int g
     sm->s[bset][xt][2 * c + hi4][1][sb] = (uint16_t)(v >> 16);
 }
 
-/* Two int8 scales as FP16. */
-B16_FN uint32_t b16_q6_scales(uint32_t s)
+/* Two int8 scales times f as FP16. */
+B16_FN uint32_t b16_q6_scales(uint32_t s, float f)
 {
-    return slm_f2h((float)(int8_t)s) | (slm_f2h((float)(int8_t)(s >> 8)) << 16);
+    return b16_2h((float)(int8_t)s * f, (float)(int8_t)(s >> 8) * f);
 }
 
 B16_FN void b16_q6k_body(const half *x, const uint8_t *W, void *out, const float *bias, int K,
@@ -413,8 +438,15 @@ B16_FN void b16_q6k_body(const half *x, const uint8_t *W, void *out, const float
         }
 
         /* Offsets of the block: -32 * d * scale * 16 * mean, 16 sub-blocks. */
-        const uint32_t a0 = b16_q6_scales(sc0[0]), a2 = b16_q6_scales(sc0[1]);
-        const uint32_t a1 = b16_q6_scales(sc1[0]), a3 = b16_q6_scales(sc1[1]);
+        uint32_t a[2][4]; /* for hi, and 2^11 smaller for lo */
+#pragma unroll
+        for (int part = 0; part < 2; part++) {
+            const float f = part ? 1.0f / B16_LO : 1.0f;
+            a[part][0] = b16_q6_scales(sc0[0], f);
+            a[part][1] = b16_q6_scales(sc1[0], f);
+            a[part][2] = b16_q6_scales(sc0[1], f);
+            a[part][3] = b16_q6_scales(sc1[1], f);
+        }
         const float o0 = -512.0f * d0, o1 = -512.0f * d1;
 #pragma unroll
         for (int xt = 0; xt < B16_XT; xt++) {
@@ -422,7 +454,8 @@ B16_FN void b16_q6k_body(const half *x, const uint8_t *W, void *out, const float
             float m[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 #pragma unroll
             for (int part = 0; part < 2; part++) {
-                b16_mma(m, a0, a1, a2, a3, *reinterpret_cast<const uint32_t *>(&s[part][2 * c]),
+                b16_mma(m, a[part][0], a[part][1], a[part][2], a[part][3],
+                        *reinterpret_cast<const uint32_t *>(&s[part][2 * c]),
                         *reinterpret_cast<const uint32_t *>(&s[part][2 * c + 8]));
             }
             acc[xt][0] = fmaf(o0, m[0], acc[xt][0]);

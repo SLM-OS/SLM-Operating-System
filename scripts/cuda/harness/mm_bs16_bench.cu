@@ -3,11 +3,24 @@
  * the current slm_mm_*_hmma_bs under JetPack (#1166): checks against the exact
  * reference first, then time per launch. Timing runs only if every check passed.
  *
+ * With --old, slm_mm_bs16.cu as first committed (ab659873) runs as a third
+ * kernel. Its sums lose precision for small activations, so it must fail some
+ * check: that shows that the checks see what the current source fixes. Its times
+ * show what the fix costs.
+ *
+ * Verdict, printed last, for the choice in kernel/gpu/slm_prog.c (mm_bs16_wins):
+ *   STOP    a check failed for bs or bs16, or --old passed them all
+ *   KEEP    at every shape and row count timed, the kernel that choice takes has
+ *           a median of at most RULE_TOL times the other one's
+ *   CHANGE  it does not; the shapes are listed, and the choice has to follow the
+ *           times before the kernels are used
+ * RULE_TOL is 1.02: in the run of 2026-12-22 the closest shape had 1.027.
+ *
  * run-mm-bs16-bench.sh builds and runs it. By hand:
  *   nvcc -O3 -std=c++17 -arch=sm_87 -Xcompiler -fopenmp -lgomp -lcuda \
  *        mm_bs16_bench.cu -o mm_bs16_bench
- *   ./mm_bs16_bench bs.cubin bs16.cubin [--checks-only] [--runs N]
- *                   [--raw file.csv] [--instr instr.txt]
+ *   ./mm_bs16_bench bs.cubin bs16.cubin [--old old.cubin] [--checks-only]
+ *                   [--runs N] [--raw file.csv] [--instr instr.txt]
  *
  * The kernels come from cubins, not from this file, so that the measured SASS
  * is the operator library's (nvcc 12.0) whatever toolkit the board has.
@@ -56,7 +69,10 @@ __global__ void l2_scrub(const uint4 *buf, size_t n, uint32_t *sink)
     }
 }
 
-static CUfunction g_fn[2][2]; /* [bs, bs16][q4k, q6k] */
+#define RULE_TOL 1.02
+
+static const char *const KERNEL[3] = {"bs", "bs16", "old"};
+static CUfunction g_fn[3][2]; /* [KERNEL][q4k, q6k] */
 
 static void load(const char *path, int which)
 {
@@ -68,11 +84,12 @@ static void load(const char *path, int which)
     CUmodule m;
     CU(cuModuleLoad(&m, path));
     for (int f = 0; f < 2; f++) {
-        CU(cuModuleGetFunction(&g_fn[which][f], m, names[which][f]));
+        const char *const name = names[which != 0][f];
+        CU(cuModuleGetFunction(&g_fn[which][f], m, name));
         int regs = 0, smem = 0;
         CU(cuFuncGetAttribute(&regs, CU_FUNC_ATTRIBUTE_NUM_REGS, g_fn[which][f]));
         CU(cuFuncGetAttribute(&smem, CU_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES, g_fn[which][f]));
-        printf("  %-46s regs %d smem %d\n", names[which][f], regs, smem);
+        printf("  %-4s %-46s regs %d smem %d\n", KERNEL[which], name, regs, smem);
     }
 }
 
@@ -128,7 +145,7 @@ static bool check(int which, const BsCase &c, const BsData &m, const Dev &d, int
     launch(which, c, d, flag_nw);
     CK(cudaDeviceSynchronize());
     CK(cudaMemcpy(got.data(), d.out, got.size(), cudaMemcpyDeviceToHost));
-    return bs_report(which ? "bs16" : "bs", c, m, got.data());
+    return bs_report(KERNEL[which], c, m, got.data());
 }
 
 struct Shape {
@@ -167,10 +184,10 @@ int main(int argc, char **argv)
 {
     bool timing = true;
     int runs = 21;
-    std::string raw = "mm_bs16_bench_raw.csv", instr;
+    std::string raw = "mm_bs16_bench_raw.csv", instr, old;
     if (argc < 3) {
-        fprintf(stderr, "usage: %s bs.cubin bs16.cubin [--checks-only] [--runs N] [--raw file] "
-                        "[--instr file]\n", argv[0]);
+        fprintf(stderr, "usage: %s bs.cubin bs16.cubin [--old old.cubin] [--checks-only] [--runs N] "
+                        "[--raw file] [--instr file]\n", argv[0]);
         return 2;
     }
     for (int i = 3; i < argc; i++) {
@@ -183,6 +200,8 @@ int main(int argc, char **argv)
             raw = argv[++i];
         } else if (a == "--instr" && i + 1 < argc) {
             instr = argv[++i];
+        } else if (a == "--old" && i + 1 < argc) {
+            old = argv[++i];
         } else {
             fprintf(stderr, "unknown argument %s\n", a.c_str());
             return 2;
@@ -196,14 +215,18 @@ int main(int argc, char **argv)
            (int)(prop.l2CacheSize / 1024), CUDART_VERSION);
     load(argv[1], 0);
     load(argv[2], 1);
+    const int nk = old.empty() ? 2 : 3;
+    if (nk == 3) {
+        load(old.c_str(), 2);
+    }
 
-    int fails[2] = {0, 0}, checks = 0;
+    int fails[3] = {0, 0, 0}, checks = 0;
     uint32_t seed = 1;
     printf("\nchecks against the exact reference:\n");
     for (const BsCase &c : bs_cases(true)) {
         const BsData m = bs_make(c, ++seed);
         Dev d = upload(c, m);
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < nk; k++) {
             fails[k] += !check(k, c, m, d);
         }
         checks++;
@@ -222,9 +245,12 @@ int main(int argc, char **argv)
         release(d);
     }
     printf("checks: bs16 failed %d of %d, bs failed %d of %d\n", fails[1], checks, fails[0], checks);
+    if (nk == 3) {
+        printf("checks: old failed %d of %d (it must fail some)\n", fails[2], checks);
+    }
     fflush(stdout);
-    if (fails[1]) {
-        printf("mm_bs16_bench: bs16 is wrong, no timing\n");
+    if (fails[0] || fails[1] || (nk == 3 && !fails[2])) {
+        printf("verdict: STOP, no timing\n");
         return 1;
     }
     if (!timing) {
@@ -248,10 +274,11 @@ int main(int argc, char **argv)
     CK(cudaEventCreate(&e1));
     printf("\ntiming: 3 warm-up runs, %d runs, L2 scrubbed before each launch, us per launch\n"
            "time and instr are bs16 over bs. If stalls do not shrink with the instruction count,\n"
-           "time stays above instr.\n", runs);
+           "time stays above instr. * is the kernel mm_bs16_wins takes.\n", runs);
     int bad = 0;
-    double step[2][2] = {{0, 0}, {0, 0}}; /* [model][kernel] ms at 64 rows */
-    for (int B : {64, 40}) {
+    std::string broken;
+    double step[2][4] = {{0}, {0}}; /* [model][KERNEL, choice] ms at 64 rows */
+    for (int B : {64, 40, 24, 9}) {
         for (const Shape &s : SHAPES) {
             const BsCase c{s.q6, s.K, s.N, B, BSX_PLAIN, false, true};
             const BsData m = bs_make(c, 7);
@@ -262,10 +289,10 @@ int main(int argc, char **argv)
                 l2_scrub<<<64, 256>>>(scrub, scrub_n, sink);
                 CK(cudaDeviceSynchronize());
             }
-            std::vector<double> t[2];
+            std::vector<double> t[3];
             for (int r = -3; r < runs; r++) {
-                for (int j = 0; j < 2; j++) {
-                    const int k = (j + r + 4) % 2;
+                for (int j = 0; j < nk; j++) {
+                    const int k = (j + r + 3) % nk;
                     l2_scrub<<<64, 256>>>(scrub, scrub_n, sink);
                     CK(cudaEventRecord(e0));
                     launch(k, c, d);
@@ -276,24 +303,39 @@ int main(int argc, char **argv)
                     if (r >= 0) {
                         t[k].push_back(1000.0 * ms);
                         fprintf(csv, "%d,%d,%d,%d,%s,%d,%.3f\n", s.q6, s.K, s.N, B,
-                                k ? "bs16" : "bs", r, 1000.0 * ms);
+                                KERNEL[k], r, 1000.0 * ms);
                     }
                 }
             }
             bad += !check(1, c, m, d); /* the shape that was timed is right too */
-            double med[2];
-            for (int k = 0; k < 2; k++) {
+            const int pick = bs16_wins(s.q6, s.N);
+            double med[4] = {0, 0, 0, 0};
+            printf("  %s K=%-5d N=%-5d B=%-2d", s.q6 ? "q6k" : "q4k", s.K, s.N, B);
+            for (int k = 0; k < nk; k++) {
                 std::sort(t[k].begin(), t[k].end());
                 med[k] = t[k][t[k].size() / 2];
-                if (B == 64) {
-                    step[0][k] += med[k] * s.qwen / 1e3;
-                    step[1][k] += med[k] * s.llama / 1e3;
-                }
+                printf("  %s%s %8.1f (%.1f..%.1f)", k == pick ? "*" : "", KERNEL[k], med[k],
+                       t[k].front(), t[k].back());
             }
-            printf("  %s K=%-5d N=%-5d B=%d  bs %8.1f (%.1f..%.1f)  bs16 %8.1f (%.1f..%.1f)  "
-                   "time %.3f instr %.3f\n", s.q6 ? "q6k" : "q4k", s.K, s.N, B, med[0], t[0].front(),
-                   t[0].back(), med[1], t[1].front(), t[1].back(), med[1] / med[0],
-                   instr_ratio(instr, s));
+            med[3] = med[pick];
+            for (int k = 0; k < 4 && B == 64; k++) {
+                step[0][k] += med[k] * s.qwen / 1e3;
+                step[1][k] += med[k] * s.llama / 1e3;
+            }
+            printf("  time %.3f", med[1] / med[0]);
+            if (B == 64) {
+                printf(" instr %.3f", instr_ratio(instr, s)); /* counted at 64 rows */
+            }
+            if (nk == 3) {
+                printf(" bs16/old %.3f", med[1] / med[2]);
+            }
+            if (med[pick] > RULE_TOL * med[!pick]) {
+                char line[96];
+                snprintf(line, sizeof(line), "  %s K=%d N=%d B=%d: the choice takes %.3f of the other\n",
+                         s.q6 ? "q6k" : "q4k", s.K, s.N, B, med[pick] / med[!pick]);
+                broken += line;
+            }
+            printf("\n");
             fflush(stdout);
             release(d);
         }
@@ -301,10 +343,11 @@ int main(int argc, char **argv)
     fclose(csv);
     printf("\nper 64-row step, these matmuls only (medians times launches per step):\n");
     for (int i = 0; i < 2; i++) {
-        printf("  %-14s bs %.1f ms, bs16 %.1f ms, saves %.1f ms (%.3f)\n",
-               i ? "Llama-3.2-1B" : "Qwen2.5-1.5B", step[i][0], step[i][1], step[i][0] - step[i][1],
-               step[i][1] / step[i][0]);
+        printf("  %-14s bs %.1f ms, bs16 %.1f ms, old %.1f ms, by choice %.1f ms: saves %.1f ms (%.3f)\n",
+               i ? "Llama-3.2-1B" : "Qwen2.5-1.5B", step[i][0], step[i][1], step[i][2], step[i][3],
+               step[i][0] - step[i][3], step[i][3] / step[i][0]);
     }
-    printf("mm_bs16_bench: %d failed checks after timing\n", bad);
+    printf("mm_bs16_bench: %d failed checks after timing\n%s", bad, broken.c_str());
+    printf("verdict: %s\n", bad ? "STOP" : broken.empty() ? "KEEP" : "CHANGE");
     return bad ? 1 : 0;
 }

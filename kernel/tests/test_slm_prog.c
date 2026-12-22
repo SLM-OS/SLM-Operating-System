@@ -435,13 +435,12 @@ static void test_encode_kernels(void)
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_BS16, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(70, l.grid_x);     /* 8960 / (16 * 8) */
     TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
-    TEST_ASSERT_TRUE(l.register_count_v <= 128u); /* two CTAs of 8 warps per SM */
-    TEST_ASSERT_TRUE(l.smem_size_bytes >= 20480u);
     TEST_ASSERT_TRUE(l.barrier_count >= 1u);
     TEST_ASSERT_EQUAL_UINT32(1u | (8u << 8), arg32(a, 0x2C));
 
-    /* #1166: warps per CTA follow N, so that each of the 8 SMs gets two CTAs
-     * where N allows; the grid must cover every row. */
+    /* #1166: warps per CTA follow N, so that N = 769 to 2048 makes 13 to 16
+     * CTAs, about two for each of the 8 SMs. A smaller N makes fewer: 4 warps
+     * are the fewest. The grid must cover every row. */
     static const struct { uint32_t n, nw, grid; } bs16[] = {
         { 257, 4, 5 },   { 1024, 4, 16 }, { 1025, 5, 13 }, { 1536, 6, 16 },
         { 1537, 7, 14 }, { 1793, 8, 15 }, { 2048, 8, 16 }, { 2049, 8, 17 },
@@ -455,6 +454,9 @@ static void test_encode_kernels(void)
             TEST_ASSERT_EQUAL_UINT32(bs16[i].nw, l.block_y);
             TEST_ASSERT_EQUAL_UINT32(bs16[i].grid, l.grid_x);
             TEST_ASSERT_EQUAL_UINT32(1u | (bs16[i].nw << 8), arg32(a, 0x2C));
+            /* Up to 128 registers, two CTAs of 8 warps fit on an SM. */
+            TEST_ASSERT_TRUE(l.register_count_v <= 128u);
+            TEST_ASSERT_EQUAL_UINT32(q6 ? 24576u : 20480u, l.smem_size_bytes);
         }
     }
     op.kernel = SLM_PROG_K_MM_Q4K;
@@ -467,6 +469,7 @@ static void test_encode_kernels(void)
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_BS, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(75, l.grid_x);     /* ceil(8960 / 120) */
     TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
+    TEST_ASSERT_TRUE(l.register_count_v <= 128u); /* two CTAs of 8 warps per SM */
     TEST_ASSERT_TRUE(l.smem_size_bytes >= 16384u);
     TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x2C));
 

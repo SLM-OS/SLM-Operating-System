@@ -14,14 +14,14 @@ same    slm_mm_q4k_hmma_b1      430757fe7a5b3e3d433a7b9d7ce793de87703512434f6e5d
 same    slm_mm_q4k_hmma_b64     575854a0960125f574d206ffcea6cb848d23a9a955a902f4e075f1f5479c3969
 same    slm_mm_q4k_hmma_b8      bf96b35c875c6001c40d53f6a3c93c2defa2fd6aa5b5d3cfdbeeb1cfafd7fba9
 same    slm_mm_q4k_hmma_bs      2db0c9bd67232f8fac8f86d68efca0bce625f4d7f7b61215b450daa81b3dde1f
-new     slm_mm_q4k_hmma_bs16    eedfc7ed554b428d6d61115e2fe115ee7709978a8a4cf41a6e3ba2d6a8d3c3d1
+new     slm_mm_q4k_hmma_bs16    a1e666dad279a1059f8255cb39af34407d7fc004d32edeac5c297cec38b1ee43
 same    slm_mm_q4k_hmma_bsq     c0f9d7f7cba9d93d224dada06c51aa74e9bbb378f41d395e5d411affedd88b95
 same    slm_mm_q4k_simt         aa11c390f0c043c3ea2b0ce2eed3dcf76ca9010f2264b3859dcf222ba10e55da
 same    slm_mm_q6k_hmma_b1      72d884f2b503de447a1fd4b96ae04e25f9add0328eac6177e1c69eba30b14e6b
 same    slm_mm_q6k_hmma_b64     59d50678b1d8da4c0d12891a9d7c209899a782ce0df50bea8673a7dc935b13d2
 same    slm_mm_q6k_hmma_b8      4b8c30a5e677b8841230bf0ace114813bb79a87f2956ffd75cf82dd658fd24cc
 same    slm_mm_q6k_hmma_bs      cf6d7839aa911c122ff5b073c18fe1c3305ba7318d4cd0cf7174dabee970f479
-new     slm_mm_q6k_hmma_bs16    1431f7f616f1d591d9ff61c3e15b84681cf8e029dcaa1f31a157ee7a68e177d3
+new     slm_mm_q6k_hmma_bs16    2b301ba7f8305f35367662cdcc919924b12504b14894295c11ddda61d1361ee7
 same    slm_mm_q6k_hmma_bsq     b629bd928a3d568d56995901368505d0f44a193622a87e2ff8acff573d055d6d
 same    slm_mm_q6k_simt         62a83ca3fd3331d978d55b84f132d2c4db9dff64011c1e6fdba26964552fd2c2
 same    slm_rmsnorm             fcaaea04950bbe7982d74b628bb4dd0bc5717d4c81bc2c3824887fe3c85a17db

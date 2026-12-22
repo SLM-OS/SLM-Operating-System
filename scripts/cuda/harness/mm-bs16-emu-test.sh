@@ -2,11 +2,15 @@
 # mm-bs16-emu-test.sh - host checks of the 16-row prefill matmuls (#1166).
 #
 #   1. mm_bs16_emu_test on scripts/cuda/slm/slm_mm_bs16.cu: every case of
-#      mm_bs16_check.h, lane by lane, must pass.
-#   2. Mutants of the source must fail, ten per format (q4k, q6k), each on cases
+#      mm_bs16_check.h, lane by lane, must pass, and slm_mm_bs.cu's too.
+#   2. Mutants of the source must fail, 12 for q4k and 13 for q6k, each on cases
 #      picked so that the mutation matters:
 #        sum       a batch gets its neighbour's sub-block sum
 #        lo        the sum is a single FP16, without its low part
+#        floor     the low part at the scale of the mean, as first committed
+#                  (ab659873): on small x, on one small row among plain ones, and
+#                  for q6k on small x of one sign (a Q4_K output is so much larger
+#                  there that the lost part stays within the pass rule)
 #        offset    row r0's offset is dropped
 #        row15     tile row 15 reads the weights of row 14
 #        ctarows   CTAs step by 8 warps when the launch has 6 (N = 1536)
@@ -54,9 +58,9 @@ fi
 mutant() { # <format> <name> <sed command> <case filter>
     local id="$1-$2" dir="$WORK/$1-$2"
     mkdir -p "$dir"
-    # Only inside this format's functions; lo changes the shared b16_split.
+    # Only inside this format's functions; lo and floor change the shared split.
     local in="/^B16_FN void b16_(${1}_body|${1%k}_put)\\(/,/^}/"
-    [ "$2" = lo ] && in='1,$'
+    case $2 in lo | floor*) in='1,$' ;; esac
     sed -E "$in { $3
 }" "$SRC" > "$dir/slm_mm_bs16.cu"
     if cmp -s "$SRC" "$dir/slm_mm_bs16.cu"; then
@@ -67,7 +71,7 @@ mutant() { # <format> <name> <sed command> <case filter>
     build "$dir/slm_mm_bs16.cu" "$dir/emu" 2> "$dir/build.log" || {
         cat "$dir/build.log"; echo "mm-bs16-emu-test: mutant $id does not build"; rc=1; return; }
     # In a subshell with its own stderr: a mutant may fault on the guard page.
-    (ulimit -c 0; "$dir/emu" --only "$4" > "$dir/log" 2>&1; exit $?) 2> /dev/null
+    (ulimit -c 0; "$dir/emu" --bs16-only --only "$4" > "$dir/log" 2>&1; exit $?) 2> /dev/null
     local st=$? bad ran
     bad=$(grep -c ': FAIL$' "$dir/log")
     ran=$(grep -cE ': (FAIL|PASS)$' "$dir/log")
@@ -89,7 +93,13 @@ for f in q4k q6k; do
         sub='s/sb = ht \+ 2 \* \(gr & 3\)/sb = (ht ^ 1) + 2 * (gr \& 3)/'
     fi
     mutant $f sum "$sum" "$f K 768 N 40 B 64"
-    mutant $f lo 's/return hi \| \(slm_f2h\(v - slm_h2f\(hi\)\) << 16\);/return hi;/' "$f K 1536 N 64 B 64 nw 4 spike"
+    mutant $f lo 's/return hi \| \(slm_f2h\(.*\) << 16\);/return hi;/' "$f K 1536 N 64 B 64 nw 4 spike"
+    small="2e-4 mix"
+    [ $f = q6k ] && small="2e-4 pos mix"
+    for x in $small; do
+        mutant $f floor-$x 's/^#define B16_LO 2048.0f/#define B16_LO 1.0f/; s/m0 << 4, m1 << 4,/p0, p1,/' \
+            "$f K 768 N 64 B 64 nw 4 $x"
+    done
     mutant $f offset 's/float o0 = -/float o0 = -0.0f * /' "$f K 768 N 40 B 64"
     mutant $f row15 "s/has1 \\? \\(size_t\\)r1 : 0/has1 ? (size_t)(r1 - ($g == 7)) : 0/" "$f K 768 N 40 B 64"
     mutant $f ctarows 's/cta \* nw \+ w/cta * 8 + w/' "$f K 512 N 1536 B 64 nw 6"
