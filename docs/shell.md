@@ -490,17 +490,24 @@ Inference means a language model prompt, an ONNX inference or an `slm` GPU check
 profile`). Loading or launching a model raises the CPU and the EMC like a busy
 CPU, but at once. A CPU is busy when it is at least 90 % loaded for 500 ms at the
 low clocks, and stays busy until its load is under 20 % at the high ones, so
-other work runs at the low clocks for its first 0.5 to 1 s. The clocks go down
-1 s after the last inference, model load or busy CPU; after busy CPUs that follow
-each other within 10 s the wait grows, up to 30 s. The 204 MHz are a minimum:
-after memory traffic BPMP keeps the EMC higher for a few seconds, and `clocks`
-says so next to the rate.
+other work runs at the low clocks for its first 0.5 to 1 s.
+
+The clocks go down after a hold: 1 s after the last inference or model load, and
+1 s or more after the last busy CPU. That one doubles each time a CPU is busy
+again within 10 s of the lowering, up to 30 s, and is 1 s again after a longer
+pause. Work that the memory clock makes more than four times faster is busy at the
+low clocks and not at the high ones, and without the longer hold the clocks would
+change every second or two for as long as it runs.
+
+The 204 MHz are a minimum: after memory traffic BPMP keeps the EMC higher for a
+few seconds, and `clocks` says so next to the rate.
 
 The `because` line names the reason for the clocks: the inferences and model
 loads running, the busy CPUs by number, the hold, or the mode. `top` shows what
 runs on a busy CPU. The `cpu load` line has the load of each CPU, in percent of
-the time between the governor's last two looks, 0.5 s or more, and the hold that
-follows the last busy CPU. A `-` is a CPU that is not measured.
+the time between the governor's last two looks, 0.5 s or more. A `-` is a CPU that
+is not measured. The hold at its end is the one of the last busy CPU, 0 if there
+was none: the next one is twice as long within 10 s, and 1 s later than that.
 
 Latency figures need `clocks fixed`. A short benchmark does not load a CPU for
 long enough to raise the clocks: `bench context 1 1000` reads 161-162 ns in fixed

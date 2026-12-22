@@ -352,24 +352,27 @@ They are raised in the order of the table and lowered in the reverse order.
 - **A busy CPU raises CPU and EMC.** Every 500 ms the governor takes the load of
   each CPU, the share of the time since its last look that the CPU did not wait
   in its idle loop. A load of 90 % raises the two clocks. While they are up for
-  that reason, a CPU counts as busy until its load is under 20 %, and the clocks
-  go down 1 s after the last look that found one.
+  that reason, a CPU counts as busy at 20 %, and the clocks go down after a hold
+  that begins at the last look that found one. The hold is 1 s, and up to 30 s if
+  the clocks cycle (below).
 - **Why two limits.** The same work is a smaller load at the high clocks. With
   one limit the clocks would go down, the CPU would fill up, and they would go up
   again, for ever. A load that raised them is at least 90 % at the low clocks,
   so it is at least 22 % at the high ones if they do the work up to four times
   as fast. The CPU clock alone is 2.4 times as fast. Receiving from the network
-  also waits for the memory: at the low clocks it stops at 403 Mbit/s, a rate at
-  which iperf3 reports a CPU use of about 29 % at the high ones (table below), so
-  a lower limit near 35 % would have been too high.
+  also waits for the memory: at the low clocks it stops at 403 Mbit/s, and 420
+  Mbit/s are a load of 34 % at the high ones (table below), about three times
+  less. That was the smallest load that raised the clocks in the network runs, so
+  a lower limit of 35 % would have been too high.
 - **The hold grows if the clocks cycle.** The memory clock alone differs 15.7
   times, so some work can still be over 90 % at the low clocks and under 20 % at
-  the high ones. If a CPU is busy again within 10 s of a lowering, the hold after
-  it doubles: 1, 2, 4 s and so on up to 30 s. In a simulated 5 minutes of such
-  work the clocks changed 27 times instead of 400. After a pause of more
+  the high ones. If a CPU is busy again within 10 s of a lowering by this rule,
+  the next hold doubles: 1, 2, 4 s and so on up to 30 s. In a simulated 5 minutes
+  of such work the clocks changed 27 times instead of 400. After a pause of more
   than 10 s the hold is 1 s again. Bursts of work that come closer together than
-  that keep the clocks up in between. The hold after an inference or a model load
-  does not grow.
+  that keep the clocks up in between: on the board the hold went from 1 to 2, 4
+  and 8 s. The hold after an inference or a model load does not grow, and a
+  lowering at its end does not make the next one grow.
 - **The delay.** A CPU that becomes busy runs at 730 MHz for 0.5 to 1 s until the
   governor has seen it. Work shorter than that stays slow, and so does work that
   loads the CPU less than 90 % at 730 MHz. Inference and model loads do not wait
@@ -381,8 +384,8 @@ They are raised in the order of the table and lowered in the reverse order.
   between their passes and don't raise them.
 - **Components that poll** with `yield()` load their CPU to 100 % although they
   only wait, so CPU and EMC go up 0.5 to 1 s after they start and down 1 s after
-  they end. `echo` ends 60 s after its start, whether messages come or not.
-  `listener` and `sensor_monitor` end 30 s after their last message, so messages
+  they end, or later with a grown hold. `echo` ends 60 s after its start, whether
+  messages come or not. `listener` and `sensor_monitor` end 30 s after their last message, so messages
   that keep coming keep the clocks up. `digit_classifier` sleeps between its
   looks and does not raise them (`kernel/src/component_runtime.c`).
 - **No false "busy".** A CPU without timer ticks is never busy, for example one
@@ -390,14 +393,17 @@ They are raised in the order of the table and lowered in the reverse order.
   `schedule()`: a CPU waiting in its idle loop takes none, a task that polls with
   `yield()` is seen, and one that computes without yielding is missed, so the
   clocks stay low for it. CPU 0 is not watched in that build, because it never
-  waits there.
+  waits there. The other CPUs have no tick there that ends a wait, and a wait
+  counts when it ends: one that works for 20 ms and then waits past the end of the
+  window can read busy once, and CPU and EMC then go up for one hold.
 - **What does not raise the GPU:** the scheduling and eviction policies on it,
   and everything that is not inference. Measure those with `clocks fixed`.
 - **Cost.** The idle loop reads the timer before and after each wait and adds the
   difference to the CPU's `sched_diag` line; `schedule()` and the context switch
-  are unchanged. The governor reads two values per CPU and the timer once or
-  twice per look, in the wakeup it had already (2 per second). It sends no
-  interrupt and takes no lock for it, and BPMP is called only to change a clock.
+  are unchanged. The governor reads two values per CPU at each look, in the wakeup
+  it had already (2 per second). It reads them without a lock and sends no
+  interrupt; the decision is made under its own `boost_lock`, which it took at
+  each look before, too. BPMP is called only to change a clock.
 - **A clock that does not rise** is tried again while it is still wanted, after
   0.5 s and then after twice as long each time, up to 30 s, as a lowering is. A
   prompt that starts during such a wait has it tried at once.
@@ -463,34 +469,47 @@ At 2d6c0cba, with the load rule and the model loads (jetson-nano-1, one cold boo
 2026-12-22), `slm load` took 349 ms (359 ms on main), decode ran at 53.52-53.54
 tok/s with a first token after 79 ms and then 74-75 ms, and a Lua loop had not
 raised the clocks after 0.7 s and had after 1.4 s. No raise and no lowering
-failed.
+failed. At ccd36ae2 (one cold boot, same day) `slm load` took 347 ms and decode
+ran at 53.68-53.70 tok/s with a first token after 79 and then 73 ms. When a prompt
+ended during a loop, only the GPU came down.
 
 Network throughput, iperf3 over the RJ45 of jetson-nano-1 from and to
-jetson-nano-2, 3 runs of 10 s each, 2026-12-22. The first two rows are clocks
-set or left low, without the busy rule:
+jetson-nano-2, 2026-12-22, 3 runs of 10 s each, at ccd36ae2 one of 10 s and one of
+20 s. The first two rows are clocks set or left low, without the busy rule:
 
 | Clocks | Build | To jetson-nano-1 | From jetson-nano-1 |
 |---|---|---|---|
 | CPU 729 MHz, EMC 204 MHz, set by hand | 0db2e349 | 403 Mbit/s | 709-716 Mbit/s |
 | CPU 1728 MHz, EMC 204 MHz | 4c8620d2 | 440-442 Mbit/s | 829-835 Mbit/s |
 | auto, from idle clocks | 2d6c0cba | 894-913 Mbit/s | 900-915 Mbit/s |
+| auto, from idle clocks | ccd36ae2 | 897 and 927 Mbit/s | 930 and 933 Mbit/s |
 | `clocks fixed` | 4c8620d2 | 941 Mbit/s | 936-939 Mbit/s |
 
-In auto mode the first second runs at 495-676 Mbit/s to the board and 732-786
-from it. After that, receiving stays at 933-944 every second, and sending is
-mostly at 937-940 with dips to 843. `clocks` was read about once a second during
-these runs and measures each core for 2 ms, which may be what causes the dips;
-that is not shown. A steady 420 Mbit/s to the board for 30 s came through at
-419-420 every second. In all 8 runs the clocks rose once and fell once, after the
-run. A send at a limited rate was not tested.
+At ccd36ae2 the first second ran at 522 and 675 Mbit/s to the board and at 829 and
+798 from it, and every later one at 933-944 and 940-941. A steady 420 Mbit/s of
+TCP to the board and 700 Mbit/s of UDP from it held every second for 20 s, with no
+datagram lost. The clocks rose once and fell once per run, and the hold stayed at
+1 s. A TCP send at a limited rate could not be tested: `iperf3d` ignores `-b`
+there (#1717). At 2d6c0cba, sending dipped to 843 Mbit/s in some seconds.
+`clocks`, which measures each core for 2 ms, was run every second then; the dips
+did not come back with it run every 4 s or not at all, so it is the likely cause,
+but that is not proven.
 
-The CPU use iperf3 reported for the board was 71-73 % receiving at line rate,
-29 % at 420 Mbit/s, and 92-94 % sending. This is not the load the governor uses:
-`iperf3d` counts the ticks that find a task running, on all CPUs together, and
-the governor the time a CPU did not wait. The 30.8 % for sending in the
-[#25 table](networking.md#onboard-rj45-jetson-rtl8168-on-pcie-c8-25) is the same
-iperf3 figure from an earlier build; why it differs is not known. The `cpu load`
-line of `clocks` shows the governor's.
+The load of CPU 0 at the high clocks, from the `cpu load` line of `clocks` at
+ccd36ae2:
+
+| Transfer | Load of CPU 0 |
+|---|---|
+| Receiving at line rate | 77 % |
+| Sending at line rate | 78-82 % |
+| Receiving 420 Mbit/s | 34 % |
+| Sending 700 Mbit/s, UDP | 38-39 % |
+
+The CPU use in iperf3's own report is another measure: `iperf3d` counts the ticks
+that find a task running, on all CPUs together. At 2d6c0cba it said 71-73 %
+receiving, 29 % at 420 Mbit/s and 92-94 % sending. The 30.8 % for sending in the
+[#25 table](networking.md#onboard-rj45-jetson-rtl8168-on-pcie-c8-25) is that figure
+from an earlier build; why it differs is not known.
 
 The figures below are from the governor's first version, which left the CPUs at
 1728 MHz and had no rule for busy CPUs.

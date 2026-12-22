@@ -3034,7 +3034,7 @@ static void test_busy_constant_work_settles(void)
     (void)run_constant_work(50u, 237u, 20u, &idle);
     (void)run_constant_work(600u, 237u, 20u, &part);
     (void)run_constant_work(1000u, 237u, 20u, &full);
-    (void)run_constant_work(1200u, 414u, 20u, &network);    /* 420 Mbit/s: 29 % there */
+    (void)run_constant_work(1040u, 306u, 20u, &network);    /* 420 Mbit/s: 34 % there */
     /* A CPU that was busy and then has less to do. */
     sim_start(false);
     sim_run(10u, 1000u, 237u, 0u);
@@ -3048,7 +3048,7 @@ static void test_busy_constant_work_settles(void)
     TEST_ASSERT_TRUE_MESSAGE(full, "a full CPU did not raise them");
     TEST_ASSERT_TRUE_MESSAGE(busy, "a full CPU did not raise them");
     TEST_ASSERT_FALSE_MESSAGE(light, "19 % kept them up");
-    TEST_ASSERT_TRUE_MESSAGE(network, "29 % did not keep them up");
+    TEST_ASSERT_TRUE_MESSAGE(network, "34 % did not keep them up");
 }
 
 /* Fixed mode and `cpu ndiv` include the CPU clock. */

@@ -84,11 +84,12 @@ bulk data:
 The Jetson figures are from before the clock governor (#39), at full clocks;
 measure with `clocks fixed` to repeat them. In auto mode a transfer starts at the
 idle clocks, and they rise 0.5 to 1 s later if it fills CPU 0. iperf3 between the
-two Jetsons then runs at 495-676 Mbit/s to the board and 732-786 from it in the
-first second, and at 933-944 and mostly 937-940 after it. Over 10 s that makes
-894-913 and 900-915 Mbit/s, against 941 and 936-939 in fixed mode (jetson-nano-1,
-2026-12-22, 3 runs each; auto at 2d6c0cba, fixed at 4c8620d2). At the idle clocks
-throughout it would be 403 and 709-716. All figures and how the rule works:
+two Jetsons ran at 522 and 675 Mbit/s to the board and 829 and 798 from it in the
+first second, and at 933-944 and 940-941 after it. Over 10 s that makes 897 and
+930 Mbit/s, over 20 s 927 and 933, against 941 and 936-939 in fixed mode
+(jetson-nano-1, 2026-12-22; auto at ccd36ae2, one run each; fixed at 4c8620d2, 3
+runs of 10 s each). At the idle clocks throughout it is 403 and 709-716. All
+figures and how the rule works:
 [jetson-bringup.md](jetson-bringup.md#clock-governor-39).
 
 ---
