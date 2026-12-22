@@ -98,6 +98,7 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 | Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
+| GQA, head dim 64, whole groups (#1488) | `slm_gqa_hmma_dec_hd64` | `_hmma_dec_hd64` to 2 rows, then `_hmma_pf_hd64` | `slm_gqa_hmma_pf_hd64` |
 | GQA, other shapes (tiny test model) | `slm_gqa_w8` | `slm_gqa_w8` | `slm_gqa_w8` |
 
 The `_bs` kernels use 104 (Q4_K) and 118 (Q6_K) registers and 16 KB of
@@ -178,8 +179,41 @@ first token from 75 to 70 ms; a 1900-token generation at
 near tie (#1167, PR #1178).
 
 Checks: `make test-gqa-emu` runs the kernel source lane by lane on the host
-against the exact reference (and three mutants that must fail);
-`gqa_bench --checks-only` runs the same cases on the board.
+against the exact reference, at head dims 128 and 64, and mutants that must
+fail; `gqa_bench --checks-only` (`--shape llama` for head dim 64) runs the
+same cases on the board.
+
+### GQA on tensor cores at head dim 64 (#1488)
+
+Llama-3.2-1B has 32 query heads on 8 KV heads of 64 dims. Until #1488 the
+HMMA pair took head dim 128 only, so Llama ran `slm_gqa_w8`. The pair is now
+a template over the head dim. Qwen's two kernels compile to the same SASS as
+before, byte for byte; the head dim 64 pair is two more kernels at the end of
+the table, so earlier op kinds keep their numbers. An operator library
+without them falls back to `slm_gqa_w8`, and `slm_prog_encode` refuses a pair
+built for the other head dim.
+
+`_hmma_dec_hd64` takes 8 M rows (rows times group), which two rows of Llama
+fill. With half the rows of the head dim 128 tile, one CTA writes 32 output
+dims instead of 16 in 8.7 KB of shared memory, so a KV head needs two CTAs.
+`_hmma_pf_hd64` has the prefill grid and block of the head dim 128 kernel.
+
+Bytes read per layer, from the kernel sources, for T positions:
+
+| Kernel | Decode (1 row) | Prefill (64 rows) |
+|---|---|---|
+| `slm_gqa_w8`, Llama | 8192 T (K and V once per query head) | 524288 T, before the mask |
+| `_hd64` pair, Llama | 3072 T (K twice, V once) | 8192 T (four CTAs per KV head) |
+| llama.cpp flash attention, Llama | 2048 T (K and V once) | not compared: its batch is 512 rows |
+| head dim 128 pair, Qwen | 4608 T (K eight times, V once) | 6144 T |
+
+These are reads by the shaders, most of them from the L2. K and V themselves
+are 2048 T bytes per layer for Llama and 1024 T for Qwen, and that much has
+to come from DRAM once they no longer fit in the L2.
+
+The head dim 64 pair has been checked on the host emulator only. Its speed,
+and the choice of two CTAs of 32 dims over four of 16
+(`gqa_bench --shape llama` runs both), are to be measured on the board.
 
 ## Measurements on SLM-OS
 
@@ -328,7 +362,8 @@ Engineering history (#475, 2026-11-07, before #1167):
 - Mma issue cycles over matmul wall time, from known mma counts and the
   measured 3.44 G mma/s: 7.7 percent.
 - MAC share on tensor cores: 99.47 percent, measured while GQA was the
-  only SIMT matmul-class op; since #1167 GQA runs on HMMA for head dim 128.
+  only SIMT matmul-class op; since #1167 GQA runs on HMMA for head dim 128,
+  and since #1488 for 64.
 - On bare metal these counters are programmed through `tegra-soc-hwpm`, not
   nvgpu. Its `hwpm_dbg_regops` log lists 323 register addresses for one
   `ncu` read but no values, so SLM-OS does not read them yet.

@@ -50,6 +50,14 @@ SLM_SASS = {
     # arguments. Appended so every earlier kernel keeps its op kind.
     "slm_rope_norm": [("x", 0x160), ("out", 0x168), ("table", 0x170), ("pos", 0x178), ("nh", 0x180),
                       ("hd", 0x184), ("B", 0x188)],
+    # #1488: the HMMA GQA pair for head dim 64 (Llama-3.2-1B), slm_gqa_w8's
+    # arguments. Appended, as above.
+    "slm_gqa_hmma_dec_hd64": [("q", 0x160), ("k", 0x168), ("v", 0x170), ("pos", 0x178),
+                              ("out", 0x180), ("nhq", 0x188), ("nhkv", 0x18C), ("hd", 0x190),
+                              ("B", 0x194)],
+    "slm_gqa_hmma_pf_hd64": [("q", 0x160), ("k", 0x168), ("v", 0x170), ("pos", 0x178),
+                             ("out", 0x180), ("nhq", 0x188), ("nhkv", 0x18C), ("hd", 0x190),
+                             ("B", 0x194)],
 }
 
 

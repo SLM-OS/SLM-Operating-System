@@ -145,14 +145,23 @@ def gqa_hmma_blocks(cu_path, plan_path):
     assert kernels, "no GQ_KERNEL in " + cu_path
     want = {name: [32, defs[warps], 1] for name, warps in kernels}
     plan = open(plan_path).read()
-    m = re.search(r"if \(sass == SLM_SASS_GQA_HMMA_DEC\) \{(.*?)\} else \{(.*?)\}", plan, re.S)
+    m = re.search(r"if \(sass == p->dec\) \{(.*?)\} else \{(.*?)\}", plan, re.S)
     assert m, "slm_prog.c: GQA HMMA launch branch not found"
     ys = [re.findall(r"l->block_y = (\d+)u?;", body) for body in m.groups()]
     assert all(len(y) == 1 for y in ys), ("slm_prog.c: GQA HMMA block_y", ys)
-    for name, y in zip(("slm_gqa_hmma_dec", "slm_gqa_hmma_pf"), ys):
-        assert name in want, name + " not in " + cu_path
-        assert want[name][1] == int(y[0]), \
-            f"{name}: slm_gqa_hmma.cu has {want[name][1]} warps, slm_prog.c launches block_y {y[0]}"
+    # One pair per head dim (#1488), all launched through that branch. The
+    # decode tile's M rows and output dims must be the kernel's own: a wrong
+    # one leaves output unwritten.
+    pairs = re.findall(r"\{ (\d+)u, SLM_SASS_(\w+), SLM_SASS_(\w+), (\d+)u, (\d+)u \}", plan)
+    assert {p[0] for p in pairs} == {"128", "64"}, ("slm_prog.c: GQA HMMA pairs", pairs)
+    for hd, dec, pf, rows, dims in pairs:
+        for sass, y in zip((dec, pf), ys):
+            name = "slm_" + sass.lower()
+            assert name in want, name + " not in " + cu_path
+            assert want[name][1] == int(y[0]), \
+                f"{name}: slm_gqa_hmma.cu has {want[name][1]} warps, slm_prog.c launches block_y {y[0]}"
+        assert int(dims) == defs["GQ_DS_HD" + hd] and int(rows) == 8 * defs["GQ_NR_HD" + hd], \
+            f"hd {hd}: slm_prog.c has decode rows {rows} dims {dims}, slm_gqa_hmma.cu differs"
     return want
 
 def expected_block(name, gqa):

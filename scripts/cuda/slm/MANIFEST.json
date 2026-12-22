@@ -73,6 +73,74 @@
    "doc": "As slm_gqa_w8 with Q.K^T and P.V on HMMA. hd == 128, B * (nhq/nhkv) <= 16. Prefer this one for decode (#1167)."
   },
   {
+   "name": "slm_gqa_hmma_dec_hd64",
+   "op": "gqa",
+   "tier": "HMMA",
+   "dtype": "FP16",
+   "sass": "slm_gqa_hmma_dec_hd64_shader.sass",
+   "source": "scripts/cuda/slm/slm_gqa_hmma.cu",
+   "code_bytes": 16384,
+   "sha256": "e6a8466bf33a213cf215c6c5727fa64d140d8ab723c3afe5ef3e90d1c2105da7",
+   "grid": "nhkv,hd/32,1",
+   "block": [
+    32,
+    8,
+    1
+   ],
+   "smem_bytes": 8704,
+   "regs": 91,
+   "hmma_instructions": 16,
+   "cbuf0_size": 408,
+   "abi": [
+    {
+     "name": "q",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "k",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "v",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "pos",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 384,
+     "size": 8
+    },
+    {
+     "name": "nhq",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "nhkv",
+     "offset": 396,
+     "size": 4
+    },
+    {
+     "name": "hd",
+     "offset": 400,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 404,
+     "size": 4
+    }
+   ],
+   "doc": "As slm_gqa_hmma_dec for hd == 64, B * (nhq/nhkv) <= 8 (#1488)."
+  },
+  {
    "name": "slm_gqa_hmma_pf",
    "op": "gqa",
    "tier": "HMMA",
@@ -139,6 +207,74 @@
     }
    ],
    "doc": "As slm_gqa_w8 with Q.K^T and P.V on HMMA. hd == 128, any B. Prefer this one for prefill (#1167)."
+  },
+  {
+   "name": "slm_gqa_hmma_pf_hd64",
+   "op": "gqa",
+   "tier": "HMMA",
+   "dtype": "FP16",
+   "sass": "slm_gqa_hmma_pf_hd64_shader.sass",
+   "source": "scripts/cuda/slm/slm_gqa_hmma.cu",
+   "code_bytes": 21376,
+   "sha256": "66151c8a51eda9376cdf9e5bfcaf6718b931a813be95b788a2638837b26acb0e",
+   "grid": "nhkv,ceil(ceil(B*nhq/nhkv/16)/4),1",
+   "block": [
+    32,
+    4,
+    1
+   ],
+   "smem_bytes": 8192,
+   "regs": 100,
+   "hmma_instructions": 24,
+   "cbuf0_size": 408,
+   "abi": [
+    {
+     "name": "q",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "k",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "v",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "pos",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 384,
+     "size": 8
+    },
+    {
+     "name": "nhq",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "nhkv",
+     "offset": 396,
+     "size": 4
+    },
+    {
+     "name": "hd",
+     "offset": 400,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 404,
+     "size": 4
+    }
+   ],
+   "doc": "As slm_gqa_hmma_pf for hd == 64, any B (#1488)."
   },
   {
    "name": "slm_mm_q4k_hmma_b1",
@@ -1328,7 +1464,7 @@
      "size": 4
     }
    ],
-   "doc": "As slm_gqa, positions split across 8 warps. Prefer this one where slm_gqa_hmma_dec/_pf do not apply (hd != 128 or nhq not a multiple of nhkv)."
+   "doc": "As slm_gqa, positions split across 8 warps. Prefer this one where the slm_gqa_hmma_* pairs do not apply (hd other than 64 and 128, or nhq not a multiple of nhkv)."
   },
   {
    "name": "slm_kv_append",
