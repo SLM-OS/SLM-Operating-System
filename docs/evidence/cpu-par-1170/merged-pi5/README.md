@@ -55,6 +55,10 @@ The other prompts, one run each, against `main` `b1`:
 
 ## Energy at the wall plug
 
+**Preliminary: measured on the generic 15 W charger.** The figures include its
+losses and can't be compared with later ones on the official 27 W supply. Energy
+will be measured again after the change of the supply.
+
 Prompts without a pause; energy includes the prefill of each prompt and the
 losses of the supply.
 
@@ -99,10 +103,12 @@ In `b2` the SD card stopped answering during the first `slm load`
 before on another branch). No worker had been started on that boot. The console
 was not recorded at that moment, so the first error is lost. No cause is shown.
 The same image loaded on its next cold boot. The counts, 1 of 2 loads failed on
-the branch and 0 of 2 on `main`, show no difference between the images.
+the branch and 0 of 2 on `main`, show no difference between the images. Later
+failures and all counts: [`../sd-alternating/`](../sd-alternating/README.md).
 
 ## Not done
 
-Three and four threads on the official 27 W supply, five cold boots per
-setting, a 10-minute run and the 10-boot series. A [Jetson
+Three and four threads and energy on the official 27 W supply, five cold boots
+per setting ([stopped at boot 5](../speed-4f933bc2/README.md) by SD card
+failures), a 10-minute run and the 10-boot series. A [Jetson
 check](../jetson/README.md) was made later the same day.

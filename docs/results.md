@@ -353,12 +353,14 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   faster (82.30 tok/s). SLM-OS can use several CPUs since
   [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170): with two
   threads one board decoded at 65.6-69.4 tok/s, 1.47 to 1.55 times the 44.7 of
-  `main` with one, and took 0.196 J per token instead of 0.25 (one boot with two
-  threads, two of `main`; the spread is not explained;
-  [evidence](evidence/cpu-par-1170/merged-pi5/README.md)). With one thread
-  that boot was 2.4-2.6 % slower than `main`; runs of five boots each will show
-  whether the change is the reason. Figures for three and four threads are open
-  too: in a
+  `main` with one (one boot with two threads, two of `main`; the spread is not
+  explained; [evidence](evidence/cpu-par-1170/merged-pi5/README.md)). It took
+  0.196 J per token instead of 0.25, a preliminary figure on a generic 15 W
+  charger; energy will be measured again on the official 27 W supply. With one
+  thread that boot was 2.4-2.6 % slower than `main`; runs of five boots each
+  will show whether the change is the reason (a first series was
+  [stopped](evidence/cpu-par-1170/speed-4f933bc2/README.md) by SD card
+  failures). Figures for three and four threads wait for the 27 W supply too: in a
   [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md) the board,
   on a 15 W supply, reported under-voltage with them.
 - **Several CPUs on the Jetson, a check of one boot, below method:**
