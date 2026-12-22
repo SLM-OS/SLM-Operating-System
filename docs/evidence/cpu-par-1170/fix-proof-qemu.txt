@@ -121,3 +121,29 @@ With #1659 merged, on commit 598f83a6 (QEMU ARM64), one kernel each:
 Without the errors both pass, 3 of 3 runs:
 
   cpu_par forced kill: held 1, kill 1, next prompt 0 in 1304 ms, unload 0: kept while the workers ran, then freed
+
+ERRORS 5 AND 9 ONCE MORE. Commit 00b56c7f changed how both tests see the pages
+go: they count the frees of the model's own pages, no longer all free pages.
+One kernel, one run, on top of commit 01614a0e (QEMU ARM64):
+
+  cpu_par unload, dead caller: freed while the worker ran, then freed
+    FAILED at kernel/tests/test_cpu_par.c:1210
+  [ITER 1/1]  [FAIL] test_unload_waits_for_a_dead_callers_worker (326090 us)
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1339 ms, unload 0: freed while the workers ran, then freed
+    FAILED at kernel/tests/test_cpu_par.c:1429 - freed under a running worker
+  [ITER 1/1]  [FAIL] test_forced_kill_with_workers_in_the_model (1947864 us)
+
+Without the error both pass, 3 of 3 runs on the same commit.
+
+ERROR 4 ONCE MORE. Commit febe929e moved that proof into worker_never_runs().
+There `&& cpu == 0` was added to its test of the CPU (a worker's CPU is never
+0). Same setup as before, one run, on top of commit 01614a0e:
+
+  cpu_par stop 0: CPU 1 stopped, 4 lanes, lost CPUs 0x2, 1 loops redone
+  cpu_par stop 1: CPU 2 stopped, 3 lanes, lost CPUs 0x6, 2 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:312 - the caller never came back from the loop
+  cpu_par stop 2: CPU 3 stopped, 2 lanes, lost CPUs 0xe, 2 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:893
+  [ITER 1/1]  [FAIL] test_workers_on_cpus_that_stop (11063115 us)
+
+Without the error it passed, 1 run, on commit febe929e.
