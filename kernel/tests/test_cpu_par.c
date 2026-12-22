@@ -1445,7 +1445,7 @@ static void test_threaded_prompt_killed(void)
     expect_full_prompt(s);
     const uint64_t whole = timer_get_count() - t0;
     cpu_par_reset_stats();
-    uint32_t inside = 0;
+    uint32_t inside = 0, by_time = 0;
     for (uint32_t i = 0; i < KILLS; i++) {
         prompt.done = false;
         prompt.count = 0;
@@ -1455,16 +1455,28 @@ static void test_threaded_prompt_killed(void)
         task_set_affinity(t, CALLER_CPU);
         t0 = timer_get_count();
         scheduler_add_task(t);
-        while (timer_get_count() - t0 < whole * i / KILLS) {
+        /* Even: at a point in time, which can be in the prefill. Odd: after a
+         * number of tokens, so that some kills are in the decode however the
+         * times vary. */
+        if ((i & 1u) == 0) {
+            while (timer_get_count() - t0 < whole * i / KILLS) {
+            }
+        } else {
+            while (__atomic_load_n(&prompt.count, __ATOMIC_RELAXED) < (i + 1u) / 2u &&
+                   !past(t0, 5000u)) {
+            }
         }
         const int rc = task_kill_deferring(t, generation);
         TEST_ASSERT_TRUE(rc == TASK_KILL_OK || rc == TASK_KILL_GONE || rc == TASK_KILL_ALREADY);
-        inside += !prompt.done && prompt.count > 0 ? 1u : 0u;
+        const bool in_decode = !prompt.done && prompt.count > 0;
+        inside += in_decode ? 1u : 0u;
+        by_time += in_decode && (i & 1u) == 0 ? 1u : 0u;
         expect_full_prompt(s);
     }
     const struct cpu_par_stats st = stats_now();
-    uart_printf("  cpu_par killed prompts: %u of %u in the decode, %u pools reclaimed\n",
-                inside, KILLS, st.reclaimed);
+    uart_printf("  cpu_par killed prompts: %u of %u in the decode (%u by time), "
+                "a whole one %u ms, %u pools reclaimed\n", inside, KILLS, by_time,
+                (uint32_t)(whole * 1000u / timer_get_frequency()), st.reclaimed);
     TEST_ASSERT_TRUE(inside > 0);
     /* The prompt ends between two steps, so the pool was never left claimed. */
     TEST_ASSERT_EQUAL_UINT32(0u, st.reclaimed);
