@@ -161,8 +161,12 @@ Checks: `make test-mm-b1s-emu` runs the source lane by lane on the host
 against an exact reference on random blocks (error at most 8e-7 of the RMS
 for FP32 output) and requires five mutants to fail. `slm gpu opcheck` covers
 it on hardware through the LM head and, where layer 0's is Q6_K, `mm_down`.
-`scripts/cuda/harness/mm_b1s_bench.cu` checks and times it against `_b1`
-under JetPack, with no model file.
+`scripts/cuda/harness/run-mm-b1s-bench.sh` checks and times it against `_b1`
+under JetPack, with no model file. Both kernels are cubins from the host's
+nvcc 12.0 whose code has the sha256 in `MANIFEST.json`, because the board's
+toolkit is CUDA 12.6. The rule for keeping the selection was set before any
+measurement: at least 5 % faster than `_b1` on both LM heads, and no slower
+on either `ffn_down`.
 
 ### RoPE pairing and frequency factors (#1431)
 

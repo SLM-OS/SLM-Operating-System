@@ -12,6 +12,7 @@
 #   3. With nvcc, the cubin is launchable by SLM-OS (oplib-extract.py's rules),
 #      reads nothing below the arguments in cbuf 0 except the two words every
 #      kernel reads, and has no control barrier, because the launch gives none.
+#   4. With nvcc 12.0, the board bundle (mm-b1s-bundle-test.sh).
 #
 # Exit 0 when all of the above hold.
 set -u
@@ -95,6 +96,7 @@ print(f"mm-b1s-emu-test: sm_87 cubin: regs {k['regs']} smem {k['smem']} code {le
       f"HMMA {hmma}: " + ("ok" if not problems else "PROBLEM " + "; ".join(problems)))
 sys.exit(1 if problems else 0)
 EOF
+    bash "$HERE/mm-b1s-bundle-test.sh" "$WORK/bundle" || rc=1
 fi
 echo "mm-b1s-emu-test: $([ $rc = 0 ] && echo PASS || echo FAIL)"
 exit $rc
