@@ -2353,6 +2353,53 @@ static void test_busy_dead_bpmp(void)
     teardown_busy();
 }
 
+/* The EMC refuses while a CPU is busy, until the next try is more than half a
+ * second away. A prompt that starts then does not wait for it, but the ones that
+ * follow it closely each add no try of their own. */
+static void test_busy_failed_raise_and_a_prompt(void)
+{
+    if (cpu_count <= BUSY_CPU) {
+        TEST_IGNORE_MESSAGE("needs 3 CPUs");
+    }
+    setup_busy();
+    jet[EMC].set_rc = -1;
+    start_busy_task(false);
+    /* Tries at 0, 50, 150, 350 and 750 ms, the next at 1550. */
+    for (uint32_t i = 0; i < 1000u && status().raise_failures < 5u; i++) {
+        quiet_sleep_ms(3);
+    }
+    const uint32_t failed = status().raise_failures;
+    jet[EMC].set_rc = 0;
+    const uint64_t t0 = timer_get_count();
+    uint32_t token = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
+    const bool rose = wait_rates(ALL_HIGH);
+    const uint32_t rose_ms = ms_between(t0, jet[EMC].set_at);
+    cpu_boost_end(token);
+    spin.run = false;
+    TEST_ASSERT_EQUAL_UINT32(5u, failed);
+    TEST_ASSERT_TRUE(rose);
+    TEST_ASSERT_TRUE_MESSAGE(rose_ms < 400u, "the prompt waited for the back-off");
+    teardown_busy();
+
+    setup_busy();
+    jet[EMC].set_rc = -1;
+    start_busy_task(false);
+    for (uint32_t i = 0; i < 1000u && status().raise_failures < 5u; i++) {
+        quiet_sleep_ms(3);
+    }
+    for (uint32_t i = 0; i < 20u; i++) {
+        token = cpu_boost_begin_for(CPU_BOOST_ONNX);
+        quiet_sleep_ms(5);
+        cpu_boost_end(token);
+        quiet_sleep_ms(5);
+    }
+    const uint32_t series = status().raise_failures - 5u;
+    spin.run = false;
+    jet[EMC].set_rc = 0;
+    TEST_ASSERT_TRUE_MESSAGE(series >= 1u && series <= 2u, "a try per inference");
+    teardown_busy();
+}
+
 /* ---- Loading and launching a model ---- */
 
 extern void rust_slm_test_hold_at(uint32_t point);
@@ -2853,6 +2900,7 @@ int test_suite_cpu_boost(void)
     RUN_TEST(test_busy_cpu_raises_cpu_and_emc);
     RUN_TEST(test_busy_two_thresholds);
     RUN_TEST(test_busy_dead_bpmp);
+    RUN_TEST(test_busy_failed_raise_and_a_prompt);
     RUN_TEST(test_busy_model_load_raises_cpu_and_emc);
     RUN_TEST(test_busy_cpu_and_a_prompt);
     RUN_TEST(test_busy_quiet_network_is_not_busy);

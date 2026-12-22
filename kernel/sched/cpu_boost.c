@@ -66,9 +66,10 @@
  * - The CPU and the EMC also rise while a CPU is busy, for work that is no
  *   inference: Lua, benchmarks, file copies, network transfers ("Busy CPUs"
  *   below).
- * - A raise that failed is tried again while it is still wanted, with the
- *   restore's waits. A BPMP that answers nothing costs a request 100 ms with
- *   interrupts masked, twice; after that each fails at once (bpmp/mrq.c).
+ * - A raise that failed is tried again while anything still wants it, with the
+ *   restore's waits, and at once for the first holder that begins meanwhile. A
+ *   BPMP that answers nothing costs a request 100 ms with interrupts masked,
+ *   twice; after that each fails at once (bpmp/mrq.c).
  * - The low rate of the EMC is a floor (low_is_floor). BPMP keeps the EMC
  *   higher for some seconds after memory traffic and lowers it by itself:
  *   2133 MHz 1.3 s after a GPU prompt, 665 at 2.2 s, 204 by 3.8 s
@@ -144,6 +145,7 @@ struct boost_domain {
     uint32_t raise_retry_ms;    /* wait before the next raise; 0: none failed,
                                  * or it is not tried again (Pi 5) */
     uint64_t raise_retry_from;  /* when the last raise failed */
+    bool holder_tried;          /* a raise was tried since a holder began */
     uint32_t retry_ms;       /* wait before the next restore; 0: none failed */
     uint64_t retry_from;        /* when the last restore failed */
     /* Governor only: one line from here when a failure starts, not one per
@@ -723,9 +725,16 @@ static void governor_step(void)
         struct boost_domain *d = &boost.domains[i];
         const bool live = is_wanted_high_locked(d, uses);
         const bool idle = !live && hold_over && (busy_hold_over || !d->cfg->for_cpu_work);
-        raise[i] = live && (!d->attempted || (d->raise_retry_ms != 0 &&
-                                              is_past(d->raise_retry_from, d->raise_retry_ms)));
+        /* A raise that failed for a busy CPU is tried at once for a holder that
+         * begins later, once per series of holders as below. */
+        const bool failed = d->raise_retry_ms != 0;
+        raise[i] = live && (!d->attempted || (failed && uses != 0 && !d->holder_tried) ||
+                            (failed && is_past(d->raise_retry_from, d->raise_retry_ms)));
+        if (uses == 0 && hold_over) {
+            d->holder_tried = false;
+        }
         if (raise[i]) {
+            d->holder_tried |= uses != 0;
             d->attempted = true;
             d->attempted_at = timer_get_count();
         } else if (!live && d->attempted && is_past(d->attempted_at, hold)) {
