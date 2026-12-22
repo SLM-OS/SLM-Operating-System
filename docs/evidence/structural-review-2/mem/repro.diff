@@ -1,0 +1,201 @@
+diff --git a/kernel/tests/test_elf.c b/kernel/tests/test_elf.c
+index 0c3324e3..4a9128b2 100644
+--- a/kernel/tests/test_elf.c
++++ b/kernel/tests/test_elf.c
+@@ -324,6 +324,28 @@ static void test_task_create_user_elf_populates_task(void)
+     t->state = TASK_TERMINATED;
+     task_destroy(t);
+ }
++
++#include "uart.h"
++static void test_review_full_table(void)
++{
++    static struct task *fill[MAX_TASKS];
++    int n = 0;
++    while (n < MAX_TASKS && (fill[n] = task_create("fill", (task_entry_t)task_exit, NULL)) != NULL) {
++        n++;
++    }
++    uart_printf("REVIEW: table full after %d tasks; creating user tasks now\n", n);
++    size_t blob_len = (size_t)(user_hello_elf_end - user_hello_elf_start);
++    struct task *a = task_create_user("ut", (task_entry_t)task_exit, NULL, 4);
++    uart_printf("REVIEW: task_create_user -> %p\n", (void *)a);
++    struct task *b = task_create_user_elf("ue", user_hello_elf_start, blob_len, 4);
++    uart_printf("REVIEW: task_create_user_elf -> %p\n", (void *)b);
++    for (int i = 0; i < n; i++) {
++        fill[i]->state = TASK_TERMINATED;
++        task_destroy(fill[i]);
++    }
++    TEST_ASSERT_NULL(a);
++    TEST_ASSERT_NULL(b);
++}
+ #endif /* !PLATFORM_X86_64 */
+ 
+ int test_suite_elf(void)
+@@ -352,6 +374,7 @@ int test_suite_elf(void)
+     RUN_TEST(test_elf_load_user_rejects_garbage);
+     RUN_TEST(test_elf_load_user_rejects_null_args);
+     RUN_TEST(test_task_create_user_elf_populates_task);
++    RUN_TEST(test_review_full_table);
+ #endif
+ 
+     return UnityEnd();
+diff --git a/runtime/src/inference/engine.rs b/runtime/src/inference/engine.rs
+index 49a44339..fdd497e3 100644
+--- a/runtime/src/inference/engine.rs
++++ b/runtime/src/inference/engine.rs
+@@ -1405,6 +1405,7 @@ fn add_swap_operands(a_n: usize, a_ndim: u8, b_n: usize, b_ndim: u8) -> bool {
+ 
+ #[cfg(test)]
+ mod tests {
++    extern crate std;
+     use super::*;
+ 
+     static MNIST: &[u8] = include_bytes!("../../../models/test/mnist.onnx");
+@@ -1457,4 +1458,27 @@ mod tests {
+         }
+         let _ = registry::unload_model(idx);
+     }
++
++    #[test]
++    fn mem_review_swap_between_lease_and_init() {
++        crate::mm::model_mem::ensure_pools_for_tests();
++        registry::init();
++        let idx = registry::load_model(b"m_a", MNIST).expect("load");
++        // run_inference_inner's order: lease, ... , engine.init().
++        let lease = registry::WeightLease::acquire(idx).unwrap();
++        registry::swap_model(idx, b"m_b", MNIST).unwrap();
++        let engine = unsafe { &mut *ENGINE.get() };
++        engine.init(idx).unwrap();
++        let leased = mm::get_ptr(lease.handle()).unwrap() as usize;
++        let used = engine.weight_base as usize;
++        std::println!("REVIEW leased={leased:#x} engine_uses={used:#x} same={}", leased == used);
++        // A second swap / unload while the engine still runs:
++        registry::unload_model(idx).unwrap();
++        let h = mm::alloc_weights(2 << 20).unwrap();
++        let reused = mm::get_ptr(h).unwrap() as usize;
++        std::println!("REVIEW next alloc_weights={reused:#x} reuses engine block={}", reused == used);
++        let _ = mm::free(h);
++        drop(lease);
++        assert_eq!(leased, used, "engine runs on an unleased weight block");
++    }
+ }
+diff --git a/runtime/src/mm/eviction/cacheus.rs b/runtime/src/mm/eviction/cacheus.rs
+index 7e3735d1..e83039f0 100644
+--- a/runtime/src/mm/eviction/cacheus.rs
++++ b/runtime/src/mm/eviction/cacheus.rs
+@@ -399,7 +399,8 @@ impl EvictionPolicy for CacheusSelector {
+             .history
+             .iter()
+             .rev()
+-            .find(|r| r.victim_block_id == block_id)
++            .filter(|r| r.victim_block_id == block_id)
++            .nth(review_skip(was_fault))
+             .cloned();
+         if let Some(record) = found {
+             self.update_weights(&record, was_fault);
+@@ -457,3 +458,15 @@ impl CacheusSelector {
+     /// Number of entries currently retained in the trajectory ring.
+     pub fn trajectory_len(&self) -> usize { self.trajectory.len() }
+ }
++
++fn review_skip(was_fault: bool) -> usize {
++    #[cfg(test)]
++    {
++        use core::sync::atomic::Ordering::Relaxed;
++        if was_fault && super::tracker::REVIEW_FIXED.load(Relaxed) {
++            return super::tracker::REVIEW_SKIP.load(Relaxed) as usize;
++        }
++    }
++    let _ = was_fault;
++    0
++}
+diff --git a/runtime/src/mm/eviction/tracker.rs b/runtime/src/mm/eviction/tracker.rs
+index 1ca2b621..d6975de5 100644
+--- a/runtime/src/mm/eviction/tracker.rs
++++ b/runtime/src/mm/eviction/tracker.rs
+@@ -51,6 +51,8 @@ pub struct ContentKey {
+ 
+ #[derive(Clone, Copy)]
+ struct TrackerEntry {
++    #[cfg(test)]
++    seq: u64,
+     key: ContentKey,
+     evicted_block_id: u32,
+     evicted_at_ns: u64,
+@@ -100,8 +102,10 @@ impl EvictedContentTracker {
+         if self.entries.len() == self.capacity {
+             self.entries.pop_front();
+         }
++        #[cfg(test)]
++        let seq = { let m = unsafe { &mut *core::ptr::addr_of_mut!(REVIEW_SEQ) }; let c = m.entry(evicted_block_id).or_insert(0); *c += 1; *c };
+         self.entries.push_back(TrackerEntry {
+-            key, evicted_block_id, evicted_at_ns: now_ns,
++            key, evicted_block_id, evicted_at_ns: now_ns, #[cfg(test)] seq,
+         });
+     }
+ 
+@@ -133,6 +137,17 @@ impl EvictedContentTracker {
+             .entries
+             .iter()
+             .rposition(|e| e.key == key)?;
++        #[cfg(test)]
++        {
++            use core::sync::atomic::Ordering::Relaxed;
++            REVIEW_FAULTS.fetch_add(1, Relaxed);
++            let id = self.entries[pos].evicted_block_id;
++            if self.entries.iter().skip(pos + 1).any(|e| e.evicted_block_id == id) {
++                REVIEW_MISATTR.fetch_add(1, Relaxed);
++            }
++            let m = unsafe { &*core::ptr::addr_of!(REVIEW_SEQ) };
++            REVIEW_SKIP.store(m[&id] - self.entries[pos].seq, Relaxed);
++        }
+         let entry = self.entries.remove(pos)?;
+         Some(entry.evicted_block_id)
+     }
+@@ -245,3 +260,15 @@ mod tests {
+         assert_eq!(rest.first().copied(), Some(10 + cap as u32));
+     }
+ }
++
++#[cfg(test)]
++pub static REVIEW_FAULTS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
++#[cfg(test)]
++pub static REVIEW_MISATTR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
++
++#[cfg(test)]
++pub static mut REVIEW_SEQ: alloc::collections::BTreeMap<u32, u64> = alloc::collections::BTreeMap::new();
++#[cfg(test)]
++pub static REVIEW_SKIP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
++#[cfg(test)]
++pub static REVIEW_FIXED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+diff --git a/runtime/src/mm/weight_cache.rs b/runtime/src/mm/weight_cache.rs
+index a6d97b43..ded092f8 100644
+--- a/runtime/src/mm/weight_cache.rs
++++ b/runtime/src/mm/weight_cache.rs
+@@ -504,6 +504,26 @@ mod tests {
+         eviction::reset_to_default();
+     }
+ 
++    #[test]
++    fn mem_review_misattribution() {
++        use core::sync::atomic::Ordering::Relaxed;
++        use crate::mm::eviction::tracker::{REVIEW_FAULTS, REVIEW_MISATTR};
++        for fixed in [false, true] { for s in 0..scenario_count() {
++            crate::mm::eviction::tracker::REVIEW_FIXED.store(fixed, Relaxed);
++            for pool in [eviction::PoolType::Weight, eviction::PoolType::Workspace] {
++                eviction::set_eviction_policy_for_pool(pool, make_policy_by_name("cacheus").unwrap());
++            }
++            unsafe { (*core::ptr::addr_of_mut!(crate::mm::eviction::tracker::REVIEW_SEQ)).clear(); }
++            REVIEW_FAULTS.store(0, Relaxed); REVIEW_MISATTR.store(0, Relaxed);
++            assert_eq!(reset(128, 64, b"x\0", 2048, false), 0);
++            let r = run_scenario(s).unwrap();
++            std::println!("REVIEW fixed={fixed} s{} {} faults={} fault_feedback={} newer_record_same_slot={}", s,
++                std::str::from_utf8(scenario_name(s)).unwrap(), r.faults,
++                REVIEW_FAULTS.load(Relaxed), REVIEW_MISATTR.load(Relaxed));
++        } }
++        eviction::reset_to_default();
++    }
++
+     /// #1442: a replay must not depend on how fast the board runs it.
+     /// CACHEUS learns online from the evicted-content tracker, which
+     /// stamps and expires entries on wall-clock time (200 ms window), not

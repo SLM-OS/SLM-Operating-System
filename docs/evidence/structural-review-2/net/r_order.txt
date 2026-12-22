@@ -1,0 +1,46 @@
+boot True
+True O] MAC address: 52:54:00:12:34:56
+[INFO] Link status: UP
+[INFO] VirtIO-Net IRQ 79 registered
+[INFO] VirtIO-Net driver initialized
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: 52:54:00:12:34:56
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+Network initialized successfully
+slmos> 
+True ifconfig 10.0.2.15 255.255.255.0 10.0.2.2
+[INFO] Static IP set on eth0: 10.0.2.15
+IP set to 10.0.2.15 on eth0
+slmos> 
+True sshd start 22
+[SSHD] host key: generated + persisted to /mnt/files/etc/ssh/host_ed25519_key
+[WOLFHEAP] 48 MB wolfssl heap online at 0x60000000
+[SSHD] listening on port 22
+sshd: listening on port 22
+slmos> 
+synack [(18, 65535), (18, 65535)]
+after banner                 peer-acked=15 adv-window=65520 flags=24
+in-order segment             peer-acked=1471 adv-window=65535 flags=16
+in-order segment             peer-acked=2927 adv-window=64079 flags=16
+in-order segment             peer-acked=4383 adv-window=65535 flags=16
+in-order segment             peer-acked=5839 adv-window=64079 flags=16
+in-order segment             peer-acked=7295 adv-window=65535 flags=16
+in-order segment             peer-acked=8751 adv-window=64079 flags=16
+in-order segment             peer-acked=10207 adv-window=65535 flags=16
+in-order segment             peer-acked=11663 adv-window=64079 flags=16
+in-order segment             peer-acked=13119 adv-window=65535 flags=16
+in-order segment             peer-acked=14575 adv-window=64079 flags=16
+idle +5s                     peer-acked=14575 adv-window=64079 flags=16
+idle +10s                    peer-acked=14575 adv-window=64079 flags=16
+idle +15s                    peer-acked=14575 adv-window=64079 flags=16
+idle +20s                    peer-acked=14575 adv-window=64079 flags=16
+idle +25s                    peer-acked=14575 adv-window=64079 flags=16
+idle +30s                    peer-acked=14575 adv-window=64079 flags=16
+one more in-order segment    peer-acked=16031 adv-window=65535 flags=16
+new segment acked: True sent 16031
+sshd status
+sshd: running port=22 accepted=1 kex_ok=0 kex_fail=0 active=1
+slmos> 
