@@ -22,6 +22,28 @@ on every boot. The tables made from these files are in
 The runs follow `METHOD.md` of the five-boot baseline (`50548717`), both on
 branch `perf/1541-warm-reset`, with two boots instead of five.
 
+## `merged/`: confirmation with #1712 merged in
+
+Two more cold power-on boots the same evening, one for checks and one for speed,
+neither repeated: git `da0d6d3d`, sha256
+`bdd50aaecc137e9e9ffb813cd03e3177fca64741274193ae42250a08f5210b9b`, same flags
+and clocks. It is a confirmation, not a published figure.
+
+| File | Content |
+|---|---|
+| `merged/boot-a/` | as `boot-a/` above, without a profiled prompt |
+| `merged/decode/` | as `decode/` above, one boot |
+| `merged/confirm.py`, `merged/confirm.txt` | the pass bars, set before the run, and the result: all 20 checks pass |
+
+From the directory of this file, this prints the result again:
+
+```bash
+python3 merged/confirm.py merged/decode decode/slmos-1.txt merged/boot-a/serial-*.txt
+```
+
+After its checks, the checks boot was also used for a control run for another
+PR; that output is not part of this check and is left out.
+
 ## `BAD` in the opcheck lines
 
 `slm gpu opcheck` reports 0 failed on both models, yet five lines of the form
@@ -41,5 +63,5 @@ branch `perf/1541-warm-reset`, with two boots instead of five.
 
 ## Scrubbing
 
-The board's MAC address is replaced with `MAC` in the three boot logs, two lines
+The board's MAC address is replaced with `MAC` in the five boot logs, two lines
 each. No file held a hostname. Nothing else was changed.

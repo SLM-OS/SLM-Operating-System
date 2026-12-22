@@ -309,9 +309,25 @@ Unprofiled speed, greedy: the median of each boot's five warm runs, then median
 | Llama | p1 / L512 / L2048 | 95 / 747 / 6214 | 90 / 727 / 6135.5 |
 
 The first token comes sooner because every prompt step ran the LM head. With
-#1166 (PR #1712) only the last prompt step does, so this gain shrinks to one
-head launch, about 1.7 ms (Qwen) and 2.5 ms (Llama), whatever the prompt
+#1166 (PR #1712) only the last prompt step does, so this gain should shrink to
+one head launch, about 1.7 ms (Qwen) and 2.5 ms (Llama), whatever the prompt
 length. The decode gain stays.
+
+**Confirmation with #1166 merged in.** Image `da0d6d3d`, one cold boot for
+checks and one for speed. This confirms that the merge kept both gains; one
+boot is not a published figure:
+
+| Model | p1 / L512 / L2048 | #1166 alone (two boots) | This kernel alone (two boots) | Both (one boot) |
+|---|---|---|---|---|
+| Qwen | decode, tok/s | 53.93 / 53.36 / 51.17 | 62.29 / 61.52 / 58.64 | 62.59 / 61.82 / 58.91 |
+| Qwen | first token, ms | 70 / 483 / 1973 | 75 / 553 / 2270.5 | 68 / 481 / 1973 |
+| Llama | decode, tok/s | 58.02 / 50.51 / 33.99 | 73.06 / 61.53 / 38.64 | 73.23 / 61.65 / 38.72 |
+| Llama | first token, ms | 86 / 678 / 5923 | 90 / 727 / 6135.5 | 83 / 676 / 5906 |
+
+Against #1166 alone the first token is 2 to 3 ms sooner on p1 and L512, as
+expected. On L2048 it is not: 0 ms on Qwen and 17 ms on Llama, which was not
+looked into. Opcheck reports 0 failed, outcheck is identical on both boots, and
+all six texts are again the baseline's.
 
 All six texts equal the baseline's, `slm gpu opcheck` reports 0 failed on both
 models and `slm outcheck` is identical on all three boots.

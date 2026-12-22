@@ -540,6 +540,11 @@ static void test_encode_kernels(void)
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
     op.dim[1] = 20452226;
     TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    /* The encoder also adds the address's offset from 16 bytes, at most 15. No
+     * case can show that: extents are multiples of 210, and the largest one
+     * that fits leaves more room than that. With another block size it could
+     * matter, and this fails. */
+    TEST_ASSERT_TRUE(UINT32_MAX % 210u >= 15u);
     /* The extent is computed in 64 bits: this one is 0 modulo 2^32. */
     op.dim[0] = 1u << 31;
     op.dim[1] = 1u << 31;
