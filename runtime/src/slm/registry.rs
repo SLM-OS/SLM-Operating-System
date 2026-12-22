@@ -459,7 +459,7 @@ pub fn recover_killed_holder() -> bool {
     let Some(guard) = SLM_LOCK.take_over_gone() else {
         return false;
     };
-    let writing = WRITING.swap(0, Ordering::Relaxed);
+    let writing = WRITING.load(Ordering::Relaxed);
     if writing != 0 {
         // SAFETY: lock held (`guard`), index from SlotWrite. `write` drops
         // nothing: the old bytes may not be a whole LoadedSlm.
@@ -467,6 +467,10 @@ pub fn recover_killed_holder() -> bool {
             let slot = core::ptr::addr_of_mut!(SLOTS).cast::<Option<LoadedSlm>>().add(writing - 1);
             core::ptr::write(slot, None);
         }
+        // Only now: this task can be killed here too, and the next one to
+        // take the lock over must then empty the slot again.
+        compiler_fence(Ordering::SeqCst);
+        WRITING.store(0, Ordering::Relaxed);
     }
     drop(guard);
     true

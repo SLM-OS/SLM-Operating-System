@@ -324,7 +324,7 @@ PCIe block is not powered. The codes are in
 | The shell's own task, or an idle task | Refused |
 | Created but never queued | Refused after up to 1 s; it belongs to the task that created it |
 | Already terminated, or gone before the kill | Reported, not an error |
-| Inside an SLM prompt (`slm prompt`, `slm ask`, the slm-runner, Lua) | Asked to stop, as `slm stop` does. The prompt gives back the prompt gate, its session, the model registry lock and its memory by its normal return path, then the task ends. The command waits up to 20 s for that, 5 s if the session was launched with `--gpu cpu` (#1636) |
+| Inside an SLM prompt (`slm prompt`, `slm ask`, the slm-runner, Lua) | Asked to stop, as `slm stop` does. The prompt gives back the prompt gate, its session, the model registry lock and its memory by its normal return path, then the task ends. The command waits up to 20 s for that, 5 s if the session is on the CPU path (launched with `--gpu cpu`, or fallen back to it) (#1636) |
 | Inside a prompt that does not stop in that time | Killed by force, reported by the command and by a `[WARN]` line on the console. The prompt gate and the registry lock are given back; the session is lost and answers `needs a reload` until `slm close <session>`, then `slm launch`. Its memory stays taken until a reboot (#1641) |
 | Inside a prompt that does not stop and that took a `pi_mutex` there | `Kill pending`: it cannot be forced, and ends when its prompt does |
 

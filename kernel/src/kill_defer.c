@@ -289,6 +289,7 @@ static bool kd_force(struct task *t, uint32_t generation, uint32_t waited_ms,
         if (!last_try) {
             return false;       /* perhaps for a moment only */
         }
+        waited_ms += KD_FORCE_RETRY_MS;
         break;
     default:
         break;

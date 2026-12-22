@@ -744,7 +744,7 @@ pub fn recover_killed() -> u32 {
             l.snapshot.busy = false;
             l.snapshot.state = SessionState::NeedsReload;
             // `slm stats` must not show a prompt running for ever.
-            l.telemetry.prompt_end(StopReason::Stopped as u32, l.snapshot.kv_len);
+            l.telemetry.prompt_lost(StopReason::Stopped as u32, l.snapshot.kv_len);
             *slot = Slot::Lost(l);
             marked |= 1 << i;
         }

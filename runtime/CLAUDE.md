@@ -244,8 +244,11 @@ unwinding). `lock_yielding` therefore records the holder's task token
 (#1641). The caller must then repair what the dead holder may have left
 half-changed: `slm::registry` empties a slot whose `SlotWrite` was open. Only
 `slm::registry` and the prompt gate (`ffi_cb::HOLDER`) are recovered this
-way; code that holds another lock in a task a user can kill runs in
-`kernel_ffi::kill_deferred`.
+way. Running in `kernel_ffi::kill_deferred` only delays a kill: after the
+bound the task is stopped where it is, and any other `lock_yielding` lock it
+holds then stays held, with its waiters asleep for ever. No SLM section takes
+another one today; a new one needs its own recovery in
+`rust_slm_recover_killed()`.
 
 `lock_yielding` yields 16 times (`SLEEP_AFTER_YIELDS`), then sleeps 1 ms
 per attempt: the scheduler is strict priority per CPU, so a waiter that
