@@ -1,0 +1,12 @@
+[100%] Linking C executable slmos.elf
+/opt/arm-gnu-toolchain/bin/../lib/gcc/aarch64-none-elf/13.3.1/../../../../aarch64-none-elf/bin/ld: CMakeFiles/slmos.elf.dir/kernel/tests/test_harness.c.obj: in function `harness_run_suites':
+test_harness.c:(.text+0x150c): undefined reference to `test_suite_pd_witness'
+test_harness.c:(.text+0x150c): relocation truncated to fit: R_AARCH64_CALL26 against undefined symbol `test_suite_pd_witness'
+collect2: error: ld returned 1 exit status
+gmake[4]: *** [CMakeFiles/slmos.elf.dir/build.make:5860: slmos.elf] Error 1
+gmake[3]: *** [CMakeFiles/Makefile2:102: CMakeFiles/slmos.elf.dir/all] Error 2
+gmake[2]: *** [Makefile:91: all] Error 2
+make[1]: *** [Makefile:488: _kernel-build] Error 2
+flock: getting lock took 0.000002 seconds
+flock: executing make
+make: *** [Makefile:478: kernel] Error 2

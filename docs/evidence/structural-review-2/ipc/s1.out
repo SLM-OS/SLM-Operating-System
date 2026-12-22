@@ -1,0 +1,121 @@
+CON> net init ok
+net init
+Initializing network...
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing VirtIO-Net driver...
+[INFO] VirtIO-Net found at 0xa003e00 (mmio version=2)
+[INFO] Device features: 0x10130bf8024
+[INFO] VirtIO queue 0 initialized: size=256
+[INFO] VirtIO queue 1 initialized: size=256
+[INFO] MAC address: 52:54:00:12:34:56
+[INFO] Link status: UP
+[INFO] VirtIO-Net IRQ 79 registered
+[INFO] VirtIO-Net driver initialized
+[INFO] Network interface initialized: eth0 (virtio-net-mmio)
+[INFO]   MAC: 52:54:00:12:34:56
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+Network initialized successfully
+slmos> [INFO] DHCP bound on eth0: IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+
+CON> telnetd start ok
+CON> component run counter ok
+CON> component status counter ok
+CON> component list ok
+component list
+Registered Components: 1
+  Idx  Name                 Version   Type        State       Pri
+  ---  ----                 -------   ----        -----       ---
+    0  counter              1.0       service     running     norm
+slmos> 
+CON> msg subscribe topic0 0 ok
+CON> msg subscribe topic1 0 ok
+CON> msg subscribe topic2 0 ok
+CON> msg subscribe topic3 0 ok
+CON> msg subscribe topic4 0 ok
+CON> msg subscribe topic5 0 ok
+CON> msg subscribe topic6 0 ok
+CON> msg subscribe topic7 0 ok
+CON> msg subscribe topic8 0 ok
+CON> msg subscribe topic9 0 ok
+CON> component swap counter counter ok
+component swap counter counter
+Hot-swap: component 'counter' not found
+Command returned error: -1
+slmos> 
+CON> msg list ok
+msg list
+Message Router (0 topics):
+  (no topics)
+slmos> 
+CON> lua -e "n=0; slm.msg_subscribe('tt',function(t,d) n=n+1; slm.yield() end); slm.msg_publish('tt','x'); slm.yield(); print('CALLS',n)" ok
+lua -e "n=0; slm.msg_subscribe('tt',function(t,d) n=n+1; slm.yield() end); slm.msg_publish('tt','x'); slm.yield(); print('CALLS',n)"
+[lua msg_subscribe] callback error: C stack overflow
+CALLS	198
+slmos> 
+h=slm.msg_subscribe('zz',function() end) print('H',h)
+H	2
+>>> 
+for i=1,9999 do t[#t+1]=string.rep('x',8192)..i end
+Lua error: not enough memory
+>>> 
+for i=1,9999 do t[#t+1]=string.rep('x',2048)..i end
+Lua error: not enough memory
+>>> 
+for i=1,9999 do t[#t+1]=string.rep('x',1024)..i end
+Lua error: not enough memory
+>>> 
+for i=1,9999 do t[#t+1]=string.rep('x',256)..i end
+Lua error: not enough memory
+>>> 
+CON> lua -e "print(41+1)" TIMEOUT
+lua -e "print(41+1)"
+PANIC: unprotected error in call to Lua API (not enough memory)
+Lua abort called
+[INFO] Task 'shell' (id=7) exiting
+
+CON> mem TIMEOUT
+
+ÿûÿûÿýÿý
+SLM-OS Debug Shell (tcp)
+Type 'help' for available commands.
+
+slmos> uptime
+Uptime: 0:01:02
+slmos> 
+lua-admin -e "print(2)"
+Failed to create Lua state
+Failed to initialize Lua
+Command returned error: -1
+slmos> 
+uptime
+Uptime: 0:01:09
+slmos> 
+ÿûÿûÿýÿý
+SLM-OS Debug Shell (tcp)
+Type 'help' for available commands.
+
+slmos> uptime
+Uptime: 0:01:14
+slmos> 
+sync
+sync: no errors, but /mnt/files is a RAM disk: its files are lost at a reset or power-off
+slmos> 
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  5157
+   2  idle_3           RUNNING       4    3  1
+   3  idle_1           RUNNING       4    1  2
+   4  idle_2           RUNNING       4    2  1
+  10  shell-tcp1       READY         0    0  8745
+   6  net_pump         READY         0    0  7422
+  11  shell-tcp2       READY         0    0  2057
+  12  shell-tcp3       RUNNING       0    0  932
+
+slmos> 

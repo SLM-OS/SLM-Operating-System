@@ -1,0 +1,19 @@
+== mv a directory into itself
+put 0
+  ls /: d
+  ls /d: keep.txt
+littlefs_rename(/d, /d/sub) = 0
+  ls /:
+  ls /d: error -2
+stat /d/keep.txt = -2
+after remount:   ls /:
+== handle generation
+read 32767 of a good file returned -1
+read 65536 of a good file returned -1
+read 98305 of a good file returned -1
+read 131074 of a good file returned -1
+read 131075 of a good file returned -1
+read 131076 of a good file returned -1
+200000 reads: 68930 failed
+put_file now: -12
+200000 dir opens: 68929 failed, first at 32768

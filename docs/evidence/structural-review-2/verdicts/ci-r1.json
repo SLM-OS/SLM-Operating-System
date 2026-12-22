@@ -1,0 +1,114 @@
+{
+ "area": "ci",
+ "verdicts": [
+  {
+   "id": "CI-1",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "Code is as stated. test_harness.c is in TEST_SOURCES (CMakeLists.txt:1198-1200) and add_executable links TEST_SOURCES into every image (CMakeLists.txt:1515-1517). test_harness.c:292-296 and 297-302 call test_suite_pd_witness / test_suite_lockdep under CONFIG_PD_WITNESS / CONFIG_LOCKDEP only, and :495-497 test_suite_lockdep_final; those macros are defined whenever the option is ON (CMakeLists.txt:361, 406). The only definitions are kernel/tests/test_pd_witness.c:93 and test_lockdep.c:580,616, added only under ENABLE_BOOT_TESTS (CMakeLists.txt:1525-1537). No stub exists (git grep). Reviewer logs o-qlockdep.log:1421-1425, o-qpdw.log:1421, o-pi5diag.log:1433-1435 show exactly those undefined references and make exit 2; o-pi5rest.log links. The commands are documented at CLAUDE.md:201, docs/lockdep.md:66, docs/testing.md:1079-1080. No issue or PR covers it (searched lockdep/PD_WITNESS link terms; origin/main is one docs commit ahead, f8c8a987). Not rebuilt by me: the code reading is conclusive. Debug-only option, so P2, not P1.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "CI-2",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "scripts/check-c8-guard.py has no rule on tegra_pcie_c8_access_begin/_powered_begin/_end: its four rules are check_shell (:90-105), check_rtl on rtl8169_refresh_rc_state only (:108-115), check_main (:118-129) and the window-name allow-list (:34-42, eth_rtl8169.c at :41). I reran the mutation: a copy of eth_rtl8169.c with every begin/end replaced (0 identifiers left, 18 lines before) passed `check-c8-guard.py --root TREE --rtl <copy>` with rc=0 and no output; removing the brackets does remove the protection the rule describes (eth_rtl8169.c:348, 609, 1490 are real bracket sites). eth_rtl8169.c is Jetson-only (CMakeLists.txt:1148) and no kernel test references the brackets apart from test_pcie_tegra_cold.c. The claim about the promise is fair but slightly generous: the script's own docstring (:11-21) states exactly what it checks; the overstatement is in CLAUDE.md:339 and docs/jetson-bringup.md:214 ('no C8 or NIC MMIO outside the guard'). No live fault, and the consequence needs a future bad edit plus a C8 power-off racing that path, so P3.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "CI-3",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "kernel/tests/test_vmm.c:388-403 has no assertion and ends in TEST_IGNORE_MESSAGE unconditionally; :355-361 and :369-375 likewise. vmm.c:1064 invalidates then frees pages (:1066-1078), so it does depend on the broadcast. Mutation checked: m2.diff changes only the five TLBI opcodes; objdump of the reviewer's m2.elf shows `tlbi aside1` where base.elf has `tlbi aside1is` and 2 IS-form TLBIs left in the image against 10. The mutation is real under QEMU TCG: ~/slmos-ref/qemu/v8.2.2/helper.c:4896-4907 flushes all CPUs for vae1is and only the current CPU for vae1 unless HCR.FB forces broadcast. run-m2.log: qemu rc=0, '[PASS] All test suites passed!', 3523 '  [PASS]' lines, 0 FAIL, 29 IGNORE, identical to run-base2.log; test_tlb_broadcast_all_cpus is IGNORE with '4 CPUs online' printed. So a per-CPU TLB cache exists in the test environment and nothing looks at it. The limit is announced in the test's own comment and IGNORE text, no current defect, and the reviewer did not show a user-visible failure: a test gap, P3. No tracker issue found (searched test name, TLB broadcast, shootdown).",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "CI-4",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "Makefile:23-27 sets AI_SCHED ON for RASPI5/JETSON only; CMakeLists.txt:2575-2603 sets work stealing ON for x86-64, Pi 5, Jetson and OFF for QEMU ARM64 (comment records that this was chosen to keep make test green, which is the gap itself, not a decision to leave the board configuration untested). build-matrix.yml:186-213 has exactly the four qemu-test rows described; AI_SCHED appears in no workflow step and in scripts/ci only as build cells (build_matrix.py:69-74). My own preprocessor-stack script over kernel/tests/*.c gives the same numbers: 86 tests only under CONFIG_AI_SCHEDULER (77 test_scheduler.c, 5 test_hailo.c, 2 test_s5_l6.c, 1 each test_inference_device.c and test_blob_autoload.c) and 5 only under CONFIG_WORK_STEALING, four of them in test_steal_races.c; test_work_stealing_distributes_load is in test_integration.c, which x86-64 does not run (test_harness.c:492-494). run-aiws.log: rc 0, 3618 PASS, 0 FAIL, 25 IGNORE, so the row is addable. No open issue asks for the row. Concrete cost shown by history (#1260, #1232 are WORK_STEALING=ON-only failures in the snapshot). P2: a structural hole in the gate for the shipped configuration, no current failure.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "CI-5",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "scripts/test-verdict.sh:42 passes on rc plus the all-passed line and never reads IGNORE lines; the only ignored-test checks in the Makefile are for the filtered targets (Makefile:2294, 2397). test_sdhci.c:64-66 and test_kernel_cmd.c:293-295 skip on a missing controller. run-nosd.log: rc 0, all-passed line present, 43 IGNORE of which 14 'sdhci-pci not present'. 321 TEST_IGNORE sites confirmed by grep. The finding states its own limits (test-files-persist would catch total SDHCI loss), and no escaped defect is shown, so this is a missing backstop: P3. No duplicate found (#1214 is about one test's IGNORE message, not the verdict).",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "CI-6",
+   "verdict": "narrow",
+   "severity": "P3",
+   "reason": "Reproduced: classify.sh on the 0-byte file and on panic.txt prints 'not in known list: none' and exits 0 (panic one prints 'halts: 2'). status is set only at classify.sh:72; the summary (:77) and halts (:82) are print-only. But open issue #1463 ('classify.sh misses a failing test that prints no [FAIL] <name> line', P3) already records the same root cause, that the exit status comes only from [FAIL] lines and ignores the summary, and docs/testing.md:518-519 cites it next to the exit-0 definition. The script header (:22-25) also documents the status exactly as implemented and prints halts for the reader. What is new is the case with no summary line at all (crash, hang, empty or truncated capture), which #1463's proposed fix (compare with the 'N total failure(s)' figure) would not necessarily flag.",
+   "corrected_claim": "Extension of open #1463, not a separate defect: classify.sh also exits 0 when a capture has no suite summary line or contains halt lines (empty, truncated, panicked), because its exit status uses only [FAIL] lines; the fix for #1463 should require the summary line and zero halts.",
+   "needs": ""
+  },
+  {
+   "id": "CI-7",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "build_matrix.py:10-11 makes the 'one cell per build option' statement and :26-27 says the defaults were copied by hand. All twelve named options are CMake option()s and none appears anywhere in build_matrix.py (grep count 0 each, including ALIASES and NOT_BUILDABLE at :165-189); test-ci-cells.py does not read CMakeLists.txt. RACE_INJECT and NET_IPERF3D_AUTOSTART are in the wide cells (Makefile:1900-1905), SWO_DIAG/RACE_INJECT/SWITCH_CHECK in test targets, as the finding allows ('other jobs build some'); PMM_CHECK, FAULT_DUMP_SELFTEST, PROMOTE_HAMMER_SWITCH and HEAP_STATS appear in no workflow step or wide argument. #1597 (closed) confirms unbuilt cells rotted before. The only currently broken configurations are the two in CI-1, so this must not be counted as a second defect: what stands alone is the unenforced completeness claim. P3.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "CI-8",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "scripts/jetson-uefi-deploy.sh:215-234 checks MZ and the PE signature only; :257-262 defaults to build/kernel/slmos.bin, and no line reads a platform or build id from the image (grep for platform/JETSON/strings). A QEMU_VIRT image starts with MZ (work-ci/tree/build/kernel-test/slmos.bin). The effect on the board is untested, the trigger is an operator mistake outside the deploy skill, CLAUDE.md already prescribes per-board build directories and a `kernel status` sha check, and the previous image is kept as .prev: P3. No tracker issue found.",
+   "corrected_claim": "",
+   "needs": ""
+  }
+ ],
+ "improved_checked": [
+  {
+   "what": "CI gates merges: 1 workflow, 118 cells, 8 required checks",
+   "holds": true,
+   "note": "git ls-tree c69438a2 .github/workflows is empty; build_matrix.py json gives 118 cells; ruleset 29858829 is active, created 2026-12-17, 0 bypass actors, strict, 8 contexts that match the job ids in build-matrix.yml."
+  },
+  {
+   "what": "Tests: kernel/tests .c 103 -> 142, Rust #[test] 317 -> 451",
+   "holds": true,
+   "note": "Both pairs reproduced with git ls-tree / git grep -c."
+  },
+  {
+   "what": "Ignored tests in a default ARM64 run: 29, 3523 [PASS] lines",
+   "holds": true,
+   "note": "run-base2.log: 3523 lines starting '  [PASS]', 29 '  [IGNORE]', 0 FAIL. (A loose grep for [PASS] anywhere gives 3666.) The old-commit figure of 17 was not rechecked."
+  },
+  {
+   "what": "Supply chain: actions pinned by SHA, toolchain sha256, Rust pinned",
+   "holds": true,
+   "note": "20 of 20 `uses:` lines carry a 40-hex SHA; build-matrix.yml:89 runs sha256sum -c on the ARM toolchain; rust-toolchain.toml channel 1.94.1."
+  },
+  {
+   "what": "Pass verdict needs QEMU's exit code and the suite's final line",
+   "holds": true,
+   "note": "scripts/test-verdict.sh:32 and :42 (exact-line match, rc compared). run-m1.log not opened."
+  }
+ ],
+ "ci_history_checked": {
+  "statement": "CI and make test green on main for two weeks (since 2026-12-08) without a flaky rerun",
+  "holds": false,
+  "package_verdict_confirmed": true,
+  "runs_checked": [
+   "49723182646 schedule main 12a6f691 success attempt 1 (2026-12-16)",
+   "49198908877 schedule main a81f8838 success attempt 1; its job 151351651216 x86-wide concluded failure in step 'GSP firmware (X86_64)' while the run stayed green",
+   "49981552142 pull_request bug/1556 success attempt 1; #1597 body takes its 10 failing cells on main 3e9ba45f from this run",
+   "47953260721 pull_request lock/L0-litmus failure attempt 1; failed job qemu-test-default, step make test",
+   "50003320401 pull_request bug/files-freeze success on attempt 2; attempt 1 failed qemu-test-NET_SSHD=ON in make test",
+   "50023758823 pull_request docs branch failure attempt 1; qemu-test-default failed in make test",
+   "49605431432 pull_request sched/integration failure attempt 1",
+   "48164997768 pull_request labctl/custody-power success on attempt 2",
+   "50957792538 pull_request fix/1543-input-wait success on attempt 2"
+  ],
+  "note": "gh run list --event schedule since 2026-12-08: 15 nightly runs, 14 success on attempt 1 and one cancelled (47954804069, bbdda8a1, 2026-12-08T00:33Z); six of the 14 are on a81f8838 (2026-12-08 to 12-14). So no nightly on main was red or rerun, but (a) before the 2026-12-17 gate a failed cell left the run green (job 151351651216 above; #1597), so only the five nightlies from 2026-12-17T17:14Z prove a fully passing matrix, about five days, not two weeks; (b) CI has no push trigger, so there is no run per merge; (c) on pull requests into main in the window, flaky test failures did occur (47953260721 #1367, 50003320401, 50023758823) and 13 runs passed only on a second attempt, most from apt (#1549, open); (d) local make test on main is unrecorded and open flaky-test issues fall in the window (#1492 2026-12-08, #1666 2026-12-22, #1367). My count today is 251 runs (176 first-attempt success, 13 second-attempt success, 4 failure, 58 cancelled); the package's 249/174 differs only by two runs created since. The package's answer 'No' is correct."
+ },
+ "overall": "FAIL"
+}
