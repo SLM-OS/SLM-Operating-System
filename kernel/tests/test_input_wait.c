@@ -79,7 +79,6 @@ static struct {
     volatile bool started;
     volatile bool done;
     volatile int rc;                /* last read_buf result */
-    volatile uint8_t mark_before;   /* input_wait when the reader began */
     char buf[512];
     struct task *task;
     uint32_t generation;
@@ -98,7 +97,8 @@ static char console_read(void)
 static void reader_entry(void *arg)
 {
     (void)arg;
-    rd.mark_before = task_current()->input_wait;
+    /* The slot can come with the mark of a killed task (#1665). */
+    task_input_wait_end(0);
     __atomic_store_n(&rd.started, true, __ATOMIC_RELEASE);
     while (rd.got < rd.want) {
         int n = 1;
@@ -340,9 +340,8 @@ static void test_telnet_kill_during_the_wait(void)
     start_reader(4u);
     wait_asleep();
     /* The wait set no input_wait mark (#1047). A killed reader would leave
-     * it in the task slot, and the slot's next task would count as idle.
-     * Compared with the value before: the slot may come with a mark. */
-    TEST_ASSERT_EQUAL_UINT8(rd.mark_before, rd.task->input_wait);
+     * it in the task slot, and the slot's next task would count as idle. */
+    TEST_ASSERT_EQUAL_UINT8(0, rd.task->input_wait);
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(rd.task, rd.generation));
     TEST_ASSERT_FALSE(rd.done);
 
