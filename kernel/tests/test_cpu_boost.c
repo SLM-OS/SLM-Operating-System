@@ -1276,7 +1276,8 @@ static void test_boost_without_a_backend(void)
 
 #define GPU     0u
 #define EMC     1u
-#define JET_HOLD_MS     120u
+#define JET_HOLD_MS     60u
+#define JET_LONG_HOLD_MS 120u   /* where a late wake-up must not outlast it */
 
 static const uint32_t jet_low[2] = { CPU_BOOST_GPU_LOW_HZ, CPU_BOOST_EMC_LOW_HZ };
 static const uint32_t jet_high[2] = { CPU_BOOST_GPU_HIGH_HZ, CPU_BOOST_EMC_HIGH_HZ };
@@ -1536,21 +1537,22 @@ static void test_jet_lowers_after_every_prompt_exit(void)
  * hold counts from the end of the last one. */
 static void test_jet_back_to_back_prompts_keep_the_clocks(void)
 {
-    setup_jet();
+    setup_jet_at_boot(JET_LONG_HOLD_MS);
+    TEST_ASSERT_TRUE(wait_jet_low("lowered after boot"));
     uint32_t token = begin_jet(CPU_BOOST_PROMPT_GPU);
     TEST_ASSERT_TRUE(token != 0u);
     jet_sets = 0;
     for (uint32_t i = 0; i < 6u; i++) {
         cpu_boost_end(token);
-        task_sleep_ms(JET_HOLD_MS / 4u);
+        task_sleep_ms(JET_LONG_HOLD_MS / 4u);
         token = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
-        task_sleep_ms(JET_HOLD_MS / 4u);
+        task_sleep_ms(JET_LONG_HOLD_MS / 4u);
     }
     TEST_ASSERT_EQUAL_UINT32(0u, jet_sets);
     const uint64_t t0 = timer_get_count();
     cpu_boost_end(token);
     TEST_ASSERT_TRUE(wait_jet_low("lowered after the last"));
-    TEST_ASSERT_TRUE(ms_between(t0, jet[EMC].set_at) >= JET_HOLD_MS);
+    TEST_ASSERT_TRUE(ms_between(t0, jet[EMC].set_at) >= JET_LONG_HOLD_MS);
     TEST_ASSERT_EQUAL_UINT32(2u, jet_sets);
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
 }
