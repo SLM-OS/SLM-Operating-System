@@ -154,6 +154,12 @@ existing callbacks keep a `remain` count and recompute it after each
 `kernel/fs/littlefs_slm.c` (header `littlefs_slm.h`); `kernel/fs/littlefs_vfs.c`
 connects it to the VFS.
 
+One local change to `lfs.c` (marked `SLM-OS patch`): `lfs_bd_read` drops its
+read cache when a card read fails (#1609). The cache was labelled with the
+block before the read, so after one failed read the range read back as the
+buffer's old bytes once the card worked again: metadata then failed its CRC
+(`LFS_ERR_CORRUPT`) and file data came back wrong.
+
 | Constant | Value | Meaning |
 |---|---|---|
 | `LFS_SLM_CACHE_SIZE` | 4096 | Read and program buffers, bytes |
@@ -450,7 +456,7 @@ A filesystem other than LittleFS implements `struct vfs_fs_ops` and calls
 | `test_vfs.c` | Virtual tree, lookup, virtual file contents |
 | `test_littlefs.c` | RAM disk, LittleFS wrapper, stale handles, VFS mounts |
 | `test_files_store.c` | The SD card store: power cuts, damage, card errors, full card, old format, interrupts on during card I/O, waiting and killed tasks |
-| `test_fs_write_errors.c` | A refused card write at every point of `write`, `put`, `append`, `cp`, `touch`, `truncate`, `xput`, `xput-bin` and the SSH key and user saves: the command fails (#1579) |
+| `test_fs_write_errors.c` | A refused card write at every point of `write`, `put`, `append`, `cp`, `touch`, `truncate`, `xput`, `xput-bin` and the SSH key and user saves: the command fails (#1579). A failed card read at every point of `cp`, `passwd` and the host-key load: an error, never a short copy, a user list cut down to one user or a new host key; a power cut after each card write of `passwd`; a kill and a second change while `passwd` writes (#1609) |
 | `test_fat32.c`, `test_sdhci.c`, `test_boot_media.c` | FatFs, the SD driver, the boot-media gate and reference count |
 | `test_sdhci_busy.c` | The SD driver with a controller in software: a busy card, a second user during that time, errors at its end, callers with interrupts off |
 | `test_boot_models.c` | Firmware-delivered models |

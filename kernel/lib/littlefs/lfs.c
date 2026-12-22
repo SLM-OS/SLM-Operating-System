@@ -117,6 +117,13 @@ static int lfs_bd_read(lfs_t *lfs,
                 rcache->off, rcache->buffer, rcache->size);
         LFS_ASSERT(err <= 0);
         if (err) {
+            // SLM-OS patch (#1609): the cache is labelled with this block
+            // above, but the failed read did not fill it. Kept, later reads
+            // of the range got the buffer's old bytes once the card read
+            // again: metadata failed its CRC (LFS_ERR_CORRUPT until the cache
+            // moved on), and file data, which has no CRC, could come back
+            // wrong without an error (test_read_error_then_read_again).
+            rcache->block = LFS_BLOCK_NULL;
             return err;
         }
     }
