@@ -98,6 +98,35 @@ test`). On a board, `slm golden 0
 batch` splits each prompt in two, the first part without logits, before it
 runs the prompt as one step.
 
+**Measured** together with the SwiGLU and add kernels below, on jetson-nano-2,
+2026-12-22, cold power-on boots. Before: `50548717`, median of five boots.
+After: `b56d26c9`, two boots, which agreed to 1 ms and 0.02 tok/s. A boot's
+figure is the median of runs 2 to 6.
+
+| Model | Prompt tokens | First token before, ms | Predicted | Measured | Decode before, tok/s | Measured |
+|---|---|---|---|---|---|---|
+| Qwen2.5-1.5B | 64 | 77 | about 70 | 70 | 53.66 | 53.93 |
+| Qwen2.5-1.5B | 512 | 567 | about 491 | 483 | 53.09 | 53.36 |
+| Qwen2.5-1.5B | 2048 | 2325 | about 2010 | 1973 | 50.93 | 51.17 |
+| Llama-3.2-1B | 66 | 95 | about 87 | 86 | 57.86 | 58.02 |
+| Llama-3.2-1B | 512 | 747 | about 686 | 678 | 50.39 | 50.51 |
+| Llama-3.2-1B | 2048 | 6214 | about 5960 | 5923 | 33.94 | 33.99 |
+
+The predictions were 8 to 37 ms too high from 512 tokens up. The cause of that
+gap was not looked into. The generated texts are the baseline's.
+
+At equal positions the cut saves 4.6 ms on Llama and 3.7 ms on Qwen, as the
+profile of the two launches says. This comes from 64-row steps at position 0:
+the full step of `50548717` minus the cut step, 8.7 ms (Llama) and 10.6 ms
+(Qwen), less what the SwiGLU and add kernels save on a full step under the
+profiler, 4.1 and 6.9 ms. One check looked wrong at first. The last full step
+of the 512-token Llama prompt took 12.2 ms more than the cut step before it,
+against an expected 4.0 to 5.5. Those two steps are 64 positions apart, and
+`slm_gqa_w8`, which Llama's attention runs on, takes time in proportion to the
+position: about 8.4 µs per position and layer on average, 8.6 ms for 64
+positions and 16 layers. That leaves 3.6 ms, 1 ms less than the 4.6. No
+measurement explains that last millisecond.
+
 ### Barriers and drains
 
 A barrier is a pushbuffer immediate between two launches that depend on each
@@ -150,8 +179,8 @@ arithmetic and rounding as the kernels they replace (#1166).
 
 Decode uses them too. One row of Qwen2.5-1.5B is then 3 CTAs for the add
 (48 before) and 18 for the SwiGLU (280 before). Three CTAs leave five of the
-eight SMs idle, so the effect on decode has to be measured, not derived from
-the prompt's. `scripts/cuda/harness/run-ew-w8-check.sh` runs both kernels
+eight SMs idle, so the effect on decode had to be measured, not derived from
+the prompt's: decode is 0.1 to 0.5 % faster (table above). `scripts/cuda/harness/run-ew-w8-check.sh` runs both kernels
 under JetPack at these and larger sizes, against the CPU reference and against
 the kernels they replace, with three mutants that must fail.
 

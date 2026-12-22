@@ -1,0 +1,29 @@
+[Captured 28 lines in 104.0s, pattern 'closed: reason' matched]
+[slm] decode 32 steps: gpu 17969 us, wait 17982 us, evict 50 us, whole step 18467 us; last prefill 0 rows gpu 0 us, without logits 64 rows gpu 57890 us
+[slm]   EmbedQ4k N=0: 1 launches, 0 us
+[slm]   RmsNorm N=0: 57 launches, 0 us
+[slm]   MmQ4k N=1536: 70 launches, 0 us
+[slm]   MmQ4k N=256: 42 launches, 0 us
+[slm]   MmQ6k N=256: 14 launches, 0 us
+[slm]   Rope N=0: 56 launches, 0 us
+[slm]   Gqa N=0: 28 launches, 0 us
+[slm]   Add N=0: 56 launches, 0 us
+[slm]   MmQ4k N=8960: 56 launches, 0 us
+[slm]   SwiGlu N=0: 28 launches, 0 us
+[slm]   MmQ6k N=1536: 14 launches, 0 us
+[slm]   MmQ6k N=151936: 1 launches, 0 us
+[slm] decode 63 steps: gpu 17982 us, wait 17995 us, evict 49 us, whole step 18480 us; last prefill 8 rows gpu 31569 us, without logits 64 rows gpu 58221 us
+[slm]   EmbedQ4k N=0: 1 launches, 0 us
+[slm]   RmsNorm N=0: 57 launches, 0 us
+[slm]   MmQ4k N=1536: 70 launches, 0 us
+[slm]   MmQ4k N=256: 42 launches, 0 us
+[slm]   MmQ6k N=256: 14 launches, 0 us
+[slm]   Rope N=0: 56 launches, 0 us
+[slm]   Gqa N=0: 28 launches, 0 us
+[slm]   Add N=0: 56 launches, 0 us
+[slm]   MmQ4k N=8960: 56 launches, 0 us
+[slm]   SwiGlu N=0: 28 launches, 0 us
+[slm]   MmQ6k N=1536: 14 launches, 0 us
+[slm]   MmQ6k N=151936: 1 launches, 0 us
+[INFO] Task 'shell-tcp1' (id=19) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-
