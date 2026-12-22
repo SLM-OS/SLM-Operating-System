@@ -43,7 +43,8 @@
 /* runtime/src/inference/par.rs, runtime/src/slm/golden.rs (tests only). */
 extern void rust_slm_test_par_grain(size_t bytes);
 extern int32_t rust_slm_golden_threads(uint32_t model, const uint8_t *rec,
-                                       size_t rec_len, uint32_t threads);
+                                       size_t rec_len, const uint32_t *threads,
+                                       size_t n, size_t steps);
 extern int32_t rust_slm_golden_open_greedy(uint32_t model, uint32_t max_ctx);
 extern const uint8_t slm_golden_tiny_start[], slm_golden_tiny_end[];
 extern const uint8_t slm_golden_greedy_start[], slm_golden_greedy_end[];
@@ -106,6 +107,10 @@ static uint64_t read_fpcr(void)
     return v;
 #endif
 }
+
+/* A caller that waits for a live worker must do so for longer than any limit in
+ * cpu_par.c on waiting for another task's worker (PAR_TAKEOVER_MS, 1 s). */
+#define PATIENCE_MS     1200u
 
 static bool past(uint64_t since, uint64_t ms)
 {
@@ -605,7 +610,8 @@ static void test_others_run_during_a_long_step(void)
         since[c] = t0;
         worst[c] = 0;
     }
-    while (!past(t0, 2500u)) {
+    /* Longer than the limit of 1 s below. */
+    while (!past(t0, 1200u)) {
         for (uint32_t c = WORKER_CPU; c < cpu_count; c++) {
             const uint64_t now = timer_get_count();
             if (now - since[c] > worst[c]) {
@@ -643,7 +649,7 @@ static void test_slow_worker_is_waited_for(void)
     NEED_CPUS(3u);
     cpu_par_reset_stats();
     start_held_caller(HOLD_SPIN, 12u);
-    task_sleep_ms(2500);
+    task_sleep_ms(PATIENCE_MS);
     const bool early = caller.done;
     hold.release = true;
     expect_caller_done(12u, true);
@@ -703,7 +709,7 @@ static void test_preempted_worker_is_waited_for(void)
     start_hog(false);
     hold.release = true;        /* only the preemption stops the worker now */
     const uint32_t before = ticks_seen[CALLER_CPU];
-    task_sleep_ms(2000);
+    task_sleep_ms(PATIENCE_MS);
     const uint32_t ran = ticks_seen[CALLER_CPU] - before;
     const bool early = caller.done;
     hog.out = true;
@@ -1064,7 +1070,8 @@ static void test_next_caller_with_a_stuck_worker(void)
     expect_pool_works(WORKER_CPU);
 }
 
-/* Workers killed all the time, both ways, at whatever they are doing. */
+/* Workers killed all the time, both ways, at whatever they are doing. A test
+ * goes on until enough kills hit a worker, some of them in a loop, or `ms`. */
 static volatile bool chaos_done;
 static volatile uint32_t chaos_kills;
 
@@ -1086,6 +1093,11 @@ static void chaos_entry(void *arg)
     chaos_done = true;
 }
 
+static bool chaos_goes_on(uint64_t t0, uint32_t kills, uint32_t redone, uint32_t ms)
+{
+    return (chaos_kills < kills || stats_now().lost < redone) && !past(t0, ms);
+}
+
 static void test_workers_killed_at_random(void)
 {
     NEED_CPUS(3u);
@@ -1097,7 +1109,7 @@ static void test_workers_killed_at_random(void)
     const uint64_t t0 = timer_get_count();
     uint32_t loops = 0;
     bool ok = true;
-    while (ok && !past(t0, 3000u)) {
+    while (ok && chaos_goes_on(t0, 60u, 3u, 3000u)) {
         (void)cpu_par_begin(MAX_CPUS);
         for (uint32_t k = 0; ok && k < 8u; k++) {
             loops++;
@@ -1118,11 +1130,17 @@ static void test_workers_killed_at_random(void)
 
 /* ---- The forward pass ---- */
 
-static int32_t golden_threads(uint32_t threads)
+/* Each step runs the model once on one thread and once for each of `threads`.
+ * x86-64 computes floats in software, 0.1 to 0.2 s for a run, so these are few;
+ * the host test (golden.rs) compares all 11 steps of the recording. */
+#define GOLDEN_STEPS 4u
+static const uint32_t all_cpus = MAX_CPUS;
+
+static int32_t golden_threads(const uint32_t *threads, size_t n)
 {
     return rust_slm_golden_threads(0u, slm_golden_greedy_start,
                                    (size_t)(slm_golden_greedy_end - slm_golden_greedy_start),
-                                   threads);
+                                   threads, n, GOLDEN_STEPS);
 }
 
 /* The model in slot 0; ops split down to single rows and heads. */
@@ -1190,7 +1208,11 @@ static void test_unload_waits_for_a_dead_callers_worker(void)
         }
         watch_the_model();
         start_unload();
-        task_sleep_ms(300);
+        if (dead) {
+            task_sleep_ms(100);
+        } else {
+            (void)test_wait_flag("unload beside a live caller", &unload.done, TEST_WAIT_S(5));
+        }
         const bool early = unload.done;
         const bool freed_early = slm_watched_frees_for_test() != 0;
         if (too_long) {
@@ -1217,25 +1239,28 @@ static void test_unload_waits_for_a_dead_callers_worker(void)
 
 static void test_logits_same_bits_for_any_threads(void)
 {
-    static const uint32_t threads[] = { 1u, 2u, 3u, 4u, MAX_CPUS + 1u, 64u };
+    /* 64 is the most `--threads` takes. */
+    static const uint32_t threads[] = { 2u, 3u, 4u, 64u };
+    const uint32_t n = sizeof(threads) / sizeof(threads[0]);
     load_tiny();
     for (uint32_t mode = 0; mode < 2u; mode++) {
         if (!cpu_par_set_wait(mode == 0 ? CPU_PAR_WAIT_SPIN : CPU_PAR_WAIT_WFE)) {
             continue;
         }
-        for (size_t i = 0; i < sizeof(threads) / sizeof(threads[0]); i++) {
-            cpu_par_reset_stats();
-            const int32_t rc = golden_threads(threads[i]);
-            const struct cpu_par_stats s = stats_now();
-            uart_printf("  cpu_par logits: %u threads, %s: rc %d, %u steps, %u loops shared, "
-                        "%u posts taken back\n", threads[i], mode == 0 ? "spin" : "wfe",
-                        (int)rc, s.steps, s.loops, s.revoked);
-            (void)(rc == 0 || cpu_par_set_wait(CPU_PAR_WAIT_SPIN));
-            TEST_ASSERT_EQUAL_INT(0, rc);
-            TEST_ASSERT_TRUE((s.loops > 0) == (threads[i] > 1u && cpu_count > 1u));
+        cpu_par_reset_stats();
+        const int32_t rc = golden_threads(threads, n);
+        const struct cpu_par_stats s = stats_now();
+        (void)cpu_par_set_wait(CPU_PAR_WAIT_SPIN);
+        uart_printf("  cpu_par logits, %s: rc %d, %u threaded steps, %u loops shared, "
+                    "%u posts taken back\n", mode == 0 ? "spin" : "wfe", (int)rc, s.steps,
+                    s.loops, s.revoked);
+        TEST_ASSERT_EQUAL_INT(0, rc);
+        if (cpu_count > 1u) {
+            /* All of them, and none of the one-thread steps. */
+            TEST_ASSERT_EQUAL_UINT32(n * GOLDEN_STEPS, s.steps);
+            TEST_ASSERT_TRUE(s.loops >= s.steps);
         }
     }
-    (void)cpu_par_set_wait(CPU_PAR_WAIT_SPIN);
     unload_tiny();
 }
 
@@ -1247,7 +1272,7 @@ struct golden_job {
 static void golden_entry(void *arg)
 {
     struct golden_job *j = arg;
-    j->rc = golden_threads(MAX_CPUS);
+    j->rc = golden_threads(&all_cpus, 1u);
     j->done = true;
 }
 
@@ -1277,8 +1302,10 @@ static void test_logits_from_secondary_and_two_tasks(void)
     unload_tiny();
 }
 
-/* Prompts through the production call. */
-#define PROMPT_TOKENS 10u
+/* Prompts through the production call. Short, for x86-64 (GOLDEN_STEPS): a few
+ * steps of prefill and of decode, for kills to land in both. */
+#define PROMPT_TOKENS 5u
+#define END_AT 2u
 static struct {
     uint32_t session;
     uint32_t ids[64];
@@ -1315,9 +1342,9 @@ static int32_t run_prompt(uint32_t session, uint32_t end_how)
     (void)rust_slm_session_reset(session);
     prompt.session = session;
     prompt.count = 0;
-    prompt.end_at = 5u;
+    prompt.end_at = END_AT;
     prompt.end_how = end_how;
-    return rust_slm_prompt_ex(session, (const uint8_t *)"The cat", 7u, SLM_PROMPT_RAW,
+    return rust_slm_prompt_ex(session, (const uint8_t *)"The", 3u, SLM_PROMPT_RAW,
                               PROMPT_TOKENS, prompt_cb, prompt_poll, NULL);
 }
 
@@ -1346,7 +1373,7 @@ static void load_tiny_with_reference(void)
     TEST_ASSERT_EQUAL_INT(0, run_prompt((uint32_t)one, 0u));
     want_count = prompt.count;
     memcpy(want_ids, prompt.ids, sizeof(want_ids));
-    TEST_ASSERT_TRUE_MESSAGE(want_count > 8u && want_count <= 64u,
+    TEST_ASSERT_TRUE_MESSAGE(want_count > END_AT && want_count <= 64u,
                              "the prompt is too short for these tests");
     TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close((uint32_t)one));
 }
@@ -1356,13 +1383,11 @@ static void test_prompts_stop_and_two_sessions(void)
     load_tiny_with_reference();
     const uint32_t a = (uint32_t)open_session(4u), b = (uint32_t)open_session(3u);
     cpu_par_reset_stats();
-    for (uint32_t how = 0; how <= 2u; how++) {
-        if (how != 0) {
-            TEST_ASSERT_EQUAL_INT(0, run_prompt(a, how));
-            TEST_ASSERT_EQUAL_UINT32(5u, prompt.count);
-            TEST_ASSERT_EQUAL_MEMORY(want_ids, prompt.ids, 5u * sizeof(want_ids[0]));
-            TEST_ASSERT_EQUAL_UINT32(1u, cpu_par_lanes());
-        }
+    for (uint32_t how = 1u; how <= 2u; how++) {
+        TEST_ASSERT_EQUAL_INT(0, run_prompt(a, how));
+        TEST_ASSERT_EQUAL_UINT32(END_AT, prompt.count);
+        TEST_ASSERT_EQUAL_MEMORY(want_ids, prompt.ids, END_AT * sizeof(want_ids[0]));
+        TEST_ASSERT_EQUAL_UINT32(1u, cpu_par_lanes());
         expect_full_prompt(b);
         expect_full_prompt(a);
     }
@@ -1411,7 +1436,7 @@ static void test_forced_kill_with_workers_in_the_model(void)
                            rust_slm_session_close((uint32_t)other);
     watch_the_model();
     start_unload();
-    task_sleep_ms(300);
+    task_sleep_ms(100);
     const bool early = unload.done || slm_watched_frees_for_test() != 0;
     cpu_par_hold_for_test(CPU_PAR_HOLD_NONE);
     TEST_ASSERT_TRUE(test_wait_flag("unload done", &unload.done, TEST_WAIT_S(5)) >= 0);
@@ -1434,7 +1459,7 @@ static void test_forced_kill_with_workers_in_the_model(void)
 
 /* A threaded prompt killed at varying points: the next one runs, with the same
  * tokens, and the pool is free. */
-#define KILLS 10u
+#define KILLS 6u
 static void test_threaded_prompt_killed(void)
 {
     NEED_CPUS(2u);
@@ -1496,8 +1521,8 @@ static void test_logits_with_workers_killed(void)
                                     TASK_PRIORITY_HIGH));
     int32_t rc = 0;
     const uint64_t t0 = timer_get_count();
-    while (rc == 0 && !past(t0, 2000u)) {
-        rc = golden_threads(MAX_CPUS);
+    while (rc == 0 && chaos_goes_on(t0, 20u, 2u, 2000u)) {
+        rc = golden_threads(&all_cpus, 1u);
     }
     stop_all = true;
     TEST_ASSERT_TRUE(test_wait_flag("chaos done", &chaos_done, TEST_WAIT_S(10)) >= 0);

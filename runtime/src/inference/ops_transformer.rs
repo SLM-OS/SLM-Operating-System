@@ -432,14 +432,16 @@ pub fn matmul_q4k_rows(
 /// `out[r] = dot(row r, acts)` over rows of `row_bytes` packed weights, split
 /// over the CPUs this task holds (#1170). `None` unless `weights` holds exactly
 /// `out.len()` rows. As an op run inside a [`par::Scope`], its slices must not
-/// be on the caller's stack ([`par::Job`]).
-fn dot_rows<A: Copy>(
+/// be on the caller's stack ([`par::Job`]), and `dot` must be a plain function:
+/// its type then names it, so each row calls it directly on every CPU.
+fn dot_rows<A: Copy, D: Fn(&[u8], &[A]) -> Option<f32> + Copy>(
     weights: &[u8],
     row_bytes: usize,
     out: &mut [f32],
     acts: &[A],
-    dot: fn(&[u8], &[A]) -> Option<f32>,
+    dot: D,
 ) -> Option<()> {
+    const { assert!(core::mem::size_of::<D>() == 0) };
     if weights.len() != out.len().checked_mul(row_bytes)? {
         return None;
     }
@@ -448,26 +450,26 @@ fn dot_rows<A: Copy>(
 }
 
 /// The job of [`dot_rows`]; an item is a row.
-struct DotRows<'a, A> {
+struct DotRows<'a, A, D> {
     weights: &'a [u8],
     row_bytes: usize,
     acts: &'a [A],
-    dot: fn(&[u8], &[A]) -> Option<f32>,
+    dot: D,
     /// One element per row, borrowed mutably by [`dot_rows`].
     out: *mut f32,
 }
 
-impl<A> Clone for DotRows<'_, A> {
+impl<A, D: Copy> Clone for DotRows<'_, A, D> {
     fn clone(&self) -> Self {
         *self
     }
 }
-impl<A> Copy for DotRows<'_, A> {}
+impl<A, D: Copy> Copy for DotRows<'_, A, D> {}
 
 // SAFETY: it reads `weights` and `acts` and stores only `out[items]`, which
 // `dot_rows` holds as `&mut`, so nothing it reads overlaps it. The kernels
 // neither lock nor allocate.
-unsafe impl<A> par::Job for DotRows<'_, A> {
+unsafe impl<A, D: Fn(&[u8], &[A]) -> Option<f32> + Copy> par::Job for DotRows<'_, A, D> {
     fn run(&self, rows: core::ops::Range<usize>, _lane: usize) -> Option<()> {
         let bytes = rows.start * self.row_bytes..rows.end * self.row_bytes;
         // SAFETY: `rows` is within `0..out.len()` and no other lane has it.

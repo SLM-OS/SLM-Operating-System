@@ -612,14 +612,21 @@ pub fn check_greedy(model: u32, r: &Records<'_>) -> Result<(), Mismatch> {
     )
 }
 
-/// The greedy run on `threads` CPUs and on one, step by step (#1170). Every
-/// logit must have the same bits: a wrong split that leaves the argmax alone
-/// would pass a comparison of tokens.
-pub fn check_threads(model: u32, r: &Records<'_>, threads: u32) -> Result<(), Mismatch> {
+/// The first `steps` steps of the greedy run (all it has, if fewer), on each of
+/// `threads` CPUs and on one, step by step (#1170). Every logit must have the
+/// same bits: a wrong split that leaves the argmax alone would pass a
+/// comparison of tokens.
+pub fn check_threads(
+    model: u32,
+    r: &Records<'_>,
+    threads: &[u32],
+    steps: usize,
+) -> Result<(), Mismatch> {
     let mut ids = r.u32s("prompt.ids")?;
     ids.extend(r.u32s("greedy.tokens")?);
+    ids.truncate(steps);
     let mut runs = Vec::new();
-    for threads in [1, threads] {
+    for &threads in [1].iter().chain(threads) {
         let mut s = Session::open_with(model, 64, Sampler::Greedy, 0, OpenPath::PerOp)
             .ok_or_else(|| malformed("session open"))?;
         // Every op on the CPU, on a board with a GPU too.
@@ -635,12 +642,16 @@ pub fn check_threads(model: u32, r: &Records<'_>, threads: u32) -> Result<(), Mi
                 .flatten()
                 .ok_or_else(|| malformed("forward_one"))?;
         }
-        let (want, got) = (&runs[0].1.logits, &runs[1].1.logits);
-        for i in 0..want.len().max(got.len()) {
-            let (w, g) = (want.get(i).copied(), got.get(i).copied());
-            if w.map(f32::to_bits) != g.map(f32::to_bits) {
-                let (w, g) = (w.unwrap_or(f32::NAN), g.unwrap_or(f32::NAN));
-                return Err(mismatch(&format!("{threads} threads, step {step}, logit"), i, g, w, 0.0));
+        let want = &runs[0].1.logits;
+        for (&(_, ref scratch), threads) in runs[1..].iter().zip(threads) {
+            let got = &scratch.logits;
+            for i in 0..want.len().max(got.len()) {
+                let (w, g) = (want.get(i).copied(), got.get(i).copied());
+                if w.map(f32::to_bits) != g.map(f32::to_bits) {
+                    let (w, g) = (w.unwrap_or(f32::NAN), g.unwrap_or(f32::NAN));
+                    let what = format!("{threads} threads, step {step}, logit");
+                    return Err(mismatch(&what, i, g, w, 0.0));
+                }
             }
         }
     }
@@ -1146,17 +1157,24 @@ pub unsafe extern "C" fn rust_slm_golden_check(
 /// the same bits, 1 with the first difference printed, -1 on bad arguments.
 ///
 /// # Safety
-/// As [`rust_slm_golden_check`].
+/// As [`rust_slm_golden_check`], and `threads` must point to `n` readable `u32`s.
 #[no_mangle]
 pub unsafe extern "C" fn rust_slm_golden_threads(
     model: u32,
     rec: *const u8,
     rec_len: usize,
-    threads: u32,
+    threads: *const u32,
+    n: usize,
+    steps: usize,
 ) -> i32 {
-    // SAFETY: the caller's contract.
-    match unsafe { records_from_raw(rec, rec_len) } {
-        Some(r) => ffi_result(check_threads(model, &r, threads)),
+    if threads.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller's contract, for both.
+    let (r, threads) =
+        unsafe { (records_from_raw(rec, rec_len), core::slice::from_raw_parts(threads, n)) };
+    match r {
+        Some(r) => ffi_result(check_threads(model, &r, threads, steps)),
         None => -1,
     }
 }
@@ -1686,7 +1704,7 @@ mod tests {
         let model = load_tiny();
         for threads in [1, 2, 3, 4, 9] {
             let (r, split) = crate::inference::par::with_small_chunks_for_test(|| {
-                check_threads(model, &greedy_rec(), threads)
+                check_threads(model, &greedy_rec(), &[threads], usize::MAX)
             });
             pass(r);
             assert_eq!(split > 0, threads > 1, "{threads} threads split {split} ops");
