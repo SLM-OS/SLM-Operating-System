@@ -11,6 +11,9 @@ for r in runs:
     ps1 = ps[1:]
     pol = re.findall(r'##### \S+ \[second session\] thermal\n(.*?)slmos>', r, re.S)
     f = lambda rx: [re.search(rx, p)[1] for p in pol]
+    if not pol:
+        print(f'K={k}: not a `poll` run, skipped')
+        continue
     c = lambda l: {x: l.count(x) for x in sorted(set(l))}
     tm = [float(x) for x in f(r'temperature: ([\d.]+)')]
     print(f'K={k} from {ps1[0][0] if ps1 else None} last start {ps1[-1][0] if ps1 else None} n={len(ps1)}')

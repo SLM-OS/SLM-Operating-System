@@ -155,6 +155,9 @@ Virtual memory is a memory management technique that allows an operating system 
 [slm] ttft=77 ms  decode=53.924 tok/s  total=4806 ms tokens=256 bytes=1376 stop=max
 ```
 
+Builds since #1170 print `threads=1(not used by the GPU program)` in the launch
+line instead.
+
 ## Research: learned kernel policies
 
 Scheduling and page eviction are pluggable in SLM-OS, and learned policies ship

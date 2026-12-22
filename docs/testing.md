@@ -886,7 +886,8 @@ after it.
 `kernel/tests/test_fault_dump.c` tests the lock on private instances (free,
 nested, silent holder times out at the stall bound, printing holder holds
 until the cap, release hand-off, frozen counter). `make test
-FAULT_DUMP_SELFTEST=ON` (ARM64, default OFF, no code when OFF) builds a test
+FAULT_DUMP_SELFTEST=ON` (default OFF, no code when OFF; these two tests are ARM64
+only, the CPU pool's own test above runs on x86-64 too) builds a test
 kernel that faults CPU 1 (data abort) and CPU 2 (BRK) at the same instant
 and checks that both dumps complete, then faults CPU 3 and stops it for good
 12 lines into its dump (holding both locks) and checks that CPU 0 still

@@ -213,7 +213,7 @@ full table, including the GPU test verbs, is in
 | `slm xload <name> <total>` | Receive a GGUF over the telnet shell (driven by `scripts/tools/slm-xload.py`). |
 | `slm list` | Loaded models: index, architecture, vocabulary, source size, name. |
 | `slm info <handle>` | One model's metadata. |
-| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp F] [--topk N] [--topp F] [--seed N] [--gpu auto\|cpu\|on] [--threads K]` | Open a session. Defaults: `--ctx 2048`, sampler `topkp` at temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`, `--threads` 4 on the Pi 5 and 1 on the Jetson. The banner states the real backend. |
+| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp F] [--topk N] [--topp F] [--seed N] [--gpu auto\|cpu\|on] [--threads K]` | Open a session. Defaults: `--ctx 2048`, sampler `topkp` at temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`, `--threads` 2 on the Pi 5 and 1 on the Jetson. The banner states the real backend. |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode; stream the reply. |
 | `slm stream <session> [--raw] [--max N]` | Read a prompt from the console until a blank line, then run it as `slm prompt`. |
 | `slm stop <session>` | Stop a running prompt from another shell session. Takes no lock, so it never waits for the prompt. |
@@ -307,8 +307,12 @@ on the CPU path comes from CPU timers, and SwiGLU counts as `matmul-mlp` there.
 
 `--threads K` (1 to 64) is the number of CPUs a step on the CPU path may use
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)); the
-output does not depend on it. The default is 4 on the Pi 5 and QEMU ARM64 and 1
-on the Jetson and x86-64. More than the board has is the same as all of them,
+output does not depend on it. The default is 2 on the Pi 5, 4 on QEMU ARM64 and 1
+on the Jetson and x86-64. The Pi 5 value is provisional: with 3 and 4 threads
+one board reported under-voltage and throttled
+([preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)). With
+more than 2, look at the `Throttling:` line of `thermal` while a prompt runs.
+More than the board has is the same as all of them,
 and the banner says so: `threads=64(4 CPUs available)`. The GPU program does not
 use it. `slm threads` shows what the worker tasks did, `slm threads reset`
 starts its counters again. The CPU path is far slower than the GPU program, and slower than llama.cpp's CPU build

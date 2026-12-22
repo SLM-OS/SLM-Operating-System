@@ -35,7 +35,7 @@ the test and benchmark results of April 2026, is
 | Serial console | ✅ | polled in both directions |
 | SD card | ✅ | `/mnt/files` keeps its content over a reboot ([evidence](evidence/pi5-files-persistence-1551/README.md)) |
 | Ethernet | ⚠️ | DHCP, telnet and small transfers work; bulk traffic collapses (#1425) |
-| Language models on the CPU | ✅ | NEON kernels, and 2.4 GHz while a prompt runs ([CPU clock](#cpu-clock)); one thread; Qwen2.5-1.5B does not load |
+| Language models on the CPU | ✅ | NEON kernels, and 2.4 GHz while a prompt runs ([CPU clock](#cpu-clock)); two threads by default, provisional (#1170); Qwen2.5-1.5B does not load |
 | Kernel update from the shell | ✅ | `kernel stage`, `activate`, `promote` ([`shell.md`](shell.md#kernel-replacement-pi-5)) |
 | External PCIe (`pcie1`) | ✅ | SLM-OS trains the link ([registers](pi5-pcie1-registers.md)); only the AI HAT+ was used with it |
 | Serial input by interrupt | ⏸️🎫 | parked, #247 ([below](#serial-input-by-interrupt)) |
@@ -135,6 +135,13 @@ prompt nor make a clock call: the reset itself puts the clock back.
 throttle: the clock measured 2400 MHz throughout, and the chip peaked at 71.9 °C,
 still rising by 0.2 to 0.4 °C per minute. Idle power afterwards settles where it
 does after a decode at 1.5 GHz.
+
+**The clock reading does not show throttling.** On pi-5-1 (2026-12-22,
+[preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)) `thermal`
+read 2400 MHz measured in the same output as `Throttling: 0x50005`
+(under-voltage and throttled, now), while each chunk of work with 4 threads took
+as long as at 1500 MHz. Only the throttle word tells: a speed figure needs it
+read during the run, beside the clock.
 
 The `cpu_boost` task is pinned to CPU 0, which is never powered off, so it
 cannot be lost with a secondary. If it is killed, the CPU supervisor starts it

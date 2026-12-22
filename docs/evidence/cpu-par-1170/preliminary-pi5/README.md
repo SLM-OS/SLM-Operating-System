@@ -15,6 +15,15 @@ figures. The table and what follows from it are in
 
 **Under-voltage.** With 3 and 4 threads at 2.4 GHz the throttle word read
 0x50005: under-voltage and throttled. At 1.5 GHz it was 0x0 in every reading.
+It is the likely cause of 4 threads being slower than 3 at 2.4 GHz: at 1.5 GHz
+they are faster (64.23 against 59.36 tok/s), and a chunk with 4 threads took
+the same time at both clocks (7.3 and 7.4 µs).
+
+**The clock reading does not show it.** `thermal` read 2400 MHz measured in the
+same output as 0x50005.
+
+**Open observation.** At 1.5 GHz the fourth thread adds only 8 %. Chunks get
+slower on every lane as threads are added. The reason was not tested.
 
 **One run was discarded.** Between the two files of the second boot, a run sent
 its prompts to the session that the cut-off run had left open, with 3 threads
