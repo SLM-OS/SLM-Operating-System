@@ -68,7 +68,9 @@ mutant() { # <name> <sed expression> <case filter> <head dim>
 }
 echo "== mutants"
 for hd in 128 64; do
-    mutant "mask$hd" 's/t < lim\[e >> 1\]/t <= lim[e >> 1]/' "opcheck rows 1" "$hd"
+    # Two rows: with one, every M row has the loop's own limit and the mask
+    # decides nothing.
+    mutant "mask$hd" 's/t < lim\[e >> 1\]/t <= lim[e >> 1]/' "opcheck rows 2" "$hd"
     mutant "barrier$hd" '/everyone is done with stage st before it is refilled/d' \
         "kv 512 rows 64" "$hd"
     mutant "wait$hd" 's/^            gq_cp_wait1();$//' "kv 512 rows 64" "$hd"

@@ -1030,9 +1030,12 @@ test-jetson-uefi-layout:
 
 # HMMA grouped-query attention (#1167, scripts/cuda/slm/slm_gqa_hmma.cu): the
 # kernel source runs lane by lane on the host against the exact reference,
-# three deliberate mutants must fail, and with nvcc the cubin must be
-# launchable by SLM-OS. No GPU needed. GQA_EMU_ARGS=--quick limits it to
-# KV lengths up to 600 (about a minute instead of about fifteen).
+# deliberate mutants must fail, and with nvcc the cubin must be launchable by
+# SLM-OS. No GPU needed. GQA_EMU_ARGS=--quick limits it to KV lengths up to
+# 600: use it while iterating. The full run was about fifteen minutes before
+# head dim 64 (#1488), which makes it about 1.8 times the work (an hour of CPU
+# time; 98 minutes on a host at load 9 to 28). Run it under nice on a shared
+# host: it slows the timed QEMU tests of `make test`.
 .PHONY: test-gqa-emu
 test-gqa-emu:
 	@bash scripts/cuda/harness/gqa-emu-test.sh $(GQA_EMU_ARGS)

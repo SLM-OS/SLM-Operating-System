@@ -150,8 +150,8 @@ def gqa_hmma_blocks(cu_path, plan_path):
     ys = [re.findall(r"l->block_y = (\d+)u?;", body) for body in m.groups()]
     assert all(len(y) == 1 for y in ys), ("slm_prog.c: GQA HMMA block_y", ys)
     # One pair per head dim (#1488), all launched through that branch. The
-    # decode tile's M rows and output dims must be the kernel's own: a wrong
-    # one leaves output unwritten.
+    # decode tile's M rows and output dims must be the kernel's own: too many
+    # rows, or too many dims per CTA, leaves output unwritten.
     pairs = re.findall(r"\{ (\d+)u, SLM_SASS_(\w+), SLM_SASS_(\w+), (\d+)u, (\d+)u \}", plan)
     assert {p[0] for p in pairs} == {"128", "64"}, ("slm_prog.c: GQA HMMA pairs", pairs)
     for hd, dec, pf, rows, dims in pairs:
