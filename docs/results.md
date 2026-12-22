@@ -355,8 +355,11 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   threads pi-5-2 decoded at 66.15 ± 1.59 tok/s, 1.49 times the 44.25 ± 0.31 of
   `main` with one (five cold boots each;
   [evidence](evidence/cpu-par-1170/speed-pi-5-2/README.md)). Most of the spread
-  is delays of 0.1 s while the clock governor waits for a slow firmware reply,
-  on `main` too; prompts without one ran at 68.2 and 44.5. With one thread the
+  is delays of 0.1 s while the clock governor waits for a slow firmware reply.
+  They occur in every setting, `main` included, but were more frequent with two
+  threads on three of the five boots; the cause is not known
+  ([#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732)). Without
+  decode delays it is 68.23 against 44.50, 1.53 times. With one thread the
   change costs 0.5 to 0.7 %. Energy is preliminary: 0.196 J per token with two
   threads instead of 0.25, on one boot of pi-5-1 with a generic 15 W charger
   ([evidence](evidence/cpu-par-1170/merged-pi5/README.md)); it will be measured

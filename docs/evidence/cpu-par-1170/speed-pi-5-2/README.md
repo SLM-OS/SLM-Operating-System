@@ -28,12 +28,26 @@ Decode, tok/s: mean of the counted requests of each boot, then mean ± SD of the
 
 ## The levels of two threads are delays of 0.1 s
 
-Two threads do not have two levels here but five, one request like the other: about 68.25, 66.4, 64.65, 63.0 and 61.45 tok/s. In time for 256 tokens they are 0.10 s apart.
+Two threads do not have two levels here but five: about 68.25, 66.4, 64.65, 63.0 and 61.45 tok/s. In time for 256 tokens they are 0.10 s apart. The level changes from request to request within a boot.
 
-- **They go with the request,** not with the order of the settings or the setting: one thread and main show the same steps. The number per boot differs a lot, 3 to 32.
+- **The steps occur in every setting, but were more frequent with two threads on three of the five branch boots.** Over all five boots that is about four times as often as with one thread. The cause of the difference is not known. Delays in the decode of the timed requests:
+
+  | Setting | Delays | Decode time, s | Per second |
+  |---|---|---|---|
+  | main, 1 thread | 10 | 145 | 0.069 |
+  | branch, 1 thread | 11 | 146 | 0.076 |
+  | branch, 2 threads | 48 | 155 | 0.310 |
+
+  | Branch boot | 2 | 3 | 6 | 7 | 10 |
+  |---|---|---|---|---|---|
+  | 1 thread (5 requests) | 2 | 1 | 3 | 5 | 0 |
+  | 2 threads (8 requests) | 17 | 15 | 12 | 4 | 0 |
+
+  So the delays cost two threads more than one: 1.49 times main is the figure as measured, 1.53 times the one without decode delays.
+- **No link with the order** of the two settings is visible: the three boots with many delays had one thread first twice and two threads first once.
 - **They match slow firmware replies.** The console has a line `mailbox: slow reply to tag 0x00030046, 101 ms` (the throttle word) for each. The delays counted from the request times, in the decode and before the first token, are 3, 32, 28, 6, 6, 29, 21, 7, 4 and 6 for the ten boots. The console has exactly those numbers of lines. (The fastest usual time of each setting is the base; the first main boot has its own for its first four prompts, `analyse.py`.) The lines have no time stamp, so they are matched per boot, not per request.
 - **The code explains the loss.** The clock governor asks for the throttle word every 500 ms while the clock is raised (`look_for_throttling`, `kernel/sched/cpu_boost.c`). It has priority HIGH on CPU 0 and waits for the reply in a busy loop (`mbox_send_and_wait`, `kernel/drivers/bcm_mailbox.c`). The shell task that runs the prompt is on CPU 0 too and stands still meanwhile. This code is the same on main.
-- **Not known:** why the firmware sometimes takes 100 ms. Tracked in [#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732).
+- **Not known:** why the firmware sometimes takes 100 ms, and why that happened more often with two threads on three boots. Tracked in [#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732).
 - The two levels of pi-5-1 (65.6 and 69.2 tok/s) are 0.20 s apart, which fits two such delays. Its console was not recorded during those prompts, so this is not shown.
 
 ## Loads and console
@@ -44,7 +58,7 @@ Two threads do not have two levels here but five, one request like the other: ab
 | branch | 5 | 5 (38.5 to 43.5 s) | 0 | 0 |
 
 - `[ERROR]` lines: only the known `pcie1: link training timeout` (#1622), once per boot.
-- "idle counter frozen", "queue drained", "software wedge" (#1686): **none** in the ten consoles, recorded from power-on to the last prompt. The branch boots ran 46 prompts with two threads. The longest took about 5.2 s, shorter than the 6 s after which the supervisor takes a busy CPU for dead, so a longer prompt is not covered by this. `slm threads` counted no forced nap and no redone loop.
+- "idle counter frozen", "queue drained", "software wedge" (#1686): **none** in the ten consoles, recorded from power-on to the last prompt. The branch boots ran 46 prompts with two threads. The longest took about 5.2 s, shorter than the 6 s after which the supervisor takes a busy CPU for dead, so a longer prompt is not covered by this. A prompt well over 6 s with two threads is due on the final image. `slm threads` counted no forced nap and no redone loop.
 - These boots are not the 10-boot series; that needs the final image.
 
 ## Files
