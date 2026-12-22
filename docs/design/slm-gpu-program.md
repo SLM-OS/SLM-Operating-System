@@ -165,7 +165,7 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 
 | Op | Decode (1 row) | Prefill, up to 8 rows | Prefill, 9 to 64 rows |
 |---|---|---|---|
-| Q4_K / Q6_K matmul, N above 256 | `_b1` | `_b8` | `_bs` (x in shared memory, grid ceil(N/120), block 32x8) |
+| Q4_K / Q6_K matmul, N above 256 | `_b1`; Q6_K with N of 1024 and more: `_b1s` | `_b8` | `_bs` (x in shared memory, grid ceil(N/120), block 32x8) |
 | Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
@@ -190,6 +190,190 @@ the kernels they replace, with three mutants that must fail.
 The `_bs` kernels use 104 (Q4_K) and 118 (Q6_K) registers and 16 KB of
 shared memory. x must be 16-byte aligned. Shaders come from
 `make oplib-shaders` with host CUDA 12.0.
+
+### One-row Q6_K for large N (#1488)
+
+The profile of 2026-12-22 has the one-row Q6_K matmuls reading weights more
+slowly than the Q4_K ones and than llama.cpp. The SLM-OS times come from one
+cold boot of a diagnostic image (`2890aaf4`) on jetson-nano-2, with profiling
+on, which drains the GPU after every launch: decode at short context, time per
+launch. The records are in `docs/evidence/gpu-speed-1488/lm-head-profile/`,
+`serial-profiles.txt` for SLM-OS and the two CSV files for llama.cpp. Bytes
+are K / 256 x N x 210 (Q6_K) or 144 (Q4_K); cycles are GPC cycles at 1020 MHz,
+per SM and mma instruction:
+
+| Launch | MB | ms | GB/s | SM cycles per mma |
+|---|---|---|---|---|
+| Llama LM head, K 2048, N 128256 | 215.5 | 4.62 | 46.7 | 34.4 |
+| Qwen LM head, K 1536, N 151936 | 191.4 | 3.62 | 52.9 | 30.4 |
+| Llama `ffn_down` Q6_K, K 8192, N 2048 | 13.8 | 0.360 | 38.3 | 41.8 |
+| Qwen `ffn_down` Q6_K, K 8960, N 1536 | 11.3 | 0.221 | 51.1 | 31.2 |
+| Llama `attn_v` Q6_K, K 2048, N 512 | 0.86 | 0.0243 | 35.5 | 44.2 |
+| Qwen `attn_v` Q6_K, K 1536, N 256 | 0.32 | 0.0150 | 21.5 | 70.8 |
+| Llama Q4_K, K 2048, N 8192 | 9.4 | 0.151 | 62.4 | 17.6 |
+| Qwen Q4_K, K 1536, N 8960 | 7.7 | 0.123 | 62.9 | 17.5 |
+| llama.cpp, Llama LM head | 215.5 | 3.00 | 71.9 | |
+| llama.cpp, Qwen LM head | 191.4 | 3.00 | 63.9 | |
+
+So the memory allows at least 71.9 GB/s (a plain read of the same bytes
+reaches 101 GB/s in the bench below), and `slm_mm_q6k_hmma_b1` is not at that
+limit. Its loop is 702 instructions per 16 mma, 82 of them global loads,
+66 of those 16-bit, because a 210-byte block leaves its fields 2-byte
+aligned. In the m16n8k16 layout a load of weights or scales touches eight
+rows, which are eight cache lines. An answer on NVIDIA's developer forum says
+the L1 data stage "can access 1 cache line at a time"
+([thread 354027](https://forums.developer.nvidia.com/t/question-about-l1-tag-stage-resolution-per-cycle/354027),
+read 2026-12-22; it names no architecture, and the page as read does not mark
+its author as NVIDIA staff). Taken as one line per cycle, that would make about
+34 SM cycles of L1 per mma, against 30 to 42 measured on the heads and
+`ffn_down`.
+The Q4_K loop has 18 loads, all of 8 or 16 bytes. That the loads are the limit
+is therefore an inference from the arithmetic, not a counter reading; why the
+heads and `ffn_down` whose K is a multiple of 2048 are slower than the others
+is not explained. The arithmetic
+also does not give the 51 to 52 cycles per mma that the same kernel takes on
+both heads under JetPack (below).
+
+`slm_mm_q6k_hmma_b1s` (`scripts/cuda/slm/slm_mm_b1s.cu`) is one warp per 15
+rows, 72 registers, 3840 bytes of shared memory. Its loop is 432 instructions
+per 16 mma:
+
+- Weights go to shared memory with `cp.async`: 8 copies per block, two rows and
+  448 contiguous bytes at a time, in place of the 66 loads. A row keeps its
+  misalignment there, and lanes shift by 0 or 16 bits after an aligned read.
+- The mma's eight columns hold the eight 16-weight sub-blocks of half a
+  block, where the b1 kernel repeats x in all of them, so eight mma share one
+  set of accumulators and four lanes share the scale arithmetic.
+- Weights stay at their nibble's bit position, a subnormal FP16 of
+  n x 2^-24 or n x 2^-20. Activations stay FP16 (ADR 0004).
+
+`slm_prog.c` selects it from N = 1024 (`MM_B1S_MIN_N`), which covers the LM
+heads and the Q6_K `ffn_down` of both models. Below that, one warp per 15
+rows does not fill eight SMs, so `attn_v` stays on `_b1`. An operator library
+without the kernel falls back to `_b1` with one line on the console.
+`slm_prog_encode` refuses an odd weight address, and weights that end 4 GB or
+more past that address rounded down to 16 bytes, because the kernel's offsets
+are `uint32_t`.
+
+The kernel reads whole aligned 16-byte chunks that hold at least one byte of a
+block. A tensor that starts 16-byte aligned with N a multiple of 8, as every
+Q6_K matmul of both models, is a multiple of 16 bytes long (8 x 210 = 105 x
+16), so nothing past it is read. For another N, up to 14 bytes past the end
+are read, in the same chunk as the last weight byte and so in the same mapped
+page.
+
+Measured under JetPack on jetson-nano-2, 2026-12-22, one session, GPC
+1020 MHz, EMC 3199 MHz, MAXN_SUPER: medians of 21 launches, the two kernels
+alternating, L2 scrubbed before each. All 161 checks passed before the timing,
+and a deliberately wrong launch failed them.
+
+| Launch | `_b1` us | `_b1s` us | `_b1s` / `_b1` | `_b1s` GB/s | plain read GB/s |
+|---|---|---|---|---|---|
+| Llama LM head | 6895.3 | 2785.0 | 0.404 | 77.4 | 101.0 |
+| Qwen LM head | 6201.6 | 2483.6 | 0.400 | 77.1 | 100.9 |
+| Llama `ffn_down` | 423.4 | 264.8 | 0.625 | 52.0 | 95.7 |
+| Qwen `ffn_down` | 270.3 | 201.5 | 0.746 | 56.0 | 93.7 |
+| K 2048, N 1024 | 48.1 | 44.7 | 0.929 | 38.5 | 67.2 |
+| Llama `attn_v`, N 512 | 31.9 | 33.2 | 1.042 | 25.9 | 49.5 |
+| Qwen `attn_v`, N 256 | 18.8 | 25.6 | 1.360 | 12.6 | 26.3 |
+
+Measured on SLM-OS, jetson-nano-2, 2026-12-22, image `e18750a6`, all boots cold
+power-on boots. Launch times under the profiler, one boot before (the profile
+above) and one after, ms per decode step at short context:
+
+| Launches | `_b1` ms | `_b1s` ms | `_b1s` / `_b1` |
+|---|---|---|---|
+| Llama LM head | 4.616 | 2.132 | 0.46 |
+| Qwen LM head | 3.622 | 1.895 | 0.52 |
+| Llama `ffn_down`, 8 launches | 2.876 | 1.727 | 0.60 |
+| Qwen `ffn_down`, 14 launches | 3.092 | 2.203 | 0.71 |
+
+The Q4_K launches with N of 1536 and more, whose kernel did not change, agree
+within 0.3 % between the two boots.
+
+Unprofiled speed, greedy: the median of each boot's five warm runs, then median
+[min-max] over the boots, five before (`50548717`) and **two** after:
+
+| Model | Prompt | Decode before, tok/s | Decode after, tok/s | Change |
+|---|---|---|---|---|
+| Qwen | p1 (64 tokens) | 53.66 [53.64-53.67] | 62.29 [62.28-62.30] | +16 % |
+| Qwen | L512 | 53.09 [53.09-53.18] | 61.52 [61.51-61.53] | +16 % |
+| Qwen | L2048 | 50.93 [50.92-51.02] | 58.64 [58.63-58.65] | +15 % |
+| Llama | p1 (66 tokens) | 57.86 [57.85-57.87] | 73.06 [73.06-73.06] | +26 % |
+| Llama | L512 | 50.39 [50.38-50.40] | 61.53 [61.52-61.54] | +22 % |
+| Llama | L2048 | 33.94 [33.93-34.01] | 38.64 [38.64-38.65] | +14 % |
+
+| Model | Prompt | First token before, ms | First token after, ms |
+|---|---|---|---|
+| Qwen | p1 / L512 / L2048 | 77 / 567 / 2325 | 75 / 553 / 2270.5 |
+| Llama | p1 / L512 / L2048 | 95 / 747 / 6214 | 90 / 727 / 6135.5 |
+
+The first token comes sooner because every prompt step ran the LM head. With
+#1166 (PR #1712) only the last prompt step does, so this gain should shrink to
+one head launch, about 1.7 ms (Qwen) and 2.5 ms (Llama), whatever the prompt
+length. The decode gain stays.
+
+**Confirmation with #1166 merged in.** Image `da0d6d3d`, one cold boot for
+checks and one for speed. This confirms that the merge kept both gains; one
+boot is not a published figure:
+
+| Model | p1 / L512 / L2048 | #1166 alone (two boots) | This kernel alone (two boots) | Both (one boot) |
+|---|---|---|---|---|
+| Qwen | decode, tok/s | 53.93 / 53.36 / 51.17 | 62.29 / 61.52 / 58.64 | 62.59 / 61.82 / 58.91 |
+| Qwen | first token, ms | 70 / 483 / 1973 | 75 / 553 / 2270.5 | 68 / 481 / 1973 |
+| Llama | decode, tok/s | 58.02 / 50.51 / 33.99 | 73.06 / 61.53 / 38.64 | 73.23 / 61.65 / 38.72 |
+| Llama | first token, ms | 86 / 678 / 5923 | 90 / 727 / 6135.5 | 83 / 676 / 5906 |
+
+Against #1166 alone the first token is 2 to 3 ms sooner on p1 and L512, as
+expected. On L2048 it is not: 0 ms on Qwen and 17 ms on Llama, which was not
+looked into. Opcheck reports 0 failed, outcheck is identical on both boots, and
+all six texts are again the baseline's.
+
+All six texts equal the baseline's, `slm gpu opcheck` reports 0 failed on both
+models and `slm outcheck` is identical on all three boots.
+
+**Threshold.** N = 1536, Qwen's `ffn_down`, is settled on SLM-OS: 0.71. It is
+the smallest N of either model that gets `_b1s`. Between 1024 and 1535 the only
+measurement is the bench's 0.929 at N = 1024, under JetPack; neither model has a
+Q6_K tensor there.
+
+**Bench and SLM-OS times differ.** Both kernels, the same SASS at the same
+reported clocks, are slower in the bench than on SLM-OS. `_b1`: 1.49 (Llama
+head), 1.71 (Qwen head), 1.18 (Llama `ffn_down`), 1.22 (Qwen `ffn_down`), 1.32
+(Llama `attn_v`) and 1.25 times (Qwen `attn_v`). `_b1s`: 1.31, 1.31, 1.23 and
+1.28 times on the first four. The bench's own per-token line ("saves 5.38 ms",
+"saves 4.68 ms") therefore overstates the gain, which on SLM-OS is 3.6 ms
+(Llama) and 2.6 ms (Qwen) per token. The reason is not known:
+
+- It is not the L2 scrub, for the heads: the L2 holds 2 MB, 1 % of a head's
+  weights.
+- It is not a cost of every launch or every CTA: `_b1s` uses the same grid
+  and finishes a whole head in 2.8 ms.
+- The launch settings differ (CUDA's `cuLaunchKernel` against SLM-OS's own
+  QMD), and so may the page size: SLM-OS maps weights with 64 KB pages, and
+  the page size behind `cudaMalloc` was not read. Neither was tested.
+- The weights differ too: random blocks in the bench, a real model in the
+  profile. The kernel has no branch on weight values.
+
+Up to 28 of the kernel's CTAs want shared memory on an SM at once, more than any
+earlier kernel, and SLM-OS's QMD leaves the `*_SM_CONFIG_SHARED_MEM_SIZE`
+fields at zero, which Mesa fills in. On SLM-OS that did no visible harm: the
+outputs are right and the kernel is faster than in the bench, where CUDA sets
+up the launch. Whether filling them in would change anything was not tested.
+
+Raw logs: `docs/evidence/gpu-speed-1488/lm-head-board/` (bench) and
+`lm-head-slmos/` (SLM-OS).
+
+Checks: `make test-mm-b1s-emu` runs the source lane by lane on the host
+against an exact reference on random blocks (error at most 8e-7 of the RMS
+for FP32 output) and requires five mutants to fail. `slm gpu opcheck` covers
+it on hardware through the LM head and, where layer 0's is Q6_K, `mm_down`.
+`scripts/cuda/harness/run-mm-b1s-bench.sh` checks and times it against `_b1`
+under JetPack, with no model file. Both kernels are cubins from the host's
+nvcc 12.0 whose code has the sha256 in `MANIFEST.json`, because the board's
+toolkit is CUDA 12.6. The rule for keeping the selection was set before any
+measurement: at least 5 % faster than `_b1` on both LM heads, and no slower
+on either `ffn_down`. The bench and the SLM-OS profile both meet it.
 
 ### RoPE pairing and frequency factors (#1431)
 

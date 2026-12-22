@@ -1,0 +1,7 @@
+# Loop of the one-row Q6_K kernels: opcodes per weight block (16 mma), counted from the nvdisasm listings in this directory (CUDA 12.0)
+
+slm_mm_q6k_hmma_b1: 702 instructions, 0x2b0 to 0x2e80
+  174 LOP3, 80 IMAD, 75 SHF, 66 LDG.E.U16, 64 FFMA, 56 PRMT, 48 FMUL, 32 I2F, 18 LEA, 16 LDG.E.64, 16 HMMA, 16 SHFL, 12 IADD3, 4 USHF, 3 ULDC, 3 SEL, 3 ISETP, 3 BRA, 2 HADD2, 2 CALL, 2 ULOP3, 1 S2R, 1 UIMAD, 1 WARPSYNC, 1 CS2R, 1 MOV, 1 NOP, 1 USEL
+
+slm_mm_q6k_hmma_b1s: 432 instructions, 0x710 to 0x2200
+  150 LOP3, 60 SHF, 39 LDS, 33 SEL, 28 IADD3, 27 IMAD, 16 HMMA, 14 FFMA, 8 LDGSTS.E.BYPASS.128, 8 PRMT, 8 I2F, 6 ISETP, 6 LDS.U16, 6 FMUL, 4 LEA, 4 SHFL, 4 FADD, 2 NOP, 2 LDG.E.128, 2 HADD2, 1 LDGDEPBAR, 1 DEPBAR, 1 UIADD3, 1 CALL, 1 BRA
