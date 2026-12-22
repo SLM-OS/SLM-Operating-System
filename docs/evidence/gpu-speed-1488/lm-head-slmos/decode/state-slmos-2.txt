@@ -1,0 +1,707 @@
+##### 2026-12-22T19:00:06.948Z start
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222181048, sha e18750a6)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bc9680 val[0]=0x42d
+    0      1069     35993   34669        45795
+    1      1088      2216      64        44789
+    2      1088      2207      34        44793
+    3      1088      2201      23        44793
+    4      1088      2207      34        44793
+    5      1088      2216      50        44795
+  timer_handler_count: 5751
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0     33967         2        21    169796         0
+    1      2198        13         6     10802         0
+    2      2192         6        15     10870         0
+    3      2188         3        13     10881         0
+    4      2190         7         7     10337         0
+    5      2195         5         8     10121         0
+  CPU 0 TTBR0: 0x80b97000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+thermal
+thermal (C): cpu=45.0 gpu=46.5 soc0=45.2 soc1=44.4 soc2=44.9 tj=46.5
+slmos> 
+##### 2026-12-22T19:00:07.545Z qwen launch
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T19:00:32.903Z qwen after p1
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 75 ms
+  prefill  : 64 tokens, 66 ms, 958.1 tok/s
+  decode   : 256 tokens, 4094 ms total, 62.2 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       57  tier-2 SIMT
+    matmul-attn  112  tier-1 HMMA
+    rope          56  tier-2 SIMT
+    gqa           28  tier-1 HMMA
+    matmul-mlp    84  tier-1 HMMA
+    swiglu        28  tier-2 SIMT
+    add           56  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 423 per token, 310 barriers, 310 timestamps with --profile
+  dram est : 934 MB weights + 8 MB KV per token (plan, before L2)
+  dram bw  : decode 61.5 GB/s = 60.14 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 41.55 %: met
+  gpu busy : decode 3943.70 ms over 255 steps (decode wall 4094 ms), prefill 66.32 ms over 1 steps
+             last step 15.52 ms; evict 48 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 100.00 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-22T19:00:47.533Z qwen after L512
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=512  tokens_out=113
+  ttft     : 553 ms
+  prefill  : 512 tokens, 541 ms, 945.9 tok/s
+  decode   : 113 tokens, 1837 ms total, 61.5 tok/s
+  stop     : eos
+  kv_used  : 625 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       57  tier-2 SIMT
+    matmul-attn  112  tier-1 HMMA
+    rope          56  tier-2 SIMT
+    gqa           28  tier-1 HMMA
+    matmul-mlp    84  tier-1 HMMA
+    swiglu        28  tier-2 SIMT
+    add           56  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 423 per token, 310 barriers, 310 timestamps with --profile
+  dram est : 934 MB weights + 17 MB KV per token (plan, before L2)
+  dram bw  : decode 61.3 GB/s = 59.92 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 41.92 %: met
+  gpu busy : decode 1770.60 ms over 113 steps (decode wall 1837 ms), prefill 537.28 ms over 8 steps
+             last step 15.67 ms; evict 47 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 100.00 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-22T19:01:27.445Z qwen after L2048
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=2048  tokens_out=256
+  ttft     : 2272 ms
+  prefill  : 2048 tokens, 2247 ms, 911.3 tok/s
+  decode   : 256 tokens, 4349 ms total, 58.6 tok/s
+  stop     : max
+  kv_used  : 2303 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       57  tier-2 SIMT
+    matmul-attn  112  tier-1 HMMA
+    rope          56  tier-2 SIMT
+    gqa           28  tier-1 HMMA
+    matmul-mlp    84  tier-1 HMMA
+    swiglu        28  tier-2 SIMT
+    add           56  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 423 per token, 310 barriers, 310 timestamps with --profile
+  dram est : 934 MB weights + 62 MB KV per token (plan, before L2)
+  dram bw  : decode 61.3 GB/s = 59.88 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 43.94 %: met
+  gpu busy : decode 4198.44 ms over 255 steps (decode wall 4349 ms), prefill 2231.13 ms over 32 steps
+             last step 16.51 ms; evict 47 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 100.00 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-22T19:01:27.525Z qwen after series
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222181048, sha e18750a6)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bc9680 val[0]=0x23a4
+    0      9124   6463938  6496561        45906
+    1      9145     18623     436        52954
+    2      9145     18488     176        52946
+    3      9144     18541     261        52958
+    4      9144     18498     200        52945
+    5      9144     18561     268        52977
+  timer_handler_count: 48219
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   6410418       144       308  32019882         0
+    1     18476        86        26     91795         0
+    2     18377        10       104     90942         0
+    3     18406        55        59     91673         0
+    4     18381        28        21     85024         0
+    5     18384        18        37     84557         0
+  CPU 0 TTBR0: 0x80b97000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 111 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+session 0: GPU program, gpu_tokens=19482 cpu_tokens=0 gpu_us/token=3927 launches=423 barriers=310 batch=64 weights=64KB
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+thermal
+thermal (C): cpu=58.4 gpu=60.9 soc0=57.7 soc1=57.0 soc2=58.0 tj=60.9
+slmos> 
+##### 2026-12-22T19:05:18.885Z qwen after energy
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222181048, sha e18750a6)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bc9680 val[0]=0x7e03
+    0     32259  11976076  12012416        88396
+    1     32279     65600    1412        76309
+    2     32279     65300     816        76304
+    3     32279     65538    1273        76314
+    4     32279     65374     964        76304
+    5     32279     65571     898        76537
+  timer_handler_count: 153461
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  11828687       254       736  59070981         0
+    1     65152       342       172    321642         0
+    2     64922       103       390    317691         0
+    3     65196       345       127    315702         0
+    4     65007       218        98    300893         0
+    5     64956       104       265    293407         0
+  CPU 0 TTBR0: 0x80b97000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 227 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+session 0: GPU program, gpu_tokens=24905 cpu_tokens=0 gpu_us/token=5809 launches=423 barriers=310 batch=64 weights=64KB
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+thermal
+thermal (C): cpu=50.9 gpu=53.1 soc0=51.1 soc1=50.8 soc2=50.7 tj=52.7
+slmos> 
+##### 2026-12-22T19:05:27.372Z qwen outcheck
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15387 us/token
+slmos> 
+##### 2026-12-22T19:06:25.295Z llama launch
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T19:06:46.930Z llama after p1
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=66  tokens_out=256
+  ttft     : 90 ms
+  prefill  : 66 tokens, 85 ms, 768.5 tok/s
+  decode   : 256 tokens, 3490 ms total, 73.0 tok/s
+  stop     : max
+  kv_used  : 321 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       33  tier-2 SIMT
+    matmul-attn   64  tier-1 HMMA
+    rope          32  tier-2 SIMT
+    gqa           16  tier-2 SIMT
+    matmul-mlp    48  tier-1 HMMA
+    swiglu        16  tier-2 SIMT
+    add           32  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 243 per token, 178 barriers, 178 timestamps with --profile
+  dram est : 762 MB weights + 10 MB KV per token (plan, before L2)
+  dram bw  : decode 59.1 GB/s = 57.82 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 34.05 %: met
+  gpu busy : decode 3363.38 ms over 255 steps (decode wall 3490 ms), prefill 84.48 ms over 2 steps
+             last step 13.97 ms; evict 52 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 98.32 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    gqa         n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-22T19:07:08.708Z llama after L512
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=512  tokens_out=177
+  ttft     : 727 ms
+  prefill  : 512 tokens, 721 ms, 709.7 tok/s
+  decode   : 177 tokens, 2876 ms total, 61.5 tok/s
+  stop     : eos
+  kv_used  : 689 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       33  tier-2 SIMT
+    matmul-attn   64  tier-1 HMMA
+    rope          32  tier-2 SIMT
+    gqa           16  tier-2 SIMT
+    matmul-mlp    48  tier-1 HMMA
+    swiglu        16  tier-2 SIMT
+    add           32  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 243 per token, 178 barriers, 178 timestamps with --profile
+  dram est : 762 MB weights + 21 MB KV per token (plan, before L2)
+  dram bw  : decode 50.5 GB/s = 49.42 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 34.55 %: met
+  gpu busy : decode 2788.24 ms over 177 steps (decode wall 2876 ms), prefill 718.06 ms over 8 steps
+             last step 16.31 ms; evict 52 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 96.47 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    gqa         n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-22T19:08:10.265Z llama after L2048
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=2048  tokens_out=158
+  ttft     : 6135 ms
+  prefill  : 2048 tokens, 6125 ms, 334.3 tok/s
+  decode   : 158 tokens, 4088 ms total, 38.6 tok/s
+  stop     : eos
+  kv_used  : 2206 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 113, tier-2 130, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       33  tier-2 SIMT
+    matmul-attn   64  tier-1 HMMA
+    rope          32  tier-2 SIMT
+    gqa           16  tier-2 SIMT
+    matmul-mlp    48  tier-1 HMMA
+    swiglu        16  tier-2 SIMT
+    add           32  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 243 per token, 178 barriers, 178 timestamps with --profile
+  dram est : 762 MB weights + 68 MB KV per token (plan, before L2)
+  dram bw  : decode 33.6 GB/s = 32.91 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 36.64 %: not met
+  gpu busy : decode 4009.86 ms over 158 steps (decode wall 4088 ms), prefill 6112.42 ms over 32 steps
+             last step 25.85 ms; evict 52 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 89.52 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    gqa         n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-22T19:08:10.347Z llama after series
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222181048, sha e18750a6)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bc9680 val[0]=0xc0c7
+    0     49351  19792491  19872809        88443
+    1     49424    100442    2141        93642
+    2     49424    100127    1386        93701
+    3     49423    100303    1751        93696
+    4     49424    100154    1438        93702
+    5     49424    100508    1595        93982
+  timer_handler_count: 236797
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  19567271       341      1129  97715306         0
+    1     99762       446       239    484575         0
+    2     99509       157       553    481261         0
+    3     99748       416       245    478811         0
+    4     99556       307       243    454494         0
+    5     99548       153       608    449536         0
+  CPU 0 TTBR0: 0x80b97000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 312 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+session 0: GPU program, gpu_tokens=19296 cpu_tokens=0 gpu_us/token=5309 launches=243 barriers=178 batch=64 weights=64KB
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+thermal
+thermal (C): cpu=57.3 gpu=60.0 soc0=57.0 soc1=56.4 soc2=57.0 tj=60.0
+slmos> 
+##### 2026-12-22T19:11:59.919Z llama after energy
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222181048, sha e18750a6)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bc9680 val[0]=0x11a1c
+    0     72220  25371508  25467507       132797
+    1     72293    146741    3007       116639
+    2     72293    146525    2150       116848
+    3     72292    146690    2387       116896
+    4     72292    146537    2128       116872
+    5     72292    147118    2581       117231
+  timer_handler_count: 327420
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  25044852       514      1706  125060566         0
+    1    145828       565       303    663748         0
+    2    145588       269       662    666262         0
+    3    145935       538       436    667103         0
+    4    145699       536       307    669547         0
+    5    145766       313       899    657373         0
+  CPU 0 TTBR0: 0x80b97000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 426 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+session 0: GPU program, gpu_tokens=25395 cpu_tokens=0 gpu_us/token=6614 launches=243 barriers=178 batch=64 weights=64KB
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+thermal
+thermal (C): cpu=51.0 gpu=53.0 soc0=51.2 soc1=50.9 soc2=50.9 tj=53.0
+slmos> 
+##### 2026-12-22T19:12:07.293Z llama outcheck
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 12062 us/token
+slmos> 
+##### 2026-12-22T19:12:07.441Z end
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222181048, sha e18750a6)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bc9680 val[0]=0x11d61
+    0     73057  25778771  25875473       132938
+    1     73131    148437    3043       117479
+    2     73131    148225    2176       117697
+    3     73130    148386    2419       117738
+    4     73130    148236    2166       117714
+    5     73130    148822    2613       118081
+  timer_handler_count: 330394
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  25449959       515      1708  127085995         0
+    1    147515       570       308    670283         0
+    2    147279       273       674    672922         0
+    3    147626       543       443    673598         0
+    4    147388       549       313    677272         0
+    5    147465       322       910    665016         0
+  CPU 0 TTBR0: 0x80b97000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 431 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+thermal
+thermal (C): cpu=51.3 gpu=52.9 soc0=51.2 soc1=50.8 soc2=50.9 tj=52.9
+slmos> 

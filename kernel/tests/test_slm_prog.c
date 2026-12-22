@@ -499,6 +499,69 @@ static void test_encode_kernels(void)
     TEST_ASSERT_TRUE(l.barrier_count >= 1u);    /* __syncthreads between warps */
     TEST_ASSERT_TRUE(l.smem_size_bytes >= 512u);
 
+    /* Q6_K, B = 1 (#1488): the staged kernel from N = 1024, b1 below. Shapes
+     * of both models: the LM heads, ffn_down, attn_v. Q4_K stays on b1. */
+    static const struct { uint32_t k, n, grid; } staged[] = {
+        { 2048, 128256, 8551 }, { 1536, 151936, 10130 }, { 8192, 2048, 137 },
+        { 8960, 1536, 103 }, { 2048, 1024, 69 },
+    };
+    op.kernel = SLM_PROG_K_MM_Q6K;
+    for (unsigned i = 0; i < sizeof(staged) / sizeof(staged[0]); i++) {
+        op.dim[0] = staged[i].k;
+        op.dim[1] = staged[i].n;
+        TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q6K_HMMA_B1S, (uint32_t)slm_prog_op_sass(&op));
+        TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+        TEST_ASSERT_EQUAL_UINT32(staged[i].grid, l.grid_x);
+        TEST_ASSERT_EQUAL_UINT32(1, l.grid_y);
+        TEST_ASSERT_EQUAL_UINT32(32, l.block_x);
+        TEST_ASSERT_EQUAL_UINT32(1, l.block_y);     /* one warp, whatever N is */
+        TEST_ASSERT_EQUAL_HEX64(0x1000, arg64(a, 0x00));
+        TEST_ASSERT_EQUAL_HEX64(0x2000, arg64(a, 0x08));
+        TEST_ASSERT_EQUAL_HEX64(0x3000, arg64(a, 0x10));
+        TEST_ASSERT_EQUAL_HEX64(0x4000, arg64(a, 0x18));
+        TEST_ASSERT_EQUAL_UINT32(staged[i].k, arg32(a, 0x20));
+        TEST_ASSERT_EQUAL_UINT32(staged[i].n, arg32(a, 0x24));
+        TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x28));
+        TEST_ASSERT_EQUAL_UINT32(SLM_PROG_MM_OUT_F16, arg32(a, 0x2C));
+    }
+    TEST_ASSERT_TRUE(l.smem_size_bytes >= 16u * 240u);  /* 16 rows of a block */
+    TEST_ASSERT_EQUAL_UINT32(0, l.barrier_count);       /* the SASS has none */
+    /* The staged kernel shifts by whole halves: an odd weight address is
+     * refused, an even one that is not 16-byte aligned is fine. */
+    op.ptr[1] = 0x2001;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    op.ptr[1] = 0x200E;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    /* Its offsets are uint32_t from the address rounded down to 16 bytes.
+     * K 256: 210 bytes a row, and 20452225 rows are 4294967250 bytes, 46 short
+     * of 2^32. One more row wraps. */
+    op.dim[0] = 256;
+    op.dim[1] = 20452225;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    op.dim[1] = 20452226;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    /* The encoder also adds the address's offset from 16 bytes, at most 15. No
+     * case can show that: extents are multiples of 210, and the largest one
+     * that fits leaves more room than that. With another block size it could
+     * matter, and this fails. */
+    TEST_ASSERT_TRUE(UINT32_MAX % 210u >= 15u);
+    /* The extent is computed in 64 bits: this one is 0 modulo 2^32. */
+    op.dim[0] = 1u << 31;
+    op.dim[1] = 1u << 31;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    op.ptr[1] = 0x2000;
+    op.dim[0] = 2048;
+    op.dim[1] = 1023;
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q6K_HMMA_B1, (uint32_t)slm_prog_op_sass(&op));
+    op.dim[1] = 128256;
+    op.rows = 2;
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q6K_HMMA_B8, (uint32_t)slm_prog_op_sass(&op));
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_B1S, 0xA000, &l, a));
+    op.rows = 1;
+    op.kernel = SLM_PROG_K_MM_Q4K;
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q4K_HMMA_B1, (uint32_t)slm_prog_op_sass(&op));
+    op.dim[0] = 1536;
+
     /* Prefill, big N: x in shared memory. */
     op.rows = 64;
     op.dim[1] = 8960;
@@ -900,6 +963,7 @@ static struct {
     bool hang_once;         /* FAKE_HANG for the first submit only */
     bool scattered;
     bool no_q6k;
+    bool no_q6k_b1s;    /* an operator library from before #1488 */
     bool no_b64;
     bool no_gqa_hmma; /* an operator library from before #1167 */
     bool no_gqa_w8;
@@ -919,6 +983,7 @@ static int fk_kernel_va(uint32_t sass, uint64_t *va)
     if (g_fk.no_gqa_hmma && (sass == SLM_SASS_GQA_HMMA_DEC || sass == SLM_SASS_GQA_HMMA_PF)) return -1;
     if (g_fk.no_gqa_w8 && sass == SLM_SASS_GQA_W8) return -1;
     if (g_fk.no_q6k && sass == SLM_SASS_MM_Q6K_HMMA_B1) return -1;
+    if (g_fk.no_q6k_b1s && sass == SLM_SASS_MM_Q6K_HMMA_B1S) return -1;
     if (g_fk.no_b64 && (sass == SLM_SASS_MM_Q4K_HMMA_BS || sass == SLM_SASS_MM_Q6K_HMMA_BS)) return -1;
     *va = 0x7000000ull + 0x1000u * sass;
     return 0;
@@ -1936,6 +2001,37 @@ static void test_gqa_falls_back_to_w8_without_hmma_sass(void)
     pmm_free_pages(w, wp);
 }
 
+/* #1488: without slm_mm_q6k_hmma_b1s in the library, one-row Q6_K matmuls run
+ * on the b1 kernel; without either, the add fails. */
+static void test_q6k_falls_back_to_b1_without_b1s_sass(void)
+{
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_args a = open_args(w);
+    struct slm_prog_open_out o;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_open(&a, &o));
+    struct slm_prog_op m = {
+        .kernel = SLM_PROG_K_MM_Q6K, .rows = 1, .dim = { 2048, 128256 },
+        .ptr = { 0x100, 0x200, 0x300 },
+    };
+    int i = slm_prog_add(o.handle, 0, &m);
+    TEST_ASSERT_TRUE(i >= 0);
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q6K_HMMA_B1S, g_fk.last_sass);
+    g_fk.no_q6k_b1s = true;
+    TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &m) >= 0);
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q6K_HMMA_B1, g_fk.last_sass);
+    /* A rewrite of an existing launch (slm gpu opcheck) falls back too. */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, (uint32_t)i, &m));
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q6K_HMMA_B1, g_fk.last_sass);
+    g_fk.no_q6k = true;
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_NO_KERNEL, slm_prog_add(o.handle, 0, &m));
+    slm_prog_close(o.handle);
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
 /* ---- One lock for every writer of the GPU VM (#1173) ----
  *
  * The operator library's cold address space writes the same VM as the
@@ -2610,6 +2706,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_prog_barrier_cap);
     RUN_TEST(test_kernel_lookup_and_batch);
     RUN_TEST(test_gqa_falls_back_to_w8_without_hmma_sass);
+    RUN_TEST(test_q6k_falls_back_to_b1_without_b1s_sass);
     RUN_TEST(test_vm_oplib_write_during_program_build);
     RUN_TEST(test_vm_program_build_during_oplib_write);
     RUN_TEST(test_vm_lock_irqs_masked_tries_once);

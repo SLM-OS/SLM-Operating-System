@@ -1,0 +1,42 @@
+===== 2026-12-22T18:37:50Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 367 ms
+slmos> 
+===== end (300 B, 0.4 s, prompt)
+===== 2026-12-22T18:37:51Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 33.2 s, prompt)
+===== 2026-12-22T18:38:24Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15431 us/token
+slmos> 
+===== end (180 B, 8.5 s, prompt)
+===== 2026-12-22T18:38:32Z cmd: slm gpu opts wfi lean profile
+slm gpu opts wfi lean profile
+ok, for the next `slm launch`
+slmos> 
+===== end (69 B, 0.0 s, prompt)
+===== 2026-12-22T18:38:32Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-22T18:38:32Z cmd: slm prompt 0 --raw --max 32 "Explain how virtual memory works."
+slm prompt 0 --raw --max 32 "Explain how virtual memory works."
+ Virtual memory is a technique used by computer systems to manage memory by using a combination of physical memory and virtual memory. It allows a computer to use more memory than
+[slm] ttft=41 ms  decode=58.258 tok/s  total=573 ms tokens=32 bytes=179 stop=max
+slmos> 
+===== end (335 B, 0.6 s, prompt)
+===== 2026-12-22T18:38:33Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)
+===== 2026-12-22T18:38:33Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
