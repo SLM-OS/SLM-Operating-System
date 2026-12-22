@@ -759,6 +759,8 @@ set(KERNEL_SOURCES
     # without Linux (#1088). Driven by `nvgpu cold`.
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cold.c>
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_gr_init_table.c>
+    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cg.c>
+    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cg_table.c>
     # Per-dispatch QMDV03_00 encoder (issue #558 fix): built on every
     # platform below (pure code; the cold MNIST pipeline and its unit
     # tests use it).
