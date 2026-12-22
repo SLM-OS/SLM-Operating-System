@@ -91,7 +91,9 @@ static int do_start(int argc, char **argv)
     switch (rc) {
     case SSHD_OK:            shell_printf("sshd: listening on port %u\r\n", (unsigned)port); break;
     case SSHD_E_ALREADY_UP:  shell_printf("sshd: already running on a different port (sshd stop first)\r\n"); break;
-    case SSHD_E_NO_HOSTKEY:  shell_printf("sshd: host-key generation failed\r\n"); break;
+    case SSHD_E_NO_HOSTKEY:  shell_printf("sshd: no host key: the stored key could not be "
+                                          "read, or a new one not made (the [SSHD] line "
+                                          "above says which)\r\n"); break;
     case SSHD_E_LISTEN_FAIL: shell_printf("sshd: listen on port %u failed\r\n", (unsigned)port); break;
     case SSHD_E_WOLF_INIT:   shell_printf("sshd: wolfSSH init failed\r\n"); break;
     default:                 shell_printf("sshd start: rc=%d\r\n", rc); break;

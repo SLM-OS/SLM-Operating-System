@@ -247,8 +247,14 @@ into EL3.
 
 Every request after that is one `mrq_send()`: write the IVC frame, ring the
 BPMP doorbell, poll for the reply for up to 100 ms, under one spinlock with
-IRQs masked (never called from an ISR). Codes: -1 not initialised, -2 TX
-channel busy, -3 TX commit rejected or doorbell ring failed, -4 timeout, -5 RX consume failed; the
+IRQs masked (never called from an ISR). A reply that comes after its request
+timed out is dropped, never given to the next request (#1691): nothing is sent
+while a reply is owed. The first caller after a timeout waits up to 100 ms for
+it before its own request, so that call can keep IRQs masked for up to 200 ms;
+later callers fail at once until the reply comes. Codes: -1 not initialised,
+-2 TX channel busy, -3 TX commit rejected or doorbell ring failed, -4 timeout,
+or an earlier request's reply is still owed and this one was not sent, -5 RX
+consume failed; the
 BPMP's own error comes back separately. MRQs used: `MRQ_PING`, `MRQ_CLK`
 (enable, disable, rates, parents), `MRQ_RESET`, `MRQ_PG` (power domains),
 `MRQ_UPHY` (PCIe lanes), `MRQ_THERMAL`, `MRQ_BWMGR_INT` (the EMC floor). The
