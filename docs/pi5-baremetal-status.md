@@ -11,7 +11,7 @@ the test and benchmark results of April 2026, is
 
 | Measured on pi-5-2 | Value | Source |
 |---|---|---|
-| SmolLM2-135M decode, one CPU thread | 33.70 tok/s; llama.cpp on Pi OS is 1.38 times faster | [`results.md`](results.md#other-models-the-cpu-path-and-the-pi-5) |
+| SmolLM2-135M decode, one CPU thread | 43.8 tok/s (measured on pi-5-1, 3 cold boots); llama.cpp on Pi OS, 46.40 tok/s on pi-5-2, is 1.06 times faster | [#1633 evidence](evidence/neon-rest-1633/README.md), [`results.md`](results.md#other-models-the-cpu-path-and-the-pi-5) |
 | Power-on to a network login | 16.4 s | [`results.md`](results.md) |
 | Context switch | 233.6 ns (2026-12-20) | [ledger](perf/context-switch.md) |
 

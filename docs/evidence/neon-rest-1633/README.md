@@ -1,0 +1,146 @@
+# CPU decode with NEON kernels for the rest of the step (#1633)
+
+SmolLM2-135M-Instruct Q4_K_M on pi-5-1, one thread, 2.4 GHz, before and after
+the kernels for KV-cache attention, SiLU, softmax, RoPE, RMSNorm, the SwiGLU
+product and the residual adds. Measured 2026-12-22 (UTC).
+
+| Pi 5, SmolLM2-135M | `main` a756753f | #1633, 80fbf58d |
+|---|---|---|
+| Decode, tok/s, mean of 3 cold boots ± sd | 33.44 ± 0.10 | **43.82 ± 0.59** |
+| Boot means | 33.49, 33.49, 33.32 | 44.41, 43.82, 43.23 |
+| Median request (n=15) | 33.49 | 44.42 |
+| Slowest and fastest request | 32.62, 33.50 | 41.44, 44.44 |
+| Time to first token, 64-token prompt, median | 1506 ms | 1354 ms |
+
+The mean is 1.31 times `main`'s. llama.cpp on one thread reached 46.40 tok/s in
+the [D1 add-on](../d1-power/METHOD.md) (pi-5-2, n=3), 1.06 times the new mean;
+that run was not repeated here, and it is another board.
+
+**The spread of the new image is not noise around one value.** Requests take
+one of a few durations: 5.76 s, or about 0.2 s or 0.4 s more. `main` does the
+same (2 of 21 requests, against 7 of 21). The cause is unknown and is
+[#1667](https://github.com/SLM-OS/SLM-Operating-System/issues/1667). The means
+above include the slow requests.
+
+An earlier build of the branch (e57c0e1a, one boot, five requests) decoded at
+44.99 tok/s. Its kernels are the same source; the difference of 1.3 % to the
+undisturbed requests of 80fbf58d is unexplained. Code placement is a candidate
+and was not tested.
+
+## Where the time goes
+
+Milliseconds per token from `slm stats --profile` in the plain images, the third
+boot of each, 319 tokens:
+
+| Class | `main` | #1633 |
+|---|---|---|
+| matmul-mlp, SwiGLU included | 14.37 | 13.22 |
+| gqa (KV-cache attention) | 6.49 | 1.92 |
+| matmul-attn | 3.88 | 3.90 |
+| lm_head | 2.72 | 2.73 |
+| rmsnorm | 0.36 | 0.18 |
+| rope | 0.35 | 0.02 |
+| add | 0.16 | 0.02 |
+
+RMSNorm, RoPE and the adds save 0.18, 0.33 and 0.14 ms of a 30 ms step. Each is
+small but repeats on every boot, so all three kernels stayed.
+
+Images with timers around the loops ([`main`](profile/timers.diff),
+[branch](profile/timers-branch.diff), one boot each) split the classes further.
+The slots are described at the top of each diff:
+
+| Loop, ms per token | `main` | #1633 |
+|---|---|---|
+| KV dot products | 3.68 | 0.91 |
+| KV weighted sums, rounding to FP16 included | 2.10 | 0.83 |
+| Softmax | 0.75 | 0.22 |
+| SwiGLU element-wise, SiLU included | 0.94 | 0.18 |
+| Q6_K rows | 4.82 | 4.46 |
+| Q5_0 rows | 11.02 | 11.02 |
+| Q4_K rows | 1.24 | 1.23 |
+| Q8_0 rows and LM head | 2.93 | 2.86 |
+
+Still scalar: the Q8_K activation quantiser. All widening and quantising of
+activations together takes 0.34 ms per token.
+
+Two readings of the first timing image were open and are explained by the stalls
+of #1667. Its 1.60 s time to first token, against 1.50 s, also appears in plain
+`main` (4 of 21 requests). Its matmul-attn average is 0.31 ms above the last
+token's 3.90 ms, which is 99 ms over 319 tokens.
+
+## The generated text changes
+
+The answer to prompt p1 differs from `main`'s from generated token 4 (counted
+from 0): "Virtual memory is a **fundamental** concept" becomes "a **feature** of
+operating systems". On the x86-64 host, `main`'s margin between the two words is
+0.195 logits, and the branch has 0.158 the other way. Every boot of an image
+gave the same text.
+
+Which kernels change results against `main`:
+
+| Kernel | Against `main` |
+|---|---|
+| KV dot, KV weighted sum, RoPE, residual add, SwiGLU product, Q6_K dot | the same bits |
+| RMSNorm | the sum of squares runs in eight lanes, so another order of additions |
+| Softmax | new `exp`; the sum runs in four lanes |
+| SiLU | new `exp` |
+
+The new `exp` is within 1 ULP of `libm::expf` for every F32 input (host test
+`exp_is_close_to_libm_for_every_input`, ignored by default, 16.5 s). On ARM64
+and x86-64 every result is that of the scalar reference, bit for bit.
+
+**On this prompt, `main` and the branch are equally close to llama.cpp.**
+Teacher-forced on llama.cpp's own 200 tokens, x86-64 host:
+
+| | `main` | #1633 |
+|---|---|---|
+| Mean rms logit error, 200 generated steps | 0.2408 | 0.2404 |
+| Median rms logit error | 0.1975 | 0.2022 |
+| Largest logit error, 263 steps | 3.14 | 2.60 |
+| Steps where the first choice differs from llama.cpp's | 4 | 4 |
+| First such step | 4 | 13 |
+
+This is one prompt and one model. It does not show that quality is unchanged in
+general.
+
+## Checks
+
+- **NEON against scalar on the Pi 5's Cortex-A76:**
+  [`raw/selftest-a76.txt`](raw/selftest-a76.txt), 1,442,090 comparisons, no
+  mismatch. The one `[FAIL]` line there, `stats: counters populated`, comes from
+  the test filter: the tests that fill those counters did not run.
+- **Fix-proof** ([`fix-proof/`](fix-proof/)): the whole test kernel in QEMU with
+  two kernels broken at a time. Mutation 1 (a wrong register in the KV dot, a
+  missing rounding in SwiGLU): 811 and 8086 mismatches. Mutation 2 (one fused
+  multiply-add in the weighted sum and one in RoPE): 368 and 319. Unbroken: 0.
+  The three network failures in all three files come from starting QEMU without
+  the network card that `make test` attaches.
+- The first version of the self-test let mutation 2 pass, because it compared
+  after rounding to FP16. The cancelling inputs were added for that.
+
+## Method
+
+- Images: default `make kernel PLATFORM=RASPI5`. sha256 `d0e0ad27...` (`main`),
+  `8e5b0502...` (80fbf58d), `b80ca4e6...` (e57c0e1a). The timing images are
+  `3a32f868...` and `a8713378...`.
+- Each boot: at least 25 s without power, power on, the model loaded from the
+  card, `--ctx 4096 --sampler greedy --seed 1 --gpu cpu`, one request discarded,
+  five timed, one profiled ([`tools/pi_run.py`](tools/pi_run.py)). Prompt p1 of
+  D1, 64 tokens in and 256 out. The clock read 2400 MHz with no throttling in
+  every run.
+- The model was in a LittleFS image on the card
+  ([`tools/mkstore.sh`](tools/mkstore.sh)), because the board had no network
+  cable when the work began. [`tools/qemu-store.sh`](tools/qemu-store.sh) checked
+  that image in QEMU first ([log](store/qemu-load.txt)).
+- **One boot gave no measurement:** the first boot of e57c0e1a failed to read
+  the model, and the SD card stayed stuck until the power was cut
+  ([capture](raw/new1-boot1-sd-read-failed.txt),
+  [#1663](https://github.com/SLM-OS/SLM-Operating-System/issues/1663)).
+- Accuracy: `slm-golden-driver greedy` (llama.cpp 1579b025, x86-64) on the prompt
+  ids of [`accuracy/p1-ids.txt`](accuracy/p1-ids.txt) for 200 tokens, then the
+  ignored host test `golden_real_model_numerics` on `main` (56f2eb29) and on the
+  branch (e57c0e1a with timers, which do not change results). The margins come from
+  the throwaway test in
+  [`accuracy/top2-test.rs.txt`](accuracy/top2-test.rs.txt).
+- [`tools/compare_text.py`](tools/compare_text.py) compares the texts of two
+  captures. The board's address is replaced by `<board>` in the captures.
