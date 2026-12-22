@@ -354,9 +354,9 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170): with two
   threads one board decoded at 68.4-68.6 tok/s, against 44.3-44.7 on `main` with one,
   and took 0.196 J per token instead of 0.25 (one boot with two threads, two of
-  `main`; [evidence](evidence/cpu-par-1170/merged-pi5/README.md)). One thread
-  became 1.4 to 2.5 % slower with that change. Figures for three and four
-  threads are open: in a
+  `main`; [evidence](evidence/cpu-par-1170/merged-pi5/README.md)). Whether
+  the change costs one thread anything is open. So are figures for three and
+  four threads: in a
   [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md) the board,
   on a 15 W supply, reported under-voltage with them.
 - **No CPU prefill comparison exists** on the Jetson: the llama.cpp `-ngl 0`

@@ -32,9 +32,11 @@ discarded one, all in one boot, so these are not n=5 cold boots.
 - **Two threads decode about 1.5 times as fast as `main`** (68.4-68.6 against
   44.3-44.7 tok/s, means of the longer runs below). For the 512-token prompt the
   first token comes after 8.5 s instead of 12.8 s (one run each).
-- **One thread is 1.4 to 2.5 % slower than on `main`.** On the prompts `p2`,
-  `p3` and `L512` it is 2.4 to 2.6 % (one run each). The branch has one boot
-  here. The cause was not looked for.
+- **One thread: a small cost is neither shown nor excluded.** The branch had
+  medians of 43.6-44.1 tok/s in one boot, `main` 44.7 in two. The boot means of
+  one image spread from 43.23 to 44.41 tok/s in
+  [#1633](../../neon-rest-1633/README.md), so this is within the boot-to-boot
+  spread seen before. Five boots per image will decide.
 - **Spin against WFE: no difference shown.** WFE was ahead in the five prompts,
   spin by 0.2 % in the longer run.
 
@@ -74,8 +76,8 @@ In `b2` the SD card stopped answering during the first `slm load`
 ([#1663](https://github.com/SLM-OS/SLM-Operating-System/issues/1663), seen
 before on another branch). No worker had been started on that boot. The console
 was not recorded at that moment, so the first error is lost. No cause is shown.
-The same image loaded on its next cold boot: 1 of 2 loads failed on the branch,
-0 of 2 on `main`.
+The same image loaded on its next cold boot. The counts, 1 of 2 loads failed on
+the branch and 0 of 2 on `main`, show no difference between the images.
 
 ## Not done
 
