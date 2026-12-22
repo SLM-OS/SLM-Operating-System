@@ -505,8 +505,28 @@ All 118 checks at head dim 64 and 102 at 128 passed, and the wrong kernels
 failed. Those counts include the comparison kernels (`_p16`, `_s16`), which
 are not in the operator library. Two CTAs of 32 dims beat four of 16 at
 every length in decode (57.7 against 93.2 at 2048), so the mapping stays.
-These are kernel times under CUDA, not SLM-OS token times. Logs:
-`docs/evidence/gpu-speed-1488/gqa-hd64/`.
+These are kernel times under CUDA, not SLM-OS token times.
+
+On SLM-OS (jetson-nano-2, 2026-12-22, GPU 1020 MHz, memory 3199 MHz, cold
+boots). "Before" is main at 50548717, five boots; "after" is this change alone
+(58acead1, without #1710 and #1712), two boots, each the median of runs 2 to 6:
+
+| Llama prompt | First token before, ms | after | Decode before, tok/s | after |
+|---|---|---|---|---|
+| p1 | 95 | 88 | 57.86 | 62.04 |
+| 512 tokens | 747 | 459 | 50.39 | 61.54 |
+| 2048 tokens | 6214 | 1872 | 33.94 | 59.72 |
+
+With #1710 and #1712 merged in (b8727e3e, one boot), Llama gives 80.07, 79.23
+and 76.24 tok/s and 76, 387 and 1579 ms.
+
+Qwen's figures did not change with this pair. Attention per decode step fell
+from 0.544 to 0.173 ms after p1 and from 13.129 to 0.815 ms after 2048 tokens. Greedy text
+equals the CPU path's at 540 tokens and differs once at 68 and once at 2559
+tokens, both times at a near-tie (CPU top-2 margins 0.037 and 0.043) where
+`slm_gqa_w8` gives the same GPU text. Past 2048 positions the prefill kernel's
+largest error on real activations is 0.75 FP16 ULP (limit 4), above
+`slm_gqa_w8`'s 0.51. Logs and limits: `docs/evidence/gpu-speed-1488/gqa-hd64/`.
 
 ## Measurements on SLM-OS
 

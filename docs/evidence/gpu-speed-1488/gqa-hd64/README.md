@@ -87,27 +87,85 @@ within 0.01 tok/s.
 - Fixture (`boot-B.txt`): `program_max_abs` 31560 micro against a naive
   reference, limit 100000.
 - 68, 540 and 2280 tokens, #1488's lengths: 89, 512 and 2111 ms, 62.2, 61.6 and
-  59.6 tok/s, one run each. At 540 the text is the CPU path's. At 68 it differs
-  at step 29 (" a", CPU " an"), where the CPU's top-2 margin is 0.037: a
-  near-tie (`margin-llama-T68.txt`, limit 0.2).
+  59.6 tok/s, one run each. At 540 the text is the CPU path's. At 68 (check
+  A10) the bar of an identical text was missed: at step 29 the GPU picks " a"
+  and the CPU " an". The CPU's two best logits there are " an" 24.5809 and " a"
+  24.5441, a margin of 0.037, so the difference passes as a near-tie (limit
+  0.2; `margin-llama-T68.txt`, and `margin-llama-T68-top5.txt` for the names).
 - Past 2048 positions (check A8, a 2559-token prompt, `long-gpu.txt` and
-  `long-cpu.txt`): the first 12 tokens are the CPU path's; at step 12 the GPU
-  picks " S" and the CPU " document". The CPU's top-2 margin there is 0.043, a
-  near-tie. The margin is from the same CPU path run on the host
-  (`a8-attention/a8-margin.log`), not from logits on the board; its 16 tokens
-  are those of the board's CPU run.
+  `long-cpu.txt`): the bar of an identical text was missed. The first 12 tokens
+  are the CPU path's; at step 12 the GPU picks " S" and the CPU " document".
+  The CPU's two best logits there are " document" 21.0034 and " S" 20.9604, a
+  margin of 0.043, so the difference then passed as a near-tie. The margin is
+  from the same CPU path run on the host (`a8-attention/a8-margin.log`), not
+  from logits on the board; its 16 tokens are those of the board's CPU run.
 - Control with the old kernel (`control-w8-gpu.txt`): image da0d6d3d, main with
-  #1710 and without these kernels, so Llama's attention runs on `slm_gqa_w8`.
-  It gives the same GPU text as 58acead1 at 68 tokens and after the 2559-token
-  prompt, the two places where the GPU and CPU texts differ. The differences
-  do not come from the head dim 64 kernels.
+  #1712 and also with #1710's LM head kernel, but without these kernels, so
+  Llama's attention runs on `slm_gqa_w8`. It gives the same GPU text as
+  58acead1 at 68 tokens and after the 2559-token prompt, the two places where
+  the GPU and CPU texts differ. The differences do not come from the head dim
+  64 kernels. The file has no `kernel status` line; the image's sha was read at
+  the start of that boot, in #1710's logs.
 - Up to the context limit: the `full` run did not meet its bar, `context full`
   near 4096, because the model ended its answer at position 3762. It had no
   timeout, fallback or `[ERROR]`. A separate run, whose bar was set before it,
   starts at 4092 tokens and stops with `context full` at 4096 (`a11.log`).
+- Not covered on SLM-OS: decode between positions 3762 and 4092. No SLM-OS
+  output past position 2574 was compared with the CPU path.
+
+When the near-tie rule was written (UTC, 2026-12-22, from the session's
+transcript; `slmos/CHECKS.md` has a later file time because A11 was added at
+19:53). Boot A's log, the first boot of this image, was saved at 19:19:58.
+
+- A8, 17:09:23, not changed since: "Pass: the 16 tokens' text is identical. If
+  it differs, the check has **not passed**. The two paths round differently, so
+  a near-tie can differ harmlessly, but the shell prints no margin here. The PR
+  then stays a draft until the CPU margin at the first different token has been
+  measured, with outcheck's rule (under 0.2 is a near-tie)."
+- A10, first wording, 18:05:49: "Texts at 68 and 540: identical to the CPU path.
+  A difference counts as a near-tie only if the CPU margin there is under 0.2
+  and main prints the CPU's token or the same one as this image is explained by
+  the changed kernel; otherwise it fails."
+- A10, second wording, 18:08:42: "A difference counts as a near-tie only if the
+  CPU margin there is under 0.2 (measured on the host with the same CPU path);
+  otherwise it fails."
+
+The second wording dropped a condition about main. The first is garbled, so
+whether it would have passed cannot be said for certain. Read as "main prints
+the CPU's token, or the same one as this image", it would have: the old kernel
+prints " a" at 68 tokens, as this image does. That control was main with #1710,
+not main alone.
 
 MAC addresses in the boot logs are replaced with `MAC`; the logs are otherwise
 unedited.
+
+## SLM-OS with #1710 and #1712 merged in
+
+jetson-nano-2, 2026-12-22, image b8727e3e (`merged/IMAGE.txt`), one cold boot
+for the checks (`merged/boot-a/`) and one for speed (`merged/speed/`).
+`merged/CHECKS.md` holds the bars and the prediction, both written before the
+image existed; `python3 merged/confirm.py merged/speed slmos/raw/slmos-1.txt
+merged/boot-a/serial-opcheck.txt` gives the verdict, `confirm: PASS`.
+
+| Model, prompt | First token, ms | predicted | Decode, tok/s | predicted |
+|---|---|---|---|---|
+| Llama p1 | 76 | 76 | 80.07 | 80.1 |
+| Llama L512 | 387 | 388 | 79.23 | 79.2 |
+| Llama L2048 | 1579 | 1564 | 76.24 | 76.3 |
+| Qwen p1 | 68 | 68 | 62.60 | 62.6 |
+| Qwen L512 | 481 | 481 | 61.85 | 61.8 |
+| Qwen L2048 | 1972 | 1973 | 58.93 | 58.9 |
+
+One boot, each figure the median of runs 2 to 6. The prediction adds up what
+each PR saved alone.
+
+- opcheck has 0 failures and outcheck is identical on both models. `lm_head` at
+  one row took 1911 us on Qwen and 2151 us on Llama, GQA at 64 rows 32 and
+  34 us, so both PRs' kernels ran.
+- 540 tokens: the text is the CPU path's. 68 and 2559 tokens: the GPU texts are
+  58acead1's (`merged/ref/`); they were not compared with the CPU path again.
+- The serial capture missed the first Qwen opcheck lines at one row. No bar
+  uses them, and the shell's count of 0 failures covers them.
 
 ## Attention error past 2048 positions
 
@@ -129,13 +187,15 @@ w8's in all 16 layers, by 0.03 to 0.24 ULP (most in layer 12, positions 2495 to
 2558). Its RMS error is at most 0.033 % above w8's in any layer. Rounding the
 output to FP16 alone gives up to 0.5 ULP.
 
-Cause: two differences from `slm_gqa_w8` together. The prefill kernel runs all
-positions of a row in one softmax chain, where w8 has eight interleaved ones,
+Cause: two differences from `slm_gqa_w8`, together in 13 of 16 layers. The
+prefill kernel runs all positions of a row in one softmax chain, where w8 has eight interleaved ones,
 and it holds the weights P as two FP16 parts, where w8 has FP32. `ablate.cpp`
 gives the emulated w8 each change alone and both (`ablate-2495.txt`, positions
 2495 to 2558, 16 layers; the other batch was not run). With both, the largest
 error equals hd64's to four decimals in 12 layers and is 0.004 to 0.023 ULP
-above it in the other 4. In layer 12:
+above it in the other 4. In three layers one change alone is enough: the FP16
+parts in layer 0 (0.5262, hd64's figure), one chain in layer 4 (0.5603, hd64's
+figure) and in layer 5 (0.5758, above hd64's 0.5415). In layer 12:
 
 | hd64 | w8 | w8, FP16 parts only | w8, one chain only | w8, both |
 |---|---|---|---|---|

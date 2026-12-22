@@ -1,0 +1,23 @@
+boot 1 qwen  p1    decode         62.60  bar >= 62.28  predicted 62.6   PASS
+boot 1 qwen  p1    first token    68.00  bar <= 69     predicted 68     PASS
+boot 1 qwen  L512  decode         61.85  bar >= 61.51  predicted 61.8   PASS
+boot 1 qwen  L512  first token   481.00  bar <= 482    predicted 481    PASS
+boot 1 qwen  L2048 decode         58.93  bar >= 58.62  predicted 58.9   PASS
+boot 1 qwen  L2048 first token  1972.00  bar <= 1974   predicted 1973   PASS
+boot 1 llama p1    decode         80.07  bar >= 72.86  predicted 80.1   PASS
+boot 1 llama p1    first token    76.00  bar <= 84     predicted 76     PASS
+boot 1 llama L512  decode         79.23  bar >= 61.34  predicted 79.2   PASS
+boot 1 llama L512  first token   387.00  bar <= 460    predicted 388    PASS
+boot 1 llama L2048 decode         76.24  bar >= 59.42  predicted 76.3   PASS
+boot 1 llama L2048 first token  1579.00  bar <= 1873   predicted 1564   PASS
+slmos-1.txt text qwen @prompt:p1.txt:256: PASS
+slmos-1.txt text qwen @prompt:L512.txt:256: PASS
+slmos-1.txt text qwen @prompt:L2048.txt:256: PASS
+slmos-1.txt text llama @prompt:llama32/p1.txt:256: PASS
+slmos-1.txt text llama @prompt:llama32/L512.txt:256: PASS
+slmos-1.txt text llama @prompt:llama32/L2048.txt:256: PASS
+opcheck lm_head rows=1 ok 1911 us  bar 1800 to 2300 PASS
+opcheck lm_head rows=1 ok 2151 us  bar 1800 to 2300 PASS
+opcheck gqa rows=64 ok 32 us  bar <= 100 PASS
+opcheck gqa rows=64 ok 34 us  bar <= 100 PASS
+confirm: PASS
