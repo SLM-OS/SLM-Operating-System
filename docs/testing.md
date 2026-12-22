@@ -416,9 +416,9 @@ missing required tool fails with its name and an optional one only warns.
   keep a model's pages while a terminated caller's worker is in a chunk. One
   test kills a real prompt by force (#1641) while its workers are held inside a
   forward step: another session's prompt must run, and the unload must wait.
-  It then runs the small golden model and compares every logit bit for bit with
-  one thread, also while its workers are killed, and stops and kills threaded
-  prompts. Its `cpu_par:` WARN lines are expected.
+  It then runs the first 4 steps of the small golden model and compares every
+  logit bit for bit with one thread, also while its workers are killed, and
+  stops and kills threaded prompts. Its `cpu_par:` WARN lines are expected.
 - `test_workers_on_cpus_that_stop` really stops CPUs 1 to 3, each with a worker
   in the middle of a loop: a page fault, a breakpoint (which ends in `panic()`)
   and the stack-overflow panic inside `schedule()`. They stay stopped, so it is

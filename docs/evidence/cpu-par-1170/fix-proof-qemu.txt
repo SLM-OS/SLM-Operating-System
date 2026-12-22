@@ -151,7 +151,7 @@ Without the error it passed, 1 run, on commit febe929e.
 AFTER THE TESTS WERE SHORTENED (2026-12-22, commit 77a84663). Every shortened
 test was run again with an error it has to find: QEMU ARM64, 4 CPUs,
 TEST_FILTER, one kernel per letter, one run unless stated. C to F also have the
-stricter checks that C and D led to.
+stricter checks that C and D led to (commit 34d40627; its line numbers).
 
 A. ERROR 1 AGAIN (split error). All eleven shortened tests fail:
    test_others_run_during_a_long_step, test_slow_worker_is_waited_for,
@@ -175,6 +175,8 @@ C. A LOOP THAT LOST A WORKER IS NOT DONE AGAIN.
    test_workers_killed_at_random failed in only 2 of 3 while it stopped after 3
    redone loops: a worker may die after its last item, and then none is
    missing. It now goes on to 6 redone loops or 3 s, and failed in 9 of 10.
+   The 3 s can also end it with no loop redone (seen on ARM64 with 491 kills,
+   without an error); then it shows nothing about this case.
    test_worker_terminated_in_a_chunk, which makes the case happen, was not
    changed and failed in 10 of 10.
 
@@ -205,4 +207,4 @@ F. A WORKER NEVER GIVES UP ITS CPU (PAR_AWAKE_US and PAR_NAP_MS 60 s). The test
   [ITER 1/1]  [FAIL] test_others_run_during_a_long_step (1244052 us)
 
    With only PAR_NAP_MS changed it passes (199 ms): the workers also sleep when
-   the caller pauses. So no test shows that the naps are needed.
+   the caller pauses. So no test shows that the naps are needed (#1713).

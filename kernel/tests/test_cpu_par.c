@@ -109,7 +109,9 @@ static uint64_t read_fpcr(void)
 }
 
 /* A caller that waits for a live worker must do so for longer than any limit in
- * cpu_par.c on waiting for another task's worker (PAR_TAKEOVER_MS, 1 s). */
+ * cpu_par.c on waiting for another task's worker (PAR_TAKEOVER_MS, 1 s). The
+ * 2 s that `slm unload` waits for a dead caller's worker (DEAD_OP_WAIT_MS) is
+ * longer: that limit used here by mistake would go unnoticed. */
 #define PATIENCE_MS     1200u
 
 static bool past(uint64_t since, uint64_t ms)
@@ -695,7 +697,7 @@ static void start_hog(bool lose_cpu)
     TEST_ASSERT_TRUE(test_wait_flag("hog on the CPU", &hog.in, TEST_WAIT_S(5)) >= 0);
 }
 
-/* Preempted in mid-chunk: READY, on no CPU, not running for seconds, and still
+/* Preempted in mid-chunk: READY, on no CPU, not running for PATIENCE_MS, and still
  * alive. The caller's CPU serves other tasks meanwhile, a lower one too. */
 static void test_preempted_worker_is_waited_for(void)
 {
@@ -1093,6 +1095,9 @@ static void chaos_entry(void *arg)
     chaos_done = true;
 }
 
+/* Until enough kills hit a loop, or `ms`. On a busy host the time can end it with
+ * no loop redone, which is no failure: test_worker_terminated_in_a_chunk makes
+ * that case happen every time. */
 static bool chaos_goes_on(uint64_t t0, uint32_t kills, uint32_t redone, uint32_t ms)
 {
     return (chaos_kills < kills || stats_now().lost < redone) && !past(t0, ms);
