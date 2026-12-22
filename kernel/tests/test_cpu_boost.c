@@ -1474,6 +1474,7 @@ static void test_boost_other_uses_are_refused(void)
     TEST_ASSERT_EQUAL_UINT32(0u, cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU));
     TEST_ASSERT_EQUAL_UINT32(0u, cpu_boost_begin_for(CPU_BOOST_ONNX));
     TEST_ASSERT_EQUAL_UINT32(0u, cpu_boost_begin_for(CPU_BOOST_CHECK));
+    TEST_ASSERT_EQUAL_UINT32(0u, cpu_boost_begin_for(CPU_BOOST_LOAD));
     TEST_ASSERT_EQUAL_UINT32(0u, status().begun);
     TEST_ASSERT_TRUE(clk_stays(BASE_HZ));
     TEST_ASSERT_EQUAL_UINT32(0u, clk.calls);
@@ -1486,8 +1487,9 @@ enum jet_exit { END, ERROR_RETURN, SLM_STOP, CTRL_C, DISCONNECT, SHELL_KILL, RAW
 
 static void check_jet_exit(enum jet_exit how, const char *what)
 {
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    load_prompt();              /* a holder too, so before the governor */
     setup_jet();
-    load_prompt();
     setup_shell_io();
     job.block = how == END;
     if (how == ERROR_RETURN) {
@@ -1576,15 +1578,22 @@ static bool jet_raise_failed(void *ctx)
     return status().raise_failures >= *(const uint32_t *)ctx;
 }
 
+static bool jet_emc_is_high(void *ctx)
+{
+    (void)ctx;
+    return jet[EMC].asked == jet_high[EMC];
+}
+
 /* The EMC refuses: the GPU goes up without it, both come back, and the log
  * has one line for two prompts. */
 static void test_jet_one_clock_fails_to_rise(void)
 {
     setup_jet();
     for (uint32_t i = 1; i <= 2u; i++) {
+        uint32_t failures = status().raise_failures + 1u;
         jet[EMC].set_rc = -1;
         const uint32_t token = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
-        TEST_ASSERT_TRUE(test_wait_until("EMC raise failed", jet_raise_failed, &i,
+        TEST_ASSERT_TRUE(test_wait_until("EMC raise failed", jet_raise_failed, &failures,
                                          TEST_WAIT_S(3)) >= 0);
         TEST_ASSERT_EQUAL_UINT32(jet_high[GPU], jet[GPU].asked);
         TEST_ASSERT_EQUAL_UINT32(jet_low[EMC], jet[EMC].asked);
@@ -1599,7 +1608,7 @@ static void test_jet_one_clock_fails_to_rise(void)
 }
 
 /* A benchmark of short inferences does not try a raise that fails once per
- * inference. */
+ * inference, only after the back-off: at most 0, 20, 60, 140 and 300 ms. */
 static void test_jet_failing_raise_is_not_tried_per_inference(void)
 {
     setup_jet_at_boot(5000u);
@@ -1611,7 +1620,7 @@ static void test_jet_failing_raise_is_not_tried_per_inference(void)
         cpu_boost_end(token);
         task_sleep_ms(2);
     }
-    TEST_ASSERT_EQUAL_UINT32(1u, jet[EMC].sets);
+    TEST_ASSERT_TRUE(jet[EMC].sets >= 1u && jet[EMC].sets <= 6u);
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
 }
 
@@ -1878,19 +1887,23 @@ static void test_jet_does_not_wait_for_the_next_look(void)
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
 }
 
-/* One ONNX inference is one holder, also when it fails. */
+/* Loading an ONNX model is one holder, and so is each inference. */
 static void test_jet_onnx_inference_is_a_holder(void)
 {
     setup_jet();
     const int idx = rust_model_load_builtin_mnist();
     TEST_ASSERT_TRUE(idx >= 0);
-    TEST_ASSERT_EQUAL_UINT32(0u, status().begun);
+    const struct cpu_boost_status loaded = status();
     const int digit = rust_infer_classify((uint32_t)idx);
-    TEST_ASSERT_EQUAL_UINT32(1u, status().begun);
-    TEST_ASSERT_EQUAL_UINT32(0u, status().holders);
+    const struct cpu_boost_status one = status();
     const int bench = rust_infer_bench((uint32_t)idx, 5u);
-    TEST_ASSERT_TRUE(status().begun >= 6u);
+    const uint32_t begun = status().begun;
     (void)rust_model_unload((uint32_t)idx);
+    TEST_ASSERT_EQUAL_UINT32(1u, loaded.begun);
+    TEST_ASSERT_EQUAL_UINT32(0u, loaded.holders);
+    TEST_ASSERT_EQUAL_UINT32(2u, one.begun);
+    TEST_ASSERT_EQUAL_UINT32(0u, one.holders);
+    TEST_ASSERT_TRUE(begun >= 7u);
     TEST_ASSERT_TRUE(digit >= 0);
     TEST_ASSERT_EQUAL_INT(0, bench);
     TEST_ASSERT_TRUE(wait_jet_low("lowered after the inferences"));
@@ -1967,10 +1980,13 @@ static void clocks_entry(void *arg)
 static void quiet_sleep_ms(uint32_t ms)
 {
     const uint64_t t0 = timer_get_count();
+    uint64_t last = t0, now;
     do {
         task_sleep_ms(3);
-        sched_diag[0].idle_loops++;
-    } while (timer_get_count() - t0 < timer_get_frequency() * ms / 1000u);
+        now = timer_get_count();
+        sched_diag[0].idle_time += now - last;
+        last = now;
+    } while (now - t0 < timer_get_frequency() * ms / 1000u);
 }
 
 /* In a task and a shell session of its own, for the output. */
@@ -2003,14 +2019,16 @@ static int run_stats(void)
 }
 
 /* `slm stats --gpu` after an inference: the rates its raise reached, not the
- * ones now, which read 0 here. Without a raise that worked, it says so. */
+ * ones now, which read 0 here. Without a raise that worked, it says so and
+ * names the clock. */
 static void test_jet_stats_use_the_rate_reached(void)
 {
-    static const char note[] = "no raised clock was read";
+    static const char note[] = "clock was read for the last inference";
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    load_prompt();              /* a holder too, so before the governor */
     setup_jet();
-    load_prompt();
     TEST_ASSERT_EQUAL_INT(0, run_stats());
-    TEST_ASSERT_NOT_NULL(strstr(clocks_out, note));
+    TEST_ASSERT_NOT_NULL(strstr(clocks_out, "no raised EMC or GPC clock was read"));
 
     const uint32_t token = begin_jet(CPU_BOOST_PROMPT_GPU);
     TEST_ASSERT_TRUE(token != 0u);
@@ -2031,7 +2049,22 @@ static void test_jet_stats_use_the_rate_reached(void)
     TEST_ASSERT_TRUE(wait_jet_low("both restored"));
     TEST_ASSERT_EQUAL_INT(0, run_stats());
     TEST_ASSERT_NOT_NULL(strstr(clocks_out, "EMC 0 MHz, GPC 1017 MHz"));
-    TEST_ASSERT_NOT_NULL(strstr(clocks_out, note));
+    TEST_ASSERT_NOT_NULL(strstr(clocks_out, "no raised EMC clock was read"));
+
+    /* And the GPU refuses. */
+    failures = status().raise_failures + 1u;
+    jet[GPU].set_rc = -1;
+    const uint32_t third = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
+    TEST_ASSERT_TRUE(test_wait_until("GPU raise failed", jet_raise_failed, &failures,
+                                     TEST_WAIT_S(3)) >= 0);
+    TEST_ASSERT_TRUE(test_wait_until("EMC raised", jet_emc_is_high, NULL, TEST_WAIT_S(3)) >= 0);
+    task_sleep_ms(5);           /* and read back */
+    jet[GPU].set_rc = 0;
+    cpu_boost_end(third);
+    TEST_ASSERT_TRUE(wait_jet_low("both restored"));
+    TEST_ASSERT_EQUAL_INT(0, run_stats());
+    TEST_ASSERT_NOT_NULL(strstr(clocks_out, "EMC 3192 MHz, GPC 0 MHz"));
+    TEST_ASSERT_NOT_NULL(strstr(clocks_out, "no raised GPC clock was read"));
 
     /* The rate now is the answer in the other modes and for other clocks. */
     uint64_t hz = 5u;
@@ -2153,11 +2186,14 @@ static void teardown_busy(void)
     cpu_boost_set_period_for_test(TEST_PERIOD_MS);
 }
 
-/* The work of a busy CPU: it computes, or it polls with yield(). Not in `job`,
- * which run_clocks() uses. */
+/* The work of a busy CPU: it computes, or it polls with yield(), or it computes
+ * for `work_ms` of every SPIN_CYCLE_MS and sleeps. Not in `job`, which
+ * run_clocks() uses. */
+#define SPIN_CYCLE_MS   40u
 static struct {
     volatile bool run;
     volatile bool yields;
+    volatile uint32_t work_ms;      /* 0: all the time */
     struct task *task;
     uint32_t generation;
 } spin;
@@ -2165,9 +2201,15 @@ static struct {
 static void spin_entry(void *arg)
 {
     (void)arg;
+    uint64_t t0 = timer_get_count();
     while (spin.run) {
+        const uint32_t work_ms = spin.work_ms;
         if (spin.yields) {
             yield();
+        }
+        if (work_ms != 0 && ms_between(t0, timer_get_count()) >= work_ms) {
+            task_sleep_ms(SPIN_CYCLE_MS - work_ms);
+            t0 = timer_get_count();
         }
     }
 }
@@ -2175,6 +2217,7 @@ static void spin_entry(void *arg)
 static void start_busy_task(bool yields)
 {
     spin.yields = yields;
+    spin.work_ms = 0;
     spin.run = true;
     spin.task = task_create("busy", spin_entry, NULL);
     TEST_ASSERT_NOT_NULL(spin.task);
@@ -2232,6 +2275,160 @@ static void test_busy_cpu_raises_cpu_and_emc(void)
     check_busy(false, false, "a task that computes");
     check_busy(true, false, "a task that yields");
     check_busy(false, true, "a computing task that is killed");
+}
+
+/* Real tasks and the idle loop's own count. A load of 60 % does not raise the
+ * clocks. Once a full one has, a load of 50 % keeps them up, and only one of a
+ * few percent lets them go. */
+static void test_busy_two_thresholds(void)
+{
+    if (cpu_count <= BUSY_CPU) {
+        TEST_IGNORE_MESSAGE("needs 3 CPUs");
+    }
+    setup_busy();
+    cpu_boost_set_period_for_test(2u * BUSY_PERIOD_MS);
+    start_busy_task(false);
+    spin.work_ms = 24u;
+    quiet_sleep_ms(6u * BUSY_PERIOD_MS);
+    const uint32_t part_sets = jet_sets;
+    spin.work_ms = 0;
+    const bool rose = wait_rates(CPU_EMC_HIGH);
+    spin.work_ms = 20u;
+    quiet_sleep_ms(4u * BUSY_HOLD_MS);
+    const bool stayed = rates_are(CPU_EMC_HIGH);
+    const uint32_t sets = jet_sets;
+    spin.work_ms = 1u;
+    const bool fell = wait_rates(ALL_LOW);
+    spin.run = false;
+    TEST_ASSERT_TRUE_MESSAGE(part_sets == 0u, "60 % raised the clocks");
+    TEST_ASSERT_TRUE(rose);
+    TEST_ASSERT_TRUE_MESSAGE(stayed, "50 % at the high clocks lowered them");
+    TEST_ASSERT_EQUAL_UINT32(2u, sets);
+    TEST_ASSERT_TRUE_MESSAGE(fell, "a few percent kept the clocks up");
+    teardown_busy();
+}
+
+/* BPMP stops answering: only the CPU clock, which does not need it, moves. The
+ * raises and then the restores of the others are counted and tried again after
+ * longer and longer waits, and work once BPMP is back. */
+static void test_busy_dead_bpmp(void)
+{
+    setup_busy();
+    for (uint32_t round = 0; round < 2u; round++) {
+        jet[GPU].set_rc = jet[GPU].get_rc = -4;
+        jet[EMC].set_rc = jet[EMC].get_rc = -4;
+        const struct cpu_boost_status s0 = status();
+        const uint32_t gets0 = jet[GPU].gets, sets0 = jet[GPU].sets;
+        const uint32_t token = round == 0 ? cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU) : 0u;
+        /* Tries at 0, 50, 150, 350 and 750 ms, for each of the two. */
+        quiet_sleep_ms(500u + (round == 0 ? 0u : BUSY_HOLD_MS));
+        const struct cpu_boost_status s1 = status();
+        const uint32_t failed = round == 0 ? s1.raise_failures - s0.raise_failures
+                                           : s1.restore_failures - s0.restore_failures;
+        const uint32_t calls = jet[GPU].gets - gets0 + jet[GPU].sets - sets0;
+        const uint32_t cpu_hz = jet[CPUS].asked;
+        jet[GPU].set_rc = jet[GPU].get_rc = 0;
+        jet[EMC].set_rc = jet[EMC].get_rc = 0;
+        if (round == 0) {
+            const bool rose = wait_rates(ALL_HIGH);
+            cpu_boost_end(token);
+            TEST_ASSERT_TRUE_MESSAGE(rose, "the raise was not tried again");
+            TEST_ASSERT_EQUAL_UINT32(CPU_BOOST_CPU_HIGH_HZ, cpu_hz);
+        } else {
+            TEST_ASSERT_TRUE_MESSAGE(wait_rates(ALL_LOW), "the restore was not tried again");
+            TEST_ASSERT_EQUAL_UINT32(CPU_BOOST_CPU_LOW_HZ, cpu_hz);
+        }
+        TEST_ASSERT_TRUE_MESSAGE(failed >= 4u, "failures not counted");
+        TEST_ASSERT_TRUE_MESSAGE(failed <= 10u && calls <= 10u, "no back-off");
+    }
+    teardown_busy();
+}
+
+/* ---- Loading and launching a model ---- */
+
+extern void rust_slm_test_hold_at(uint32_t point);
+extern uint32_t rust_slm_test_held_at(void);
+#define HOLD_LOAD       3u      /* kill_hold in runtime/src/lib.rs */
+#define HOLD_CONFIGURE  5u
+
+static size_t fixture_size;
+
+static void load_entry(void *arg)
+{
+    (void)arg;
+    job.rc = rust_slm_load((const uint8_t *)"load", fixture_buf, fixture_size);
+    job.done = true;
+    for (;;) {
+        task_sleep_ms(1000);
+    }
+}
+
+static void configure_entry(void *arg)
+{
+    (void)arg;
+    job.rc = rust_slm_session_configure(job.session, SLM_GPU_CPU, 1u);
+    job.done = true;
+    for (;;) {
+        task_sleep_ms(1000);
+    }
+}
+
+/* Held in the middle, a load or a launch has the CPU and the EMC up and leaves
+ * the GPU alone. They come down after it returns, though its task lives on,
+ * and after a kill. */
+static void check_load(void (*entry)(void *), uint32_t point, bool kill, const char *what)
+{
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    load_prompt();
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_test_build_cli_fixture(
+        fixture_buf, sizeof(fixture_buf), &fixture_size));
+    setup_busy();
+    rust_slm_test_hold_at(point);
+    start_job(entry);
+    const bool rose = wait_rates(CPU_EMC_HIGH);
+    for (uint32_t i = 0; i < 1000u && rust_slm_test_held_at() != point; i++) {
+        quiet_sleep_ms(3);
+    }
+    const bool held = rust_slm_test_held_at() == point;
+    const struct cpu_boost_status s = status();
+    if (kill) {
+        TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(job.task, job.generation));
+    }
+    rust_slm_test_hold_at(0u);
+    for (uint32_t i = 0; i < 1000u && !kill && !job.done; i++) {
+        quiet_sleep_ms(3);
+    }
+    const bool done = job.done;
+    const int32_t rc = job.rc;
+    const bool fell = wait_rates(ALL_LOW);
+    const uint32_t reaped = status().reaped;
+    if (!kill) {
+        (void)task_kill(job.task, job.generation);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(rose && held, what);
+    TEST_ASSERT_EQUAL_UINT32(1u, s.holders);
+    TEST_ASSERT_EQUAL_UINT32(1u, s.loads);
+    TEST_ASSERT_TRUE(s.wanted_high);
+    TEST_ASSERT_TRUE_MESSAGE(fell, what);
+    TEST_ASSERT_EQUAL_UINT32(kill ? 1u : 0u, reaped);
+    TEST_ASSERT_TRUE_MESSAGE(done == !kill, what);
+    TEST_ASSERT_TRUE_MESSAGE(kill || rc >= 0, what);
+    TEST_ASSERT_EQUAL_UINT32(1u, jet[GPU].sets);        /* the lowering after boot */
+    TEST_ASSERT_TRUE(test_wait_until("task reclaimed", job_task_is_gone, NULL,
+                                     TEST_WAIT_S(3)) >= 0);
+    if (kill && point == HOLD_CONFIGURE) {
+        (void)rust_slm_test_abandon_prompt(job.session);
+    }
+    teardown_prompt();
+    cpu_boost_set_period_for_test(TEST_PERIOD_MS);
+}
+
+static void test_busy_model_load_raises_cpu_and_emc(void)
+{
+    check_load(load_entry, HOLD_LOAD, false, "slm load");
+    check_load(load_entry, HOLD_LOAD, true, "slm load, killed");
+    check_load(configure_entry, HOLD_CONFIGURE, false, "slm launch");
+    check_load(configure_entry, HOLD_CONFIGURE, true, "slm launch, killed");
 }
 
 /* A prompt while a CPU is busy: the GPU rises at once, with the next look a
@@ -2372,49 +2569,119 @@ static void test_busy_window(void)
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
     cpu_boost_set_period_for_test(TEST_PERIOD_MS);
     const uint64_t window = timer_get_frequency() * TEST_PERIOD_MS / 1000u;
-    volatile uint32_t *idle = &sched_diag[c].idle_loops;
+    volatile uint64_t *idle = &sched_diag[c].idle_time;
     volatile uint32_t *tick = &sched_diag[c].tick;
     uint64_t now = 1000u;
     *idle = 7u;
     *tick = UINT32_MAX - 1u;
 
-    TEST_ASSERT_FALSE(cpu_boost_watch_for_test(c, now));        /* nothing to compare */
+    TEST_ASSERT_FALSE(cpu_boost_watch_for_test(c, now, false)); /* nothing to compare */
     *tick += 3u;                                                /* wraps */
-    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now + window - 1u),
+    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now + window - 1u, false),
                               "busy before the window is over");
-    TEST_ASSERT_TRUE_MESSAGE(cpu_boost_watch_for_test(c, now += window),
+    TEST_ASSERT_TRUE_MESSAGE(cpu_boost_watch_for_test(c, now += window, false),
                              "a tick count that wraps");
-    /* An early look: as before while it has not idled, and at once not after. */
-    TEST_ASSERT_TRUE(cpu_boost_watch_for_test(c, now + 1u));
-    *idle += 1u;
-    TEST_ASSERT_FALSE(cpu_boost_watch_for_test(c, now += 2u));
-
-    /* An idle CPU looked at between a tick and the pass that follows it. */
-    *tick += 1u;
-    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now += window), "one tick");
-    /* Computing, then halted by a fault: no more ticks. */
-    *tick += 2u;
-    TEST_ASSERT_TRUE(cpu_boost_watch_for_test(c, now += window));
-    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now += window), "no ticks");
-
-    /* A late look covers all the time since the last one. */
-    *tick += 1000u;
-    *idle += 1u;
-    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now += 10u * window),
-                              "it idled once in a long window");
-    *tick += 1000u;
-    TEST_ASSERT_TRUE(cpu_boost_watch_for_test(c, now += 10u * window));
-
-    /* The idle count wraps. */
-    *idle = UINT32_MAX;
-    TEST_ASSERT_FALSE(cpu_boost_watch_for_test(c, now += window));
-    *idle += 1u;
+    /* An early look: as before. */
+    *idle += window;
+    TEST_ASSERT_TRUE(cpu_boost_watch_for_test(c, now + 1u, false));
     *tick += 5u;
-    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now += window),
-                              "an idle count that wraps");
+    TEST_ASSERT_FALSE(cpu_boost_watch_for_test(c, now += window, false));
+
+    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now += window, false), "no ticks");
+    *tick += 1u;
+    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now += window, false), "one tick");
+    *tick += 2u;
+    TEST_ASSERT_TRUE(cpu_boost_watch_for_test(c, now += window, false));
+
+    /* A late look covers all the time since the last one: 80 % here. */
+    *tick += 1000u;
+    *idle += 2u * window;
+    TEST_ASSERT_FALSE(cpu_boost_watch_for_test(c, now += 10u * window, false));
+    *tick += 1000u;
+    *idle += 2u * window;
+    TEST_ASSERT_TRUE(cpu_boost_watch_for_test(c, now += 10u * window, true));
+
+    /* A wait longer than the window, counted at its end. */
+    *tick += 5u;
+    *idle += 3u * window;
+    TEST_ASSERT_FALSE_MESSAGE(cpu_boost_watch_for_test(c, now += window, true), "a long wait");
     *idle = 0;
     *tick = 0;
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
+/* One CPU with a constant amount of work, `work` per mille of what it can do at
+ * the low clocks and done at `speedup` per cent of that speed at the high ones,
+ * for a minute of looks. Each measured load is off by a tick, 2 %, in the direction
+ * that would make the clocks change. Returns how often they did, and where they
+ * ended. */
+static uint32_t run_constant_work(uint32_t work, uint32_t speedup, bool *high)
+{
+    const uint32_t c = MAX_CPUS - 1u;
+    const uint64_t window = timer_get_frequency() * CPU_BOOST_PERIOD_MS / 1000u;
+    uint64_t now = 1000u;
+    uint32_t changes = 0, quiet = 0;
+    (void)cpu_boost_reset_for_test();
+    cpu_boost_set_period_for_test(CPU_BOOST_PERIOD_MS);
+    bool busy = cpu_boost_watch_for_test(c, now, false);
+    for (uint32_t i = 0; i < 120u; i++) {
+        uint32_t load = *high ? work * 100u / speedup : work;
+        load = load > 1000u ? 1000u : load;
+        load = *high ? (load > 20u ? load - 20u : 0u) : (load < 980u ? load + 20u : 1000u);
+        sched_diag[c].idle_time += window * (1000u - load) / 1000u;
+        sched_diag[c].tick += 50u;
+        busy = cpu_boost_watch_for_test(c, now += window, busy);
+        quiet = busy ? 0u : quiet + 1u;
+        const bool next = busy || (*high && quiet * CPU_BOOST_PERIOD_MS <= CPU_BOOST_JETSON_HOLD_MS);
+        changes += next != *high ? 1u : 0u;
+        *high = next;
+    }
+    return changes;
+}
+
+/* No constant amount of work makes the clocks go up and down, however much of
+ * the memory's or the CPU's higher clock it can use. */
+static void test_busy_constant_work_settles(void)
+{
+    if (cpu_count > MAX_CPUS - 1u) {
+        TEST_IGNORE_MESSAGE("every slot has a CPU");
+    }
+    static const uint32_t speedups[] = { 100u, 214u, 237u, 300u, 350u, 400u };
+    uint32_t bad_work = 0, bad_speedup = 0;
+    for (uint32_t s = 0; s < sizeof(speedups) / sizeof(speedups[0]); s++) {
+        for (uint32_t work = 0; work <= 4000u; work += 10u) {
+            for (uint32_t start = 0; start < 2u; start++) {
+                /* Clocks that a prompt left high may fall once before the
+                 * work raises them. */
+                bool high = start != 0;
+                if (run_constant_work(work, speedups[s], &high) > 1u + start) {
+                    bad_work = work;
+                    bad_speedup = speedups[s];
+                }
+            }
+        }
+    }
+    if (bad_speedup != 0) {
+        uart_printf("  up and down for ever: work %u/1000, %u %% as fast at the high clocks\n",
+                    bad_work, bad_speedup);
+    }
+
+    /* Where some loads end up: work in per mille of a CPU at the low clocks. */
+    bool idle = false, part = false, full = false, light = true, network = true;
+    (void)run_constant_work(50u, 237u, &idle);
+    (void)run_constant_work(600u, 237u, &part);
+    (void)run_constant_work(1000u, 237u, &full);
+    (void)run_constant_work(300u, 237u, &light);        /* 13 % at the high clocks */
+    (void)run_constant_work(3000u, 320u, &network);     /* 94 % there */
+    sched_diag[MAX_CPUS - 1u].idle_time = 0;
+    sched_diag[MAX_CPUS - 1u].tick = 0;
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+    TEST_ASSERT_TRUE_MESSAGE(bad_speedup == 0, "constant work moves the clocks for ever");
+    TEST_ASSERT_FALSE_MESSAGE(idle, "5 % raised the clocks");
+    TEST_ASSERT_FALSE_MESSAGE(part, "60 % at the low clocks raised them");
+    TEST_ASSERT_TRUE_MESSAGE(full, "a full CPU did not raise them");
+    TEST_ASSERT_FALSE_MESSAGE(light, "13 % kept them up");
+    TEST_ASSERT_TRUE_MESSAGE(network, "94 % did not keep them up");
 }
 
 /* Fixed mode and `cpu ndiv` include the CPU clock. */
@@ -2457,8 +2724,22 @@ static void test_busy_clocks_command_says_why(void)
     }
     setup_busy();
     TEST_ASSERT_EQUAL_INT(0, run_clocks(NULL, NULL));
-    TEST_ASSERT_NOT_NULL(strstr(clocks_out, "no inference and no busy CPU"));
+    TEST_ASSERT_NOT_NULL(strstr(clocks_out, "no inference, no model load and no busy CPU"));
 
+    const uint32_t load = cpu_boost_begin_for(CPU_BOOST_LOAD);
+    const bool load_rose = wait_rates(CPU_EMC_HIGH);
+    quiet_sleep_ms(20);
+    (void)run_clocks(NULL, NULL);
+    const bool named = strstr(clocks_out, "because    1 model load(s) or launch(es) running "
+                                          "(CPU and EMC only)\r\n") != NULL;
+    cpu_boost_end(load);
+    TEST_ASSERT_TRUE(load_rose);
+    TEST_ASSERT_TRUE_MESSAGE(named, "model load not named");
+    TEST_ASSERT_TRUE(wait_rates(ALL_LOW));
+
+    /* A window in which this test's own work is under 20 %. */
+    const uint32_t window_ms = 4u * BUSY_PERIOD_MS;
+    cpu_boost_set_period_for_test(window_ms);
     start_busy_task(false);
     const bool rose = wait_rates(CPU_EMC_HIGH);
     quiet_sleep_ms(20);
@@ -2467,13 +2748,18 @@ static void test_busy_clocks_command_says_why(void)
                       strstr(clocks_out, "governor   clocks high;") != NULL;
     const uint32_t token = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
     const bool all_rose = wait_rates(ALL_HIGH);
+    quiet_sleep_ms(2u * window_ms);
     (void)run_clocks(NULL, NULL);
     const bool both = strstr(clocks_out, "1 inference(s) running; busy CPU: 2\r\n") != NULL;
+    if (!both) {
+        uart_puts(clocks_out);
+    }
     spin.run = false;
-    quiet_sleep_ms(2u * BUSY_PERIOD_MS + 20u);
+    quiet_sleep_ms(3u * window_ms);
     cpu_boost_end(token);
     (void)run_clocks(NULL, NULL);
-    const bool held = strstr(clocks_out, "hold after an inference or a busy CPU") != NULL;
+    const bool held = strstr(clocks_out, "hold after an inference, a model load or a busy "
+                                         "CPU") != NULL;
     TEST_ASSERT_TRUE(rose && all_rose);
     TEST_ASSERT_TRUE_MESSAGE(busy, "busy CPU not named");
     TEST_ASSERT_TRUE_MESSAGE(both, "inference and busy CPU not named");
@@ -2553,8 +2839,12 @@ int test_suite_cpu_boost(void)
     RUN_TEST(test_jet_clocks_command);
 
     RUN_TEST(test_busy_window);
+    RUN_TEST(test_busy_constant_work_settles);
     RUN_TEST(test_busy_order_of_three_clocks);
     RUN_TEST(test_busy_cpu_raises_cpu_and_emc);
+    RUN_TEST(test_busy_two_thresholds);
+    RUN_TEST(test_busy_dead_bpmp);
+    RUN_TEST(test_busy_model_load_raises_cpu_and_emc);
     RUN_TEST(test_busy_cpu_and_a_prompt);
     RUN_TEST(test_busy_quiet_network_is_not_busy);
     RUN_TEST(test_busy_cpu_clock_modes);

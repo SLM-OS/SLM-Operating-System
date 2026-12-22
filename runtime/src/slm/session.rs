@@ -1317,6 +1317,49 @@ mod tests {
         remove(idx).expect("remove");
     }
 
+    /// Each way to load a model and each half of a launch, whether it
+    /// succeeds or not.
+    #[test]
+    fn a_load_and_a_launch_raise_the_clocks() {
+        use crate::test_ffi_stubs::fake_boost;
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let model = load_test_model();
+        let mut buf = vec![0u8; 8192];
+        let n = build_qwen_test_fixture(64, &mut buf).expect("fixture fits");
+        let mut junk = vec![0u8; 4096];
+        let name = b"m\0".as_ptr();
+        let check = |what: &str, ok: bool, f: &mut dyn FnMut() -> i32| {
+            fake_boost::clear();
+            assert_eq!(f() >= 0, ok, "{what}");
+            assert_eq!(fake_boost::uses(), [BoostUse::Load as u32], "{what}");
+        };
+        // SAFETY: the buffers outlive the calls; a load that fails leaves
+        // the pages with the caller.
+        unsafe {
+            check("load", true, &mut || crate::rust_slm_load(name, buf.as_ptr(), n));
+            check("failed load", false, &mut || crate::rust_slm_load(name, junk.as_ptr(), 4096));
+            check("take pages", false, &mut || {
+                crate::rust_slm_load_take_pages(name, junk.as_mut_ptr(), 1, 4096)
+            });
+            check("borrow pages", false, &mut || {
+                crate::rust_slm_load_borrow_pages(name, buf.as_ptr(), 1, 16)
+            });
+            check("onnx", false, &mut || crate::rust_model_load(name, buf.as_ptr(), 16));
+        }
+        let mut session = -1;
+        check("open", true, &mut || {
+            session = crate::rust_slm_session_open(model, 32, 0, 0.0, 0, 0.0, 1);
+            session
+        });
+        check("configure", true, &mut || {
+            crate::rust_slm_session_configure(session as u32, GpuMode::Cpu as u32, 1)
+        });
+        remove(session as usize).expect("remove");
+        reset_registry();
+    }
+
     #[test]
     fn busy_session_refuses_structural_verbs() {
         let _serial = TestSerialGuard::new();

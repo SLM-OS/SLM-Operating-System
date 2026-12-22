@@ -12,9 +12,9 @@
  * per clock, each with its own rates and its own access functions. The Pi 5
  * has one, the CPU, whose resting rate is whatever the firmware had. The
  * Jetson has the CPU, the GPU and the memory (EMC), which rest at a low rate;
- * its CPU and EMC are also raised while a CPU is busy with anything else. The
- * kernel tests use fakes. Elsewhere there is no governor, and
- * cpu_boost_begin_for() returns 0 and does nothing.
+ * its CPU and EMC are also raised while a model is loaded or launched and while
+ * a CPU is busy with anything else. The kernel tests use fakes. Elsewhere there
+ * is no governor, and cpu_boost_begin_for() returns 0 and does nothing.
  *
  * See kernel/sched/cpu_boost.c for the design.
  */
@@ -46,8 +46,8 @@ struct task;
 
 /* How often the governor looks for holders whose task is gone, for throttling
  * and for busy CPUs, and the shortest time a CPU is watched before it counts
- * as busy. Also the first wait after a failed restore, which doubles with
- * every further failure up to 60 times this. */
+ * as busy. Also the first wait after a failed restore (on the Jetson, a failed
+ * raise too), which doubles with every further failure up to 60 times this. */
 #define CPU_BOOST_PERIOD_MS     500u
 
 /* The bits of the throttle word that hold now; the others are the same ones
@@ -63,9 +63,11 @@ enum cpu_boost_use {
     CPU_BOOST_PROMPT_GPU = 1,   /* an SLM prompt on the GPU program */
     CPU_BOOST_ONNX       = 2,   /* one ONNX inference */
     CPU_BOOST_CHECK      = 3,   /* an `slm` GPU check command */
+    CPU_BOOST_LOAD       = 4,   /* loading or launching a model: raises only the
+                                 * domains with for_cpu_work */
 };
 #define CPU_BOOST_USE(use)      (1u << (use))
-#define CPU_BOOST_USE_ALL       0xFu
+#define CPU_BOOST_USE_ALL       0x1Fu
 
 /* Clock access. Each returns 0 on success. The governor task is the only
  * caller, with interrupts on and no lock held: a call may take a second. All
@@ -88,7 +90,8 @@ struct cpu_boost_domain {
                                  * run faster by itself: a lowering is done
                                  * once it is accepted, at any rate from there
                                  * up. A raise must still reach high_hz. */
-    bool follows_busy;          /* also raised while a CPU is busy */
+    bool for_cpu_work;          /* also raised while a CPU is busy or a model
+                                 * is loaded or launched */
 };
 
 struct cpu_boost_config {
@@ -115,11 +118,12 @@ struct cpu_boost_status {
     bool     all_high;          /* every domain read back at its high rate */
     bool     wanted_high;       /* the ones that should be high now did */
     uint32_t busy_cpus;         /* bit per CPU busy at the last look; always 0
-                                 * where no domain follows busy CPUs */
+                                 * where no domain is for_cpu_work */
     enum cpu_boost_mode mode;
     uint32_t changes;           /* clock changes since the mode was set */
     uint32_t holders;
-    uint32_t begun;             /* holders registered so far */
+    uint32_t loads;             /* those of them that are CPU_BOOST_LOAD */
+    uint32_t begun;            /* holders registered so far */
     uint32_t saved_hz;          /* first domain: what the restore sets; 0 when
                                  * not raised */
     uint32_t raises;            /* raises the clock followed */
@@ -214,9 +218,9 @@ void cpu_boost_set_period_for_test(uint32_t ms);
 /* Kill the governor, remove the backend and clear every counter. Makes no
  * clock call. Returns false if the governor did not go away. */
 bool cpu_boost_reset_for_test(void);
-/* One look at `cpu` at the time `now`, as the governor makes it: whether it is
- * busy. Only without a governor. */
-bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now);
+/* One look at `cpu` at the time `now`, as the governor makes it when a CPU was
+ * busy (`was_busy`) or none was: whether it is busy. Only without a governor. */
+bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now, bool was_busy);
 #endif
 
 #endif /* CPU_BOOST_H */

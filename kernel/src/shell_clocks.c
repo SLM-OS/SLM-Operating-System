@@ -153,22 +153,28 @@ static void clocks_print_reason(const struct cpu_boost_status *s)
         shell_puts("a rate was set by hand\r\n");
         return;
     }
-    if (s->holders != 0) {
-        shell_printf("%u inference(s) running%s", (unsigned)s->holders,
-                     s->busy_cpus != 0 ? "; " : "");
+    const uint32_t inferences = s->holders - s->loads;
+    if (inferences != 0) {
+        shell_printf("%u inference(s) running", (unsigned)inferences);
+    }
+    if (s->loads != 0) {
+        shell_printf("%s%u model load(s) or launch(es) running",
+                     inferences != 0 ? "; " : "", (unsigned)s->loads);
     }
     if (s->busy_cpus != 0) {
-        shell_puts("busy CPU:");
+        shell_printf("%sbusy CPU:", s->holders != 0 ? "; " : "");
         for (uint32_t c = 0; c < cpu_count; c++) {
             if ((s->busy_cpus & (1u << c)) != 0) {
                 shell_printf(" %u", (unsigned)c);
             }
         }
-        shell_puts(s->holders != 0 ? "" : " (CPU and EMC only)");
-    } else if (s->holders == 0) {
+    }
+    if (s->holders != 0 || s->busy_cpus != 0) {
+        shell_puts(inferences != 0 ? "" : " (CPU and EMC only)");
+    } else {
         shell_puts(s->raised && s->retry_ms == 0
-                       ? "hold after an inference or a busy CPU"
-                       : "no inference and no busy CPU");
+                       ? "hold after an inference, a model load or a busy CPU"
+                       : "no inference, no model load and no busy CPU");
     }
     shell_puts("\r\n");
 }
@@ -201,8 +207,8 @@ static void clocks_print_governor(void)
     } else if (s.raised) {
         what = "clocks high, about to be lowered";
     }
-    shell_printf("  governor   %s; %u inference(s) running, %u since boot, "
-                 "%u failed raises, %u failed restores\r\n",
+    shell_printf("  governor   %s; %u inference(s) or load(s) running, %u since "
+                 "boot, %u failed raises, %u failed restores\r\n",
                  what, (unsigned)s.holders, (unsigned)s.begun,
                  (unsigned)s.raise_failures, (unsigned)s.restore_failures);
     clocks_print_reason(&s);

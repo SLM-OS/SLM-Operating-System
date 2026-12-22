@@ -345,18 +345,32 @@ They are raised in the order of the table and lowered in the reverse order.
 - **Inference raises all three:** a language model prompt on any path, an ONNX
   inference, and the `slm` GPU check commands. Each registers as a holder and
   does not wait for the clocks. They are lowered 1 s after the last holder ends.
-- **A busy CPU raises CPU and EMC.** Every 500 ms the governor compares two
-  counters of each CPU, the passes through its idle loop and its timer ticks. A
-  CPU with at least two ticks and no idle pass over 500 ms or more is busy: it
-  computed, or it polled with `yield()`. The two clocks go down 1 s after the
-  last look that found one. A single tick is not enough, because a look can fall
-  between the tick that wakes an idle CPU and its next pass.
+- **Loading and launching a model raises CPU and EMC** for as long as the call
+  runs: `slm load`, `slm launch`, and loading or swapping an ONNX model. Neither
+  computes on the GPU, so its clock stays low. Loading a `.hef` file and reading
+  a model file from a file system before the load are not covered.
+- **A busy CPU raises CPU and EMC.** Every 500 ms the governor takes the load of
+  each CPU, the share of the time since its last look that the CPU did not wait
+  in its idle loop. A load of 90 % raises the two clocks. While they are up for
+  that reason, a CPU counts as busy until its load is under 20 %, and the clocks
+  go down 1 s after the last look that found one.
+- **Why two limits.** The same work is a smaller load at the high clocks. With
+  one limit the clocks would go down, the CPU would fill up, and they would go up
+  again, for ever. A load that raised them is at least 90 % at the low clocks,
+  so it is at least 22 % at the high ones if they do the work up to four times
+  as fast. The CPU clock alone is 2.4 times as fast, and receiving from the
+  network, which also waits for the memory, is estimated at 3 to 3.5 times.
+  Sending at 941 Mbit/s was a load of 30.8 % at full clocks
+  ([table](networking.md#onboard-rj45-jetson-rtl8168-on-pcie-c8-25)), so a lower
+  limit near 35 % would have been too high.
 - **The delay.** A CPU that becomes busy runs at 730 MHz for 0.5 to 1 s until the
   governor has seen it. Work shorter than that stays slow, and so does work that
-  sleeps in between, however often it runs. Inference does not wait for a look.
-- **Network traffic** raises the clocks when it keeps CPU 0 from idling, a large
-  transfer for example. `net_pump` on a quiet network, open telnet sessions, the
-  fan task and the governor itself sleep between their passes and don't.
+  loads the CPU less than 90 % at 730 MHz. Inference and model loads do not wait
+  for a look. After the load ends, the clocks stay up for 1 to 1.5 s.
+- **Network traffic** raises the clocks when it fills CPU 0, a large transfer for
+  example, so its first 0.5 to 1 s run at the low clocks. `net_pump` on a quiet
+  network, open telnet sessions, the fan task and the governor itself sleep
+  between their passes and don't raise them.
 - **Components that poll** count as busy while they do. The echo service polls
   with `yield()` for up to 60 s, the listener for up to 30 s without a message
   (`kernel/src/component_runtime.c`).
@@ -364,13 +378,21 @@ They are raised in the order of the table and lowered in the reverse order.
   that is offline or halted. In a `JETSON_HW_TICK=OFF` build the ticks are made in
   `schedule()`: a CPU waiting in its idle loop takes none, a task that polls with
   `yield()` is seen, and one that computes without yielding is missed, so the
-  clocks stay low for it.
+  clocks stay low for it. CPU 0 is not watched in that build, because it never
+  waits there.
 - **What does not raise the GPU:** the scheduling and eviction policies on it,
   and everything that is not inference. Measure those with `clocks fixed`.
-- **Cost.** The governor reads two counters per CPU and the timer once or twice
-  per look, in the wakeup it had already (2 per second). It sends no interrupt
-  and takes no lock for it, nothing was added to the scheduler, and BPMP is
-  called only to change a clock.
+- **Cost.** The idle loop reads the timer before and after each wait and adds the
+  difference to the CPU's `sched_diag` line; `schedule()` and the context switch
+  are unchanged. The governor reads two values per CPU and the timer once or
+  twice per look, in the wakeup it had already (2 per second). It sends no
+  interrupt and takes no lock for it, and BPMP is called only to change a clock.
+- **A clock that does not rise** is tried again while it is still wanted, after
+  0.5 s and then after twice as long each time, up to 30 s, as a lowering is.
+  Both are counted (`clocks`). If BPMP stops answering, the CPU clock still
+  follows the rule, because it does not go through BPMP. One request waits 100 ms
+  with interrupts masked, the next waits up to 100 ms for the late reply, and
+  after that each fails at once until the reply has come.
 - **What the CPU registers say** is what each core asks for, and a cluster runs
   at its highest core's request. The governor writes and reads back all cores.
   `clocks` and `cpu` also measure the speed of each core, over 2 ms, by its cycle
@@ -404,6 +426,37 @@ They are raised in the order of the table and lowered in the reverse order.
   clocks stay as they were and `clocks fixed`, `auto` and `emc` fail until a
   reboot. A fault that halts the last CPU stops both tasks with the same
   result, and `clocks` cannot tell: it still shows the governor as running.
+
+First readings with the CPU clock governed, jetson-nano-1 at 0db2e349, one cold
+boot, 2026-12-22. That build called a CPU busy when it had not idled for 500 ms,
+and did not raise the clocks for a model load:
+
+| What | Reading |
+|---|---|
+| Wall power, idle at the prompt, sessions closed, 62 s | 6.68 W mean (6.62-6.73) |
+| Measured CPU speed | 729 MHz idle; 1725-1728 MHz during a prompt and in fixed mode; 1343-1344 MHz at `cpu ndiv 105` |
+| Lua loop on CPU 0 | CPU and EMC at their high clocks at the first look after 0.7 s, GPU at 306 MHz; low again after the loop ended and after it was killed |
+| Two idle telnet sessions | nothing raised |
+| GPU prompt | 53.51-53.52 tok/s, first token 79 ms, then 74 ms |
+| `slm load` | 711 ms |
+| `bench context 1 1000` | 161-162 ns in fixed mode, 365-367 ns in auto |
+
+`bench context` is too short for the busy rule, so in auto mode it runs at
+729 MHz: latency figures need `clocks fixed`. The clocks came back to 729, 306
+and 204 MHz after `slm stop`, a killed prompt, a killed loop, a loop together
+with a prompt, and a killed governor with the connection dropped; no raise and no
+lowering failed, and `slm outcheck` passed.
+
+Network throughput, jetson-nano-1 at 4c8620d2 (CPUs at 1728 MHz in both columns),
+iperf3 over the RJ45 from and to jetson-nano-2, 3 runs of 10 s, 2026-12-22:
+
+| Direction | auto, EMC at 204 MHz | `clocks fixed` |
+|---|---|---|
+| To jetson-nano-1 | 440-442 Mbit/s | 941 Mbit/s |
+| From jetson-nano-1 | 829-835 Mbit/s | 936-939 Mbit/s |
+
+The busy rule is there to close this gap after the first 0.5 to 1 s of a
+transfer. Not measured on the board yet.
 
 The figures below are from the governor's first version, which left the CPUs at
 1728 MHz and had no rule for busy CPUs.

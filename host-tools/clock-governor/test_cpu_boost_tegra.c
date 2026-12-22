@@ -124,9 +124,10 @@ static void test_table(void)
     /* BPMP may run the EMC faster than asked, never the CPU or the GPU. */
     CHECK(c->domains[EMC].low_is_floor);
     CHECK(!c->domains[CPU].low_is_floor && !c->domains[GPU].low_is_floor);
-    /* A busy CPU has no use for the GPU's clock. */
-    CHECK(c->domains[CPU].follows_busy && c->domains[EMC].follows_busy);
-    CHECK(!c->domains[GPU].follows_busy);
+    /* A busy CPU or a model load has no use for the GPU's clock. */
+    CHECK(c->domains[CPU].for_cpu_work && c->domains[EMC].for_cpu_work);
+    CHECK(!c->domains[GPU].for_cpu_work);
+    CHECK((c->uses & CPU_BOOST_USE(CPU_BOOST_LOAD)) != 0u);
     CHECK(c->hold_ms == 1000u && c->cpu == 5u && c->uses == CPU_BOOST_USE_ALL);
 }
 
@@ -224,7 +225,7 @@ static void test_what_is_not_there(void)
     const struct cpu_boost_config *c = cpu_boost_tegra_config();
     CHECK(c != NULL && c->count == 2u);
     CHECK(strcmp(c->domains[0].name, "CPU") == 0);
-    CHECK(strcmp(c->domains[1].name, "EMC") == 0 && c->domains[1].follows_busy);
+    CHECK(strcmp(c->domains[1].name, "EMC") == 0 && c->domains[1].for_cpu_work);
     CHECK(n_sets == 0u);
     get_rc = -1;
     CHECK(cpu_boost_tegra_config() == NULL);

@@ -252,6 +252,8 @@ struct PreparedPayload {
 /// multi-MB allocation + memcpy doesn't extend the registry's
 /// serialization window.
 fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, LoadError> {
+    // CPU and memory clocks up (#39): a load and a swap both do their work here.
+    let _boost = crate::kernel_ffi::CpuBoost::new(crate::kernel_ffi::BoostUse::Load);
     let parsed = onnx_parser::parse_onnx(data).map_err(|_| LoadError::CorruptedData)?;
     let graph = onnx_parser::build_graph(&parsed)?;
 

@@ -50,9 +50,10 @@ This page absorbs the former `performance.md` and
 - **Clocks.** Jetson: CPU 1728 MHz on every core, EMC 3199 MHz, GPU 1020 MHz,
   read with `cpu` and `clocks`. These equal Linux's fastest stock mode,
   MAXN_SUPER plus `jetson_clocks`. Since #39 SLM-OS runs at them only during
-  inference, and other work gets the CPU and EMC clocks after 0.5 to 1 s, so a
-  benchmark sets them with `clocks fixed` first; that includes the scheduling
-  and eviction policies on the GPU, which don't raise its clock. Pi 5: CPU 2400 MHz on Pi OS. SLM-OS leaves
+  inference; model loads get the CPU and EMC clocks at once and work that fills a
+  CPU gets them after 0.5 to 1 s, so a benchmark sets them with `clocks fixed`
+  first; that includes the scheduling and eviction policies on the GPU, which
+  don't raise its clock. Pi 5: CPU 2400 MHz on Pi OS. SLM-OS leaves
   the Pi 5 at the firmware's setting, 1500 MHz when read with `mboxclk 3` on
   2026-12-19 ([evidence](evidence/neon-decode-1544/README.md)), except while an
   SLM prompt runs, when it asks for 2400 MHz

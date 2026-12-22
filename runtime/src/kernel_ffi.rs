@@ -731,6 +731,9 @@ pub enum BoostUse {
     PromptCpu = 0,
     PromptGpu = 1,
     Onnx = 2,
+    /// Loading or launching a model: the CPU and memory clocks only. 3 is
+    /// the kernel's own (`CPU_BOOST_CHECK`).
+    Load = 4,
 }
 
 /// The clocks up for as long as this lives (#1544, #39). Dropping it lets

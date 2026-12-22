@@ -487,14 +487,21 @@ the counters of the EMC check.
 
 Inference means a language model prompt, an ONNX inference or an `slm` GPU check
 (`outcheck`, `gpu opcheck`, `gpu actdiff`, `gpu smoke`, `gpu golden`, `gpu
-profile`). A CPU is busy when it did not idle for at least 500 ms, so other work
-runs at the low clocks for its first 0.5 to 1 s. The clocks go down 1 s after the
-last inference or busy CPU. The 204 MHz are a minimum: after memory traffic BPMP
-keeps the EMC higher for a few seconds, and `clocks` says so next to the rate.
+profile`). Loading or launching a model raises the CPU and the EMC like a busy
+CPU, but at once. A CPU is busy when it is at least 90 % loaded for 500 ms at the
+low clocks, and stays busy until its load is under 20 % at the high ones, so
+other work runs at the low clocks for its first 0.5 to 1 s. The clocks go down
+1 s after the last inference, model load or busy CPU. The 204 MHz are a minimum:
+after memory traffic BPMP keeps the EMC higher for a few seconds, and `clocks`
+says so next to the rate.
 
-The `because` line names the reason for the clocks: the inferences running, the
-busy CPUs by number, the 1 s hold, or the mode. Clocks that stay up with a busy
-CPU named have a task there that never sleeps; `top` shows which.
+The `because` line names the reason for the clocks: the inferences and model
+loads running, the busy CPUs by number, the 1 s hold, or the mode. `top` shows
+what runs on a busy CPU.
+
+Latency figures need `clocks fixed`. A short benchmark does not load a CPU for
+long enough to raise the clocks: `bench context 1 1000` reads 161-162 ns in fixed
+mode and 365-367 ns in auto mode (jetson-nano-1, one boot, 2026-12-22).
 
 The scheduling and eviction policies on the GPU don't raise the clocks, so their
 latencies are measured in fixed mode. The scheduler policy (`sched policy

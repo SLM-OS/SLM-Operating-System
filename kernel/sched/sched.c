@@ -699,6 +699,24 @@ static struct task *pick_ready_locked(struct cpu_runqueue *rq, uint32_t cpu,
     return rq->idle_task;
 }
 
+/*
+ * The idle loop's wait, timed for the clock governor's busy rule (#39,
+ * cpu_boost.c). On ARM64 it ends with the interrupt still masked, so neither
+ * a handler nor a task it switches in is counted as idle. On x86-64 the
+ * handler runs before HLT returns and is counted; no governor runs there but
+ * the tests'. The Pi 5's governor has no busy rule: its images only wait.
+ */
+#if defined(PLATFORM_RASPI5) && !defined(ENABLE_BOOT_TESTS)
+#define IDLE_WAIT(cpu, insn)    __asm__ volatile(insn ::: "memory")
+#else
+#define IDLE_WAIT(cpu, insn) \
+    do { \
+        const uint64_t wait_from = timer_get_count(); \
+        __asm__ volatile(insn ::: "memory"); \
+        sched_diag[cpu].idle_time += timer_get_count() - wait_from; \
+    } while (0)
+#endif
+
 static void idle_task_func(void *arg)
 {
     (void)arg;
@@ -784,7 +802,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("cli" ::: "memory");
         waiting = idle_waiting(idle_cpu);
         if (idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("sti; hlt" ::: "memory");  /* sti shadow covers hlt */
+            IDLE_WAIT(idle_cpu, "sti; hlt");    /* sti shadow covers hlt */
         } else {
             __asm__ volatile("sti" ::: "memory");
         }
@@ -811,7 +829,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
         if (idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("wfi" ::: "memory");
+            IDLE_WAIT(idle_cpu, "wfi");
         }
         __asm__ volatile("msr daifclr, #3" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
@@ -827,7 +845,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
         if (idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("wfi" ::: "memory");
+            IDLE_WAIT(idle_cpu, "wfi");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
@@ -857,7 +875,7 @@ static void idle_task_func(void *arg)
          * tools/tfa-patches/0004-*). */
         waiting = idle_waiting(idle_cpu);     /* never unmasks: WFE branch */
         if (idle_cpu != 0 && idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("wfe" ::: "memory");
+            IDLE_WAIT(idle_cpu, "wfe");
         }
 #else
         if (idle_cpu == 0) {
@@ -865,14 +883,14 @@ static void idle_task_func(void *arg)
             __asm__ volatile("isb" ::: "memory");
             waiting = idle_waiting(idle_cpu);
             if (idle_may_wait(idle_cpu, waiting)) {
-                __asm__ volatile("wfi" ::: "memory");
+                IDLE_WAIT(idle_cpu, "wfi");
             }
             __asm__ volatile("msr daifclr, #2" ::: "memory");
             __asm__ volatile("isb" ::: "memory");
         } else {
             waiting = idle_waiting(idle_cpu); /* never unmasks: WFE branch */
             if (idle_may_wait(idle_cpu, waiting)) {
-                __asm__ volatile("wfe" ::: "memory");
+                IDLE_WAIT(idle_cpu, "wfe");
             }
         }
 #endif
@@ -881,7 +899,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
         if (idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("wfi" ::: "memory");
+            IDLE_WAIT(idle_cpu, "wfi");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");

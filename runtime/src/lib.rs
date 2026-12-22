@@ -6766,7 +6766,7 @@ pub unsafe extern "C" fn rust_slm_load(
     }
     let name_slice = core::slice::from_raw_parts(name, name_len);
     let data_slice = core::slice::from_raw_parts(data, data_len);
-    in_long_kill_section(|| match slm::registry::load_slm(name_slice, data_slice) {
+    in_load_section(|| match slm::registry::load_slm(name_slice, data_slice) {
         Ok(idx) => idx as i32,
         Err(_) => -1,
     })
@@ -6785,6 +6785,17 @@ fn in_long_kill_section(f: impl FnOnce() -> i32) -> i32 {
         f()
     })
     .unwrap_or(-1)
+}
+
+/// [`in_long_kill_section`] with the CPU and memory clocks up (#39): every way
+/// to load a model, open a session or choose its path, which builds the GPU
+/// program and maps the weights. None of them computes on the GPU.
+#[cfg(feature = "slm")]
+fn in_load_section(f: impl FnOnce() -> i32) -> i32 {
+    in_long_kill_section(|| {
+        let _boost = kernel_ffi::CpuBoost::new(kernel_ffi::BoostUse::Load);
+        f()
+    })
 }
 
 /// Like [`rust_slm_load`], but takes ownership of a caller-supplied
@@ -6837,7 +6848,7 @@ pub unsafe extern "C" fn rust_slm_load_take_pages(
     // A kill meanwhile ends the task in here, so a caller that can be killed
     // would lose `data` if the load failed. `slm xload` holds the shell
     // mutation lock, which refuses the kill.
-    in_long_kill_section(|| {
+    in_load_section(|| {
         match slm::registry::load_slm_take_pages(name_slice, weight_ptr, pages, data_len) {
             Ok(idx) => idx as i32,
             Err(_) => -1,
@@ -6880,7 +6891,7 @@ pub unsafe extern "C" fn rust_slm_load_borrow_pages(
         Some(p) => p,
         None => return -1,
     };
-    in_long_kill_section(|| {
+    in_load_section(|| {
         match slm::registry::load_slm_borrow_pages(name_slice, weight_ptr, pages, data_len) {
             Ok(idx) => idx as i32,
             Err(_) => -1,
@@ -7363,7 +7374,7 @@ pub extern "C" fn rust_slm_session_open(
         _ => return -1,
     };
 
-    in_long_kill_section(|| {
+    in_load_section(|| {
         // Deferred: `slm launch` and slm-runner choose the path with
         // `rust_slm_session_configure` straight after (#1362).
         let session = match slm::session::Session::open_with(
@@ -7398,7 +7409,7 @@ pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, thr
     if threads == 0 || threads > slm::session::MAX_THREADS {
         return -1;
     }
-    in_long_kill_section(|| {
+    in_load_section(|| {
         // Leased, not under the table lock: building a program allocates and
         // zeroes the arena and maps the weights, which takes a while.
         let mut lease = match slm::session::checkout(session_id as usize) {
