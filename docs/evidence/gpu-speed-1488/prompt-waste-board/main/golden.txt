@@ -1,0 +1,27 @@
+===== 2026-12-22T17:50:59Z cmd: slm gpu golden
+slm gpu golden
+slm gpu golden: PASS, 10 steps, 10 same top token, vs llama.cpp max 1423 milli (first over 1500 at step -1), vs exact max 21 milli (first over 100 at step -1), 174 us/token
+slmos> 
+===== end (197 B, 0.1 s, prompt)
+===== 2026-12-22T17:50:59Z cmd: slm gpu golden batch
+slm gpu golden batch
+slm gpu golden: PASS, 8 steps, 8 same top token, vs llama.cpp max 1428 milli (first over 1500 at step -1), vs exact max 22 milli (first over 100 at step -1), 145 us/token
+slmos> 
+===== end (201 B, 0.1 s, prompt)
+===== 2026-12-22T17:50:59Z cmd: slm golden 0
+slm golden 0
+slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token (first miss at step -1), vs exact max 39 milli (first over 100 at step -1, logit -1: got 0 want 0 milli), 18016 us/token
+slmos> 
+===== end (256 B, 1.8 s, prompt)
+===== 2026-12-22T17:51:01Z cmd: slm golden 0 batch
+slm golden 0 batch
+slm golden: PASS (GPU program, batch), 2 cases, largest step 64 rows, 12 steps, 12 with llama.cpp's top token (first miss at step -1), vs exact max 41 milli (first over 100 at step -1, logit -1: got 0 want 0 milli), 1828 us/token
+slmos> 
+===== end (258 B, 0.5 s, prompt)
+===== 2026-12-22T17:51:01Z cmd: slm golden 0 drop-bias
+slm golden 0 drop-bias
+slm golden: FAIL (GPU program, per token, drop-bias), 2 cases, largest step 1 rows, 12 steps, 4 with llama.cpp's top token (first miss at step 0), vs exact max 28821 milli (first over 100 at step 0, logit 0: got 5287 want 9040 milli), 18019 us/token
+slm golden: mutation zeroed 8192 bias bytes, restored: yes
+Command returned error: -1
+slmos> 
+===== end (370 B, 1.8 s, prompt)

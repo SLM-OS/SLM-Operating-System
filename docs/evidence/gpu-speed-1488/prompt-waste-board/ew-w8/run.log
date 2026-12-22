@@ -1,0 +1,58 @@
+date: 2026-12-22T17:57:20Z
+l4t: # R36 (release), REVISION: 4.7, GCID: 42132812, BOARD: generic, EABI: aarch64, DATE: Thu Sep 18 22:54:44 UTC 2025
+nvpmodel: NV Power Mode: 25W 1 
+gpu: 306000000
+emc: 2133000000
+  add    total      1 grid  1 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total      2 grid  1 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total    511 grid  1 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total    513 grid  2 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total   1536 grid  3 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total   2048 grid  4 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total   4608 grid  9 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total   8192 grid 16 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total   8960 grid 18 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total  26880 grid 53 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total  13825 grid 28 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total  32767 grid 64 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total  32768 grid 64 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total  32769 grid 33 span  2: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total  98304 grid 64 span  3: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total 131072 grid 64 span  4: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total 524288 grid 64 span 16: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total 573185 grid 63 span 18: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  add    total 573440 grid 63 span 18: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total      1 grid  1 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total      2 grid  1 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total    511 grid  1 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total    513 grid  2 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total   1536 grid  3 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total   2048 grid  4 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total   4608 grid  9 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total   8192 grid 16 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total   8960 grid 18 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total  26880 grid 53 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total  13825 grid 28 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total  32767 grid 64 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total  32768 grid 64 span  1: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total  32769 grid 33 span  2: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total  98304 grid 64 span  3: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total 131072 grid 64 span  4: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total 524288 grid 64 span 16: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total 573185 grid 63 span 18: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+  swiglu total 573440 grid 63 span 18: unwritten 0, past the end 0, over tolerance 0 (worst 0.00 ULP), differ from the old kernel 0, old over 0: PASS
+ew_w8_check: 0 of 38 checks failed (add 0, swiglu 0)
+
+time per launch, us, median of 41 (min..max), old and new alternating, 3 warm-up rounds dropped
+  add    total   1536: old    15.2 (14.1..18.8), new    14.7 (13.3..26.2), ratio 0.96
+  add    total   2048: old    15.4 (14.2..18.2), new    14.3 (13.3..16.9), ratio 0.93
+  add    total  98304: old    96.7 (94.9..99.3), new    22.4 (21.8..26.3), ratio 0.23
+  add    total 131072: old   123.9 (122.7..126.1), new    25.5 (24.4..32.3), ratio 0.21
+  swiglu total   8960: old    24.1 (23.1..25.8), new    15.6 (15.2..17.1), ratio 0.65
+  swiglu total   8192: old    21.1 (20.7..22.4), new    15.6 (14.4..17.0), ratio 0.74
+  swiglu total 573440: old   816.4 (415.1..883.2), new   139.3 (73.7..146.0), ratio 0.17
+  swiglu total 524288: old   384.8 (369.3..425.8), new    71.3 (64.8..76.5), ratio 0.19
+mutant skip-warp: mutant: caught for both kernels
+mutant skip-chunk: mutant: caught for both kernels
+mutant skip-odd: mutant: caught for both kernels
+run-ew-w8-check: PASS

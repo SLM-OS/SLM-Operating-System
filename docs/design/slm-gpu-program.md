@@ -59,6 +59,77 @@ matches the CPU path (`slm outcheck`, 16 of 16 tokens on three boots). SmolLM2-1
   `scripts/cuda/gen-slm-kernel-table.py` checks the parameter offsets and
   generates the table the encoder uses.
 
+### Prompt steps without logits (#1166)
+
+A prompt goes in as steps of up to 64 rows, and only the last step's logits
+are sampled from. The final RMSNorm and the LM head took 3.6 ms of a step on
+Qwen2.5-1.5B and 4.6 ms on Llama-3.2-1B, so the other steps leave them out.
+
+- The prefill program has two pushbuffers over the same QMDs and cbufs: the
+  whole one, and one cut before the final norm (`Plan::logits_from`,
+  `slm_prog_cut`, `ga10b_prog_cut`). A step picks one by its GPFIFO entry. The
+  whole pushbuffer holds the same commands as without a cut.
+- The decoder asks for logits on the prompt's last step and on every decode
+  step. `slm golden`, `slm gpu golden` and `slm outcheck` ask for them wherever
+  they compare. The replay after a channel recovery only fills the KV cache, so
+  it runs without logits, then repeats the failed step as it was asked for.
+  `slm gpu opcheck` builds its own one-launch programs and is not affected.
+- A single row always runs the whole decode program. Without logits only the
+  copy to the caller is saved.
+
+Three checks keep an older step's logits from being used:
+
+1. `GpuProgram::run_no_logits` has no output argument, and the decoder empties
+   its buffer before such a step. A caller that sampled anyway would end the
+   prompt with "no logits".
+2. The cut pushbuffer ends with its own semaphore payload. If the wrong one
+   ran, the wait times out and the step fails.
+3. Before a step with logits, a NaN bit pattern that no kernel produces goes
+   into `logits[0]`. If it is still there afterwards, the step fails with "GPU
+   step wrote no logits" and the session replays on the CPU.
+
+Host tests: `only_the_last_prompt_batch_makes_logits`,
+`run_no_logits_fills_the_cache_as_run_does`, `stale_logits_are_refused`,
+`a_step_without_logits_empties_the_buffer`,
+`a_failed_step_without_logits_changes_nothing` and
+`stop_during_a_step_without_logits` (`make runtime-test`), `test_prog_cut`,
+`test_run_cut_uses_the_cut_entry` and `test_cut_timeout_with_recovery` (`make
+test`). On a board, `slm golden 0
+batch` splits each prompt in two, the first part without logits, before it
+runs the prompt as one step.
+
+**Measured** together with the SwiGLU and add kernels below, on jetson-nano-2,
+2026-12-22, cold power-on boots. Before: `50548717`, median of five boots.
+After: `b56d26c9`, two boots, which agreed to 1 ms and 0.02 tok/s. A boot's
+figure is the median of runs 2 to 6.
+
+| Model | Prompt tokens | First token before, ms | Predicted | Measured | Decode before, tok/s | Measured |
+|---|---|---|---|---|---|---|
+| Qwen2.5-1.5B | 64 | 77 | about 70 | 70 | 53.66 | 53.93 |
+| Qwen2.5-1.5B | 512 | 567 | about 491 | 483 | 53.09 | 53.36 |
+| Qwen2.5-1.5B | 2048 | 2325 | about 2010 | 1973 | 50.93 | 51.17 |
+| Llama-3.2-1B | 66 | 95 | about 87 | 86 | 57.86 | 58.02 |
+| Llama-3.2-1B | 512 | 747 | about 686 | 678 | 50.39 | 50.51 |
+| Llama-3.2-1B | 2048 | 6214 | about 5960 | 5923 | 33.94 | 33.99 |
+
+The predictions were 8 to 37 ms too high from 512 tokens up. The cause of that
+gap was not looked into. The generated texts are the baseline's.
+
+At equal positions the cut saves 4.6 ms on Llama and 3.7 ms on Qwen, as the
+profile of the two launches says. This comes from 64-row steps at position 0:
+the full step of `50548717` minus the cut step, 8.7 ms (Llama) and 10.6 ms
+(Qwen), less what the SwiGLU and add kernels save on a full step under the
+profiler, 4.1 and 6.9 ms. One check looked wrong at first. The last full step
+of the 512-token Llama prompt took 12.2 ms more than the cut step before it,
+against an expected 4.0 to 5.5. Those two steps are 64 positions apart, and
+`slm_gqa_w8`, which Llama's attention runs on, takes time in proportion to the
+position: 8.4 µs per position and layer from position 0 to 128, and about
+9.5 µs from 128 to 384, where one of the two steps ran under the profiler and
+the other did not. For 64 positions and 16 layers that is 8.6 to 9.8 ms. It
+leaves 2.4 to 3.6 ms for the norm and head, 1 to 2 ms less than the 4.6. No
+measurement explains that difference. A comparison at equal positions (one
+more prompt, of 536 tokens) was prepared but not run.
+
 ### Barriers and drains
 
 A barrier is a pushbuffer immediate between two launches that depend on each
@@ -85,8 +156,8 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
   same change added `slm outcheck` (below).
 - **Pinned by host tests** (#1371, 609e5a06, 2026-12-05): one per drain in
   `ga10b_prog.c` (between launches, with the lean QMD, before the end release,
-  in the prologue, before a profile timestamp, and the profile mark under a
-  flush barrier) and `test_v7_trailing_semaphore_is_drained`, all in
+  in the prologue, before a profile timestamp, the profile mark under a
+  flush barrier, and before the cut pushbuffer's end release) and `test_v7_trailing_semaphore_is_drained`, all in
   `host-tools/gsp-harness/test_ga10b_bringup.c` (`make test-ga10b-bringup`).
   Each fails if its drain is removed.
 
@@ -99,6 +170,22 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
 | GQA, other shapes (tiny test model) | `slm_gqa_w8` | `slm_gqa_w8` | `slm_gqa_w8` |
+| SwiGLU, residual add | `_w8` (block 32x8, up to 64 CTAs) | `_w8` | `_w8` |
+
+SwiGLU and add used to launch one warp of 32 elements per CTA. A 64-row
+SwiGLU was then 17920 CTAs on Qwen2.5-1.5B and took about 250 µs. The add
+and the Llama SwiGLU took time in proportion to their CTA count as well, at
+70 to 90 CTAs per µs, while RMSNorm read and wrote 400 KB in 13 µs with 64
+CTAs. The launches were the cost, not the arithmetic. `slm_swiglu_w8` and
+`slm_add_w8` loop over `span` chunks of 512 elements per CTA, with the same
+arithmetic and rounding as the kernels they replace (#1166).
+
+Decode uses them too. One row of Qwen2.5-1.5B is then 3 CTAs for the add
+(48 before) and 18 for the SwiGLU (280 before). Three CTAs leave five of the
+eight SMs idle, so the effect on decode had to be measured, not derived from
+the prompt's: decode is 0.1 to 0.5 % faster (table above). `scripts/cuda/harness/run-ew-w8-check.sh` runs both kernels
+under JetPack at these and larger sizes, against the CPU reference and against
+the kernels they replace, with three mutants that must fail.
 
 The `_bs` kernels use 104 (Q4_K) and 118 (Q6_K) registers and 16 KB of
 shared memory. x must be 16-byte aligned. Shaders come from
@@ -512,7 +599,7 @@ slmos> slm golden 0 drop-bias
 | Command | Expected |
 |---|---|
 | `slm golden <handle>` | Per case a `[slm] real golden <case>: GPU program(launches=.. barriers=.. batch=64 arena=..MB) ...` line, one `[slm] real golden <case> step N` line per step (largest error and where, top token against llama.cpp's), then `slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token ...` |
-| `slm golden <handle> batch` | The same with each prompt in one prefill step, as `slm prompt` feeds it: `PASS (GPU program, batch), 2 cases, largest step 64 rows` |
+| `slm golden <handle> batch` | The same with each prompt first in two prefill steps, the first without logits, then in one, as `slm prompt` feeds it. Step 0 is compared for both, so each case has one step more: `PASS (GPU program, batch), 2 cases, largest step 64 rows` |
 | `slm golden <handle> drop-bias` | The deliberate mutation: the Q, K and V biases of layer 0 are zeroed in the weights the GPU program maps for this run and put back afterwards. Must print `FAIL` and `restored: yes`. Refused while a session's GPU program maps that handle's weights |
 
 `drop-bias` must run with no prompt running anywhere and with no second slot
@@ -628,4 +715,4 @@ CI) that fails when the drain is removed; the plan's barrier placement is `every
 in `make runtime-test`. The reasoning, and how the seed was chosen, are in
 `runtime/src/slm/fixture_check.rs`.
 
-*Last updated: 8 December 2026 (board-check procedures moved in from `docs/deploy/jetson-uefi-direct.md`)*
+*Last updated: 22 December 2026 (prompt steps without logits, SwiGLU and add launches, #1166)*

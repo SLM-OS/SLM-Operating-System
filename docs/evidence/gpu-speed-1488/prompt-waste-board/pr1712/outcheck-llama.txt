@@ -1,0 +1,5 @@
+===== 2026-12-22T17:33:43Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15646 us/token
+slmos> 
+===== end (180 B, 7.5 s, prompt)
