@@ -1,0 +1,67 @@
+[Captured 66 lines in 9.2s, pattern 'closed: reason' matched]
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm-prog] EMC was 3199 MHz; floor request rc=0, now 3199 MHz
+[slm] golden step 2: vs llama.cpp 626 milli, vs exact 18 milli
+[slm] golden step 3: vs llama.cpp 652 milli, vs exact 22 milli
+[slm] golden step 4: vs llama.cpp 411 milli, vs exact 13 milli
+[slm] golden step 5: vs llama.cpp 1036 milli, vs exact 15 milli
+[slm] golden step 6: vs llama.cpp 690 milli, vs exact 21 milli
+[slm] golden step 7: vs llama.cpp 1428 milli, vs exact 19 milli
+[slm] golden step 8: vs llama.cpp 433 milli, vs exact 14 milli
+[slm] golden step 9: vs llama.cpp 658 milli, vs exact 17 milli
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm] decode 32 steps: gpu 18031 us, wait 18043 us, evict 47 us, whole step 18525 us; last prefill 64 rows gpu 68468 us
+[slm]   EmbedQ4k N=0: 1 launches, 0 us
+[slm]   RmsNorm N=0: 57 launches, 0 us
+[slm]   MmQ4k N=1536: 70 launches, 0 us
+[slm]   MmQ4k N=256: 42 launches, 0 us
+[slm]   MmQ6k N=256: 14 launches, 0 us
+[slm]   Rope N=0: 56 launches, 0 us
+[slm]   Gqa N=0: 28 launches, 0 us
+[slm]   Add N=0: 56 launches, 0 us
+[slm]   MmQ4k N=8960: 56 launches, 0 us
+[slm]   SwiGlu N=0: 28 launches, 0 us
+[slm]   MmQ6k N=1536: 14 launches, 0 us
+[slm]   MmQ6k N=151936: 1 launches, 0 us
+[slm] decode 63 steps: gpu 18073 us, wait 18086 us, evict 48 us, whole step 18569 us; last prefill 8 rows gpu 32366 us
+[slm]   EmbedQ4k N=0: 1 launches, 0 us
+[slm]   RmsNorm N=0: 57 launches, 0 us
+[slm]   MmQ4k N=1536: 70 launches, 0 us
+[slm]   MmQ4k N=256: 42 launches, 0 us
+[slm]   MmQ6k N=256: 14 launches, 0 us
+[slm]   Rope N=0: 56 launches, 0 us
+[slm]   Gqa N=0: 28 launches, 0 us
+[slm]   Add N=0: 56 launches, 0 us
+[slm]   MmQ4k N=8960: 56 launches, 0 us
+[slm]   SwiGlu N=0: 28 launches, 0 us
+[slm]   MmQ6k N=1536: 14 launches, 0 us
+[slm]   MmQ6k N=151936: 1 launches, 0 us
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm] decode 32 steps: gpu 16110 us, wait 16123 us, evict 52 us, whole step 16525 us; last prefill 64 rows gpu 62116 us
+[slm]   EmbedQ6k N=0: 1 launches, 0 us
+[slm]   RmsNorm N=0: 33 launches, 0 us
+[slm]   MmQ4k N=2048: 40 launches, 0 us
+[slm]   MmQ4k N=512: 24 launches, 0 us
+[slm]   MmQ6k N=512: 8 launches, 0 us
+[slm]   Rope N=0: 32 launches, 0 us
+[slm]   Gqa N=0: 16 launches, 0 us
+[slm]   Add N=0: 32 launches, 0 us
+[slm]   MmQ4k N=8192: 32 launches, 0 us
+[slm]   SwiGlu N=0: 16 launches, 0 us
+[slm]   MmQ6k N=2048: 8 launches, 0 us
+[slm]   MmQ6k N=128256: 1 launches, 0 us
+[slm] decode 63 steps: gpu 16533 us, wait 16546 us, evict 52 us, whole step 16948 us; last prefill 8 rows gpu 32475 us
+[slm]   EmbedQ6k N=0: 1 launches, 0 us
+[slm]   RmsNorm N=0: 33 launches, 0 us
+[slm]   MmQ4k N=2048: 40 launches, 0 us
+[slm]   MmQ4k N=512: 24 launches, 0 us
+[slm]   MmQ6k N=512: 8 launches, 0 us
+[slm]   Rope N=0: 32 launches, 0 us
+[slm]   Gqa N=0: 16 launches, 0 us
+[slm]   Add N=0: 32 launches, 0 us
+[slm]   MmQ4k N=8192: 32 launches, 0 us
+[slm]   SwiGlu N=0: 16 launches, 0 us
+[slm]   MmQ6k N=2048: 8 launches, 0 us
+[slm]   MmQ6k N=128256: 1 launches, 0 us
+[INFO] Task 'shell-tcp1' (id=14) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-
