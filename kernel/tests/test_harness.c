@@ -402,6 +402,8 @@ static int harness_run_suites(void)
     /* A killed prompt gives back its gate, session, registry lock and heap
      * (#1636). */
     RUN_SUITE(test_suite_prompt_kill);
+    /* A shell reader with no input lets its CPU idle (#1543). */
+    RUN_SUITE(test_suite_input_wait);
 #endif
     /* SLM GPU dispatch counter FFI tests — outside the !X86_64 gate
      * because the suite calls only `slm_runtime_dispatch_stats` /

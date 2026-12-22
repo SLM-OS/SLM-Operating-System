@@ -994,8 +994,11 @@ until `ISR_EL1` shows one pending; `user_task_enter` then restores its own
 mask, so the interrupt is taken at that point if interrupts are open there.
 Without the mask in `user_task_enter` both tests fail on every run: the first
 task faults at a kernel address, the second never reaches EL0. Each prints an
-`[el0-enter]` line. They need no build option, so a hardware test kernel runs
-them too.
+`[el0-enter]` line. They need no build option, so a hardware test kernel with
+the full suite, or a `TEST_FILTER` that names them, runs them too. A
+`BOOT_TESTS_HW_SET=ON` kernel does not: it has only the coherency and
+integration suites. On a Jetson kernel with `JETSON_HW_TICK=OFF` they are
+ignored, because no timer interrupt reaches the kernel there.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 
@@ -1006,8 +1009,13 @@ they fail only when more than 75% of the graded wakes take 1 ms or longer.
 With six busy loops on the 8-core build host the worst run of a fixed tree was
 46.5% (57.5% came from `8197e79b`, the tree before the lost-wake fix); with
 the wake reverted to SEV only, the best run was 88%. `make test` therefore
-catches a wake that never ends WFI, not a rare lost one. That is what the
-second target is for:
+catches a wake that never ends WFI, not a rare lost one.
+
+A `BUILD_TYPE=Debug` kernel in real-time QEMU does not grade the ping-pong
+latency: it prints a console line for every wake, which alone takes the round
+trip over 1 ms (#1618). The idle test is still graded there.
+
+For a rare lost wake there is the second target:
 
 ```bash
 make test-sched-wake                        # QEMU ARM64

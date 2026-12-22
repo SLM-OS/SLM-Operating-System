@@ -861,6 +861,53 @@ The `suggest_core_affinity()` function recommends core type based on:
 | ≥ 8 MB      | any           | Performance core    |
 | any         | < 10ms        | Performance + pinned|
 
+## Waiting for Shell Input
+
+A shell task polls for input. A poll loop on a bare `yield()` keeps the task
+READY, so its CPU never reaches the idle loop's WFI. The findings on #1543
+(jetson-nano-1, one short window, 2026-12-21) give 3.3 million `schedule()`
+calls/s and no idle pass on CPU 0 with one quiet telnet session open.
+`input_wait_pause()` (`kernel/src/input_wait.c`,
+`kernel/include/input_wait.h`) replaces that `yield()` in the Jetson console
+(`uart_getc()` in `uart_tegra.c`) and in the telnet reader (`tcp_read_buf()`,
+every platform):
+
+- For the first 20 ms (`INPUT_WAIT_GRACE_MS`) of a wait it yields, so the
+  short waits inside an `xput-bin` upload (#597) or a pasted line do not
+  sleep. The time runs from the start of the wait, not from the last byte, so
+  a reader that was busy writing a block to flash gets the whole grace too.
+- After that it sleeps 8 ms at a time (`INPUT_WAIT_SLEEP_MS`, just under a
+  tick), and the CPU idles in between. Input is then seen when the current
+  sleep ends: within 18 ms in the first sleep and within a tick (10 ms) in
+  later ones, plus the time other ready tasks hold the CPU.
+- A request/response exchange over telnet can therefore cost one extra sleep
+  per round trip (the first sleep lasts 8 to 18 ms), if the next request
+  arrives after the 20 ms grace.
+
+Nothing wakes the reader early. A wake from the receive path would need the
+reader's task pointer in the session, and `task_kill()` can free and reuse
+that task slot while the pointer is still stored.
+
+The telnet wait does not set `task::input_wait` (#1047); only the console's
+callers of `uart_getc()` do. A reader killed in its wait would leave the mark
+in its task slot (#1665 for the console). `task_counts_as_running()` looks at
+the task that is current when the tick lands, and a sleeping reader is not
+current, so its CPU counts as idle during the sleeps without a mark. Ticks
+that land on the reader in the 20 ms grace count as running.
+
+Before the scheduler runs, or before the timer is set up, the pause is a
+plain `yield()`. With `JETSON_HW_TICK=OFF` CPU 0's idle loop does not wait
+(`docs/smp.md` "Idle and wake, by build"), so the sleep works but saves no
+power there.
+
+The consoles of the Pi 5 (`uart_rp1.c`), QEMU (`uart_pl011.c`) and x86-64
+(`uart_x86.c`) still poll with `yield()`.
+
+Tests: `kernel/tests/test_input_wait.c`. The `cpu` command's `IdleLoops`
+column counts idle passes from 43690, a debug marker (0xAAAA) that
+`scheduler_start()` stores there (#1664): a CPU that shows 43690 has not idled
+at all.
+
 ## Sleep and Early Wake
 
 `task_sleep_ms(ms)` puts the calling task on the sleep queue until its
@@ -1440,7 +1487,7 @@ Statistics are logged when the policy is deactivated via `shutdown()`.
 
 When `CONFIG_AI_SCHEDULER` is defined, the scheduler tracks additional metrics:
 - **Per-CPU**: `running_ticks` / `total_ticks` in `cpu_runqueue` (incremented in `scheduler_tick()`). `scheduler_init` zeroes each run queue whole with `sched_runqueue_clear()`. Before #1193 the queues on Pi 5 and Jetson lived in NC memory from `ncmem_alloc`, which does not zero. Before #1045 the init cleared the queue fields one by one and missed these two counters, so after a Jetson kexec they started from leftover Linux data: `sched stats` showed utilization such as 337%, and `ai_mlp` / `ai_ppo` read the same garbage as their per-CPU utilization feature.
-  A tick counts as running when the current task is neither the idle task nor waiting for console input (`task_counts_as_running()`, #1047). The UART console waits for a keystroke by polling with `yield()`, so before #1047 the shell counted as running on every tick and CPU 0 read 100% at an idle prompt. `uart_read_char()` and `shell_getc()` now bracket that wait with `task_input_wait_begin()` / `task_input_wait_end()`, which set `task::input_wait`. Measured when #1047 landed (2026-11-01; the Jetson boot was a kexec boot, a path removed since), CPU 0 accumulated about 1% running ticks on jetson-nano-2 and pi-5-2 while the shell sat idle at the prompt.
+  A tick counts as running when the current task is neither the idle task nor waiting for console input (`task_counts_as_running()`, #1047). The UART console waited for a keystroke by polling with `yield()` (on the Jetson only for the first 20 ms of a wait since #1543, see "Waiting for shell input"), so before #1047 the shell counted as running on every tick and CPU 0 read 100% at an idle prompt. `uart_read_char()` and `shell_getc()` bracket that wait with `task_input_wait_begin()` / `task_input_wait_end()`, which set `task::input_wait`. Measured when #1047 landed (2026-11-01; the Jetson boot was a kexec boot, a path removed since), CPU 0 accumulated about 1% running ticks on jetson-nano-2 and pi-5-2 while the shell sat idle at the prompt.
 - **Per-task**: `arrival_time_ns` (set in `scheduler_add_task()`), `completion_time_ns` (set in `task_exit()`)
 - **Global**: deadline miss rolling window (100 entries), cumulative latency, top-8 task cache (updated every 10 ticks)
 
