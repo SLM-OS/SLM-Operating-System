@@ -2278,10 +2278,13 @@ static void test_busy_cpu_raises_cpu_and_emc(void)
 }
 
 /* Real tasks and the idle loop's own count. A load of 60 % does not raise the
- * clocks. Once a full one has, a load of 50 % keeps them up, and only one of a
- * few percent lets them go. */
+ * clocks. Once a full one has, a load of 50 % keeps them up, also after it moved
+ * to another CPU, and only one of a few percent lets them go. */
 static void test_busy_two_thresholds(void)
 {
+#if defined(PLATFORM_X86_64)
+    TEST_IGNORE_MESSAGE("x86-64 counts such a task as idle (IDLE_WAIT in sched.c)");
+#endif
     if (cpu_count <= BUSY_CPU) {
         TEST_IGNORE_MESSAGE("needs 3 CPUs");
     }
@@ -2296,6 +2299,11 @@ static void test_busy_two_thresholds(void)
     spin.work_ms = 20u;
     quiet_sleep_ms(4u * BUSY_HOLD_MS);
     const bool stayed = rates_are(CPU_EMC_HIGH);
+    if (cpu_count > BUSY_CPU + 1u) {
+        (void)sched_set_task_affinity(spin.task, BUSY_CPU + 1u);
+        quiet_sleep_ms(4u * BUSY_HOLD_MS);
+    }
+    const bool moved = rates_are(CPU_EMC_HIGH);
     const uint32_t sets = jet_sets;
     spin.work_ms = 1u;
     const bool fell = wait_rates(ALL_LOW);
@@ -2303,6 +2311,7 @@ static void test_busy_two_thresholds(void)
     TEST_ASSERT_TRUE_MESSAGE(part_sets == 0u, "60 % raised the clocks");
     TEST_ASSERT_TRUE(rose);
     TEST_ASSERT_TRUE_MESSAGE(stayed, "50 % at the high clocks lowered them");
+    TEST_ASSERT_TRUE_MESSAGE(moved, "50 % on another CPU lowered them");
     TEST_ASSERT_EQUAL_UINT32(2u, sets);
     TEST_ASSERT_TRUE_MESSAGE(fell, "a few percent kept the clocks up");
     teardown_busy();

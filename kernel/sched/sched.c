@@ -702,9 +702,10 @@ static struct task *pick_ready_locked(struct cpu_runqueue *rq, uint32_t cpu,
 /*
  * The idle loop's wait, timed for the clock governor's busy rule (#39,
  * cpu_boost.c). On ARM64 it ends with the interrupt still masked, so neither
- * a handler nor a task it switches in is counted as idle. On x86-64 the
- * handler runs before HLT returns and is counted; no governor runs there but
- * the tests'. The Pi 5's governor has no busy rule: its images only wait.
+ * a handler nor a task it switches in is counted as idle. On x86-64 both run
+ * before HLT returns and are counted, so a task that keeps sleeping looks idle;
+ * no governor runs there but the tests'. The Pi 5's governor has no busy rule:
+ * its images only wait.
  */
 #if defined(PLATFORM_RASPI5) && !defined(ENABLE_BOOT_TESTS)
 #define IDLE_WAIT(cpu, insn)    __asm__ volatile(insn ::: "memory")
