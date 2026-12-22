@@ -1,0 +1,32 @@
+gqa_bench: Orin, 8 SMs, L2 2048 KB, CUDA 12060
+shape llama: nhq 32 nhkv 8 hd 64, 16 layers
+kernel slm_gqa_w8    slm_gqa_w8 from ops.cubin: regs 40 smem 8256 max threads 1024
+kernel hmma_dec      slm_gqa_hmma_dec_hd64 from mutant.cubin: regs 91 smem 8704 max threads 256
+kernel hmma_dec_p16  slm_gqa_hmma_dec_hd64_p16 from mutant.cubin: regs 80 smem 8704 max threads 256
+kernel hmma_dec_s16  slm_gqa_hmma_dec_hd64_s16 from mutant.cubin: regs 77 smem 4608 max threads 256
+kernel hmma_pf       slm_gqa_hmma_pf_hd64 from mutant.cubin: regs 100 smem 8192 max threads 128
+kernel hmma_pf_p16   slm_gqa_hmma_pf_hd64_p16 from mutant.cubin: regs 96 smem 8192 max threads 128
+
+checks against the exact reference (gqa_check.h), llama shape:
+  slm_gqa_w8    opcheck rows 1                 ulp max    0.50 mean 0.251 (ref +2.942e+00 got +2.941e+00) raw     0.50 abs 9.76e-04 over 0 nonfinite 0: PASS
+  hmma_dec      opcheck rows 1                 ulp max    0.50 mean 0.251 (ref +2.942e+00 got +2.941e+00) raw     0.50 abs 9.76e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  opcheck rows 1                 ulp max    0.72 mean 0.254 (ref +4.286e-01 got +4.285e-01) raw     0.72 abs 1.04e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_dec_s16  opcheck rows 1                 ulp max    0.50 mean 0.251 (ref +2.942e+00 got +2.941e+00) raw     0.50 abs 9.76e-04 over 0 nonfinite 0: PASS
+  hmma_pf       opcheck rows 1                 ulp max    0.50 mean 0.251 (ref +2.942e+00 got +2.941e+00) raw     0.50 abs 9.76e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   opcheck rows 1                 ulp max    0.72 mean 0.254 (ref +4.286e-01 got +4.285e-01) raw     0.72 abs 1.04e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    opcheck rows 2                 ulp max    0.50 mean 0.251 (ref +2.573e+00 got +2.574e+00) raw     0.50 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_dec      opcheck rows 2                 ulp max 6762.96 mean 25.535 (ref +3.284e-01 got +1.979e+00) raw  6762.96 abs 1.65e+00 over 593 nonfinite 0: FAIL
+  hmma_dec_p16  opcheck rows 2                 ulp max 6762.96 mean 25.538 (ref +3.284e-01 got +1.979e+00) raw  6762.96 abs 1.65e+00 over 593 nonfinite 0: FAIL (opcheck rule)
+  hmma_dec_s16  opcheck rows 2                 ulp max 6762.96 mean 25.535 (ref +3.284e-01 got +1.979e+00) raw  6762.96 abs 1.65e+00 over 593 nonfinite 0: FAIL
+  hmma_pf       opcheck rows 2                 ulp max 6762.96 mean 25.535 (ref +3.284e-01 got +1.979e+00) raw  6762.96 abs 1.65e+00 over 593 nonfinite 0: FAIL
+  hmma_pf_p16   opcheck rows 2                 ulp max 6762.96 mean 25.540 (ref +3.284e-01 got +1.979e+00) raw  6762.96 abs 1.65e+00 over 593 nonfinite 0: FAIL (opcheck rule)
+  slm_gqa_w8    opcheck rows 9                 ulp max    0.50 mean 0.252 (ref +2.573e+00 got +2.574e+00) raw     0.50 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf       opcheck rows 9                 ulp max 6762.96 mean 37.410 (ref +3.284e-01 got +1.979e+00) raw  6762.96 abs 1.65e+00 over 3852 nonfinite 0: FAIL
+  hmma_pf_p16   opcheck rows 9                 ulp max 6762.96 mean 37.412 (ref +3.284e-01 got +1.979e+00) raw  6762.96 abs 1.65e+00 over 3854 nonfinite 0: FAIL (opcheck rule)
+  slm_gqa_w8    opcheck rows 63                ulp max    0.50 mean 0.251 (ref +9.797e-01 got +9.795e-01) raw     0.50 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf       opcheck rows 63                ulp max 7830.75 mean 19.538 (ref +4.964e-01 got +2.408e+00) raw  7830.75 abs 2.35e+00 over 13828 nonfinite 0: FAIL
+  hmma_pf_p16   opcheck rows 63                ulp max 7830.75 mean 19.539 (ref +4.964e-01 got +2.408e+00) raw  7830.75 abs 2.35e+00 over 13827 nonfinite 0: FAIL (opcheck rule)
+  slm_gqa_w8    opcheck rows 64                ulp max    0.50 mean 0.251 (ref +9.797e-01 got +9.795e-01) raw     0.50 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf       opcheck rows 64                ulp max 7830.75 mean 19.391 (ref +4.964e-01 got +2.408e+00) raw  7830.75 abs 2.35e+00 over 14014 nonfinite 0: FAIL
+  hmma_pf_p16   opcheck rows 64                ulp max 7830.75 mean 19.392 (ref +4.964e-01 got +2.408e+00) raw  7830.75 abs 2.35e+00 over 14013 nonfinite 0: FAIL (opcheck rule)
+checks: 11 of 16 HMMA checks failed; slm_gqa_w8 failed 0 (not counted)

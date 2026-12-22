@@ -1,7 +1,8 @@
-# Head dim 64 GQA kernels: host evidence (#1488)
+# Head dim 64 GQA kernels: evidence (#1488)
 
-Host only, 2026-12-22, nvcc 12.0 and the lane-by-lane emulator. Nothing here
-ran on a GPU.
+## Host
+
+2026-12-22, nvcc 12.0 and the lane-by-lane emulator.
 
 - `sass-compare.txt`: registers, shared memory, code size, HMMA count and
   SHA-256 of each kernel's SASS. `base` is main at 50548717, `new` the
@@ -14,3 +15,24 @@ ran on a GPU.
   to one-row cases, where the mask decides nothing.
 - `emu-quick.log`: `make test-gqa-emu GQA_EMU_ARGS=--quick` with that filter
   set to two rows. The kernel source is the same in both runs.
+
+## Board
+
+jetson-nano-2, SD Linux, one cold power-on boot, 2026-12-22 16:22Z to 16:48Z,
+MAXN_SUPER with `jetson_clocks`. The kernels are the shipped SASS
+(`orin-bundle-SHA256SUMS`, branch commit 79ecedf5).
+
+- `orin-llama/`, `orin-qwen/`: `run-gqa-bench.sh llama` and `qwen`, both exit
+  0. 0 of 118 and 0 of 102 checks of the HMMA kernels failed; the mutant
+  failed 11 of 16 and 10 of 14. In the Llama run one check of the old
+  `slm_gqa_w8` failed (4.50 ULP at 4096 positions, 64 rows); it is printed
+  but not counted.
+- `orin-*/clock-samples.log`: time, GPU Hz, memory Hz, the six CPU clocks in
+  kHz and the GPU temperature every 5 s. Every sample is at 1020 / 3199 /
+  1728 MHz.
+- `orin-llama/first-attempt.txt`: a first attempt failed to build because the
+  bundle lacked a header. Its logs were lost; nothing had run.
+- `snaps.log`, `cooldown.log`: clocks and temperatures before and after each
+  bench, including two of other PRs. The Qwen run started at 49.7 C, the
+  Llama run at about 41 C: the cool-down stopped at its 5-minute limit.
+- `check-before.txt`, `check-after.txt`: the board's boot state, unchanged.

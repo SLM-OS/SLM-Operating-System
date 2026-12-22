@@ -215,9 +215,23 @@ These are reads by the shaders, most of them from the L2. K and V themselves
 are 2048 T bytes per layer for Llama and 1024 T for Qwen, and that much has
 to come from DRAM once they no longer fit in the L2.
 
-The head dim 64 pair has been checked on the host emulator only. Its speed,
-and the choice of two CTAs of 32 dims over four of 16
-(`gqa_bench --shape llama` runs both), are to be measured on the board.
+Kernel times on the board (`run-gqa-bench.sh`, the shipped SASS under SD
+Linux, one cold boot, 2026-12-22, GPU 1020 MHz, memory 3199 MHz, L2 scrubbed
+before each launch, median of 21, microseconds per layer; decode is 1 row,
+prefill 64 rows):
+
+| Positions | Llama decode, `_w8` | Llama decode, `_hd64` | Llama prefill, `_w8` | Llama prefill, `_hd64` | Qwen decode | Qwen prefill |
+|---|---|---|---|---|---|---|
+| 128 | 60.2 | 15.0 | 983 | 31.7 | 13.7 | 30.5 |
+| 1024 | 414 | 35.5 | 8504 | 150 | 31.5 | 137 |
+| 2048 | 819 | 57.7 | 34320 | 282 | 49.3 | 257 |
+| 4096 | 1627 | 104 | 68741 | 540 | 91.4 | 496 |
+
+All 118 checks of the head dim 64 kernels and 102 of the head dim 128 ones
+passed, and the wrong kernels failed. Two CTAs of 32 dims beat four of 16 at
+every length in decode (57.7 against 93.2 at 2048), so the mapping stays.
+These are kernel times under CUDA, not SLM-OS token times. Logs:
+`docs/evidence/gpu-speed-1488/gqa-hd64/`.
 
 ## Measurements on SLM-OS
 
