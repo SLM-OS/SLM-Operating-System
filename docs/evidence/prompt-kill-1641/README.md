@@ -6,6 +6,10 @@ tests of `kernel/tests/test_prompt_kill.c` were run in QEMU ARM64 (4 CPUs) in
 two images, A (the first 11 tests) and B (the other 11). `fixed-qemu.txt` is
 the same build with nothing turned off: 22 of 22 pass.
 
+The runs are from 2026-12-21, on the sources of commit `0c802ce9`. The review
+fixes after it (`0bdd7fa8`) changed one line these logs show: the "cannot be
+killed by force" message now includes the 1000 ms retry (1030 ms, not 30 ms).
+
 `fix-proof-qemu.txt` has the output for each value:
 
 | `KD_MUT` | Turned off | What fails |

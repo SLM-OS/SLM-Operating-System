@@ -633,7 +633,7 @@ static const struct help_entry help_entries[] = {
         "A task in an SLM prompt stops at its next token and gives\n"
         "back what it holds. One that has not stopped after wait-ms\n"
         "(default 5000; at least 20000 during a model load or unless\n"
-        "the session runs with --gpu cpu) is killed by force; its\n"
+        "the session is on the CPU path) is killed by force; its\n"
         "session then needs a reload (slm close, slm launch).\n"
         "\n"
         "Example:\n"
