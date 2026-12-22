@@ -32,10 +32,9 @@ echo - >> "$WORK/events"
 EOF
 chmod +x "$WORK/qemu"
 
-# run <TEST_CONCURRENCY>: a recipe as make runs it (/bin/sh -c), with a
-# 3 s timeout that a run which waited inside it would exceed.
+# run <TEST_CONCURRENCY> [timeout s]: a recipe as make runs it (/bin/sh -c)
 run() {
-    TEST_CONCURRENCY=$1 /bin/sh -c ". '$SLOT'; timeout 3 '$WORK/qemu' > '$WORK/out' 2>&1"
+    TEST_CONCURRENCY=$1 /bin/sh -c ". '$SLOT'; timeout ${2:-20} '$WORK/qemu' > '$WORK/out' 2>&1"
 }
 # peak: the most fake QEMUs that ran at once
 peak() { awk '/\+/ { n++; if (n > m) m = n } /-/ { n-- } END { print m + 0 }' "$WORK/events"; }
@@ -56,14 +55,31 @@ batch() {
 }
 
 echo "qemu-slot: the limit"
-batch 2 5
-check "5 runs with 2 slots: 2 at a time (peak $(peak))" [ "$(peak)" = 2 ]
-check "  all pass, so the wait is outside the timeout" [ "$OKS" = 5 ]
+batch 2 4
+check "4 runs with 2 slots: 2 at a time (peak $(peak))" [ "$(peak)" = 2 ]
+check "  all pass" [ "$OKS" = 4 ]
 check "  a waiting run says so" grep -q "all 2 QEMU test slots .* waiting" "$WORK/err"
 check "  and names the holder" grep -q "slot 1: pid [0-9]* in " "$WORK/err"
 check "  the message is not in the QEMU output" [ ! -s "$WORK/out" ]
-batch 1 2
-check "2 runs with 1 slot: 1 at a time (peak $(peak))" [ "$(peak)" = 1 ]
+
+# The only slot is held for 4 s while two recipes wait for it. One waits 4 s
+# and runs 2 s under a 5 s timeout. The other's parent, standing in for make,
+# is killed: its command must never run.
+flock "$QEMU_SLOT_DIR/1.lock" sleep 4 &
+while flock -n "$QEMU_SLOT_DIR/1.lock" true; do sleep 0.1; done
+TEST_CONCURRENCY=1 bash -c "/bin/sh -c \". '$SLOT'; touch '$WORK/late'\" 2> '$WORK/orphan'; :" &
+pid=$!
+run 1 5 2> "$WORK/err" &
+waiter=$!
+while [ ! -s "$WORK/orphan" ]; do sleep 0.1; done
+kill -KILL "$pid"
+wait "$pid" 2> /dev/null
+wait "$waiter"
+check "the wait does not count against the timeout" [ $? -eq 0 ]
+check "  and there was one" grep -q "got slot 1 after" "$WORK/err"
+check "a recipe whose make was killed stops waiting" grep -q "giving up" "$WORK/orphan"
+check "  and never runs its command" [ ! -e "$WORK/late" ]
+
 batch 0 3
 check "TEST_CONCURRENCY=0: no limit (peak $(peak))" [ "$(peak)" = 3 ]
 check "  and no message" [ ! -s "$WORK/err" ]
@@ -100,7 +116,7 @@ want="${tab}\$(QEMU_GUARD) timeout \$(TEST_TIMEOUT) \$(QEMU) \\
 ${tab}\$(QEMU_GUARD) timeout \$(TEST_TIMEOUT) \$(QEMU) \\
 ${tab}\$(QEMU_GUARD) timeout \$(SCHED_WAKE_TIMEOUT) \$(QEMU) \\
 ${tab}QEMU_GUARD=\"\$(QEMU_GUARD)\" bash scripts/test-files-persist.sh \\"
-check "every QEMU run of make test takes a slot" [ "$wired" = "$want" ]
+check "the four recipe lines that start make test's QEMUs take a slot" [ "$wired" = "$want" ]
 conc() {   # conc <make variable assignments>...
     env -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS -u MAKELEVEL -u TEST_CONCURRENCY \
         make -C "$ROOT" --no-print-directory -s \

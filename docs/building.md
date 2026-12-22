@@ -180,7 +180,7 @@ manager the scope is skipped and only the timeout applies. The limit is a hang
 guard, not a time budget (#1446). On a host loaded enough to reach it, raise it
 with `make test TEST_TIMEOUT=600` (what CI does). A run that ends with exit code
 137 and `Killed` was stopped by the memory cap. At most `TEST_CONCURRENCY`
-(default 2, 0 = no limit) of these QEMU runs execute at once on a host; the
+(default 2, 0 = no limit) of these QEMU runs execute at once per user on a host; the
 others wait and say so ([`testing.md`](testing.md), "Parallel runs").
 
 Running QEMU by hand: keep the same guards, because `-m` limits only guest

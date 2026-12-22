@@ -48,9 +48,15 @@ if [ "$TEST_CONCURRENCY" -gt 0 ]; then
                 echo "  slot $slot: $(cat "$slot_dir/$slot.lock" 2>/dev/null)" >&2
                 slot=$((slot + 1))
             done
+            echo "  (if that process is gone, its QEMU still runs: fuser -v $slot_dir/*.lock)" >&2
         fi
         sleep 1
         slot_waited=$((slot_waited + 1))
+        # make was killed while this recipe waited: don't start its QEMU later.
+        kill -0 "$PPID" 2>/dev/null || {
+            echo "qemu-slot: make is gone, giving up the wait" >&2
+            exit 2
+        }
     done
     # Who holds it, for the waiting message; it also keeps the file's date
     # fresh, so a /tmp cleaner does not remove it while it is held.
