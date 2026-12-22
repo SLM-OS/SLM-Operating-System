@@ -1,0 +1,27 @@
+rc=0
+  slm_swiglu_q8: 4096 bytes -> /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library/slm_swiglu_q8_shader.sass
+  slm_swiglu_w8: 1024 bytes -> /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library/slm_swiglu_w8_shader.sass
+oplib-shaders: 46 shaders in /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library
+ Makefile                             |  8 ++++
+ kernel/gpu/slm_prog.c                | 56 ++++++++++++++++++++--------
+ kernel/tests/test_slm_prog.c         | 72 ++++++++++++++++++++++++++++++++++++
+ runtime/src/slm/gpu_program.rs       |  4 +-
+ scripts/cuda/gen-slm-kernel-table.py |  2 +
+ scripts/cuda/harness/slm_forward.cu  | 18 +++++++--
+ scripts/cuda/oplib-extract.py        |  3 ++
+ scripts/cuda/slm/MANIFEST.json       | 63 +++++++++++++++++++++++++++++++
+ 8 files changed, 207 insertions(+), 19 deletions(-)
+added ['slm_mm_q6k_hmma_b1s'] removed []
+changed []
+slm_mm_q4k_hmma_b1 430757fe7a5b3e3d was 430757fe7a5b3e3d 11904 60 512
+slm_mm_q6k_hmma_b1 72d884f2b503de44 was 72d884f2b503de44 15232 54 512
+slm_mm_q6k_hmma_b1s 419ee24ad173ba3f was - 9728 72 3840
+    150 LOP3      60 SHF      36 LDS_      33 SEL      28 IADD3      27 IMAD      16 HMMA      14 FFMA       8 PRMT       8 LDGSTS_.E.BYPASS.128       8 I2F       6 LDS_.U16       6 ISETP       6 FMUL       4 SHFL       4 LEA       4 FADD       2 NOP       2 LDG_.E.128       2 HADD2       1 UIADD3       1 LDG_DEPBAR       1 DEPBAR       1 CALL       1 BRA 
+Llama head: 215.47 MB 46.7 GB/s; SM-cycles/mma 34.4; at 62.4 3.453 ms, at 71.9 2.997 ms
+Qwen head: 191.44 MB 53.0 GB/s; SM-cycles/mma 30.3; at 62.4 3.068 ms, at 71.9 2.663 ms
+Llama ffn_down Q6 x8: 13.76 MB 38.5 GB/s; SM-cycles/mma 41.6; at 62.4 0.221 ms, at 71.9 0.191 ms
+Qwen ffn_down Q6 x14: 11.29 MB 51.1 GB/s; SM-cycles/mma 31.2; at 62.4 0.181 ms, at 71.9 0.157 ms
+Llama Q4 N=8192 K=2048: 9.44 MB 62.3 GB/s; SM-cycles/mma 17.6; at 62.4 0.151 ms, at 71.9 0.131 ms
+Qwen Q4 N=8960: 7.74 MB 62.9 GB/s; SM-cycles/mma 17.5; at 62.4 0.124 ms, at 71.9 0.108 ms
+
+[exited with code 0]

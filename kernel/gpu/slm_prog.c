@@ -49,13 +49,14 @@ static inline void put32(uint8_t *a, uint32_t cbuf_off, uint32_t v)
     memcpy(a + (cbuf_off - GA10B_PROG_CBUF_ARGS_BASE), &v, 4);
 }
 
-enum mm_variant { MM_SIMT, MM_B1, MM_B8, MM_BS, MM_B64 };
+enum mm_variant { MM_SIMT, MM_B1, MM_B1S, MM_B8, MM_BS, MM_B64 };
 
 static enum mm_variant mm_variant_of(uint32_t sass)
 {
     switch (sass) {
     case SLM_SASS_MM_Q4K_SIMT: case SLM_SASS_MM_Q6K_SIMT: return MM_SIMT;
     case SLM_SASS_MM_Q4K_HMMA_B1: case SLM_SASS_MM_Q6K_HMMA_B1: return MM_B1;
+    case SLM_SASS_MM_Q6K_HMMA_B1S: return MM_B1S;
     case SLM_SASS_MM_Q4K_HMMA_BS: case SLM_SASS_MM_Q6K_HMMA_BS: return MM_BS;
     case SLM_SASS_MM_Q4K_HMMA_B64: case SLM_SASS_MM_Q6K_HMMA_B64: return MM_B64;
     default: return MM_B8;
@@ -84,6 +85,24 @@ static int gqa_sass(const struct slm_prog_op *op)
     return (uint64_t)op->rows * group <= 16u ? SLM_SASS_GQA_HMMA_DEC : SLM_SASS_GQA_HMMA_PF;
 }
 
+/* Smallest N for the one-row Q6_K kernel that stages weights through shared
+ * memory (#1488, scripts/cuda/slm/slm_mm_b1s.cu). It runs one warp per 15 rows
+ * and never more, so a small N (attn_v, 256 or 512 rows) would leave the 8 SMs
+ * nearly empty; 1024 rows give each about 9 warps. Time against b1 on SLM-OS:
+ * 0.71 at N = 1536 (Qwen2.5-1.5B's ffn_down), the smallest N of that model or
+ * Llama-3.2-1B that gets b1s. Under JetPack, where both kernels are slower:
+ * 0.93 at 1024, 1.04 at 512, 1.36 at 256 (all 2026-12-22). */
+#define MM_B1S_MIN_N 1024u
+
+/* What b1s needs of its weights: an even address, because its lanes shift by
+ * whole 16-bit halves, and an extent that its uint32_t offsets, counted from
+ * the address rounded down to 16 bytes, can hold. */
+static bool b1s_weights_ok(uint64_t w, uint32_t k, uint32_t n)
+{
+    uint64_t row_bytes = (uint64_t)(k / 256u) * 210u;
+    return (w & 1u) == 0u && (w & 15u) + row_bytes * n <= UINT32_MAX;
+}
+
 /* Decode: B = 1 kernels. Prefill: b8 to 8 rows; past that x in shared memory
  * (bs) when N is big enough to fill the SMs, otherwise b8 split per x tile.
  * The same choice as scripts/cuda/harness/slm_forward.cu add_mm. */
@@ -110,7 +129,9 @@ int slm_prog_op_sass(const struct slm_prog_op *op)
              : rows <= 8u ? SLM_SASS_MM_Q4K_HMMA_B8
              : big ? SLM_SASS_MM_Q4K_HMMA_BS : SLM_SASS_MM_Q4K_HMMA_B8;
     case SLM_PROG_K_MM_Q6K:
-        return simt ? SLM_SASS_MM_Q6K_SIMT : rows == 1u ? SLM_SASS_MM_Q6K_HMMA_B1
+        return simt ? SLM_SASS_MM_Q6K_SIMT
+             : rows == 1u ? (op->dim[1] >= MM_B1S_MIN_N ? SLM_SASS_MM_Q6K_HMMA_B1S
+                                                        : SLM_SASS_MM_Q6K_HMMA_B1)
              : rows <= 8u ? SLM_SASS_MM_Q6K_HMMA_B8
              : big ? SLM_SASS_MM_Q6K_HMMA_BS : SLM_SASS_MM_Q6K_HMMA_B8;
     default:
@@ -177,8 +198,9 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
         uint32_t k = op->dim[0], n = op->dim[1], flags = op->scal[0];
         enum mm_variant v = mm_variant_of(sass);
         if (k == 0u || n == 0u || !op->ptr[0] || !op->ptr[1] || !op->ptr[2] ||
-            (op->ptr[0] & 15u) || (v == MM_B1 && rows != 1u) ||
-            (rows > 64u && v != MM_SIMT)) {
+            (op->ptr[0] & 15u) || ((v == MM_B1 || v == MM_B1S) && rows != 1u) ||
+            (rows > 64u && v != MM_SIMT) ||
+            (v == MM_B1S && !b1s_weights_ok(op->ptr[1], k, n))) {
             return -1;
         }
         l->grid_x = (n + 14u) / 15u;    /* a tile holds 15 weight rows */
@@ -193,6 +215,8 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
             flags |= nw << 8;
             break;
         }
+        case MM_B1S:
+            break;      /* one warp per tile, as the defaults above */
         case MM_BS:
             l->grid_x = (n + 119u) / 120u;
             l->block_y = 8;
@@ -349,6 +373,8 @@ struct prog_session {
     int wmap;
     /* GQA fell back to slm_gqa_w8 (no HMMA SASS) and that was printed. */
     bool gqa_w8_noted;
+    /* The same for Q6_K at one row: no slm_mm_q6k_hmma_b1s, so b1. */
+    bool q6k_b1_noted;
     struct prog_shape shapes[SLM_PROG_SHAPES];
 };
 
@@ -1029,22 +1055,30 @@ static struct prog_shape *shape_of(struct prog_session *s, uint32_t shape)
     return &s->shapes[shape];
 }
 
-/* *fell_back (may be NULL) is set when GQA had to take slm_gqa_w8. */
+/* The kernel that does the same op in an operator library built before `sass`
+ * existed, or -1: slm_gqa_w8 for the HMMA GQA pair (#1167), the b1 kernel for
+ * b1s (#1488). Slower, but better than refusing the whole program. */
+static int older_sass(int sass)
+{
+    switch (sass) {
+    case SLM_SASS_GQA_HMMA_DEC: case SLM_SASS_GQA_HMMA_PF: return SLM_SASS_GQA_W8;
+    case SLM_SASS_MM_Q6K_HMMA_B1S: return SLM_SASS_MM_Q6K_HMMA_B1;
+    default: return -1;
+    }
+}
+
+/* *fell_back (may be NULL) is set to the older kernel when the op had to take
+ * one, and is left alone otherwise. */
 static int encode_for(const struct prog_session *s, const struct slm_prog_op *op,
-                      struct ga10b_prog_launch *l, uint8_t *args, bool *fell_back)
+                      struct ga10b_prog_launch *l, uint8_t *args, int *fell_back)
 {
     int sass = slm_prog_op_sass(op);
     if (sass < 0) return SLM_PROG_ERR_ARG;
     uint64_t va = 0;
     if (s->be->kernel_va((uint32_t)sass, &va) != 0) {
-        /* An operator library built before the HMMA GQA pair (#1167) has
-         * slm_gqa_w8 only: run that rather than refuse the whole program. */
-        if (sass != SLM_SASS_GQA_HMMA_DEC && sass != SLM_SASS_GQA_HMMA_PF) {
-            return SLM_PROG_ERR_NO_KERNEL;
-        }
-        sass = SLM_SASS_GQA_W8;
-        if (s->be->kernel_va((uint32_t)sass, &va) != 0) return SLM_PROG_ERR_NO_KERNEL;
-        if (fell_back) *fell_back = true;
+        sass = older_sass(sass);
+        if (sass < 0 || s->be->kernel_va((uint32_t)sass, &va) != 0) return SLM_PROG_ERR_NO_KERNEL;
+        if (fell_back) *fell_back = sass;
     }
     return slm_prog_encode(op, (uint32_t)sass, va, l, args) == 0 ? 0 : SLM_PROG_ERR_ARG;
 }
@@ -1056,11 +1090,16 @@ static int slm_prog_add_locked(int32_t h, uint32_t shape, const struct slm_prog_
     if (!ps || !op) return SLM_PROG_ERR_ARG;
     struct ga10b_prog_launch l;
     uint8_t args[GA10B_PROG_CBUF_ARGS_MAX];
-    bool fell_back = false;
+    int fell_back = -1;
     int rc = encode_for(s, op, &l, args, &fell_back);
     if (rc != 0) return rc;
     /* Building the program, never on the dispatch path: one line a session. */
-    if (fell_back && !s->gqa_w8_noted) {
+    if (fell_back == SLM_SASS_MM_Q6K_HMMA_B1 && !s->q6k_b1_noted) {
+        s->q6k_b1_noted = true;
+        uart_puts("[slm-prog] no slm_mm_q6k_hmma_b1s in the operator library (SASS older than "
+                  "#1488): one-row Q6_K matmuls run on slm_mm_q6k_hmma_b1\n");
+    }
+    if (fell_back == SLM_SASS_GQA_W8 && !s->gqa_w8_noted) {
         s->gqa_w8_noted = true;
         uart_puts("[slm-prog] no HMMA GQA kernel in the operator library (SASS older than "
                   "#1167): GQA runs on slm_gqa_w8\n");
