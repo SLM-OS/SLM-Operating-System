@@ -1,0 +1,39 @@
+   Compiling linked_list_allocator v0.10.6
+   Compiling slm-runtime v0.1.0 (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-gpu/tree/runtime)
+    Finished `release` profile [optimized] target(s) in 39.22s
+  Executable unittests src/lib.rs (/tmp/claude-1000/s/530786520787/scratchpad/critic/work-gpu/target/x86_64-unknown-linux-gnu/release/deps/slm_runtime-7a84d497c33e2a8f)
+== overread K=1000000
+running 1 test
+test inference::engine::tests::repro_overread ... model file 101 bytes, K=1000000
+load_model -> Ok(0)
+run_inference -> Ok(1) y=[1.0]
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 422 filtered out; finished in 0.01s
+== overread K=400000000
+running 1 test
+test inference::engine::tests::repro_overread ... model file 105 bytes, K=400000000
+load_model -> Ok(0)
+error: test failed, to rerun pass `--lib`
+Caused by:
+== flatten
+thread 'inference::engine::tests::repro_flatten_zero' (2423638) panicked at src/inference/engine.rs:974:24:
+attempt to divide by zero
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test inference::engine::tests::repro_flatten_zero ... FAILED
+failures:
+failures:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 422 filtered out; finished in 0.00s
+error: test failed, to rerun pass `--lib`
+== depth 1000
+running 1 test
+file 12037 bytes
+parse -> Err("OversizedArrayLen")
+test slm::gguf::tests::repro_nested ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 422 filtered out; finished in 0.00s
+== depth 2000
+running 1 test
+file 24037 bytes
+thread '<unknown>' (2423737) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+error: test failed, to rerun pass `--lib`
+Caused by:

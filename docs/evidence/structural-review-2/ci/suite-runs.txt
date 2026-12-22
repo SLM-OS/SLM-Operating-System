@@ -1,0 +1,30 @@
+== run-old: c69438a2, default options
+sha256 5d458b39bc40cc926cfd86ff403541fce7ce76ab616b9da11d7cdb1b3e236f84
+PASS 2821 FAIL 0 IGNORE 17
+  [IGNORE] test_tlb_broadcast_all_cpus - smoke test: verifies no crash on single-core
+[PASS] All test suites passed!
+
+== run-base2: reviewed commit, default options
+sha256 313b497cd1975b8836d5867547be84c29a8dd1bae3c905b4547aca2b464addec
+PASS 3523 FAIL 0 IGNORE 29
+  [IGNORE] test_tlb_broadcast_all_cpus - smoke test: verifies no crash on single-core
+[PASS] All test suites passed!
+
+== run-m2: reviewed commit + tlbi-local.diff (CI-3)
+sha256 c7b0cf98e1c7afa30b1961640b57fde6557104458ca97f8ca8362c8930385788
+PASS 3523 FAIL 0 IGNORE 29
+  [IGNORE] test_tlb_broadcast_all_cpus - smoke test: verifies no crash on single-core
+[PASS] All test suites passed!
+
+== run-nosd: reviewed commit, QEMU without the SD controller (CI-5)
+sha256 b5ef42502f3f33e46c733ae830e2b25b6a597dae3b5a07eae7adc701e3414db3
+PASS 3509 FAIL 0 IGNORE 43
+  [IGNORE] test_tlb_broadcast_all_cpus - smoke test: verifies no crash on single-core
+[PASS] All test suites passed!
+
+== run-aiws: reviewed commit, AI_SCHED=ON WORK_STEALING=ON (CI-4)
+sha256 f38d3480fdb97052e012231d905b50debcb25d3c6652d67389ffb603eeaccdd7
+PASS 3618 FAIL 0 IGNORE 25
+  [IGNORE] test_tlb_broadcast_all_cpus - smoke test: verifies no crash on single-core
+[PASS] All test suites passed!
+

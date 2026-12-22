@@ -1,0 +1,211 @@
+S
+
+========================================
+  SLM-OS v0.4.0 build 20261222111348 (50548717-dirty)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL1 on QEMU virt
+[WARN] DTB parsing failed (code=-5), using platform defaults
+
+Memory Layout:
+  .text:   0x40000000 - 0x402cebd0
+  .data:   0x407e0000 - 0x40804800
+  .bss:    0x40810000 - 0x427b21e0
+  End:     0x427c0000
+  RAM:     0x40000000 - 0x80000000 (1024 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x4086c000
+  Blocks mapped: 1403
+  Bytes mapped: 2806 MB
+  L1[0]: 0x4086a003 (covers VA 0x0)
+  L1[1]: 0x4086b003 (covers VA 0x40000000)
+  L1[256]: 0x60004000000401 (covers VA 0xffffff8000000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x40000000) = 0x40000000
+  [PASS] virt_to_phys(0xffffff8040000000) = 0x40000000
+  [PASS] is_mapped(0x40000000) = true
+  [PASS] is_mapped(0xc0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x427c0000 - 0x80000000
+  Total pages:     251968 (1007872 KB)
+  Free pages:      251968 (1007872 KB)
+  Used pages:      0 (0 KB)
+  Reserved:        10176 pages (kernel)
+
+  Free list distribution:
+    Order  6 (  256 KB): 1 blocks
+    Order 11 ( 8192 KB): 1 blocks
+    Order 12 (16384 KB): 1 blocks
+    Order 14 (65536 KB): 1 blocks
+    Order 15 (131072 KB): 1 blocks
+    Order 16 (262144 KB): 1 blocks
+    Order 17 (524288 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 30, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=0B kaslr_seed=0B efi_rng=n/a
+[WARN] RNG firmware seed absent — boot entropy is jitter-only
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x42800000 (4 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (256 MB weights, 128 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie: 00:01.0 BAR1 assigned 0x10010000 (size 0x1000)
+[INFO] pcie: 00:01.0 BAR4 assigned 0x10014000 (size 0x4000)
+[INFO] pcie: qemu-gpex backend, 2 device(s) enumerated
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_el0_sp_kept_with_two_tasks_on_one_cpu,test_rv_low repeat=1 source=build index=3553
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[WARN] cpu_supervisor: CPU 1 idle counter frozen at 43764 for 3 samples (will resurrect at 6)
+[WARN] cpu_supervisor: CPU 2 idle counter frozen at 43764 for 3 samples (will resurrect at 6)
+[WARN] cpu_supervisor: CPU 3 idle counter frozen at 43763 for 3 samples (will resurrect at 6)
+[INFO] cpu_supervisor: attempting resurrect of CPU 1 (idle_loops=43764, frozen 6 samples)
+[WARN] cpu_supervisor: CPU 1 was ALREADY_ON (software wedge); queue drained, online flag restored
+[INFO] cpu_supervisor: attempting resurrect of CPU 2 (idle_loops=43764, frozen 6 samples)
+[WARN] cpu_supervisor: CPU 2 was ALREADY_ON (software wedge); queue drained, online flag restored
+[INFO] cpu_supervisor: attempting resurrect of CPU 3 (idle_loops=43763, frozen 6 samples)
+[WARN] cpu_supervisor: CPU 3 was ALREADY_ON (software wedge); queue drained, online flag restored
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [WARN] cpu_supervisor: CPU 1 idle counter frozen at 0 for 3 samples (will resurrect at 6)
+[WARN] cpu_supervisor: CPU 2 idle counter frozen at 0 for 3 samples (will resurrect at 6)
+[WARN] cpu_supervisor: CPU 3 idle counter frozen at 0 for 3 samples (will resurrect at 6)
+RV low-any task 0: total=2692 last1s=292 state=1 queued_on=-1 cpumask=0x8 aff=4294967295
+RV low-any task 1: total=2708 last1s=289 state=0 queued_on=3 cpumask=0xa aff=4294967295
+RV low-any task 2: total=1775 last1s=0 state=0 queued_on=-1 cpumask=0x4 aff=4294967295
+RV low-any task 3: total=1187 last1s=0 state=0 queued_on=-1 cpumask=0x8 aff=4294967295
+RV low-any task 4: total=3235 last1s=280 state=1 queued_on=-1 cpumask=0x5 aff=4294967295
+RV low-any task 5: total=1189 last1s=0 state=0 queued_on=-1 cpumask=0x2 aff=4294967295
+RV low-any task 6: total=3271 last1s=292 state=0 queued_on=2 cpumask=0x4 aff=4294967295
+RV low-any task 7: total=1162 last1s=0 state=0 queued_on=-1 cpumask=0x8 aff=4294967295
+RV low-any task 8: total=4671 last1s=597 state=1 queued_on=-1 cpumask=0x3 aff=4294967295
+RV low-any task 9: total=1195 last1s=0 state=0 queued_on=-1 cpumask=0x2 aff=4294967295
+RV low-any task 0: finished=1
+RV low-any task 1: finished=1
+RV low-any task 2: finished=0
+RV low-any task 3: finished=0
+RV low-any task 4: finished=1
+RV low-any task 5: finished=0
+RV low-any task 6: finished=1
+RV low-any task 7: finished=0
+RV low-any task 8: finished=1
+RV low-any task 9: finished=0
+RV low-any LOST=5 of 10
+  [ITER 1/1]  [PASS] test_rv_low (11519201 us)
+[SYSCALL] Task 'el0-sleeper' exiting with code 0
+[SYSCALL] Task 'el0-spinner' exiting with code 0
+[el0] sleeper: 15 rounds; SP wrong after 0 syscalls (want 0x0 got 0x0), in 0 spins (want 0x0 got 0x0); TPIDR_EL0 first 0x0, wrong after 0 rounds (want 0x0 got 0x0)
+[el0] spinner: 4 rounds; SP wrong after 0 syscalls (want 0x0 got 0x0), in 0 spins (want 0x0 got 0x0); TPIDR_EL0 first 0x0, wrong after 0 rounds (want 0x0 got 0x0)
+  [ITER 1/1]  [PASS] test_el0_sp_kept_with_two_tasks_on_one_cpu (172229 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_el0_sp_kept_with_two_tasks_on_one_cpu: runs=1 passed=1 failed=0 ignored=0 us min=172229 avg=172229 max=172229
+[FILTER] [PASS] test_rv_low: runs=1 passed=1 failed=0 ignored=0 us min=11519201 avg=11519201 max=11519201
+
+[PDW] end of run: checks resume=22968 exit=22968 first-run=18 first-exit=18 owner=45972 early-ret=577467
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/4099 exit=0/4099 first-run=0/5 first-exit=0/5 owner=0/8208 early-ret=0/573339
+[PDW]   cpu1: resume=0/4098 exit=0/4098 first-run=0/6 first-exit=0/6 owner=0/8208 early-ret=0/3552
+[PDW]   cpu2: resume=0/7350 exit=0/7350 first-run=0/3 first-exit=0/3 owner=0/14706 early-ret=0/286
+[PDW]   cpu3: resume=0/7421 exit=0/7421 first-run=0/4 first-exit=0/4 owner=0/14850 early-ret=0/290
+[PDW] [PASS] no unexpected witness report
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Exiting via semihosting...
