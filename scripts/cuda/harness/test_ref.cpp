@@ -80,6 +80,9 @@ static void check_rope_coverage(int hd)
  * slm_add_w8's and slm_swiglu_w8's control flow (#1166): over the whole grid,
  * every element is written exactly once and none past the end, on at most 64
  * CTAs. 573440 and 524288 are Qwen's and Llama's SwiGLU at 64 rows.
+ * Only the index arithmetic of slm_chunks.h is the kernels' own here. The loop
+ * and its two branches are a copy, so this cannot see an error in theirs:
+ * ew_w8_check.cu runs the compiled kernels on the board for that.
  */
 static void check_span_coverage(unsigned total)
 {

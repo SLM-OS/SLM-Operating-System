@@ -510,14 +510,16 @@ static void report_h16(const char *name, const std::vector<uint16_t> &got, const
 {
     double worst = 0;
     double sum = 0;
+    size_t nan = 0; /* std::max drops a NaN, so an unwritten output would pass */
     for (size_t i = 0; i < got.size(); i++) {
         const double e = ulp_err(got[i], want[i]);
+        nan += std::isnan(e);
         worst = std::max(worst, e);
         sum += e;
     }
-    const bool ok = worst <= tol_ulp;
-    printf("  %-26s max %8.2f ULP16, mean %6.3f, tol %.1f: %s\n", name, worst,
-           sum / got.size(), tol_ulp, ok ? "PASS" : "FAIL");
+    const bool ok = worst <= tol_ulp && nan == 0;
+    printf("  %-26s max %8.2f ULP16, mean %6.3f, NaN %zu, tol %.1f: %s\n", name, worst,
+           sum / got.size(), nan, tol_ulp, ok ? "PASS" : "FAIL");
     if (!ok) {
         g_fails++;
     }
@@ -547,6 +549,13 @@ static h16 h_from(const half *p, size_t n)
 static void h_up(half *d, const h16 &v)
 {
     CK(cudaMemcpy(d, v.data(), v.size() * 2, cudaMemcpyHostToDevice));
+}
+
+/* NaN in every output, so that what a kernel leaves out does not keep the
+ * right answer of the launch before. */
+static void h_poison(half *d, size_t n)
+{
+    CK(cudaMemset(d, 0xFF, n * 2));
 }
 
 static void check_kernels(const Model &M, Arena &A)
@@ -782,9 +791,9 @@ static void check_kernels(const Model &M, Arena &A)
         report_h16("rmsnorm_w8 B=5", h_from(A.xn, ref.size()), ref.data(), 2.0);
     }
 
-    /* Residual add. */
-    {
-        const int total = 3 * H;
+    /* Residual add: one span, several, and an odd total. ew_w8_check.cu has
+     * more sizes and mutants, and needs no model. */
+    for (const int total : {3 * H, 64 * H, 64 * H - 255}) {
         const h16 a = rand_h(total, 2.0f), b = rand_h(total, 2.0f);
         h16 ref(total);
         ref_add(a.data(), b.data(), total, ref.data());
@@ -794,8 +803,10 @@ static void check_kernels(const Model &M, Arena &A)
         half *o = A.q;
         int tt = total;
         void *params[] = {&pa, &pb, &o, &tt};
+        h_poison(A.q, total);
         CK(cudaLaunchKernel((void *)slm_add, dim3((total + 31) / 32), dim3(32), params, 0, nullptr));
         report_h16("add", h_from(A.q, ref.size()), ref.data(), 1.0);
+        h_poison(A.q, total);
         int span = (int)SLM_SPAN_OF(total);
         void *params_w8[] = {&pa, &pb, &o, &tt, &span};
         CK(cudaLaunchKernel((void *)slm_add_w8, dim3(SLM_SPAN_GRID(total)), dim3(32, 8, 1), params_w8,
@@ -826,9 +837,8 @@ static void check_kernels(const Model &M, Arena &A)
         report_h16("add_bias B=3", h_from(A.q, ref.size()), ref.data(), 1.0);
     }
 
-    /* SwiGLU. */
-    {
-        const int total = 2 * M.ff;
+    /* SwiGLU: as the add; 3 rows of Qwen's 8960 end in half a chunk. */
+    for (const int total : {2 * M.ff, 3 * M.ff, 64 * M.ff, 64 * M.ff - 255}) {
         const h16 g = rand_h(total, 2.0f), u = rand_h(total, 2.0f);
         h16 ref(total);
         ref_swiglu(g.data(), u.data(), total, ref.data());
@@ -838,8 +848,10 @@ static void check_kernels(const Model &M, Arena &A)
         half *o = A.s;
         int tt = total;
         void *params[] = {&pg, &pu, &o, &tt};
+        h_poison(A.s, total);
         CK(cudaLaunchKernel((void *)slm_swiglu, dim3((total + 31) / 32), dim3(32), params, 0, nullptr));
         report_h16("swiglu", h_from(A.s, ref.size()), ref.data(), 2.0);
+        h_poison(A.s, total);
         int span = (int)SLM_SPAN_OF(total);
         void *params_w8[] = {&pg, &pu, &o, &tt, &span};
         CK(cudaLaunchKernel((void *)slm_swiglu_w8, dim3(SLM_SPAN_GRID(total)), dim3(32, 8, 1),

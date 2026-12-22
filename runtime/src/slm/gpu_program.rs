@@ -2824,7 +2824,7 @@ pub mod soft {
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::slm::golden::Records;
     use crate::slm::registry::{self, load_slm, reset_for_tests, with_loaded_slm};
@@ -3075,6 +3075,15 @@ mod tests {
         .unwrap()
         .map_err(|_| ())
         .expect("build")
+    }
+
+    /// For the decoder's tests: `f` on the tiny model's program.
+    pub(crate) fn with_tiny_program(f: impl FnOnce(&mut GpuProgram)) {
+        soft::reset_knobs();
+        let mut p = build_tiny(load_tiny(), 16);
+        f(&mut p);
+        drop(p);
+        reset_for_tests();
     }
 
     fn step_prog(p: &mut GpuProgram, _model: u32, toks: &[u32], pos: usize, out: &mut Vec<f32>) {

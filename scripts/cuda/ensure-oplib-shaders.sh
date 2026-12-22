@@ -8,8 +8,10 @@
 #   - SASS present and newer than every CUDA source: nothing to do.
 #   - Missing or stale, nvcc available: run build-oplib-shaders.sh. A failed
 #     build fails the kernel build.
-#   - Missing or stale, no nvcc: the kernel still builds; a warning says the
-#     GPU paths will be CPU-only (missing) or may not match the sources (stale).
+#   - Missing or stale, no nvcc: a warning says the GPU paths will be CPU-only
+#     (missing) or may not match the sources (stale). The kernel still builds,
+#     unless an SLM kernel's SASS is not the one slm/MANIFEST.json describes:
+#     build-operator-library.py then stops the build (#1166).
 #
 # "Current" is the stamp operator_library/.built, written after a successful
 # build, against scripts/cuda/*.cu, slm/*.cu, slm/*.cuh, slm/*.h, the legacy

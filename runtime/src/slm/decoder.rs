@@ -1416,6 +1416,20 @@ pub(crate) mod tests {
         set_tier(OpKind::SwiGlu, Tier::Cpu);
     }
 
+    /// #1166: a step without logits leaves the caller's buffer empty, not
+    /// holding the step before's.
+    #[test]
+    fn a_step_without_logits_empties_the_buffer() {
+        let _serial = TestSerialGuard::new();
+        crate::slm::gpu_program::tests::with_tiny_program(|p| {
+            let mut out = Vec::new();
+            run_program(p, &[1, 2], 0, true, &mut out).unwrap();
+            assert!(!out.is_empty());
+            run_program(p, &[3, 4], 2, false, &mut out).unwrap();
+            assert!(out.is_empty(), "an older step's logits are still there to sample from");
+        });
+    }
+
     #[test]
     fn empty_prompt_is_a_no_op() {
         let _serial = TestSerialGuard::new();

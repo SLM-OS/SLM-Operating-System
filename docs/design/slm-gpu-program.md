@@ -90,9 +90,11 @@ Three checks keep an older step's logits from being used:
 
 Host tests: `only_the_last_prompt_batch_makes_logits`,
 `run_no_logits_fills_the_cache_as_run_does`, `stale_logits_are_refused`,
+`a_step_without_logits_empties_the_buffer`,
 `a_failed_step_without_logits_changes_nothing` and
-`stop_during_a_step_without_logits` (`make runtime-test`), `test_prog_cut` and
-`test_run_cut_uses_the_cut_entry` (`make test`). On a board, `slm golden 0
+`stop_during_a_step_without_logits` (`make runtime-test`), `test_prog_cut`,
+`test_run_cut_uses_the_cut_entry` and `test_cut_timeout_with_recovery` (`make
+test`). On a board, `slm golden 0
 batch` splits each prompt in two, the first part without logits, before it
 runs the prompt as one step.
 
@@ -142,9 +144,16 @@ SwiGLU and add used to launch one warp of 32 elements per CTA. A 64-row
 SwiGLU was then 17920 CTAs on Qwen2.5-1.5B and took about 250 µs. The add
 and the Llama SwiGLU took time in proportion to their CTA count as well, at
 70 to 90 CTAs per µs, while RMSNorm read and wrote 400 KB in 13 µs with 64
-CTAs. The launches were the cost, not the arithmetic. `slm_swiglu_w8` and `slm_add_w8`
-loop over `span` chunks of 512 elements per CTA, with the same arithmetic and
-rounding as the kernels they replace (#1166).
+CTAs. The launches were the cost, not the arithmetic. `slm_swiglu_w8` and
+`slm_add_w8` loop over `span` chunks of 512 elements per CTA, with the same
+arithmetic and rounding as the kernels they replace (#1166).
+
+Decode uses them too. One row of Qwen2.5-1.5B is then 3 CTAs for the add
+(48 before) and 18 for the SwiGLU (280 before). Three CTAs leave five of the
+eight SMs idle, so the effect on decode has to be measured, not derived from
+the prompt's. `scripts/cuda/harness/run-ew-w8-check.sh` runs both kernels
+under JetPack at these and larger sizes, against the CPU reference and against
+the kernels they replace, with three mutants that must fail.
 
 The `_bs` kernels use 104 (Q4_K) and 118 (Q6_K) registers and 16 KB of
 shared memory. x must be 16-byte aligned. Shaders come from

@@ -1627,6 +1627,41 @@ static void test_timeout_with_recovery_frees_and_runs_again(void)
     pmm_free_pages(w, wp);
 }
 
+/* #1166: the same when the step that hangs is a prompt step without logits.
+ * `slm gpu inject hang` can't reach one: it is in the decode program. */
+static void test_cut_timeout_with_recovery(void)
+{
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_args a = open_args(w);
+    struct slm_prog_open_out o;
+    struct slm_prog_op op = {
+        .kernel = SLM_PROG_K_ADD, .rows = 2, .dim = { 256 }, .ptr = { 0x10, 0x20, 0x30 },
+    };
+    struct slm_prog_run_stats st;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_open(&a, &o));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_add(o.handle, 1, &op));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_cut(o.handle, 1));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_barrier(o.handle, 1));
+    TEST_ASSERT_EQUAL_INT(1, slm_prog_add(o.handle, 1, &op));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_finish(o.handle, 1));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_run_cut(o.handle, 1, &st));
+
+    g_fk.mode = FAKE_HANG;
+    g_fk.recover_rc = 0;
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_RECOVERED, slm_prog_run_cut(o.handle, 1, &st));
+    TEST_ASSERT_EQUAL_UINT32(1, g_fk.recovers);
+    TEST_ASSERT_EQUAL_UINT32(SLM_PROG_RECOVER_TIMEOUT, g_fk.recover_why);
+    TEST_ASSERT_EQUAL_INT(0, g_fk.in_flight);
+    TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_DEAD, slm_prog_run_cut(o.handle, 1, &st));
+    slm_prog_close(o.handle);
+    TEST_ASSERT_EQUAL_UINT32(0, slm_prog_leaked_sessions());
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
 /* A failed L2 evict leaves dirty lines of the step in L2: recover too. A
  * recovery that fails keeps the old behaviour: TIMEOUT / EVICT, finished,
  * arena leaked. */
@@ -2566,6 +2601,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_run_other_failures);
     RUN_TEST(test_dead_session_leaks_arena);
     RUN_TEST(test_timeout_with_recovery_frees_and_runs_again);
+    RUN_TEST(test_cut_timeout_with_recovery);
     RUN_TEST(test_recovery_after_evict_and_when_it_fails);
     RUN_TEST(test_two_sessions_never_overlap);
     RUN_TEST(test_cache_ops_never_skipped_while_another_step_runs);
