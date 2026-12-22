@@ -66,6 +66,7 @@ use core::fmt::Write as _;
 use crate::inference::gpu_slm::{select_tier, OpKind, OperatorLibraryBackend, Tier};
 use crate::slm::backend_stats::{self, HybridOp, Outcome};
 use crate::inference::fp16::{narrow, narrow_le_bytes, widen};
+use crate::inference::kv_attn::HEADS;
 use crate::inference::ops_transformer::{
     add_fp16_f32, gqa_decode_step, lm_head_q, matmul_quant_rows, rmsnorm, swiglu_elementwise,
     swiglu_mlp_q, RopePairing, RopeTable,
@@ -442,7 +443,7 @@ pub struct ForwardScratch {
 
     /// Attention output, `n_head_q × head_dim` u16s.
     pub attn_out: Vec<u16>,
-    /// Attention softmax scratch (`max_ctx` f32s).
+    /// Attention softmax scratch (`max_ctx` f32s for each of [`HEADS`]).
     pub attn_logits: Vec<f32>,
 
     /// SwiGLU `gate` intermediate (`intermediate_size` u16s).
@@ -608,7 +609,7 @@ impl ForwardScratch {
             // much larger than hidden/intermediate.
             matmul_f32: vec![0.0f32; max_row],
             attn_out: vec![0u16; q_total],
-            attn_logits: vec![0.0f32; max_ctx.max(1)],
+            attn_logits: vec![0.0f32; max_ctx.max(1).saturating_mul(HEADS)],
             mlp_gate: vec![0u16; intermediate],
             mlp_up: vec![0u16; intermediate],
             mlp_out: vec![0u16; hidden],
@@ -839,8 +840,10 @@ pub fn forward_one(
         // return `0..len`, which would short the most recent slot
         // and trip `gqa_decode_step`'s shape check on every call.
         let seq_len = pos.checked_add(1)?;
-        if scratch.attn_logits.len() < seq_len {
-            scratch.attn_logits.resize(seq_len, 0.0);
+        // Room for the heads `gqa_decode_step` takes together.
+        let logits_len = seq_len.checked_mul(HEADS)?;
+        if scratch.attn_logits.len() < logits_len {
+            scratch.attn_logits.resize(logits_len, 0.0);
         }
         let k_view = session.kv.k_view_with_pending(layer)?;
         let v_view = session.kv.v_view_with_pending(layer)?;
@@ -853,7 +856,7 @@ pub fn forward_one(
             n_head_kv,
             head_dim,
             seq_len,
-            &mut scratch.attn_logits[..seq_len],
+            &mut scratch.attn_logits[..logits_len],
             &mut scratch.attn_out,
         )?;
         lap.lap(OpClass::Gqa);
@@ -1337,7 +1340,7 @@ mod tests {
         assert_eq!(s.mlp_gate.len(), 256);
         assert_eq!(s.mlp_up.len(), 256);
         assert_eq!(s.mlp_out.len(), 256);
-        assert!(s.attn_logits.len() >= 16);
+        assert!(s.attn_logits.len() >= 16 * HEADS);
         assert!(s.q8k_scratch.len() >= 292);
     }
 

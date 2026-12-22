@@ -72,7 +72,17 @@ tree() {
         "neon_f16_widen|fcvtl	v1.4s, v0.4h;fcvtl2	v2.4s, v0.8h" \
         "neon_f16_narrow|fcvtn	v1.4h, v0.4s;fcvtn2	v1.8h, v0.4s" \
         "neon_f16_dot|fcvtl	v1.4s, v0.4h;fcvtl2	v2.4s, v0.8h;fmul	v1.4s, v1.4s, v2.4s;fadd	v3.4s, v3.4s, v1.4s" \
-        "neon_f16_axpy|fcvtl	v1.4s, v0.4h;fcvtl2	v2.4s, v0.8h;fmul	v1.4s, v1.4s, v2.4s;fadd	v3.4s, v3.4s, v1.4s"
+        "neon_f16_axpy|fcvtl	v1.4s, v0.4h;fcvtl2	v2.4s, v0.8h;fmul	v1.4s, v1.4s, v2.4s;fadd	v3.4s, v3.4s, v1.4s" \
+        "neon_kv_dot3|fcvtl	v1.4s, v0.4h;fcvtl2	v2.4s, v0.8h;fmla	v3.4s, v1.4s, v2.4s" \
+        "neon_kv_sum3|fcvtl	v1.4s, v0.4h;fcvtl2	v2.4s, v0.8h;fmul	v1.4s, v1.4s, v2.4s;fadd	v3.4s, v3.4s, v1.4s" \
+        "neon_silu_mul|fdiv	v1.4s, v0.4s, v2.4s;fcvtn	v1.4h, v0.4s;fcvtn2	v1.8h, v0.4s" \
+        "neon_exp_sum|fmul	v1.4s, v1.4s, v2.4s;fadd	v3.4s, v3.4s, v1.4s" \
+        "neon_scale_max|fmul	v1.4s, v1.4s, v2.4s;fcmgt	v3.4s, v3.4s, v1.4s" \
+        "neon_f16_sum_sq|fcvtl	v1.4s, v0.4h;fcvtl2	v2.4s, v0.8h;fmla	v3.4s, v1.4s, v1.4s" \
+        "neon_norm_scale|fmul	v1.4s, v1.4s, v2.4s;fcvtn	v1.4h, v0.4s;fcvtn2	v1.8h, v0.4s" \
+        "neon_add_f16_f32|fadd	v1.4s, v1.4s, v2.4s;fcvtn	v1.4h, v0.4s;fcvtn2	v1.8h, v0.4s" \
+        "neon_rope_interleaved|ld2	{v2.4s, v3.4s}, [x1], #32;fmul	v1.4s, v1.4s, v2.4s;fcvtn2	v1.8h, v0.4s" \
+        "neon_rope_split|ld2	{v2.4s, v3.4s}, [x1], #32;fmul	v1.4s, v1.4s, v2.4s;fcvtn2	v1.8h, v0.4s"
     do
         name="${entry%%|*}" ops="${entry#*|}"
         if [[ "$name" == "${1:-}" ]]; then
@@ -86,7 +96,7 @@ tree() {
 SDOT="sdot	v1.4s, v0.16b, v2.16b"
 
 tree
-expect "good kernels pass, prologue call and stack use allowed" 0 "10 kernels OK"
+expect "good kernels pass, prologue call and stack use allowed" 0 "20 kernels OK"
 
 tree neon_dot_q4_k "$SDOT;ldrb	w8, [x0, #1]"
 expect "byte load in a loop" 1 "neon_dot_q4_k: loop at .*byte access"

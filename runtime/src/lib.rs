@@ -11028,14 +11028,14 @@ pub extern "C" fn rust_component_test() -> i32 {
         if !passed { failures += 1; }
     }
 
-    // Tests 5-7: the SLM decoder's NEON kernels against their scalar
-    // references, bit for bit (#1544). Each reports how many values it
+    // Tests 5-9: the SLM decoder's NEON kernels against their scalar
+    // references, bit for bit (#1544, #1633). Each reports how many values it
     // compared and fails below the number it is known to make, so a self-test
     // that stopped covering something fails instead of passing. Only
     // aarch64 has NEON kernels; x86-64 runs the references themselves.
     #[cfg(all(target_arch = "aarch64", feature = "slm"))]
     {
-        use inference::{fp16, quant, quant_dot};
+        use inference::{fp16, kv_attn, quant, quant_dot, vec_ops};
         failures += neon_result(
             b"q4k_neon vs scalar (512 random and edge rows)\0",
             quant::q4k_neon_matches_scalar_self_test(512), 1024);
@@ -11045,6 +11045,12 @@ pub extern "C" fn rust_component_test() -> i32 {
         failures += neon_result(
             b"fp16 convert, dot and axpy NEON vs scalar\0",
             fp16::fp16_neon_self_test(), 893_886);
+        failures += neon_result(
+            b"three-head KV attention NEON vs scalar\0",
+            kv_attn::kv_attn_neon_self_test(), 63_700);
+        failures += neon_result(
+            b"exp, SiLU, softmax, norm, add and RoPE NEON vs scalar\0",
+            vec_ops::vec_ops_neon_self_test(), 473_070);
     }
 
     // Summary

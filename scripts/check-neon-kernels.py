@@ -28,6 +28,16 @@ KERNELS = {
     "neon_f16_narrow": ["fcvtn", "fcvtn2"],
     "neon_f16_dot": ["fcvtl", "fcvtl2", "fmul", "fadd"],
     "neon_f16_axpy": ["fcvtl", "fcvtl2", "fmul", "fadd"],
+    "neon_kv_dot3": ["fcvtl", "fcvtl2", "fmla"],
+    "neon_kv_sum3": ["fcvtl", "fcvtl2", "fmul", "fadd"],
+    "neon_silu_mul": ["fdiv", "fcvtn", "fcvtn2"],
+    "neon_exp_sum": ["fmul", "fadd"],
+    "neon_scale_max": ["fmul", "fcmgt"],
+    "neon_f16_sum_sq": ["fcvtl", "fcvtl2", "fmla"],
+    "neon_norm_scale": ["fmul", "fcvtn", "fcvtn2"],
+    "neon_add_f16_f32": ["fadd", "fcvtn", "fcvtn2"],
+    "neon_rope_interleaved": ["ld2", "fmul", "fcvtn2"],
+    "neon_rope_split": ["ld2", "fmul", "fcvtn2"],
 }
 
 # Kernels without a loop, for one block of 32 activations: checked as a whole,
@@ -80,8 +90,9 @@ def check_kernel(name, insns, wanted):
         for op in wanted:
             if op not in ops:
                 errors.append(f"{where}: no {op}")
-        if not any(op == "ld1" and "{v" in args and "}[" not in args for _, op, args in body):
-            errors.append(f"{where}: no vector load (ld1)")
+        if not any(op in ("ld1", "ld2") and "{v" in args and "}[" not in args
+                   for _, op, args in body):
+            errors.append(f"{where}: no vector load (ld1, ld2)")
         first, last = body[0][0], body[-1][0]
         if straight:
             first = next((a for a, op, _ in body if op == "ld1"), first)

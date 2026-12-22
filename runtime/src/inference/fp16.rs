@@ -163,6 +163,12 @@ fn dot_lanes(q: &[f32], k: &[u16], mut s: [f32; 8]) -> f32 {
     for (i, (&a, &b)) in q.iter().zip(k).enumerate() {
         s[i % 8] += a * f16_to_f32(b);
     }
+    reduce_lanes(s)
+}
+
+/// Add up eight running sums in the order the kernels do.
+#[inline]
+pub(crate) fn reduce_lanes(s: [f32; 8]) -> f32 {
     ((s[0] + s[4]) + (s[1] + s[5])) + ((s[2] + s[6]) + (s[3] + s[7]))
 }
 
