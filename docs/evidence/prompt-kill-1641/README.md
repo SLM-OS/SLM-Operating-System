@@ -29,6 +29,26 @@ killed by force" message now includes the 1000 ms retry (1030 ms, not 30 ms).
 A mutation can also fail tests after the first one it breaks, because a task
 or lock is left over.
 
+## On pi-5-2
+
+2026-12-21, build `49276958` (image sha256 `da39a8a8...`), one cold boot,
+SmolLM2-135M-Instruct Q4_K_M with `--gpu cpu`:
+
+- `pi-5-2-cycles-49276958.txt`: 5 of 5 kill-then-prompt cycles pass
+  (`../prompt-kill-1636/tools/pi_kill_cycles.py`); each kill took 0.06 to
+  0.10 s.
+- `pi-5-2-forced-kill-49276958.txt`: `tools/pi_forced_kill.py` starves a
+  running prompt of its CPU with a priority-7 task, so it never reaches its
+  stop check. The kill ends it by force after 5.06 s; the ARM clock is back at
+  1500 MHz, the session asks for a reload, and a prompt runs after `slm close`
+  and `slm launch`.
+- `pi-5-2-console.txt`: the serial console during that forced kill.
+
+An earlier build of the branch, `c2d03490`, passed the same cycles and two
+forced kills on the same day, before `main` was merged in again.
+
+## Console lines
+
 The console lines of a forced kill, from `fixed-qemu.txt`:
 
 ```
