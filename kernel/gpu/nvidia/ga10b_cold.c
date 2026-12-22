@@ -10,8 +10,10 @@
  * nvgpu_writel/nvgpu_readl:
  *   ~/slmos-ref/derivatives/nvgpu-traces/ga10b-r36.4.7-cold-poweron-2026-11-03.trace
  *
- * Clock-gating "prod" writes (SLCG/BLCG/ELCG) are skipped: they only
- * save power, and the reset values leave every clock running.
+ * Clock-gating "prod" writes (SLCG/BLCG/ELCG) are not made where nvgpu
+ * makes them, between the steps, but all at once after the last step
+ * (cg_boot below, ga10b_cg.c, #1543): until then every clock runs, so
+ * the bring-up itself does not depend on them.
  */
 
 #include "platform.h"
@@ -30,6 +32,7 @@
 #include "ga10b_acr_blob.h"
 #include "ga10b_pmu.h"
 #include "ga10b_chan.h"
+#include "ga10b_cg.h"
 #include "ga10b_grctx.h"
 #include "ga10b_channel_handoff.h"
 #include "ga10b_mnist_pipeline.h"
@@ -1222,6 +1225,81 @@ static int step_policies(void)
     return (ok_s && ok_e) ? 0 : -1;
 }
 
+/* ---- Clock gating (#1543) ----
+ *
+ * Written once the steps are over, whether or not the last two (the
+ * pipelines) succeeded: the GPU is powered either way. Guarded by
+ * cold_running, like everything else that programs the GPU outside the
+ * dispatch lock.
+ *
+ * nvgpu ungates SLCG and sets ELCG to RUN before it preempts and resets
+ * a hung GR engine. ga10b_cold_recover does the first, for every register
+ * in the table. ELCG stays automatic through a recovery, as it was before
+ * SLM-OS turned SLCG and BLCG on. */
+static struct ga10b_cg_state cold_cg;
+
+/* A register that does not read back costs power, not function, so it
+ * is reported and does not fail the bring-up. */
+static void cg_boot(void)
+{
+    unsigned n = ga10b_cg_enable(&cold_gpu_ops, &cold_cg);
+    struct ga10b_cg_check c;
+    ga10b_cg_verify(&cold_gpu_ops, &cold_cg, GA10B_CG_SCOPE_ALL, &c);
+    INFO("ga10b-cold: clock gating on: %u registers written, read-back %u match, "
+         "%u differ, %u unreadable", n, (unsigned)c.match, (unsigned)c.differ,
+         (unsigned)c.unreadable);
+    if (c.differ != 0u) {
+        WARN("ga10b-cold: clock gating: 0x%06x reads 0x%08x, want 0x%08x "
+             "(`nvgpu cold cg` lists more)", (unsigned)c.bad[0].offset,
+             (unsigned)c.bad[0].got, (unsigned)c.bad[0].want);
+    }
+}
+
+/* 0 with cold_running held, or why the gating state can't be used. `on`:
+ * the caller is about to turn gating on, for the first time perhaps. */
+static int cg_begin(bool on)
+{
+    if (atomic_flag_test_and_set_explicit(&cold_running, memory_order_acquire)) {
+        return GA10B_COLD_ERR_BUSY;
+    }
+    if (!ga10b_cold_cg_settable(on, cold_cg.saved, cold_done)) {
+        atomic_flag_clear_explicit(&cold_running, memory_order_release);
+        return -1;
+    }
+    return 0;
+}
+
+int ga10b_cold_cg_set(bool on, unsigned *written)
+{
+    int rc = cg_begin(on);
+    if (rc != 0) return rc;
+    *written = on ? ga10b_cg_enable(&cold_gpu_ops, &cold_cg) :
+                    ga10b_cg_disable(&cold_gpu_ops, &cold_cg);
+    atomic_flag_clear_explicit(&cold_running, memory_order_release);
+    return 0;
+}
+
+int ga10b_cold_cg_status(bool *on, struct ga10b_cg_check *c)
+{
+    /* Holds cold_running for the 166 reads; a recovery that starts
+     * meanwhile waits for it. */
+    int rc = cg_begin(false);
+    if (rc != 0) return rc;
+    *on = cold_cg.on;
+    ga10b_cg_verify(&cold_gpu_ops, &cold_cg, GA10B_CG_SCOPE_ALL, c);
+    atomic_flag_clear_explicit(&cold_running, memory_order_release);
+    return 0;
+}
+
+int ga10b_cold_cg_after_gsp_reset(void)
+{
+    int rc = cg_begin(false);
+    if (rc != 0) return rc;
+    (void)ga10b_cg_reload(&cold_gpu_ops, &cold_cg, GA10B_CG_SCOPE_GSP);
+    atomic_flag_clear_explicit(&cold_running, memory_order_release);
+    return 0;
+}
+
 /* ---- Recovery after a GPU step timeout (#1171) ----
  *
  * nvgpu's gv11b_fifo_recover, for SLM-OS's one channel. The caller has
@@ -1242,7 +1320,10 @@ static int step_policies(void)
  * one may hold the hung work), evict L2 (the dead program's dirty lines
  * reach its pages before they are freed), clear FECS's current context
  * and finish with ga10b_bringup_probe_channel. The GPFIFO cursor goes
- * back to 0 with RAMFC and USERD. */
+ * back to 0 with RAMFC and USERD.
+ *
+ * Both run with the clocks ungated (ga10b_cg_run_ungated, #1543); the
+ * gating values are written again at the end, whatever the outcome. */
 
 #define RECOVER_PREEMPT_US      100000u
 #define RECOVER_PROBE_US        100000u
@@ -1288,7 +1369,8 @@ static void recover_clear_latched(void)
 
 /* nvgpu_gr_reset's hardware part, from the boot steps. The global
  * context buffers, the golden image and the channel's VM stay: only GR
- * itself (with FECS and GPCCS inside it) was reset. */
+ * itself (with FECS and GPCCS inside it) was reset. That includes GR's
+ * clock-gating registers; ga10b_cold_recover writes them again (#1543). */
 static int recover_gr_engine(void)
 {
     uint32_t gr_mask = ga10b_cold_reset_id_mask(GA10B_GR_RESET_ID);
@@ -1349,30 +1431,19 @@ uint32_t ga10b_cold_recover_get_opts(void)
     return recover_opts;
 }
 
-int ga10b_cold_recover(int level, struct ga10b_cold_recovery *r)
+/* Everything between turning clock gating off and on again. */
+struct recover_req {
+    int level;
+    struct ga10b_cold_recovery *r;
+};
+
+static int recover_levels(void *arg)
 {
-    if (!r) return -1;
-    memset(r, 0, sizeof(*r));
-    r->chan_flags = recover_opts & (GA10B_CHAN_RESET_RL_CLEAR | GA10B_CHAN_RESET_NO_RELOAD);
-    if (cold_done < GA10B_COLD_CHANNEL || !cold_grctx.golden_ready || !cold_chan.inst.cpu) {
-        r->rc = -30;
-        return r->rc;
-    }
-    /* Exclude a `nvgpu cold` step run; one can't start while we hold it. */
-    uint64_t t0 = recover_now_us();
-    while (atomic_flag_test_and_set_explicit(&cold_running, memory_order_acquire)) {
-        if (recover_now_us() - t0 > 1000000u) {
-            r->rc = -31;
-            return r->rc;
-        }
-        yield();
-    }
-    recover_snapshot(r);
-    r->latched = ga10b_cold_recover_needs_engine_reset(r->chram, r->fault_status, r->fault_info,
-                                                       r->gr_intr, r->gr_exception);
+    const struct recover_req *q = arg;
+    int level = q->level;
+    struct ga10b_cold_recovery *r = q->r;
     ga10b_chan_chram_write(&cold_gpu_ops, &cold_chan, GA10B_CHRAM_DISABLE_CHANNEL);
     ga10b_chan_sched_enable(&cold_gpu_ops, &cold_chan, false);
-    cold_quiet = true;
 
     if (recover_opts & GA10B_COLD_RECOVER_CLEAR_FIRST) recover_clear_latched();
     int rc = -1;
@@ -1415,6 +1486,37 @@ int ga10b_cold_recover(int level, struct ga10b_cold_recovery *r)
         r->l2_us = (uint32_t)(recover_now_us() - t);
         rc = r->l2_rc;
     }
+    return rc;
+}
+
+int ga10b_cold_recover(int level, struct ga10b_cold_recovery *r)
+{
+    if (!r) return -1;
+    memset(r, 0, sizeof(*r));
+    r->chan_flags = recover_opts & (GA10B_CHAN_RESET_RL_CLEAR | GA10B_CHAN_RESET_NO_RELOAD);
+    if (cold_done < GA10B_COLD_CHANNEL || !cold_grctx.golden_ready || !cold_chan.inst.cpu) {
+        r->rc = -30;
+        return r->rc;
+    }
+    /* Exclude a `nvgpu cold` step run; one can't start while we hold it. */
+    uint64_t t0 = recover_now_us();
+    while (atomic_flag_test_and_set_explicit(&cold_running, memory_order_acquire)) {
+        if (recover_now_us() - t0 > 1000000u) {
+            r->rc = -31;
+            return r->rc;
+        }
+        yield();
+    }
+    recover_snapshot(r);
+    r->latched = ga10b_cold_recover_needs_engine_reset(r->chram, r->fault_status, r->fault_info,
+                                                       r->gr_intr, r->gr_exception);
+    cold_quiet = true;
+    struct recover_req q = { .level = level, .r = r };
+    struct ga10b_cg_check c;
+    unsigned written = 0;
+    int rc = ga10b_cg_run_ungated(&cold_gpu_ops, &cold_cg, recover_levels, &q, &written, &c);
+    r->cg_written = written;
+    r->cg_differ = c.differ;
     cold_quiet = false;
     r->chram_after = ga10b_chan_chram_read(&cold_gpu_ops, &cold_chan);
     r->rc = rc;
@@ -1457,6 +1559,9 @@ int ga10b_cold_run(enum ga10b_cold_step last)
         }
         cold_done = (enum ga10b_cold_step)s;
     }
+    /* A run resumed from the shell writes this without the dispatch lock,
+     * as it does everything else its steps program. */
+    if (ga10b_cold_cg_due(rc, last, cold_done, cold_cg.saved)) cg_boot();
     atomic_flag_clear_explicit(&cold_running, memory_order_release);
     return rc;
 }
