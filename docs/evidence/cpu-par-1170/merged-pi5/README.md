@@ -108,7 +108,9 @@ failures and all counts: [`../sd-alternating/`](../sd-alternating/README.md).
 
 ## Not done
 
-Three and four threads and energy on the official 27 W supply, five cold boots
-per setting ([stopped at boot 5](../speed-4f933bc2/README.md) by SD card
-failures), a 10-minute run and the 10-boot series. A [Jetson
+Three and four threads and energy on the official 27 W supply, a 10-minute run
+and the 10-boot series. Five cold boots per setting were measured later [on
+pi-5-2](../speed-pi-5-2/README.md), which also shows where the levels of two
+threads come from there; a series on this board was [stopped at boot
+5](../speed-4f933bc2/README.md) by SD card failures. A [Jetson
 check](../jetson/README.md) was made later the same day.
