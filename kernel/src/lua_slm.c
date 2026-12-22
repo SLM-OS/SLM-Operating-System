@@ -199,6 +199,7 @@ static int l_tasks(lua_State *L) {
 /* Defined with the state management at the end of the file. */
 struct lua_task_ctx;
 static lua_State *lua_slm_newstate_mode(bool admin, struct lua_task_ctx *ctx);
+static const char *lua_error_text(lua_State *L);
 
 /* Forward-declared: defined alongside the msg_subscribe machinery
  * further down the file (#207). */
@@ -2152,7 +2153,7 @@ static void lua_task_entry(void *arg)
         if (luaL_loadbuffer(L, (const char *)ctx->bytecode, ctx->bytecode_len,
                             ctx->name) != LUA_OK ||
             lua_pcall(L, 0, 0, 0) != LUA_OK) {
-            const char *err = lua_tostring(L, -1);
+            const char *err = lua_error_text(L);
             shell_printf("[lua task %s] error: %s\n",
                         ctx->name, err ? err : "(unknown)");
         }
@@ -5208,6 +5209,64 @@ static void lua_slm_warn(void *ud, const char *msg, int tocont)
     slot->warn_cont = tocont ? 1 : 0;
 }
 
+/* Outside a protected call a Lua error, a failed allocation included, ends
+ * the calling task (lua_slm_panic, then abort()), and what the task holds
+ * stays held: for lua-admin the shell lock (#1696). So everything here and
+ * in lua_shell.c that can allocate runs under lua_pcall. */
+
+/* lua_pcall body: open the libraries. Argument: the admin flag. */
+static int lua_state_setup(lua_State *L)
+{
+    bool admin = lua_toboolean(L, 1);
+
+    /* Keep this message alive: lua_pcall() creates it outside its own
+     * protection when an error handler fails (luaD_seterrorobj). */
+    lua_pushliteral(L, "error in error handling");
+    (void)luaL_ref(L, LUA_REGISTRYINDEX);
+
+    /* Open safe standard libraries */
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    lua_pop(L, 1);
+
+    luaL_requiref(L, "table", luaopen_table, 1);
+    lua_pop(L, 1);
+
+    luaL_requiref(L, "string", luaopen_string, 1);
+    lua_pop(L, 1);
+
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_pop(L, 1);
+
+    /* Open SLM library. `slm` defaults to the concurrent-safe surface;
+     * admin states explicitly opt into the global mutator bindings. */
+    lua_push_slm_library(L, admin);
+    lua_setglobal(L, "slm");
+
+    /* Replace print with our version */
+    lua_pushcfunction(L, l_print);
+    lua_setglobal(L, "print");
+    return 0;
+}
+
+static int lua_error_to_string(lua_State *L)
+{
+    (void)lua_tostring(L, 1);
+    return 1;
+}
+
+/* The error message on top of the stack, or NULL if it is not a string or a
+ * number. Safe outside a protected call, where lua_tostring() is not:
+ * converting a number (error(42)) allocates. */
+static const char *lua_error_text(lua_State *L)
+{
+    if (lua_type(L, -1) == LUA_TNUMBER) {
+        lua_pushcfunction(L, lua_error_to_string);
+        lua_insert(L, -2);
+        (void)lua_pcall(L, 1, 1, 0);    /* leaves the text or its own error */
+    }
+    return lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : NULL;
+}
+
 /* `ctx`: the Lua task the state belongs to, or NULL. */
 static lua_State *lua_slm_newstate_mode(bool admin, struct lua_task_ctx *ctx) {
     if (!lua_initialized) {
@@ -5231,28 +5290,14 @@ static lua_State *lua_slm_newstate_mode(bool admin, struct lua_task_ctx *ctx) {
     slot->L = L;
     *(struct lua_state_slot **)lua_getextraspace(L) = slot;
 
-    /* Open safe standard libraries */
-    luaL_requiref(L, "_G", luaopen_base, 1);
-    lua_pop(L, 1);
-
-    luaL_requiref(L, "table", luaopen_table, 1);
-    lua_pop(L, 1);
-
-    luaL_requiref(L, "string", luaopen_string, 1);
-    lua_pop(L, 1);
-
-    luaL_requiref(L, "math", luaopen_math, 1);
-    lua_pop(L, 1);
-
-    /* Open SLM library. `slm` defaults to the concurrent-safe surface;
-     * admin states explicitly opt into the global mutator bindings. */
-    lua_push_slm_library(L, admin);
-    lua_setglobal(L, "slm");
-
-    /* Replace print with our version */
-    lua_pushcfunction(L, l_print);
-    lua_setglobal(L, "print");
-
+    lua_pushcfunction(L, lua_state_setup);
+    lua_pushboolean(L, admin);
+    if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
+        const char *msg = lua_error_text(L);
+        shell_printf("Failed to create Lua state: %s\n", msg ? msg : "(unknown)");
+        lua_slm_close(L);
+        return NULL;
+    }
     return L;
 }
 
@@ -5291,7 +5336,7 @@ int lua_slm_dostring(lua_State *L, const char *script) {
     int saved_top = lua_gettop(L);
     int status = luaL_dostring(L, script);
     if (status != LUA_OK) {
-        const char *msg = lua_tostring(L, -1);
+        const char *msg = lua_error_text(L);
         shell_printf("Lua error: %s\n", msg ? msg : "(unknown)");
     }
     /* Restore stack to caller's view regardless of outcome: luaL_dostring
@@ -5346,7 +5391,7 @@ int lua_slm_dofile(lua_State *L, const char *filename) {
         status = lua_pcall(L, 0, LUA_MULTRET, 0);
     }
     if (status != LUA_OK) {
-        const char *msg = lua_tostring(L, -1);
+        const char *msg = lua_error_text(L);
         shell_printf("Lua error: %s\n", msg ? msg : "(unknown)");
     }
     lua_settop(L, saved_top);
@@ -5355,10 +5400,7 @@ int lua_slm_dofile(lua_State *L, const char *filename) {
 }
 
 const char *lua_slm_geterror(lua_State *L) {
-    if (lua_gettop(L) > 0 && lua_isstring(L, -1)) {
-        return lua_tostring(L, -1);
-    }
-    return NULL;
+    return lua_gettop(L) > 0 ? lua_error_text(L) : NULL;
 }
 
 /* ============================================================================

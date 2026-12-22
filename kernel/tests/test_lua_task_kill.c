@@ -843,7 +843,7 @@ static void test_lua_heap_release_time(void)
 /*
  * A Lua error outside a protected call ends the calling task: the panic
  * function, then abort(), which is task_exit(). So each operation runs in a
- * child task, once per allocation it makes, with allocation n and all later
+ * child task, once for each allocation it makes, with allocation n and all later
  * ones (or only n and the retry after Lua's emergency collection) failing.
  * The child must live, hold no shell lock and leave no slot, count or heap
  * block behind; the operation must work once n is past its last allocation.
@@ -881,6 +881,9 @@ static struct {
     size_t out_len;
     char out[200];              /* start of the round's shell output */
 } oom;
+
+extern shell_cmd_t external_commands[];
+extern int num_external_commands;
 
 static bool oom_fail_hook(void)
 {
@@ -1007,8 +1010,16 @@ static void oom_child(void *arg)
 {
     (void)arg;
     static const uint32_t modes[] = { OOM_ALL, 2u };
+    uint32_t first = 1;
+    if (oom.op == OOM_ERROR_IN_CLOSE) {
+        /* Slow rounds, and what is tested is the last allocations. */
+        oom.n = OOM_ALL;
+        (void)oom_round(OOM_ALL);
+        uint32_t allocs = OOM_ALL - 1u - oom.pass;
+        first = allocs > 32u ? allocs - 32u : 1u;
+    }
     for (uint32_t m = 0; m < 2u; m++) {
-        for (oom.n = 1; oom_round(modes[m]); oom.n++) {
+        for (oom.n = first; oom_round(modes[m]); oom.n++) {
         }
     }
     __atomic_store_n(&oom.done, true, __ATOMIC_RELEASE);
@@ -1028,6 +1039,14 @@ static void oom_lock_probe(void *arg)
 static void oom_sweep(const char *name, enum oom_op op, uint32_t min_failed)
 {
     static volatile bool lock_free;
+    /* A filtered run can get here before the shell task registered them. */
+    bool have_lua = false;
+    for (int i = 0; i < num_external_commands; i++) {
+        have_lua |= strcmp(external_commands[i].name, "lua-admin") == 0;
+    }
+    if (!have_lua) {
+        lua_shell_init();
+    }
     struct lk_usage base;
     lk_begin(&base);
     struct shell_session *s = shell_session_alloc();
