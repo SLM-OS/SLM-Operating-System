@@ -88,12 +88,10 @@ static int gqa_sass(const struct slm_prog_op *op)
 /* Smallest N for the one-row Q6_K kernel that stages weights through shared
  * memory (#1488, scripts/cuda/slm/slm_mm_b1s.cu). It runs one warp per 15 rows
  * and never more, so a small N (attn_v, 256 or 512 rows) would leave the 8 SMs
- * nearly empty; 1024 rows give each about 9 warps. Time against b1 under
- * JetPack: 0.93 at N = 1024, 1.04 at 512, 1.36 at 256 (2026-12-22). b1 is
- * slower there than on SLM-OS, so 1024 is not shown to be the crossover here.
- * No Q6_K tensor of Qwen2.5-1.5B or Llama-3.2-1B has N from 1024 to 1535; the
- * smallest that gets b1s is Qwen's ffn_down (1536). If that is slower than b1
- * on SLM-OS, the limit goes above 1536. */
+ * nearly empty; 1024 rows give each about 9 warps. Time against b1 on SLM-OS:
+ * 0.71 at N = 1536 (Qwen2.5-1.5B's ffn_down), the smallest N of that model or
+ * Llama-3.2-1B that gets b1s. Under JetPack, where both kernels are slower:
+ * 0.93 at 1024, 1.04 at 512, 1.36 at 256 (all 2026-12-22). */
 #define MM_B1S_MIN_N 1024u
 
 /* What b1s needs of its weights: an even address, because its lanes shift by

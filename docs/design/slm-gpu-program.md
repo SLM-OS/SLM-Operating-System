@@ -190,23 +190,57 @@ and a deliberately wrong launch failed them.
 | Llama `attn_v`, N 512 | 31.9 | 33.2 | 1.042 | 25.9 | 49.5 |
 | Qwen `attn_v`, N 256 | 18.8 | 25.6 | 1.360 | 12.6 | 26.3 |
 
-Under JetPack the kernel wins at N = 1024 and loses at 512. That does not
-settle the threshold for SLM-OS, where `_b1` is faster than in this bench (next
-paragraph), so 0.929 at N = 1024 may be a loss there. No Q6_K tensor of either
-model has N from 1024 to 1535, so the choice there affects neither. The one
-that could turn out slower is Qwen's `ffn_down`, N = 1536: 0.746 in the bench,
-but the bench's 201.5 us is 0.91 of the 220.9 us `_b1` takes on SLM-OS. If it
-is slower on SLM-OS, the threshold goes above 1536.
+Measured on SLM-OS, jetson-nano-2, 2026-12-22, image `e18750a6`, all boots cold
+power-on boots. Launch times under the profiler, one boot before (the profile
+above) and one after, ms per decode step at short context:
 
-**These savings do not carry over to SLM-OS.** The unchanged `_b1` kernel, the
-same SASS at the same reported clocks, is slower in this bench than in the
-SLM-OS profile above: 6.90 against 4.62 ms on the Llama head, 6.20 against
-3.62 ms on the Qwen head (1.49 and 1.71 times), and on the smaller launches
-1.18 (Llama `ffn_down`), 1.22 (Qwen `ffn_down`), 1.32 (Llama `attn_v`) and
-1.25 times (Qwen `attn_v`). The SLM-OS side is that one profiled boot. The
-bench's own per-token line ("saves 5.38 ms", "saves 4.68 ms") therefore
-overstates what SLM-OS can gain; the SLM-OS figure has to come from SLM-OS.
-The reason is not known:
+| Launches | `_b1` ms | `_b1s` ms | `_b1s` / `_b1` |
+|---|---|---|---|
+| Llama LM head | 4.616 | 2.132 | 0.46 |
+| Qwen LM head | 3.622 | 1.895 | 0.52 |
+| Llama `ffn_down`, 8 launches | 2.876 | 1.727 | 0.60 |
+| Qwen `ffn_down`, 14 launches | 3.092 | 2.203 | 0.71 |
+
+The Q4_K launches with N of 1536 and more, whose kernel did not change, agree
+within 0.3 % between the two boots.
+
+Unprofiled speed, greedy: the median of each boot's five warm runs, then median
+[min-max] over the boots, five before (`50548717`) and **two** after:
+
+| Model | Prompt | Decode before, tok/s | Decode after, tok/s | Change |
+|---|---|---|---|---|
+| Qwen | p1 (64 tokens) | 53.66 [53.64-53.67] | 62.29 [62.28-62.30] | +16 % |
+| Qwen | L512 | 53.09 [53.09-53.18] | 61.52 [61.51-61.53] | +16 % |
+| Qwen | L2048 | 50.93 [50.92-51.02] | 58.64 [58.63-58.65] | +15 % |
+| Llama | p1 (66 tokens) | 57.86 [57.85-57.87] | 73.06 [73.06-73.06] | +26 % |
+| Llama | L512 | 50.39 [50.38-50.40] | 61.53 [61.52-61.54] | +22 % |
+| Llama | L2048 | 33.94 [33.93-34.01] | 38.64 [38.64-38.65] | +14 % |
+
+| Model | Prompt | First token before, ms | First token after, ms |
+|---|---|---|---|
+| Qwen | p1 / L512 / L2048 | 77 / 567 / 2325 | 75 / 553 / 2270.5 |
+| Llama | p1 / L512 / L2048 | 95 / 747 / 6214 | 90 / 727 / 6135.5 |
+
+The first token comes sooner because every prompt step ran the LM head. With
+#1166 (PR #1712) only the last prompt step does, so this gain shrinks to one
+head launch, about 1.7 ms (Qwen) and 2.5 ms (Llama), whatever the prompt
+length. The decode gain stays.
+
+All six texts equal the baseline's, `slm gpu opcheck` reports 0 failed on both
+models and `slm outcheck` is identical on all three boots.
+
+**Threshold.** N = 1536, Qwen's `ffn_down`, is settled on SLM-OS: 0.71. It is
+the smallest N of either model that gets `_b1s`. Between 1024 and 1535 the only
+measurement is the bench's 0.929 at N = 1024, under JetPack; neither model has a
+Q6_K tensor there.
+
+**Bench and SLM-OS times differ.** Both kernels, the same SASS at the same
+reported clocks, are slower in the bench than on SLM-OS. `_b1`: 1.49 (Llama
+head), 1.71 (Qwen head), 1.18 (Llama `ffn_down`), 1.22 (Qwen `ffn_down`), 1.32
+(Llama `attn_v`) and 1.25 times (Qwen `attn_v`). `_b1s`: 1.31, 1.31, 1.23 and
+1.28 times on the first four. The bench's own per-token line ("saves 5.38 ms",
+"saves 4.68 ms") therefore overstates the gain, which on SLM-OS is 3.6 ms
+(Llama) and 2.6 ms (Qwen) per token. The reason is not known:
 
 - It is not the L2 scrub, for the heads: the L2 holds 2 MB, 1 % of a head's
   weights.
@@ -218,12 +252,14 @@ The reason is not known:
 - The weights differ too: random blocks in the bench, a real model in the
   profile. The kernel has no branch on weight values.
 
-One launch detail of `_b1s` is still untested on SLM-OS: up to 28 of its CTAs
-want shared memory on an SM at once, more than any earlier kernel, and the QMD
-leaves the `*_SM_CONFIG_SHARED_MEM_SIZE` fields at zero, which Mesa fills in.
-CUDA sets up its own launches, so the bench says nothing about it.
+Up to 28 of the kernel's CTAs want shared memory on an SM at once, more than any
+earlier kernel, and SLM-OS's QMD leaves the `*_SM_CONFIG_SHARED_MEM_SIZE`
+fields at zero, which Mesa fills in. On SLM-OS that did no visible harm: the
+outputs are right and the kernel is faster than in the bench, where CUDA sets
+up the launch. Whether filling them in would change anything was not tested.
 
-Raw logs of the bench: `docs/evidence/gpu-speed-1488/lm-head-board/`.
+Raw logs: `docs/evidence/gpu-speed-1488/lm-head-board/` (bench) and
+`lm-head-slmos/` (SLM-OS).
 
 Checks: `make test-mm-b1s-emu` runs the source lane by lane on the host
 against an exact reference on random blocks (error at most 8e-7 of the RMS
@@ -234,7 +270,7 @@ under JetPack, with no model file. Both kernels are cubins from the host's
 nvcc 12.0 whose code has the sha256 in `MANIFEST.json`, because the board's
 toolkit is CUDA 12.6. The rule for keeping the selection was set before any
 measurement: at least 5 % faster than `_b1` on both LM heads, and no slower
-on either `ffn_down`. The run above meets it.
+on either `ffn_down`. The bench and the SLM-OS profile both meet it.
 
 ### RoPE pairing and frequency factors (#1431)
 
