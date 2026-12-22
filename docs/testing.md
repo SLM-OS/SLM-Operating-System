@@ -241,6 +241,22 @@ the ordered list; in short:
    networking, runs every Unity suite and exits. Output goes to
    `build/test-output.log`.
 
+**Parallel runs.** At most `TEST_CONCURRENCY` (default 2) of these QEMU runs
+execute at once on a host, counted over every worktree of the same user; the
+others print `qemu-slot: all 2 QEMU test slots on this host are in use ...`
+with the holders, and wait. The wait comes before `timeout` starts, so it does
+not count against `TEST_TIMEOUT`. Builds and host tests are not limited.
+`TEST_CONCURRENCY=0` turns the limit off; a run with another value looks only
+at the first `TEST_CONCURRENCY` slots, so runs that share a host should use the
+same value. The slots are locks in `/tmp/slmos-qemu-slots-<uid>/`, held by the
+recipe's shell and by QEMU itself (`scripts/qemu-slot.sh`), so a killed run
+leaves none behind. Each QEMU start of `make test` takes its own slot (on
+x86-64 also those of `test-x86-memmap`); `test-files-persist` holds one for its
+six boots, and `test-sched-wake` takes one per kernel. `make run`,
+`test-task-current-ri` and `test-qemu-uefi` are not limited. Do not rebuild
+the test kernel in a worktree whose `make test` is waiting: QEMU starts
+whatever image is there when the slot frees up.
+
 The last line is the verdict:
 
 ```
@@ -317,6 +333,7 @@ independent of `PLATFORM`:
 | `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the update retry; also fails when a workflow or `scripts/ci` script calls apt directly |
 | `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616) |
 | `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; the Makefile hands both platforms' runs to the script, checked by whole lines so an ignored exit status fails (#1630); and `make test-task-current-ri`, run with the fake QEMU, fails when its tests did not run or were ignored (#1629) |
+| `test-qemu-slot` | the host-wide limit on `make test`'s QEMU runs (`scripts/qemu-slot.sh`, `TEST_CONCURRENCY`), with a fake QEMU and its own lock directory: never more than the limit at once, the wait is outside the timeout and says so, 0 turns it off, a QEMU that outlives its recipe keeps the slot, bad values stop the run; and the Makefile takes a slot at every QEMU run of `make test` |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
 
 The C tests compile the driver sources with the host compiler into

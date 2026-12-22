@@ -1286,7 +1286,7 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
-    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg
+    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1309,6 +1309,12 @@ test-ci-cells:
 .PHONY: test-verdict
 test-verdict:
 	@bash scripts/tests/test-test-verdict.sh
+
+# The host-wide limit on make test's QEMU runs (scripts/qemu-slot.sh,
+# TEST_CONCURRENCY), with a fake QEMU and a lock directory of its own.
+.PHONY: test-qemu-slot
+test-qemu-slot:
+	@bash scripts/tests/test-qemu-slot.sh
 
 # The Pi 5 firmware mailbox driver against a fake firmware that answers late,
 # never or with another request's word (#1280). The test compiles the driver
@@ -1815,6 +1821,12 @@ QEMU_CPU_LIMIT := 200%
 # On hosts without a user systemd session (containers, macOS, WSL, many SSH
 # environments), fall back to launching QEMU directly.
 QEMU_GUARD := $(shell if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope -q true >/dev/null 2>&1; then printf '%s' "systemd-run --user --scope -q -p MemoryMax=$(QEMU_MEM_LIMIT) -p CPUQuota=$(QEMU_CPU_LIMIT)"; fi)
+# At most this many `make test` QEMU runs at once on this host, over all
+# worktrees; the others wait, with a message, before their timeout starts.
+# 0 = no limit. $(QEMU_SLOT) goes first in a recipe line that starts QEMU, and
+# that line's shell then holds the slot (scripts/qemu-slot.sh).
+TEST_CONCURRENCY ?= 2
+QEMU_SLOT = TEST_CONCURRENCY='$(TEST_CONCURRENCY)'; . ./scripts/qemu-slot.sh
 
 # Build kernel with ENABLE_BOOT_TESTS (runs tests at boot and exits)
 .PHONY: kernel-test
@@ -2193,7 +2205,8 @@ ifeq ($(PLATFORM),X86_64)
 	@echo 'set default=0' >> $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub/grub.cfg
 	@echo 'menuentry "SLM-OS Tests" { multiboot2 /boot/kernel.elf; boot; }' >> $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub/grub.cfg
 	@grub-mkrescue -o $(KERNEL_TEST_ISO) $(KERNEL_TEST_BUILD_DIR)/iso 2>/dev/null
-	@$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
+	@$(QEMU_SLOT); \
+	$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) \
 		-cpu $(QEMU_CPU) \
 		-smp cores=$(QEMU_CORES) \
@@ -2205,7 +2218,8 @@ ifeq ($(PLATFORM),X86_64)
 		> $(TEST_OUTPUT) 2>&1; \
 	bash scripts/test-verdict.sh $$? 1 $(TEST_OUTPUT) $(TEST_TIMEOUT)
 else
-	@$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
+	@$(QEMU_SLOT); \
+	$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) \
 		-cpu $(QEMU_CPU) \
 		-smp cores=$(QEMU_CORES) \
@@ -2292,7 +2306,8 @@ ifeq ($(PLATFORM),X86_64)
 	    > $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub/grub.cfg
 	@grub-mkrescue -o $(KERNEL_TEST_ISO) $(KERNEL_TEST_BUILD_DIR)/iso 2>/dev/null
 endif
-	@$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
+	@$(QEMU_SLOT); \
+	$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) \
 		-m $(QEMU_TEST_MEMORY) -nographic \
 		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
@@ -2366,7 +2381,8 @@ ifneq ($(PLATFORM),QEMU_VIRT)
 	@echo "test-files-persist runs on PLATFORM=QEMU_VIRT only"; exit 1
 else
 	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(FILES_PERSIST_BUILD_DIR)
-	@QEMU_GUARD="$(QEMU_GUARD)" bash scripts/test-files-persist.sh \
+	@$(QEMU_SLOT); \
+	QEMU_GUARD="$(QEMU_GUARD)" bash scripts/test-files-persist.sh \
 	    $(FILES_PERSIST_BUILD_DIR)/slmos.elf $(FILES_PERSIST_TIMEOUT)
 endif
 
