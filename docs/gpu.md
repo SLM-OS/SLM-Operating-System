@@ -391,7 +391,10 @@ GR, PBDMA and MMU fault registers are read and printed after it.
   `nvcc` is present and otherwise warns that the image's GPU paths will fall
   back to the CPU.
 - **Embedded and loaded:** CMake packs the SASS into one blob embedded in the
-  image. At bring-up the operator library copies it into the channel's address
+  image. A Jetson build stops if the SASS of an SLM kernel is not the one
+  `slm/MANIFEST.json` describes by its sha256; other platforms leave that
+  kernel out (#1166). The older per-op kernels have no hash in their manifest
+  and are not checked. At bring-up the operator library copies it into the channel's address
   space, and each QMD's program address points into that copy.
 
 ---

@@ -65,7 +65,8 @@
  * call from an ISR — MRQs typically round-trip in well under 1 ms
  * (MRQ_PING is microseconds, MRQ_CLK/RESET/PG a few ms at most), but
  * the watchdog timeout is 100 ms and IRQs stay disabled for the full
- * critical section.
+ * critical section. The first call after a timeout can take 200 ms: it
+ * waits for the late reply (#1691), then for its own.
  */
 int bpmp_init(void);
 

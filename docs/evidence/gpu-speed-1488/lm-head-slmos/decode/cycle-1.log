@@ -1,0 +1,44 @@
+1 qwen p1 1 76 62.079 256 max
+1 qwen p1 2 75 62.085 256 max
+1 qwen p1 3 75 62.141 256 max
+1 qwen p1 4 75 62.31 256 max
+1 qwen p1 5 75 62.301 256 max
+1 qwen p1 6 75 62.296 256 max
+1 qwen L512 1 554 61.541 113 eos
+1 qwen L512 2 553 61.533 113 eos
+1 qwen L512 3 553 61.531 113 eos
+1 qwen L512 4 553 61.53 113 eos
+1 qwen L512 5 553 61.546 113 eos
+1 qwen L512 6 553 61.538 113 eos
+1 qwen L2048 1 2270 58.66 256 max
+1 qwen L2048 2 2270 58.656 256 max
+1 qwen L2048 3 2270 58.65 256 max
+1 qwen L2048 4 2270 58.649 256 max
+1 qwen L2048 5 2270 58.647 256 max
+1 qwen L2048 6 2271 58.64 256 max
+1 slmos-qwen/idle-pre 2026-12-22T18:45:11.041Z 2026-12-22T18:46:11.041Z 60.0 
+1 slmos-qwen/decode 2026-12-22T18:46:15.236Z 2026-12-22T18:47:23.637Z 68.4 4096
+1 slmos-qwen/idle-post 2026-12-22T18:47:43.640Z 2026-12-22T18:48:43.640Z 60.0 
+1 qwen outcheck PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15380 us/token
+1 llama p1 1 90 73.047 256 max
+1 llama p1 2 90 73.059 256 max
+1 llama p1 3 90 73.056 256 max
+1 llama p1 4 90 73.057 256 max
+1 llama p1 5 90 73.049 256 max
+1 llama p1 6 90 73.052 256 max
+1 llama L512 1 728 61.523 177 eos
+1 llama L512 2 727 61.524 177 eos
+1 llama L512 3 727 61.523 177 eos
+1 llama L512 4 727 61.514 177 eos
+1 llama L512 5 727 61.517 177 eos
+1 llama L512 6 727 61.518 177 eos
+1 llama L2048 1 6135 38.641 158 eos
+1 llama L2048 2 6136 38.644 158 eos
+1 llama L2048 3 6136 38.643 158 eos
+1 llama L2048 4 6136 38.646 158 eos
+1 llama L2048 5 6134 38.646 158 eos
+1 llama L2048 6 6136 38.643 158 eos
+1 slmos-llama/idle-pre 2026-12-22T18:51:56.095Z 2026-12-22T18:52:56.095Z 60.0 
+1 slmos-llama/decode 2026-12-22T18:52:59.702Z 2026-12-22T18:54:08.336Z 68.6 4864
+1 slmos-llama/idle-post 2026-12-22T18:54:28.338Z 2026-12-22T18:55:28.339Z 60.0 
+1 llama outcheck PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 12048 us/token

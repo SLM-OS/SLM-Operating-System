@@ -170,10 +170,12 @@ uint32_t slm_prog_leaked_sessions(void);
 
 /* Build: append a launch (returns its index), a barrier, a timestamp for the
  * marked copy of the decode shape (right after a barrier; returns its index),
- * or finish. */
+ * the cut of the prefill shape (what follows is left out by slm_prog_run_cut;
+ * once), or finish. */
 int slm_prog_add(int32_t h, uint32_t shape, const struct slm_prog_op *op);
 int slm_prog_barrier(int32_t h, uint32_t shape);
 int slm_prog_mark(int32_t h, uint32_t shape);
+int slm_prog_cut(int32_t h, uint32_t shape);
 int slm_prog_finish(int32_t h, uint32_t shape);
 
 /* Step: rewrite a launch's cbuf args (patch) or also its QMD, for a
@@ -199,6 +201,13 @@ int slm_prog_run(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats);
  * mark. Allocates nothing. */
 int slm_prog_run_marked(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats,
                         uint64_t *ns, uint32_t cap);
+
+/* slm_prog_run without the launches after the cut (#1166): the KV cache is
+ * filled as by a whole run, the logits in the arena are not touched. The run
+ * ends with its own semaphore payload, so if the wrong pushbuffer ran, this
+ * call and slm_prog_run time out instead of returning. SLM_PROG_ERR_ARG for a
+ * shape without a cut. */
+int slm_prog_run_cut(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats);
 
 /* Largest batch the library's matmuls support (0: they are missing, 8 or 64).
  * With `simt`, the SIMT matmuls, which take any batch: 64. */
