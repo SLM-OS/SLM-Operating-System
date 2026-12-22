@@ -1,0 +1,11 @@
+mm-b1s-emu-test: source PASS (mm_b1s_emu_test: 0 of 150 checks failed (27392 mma emulated))
+mm-b1s-emu-test: mutant shift fails as it must: exit 1, 148 failing checks
+mm-b1s-emu-test: mutant bits fails as it must: exit 1, 150 failing checks
+mm-b1s-emu-test: mutant column fails as it must: exit 1, 150 failing checks
+mm-b1s-emu-test: mutant wait fails as it must: exit 1, 150 failing checks
+mm-b1s-emu-test: mutant clamp fails as it must: exit 139, 0 failing checks
+mm-b1s-emu-test: sm_87 cubin: regs 72 smem 3840 code 9728 B HMMA 16: ok
+mm-b1s-emu-test: PASS
+rc=0
+
+[exited with code 0]
