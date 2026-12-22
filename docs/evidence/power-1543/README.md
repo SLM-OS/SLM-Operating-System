@@ -20,9 +20,10 @@ results are in
 | `raw/windows.jsonl`, `raw/state-*.txt` | Window limits and token counts; clocks, power mode, temperatures and model output per cycle |
 | `raw/power/samples-*.json` | labctl `power_samples` replies with every reading |
 | `raw/power/window-*.json` | labctl's own energy for the short windows of the cause search and the PR checks |
-| `raw/calls.jsonl` | Every power and serial-capture labctl call of the session |
+| `raw/calls.jsonl` | Every power and serial-capture labctl call of the session; `sent` is when the message with the call was written, `result_at` when the answer came, so off times follow from `result_at` |
 | `raw/boots/` | Console logs of the counted SLM-OS boots, and of the repeat of cycle 5's "before" boot |
 | `raw/redo-1/`, `raw/redo-5/` | All windows of the two repeat boots; the ones that count are also in `raw/windows.jsonl` (`LOG.md`) |
+| `raw/redo-25w/` | State files and windows of the five boots in the 25W mode (`LOG.md`) |
 | `raw/after-checks.jsonl` | Build, clock gating, GPU wait and output check after each "after" boot |
 | `raw/causes/` | The search for the causes: what differed between SLM-OS and Linux, and the effect of switching each cause by hand |
 | `raw/pr1660/`, `raw/pr1660-r2/`, `raw/pr1658/`, `raw/pr1662/` | Hardware checks of each PR: power, speed, injected GPU failures, input and uploads |

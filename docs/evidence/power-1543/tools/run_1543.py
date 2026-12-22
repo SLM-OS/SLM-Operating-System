@@ -3,6 +3,7 @@
 
 usage: run_1543.py before|after <ip> <cycle> [prompt-epoch]
        run_1543.py linux <ip> <cycle> llama ollama     (or: ollama llama)
+       run_1543.py linux25 <ip> <cycle>                (idle in the 25W mode only)
 Writes ../raw/windows.jsonl and ../raw/state-*.txt. Only the window lengths
 (60 s) and the SLM-OS labels (slmos-before/..., slmos-after/...) differ from D1."""
 import os
@@ -32,6 +33,14 @@ if what == 'linux':
     if 'BootNext' in order or 'BootOrder: 0002,0001,0008,0007,000A,0009,0000,000B,000C' not in order:
         raise SystemExit(f'STOP: boot state differs: {order}')
     pr.jlinux(ip, RAW, cyc, ['25w:idle', 'maxn:idle', f'maxn:{a}', f'maxn:{b}'])
+elif what == 'linux25':
+    # D1's 'set 25w' only prints the mode, so check it: the mode set last survives a power cycle (LOG.md)
+    q = pr.ssh(ip, 'nvpmodel -q')
+    up = float(pr.ssh(ip, 'cut -d" " -f1 /proc/uptime'))
+    if '25W' not in q or up > 240:
+        raise SystemExit(f'STOP: not a fresh boot in the 25W mode: {q} up {up} s')
+    time.sleep(max(0, 90 - pr.SETTLE))
+    pr.jlinux(ip, RAW, cyc, ['25w:idle'])
 elif what in ('before', 'after'):
     class Log(pr.Log):
         def __init__(self, d, os_, c):

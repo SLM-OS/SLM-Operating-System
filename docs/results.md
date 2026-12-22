@@ -796,8 +796,8 @@ just after the decode window.
 
 Matched clocks are GPU 1020 MHz, EMC 3199 MHz and CPU 1728 MHz on both sides, as
 each OS reports them: SLM-OS always, Linux in MAXN_SUPER with `jetson_clocks`.
-n = 5 for every figure, with the boots of the two SLM-OS builds and of Linux
-interleaved. Meter coverage was 95-100 % in every window used and no gap between
+n = 5 for every figure in the first table, with the boots of the two SLM-OS
+builds and of Linux interleaved. Meter coverage was 95-100 % in every window used and no gap between
 readings exceeded 2.9 s; three windows fell below the 90 % limit and were
 repeated on new cold boots
 ([log](evidence/power-1543/LOG.md)). Bold marks the best value in a row where a
@@ -807,14 +807,14 @@ difference is shown.
 |---|---|---|---|---|
 | Idle at the prompt, no model loaded (one Linux window per boot) | **9.84 ± 0.08 W** | 13.03 ± 0.05 W | 10.46 ± 0.02 W | same |
 | Idle, model loaded | **9.93 ± 0.09 W** | 13.12 ± 0.02 W | 10.51 ± 0.02 W | 10.51 ± 0.02 W |
-| Mean power while decoding | 28.95 ± 0.09 W | 31.67 ± 0.03 W | **24.92 ± 0.02 W** | 25.01 ± 0.02 W |
+| Mean power while decoding | 28.95 ± 0.09 W | 31.67 ± 0.03 W | **24.92 ± 0.02 W** | **25.01 ± 0.02 W** |
 | Decode speed in these windows, tok/s | 53.85 | **53.91** | 45.28 | 45.49 |
 | **Energy per token, J** | **0.5458 ± 0.0020** | 0.5963 ± 0.0008 | 0.5533 ± 0.0003 | **0.5506 ± 0.0004** |
 | Energy per token, idle subtracted, J | 0.3587 ± 0.0004 | 0.3492 ± 0.0006 | **0.3200 ± 0.0001** | **0.3192 ± 0.0005** |
 
 Linux in the board's default 25W mode has lower, dynamic clocks (GPU up to
-918 MHz, EMC 2133 MHz, CPU up to 1344 MHz). It idled at 7.87 ± 0.03 W in the
-same session. Its decode figures were not measured again; on 2026-12-15, with a
+918 MHz, EMC 2133 MHz, CPU up to 1344 MHz). It idled at 7.75 ± 0.01 W, on five
+cold boots right after the interleaved ones. Its decode figures were not measured again; on 2026-12-15, with a
 USB Ethernet adapter attached that is gone now, they were:
 
 | 2026-12-15, n = 5 | llama.cpp, 25W | Ollama, 25W |
@@ -832,7 +832,7 @@ USB Ethernet adapter attached that is gone now, they were:
   apart). Before #1543 it was 8 % above both. SLM-OS decodes 19 % faster than
   llama.cpp and draws 16 % more power while it does.
 - **SLM-OS now idles below Linux at the same clocks,** by 0.6 W (6 %), where it
-  was 2.6 W (25 %) above before. It still idles 2.0 W (25 %) above Linux in the
+  was 2.6 W (25 %) above before. It still idles 2.1 W (27 %) above Linux in the
   default 25W mode: SLM-OS has no frequency scaling or core power gating
   ([#39](https://github.com/SLM-OS/SLM-Operating-System/issues/39)), so its
   clocks stay up while idle.

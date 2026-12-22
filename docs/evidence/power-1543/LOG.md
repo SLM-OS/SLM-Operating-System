@@ -12,8 +12,8 @@ the evidence.
   `kernel/tests/test_scheduler.c` (#1670): test code that is linked into the
   image and does not run in these measurements.
 - **2026-12-22, "before" image.** 38222948 is `main` before the first #1543
-  change. The commits other than #1543's that reached `main` later (#1656,
-  #1654, #1670) changed only tests and docs.
+  change. The commits other than #1543's that reached `main` later (#1655,
+  #1656, #1654, #1670) changed only tests and docs.
 - **2026-12-22, cycles interrupted.** Between cycles 2 and 3 the board ran
   #1662's 10-boot series and a `JETSON_HW_TICK=OFF` boot (04:00 to 04:56).
 - **2026-12-22 04:37, a power-on that was not sent.** In boot 6 of #1662's
@@ -41,5 +41,21 @@ the evidence.
   (166 of 166 registers match), the mean GPU-wait pause (15.4 to 15.5 µs) and
   `slm outcheck` (identical on all five): `raw/after-checks.jsonl`.
 - **2026-12-22, end state.** The session image and its boot entry were removed
-  and the 25W power mode restored; `jetson-uefi-deploy.sh --check` printed the
+  and the 25W power mode, in which the board was found and which the first Linux
+  boot had changed, restored; `jetson-uefi-deploy.sh --check` printed the
   same as before the first boot.
+- **2026-12-22, the first "25W" idle windows were not in the 25W mode; measured
+  again.** The review of PR #1671 found this. The mode that `nvpmodel` sets
+  survives a power cycle, and the Linux part of a cycle ends in MAXN_SUPER, so
+  every counted Linux boot started in MAXN_SUPER, not in 25W; D1's script only
+  printed the mode. The first idle window of each cycle was therefore MAXN_SUPER
+  without `jetson_clocks` (dynamic clocks), and it started about 20 s after SD
+  Linux answered, not 90 s. Those windows are kept in `raw/windows.jsonl` under
+  the label `linux-maxn-dynamic/idle-login` (renamed; the `state-linux-*.txt`
+  files keep the old heading `linux-25w`) and no figure in the docs uses them.
+  The later windows of each cycle set MAXN_SUPER and `jetson_clocks` themselves
+  and are not affected. The 25W idle was measured on five new cold boots of SD
+  Linux after the end of the cycles, from 07:01, not interleaved with them:
+  `run_1543.py linux25` stops unless the board reports 25W on a fresh boot, and
+  waits 90 s. The result is 7.75 W; the relabelled windows gave 7.87 W. State
+  files: `raw/redo-25w/`. Nothing on the board was changed for these boots.

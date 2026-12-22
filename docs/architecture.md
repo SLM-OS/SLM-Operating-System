@@ -32,7 +32,7 @@ shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-22 (UTC),
 after the power fixes of #1543, SLM-OS uses about as much energy per token as
 llama.cpp and Ollama on the Jetson at matched clocks and idles 0.6 W below
-Linux there, but 2.0 W above Linux in the board's default 25W mode. On the Pi 5
+Linux there, but 2.1 W above Linux in the board's default 25W mode. On the Pi 5
 it idles 0.3 W higher than Pi OS (2026-12-15).
 
 ```

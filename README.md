@@ -96,11 +96,12 @@ power fixes of [#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/154
   [Source](docs/results.md#other-models-the-cpu-path-and-the-pi-5),
   [evidence](docs/evidence/cpu-clock-1544/README.md)
 - **It idles higher than Linux does by default.** On the Jetson SLM-OS idles at
-  9.8 W at the wall plug, against 7.9 W for Linux in the board's default power
+  9.8 W at the wall plug, against 7.7 W for Linux in the board's default power
   mode, because SLM-OS never lowers its clocks. At the same clocks Linux idles
   at 10.5 W. Decoding Qwen2.5-1.5B at matched clocks takes 0.546 J per token,
   about level with llama.cpp (0.553 J) and Ollama (0.551 J): SLM-OS draws 16 %
-  more power and is 19 % faster than llama.cpp. On the Raspberry Pi 5 it idles
+  more power and is 19 % faster than llama.cpp. With idle power subtracted it
+  uses 12 % more energy per token than either. On the Raspberry Pi 5 it idles
   at 3.3 W against 3.0 W for Raspberry Pi OS (2026-12-15). These are whole-board
   wall-plug readings at 2 to 3 Hz; the boards' own power sensors are not read yet
   ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
@@ -131,7 +132,7 @@ power fixes of [#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/154
 | Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
 | Wall-plug energy per token, Qwen2.5-1.5B decode, matched clocks (Jetson) | **0.546 J** | llama.cpp 0.553 J; **Ollama 0.551 J** (no difference shown between SLM-OS and Ollama) | [power](docs/results.md#power-and-energy) |
-| Wall-plug idle power at the prompt, matched clocks (Jetson) | **9.8 W** | 10.5 W (7.9 W in the default 25W mode) | [power](docs/results.md#power-and-energy) |
+| Wall-plug idle power at the prompt, matched clocks (Jetson) | **9.8 W** | 10.5 W (**7.7 W** in the default 25W mode) | [power](docs/results.md#power-and-energy) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
 | Blocking IPC round trip between two CPUs (Jetson) | 2.0-2.2 µs (n=5 boots); about 10 ms before the wake interrupt of #1396 | — | [IPC](docs/results.md#cross-cpu-ipc-after-the-wake-interrupt) |
 | Learned page eviction | worse than the best simple policy on all 15 out-of-distribution workload points; better on 4 of 8 in-distribution scenarios (by 0.1-7 points, none held out), equal or worse on the rest | — | [policies](docs/results.md#learned-kernel-policies) |

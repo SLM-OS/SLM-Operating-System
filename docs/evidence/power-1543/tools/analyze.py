@@ -187,6 +187,8 @@ PAIRS = [(f'{SLM[1]}/{w}', f'{SLM[0]}/{w}', c) for w, cs in (
 PAIRS += [(f'{a}/idle-shell', f'linux-{m}/idle-login', 'watts') for a in SLM for m in ('maxn', '25w')]
 PAIRS += [(f'{a}/idle-loaded', f'{b}/idle-loaded', 'watts') for a in SLM for b in LIN]
 PAIRS += [(f'{a}/decode', f'{b}/decode', c) for a in SLM for b in LIN for c in ('watts', 'tok_s', 'j_tok', 'j_tok_net')]
+PAIRS += [('linux-maxn-llama/decode', 'linux-maxn-ollama/decode', c) for c in ('watts', 'tok_s', 'j_tok', 'j_tok_net')]
+PAIRS += [('linux-maxn-dynamic/idle-login', f'linux-{m}/idle-login', 'watts') for m in ('maxn', '25w')]
 for a, b, c in PAIRS:
     x, y = [r[c] for r in G[a] if c in r], [r[c] for r in G[b] if c in r]
     if len(x) < 2 or len(y) < 2:

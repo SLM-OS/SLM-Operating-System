@@ -1,6 +1,7 @@
 
 label                              figure                    mean ± sd n  [min max]  worst cov, longest gap s
-linux-25w/idle-login               watts                   7.87 ± 0.03 5  [7.83 7.89]  1.000, 1.84
+linux-25w/idle-login               watts                   7.75 ± 0.01 5  [7.73 7.76]  1.000, 0.79
+linux-maxn-dynamic/idle-login      watts                   7.87 ± 0.03 5  [7.83 7.89]  1.000, 1.84
 linux-maxn-llama/decode            watts                  24.92 ± 0.02 5  [24.90 24.94]  1.000, 1.79
 linux-maxn-llama/decode            tok_s                  45.28 ± 0.01 5  [45.26 45.30]  1.000, 1.79
 linux-maxn-llama/decode            decode_share          0.991 ± 0.000 5  [0.991 0.991]  1.000, 1.79
@@ -51,9 +52,9 @@ slmos-after/decode       vs slmos-before/decode          tok_s      diff    -0.0
 slmos-after/decode       vs slmos-before/decode          j_tok      diff    -0.050 (  -8.5 %) p=1.5e-08 separated  thirds -8.3% -8.5% -8.5%
 slmos-after/decode       vs slmos-before/decode          j_tok_net  diff    +0.009 (  +2.7 %) p=9.2e-09 separated  thirds +3.1% +2.6% +2.5%
 slmos-before/idle-shell  vs linux-maxn/idle-login        watts      diff    +2.571 ( +24.6 %) p=3.2e-09 separated
-slmos-before/idle-shell  vs linux-25w/idle-login         watts      diff    +5.156 ( +65.5 %) p=3.1e-12 separated
+slmos-before/idle-shell  vs linux-25w/idle-login         watts      diff    +5.283 ( +68.2 %) p=7.4e-10 separated
 slmos-after/idle-shell   vs linux-maxn/idle-login        watts      diff    -0.617 (  -5.9 %) p=2.7e-05 separated
-slmos-after/idle-shell   vs linux-25w/idle-login         watts      diff    +1.968 ( +25.0 %) p=4.5e-08 separated
+slmos-after/idle-shell   vs linux-25w/idle-login         watts      diff    +2.095 ( +27.0 %) p=2.6e-07 separated
 slmos-before/idle-loaded vs linux-maxn-llama/idle-loaded watts      diff    +2.613 ( +24.9 %) p=1.8e-16 separated
 slmos-before/idle-loaded vs linux-maxn-ollama/idle-loaded watts      diff    +2.613 ( +24.9 %) p=3.5e-16 separated
 slmos-after/idle-loaded  vs linux-maxn-llama/idle-loaded watts      diff    -0.583 (  -5.5 %) p=9.0e-05 separated
@@ -74,3 +75,9 @@ slmos-after/decode       vs linux-maxn-ollama/decode     watts      diff    +3.9
 slmos-after/decode       vs linux-maxn-ollama/decode     tok_s      diff    +8.363 ( +18.4 %) p=5.0e-14 separated
 slmos-after/decode       vs linux-maxn-ollama/decode     j_tok      diff    -0.005 (  -0.9 %) p=4.8e-03 NOT SHOWN (window-dependent)  thirds -1.4% -0.7% -0.5%
 slmos-after/decode       vs linux-maxn-ollama/decode     j_tok_net  diff    +0.039 ( +12.4 %) p=1.2e-14 separated  thirds +11.5% +12.7% +12.9%
+linux-maxn-llama/decode  vs linux-maxn-ollama/decode     watts      diff    -0.091 (  -0.4 %) p=9.1e-05 NOT SHOWN (window-dependent)  thirds -0.4% -0.4% -0.4%
+linux-maxn-llama/decode  vs linux-maxn-ollama/decode     tok_s      diff    -0.209 (  -0.5 %) p=9.5e-09 separated
+linux-maxn-llama/decode  vs linux-maxn-ollama/decode     j_tok      diff    +0.003 (  +0.5 %) p=4.2e-06 separated  thirds +0.5% +0.5% +0.5%
+linux-maxn-llama/decode  vs linux-maxn-ollama/decode     j_tok_net  diff    +0.001 (  +0.2 %) p=2.3e-02 NOT SHOWN  thirds +0.2% +0.2% +0.3%
+linux-maxn-dynamic/idle-login vs linux-maxn/idle-login        watts      diff    -2.585 ( -24.7 %) p=4.0e-14 separated
+linux-maxn-dynamic/idle-login vs linux-25w/idle-login         watts      diff    +0.127 (  +1.6 %) p=1.1e-04 separated

@@ -1,4 +1,4 @@
-{"cycle": 1, "label": "linux-25w/idle-login", "since": "2026-12-22T06:29:28.920Z", "until": "2026-12-22T06:30:28.920Z", "seconds": 60.0}
+{"cycle": 1, "label": "linux-maxn-dynamic/idle-login", "since": "2026-12-22T06:29:28.920Z", "until": "2026-12-22T06:30:28.920Z", "seconds": 60.0}
 {"cycle": 1, "label": "linux-maxn/idle-login", "since": "2026-12-22T06:30:55.698Z", "until": "2026-12-22T06:31:55.698Z", "seconds": 60.0}
 {"cycle": 1, "label": "linux-maxn-llama/idle-pre", "since": "2026-12-22T06:32:34.443Z", "until": "2026-12-22T06:33:34.443Z", "seconds": 60.0}
 {"cycle": 1, "label": "linux-maxn-llama/idle-post", "since": "2026-12-22T06:35:04.587Z", "until": "2026-12-22T06:36:04.587Z", "seconds": 60.0}

@@ -1,0 +1,30 @@
+##### 2026-12-22T07:07:43.534Z set 25w
+NV Power Mode: 25W
+1
+
+##### 2026-12-22T07:07:44.196Z linux-25w before idle
+NV Power Mode: 25W 1 
+gpu cur/min/max Hz: 306000000 306000000 918000000
+emc Hz: 2133000000
+cpu kHz: 1344000 1344000 1344000 1344000 1190400 1190400 
+GPU MinFreq=306000000 MaxFreq=918000000 CurrentFreq=306000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=2133000000 FreqOverride=0
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=57
+cpu-thermal=45031 gpu-thermal=45062 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=44125 soc1-thermal=44375 soc2-thermal=43312 tj-thermal=44781 
+ 07:07:44 up 1 min,  0 users,  load average: 0.91, 0.50, 0.19
+%CPU COMMAND;10.5 systemd; 4.0 sshd; 3.4 systemd;
+
+##### 2026-12-22T07:09:05.080Z linux-25w after idle
+NV Power Mode: 25W 1 
+gpu cur/min/max Hz: 306000000 306000000 918000000
+emc Hz: 2133000000
+cpu kHz: 1344000 1344000 1344000 1344000 806400 806400 
+GPU MinFreq=306000000 MaxFreq=918000000 CurrentFreq=306000000
+Active GPU TPCs: 4
+EMC MinFreq=204000000 MaxFreq=3199000000 CurrentFreq=2133000000 FreqOverride=0
+FAN Dynamic Speed Control=nvfancontrol hwmon0_pwm1=57
+cpu-thermal=44750 gpu-thermal=44843 cv0-thermal= cv1-thermal= cv2-thermal= soc0-thermal=44250 soc1-thermal=44906 soc2-thermal=43406 tj-thermal=44750 
+ 07:09:05 up 2 min,  0 users,  load average: 0.24, 0.38, 0.17
+%CPU COMMAND;20.0 systemd; 3.0 sshd; 1.9 systemd;
+
