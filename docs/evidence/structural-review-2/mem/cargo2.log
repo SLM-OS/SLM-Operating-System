@@ -1,0 +1,26 @@
+   Compiling slm-runtime v0.1.0 (/tmp/claude-1000/s/530786520787/scratchpad/work-mem/tree/runtime)
+    Finished `test` profile [optimized + debuginfo] target(s) in 21.74s
+     Running unittests src/lib.rs (../build/rt/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-8124573d286d1cb6)
+
+running 1 test
+test mm::weight_cache::tests::mem_review_misattribution ... REVIEW fixed=false s0 single_inference faults=1357 fault_feedback=1164 newer_record_same_slot=1105
+REVIEW fixed=false s1 multi_model faults=1417 fault_feedback=928 newer_record_same_slot=820
+REVIEW fixed=false s2 hot_swap faults=2557 fault_feedback=551 newer_record_same_slot=547
+REVIEW fixed=false s3 burst_load faults=175 fault_feedback=74 newer_record_same_slot=69
+REVIEW fixed=false s4 mixed_priority faults=419 fault_feedback=273 newer_record_same_slot=202
+REVIEW fixed=false s5 gpu_contention faults=2900 fault_feedback=61 newer_record_same_slot=50
+REVIEW fixed=false s6 adversarial faults=142 fault_feedback=77 newer_record_same_slot=0
+REVIEW fixed=false s7 multimodel_skew faults=2278 fault_feedback=334 newer_record_same_slot=38
+REVIEW fixed=true s0 single_inference faults=1357 fault_feedback=1164 newer_record_same_slot=1105
+REVIEW fixed=true s1 multi_model faults=1417 fault_feedback=928 newer_record_same_slot=820
+REVIEW fixed=true s2 hot_swap faults=2557 fault_feedback=551 newer_record_same_slot=547
+REVIEW fixed=true s3 burst_load faults=175 fault_feedback=74 newer_record_same_slot=69
+REVIEW fixed=true s4 mixed_priority faults=419 fault_feedback=273 newer_record_same_slot=202
+REVIEW fixed=true s5 gpu_contention faults=2900 fault_feedback=61 newer_record_same_slot=50
+REVIEW fixed=true s6 adversarial faults=142 fault_feedback=77 newer_record_same_slot=0
+REVIEW fixed=true s7 multimodel_skew faults=2278 fault_feedback=334 newer_record_same_slot=38
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 452 filtered out; finished in 32.07s
+
+DONE

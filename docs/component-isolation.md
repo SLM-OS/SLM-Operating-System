@@ -162,7 +162,8 @@ EL0 task can:
 
 EL0 tasks are therefore protected against their own mistakes, not yet a
 boundary against hostile code. Checking pointers against the calling task's
-mappings is #29.
+mappings is #29. [ADR 0019](adr/0019-user-mode-isolation.md) (proposed, not
+started) describes how EL0 tasks would become such a boundary.
 
 ---
 
@@ -199,4 +200,4 @@ How the per-task address spaces were built up is recorded in
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 22 December 2026*
