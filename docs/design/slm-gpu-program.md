@@ -94,7 +94,7 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 
 | Op | Decode (1 row) | Prefill, up to 8 rows | Prefill, 9 to 64 rows |
 |---|---|---|---|
-| Q4_K / Q6_K matmul, N above 256 | `_b1` | `_b8` | `_bs` (x in shared memory, grid ceil(N/120), block 32x8) |
+| Q4_K / Q6_K matmul, N above 256 | `_b1`; Q6_K with N of 1024 and more: `_b1s` | `_b8` | `_bs` (x in shared memory, grid ceil(N/120), block 32x8) |
 | Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
@@ -103,6 +103,66 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 The `_bs` kernels use 104 (Q4_K) and 118 (Q6_K) registers and 16 KB of
 shared memory. x must be 16-byte aligned. Shaders come from
 `make oplib-shaders` with host CUDA 12.0.
+
+### One-row Q6_K for large N (#1488)
+
+The profile of 2026-12-22 (comment on #1488) has the one-row Q6_K matmuls
+reading weights more slowly than the Q4_K ones and than llama.cpp. Bytes are
+K / 256 x N x 210 (Q6_K) or 144 (Q4_K) over the measured time per launch;
+cycles are GPC cycles at 1020 MHz, per SM and mma instruction:
+
+| Launch | MB | ms | GB/s | SM cycles per mma |
+|---|---|---|---|---|
+| Llama LM head, K 2048, N 128256 | 215.5 | 4.62 | 46.7 | 34.4 |
+| Qwen LM head, K 1536, N 151936 | 191.4 | 3.62 | 53.0 | 30.3 |
+| Llama `ffn_down` Q6_K, K 8192, N 2048 | 13.8 | 0.358 | 38.5 | 41.6 |
+| Qwen `ffn_down` Q6_K, K 8960, N 1536 | 11.3 | 0.221 | 51.1 | 31.2 |
+| Llama Q4_K, K 2048, N 8192 | 9.4 | 0.151 | 62.3 | 17.6 |
+| Qwen Q4_K, K 1536, N 8960 | 7.7 | 0.123 | 62.9 | 17.5 |
+| llama.cpp, Llama LM head | 215.5 | 3.00 | 71.9 | |
+| llama.cpp, Qwen LM head | 191.4 | 3.00 | 63.9 | |
+
+So the memory allows at least 71.9 GB/s, and `slm_mm_q6k_hmma_b1` is not at
+that limit. Its loop is 702 instructions per 16 mma, 82 of them global loads,
+66 of those 16-bit, because a 210-byte block leaves its fields 2-byte
+aligned. In the m16n8k16 layout a load of weights or scales touches eight
+rows, which are eight cache lines. NVIDIA states that the L1 data stage
+serves one line at a time (forum answer 354027), which would make about 34 SM
+cycles of L1 per mma, against 30 to 42 measured. The Q4_K loop has 18 loads,
+all of 8 or 16 bytes. That the loads are the limit is therefore an inference
+from the arithmetic, not a counter reading; why the K values that are a
+multiple of 2048 are slower than the others is not explained.
+
+`slm_mm_q6k_hmma_b1s` (`scripts/cuda/slm/slm_mm_b1s.cu`) is one warp per 15
+rows, 72 registers, 3840 bytes of shared memory. Its loop is 432 instructions
+per 16 mma:
+
+- Weights go to shared memory with `cp.async`: 8 copies per block, two rows and
+  448 contiguous bytes at a time, in place of the 66 loads. A row keeps its
+  misalignment there, and lanes shift by 0 or 16 bits after an aligned read.
+- The mma's eight columns hold the eight 16-weight sub-blocks of half a
+  block, where the b1 kernel repeats x in all of them, so eight mma share one
+  set of accumulators and four lanes share the scale arithmetic.
+- Weights stay at their nibble's bit position, a subnormal FP16 of
+  n x 2^-24 or n x 2^-20. Activations stay FP16 (ADR 0004).
+
+`slm_prog.c` selects it from N = 1024 (`MM_B1S_MIN_N`), which covers the LM
+heads and the Q6_K `ffn_down` of both models. Below that, one warp per 15
+rows does not fill eight SMs, so `attn_v` stays on `_b1`. An operator library
+without the kernel falls back to `_b1` with one line on the console.
+
+It has not run on a GPU yet. If it reads at 62 to 72 GB/s, the range above,
+the Llama head takes 3.0 to 3.5 ms and the Qwen head 2.7 to 3.1 ms. One
+launch detail is untested for it: up to 28 of its CTAs want shared memory on
+an SM at once, more than any earlier kernel, and the QMD leaves the
+`*_SM_CONFIG_SHARED_MEM_SIZE` fields at zero, which Mesa fills in.
+
+Checks: `make test-mm-b1s-emu` runs the source lane by lane on the host
+against an exact reference on random blocks (error at most 8e-7 of the RMS
+for FP32 output) and requires five mutants to fail. `slm gpu opcheck` covers
+it on hardware through the LM head and, where layer 0's is Q6_K, `mm_down`.
+`scripts/cuda/harness/mm_b1s_bench.cu` checks and times it against `_b1`
+under JetPack, with no model file.
 
 ### RoPE pairing and frequency factors (#1431)
 

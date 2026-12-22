@@ -27,6 +27,7 @@
 #include "../slm/slm_mm_q4k.cu"
 #include "../slm/slm_mm_q6k.cu"
 #include "../slm/slm_mm_b1.cu"
+#include "../slm/slm_mm_b1s.cu"
 #include "../slm/slm_mm_bs.cu"
 #include "../slm/slm_ops.cu"
 #include "gguf_lite.h"
@@ -173,6 +174,10 @@ static int mm_nw(int K, int N)
     return std::max(1, std::min(std::min(8, K / 256), want));
 }
 
+/* One-row Q6_K with weights staged through shared memory (#1488): the rule of
+ * slm_prog.c, MM_B1S_MIN_N. */
+static bool mm_staged(bool q6, int N) { return q6 && N >= 1024; }
+
 static void add_mm(Program &P, const Model &M, const Arena &A, const std::string &name,
                    const std::string &cls, const GgufTensor &t, const float *bias, const half *x,
                    void *out, int B, int flags)
@@ -190,6 +195,8 @@ static void add_mm(Program &P, const Model &M, const Arena &A, const std::string
     if (g_simt) {
         f = q6 ? (void *)slm_mm_q6k_simt : (void *)slm_mm_q4k_simt;
         grid = dim3(N, B, 1);
+    } else if (B == 1 && mm_staged(q6, N)) {
+        f = (void *)slm_mm_q6k_hmma_b1s;
     } else if (B == 1) {
         f = q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1;
         nw = mm_nw(K, N);
@@ -618,6 +625,9 @@ static void check_kernels(const Model &M, Arena &A)
             if (B == 1) {
                 variants.push_back({"hmma_b1", q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1});
                 variants.push_back({"hmma_b1w", q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1});
+                if (q6) {
+                    variants.push_back({"hmma_b1s", (void *)slm_mm_q6k_hmma_b1s});
+                }
             }
             if (B <= 8) {
                 variants.push_back({"hmma_b8", q6 ? (void *)slm_mm_q6k_hmma_b8 : (void *)slm_mm_q4k_hmma_b8});
@@ -1053,12 +1063,14 @@ static void check_q8(const Model &M, Arena &A)
             int flags = SLM_MM_XQ;
             const char *kn;
             if (B == 1) {
-                f = q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1;
-                const int nw = mm_nw(K, N);
+                const bool staged = mm_staged(q6, N);
+                f = staged ? (void *)slm_mm_q6k_hmma_b1s
+                           : q6 ? (void *)slm_mm_q6k_hmma_b1 : (void *)slm_mm_q4k_hmma_b1;
+                const int nw = staged ? 1 : mm_nw(K, N);
                 flags |= nw << 8;
                 grid = dim3(mm_grid(N));
                 block = dim3(32, nw, 1);
-                kn = "b1";
+                kn = staged ? "b1s" : "b1";
             } else if (B <= 8 || N <= 256) {
                 f = q6 ? (void *)slm_mm_q6k_hmma_b8 : (void *)slm_mm_q4k_hmma_b8;
                 flags |= SLM_MM_SPLIT_XT;

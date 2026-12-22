@@ -3717,7 +3717,8 @@ mod tests {
     /// tok/s (19.37 against 20.08 ms of GPU per step on jetson-nano-2). The
     /// library is built without it now. These budgets are the sizes of that
     /// build with CUDA 12.0; a kernel that grows past one needs its decode
-    /// measured again before the budget moves.
+    /// measured again before the budget moves. b1s (#1488) came later, at
+    /// its first size.
     #[test]
     fn production_matmuls_stay_inside_their_code_budget() {
         const MANIFEST: &str = include_str!("../../../scripts/cuda/slm/MANIFEST.json");
@@ -3731,6 +3732,7 @@ mod tests {
         for (name, budget) in [
             ("slm_mm_q4k_hmma_b1", 11904),
             ("slm_mm_q6k_hmma_b1", 15232),
+            ("slm_mm_q6k_hmma_b1s", 9728),
             ("slm_mm_q4k_hmma_b8", 6912),
             ("slm_mm_q6k_hmma_b8", 10112),
             ("slm_mm_q4k_hmma_bs", 16000),

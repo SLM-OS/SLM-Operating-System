@@ -50,6 +50,8 @@ SLM_SASS = {
     # arguments. Appended so every earlier kernel keeps its op kind.
     "slm_rope_norm": [("x", 0x160), ("out", 0x168), ("table", 0x170), ("pos", 0x178), ("nh", 0x180),
                       ("hd", 0x184), ("B", 0x188)],
+    # #1488: Q6_K at one row and large N, weights staged through shared memory.
+    "slm_mm_q6k_hmma_b1s": MM,
 }
 
 
