@@ -1411,6 +1411,7 @@ void slm_prog_wait_stats(struct slm_prog_wait_stats *out)
 #include "oplib_pool.h"
 #include "sched.h"
 #include "slm_ffi.h"
+#include "smp.h"            /* SMP_NOTIFY_SGI, for jb_relax */
 #include "timer.h"
 #include "vmm.h"
 #include "arch.h"
@@ -1455,13 +1456,22 @@ static uint64_t jb_now_us(void)
 /* One turn of a wait for the GPU or for this file's lock: yield runs
  * whatever is ready, then the CPU sleeps for up to 20 us (16.4 at the
  * Jetson's counter rate) instead of spinning for them (#1543). Timed, so
- * that `nvgpu wait` shows whether the waits really wait. */
+ * that `nvgpu wait` shows whether the waits really wait.
+ *
+ * Only where every CPU idles in WFI (SMP_NOTIFY_SGI, smp.h). With
+ * JETSON_HW_TICK=OFF, CPU 0 idles in a yield() loop, whose lock releases
+ * keep setting every CPU's event register: the WFE returned after 0.1 us
+ * and decode lost about 1 %. That build keeps the spin. */
 static void jb_relax(void)
 {
     yield();
     uint64_t t0 = timer_get_count();
+#if defined(SMP_NOTIFY_SGI)
     event_wait(20u);
-    isb();      /* WFE does not keep the next counter read behind it */
+    isb();    /* WFE does not keep the next counter read behind it */
+#else
+    timer_busy_wait_us(20u);
+#endif
     uint64_t counts = timer_get_count() - t0;
     __atomic_fetch_add(&g_wait.counts, counts, __ATOMIC_RELAXED);
     __atomic_fetch_add(&g_wait.waits, 1u, __ATOMIC_RELAXED);

@@ -310,23 +310,28 @@ program past it sends the waiter to its CPU fallback at once.
 Nothing may print to the UART under that lock (`make test` checks it
 statically and, with `LOCKDEP=ON`, at run time; `docs/testing.md`).
 
-**The CPU sleeps between polls of a GPU-program step (#1543).** `jb_relax()`
-(`slm_prog.c`) yields, then calls `event_wait()` (`kernel/include/event_wait.h`):
-a WFE on the generic timer's event stream, which delivers an event every 16.4 us
-at the Jetson's 31.25 MHz counter. It replaced a 20 us spin. A wait for
-`slm_prog`'s lock pauses the same way.
+**The CPU sleeps between polls of a GPU-program step (#1543)** on the default
+build. `jb_relax()` (`slm_prog.c`) yields, then calls `event_wait()`
+(`kernel/include/event_wait.h`): a WFE on the generic timer's event stream, which
+delivers an event every 16.4 us at the Jetson's 31.25 MHz counter. It replaced a
+20 us spin. A wait for `slm_prog`'s lock pauses the same way.
 
 - The event left over from the last spinlock release is consumed first; a
   plain WFE would return at once.
 - The event stream is switched on on the CPU that waits, when it is off there,
   and stays on. It does not end WFI, so the default build's idle CPUs do not
-  see it. On a `JETSON_HW_TICK=OFF` build, CPUs 1-5 idle in WFE
-  ([smp.md](smp.md#idle-and-wake-by-build)): one that has waited for the GPU
-  then leaves its idle WFE at every event.
+  see it.
 - A task moved to another CPU before its WFE does not sleep there without a
   stream: an exception return sets the event register, so the WFE returns.
 - Lock releases on other CPUs also end the WFE, so a pause can be shorter.
   `nvgpu wait` prints how many pauses there were and their mean length.
+- **Builds whose CPUs do not all idle in WFI keep the 20 us spin**
+  (`JETSON_HW_TICK=OFF` or `SECONDARY_PREEMPT=OFF`, the builds without
+  `SMP_NOTIFY_SGI`; [smp.md](smp.md#idle-and-wake-by-build)). CPU 0 idles in a
+  `yield()` loop there, and its lock releases set every CPU's event register.
+  With the WFE, a `JETSON_HW_TICK=OFF` build on jetson-nano-1 paused for 0.1 us
+  on average and decoded at 49.58-49.75 tok/s, against 50.15-50.31 with the
+  spin (one cold boot each). `nvgpu wait` says `spinning` on these builds.
 
 The other dispatchers (v7 pipelines, per-operator library) still spin.
 

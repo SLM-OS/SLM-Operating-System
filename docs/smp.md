@@ -250,11 +250,6 @@ and Jetson `PI5_FIQ_TIMER`, then `SECONDARY_PREEMPT` (on Jetson together with
 each CPU takes its own 100 Hz tick (`timer_start()` in `scheduler_start()`), so a wake that
 is lost costs at most 10 ms there and does not hang the CPU.
 
-On a `JETSON_HW_TICK=OFF` build, one of CPUs 1-5 that has waited for a GPU step
-(`event_wait()`, #1543) keeps its timer event stream on, so from then until the next boot
-it leaves the idle WFE about every 16 us. The WFI of the default build does not end on
-those events.
-
 `idle_may_wait()` (`sched.c`) is that masked check, and every idle branch that waits must
 use it. It tests three things:
 

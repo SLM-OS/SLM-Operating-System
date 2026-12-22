@@ -7709,9 +7709,15 @@ int cmd_nvgpu(int argc, char *argv[])
         slm_prog_wait_stats(&ws);
         uint64_t us = event_wait_us(ws.counts, timer_get_frequency());
         uint64_t mean_x10 = ws.waits ? us * 10u / ws.waits : 0u;
-        shell_printf("gpu wait: %lu pauses, %lu ms asleep, mean %lu.%lu us\r\n",
-                     (unsigned long)ws.waits, (unsigned long)(us / 1000u),
-                     (unsigned long)(mean_x10 / 10u), (unsigned long)(mean_x10 % 10u));
+        /* The condition of jb_relax() (slm_prog.c). */
+#if defined(SMP_NOTIFY_SGI)
+        const char *how = "asleep", *note = "";
+#else
+        const char *how = "spinning", *note = " (this build does not sleep in the wait)";
+#endif
+        shell_printf("gpu wait: %lu pauses, %lu ms %s, mean %lu.%lu us%s\r\n",
+                     (unsigned long)ws.waits, (unsigned long)(us / 1000u), how,
+                     (unsigned long)(mean_x10 / 10u), (unsigned long)(mean_x10 % 10u), note);
         return 0;
     }
 

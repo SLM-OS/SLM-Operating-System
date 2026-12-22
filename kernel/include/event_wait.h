@@ -5,7 +5,9 @@
  * event-stream event, at most max_us away: a poll loop's pause that costs
  * less power than timer_busy_wait_us. It may return early (an SEV from
  * another CPU, an interrupt), so the caller polls in a loop and keeps its
- * own deadline.
+ * own deadline. Not for a build where a CPU idles in a yield() loop: every
+ * spinlock release sets every CPU's event register, so the wait ends at
+ * once there (jb_relax in slm_prog.c).
  *
  * Three things have to be right:
  *
