@@ -7627,6 +7627,20 @@ int cmd_nvgpu(int argc, char *argv[])
         return 0;
     }
 
+    if (strcmp(argv[1], "wait") == 0) {
+        /* `nvgpu wait` - do the pauses between polls of a GPU step last
+         * (#1543)? The mean is close to 16 us when they do and near 0 when
+         * the WFE returns at once. */
+        struct slm_prog_wait_stats ws;
+        slm_prog_wait_stats(&ws);
+        uint64_t us = ws.counts * 1000000u / timer_get_frequency();
+        uint64_t mean_x10 = ws.waits ? us * 10u / ws.waits : 0u;
+        shell_printf("gpu wait: %lu pauses, %lu ms asleep, mean %lu.%lu us\r\n",
+                     (unsigned long)ws.waits, (unsigned long)(us / 1000u),
+                     (unsigned long)(mean_x10 / 10u), (unsigned long)(mean_x10 % 10u));
+        return 0;
+    }
+
     if (strcmp(argv[1], "oplib") == 0) {
         if (argc < 3 || strcmp(argv[2], "status") == 0) {
             oplib_pool_status_print();
@@ -8077,7 +8091,7 @@ int cmd_nvgpu(int argc, char *argv[])
               "engine-status | engine-clear | "
               "submit | submit-compute | launch-kernel | "
               "run-mnist | fecs | gpccs | pmu | "
-              "oplib [cold | wpool <MB> | ...] | "
+              "oplib [cold | wpool <MB> | ...] | wait | "
               "weights-pool <status>]\r\n");
     return -1;
 }

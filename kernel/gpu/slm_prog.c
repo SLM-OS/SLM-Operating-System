@@ -1388,12 +1388,22 @@ const char *slm_prog_strerror(int err)
     }
 }
 
+/* Written by jb_relax only: zero on every other platform. */
+static struct slm_prog_wait_stats g_wait;
+
+void slm_prog_wait_stats(struct slm_prog_wait_stats *out)
+{
+    out->waits = __atomic_load_n(&g_wait.waits, __ATOMIC_RELAXED);
+    out->counts = __atomic_load_n(&g_wait.counts, __ATOMIC_RELAXED);
+}
+
 /* ---- Jetson backend ---- */
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
 #include "boot_source.h"
 #include "bpmp.h"
+#include "event_wait.h"
 #include "kbuf.h"
 #include "nvidia/ga10b_cold.h"
 #include "oplib_cold.h"
@@ -1442,12 +1452,19 @@ static uint64_t jb_now_us(void)
     return slm_get_time_ns() / 1000u;
 }
 
+/* One turn of a wait for the GPU or for this file's lock: yield runs
+ * whatever is ready, then the CPU sleeps for up to 20 us (16.4 at the
+ * Jetson's counter rate) instead of spinning for them (#1543). Timed, so
+ * that `nvgpu wait` shows whether the waits really wait. */
 static void jb_relax(void)
 {
-    /* yield runs whatever is ready; then pause briefly so an idle system
-     * doesn't hammer the semaphore line. */
     yield();
-    timer_busy_wait_us(20u);
+    uint64_t t0 = timer_get_count();
+    event_wait(20u);
+    isb();      /* WFE does not keep the next counter read behind it */
+    uint64_t counts = timer_get_count() - t0;
+    __atomic_fetch_add(&g_wait.counts, counts, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&g_wait.waits, 1u, __ATOMIC_RELAXED);
 }
 
 static bool jb_irqs(void)

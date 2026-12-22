@@ -118,7 +118,7 @@ fi
 #    option (they are host tests: GA10B drains #1345/#1371 and the #1470
 #    group), and each C binary is built under $(BUILD_DIR), not a fixed
 #    build/ path.
-HOST_TESTS="test-ga10b-bringup test-vbios test-nvfw test-bringup test-falcon
+HOST_TESTS="test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup test-falcon
             test-gsp-platform test-rpc test-gsp-extract test-check-braces test-ci-apt
             test-ci-cells test-bcm-mailbox"
 for args in "" "PLATFORM=X86_64" "RUNTIME_TEST=OFF" "NET_SSHD=ON RUNTIME_TEST=OFF"; do
@@ -152,7 +152,8 @@ else
     printf '%s\n' "$recipe" | sed 's/^/    /'
 fi
 # target:binary for each C host test.
-for tb in test-ga10b-bringup:test_ga10b_bringup test-vbios:test_nvidia_vbios \
+for tb in test-event-wait:test_event_wait \
+          test-ga10b-bringup:test_ga10b_bringup test-vbios:test_nvidia_vbios \
           test-nvfw:test_nvfw test-bringup:test_bringup test-falcon:test_falcon \
           test-gsp-platform:test_nvidia_gsp_platform test-rpc:test_rpc \
           test-bcm-mailbox:test_bcm_mailbox_call; do
