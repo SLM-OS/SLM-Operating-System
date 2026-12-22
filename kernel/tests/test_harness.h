@@ -297,6 +297,7 @@ int test_suite_cpu_supervisor(void);
 
 /* MPIDR -> logical CPU id lookup tests (#647) */
 int test_suite_mpidr_lookup(void);
+int test_suite_event_wait(void);  /* WFE pause of the GPU wait (#1543) */
 
 /* UEFI-direct boot: efi_check_relocation() decision tests (#26) */
 int test_suite_efi_reloc(void);

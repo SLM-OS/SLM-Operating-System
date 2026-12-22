@@ -474,6 +474,7 @@ The kernel brings the GPU up at boot. These verbs inspect or repeat that work:
 | `nvgpu oplib status` | Operator library state |
 | `nvgpu oplib cold` | Attach the operator library to the GPU channel |
 | `nvgpu weights-pool status` | GPU weights pool usage |
+| `nvgpu wait` | Pauses between polls of a GPU-program step: count, total and mean length (about 16 us when the CPU sleeps through them). A pause includes any time the task was preempted in it, so the mean is reliable only on an otherwise idle board. Builds that spin instead (`JETSON_HW_TICK=OFF`, `SECONDARY_PREEMPT=OFF`) say so |
 
 `help nvgpu` and the usage lines list the lower-level verbs.
 

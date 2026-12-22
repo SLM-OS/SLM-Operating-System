@@ -1418,6 +1418,8 @@ static const struct help_entry help_entries[] = {
         "  nvgpu oplib vmhold [<ms> [cpu]]  Test only (#1159): hold the\n"
         "                   GPU VM lock for <ms> (1000..60000) on a task, so\n"
         "                   a `slm close` meanwhile is deferred.\n"
+        "  nvgpu wait       Pauses between polls of a GPU step since boot,\n"
+        "                   and how long they lasted on average (#1543).\n"
         "  nvgpu prepare    Prepare GA10B GPU state (clocks, power)\n"
         "  nvgpu info       Print GPU revision / aperture status\n"
         "\n"
