@@ -41,6 +41,22 @@ int cmd_clocks(int argc, char *argv[])
         }
         return bad ? -1 : 0;
     }
+    if (argc == 3 && strcmp(argv[1], "gpc") == 0) {
+        /* Experiment for #1541: ask BPMP for a GPU rate again. */
+        uint32_t mhz = 0;
+        if (shell_parse_uint(argv[2], &mhz) != 0 || mhz < 306u || mhz > 1020u) {
+            shell_puts("Usage: clocks gpc <306-1020 MHz>\r\n");
+            return -1;
+        }
+        static const uint32_t gpu_clks[] = { TEGRA234_CLK_GPUSYS, TEGRA234_CLK_GPC0CLK };
+        for (unsigned i = 0; i < 2; i++) {
+            uint64_t got = 0;
+            int rc = bpmp_clk_set_rate(gpu_clks[i], (uint64_t)mhz * 1000000u, &got);
+            shell_printf("  clk %u set %u MHz rc=%d got %llu Hz\r\n",
+                         (unsigned)gpu_clks[i], (unsigned)mhz, rc, (unsigned long long)got);
+        }
+        return 0;
+    }
     if (argc == 3 && strcmp(argv[1], "emc") == 0) {
         uint32_t mhz = 0;
         if (shell_parse_uint(argv[2], &mhz) != 0 || mhz == 0) {
