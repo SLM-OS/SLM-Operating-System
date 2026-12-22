@@ -47,3 +47,7 @@ Times are UTC, 2026-12-22.
   (`warm-reset/linux-cold-bpmp-c2.txt`) were started too early and put a GPU
   load into the last idle window (Ollama, Llama). That window is void
   (`baseline/raw/void.txt`). The decode window had ended.
+- 12:45 Cycle 2, SLM-OS: the idle window before the Llama energy run has 67 %
+  coverage (gaps in the plug readings). Left out and not redone, because it
+  was found after the boot; the idle window after the run is complete, and the
+  decode window is unaffected.
