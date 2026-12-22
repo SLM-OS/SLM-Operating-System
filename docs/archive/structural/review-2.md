@@ -14,7 +14,7 @@ A fresh review of the whole codebase after the December cleanup: the scheduler g
 - **The most common pattern is failure reported as success.** It appears in uploads, downloads, `mv`, `slm.task_pin`, late BPMP replies and GPU dispatch.
 - **The second pattern is model files that the parsers trust.** Three P2s and two P3s come from GGUF, ONNX or KV-cache sizes that are not checked before use.
 - **The areas the cleanup worked on held up.** The review found no new defect in the context switch, the hand-over of a stolen task, the sleep queue, the persistent store's write order or kernel promote.
-- **The structural hubs the November review named are still there and larger**, except the non-cacheable-memory axis, which is gone.
+- **The structural hubs the November review named are still there and larger**, except the non-cacheable-memory axis, which was removed (one file still names its macro).
 - **Epic #1534 is not ready to start.** One of its four conditions holds (see "Readiness for epic #1534").
 
 | Area | P0 | P1 | P2 | P3 | Total |
@@ -55,14 +55,14 @@ Evidence is in [`docs/evidence/structural-review-2/`](../../evidence/structural-
 
 | Id | Issue | Finding | Where | Evidence |
 |---|---|---|---|---|
-| BOOT-2 | #1691 | Jetson BPMP: after one timeout, every later call returns the previous call's reply as success. The Pi 5 twin was fixed in #1280. | `kernel/drivers/bpmp/mrq.c:135-156` | Reproduced on the host against a model. A reply later than 100 ms has not been seen on a board. |
+| BOOT-2 | #1691 | Jetson BPMP: after a timeout whose reply arrives late, every later call returns the previous call's reply as success. The Pi 5 twin was fixed in #1280. | `kernel/drivers/bpmp/mrq.c:135-156` | Reproduced on the host against a model. A reply later than 100 ms has not been seen on a board. |
 | BOOT-3 | #1692 | CPUs that did not start stay placement targets; tasks queued on them do not run. | `kernel/sched/smp.c:858`, `sched.c:1298`, `:1386` | Reproduced with a 4-CPU kernel in a 2-CPU guest. |
-| MEM-1 | #1693 | All kernel RAM is mapped writable and executable on ARM64 and x86-64. Documented, and assigned to #29 by ADR 0019, but #29 does not list it. | `kernel/mm/vmm.c:1505` | Code reading. |
+| MEM-1 | #1693 | All kernel RAM is mapped writable and executable on ARM64 and x86-64. Documented, and assigned to #29 by the proposed ADR 0019, but #29 does not list it. | `kernel/mm/vmm.c:1505` | Code reading. |
 | MEM-2 | #1694 | `model swap` during an inference: the engine can end up on weights nobody pinned, and the workspace is never pinned at all. Incomplete fix of #232. | `runtime/src/inference/engine.rs:1345`, `loader/registry.rs:614` | Weights: host test with the interleaving forced, repeated by the critic. Workspace: code reading. |
 | IPC-1 | #1695 | A client that disconnects in `lua`, `top` or `admin` leaves its task running. 16 of them block new telnet sessions; `kill` frees one. | `kernel/src/lua_slm.c:5374`, `shell_top.c:164` | Reproduced over telnet. SSH by code reading. |
 | IPC-2 | #1696 | Out of Lua memory during state set-up ends the shell task; with `lua-admin` the shell lock stays held. | `kernel/src/lua_slm.c:5205`, `lua_stubs.c:1273` | Reproduced, both forms. |
 | IPC-3 | #1697 | A `msg_subscribe` callback that yields is called again for the same message, 198 times in the test. | `kernel/src/lua_slm.c:1040`, `:1104` | Reproduced. |
-| STOR-2 | #1707 | LittleFS handles turn negative after 32,768 opens of a slot. The slot is lost, and after four losses nothing on the mount opens. | `kernel/fs/littlefs_slm.c:264`, `:633` | Reproduced on the host, and again by the critic. |
+| STOR-2 | #1707 | LittleFS handles turn negative after 32,768 opens of a slot. The slot is lost, and after four losses no file on the mount opens. | `kernel/fs/littlefs_slm.c:264`, `:633` | Reproduced on the host, and again by the critic. |
 | STOR-3 | #1690 | `mv dir dir/sub` prints "Moved" and loses the directory. | `kernel/fs/littlefs_slm.c:938` | Reproduced, and again by the critic. |
 | STOR-4 | #1703 | `write`, `append`, `put` and `xput` share static buffers, so two sessions store each other's data. | `kernel/src/shell_fs.c:532`, `:612`, `:878`, `:1684` | Reproduced for `put` (32 of 160 samples in the critic's run). The others by code reading. |
 | NET-2 | #1708 | `http get` stores a chunked reply with its framing and reports success. | `kernel/src/net_http.c:203`, `:309` | Reproduced. |
@@ -104,7 +104,7 @@ Evidence is in [`docs/evidence/structural-review-2/`](../../evidence/structural-
 - **STOR-7.** `model autoload set` on the FAT card uses `f_rename`, which `persistent_lfs_store.c` avoids because a power cut can leave two names on one cluster chain. In a host harness that happened at 0 to 3 of about 80 cut points. `kernel/src/blob_autoload.c:627-665`. The skipped policy after such a cut is #452.
 
 ### Networking
-- **NET-3.** The `Content-Length` match is case-sensitive. With a lowercase header a transfer that was cut short is reported as a success. `http_client.c:263`. Reproduced. Noted in #1708.
+- **NET-3.** The `Content-Length` match is case-sensitive. With a lowercase header a transfer that was cut short is reported as a success. `kernel/lib/lwip/src/apps/http/http_client.c:260`. Reproduced. Noted in #1708.
 - **NET-5.** A task killed inside `http get` leaves lwIP callbacks writing to its freed stack. `kernel/src/net_http.c:246`, `:309`. Code reading. Same class as #1500, which does not list it.
 - **NET-6.** The SSH send callback treats every `tcp_write` error as fatal, where telnet retries ERR_MEM. `kernel/net/ssh/sshd.c:316-328`. No evidence that it happens under any tested load.
 - **NET-7.** `adduser` and `passwd` do not reject a name that is empty, starts with `#` or contains `:`. They report ok and the account cannot log in. `kernel/net/ssh/passwd.c:572-598`. Other accounts are not affected.
@@ -116,7 +116,7 @@ Evidence is in [`docs/evidence/structural-review-2/`](../../evidence/structural-
 
 ### Build, CI and tests
 - **CI-2.** `check-c8-guard` still passes when every PCIe C8 access bracket is removed from the RTL8168 driver. `CLAUDE.md` and `docs/jetson-bringup.md:214` present it as the check of that rule; the script's own header claims less. `scripts/check-c8-guard.py`. Mutation repeated by the critic.
-- **CI-3.** With every TLB invalidate in `vmm.c` made local to one CPU, the full ARM64 suite passes with unchanged counts. `test_tlb_broadcast_all_cpus` has no assertion and always ends in IGNORE. `kernel/tests/test_vmm.c:388-403`. Mutation run.
+- **CI-3.** With the five `vmm_invalidate_tlb*` functions made local to one CPU (two inline broadcasts, `vmm.c:499` and `:800`, left alone), the full ARM64 suite passes with unchanged counts. `test_tlb_broadcast_all_cpus` has no assertion and always ends in IGNORE. `kernel/tests/test_vmm.c:388-403`. Mutation run.
 - **CI-5.** The suite verdict ignores the number of skipped tests. With the SD controller missing, 14 more tests are skipped and the run passes. `scripts/test-verdict.sh:42`.
 - **CI-6.** `hw-suite/classify.sh` also exits 0 for an empty, truncated or halted capture. This extends open #1463; its fix should require the summary line and zero halts.
 - **CI-7.** 12 build options have no entry in the matrix that claims one cell per option. `scripts/ci/build_matrix.py:10`. The broken ones are those of CI-1.
@@ -168,7 +168,7 @@ Narrowed, and reported above in the narrower form: BOOT-6 (the 8259 vectors can'
 
 The counts use the same command at both commits, so some differ slightly from the figures printed in November.
 
-November's recommendations 1 (coherency) and 8 (architecture record) are done. Recommendations 4 (rules into checks) and 9 (lock audit) are largely done, with follow-ups open under #1365. Recommendation 5 (configuration matrix) is half done: CI now builds the matrix, but no option was retired and 15 were added. Recommendations 2 (`shell_sys.c`), 3 (FFI) and 6 (`kernel/src`) have not started.
+November's recommendations 1 (coherency) and 8 (architecture record) are done. Recommendations 4 (rules into checks) and 9 (lock audit) are largely done, with follow-ups open under #1365. Recommendation 5 (configuration matrix) is half done: CI now builds the matrix, but 16 CMake options were added and one retired (`JETSON_XHCI_REBOOT_ON_NOOP`). Recommendation 7 (measure the ticket question) is still done by hand; this review repeats the counts once. Recommendations 2 (`shell_sys.c`), 3 (FFI) and 6 (`kernel/src`) have not started.
 
 This review's findings support 4 and 5 again: CI-2 is a rule whose check does not check it, and CI-1 is an option nobody built. They give little new support to 2, 3 and 6. Of the 51 findings, one is in `shell_sys.c` and none is an FFI mismatch, though not every C/Rust structure pair was compared.
 
@@ -178,18 +178,18 @@ The start trigger has four conditions, and all must hold. **Verdict: not ready. 
 
 | Condition | Holds? | Evidence |
 |---|---|---|
-| The scheduler gauntlet is merged and its follow-ups are closed | **No** | Merged 2026-12-15 (#1545). Still open: #1262, #1495, #1499, #1500, #1504, #1507, #1514, #1516, #1517, #1523, #1546, and epic #1365. |
+| The scheduler gauntlet is merged and its follow-ups are closed | **No** | Merged 2026-12-15 (#1545). Still open: #1262, #1495, #1499, #1500, #1504, #1507, #1514, #1516, #1517, #1511, #1523, #1546, and epic #1365. The gauntlet's record (`sched-1.md`) also cites #1260, #1497 and #1498, which are open. |
 | No open P0 or P1 bug in memory, the GPU path or the scheduler | **No** | Two scheduler P1s: #1262, and #1686 from this review. None in memory or the GPU path. |
 | The D2 documentation refresh is finished | **Yes** | #1419 closed 2026-12-16; batches 7a and 7b in #1557, batch 9 in #1649. |
 | `make test` and CI green on main for two weeks without a flaky rerun | **No** | See below. |
 
-**CI history since 2026-12-08.** All 14 completed nightly runs on main ended green on the first attempt. Only the 5 since 2026-12-17 prove a passing matrix: before that a failed cell left the run green (run 49198908877 is one example, and #1597 lists 10 such cells). On pull requests, 13 runs passed only on a second attempt, mostly for package-server errors (#1549). Three runs had a flaky test failure:
+**CI history since 2026-12-08.** Of 15 nightly runs on main, 14 ended green on the first attempt and one was cancelled (47954804069). Six of the 14 tested the same commit. Only the 5 since 2026-12-17 prove a passing matrix: before that a failed cell left the run green (run 49198908877 is one example, and #1597 lists 10 such cells). On pull requests, 13 runs passed only on a second attempt, mostly for package-server errors (#1549). Three runs had a flaky test failure:
 
 - run 47953260721 (#1367);
-- run 50003320401, `test_el0_sp_kept_with_two_tasks_on_one_cpu`, passed on a rerun of the same commit;
+- run 50003320401, `test_el0_sp_kept_with_two_tasks_on_one_cpu`, passed on a rerun of the same commit. This was a real race, found and fixed the same day (#1599, #1580);
 - run 50023758823, `test_inject_p4_descending_writer_fails`, on a documentation branch.
 
-No issue names the last two tests. CI has no run per merge, and local `make test` runs on main are not recorded. The earliest date this condition can hold is 2026-12-31, two weeks after the gate became real.
+No issue names the last test. CI has no run per merge, and local `make test` runs on main are not recorded. The earliest date this condition can hold is 2026-12-31, two weeks after the gate became real.
 
 **What would make it ready:** fix #1686; decide #1262, whose suspected cause was fixed but never linked to the hardware failure; close the remaining gauntlet follow-ups or accept them by name, since the owner has already accepted the cost behind several; then two clean weeks.
 
