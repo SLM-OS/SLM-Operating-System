@@ -563,7 +563,11 @@ int bpmp_debug_read(const char *path, char *buf, uint32_t cap)
         struct mrq_debug_read_reply r = { 0 };
         rc = mrq_send_timeout(MRQ_DEBUG, &fd_req, sizeof(fd_req), &r, sizeof(r), &err,
                               BPMP_DEBUG_TIMEOUT_US);
-        if (rc != 0 || err != 0 || r.readlen == 0u || r.readlen > sizeof(r.data)) {
+        if (rc != 0 || err != 0) {
+            break;
+        }
+        if (r.readlen == 0u || r.readlen > sizeof(r.data)) {
+            rc = -5;    /* fail, so that cut text is not taken as the file's */
             break;
         }
         for (uint32_t i = 0; i < r.readlen && got < cap - 1u; i++) {
