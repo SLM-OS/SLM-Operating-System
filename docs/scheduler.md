@@ -1845,7 +1845,7 @@ can and cannot see).
 
 **Audit** (every per-CPU array found on those paths, and the per-CPU
 arrays next to them, at the commit that introduced the rule; the #1396
-arrays were added later):
+and #1170 arrays were added later):
 
 | Array | Declared | Element, before → after | Written by | Read from other CPUs (poll?) | Decision |
 |---|---|---|---|---|---|
@@ -1878,6 +1878,7 @@ arrays were added later):
 | `gicr_cpu_base[]`, `spi_excluded_by[][]`, `spi_forced_cpu0_by[][]` | `kernel/drivers/gic.c` | 8 B / bitmap rows | boot; core isolation calls | no | Not padded: not written on the scheduler, steal, wake or tick path |
 | `dump_line_start[]`, `dump_uart_held[]`, `dump_entry[]` | `kernel/src/fault_dump.c` | 1 B / 1 B / small | the dumping CPU | no | Not padded: fault path only |
 | `smp_done_wb[]` | `kernel/src/shell_sys.c` | 4 B | each `bench smp` worker once per run | the shell polls it during `bench smp` | Not padded: bench harness, not a scheduler path. Its false sharing ends when the workers finish |
+| `workers[]` (#1170) | `kernel/src/cpu_par.c` | `struct par_worker`, 128 B, aligned | first line (`state`, `asleep`, `lane`, `id`): the task that holds the pool, and the worker; second line (counters): the worker only | yes, a poll: the worker reads its `state` for the next loop, and the holder reads it until the worker is done | **Padded** (struct aligned, `CACHE_LINE_ASSERT_PADDED`): one worker's hand-over takes no line from another, and its counters none from the polled word |
 | `tracer_percpu[]` (AI trace ring) | `kernel/sched/ai/sched_trace_ai.c` | 64 B header + ring | owner | readers on demand | Already padded by hand (`_hdrpad`) |
 | `sc_restored[]`, `sc_saved[]`, `sc_owner[]` (`SWITCH_CHECK` only) | `kernel/sched/switch_check.c` | 4 B, indexed by task slot | the CPUs switching that task | no | Not per-CPU (per task); debug option; not padded |
 
@@ -1919,9 +1920,9 @@ the CPU uses it for its matmul rows and attention heads
   yielding every 50 µs, and then sleeps. Outside a step it sleeps. After 500 ms
   without its CPU reaching the idle loop it sleeps for a tick, because the Pi 5
   CPU supervisor takes a CPU that does not idle for 6 s for dead. `slm threads
-  wait wfe` makes it poll in WFE instead. The two have been compared on a board
-  only while it throttled, which does not tell them apart
-  ([preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)).
+  wait wfe` makes it poll in WFE instead. With two threads on a Pi 5 the two
+  showed no difference in speed or energy
+  ([one boot](evidence/cpu-par-1170/merged-pi5/README.md)).
 - **Other tasks on a worker's CPU.** One of priority NORMAL takes turns with
   the worker, a higher one runs first. A lower one gets little while a prompt
   runs: the tick of sleep above and any gap longer than 500 µs. The shells,

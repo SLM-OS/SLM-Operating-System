@@ -413,12 +413,16 @@ missing required tool fails with its name and an optional one only warns.
   that are slow, preempted, killed, terminated or on a CPU that stops (the last
   is simulated: the task masks IRQs and spins), and a caller that is terminated
   in begin, in a loop, while it creates a worker, and in end. `slm unload` must
-  keep a model's pages while a terminated caller's worker is in a chunk. One
+  keep a model's pages while a terminated caller's worker is in a chunk, and the
+  rest of a terminated caller's loop must not be done. One
   test kills a real prompt by force (#1641) while its workers are held inside a
   forward step: another session's prompt must run, and the unload must wait.
   It then runs the first 4 steps of the small golden model and compares every
   logit bit for bit with one thread, also while its workers are killed, and
-  stops and kills threaded prompts. Its `cpu_par:` WARN lines are expected.
+  stops and kills threaded prompts. These runs split the ops down to single
+  rows and heads; one more, of 2 steps, uses the real 16 KiB per chunk, which
+  gives the larger matrices of this model 56 to 113 rows per chunk and a shorter
+  last one. Its `cpu_par:` WARN lines are expected.
 - `test_workers_on_cpus_that_stop` really stops CPUs 1 to 3, each with a worker
   in the middle of a loop: a page fault, a breakpoint (which ends in `panic()`)
   and the stack-overflow panic inside `schedule()`. They stay stopped, so it is
@@ -428,7 +432,13 @@ missing required tool fails with its name and an optional one only warns.
   architectures after a change to `cpu_par.c`, `fault_dump.c` or an exception
   or panic path.
 - `make runtime-test` splits each op, and the golden model, over 1 to 9 real
-  threads down to single rows, again bit for bit.
+  threads, again bit for bit: down to single rows, and with several rows per
+  chunk and a shorter last chunk. Attention is split with 3, 4 and 8 query heads
+  per KV head. In a group of 4, three heads go through the 3-head kernel and one
+  alone, or all four go one at a time, depending on the number of threads. That
+  the two NEON kernels agree follows from their ARM64 self-tests, which compare
+  each with the same scalar functions bit for bit (`kv_attn_neon_self_test`,
+  `fp16_neon_self_test`).
 
 The host tests for `scripts/jetson-uefi-deploy.sh` and
 `scripts/tests/jetson-uefi-net-smoke.sh` run them with stub ssh and board

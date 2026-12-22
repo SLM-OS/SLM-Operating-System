@@ -273,8 +273,8 @@ while SmolLM2-135M's 9 heads in 3 groups get at most 3 times faster. The pool
 itself is described in
 [`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). For
 the speed there is one [Pi 5 boot with two
-threads](../evidence/cpu-par-1170/merged-pi5/README.md), about 1.5 times one
-thread, and a [preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)
+threads](../evidence/cpu-par-1170/merged-pi5/README.md), 1.47 to 1.55 times
+`main` with one, and a [preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)
 with up to four.
 
 | Weights | Activations | Dot product |

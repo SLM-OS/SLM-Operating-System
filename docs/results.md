@@ -352,11 +352,13 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   The SLM-OS figures are on one thread; llama.cpp on four threads is 2.4 times
   faster (82.30 tok/s). SLM-OS can use several CPUs since
   [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170): with two
-  threads one board decoded at 68.4-68.6 tok/s, against 44.3-44.7 on `main` with one,
-  and took 0.196 J per token instead of 0.25 (one boot with two threads, two of
-  `main`; [evidence](evidence/cpu-par-1170/merged-pi5/README.md)). Whether
-  the change costs one thread anything is open. So are figures for three and
-  four threads: in a
+  threads one board decoded at 65.6-69.4 tok/s, 1.47 to 1.55 times the 44.7 of
+  `main` with one, and took 0.196 J per token instead of 0.25 (one boot with two
+  threads, two of `main`; the spread is not explained;
+  [evidence](evidence/cpu-par-1170/merged-pi5/README.md)). With one thread
+  that boot was 2.4-2.6 % slower than `main`; runs of five boots each will show
+  whether the change is the reason. Figures for three and four threads are open
+  too: in a
   [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md) the board,
   on a 15 W supply, reported under-voltage with them.
 - **No CPU prefill comparison exists** on the Jetson: the llama.cpp `-ngl 0`

@@ -208,3 +208,68 @@ F. A WORKER NEVER GIVES UP ITS CPU (PAR_AWAKE_US and PAR_NAP_MS 60 s). The test
 
    With only PAR_NAP_MS changed it passes (199 ms): the workers also sleep when
    the caller pauses. So no test shows that the naps are needed (#1713).
+
+GAPS THAT A REVIEW FOUND (2026-12-22, commit 7985dcd8). A reviewer made errors
+1, 4 and 5 below on 11aea364 and the pool tests passed. The tests were extended.
+One kernel per number, QEMU ARM64, 4 CPUs, one run each of six tests:
+test_all_cpus_take_part, test_caller_migrates_in_a_step,
+test_others_run_during_a_long_step, test_dead_callers_loop_stops_early,
+test_logits_same_bits_for_any_threads and
+test_logits_same_bits_with_many_rows_per_chunk. Those not named passed.
+Without an error all six passed 5 of 5 on ARM64 and 3 of 3 on x86-64.
+Paths before kernel/ are cut from the lines below.
+
+Errors 1 to 3 are in DotRows::run (ops_transformer.rs) and only touch a chunk of
+two or more rows that does not start at row 0. The test that splits down to
+single rows cannot see them and passed each time. On the host (make
+runtime-test's tests of the split ops, 16 run) each one fails
+split_ops_do_not_depend_on_the_threads and
+golden_e2e_logits_do_not_depend_on_the_threads. It also fails
+golden_e2e_first_step_logits_match_llama_cpp and
+golden_e2e_greedy_matches_llama_cpp, which this change did not touch: a host
+session has 4 threads and the real chunk size.
+
+1. THE CHUNK IS SKIPPED: `if rows.start > 0 && rows.len() > 1 { return Some(()); }`
+
+  cpu_par logits, real grain: rc 1, 37 later chunks of several rows
+    FAILED at kernel/tests/test_cpu_par.c:1364
+  [ITER 1/1]  [FAIL] test_logits_same_bits_with_many_rows_per_chunk (58761 us)
+
+2. ITS RESULTS GO ONE ROW TOO LOW (output slice from rows.start - 1):
+
+  cpu_par logits, real grain: rc 1, 37 later chunks of several rows
+    FAILED at kernel/tests/test_cpu_par.c:1364
+  [ITER 1/1]  [FAIL] test_logits_same_bits_with_many_rows_per_chunk (33467 us)
+
+3. ITS WEIGHTS ARE READ ONE ROW TOO LOW (from rows.start - 1 to rows.end - 1):
+
+  cpu_par logits, real grain: rc 1, 37 later chunks of several rows
+    FAILED at kernel/tests/test_cpu_par.c:1364
+  [ITER 1/1]  [FAIL] test_logits_same_bits_with_many_rows_per_chunk (39504 us)
+
+4. A DEAD CALLER'S LOOP GOES ON (take_over() without `job.failed = 1`). Without
+   the error 2 of the 96 items are done.
+
+  cpu_par dead caller: 95 of 96 items done
+    FAILED at kernel/tests/test_cpu_par.c:998 - runs >= 1u && runs <= cpu_count - 2u
+  [ITER 1/1]  [FAIL] test_dead_callers_loop_stops_early (12347 us)
+
+5. THE WORKER OF THE CALLER'S OWN CPU GETS LOOPS (post() without `cpu == self`):
+
+    FAILED at kernel/tests/test_cpu_par.c:496
+  [ITER 1/1]  [FAIL] test_caller_migrates_in_a_step (6747 us)
+
+6. A WAKE-UP IS LOST (post() without task_sleep_wake()). test_all_cpus_take_part
+   used to pass after 120 s, when the sleeps of 60 s had ended.
+
+    FAILED at kernel/tests/test_cpu_par.c:343 - the worker of that CPU took no item for 5 s
+  [ITER 1/1]  [FAIL] test_all_cpus_take_part (8008713 us)
+
+   test_dead_callers_loop_stops_early fails too ("the worker never got an item").
+
+7. ERROR F AGAIN. The test now looks up to three times for 1.2 s, so that a host
+   that stops a virtual CPU for a second does not fail it. The error does it in
+   all three (1194, 1198 and 1198 ms on CPUs 2 and 3):
+
+    FAILED at kernel/tests/test_cpu_par.c:680 - a CPU's other task or its idle loop starved
+  [ITER 1/1]  [FAIL] test_others_run_during_a_long_step (3656745 us)

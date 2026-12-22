@@ -29,14 +29,27 @@ discarded one, all in one boot, so these are not n=5 cold boots.
 | branch, 2, spin (`b3`) | 65.63 65.62 69.24 69.23 65.60 | 65.63 | 868-972 |
 | branch, 2, WFE (`b3`) | 69.07 68.80 68.49 68.39 68.41 | 68.49 | 868-978 |
 
-- **Two threads decode about 1.5 times as fast as `main`** (68.4-68.6 against
-  44.3-44.7 tok/s, means of the longer runs below). For the 512-token prompt the
-  first token comes after 8.5 s instead of 12.8 s (one run each).
-- **One thread: a small cost is neither shown nor excluded.** The branch had
-  medians of 43.6-44.1 tok/s in one boot, `main` 44.7 in two. The boot means of
-  one image spread from 43.23 to 44.41 tok/s in
-  [#1633](../../neon-rest-1633/README.md), so this is within the boot-to-boot
-  spread seen before. Five boots per image will decide.
+The other prompts, one run each, against `main` `b1`:
+
+| Prompt | Tokens | `main`, 1 | branch, 1 | branch, 2, spin |
+|---|---|---|---|---|
+| `p1` | 256 | 44.725 | 43.605 (-2.5 %) | 68.437 (1.53 times) |
+| `p2` | 256 | 45.803 | 44.724 (-2.4 %) | 69.373 (1.51 times) |
+| `p3` | 256 | 45.740 | 44.656 (-2.4 %) | 69.338 (1.52 times) |
+| `L512`, after a 512-token prompt | 128 | 38.791 | 37.788 (-2.6 %) | 58.000 (1.50 times) |
+
+- **Two threads decode 256 tokens at 65.6-69.4 tok/s, 1.47 to 1.55 times the
+  44.7 of `main`.** That is every such run of the one boot with two threads.
+  The five spin prompts fall on two levels, about 65.6 and 69.2, with nothing
+  between; the longer runs below gave 68.4-68.6. The two levels are not
+  explained. For the 512-token prompt the first token comes after 8.5 s instead
+  of 12.8 s (one run each).
+- **One thread was 2.4-2.6 % slower than `main` on every prompt** of the table
+  above. This is one boot of the branch, on image 913a45c9, which is older than
+  the direct calls of the dot kernels (77a84663). The boot means of one image
+  spread from 43.23 to 44.41 tok/s in [#1633](../../neon-rest-1633/README.md),
+  so a boot can differ by as much without a change to the code. Five boots per
+  image, on the final head, will decide.
 - **Spin against WFE: no difference shown.** WFE was ahead in the five prompts,
   spin by 0.2 % in the longer run.
 
@@ -58,6 +71,15 @@ loaded. Branch 5.74 W over 80 s before any worker existed (`b2`), and 5.80 W
 over 54 s with one sleeping worker (`b3`). The window noted in
 `b3-branch-summary.txt` is longer, but the stop test overlapped both its ends;
 only 10:39:58 to 10:40:52 was quiet.
+
+`power-samples.csv` has every reading of the plug in these windows, 1376 in all,
+and `power-windows.csv` what labctl computed from them (energy, mean, lowest and
+highest power, coverage 1.0 in each). They were read back from labctl's records
+after the runs. The plug's network address was left out; times and values are
+unchanged. Energy is the sum of each reading times the seconds until the next
+one, which gives labctl's figures to within 0.4 %. The idle figures are parts of
+the stored windows: `b1` from 10:17:50 and `b4` from 10:49:15, both without the
+10 to 11 s after the last prompt, and `b3` as given above.
 
 The throttle word was 0x0 in every reading. The highest temperature read was
 52.6 °C.
