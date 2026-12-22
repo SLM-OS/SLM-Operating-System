@@ -1,0 +1,213 @@
+##### 2026-12-21T23:39:18.914Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261221230936, sha a756753f)
+staged image:   none
+active kernel:  kernel_2712.img (8026744 bytes)
+slmos> 
+##### 2026-12-21T23:39:18.934Z net status
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: <board>
+    Link: connected
+    DHCP bound at: 7.498676 s (boot clock)
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 55 pkts 5631 bytes (dropped 0)  TX 15 pkts 1668 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+##### 2026-12-21T23:39:19.014Z thermal
+thermal
+SoC temperature: 37.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-21T23:39:19.024Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-21T23:40:02.537Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+[slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+slmos> 
+##### 2026-12-21T23:40:02.627Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-21T23:40:02.647Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-21T23:40:11.797Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1504 ms  decode=33.498 tok/s  total=9117 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-21T23:40:11.821Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-21T23:40:20.967Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1503 ms  decode=33.493 tok/s  total=9116 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-21T23:40:20.977Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-21T23:40:30.127Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1506 ms  decode=33.488 tok/s  total=9121 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-21T23:40:30.137Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-21T23:40:39.287Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1503 ms  decode=33.494 tok/s  total=9116 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-21T23:40:39.297Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-21T23:40:48.449Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1503 ms  decode=33.498 tok/s  total=9116 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-21T23:40:48.458Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-21T23:40:57.609Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1503 ms  decode=33.493 tok/s  total=9117 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-21T23:40:57.620Z slm stats 0 --profile off
+slm stats 0 --profile off
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 1503 ms
+  prefill  : 64 tokens, 1493 ms, 42.8 tok/s
+  decode   : 256 tokens, 7613 ms total, 33.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : off, 0 tokens timed
+  rolling  : last 34.96 ms, last 32 avg 34.41 ms = 29.0 tok/s
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-21T23:40:57.638Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-21T23:40:57.649Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=0  tokens_in=0  tokens_out=0
+  ttft     : 0 ms
+  prefill  : 0 tokens, 0 ms, 0.0 tok/s
+  decode   : 0 tokens, 0 ms total, 0.0 tok/s
+  stop     : none
+  kv_used  : 0 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 0 tokens timed
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-21T23:41:06.798Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a fundamental concept in operating systems that allows a program to access a portion of its own address space, but not all of it. When a program attempts to access a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory, and the address space that is resident in the program's address space.
+
+The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. The program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently resident in physical memory, the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space. This is because the program's address space is divided into two parts: the address space that is currently resident in physical memory and the address space that is resident in the program's address space.
+
+When a program touches a page that is not currently
+[slm] ttft=1503 ms  decode=33.497 tok/s  total=9115 ms tokens=256 bytes=1342 stop=max
+slmos> 
+##### 2026-12-21T23:41:06.809Z slm stats 0 --profile off
+slm stats 0 --profile off
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 1503 ms
+  prefill  : 64 tokens, 1492 ms, 42.8 tok/s
+  decode   : 256 tokens, 7612 ms total, 33.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : off, 319 tokens timed
+  rolling  : last 34.97 ms, last 32 avg 34.40 ms = 29.0 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.36 ms  0.36 ms
+    matmul-attn  120  CPU         3.88 ms  3.87 ms
+    rope          60  CPU         0.34 ms  0.34 ms
+    gqa           30  CPU         12.95 ms  6.49 ms
+    matmul-mlp    90  CPU         14.33 ms  14.35 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.16 ms  0.16 ms
+    lm_head        1  CPU         2.72 ms  2.72 ms
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+##### 2026-12-21T23:41:06.869Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-21T23:41:10.914Z thermal
+thermal
+SoC temperature: 43.8 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=8 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 

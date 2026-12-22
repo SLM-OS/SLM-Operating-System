@@ -171,7 +171,8 @@ and 53.86 tok/s.
 - **nvgpu writes the groups between its power-on steps; SLM-OS writes them all
   at the end.** That is the order the measurement above used. It also means
   that SLM-OS ends with gating on in blocks where a running nvgpu does not have
-  it (the five registers below).
+  it (four of the five registers below; the fifth, 0x4041f4, was not readable
+  under Linux, so its state there is unknown).
 - **A recovery runs with the clocks ungated.** nvgpu ungates SLCG before it
   resets a hung GR engine; SLM-OS puts back the values from before the first
   write, for all 166 registers, before the level 1 preempt, and writes the

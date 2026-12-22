@@ -17,7 +17,9 @@ figures. The table and what follows from it are in
 0x50005: under-voltage and throttled. At 1.5 GHz it was 0x0 in every reading.
 It is the likely cause of 4 threads being slower than 3 at 2.4 GHz: at 1.5 GHz
 they are faster (64.23 against 59.36 tok/s), and a chunk with 4 threads took
-the same time at both clocks (7.3 and 7.4 µs).
+the same time at both clocks (7.3 and 7.4 µs). The board was on a generic 5 V /
+3 A (15 W) USB-C charger. That supply as the reason for the under-voltage is
+likely, not shown: no run with another one exists yet.
 
 **The clock reading does not show it.** `thermal` read 2400 MHz measured in the
 same output as 0x50005.

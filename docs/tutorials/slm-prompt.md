@@ -309,7 +309,7 @@ on the CPU path comes from CPU timers, and SwiGLU counts as `matmul-mlp` there.
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)); the
 output does not depend on it. The default is 2 on the Pi 5, 4 on QEMU ARM64 and 1
 on the Jetson and x86-64. The Pi 5 value is provisional: with 3 and 4 threads
-one board reported under-voltage and throttled
+one board on a 15 W supply reported under-voltage and throttled
 ([preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)). With
 more than 2, look at the `Throttling:` line of `thermal` while a prompt runs.
 More than the board has is the same as all of them,

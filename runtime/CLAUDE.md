@@ -640,8 +640,17 @@ SDOTs. So a loop that matters is written like this:
   does FP or saturating arithmetic: on AArch64 the option covers FPSR as well
   as NZCV.
 - A scalar reference (`*_scalar`) defines the result bit for bit: products
-  rounded before they are added (`fmul` + `fadd`, never `fmla`) and a fixed
-  order of additions. Other architectures run the reference.
+  rounded before they are added and a fixed order of additions. Other
+  architectures run the reference. In NEON that means `fmul` + `fadd`. `fmla`
+  is allowed only where every product is exact in F32, so that there is nothing
+  to round: both factors widened from FP16 (at most 22 significant bits,
+  `neon_kv_dot3`), or one of them a 6-bit weight (`neon_dot_q6_k`). The
+  kernel's comment says why. The wrapper takes the FP16 values themselves or
+  documents that its input must hold FP16 values.
+- `exp` is `vec_ops::exp_scalar`, a polynomial that NEON can match: within
+  1 ULP of `libm::expf` where the result is a normal number, and 0 where it
+  would be subnormal. A change to it needs the exhaustive host test
+  `exp_is_close_to_libm_for_every_input` (ignored by default).
 - A safe wrapper checks every length before it passes pointers. Weights come
   from a file.
 - A self-test called from `rust_run_tests` compares the two and returns how
@@ -668,7 +677,8 @@ the rustc-LLVM f16 soften-operand crash on `x86_64-unknown-none`:
   GELU's actual input range.
 
 **`libm::roundf` and `libm::expf` are still allowed** — empirically
-those don't trigger the f16 soften crash. If they ever do, the
+those don't trigger the f16 soften crash (the SLM decoder uses
+`vec_ops::exp_scalar` instead, for its NEON kernels). If they ever do, the
 same `mathf` pattern applies: write a scalar replacement and swap
 the call sites in `ops.rs` and the matching reference in `lib.rs`
 test code so bit-equality stays preserved.
