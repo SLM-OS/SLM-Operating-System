@@ -385,9 +385,10 @@ They are raised in the order of the table and lowered in the reverse order.
 - **Components that poll** with `yield()` load their CPU to 100 % although they
   only wait, so CPU and EMC go up 0.5 to 1 s after they start and down 1 s after
   they end, or later with a grown hold. `echo` ends 60 s after its start, whether
-  messages come or not. `listener` and `sensor_monitor` end 30 s after their last message, so messages
-  that keep coming keep the clocks up. `digit_classifier` sleeps between its
-  looks and does not raise them (`kernel/src/component_runtime.c`).
+  messages come or not. `listener` and `sensor_monitor` end 30 s after their last
+  message, so messages that keep coming keep the clocks up. `digit_classifier`
+  sleeps between its looks and does not raise them
+  (`kernel/src/component_runtime.c`).
 - **No false "busy".** A CPU without timer ticks is never busy, for example one
   that is offline or halted. In a `JETSON_HW_TICK=OFF` build the ticks are made in
   `schedule()`: a CPU waiting in its idle loop takes none, a task that polls with
