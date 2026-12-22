@@ -145,7 +145,7 @@ Engine registry + global inference rate. The registry
 and lists `hailo` and `ggml` as NOSYS. That is the `model` registry
 only: GGUF language models run through the separate `slm` path
 (`slm load`, `slm launch`; [`tutorials/slm-models.md`](tutorials/slm-models.md),
-ADR 0003), and the Hailo path is frozen (ADR 0017), not pending.
+ADR 0003), and the Hailo work is [shelved](hailo.md), not pending.
 
 ```
 Model engines

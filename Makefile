@@ -2358,9 +2358,12 @@ endif
 # under the usual QEMU guards. In the default suite (RACE_INJECT=OFF) the
 # tcm test is a smoke test only: nothing holds the window open. ARM64 only
 # (test_scheduler.c is not built on x86-64). It reconfigures
-# build/kernel-test; the next make test reconfigures it back.
+# build/kernel-test; the next make test reconfigures it back. The verdict is
+# make test's (scripts/test-verdict.sh, #1629); an ignored test fails too.
 .PHONY: test-task-current-ri
 TASK_CURRENT_RI_REPEAT ?= 20
+TASK_CURRENT_RI_TIMEOUT := 900
+TASK_CURRENT_RI_LOG = $(BUILD_DIR)/test-task-current-ri.log
 TASK_CURRENT_RI_TESTS = test_task_current_after_tick_and_migration,test_wake_during_switch_out_tc_forced,test_wake_during_switch_out_tc_witness,test_sleep_queue_slot_reuse_after_misread,test_wake_in_flight_skips_exited_task
 test-task-current-ri:
 ifeq ($(PLATFORM),X86_64)
@@ -2368,7 +2371,7 @@ ifeq ($(PLATFORM),X86_64)
 else
 	$(MAKE) kernel-test RACE_INJECT=ON WORK_STEALING=ON SWO_DIAG=ON \
 		TEST_FILTER=$(TASK_CURRENT_RI_TESTS) TEST_REPEAT=$(TASK_CURRENT_RI_REPEAT)
-	@$(QEMU_GUARD) timeout 900 $(QEMU) \
+	@$(QEMU_GUARD) timeout $(TASK_CURRENT_RI_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) \
 		-cpu $(QEMU_CPU) \
 		-smp cores=$(QEMU_CORES) \
@@ -2376,14 +2379,12 @@ else
 		-nographic \
 		-semihosting \
 		-kernel $(KERNEL_TEST_ELF) \
-		> $(BUILD_DIR)/test-task-current-ri.log 2>&1; \
-	QEMU_EXIT=$$?; \
-	grep -aF "[FILTER] [" $(BUILD_DIR)/test-task-current-ri.log; \
-	if [ $$QEMU_EXIT -eq 0 ]; then \
-		echo "PASSED - task_current() forcing tests"; \
-	else \
-		echo "FAILED (exit $$QEMU_EXIT) - see $(BUILD_DIR)/test-task-current-ri.log"; \
-		exit 1; \
+		> $(TASK_CURRENT_RI_LOG) 2>&1; rc=$$?; \
+	grep -aF "[FILTER] [" $(TASK_CURRENT_RI_LOG); \
+	bash scripts/test-verdict.sh $$rc 0 $(TASK_CURRENT_RI_LOG) $(TASK_CURRENT_RI_TIMEOUT)
+	@# An ignored test leaves the suite's all-passed line in place.
+	@if grep -aq "\[FILTER\].*ignored=[1-9]" $(TASK_CURRENT_RI_LOG); then \
+		echo "FAILED - ignored tests, see $(TASK_CURRENT_RI_LOG)"; exit 1; \
 	fi
 endif
 
