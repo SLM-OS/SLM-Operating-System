@@ -6,6 +6,10 @@
  * to be looked at rather than assumed. `clocks emc <MHz>` requests an EMC
  * floor from BPMP's bandwidth manager (emc_hold.h); BPMP rounds it to a
  * rate in its DVFS table and may run faster for other clients.
+ *
+ * The rates printed are the ones BPMP was asked for. `clocks debug
+ * clk/gpc0clk/pto_counter` prints the one it measures (#1541); any other
+ * file of BPMP's debug tree can be read the same way.
  */
 
 #include "bpmp.h"
@@ -27,10 +31,20 @@ int cmd_clocks(int argc, char *argv[])
         return 0;
     }
 #if defined(PLATFORM_JETSON_ORIN_NANO)
+    if (argc >= 3 && strcmp(argv[1], "debug") == 0) {
+        int bad = 0;
+        for (int i = 2; i < argc; i++) {
+            char text[512];
+            int rc = bpmp_debug_read(argv[i], text, sizeof(text));
+            shell_printf("  %s rc=%d: %s\r\n", argv[i], rc, text);
+            bad |= rc;
+        }
+        return bad ? -1 : 0;
+    }
     if (argc == 3 && strcmp(argv[1], "emc") == 0) {
         uint32_t mhz = 0;
         if (shell_parse_uint(argv[2], &mhz) != 0 || mhz == 0) {
-            shell_puts("Usage: clocks [emc <MHz>]\r\n");
+            shell_puts("Usage: clocks [emc <MHz> | debug <path>...]\r\n");
             return -1;
         }
         if ((uint64_t)mhz * 1000000u > TEGRA234_EMC_MAX_HZ) {

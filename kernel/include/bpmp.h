@@ -209,6 +209,20 @@ struct bpmp_thermal_request {
 int bpmp_thermal_get_temp(uint32_t zone, int32_t *temp_mc);
 
 /*
+ * MRQ_DEBUG — read one file of BPMP's debug tree, the one Linux shows as
+ * /sys/kernel/debug/bpmp/debug (#1541). Read-only.
+ *   path   relative to that root, e.g. "clk/gpc0clk/pto_counter" (the
+ *          rate BPMP measures, where bpmp_clk_get_rate gives the request).
+ *          At most 115 characters.
+ *   buf    receives the text, NUL-terminated, cut at cap - 1 bytes.
+ * Returns 0 on success, negative on bad arguments, transport failure or no
+ * BPMP, or the BPMP err code (negative errno, e.g. for an unknown path).
+ * BPMP keeps one file open at a time, so two readers at once can make one
+ * of them fail.
+ */
+int bpmp_debug_read(const char *path, char *buf, uint32_t cap);
+
+/*
  * Post-request hook (#1161). When set, these wrappers call hook(op, id,
  * rc) after the round-trip, outside the MRQ lock: bpmp_clk_enable,
  * bpmp_clk_disable, bpmp_clk_set_rate, bpmp_emc_floor_khz,

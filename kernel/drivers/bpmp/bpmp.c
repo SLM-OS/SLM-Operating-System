@@ -506,6 +506,78 @@ int bpmp_thermal_get_temp(uint32_t zone, int32_t *temp_mc)
     return post_op("thermal", zone, 0);
 }
 
+/* linux-bpmp-abi.h struct mrq_debug_request / mrq_debug_response for the
+ * three commands used here: a command word, then the file name or the fd. */
+#define BPMP_DEBUG_NAME_MAX  (IVC_DATA_MAX - 4u)
+#define BPMP_DEBUG_READ_MAX  (IVC_DATA_MAX - 4u)
+
+struct mrq_debug_open_payload {
+    uint32_t cmd;
+    char name[BPMP_DEBUG_NAME_MAX];
+};
+struct mrq_debug_fd_payload {
+    uint32_t cmd;
+    uint32_t fd;
+};
+struct mrq_debug_open_reply {
+    uint32_t fd;
+    uint32_t datalen;
+};
+struct mrq_debug_read_reply {
+    uint32_t readlen;
+    char data[BPMP_DEBUG_READ_MAX];
+};
+_Static_assert(sizeof(struct mrq_debug_open_payload) == IVC_DATA_MAX &&
+               sizeof(struct mrq_debug_read_reply) == IVC_DATA_MAX,
+               "MRQ_DEBUG open request and read reply fill one IVC frame");
+
+int bpmp_debug_read(const char *path, char *buf, uint32_t cap)
+{
+    if (!g_bpmp_initialised || path == NULL || buf == NULL || cap == 0u) {
+        return -1;
+    }
+    buf[0] = '\0';
+
+    struct mrq_debug_open_payload open_req = { .cmd = CMD_DEBUG_OPEN_RO };
+    uint32_t n = 0;
+    for (; path[n] != '\0'; n++) {
+        if (n >= BPMP_DEBUG_NAME_MAX - 1u) {
+            return -1;
+        }
+        open_req.name[n] = path[n];
+    }
+
+    struct mrq_debug_open_reply file = { 0 };
+    int32_t err = 0;
+    int rc = mrq_send(MRQ_DEBUG, &open_req, sizeof(open_req), &file, sizeof(file), &err);
+    if (rc != 0 || err != 0) {
+        return rc != 0 ? rc : (int)err;
+    }
+
+    struct mrq_debug_fd_payload fd_req = { .cmd = CMD_DEBUG_READ, .fd = file.fd };
+    uint32_t got = 0;
+    while (got < file.datalen && got < cap - 1u) {
+        struct mrq_debug_read_reply r = { 0 };
+        rc = mrq_send(MRQ_DEBUG, &fd_req, sizeof(fd_req), &r, sizeof(r), &err);
+        if (rc != 0 || err != 0 || r.readlen == 0u || r.readlen > sizeof(r.data)) {
+            break;
+        }
+        for (uint32_t i = 0; i < r.readlen && got < cap - 1u; i++) {
+            buf[got++] = r.data[i];
+        }
+    }
+    buf[got] = '\0';
+
+    /* Close even after a failed read: BPMP allows one open file. */
+    fd_req.cmd = CMD_DEBUG_CLOSE;
+    int32_t cerr = 0;
+    int crc = mrq_send(MRQ_DEBUG, &fd_req, sizeof(fd_req), NULL, 0, &cerr);
+    if (rc != 0 || err != 0) {
+        return rc != 0 ? rc : (int)err;
+    }
+    return crc != 0 ? crc : (int)cerr;
+}
+
 #else /* !PLATFORM_JETSON_ORIN_NANO */
 
 /* Stubs for QEMU / Pi 5 / x86-64. */
@@ -528,6 +600,7 @@ int  bpmp_pg_set_state(uint32_t id, bool on) { (void)id; (void)on; return 0; }
 int  bpmp_pg_get_state(uint32_t id, int *out) { (void)id; if (out) *out = 0; return -1; }
 /* No BPMP: there is no temperature to report. */
 int  bpmp_thermal_get_temp(uint32_t zone, int32_t *t) { (void)zone; (void)t; return -1; }
+int  bpmp_debug_read(const char *path, char *buf, uint32_t cap) { (void)path; if (buf && cap) { buf[0] = '\0'; } return -1; }
 void bpmp_set_post_op_hook(bpmp_post_op_hook_t hook) { (void)hook; }
 
 #endif /* PLATFORM_JETSON_ORIN_NANO */

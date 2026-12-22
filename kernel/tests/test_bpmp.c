@@ -122,6 +122,15 @@ static void test_bpmp_clk_get_rate_stub_reports_unavailable(void)
     TEST_ASSERT_TRUE(bpmp_clk_get_rate(31, &hz) != 0);
     TEST_ASSERT_EQUAL_UINT64(0, hz);
 }
+
+/* `clocks debug` prints the buffer whatever the result, so it must be a
+ * string even when there is nothing to read. */
+static void test_bpmp_debug_read_stub_reports_unavailable(void)
+{
+    char text[8] = "stale";
+    TEST_ASSERT_TRUE(bpmp_debug_read("clk/gpc0clk/rate", text, sizeof(text)) != 0);
+    TEST_ASSERT_EQUAL_STRING("", text);
+}
 #endif /* !PLATFORM_JETSON_ORIN_NANO */
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)
@@ -207,6 +216,7 @@ int test_suite_bpmp(void)
     RUN_TEST(test_bpmp_public_opcodes_are_stable);
     RUN_TEST(test_bpmp_thermal_stub_reports_unavailable);
     RUN_TEST(test_bpmp_clk_get_rate_stub_reports_unavailable);
+    RUN_TEST(test_bpmp_debug_read_stub_reports_unavailable);
 #endif
     RUN_TEST(test_bpmp_thermal_abi_layout);
     return UNITY_END();

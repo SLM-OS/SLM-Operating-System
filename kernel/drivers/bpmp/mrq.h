@@ -24,6 +24,13 @@
 #define MRQ_UPHY        69
 #define MRQ_PG          66
 #define MRQ_THERMAL     27
+#define MRQ_DEBUG       75
+
+/* MRQ_DEBUG sub-commands (linux-bpmp-abi.h enum mrq_debug_commands). Only
+ * the reading ones: the write commands (1 and 3) are left out on purpose. */
+#define CMD_DEBUG_OPEN_RO       0
+#define CMD_DEBUG_READ          2
+#define CMD_DEBUG_CLOSE         4
 
 /* MRQ_THERMAL host->BPMP sub-commands (linux-bpmp-abi.h
  * enum mrq_thermal_host_to_bpmp_cmd). */

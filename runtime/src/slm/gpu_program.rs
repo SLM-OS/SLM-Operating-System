@@ -1354,7 +1354,8 @@ impl GpuProgram {
     }
 
     /// Time per decode step, and with `slm gpu opts ... profile` what each
-    /// kernel took in the last one, to the console.
+    /// kernel took in the last decode and the last prefill step, to the
+    /// console.
     pub fn print_profile(&self) {
         let n = self.decode_steps.max(1);
         let mut line = String::new();
@@ -1370,17 +1371,28 @@ impl GpuProgram {
             self.prefill_last_gpu_ns / 1000
         );
         crate::kernel_ffi::print(line.as_bytes());
-        // One line per (kernel, output width), summed over the layers.
-        // Launch i is decode op i. Zeros unless opened with profile.
-        let n = self.decode.ops.len();
+        self.print_kernel_times(SHAPE_DECODE, &self.decode);
+        if let (Some(plan), true) = (self.prefill.as_ref(), self.prefill_last_rows > 0) {
+            let mut l = String::new();
+            let _ = write!(l, "[slm] last prefill step, {} rows:\n\0", self.prefill_last_rows);
+            crate::kernel_ffi::print(l.as_bytes());
+            self.print_kernel_times(SHAPE_PREFILL, plan);
+        }
+    }
+
+    /// One line per (kernel, output width) of `shape`'s last step, summed
+    /// over the layers. Launch i is op i of `plan`. Zeros unless the program
+    /// was opened with profile.
+    fn print_kernel_times(&self, shape: u32, plan: &Plan) {
+        let n = plan.ops.len();
         let mut times = alloc::vec![0u64; n];
         let cap = u32::try_from(n).unwrap_or(u32::MAX);
         // SAFETY: the handle is open and `times` holds `cap` values. The
         // caller owns the session (it holds a lease, see
         // rust_slm_session_gpu_profile), so no step of it is running.
-        unsafe { slm_prog_profile(self.h, SHAPE_DECODE, times.as_mut_ptr(), cap) };
+        unsafe { slm_prog_profile(self.h, shape, times.as_mut_ptr(), cap) };
         let mut rows: Vec<(Kernel, u32, u32, u64)> = Vec::new();
-        for (op, &ns) in self.decode.ops.iter().zip(times.iter()) {
+        for (op, &ns) in plan.ops.iter().zip(times.iter()) {
             let w = if matches!(op.kernel, Kernel::MmQ4k | Kernel::MmQ6k) { op.dim[1] } else { 0 };
             match rows.iter_mut().find(|r| r.0 == op.kernel && r.1 == w) {
                 Some(r) => {
