@@ -34,3 +34,15 @@ void input_wait_pause(struct input_wait *w)
     /* task_sleep_ms, not sleep_ms: on x86-64 sleep_ms is a yield loop. */
     task_sleep_ms(INPUT_WAIT_SLEEP_MS);
 }
+
+uint32_t input_wait_reg(const volatile uint32_t *reg, uint32_t mask)
+{
+    struct input_wait wait = INPUT_WAIT_INIT;
+    for (;;) {
+        uint32_t val = *reg;
+        if (val & mask) {
+            return val;
+        }
+        input_wait_pause(&wait);
+    }
+}

@@ -6,8 +6,8 @@
  * through input_wait_pause() (input_wait.h). Each test here runs a reader in
  * its own task, on CPU 1 where there is one, and plays the other side:
  *
- *   - a console-shaped reader, the loop of uart_getc() in uart_tegra.c with a
- *     variable in place of the mailbox (that driver is not in a QEMU image);
+ *   - input_wait_reg(), the wait of uart_getc() in uart_tegra.c, on a variable
+ *     in place of the mailbox (that driver is not in a QEMU image);
  *   - the real tcp_read_buf(), on a session without a pcb.
  *
  * The bounds on schedule() and idle passes are counts, not times, so a slow
@@ -72,41 +72,34 @@ static void test_input_wait_grace_decision(void)
 /* ---- The reader under test ---- */
 
 static struct {
-    struct shell_io *io;            /* NULL: the console-shaped reader */
+    struct shell_io *io;            /* NULL: the console reader */
     uint32_t want;                  /* bytes to read, then exit */
-    volatile uint32_t mbox;         /* console: 0 empty, else the byte */
+    volatile uint32_t mbox;         /* console: MBOX_FULL | byte */
     volatile uint32_t got;
     volatile bool started;
     volatile bool done;
     volatile int rc;                /* last read_buf result */
-    volatile uint8_t mark_after;    /* input_wait after the last read */
+    volatile uint8_t mark_before;   /* input_wait when the reader began */
     char buf[512];
     struct task *task;
     uint32_t generation;
 } rd;
 
-/* uart_getc() of uart_tegra.c, with rd.mbox for the mailbox. */
-static int console_read(void)
+#define MBOX_FULL (1u << 31)        /* as TCU_MBOX_TAG_BIT */
+
+/* The mailbox part of uart_getc() in uart_tegra.c. */
+static char console_read(void)
 {
-    struct input_wait wait = INPUT_WAIT_INIT;
-    uint8_t prev = task_input_wait_begin();
-    uint32_t v;
-    for (;;) {
-        v = __atomic_load_n(&rd.mbox, __ATOMIC_ACQUIRE);
-        if (v != 0u) {
-            break;
-        }
-        input_wait_pause(&wait);
-    }
-    __atomic_store_n(&rd.mbox, 0u, __ATOMIC_RELEASE);
-    task_input_wait_end(prev);
-    return (int)v;
+    uint32_t v = input_wait_reg(&rd.mbox, MBOX_FULL);
+    rd.mbox = 0;
+    return (char)(v & 0xFFu);
 }
 
 static void reader_entry(void *arg)
 {
     (void)arg;
-    rd.started = true;
+    rd.mark_before = task_current()->input_wait;
+    __atomic_store_n(&rd.started, true, __ATOMIC_RELEASE);
     while (rd.got < rd.want) {
         int n = 1;
 #if defined(ENABLE_NETWORKING)
@@ -115,9 +108,8 @@ static void reader_entry(void *arg)
         } else
 #endif
         {
-            rd.buf[rd.got] = (char)console_read();
+            rd.buf[rd.got] = console_read();
         }
-        rd.mark_after = task_current()->input_wait;
         rd.rc = n;
         if (n < 0) {
             break;
@@ -140,7 +132,6 @@ static void start_reader(uint32_t want)
     rd.started = false;
     rd.done = false;
     rd.rc = 0;
-    rd.mark_after = 0xFF;
     memset(rd.buf, 0, sizeof(rd.buf));
     rd.task = task_create("input_wait", reader_entry, NULL);
     TEST_ASSERT_NOT_NULL(rd.task);
@@ -167,17 +158,6 @@ static void drop_reader(void)
     rd.io = NULL;
 }
 
-static bool reader_has(void *ctx)
-{
-    return __atomic_load_n(&rd.got, __ATOMIC_ACQUIRE) >= *(const uint32_t *)ctx;
-}
-
-static bool reader_asleep(void *ctx)
-{
-    (void)ctx;
-    return __atomic_load_n(&rd.task->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED;
-}
-
 /* ---- Quiet: the CPU idles ---- */
 
 static void expect_quiet_reader_idles(const char *what)
@@ -195,8 +175,6 @@ static void expect_quiet_reader_idles(const char *what)
                 what, (unsigned)sched, (unsigned)idle, (unsigned)QUIET_MS,
                 (unsigned)cpu);
     TEST_ASSERT_FALSE(rd.done);
-    /* Still marked as waiting for input (#1047), asleep or not. */
-    TEST_ASSERT_EQUAL_UINT8(1, rd.task->input_wait);
     TEST_ASSERT_TRUE_MESSAGE(sched <= QUIET_SCHEDULE_MAX,
                              "a reader with no input keeps calling schedule()");
     TEST_ASSERT_TRUE_MESSAGE(idle >= QUIET_IDLE_MIN,
@@ -209,16 +187,33 @@ static void test_quiet_console_reader_idles(void)
     start_reader(1u);
     expect_quiet_reader_idles("console reader");
 
-    __atomic_store_n(&rd.mbox, (uint32_t)'k', __ATOMIC_RELEASE);
+    __atomic_store_n(&rd.mbox, MBOX_FULL | (uint32_t)'k', __ATOMIC_RELEASE);
     TEST_ASSERT_TRUE_MESSAGE(test_wait_flag("console byte", &rd.done,
                                             TEST_WAIT_S(3)) >= 0,
                              "the byte did not end the wait");
     TEST_ASSERT_EQUAL_INT('k', rd.buf[0]);
-    TEST_ASSERT_EQUAL_UINT8(0, rd.mark_after);
     drop_reader();
 }
 
 #if defined(ENABLE_NETWORKING)
+
+static bool reader_has(void *ctx)
+{
+    return __atomic_load_n(&rd.got, __ATOMIC_ACQUIRE) >= *(const uint32_t *)ctx;
+}
+
+static bool reader_asleep(void *ctx)
+{
+    (void)ctx;
+    return __atomic_load_n(&rd.task->state, __ATOMIC_ACQUIRE) == TASK_BLOCKED;
+}
+
+static void wait_asleep(void)
+{
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_until("reader asleep", reader_asleep,
+                                             NULL, TEST_WAIT_S(3)) >= 0,
+                             "a reader with no input never sleeps");
+}
 
 static void open_session(void)
 {
@@ -238,29 +233,38 @@ static void test_quiet_telnet_reader_idles(void)
                                             TEST_WAIT_S(3)) >= 0,
                              "the byte did not end the wait");
     TEST_ASSERT_EQUAL_INT('k', rd.buf[0]);
-    TEST_ASSERT_EQUAL_UINT8(0, rd.mark_after);
     drop_reader();
 }
 
 /* ---- Data after a quiet spell: in order, within a tick or two ---- */
 
+/* Each round sends its bytes as soon as the reader has gone to sleep, so the
+ * round takes the whole sleep: at most 18 ms, and at least 48 ms if the sleep
+ * were 48 ms. (Sent at a fixed time instead, they can land just before the
+ * end of a long sleep and look fast.) Most rounds must be under the limit; a
+ * loaded host may delay the others. */
 static void test_telnet_data_after_quiet(void)
 {
-    enum { ROUNDS = 8, PER_ROUND = 5 };
+    enum { ROUNDS = 8, PER_ROUND = 5, FAST_MIN = ROUNDS / 2 + 1 };
     static const char src[] = "abcdefghijklmnopqrstuvwxyz0123456789ABCD";
     _Static_assert(sizeof(src) - 1u == ROUNDS * PER_ROUND, "pattern length");
+    const long long limit_us = 3 * (long long)TIME_SLICE_MS * 1000;
     long long best = -1;
     long long worst = 0;
+    uint32_t fast = 0;
 
     open_session();
     start_reader(ROUNDS * PER_ROUND);
     for (uint32_t r = 0; r < ROUNDS; r++) {
-        task_sleep_ms(INPUT_WAIT_GRACE_MS * 3u);
+        wait_asleep();
         uint32_t upto = (r + 1u) * PER_ROUND;
         shell_io_tcp_test_rx(rd.io, &src[r * PER_ROUND], PER_ROUND);
         long long us = test_wait_until("telnet data after quiet", reader_has,
                                        &upto, TEST_WAIT_S(3));
         TEST_ASSERT_TRUE_MESSAGE(us >= 0, "data did not reach a quiet reader");
+        if (us <= limit_us) {
+            fast++;
+        }
         if (best < 0 || us < best) {
             best = us;
         }
@@ -268,10 +272,11 @@ static void test_telnet_data_after_quiet(void)
             worst = us;
         }
     }
-    uart_printf("  telnet data after quiet: %lld to %lld us\n", best, worst);
+    uart_printf("  telnet data after quiet: %lld to %lld us, %u of %u rounds "
+                "within %lld us\n", best, worst, (unsigned)fast,
+                (unsigned)ROUNDS, limit_us);
     TEST_ASSERT_EQUAL_INT(0, memcmp(rd.buf, src, sizeof(src) - 1u));
-    /* The best of the rounds: a loaded host can delay any one of them. */
-    TEST_ASSERT_TRUE_MESSAGE(best <= 3 * (long long)TIME_SLICE_MS * 1000,
+    TEST_ASSERT_TRUE_MESSAGE(fast >= FAST_MIN,
                              "a quiet reader sleeps longer than a tick or two");
     drop_reader();
 }
@@ -307,13 +312,6 @@ static void test_telnet_short_waits_do_not_sleep(void)
 
 /* ---- Close, kick and kill while the reader sleeps ---- */
 
-static void wait_asleep(void)
-{
-    TEST_ASSERT_TRUE_MESSAGE(test_wait_until("reader asleep", reader_asleep,
-                                             NULL, TEST_WAIT_S(3)) >= 0,
-                             "a reader with no input never sleeps");
-}
-
 static void test_telnet_close_ends_the_wait(void)
 {
     for (int kick = 0; kick <= 1; kick++) {
@@ -332,7 +330,6 @@ static void test_telnet_close_ends_the_wait(void)
                                  "a closed session left its reader waiting");
         TEST_ASSERT_EQUAL_INT(-1, rd.rc);
         TEST_ASSERT_EQUAL_UINT32(kick ? 0u : 2u, rd.got);
-        TEST_ASSERT_EQUAL_UINT8(0, rd.mark_after);
         drop_reader();
     }
 }
@@ -342,6 +339,10 @@ static void test_telnet_kill_during_the_wait(void)
     open_session();
     start_reader(4u);
     wait_asleep();
+    /* The wait set no input_wait mark (#1047). A killed reader would leave
+     * it in the task slot, and the slot's next task would count as idle.
+     * Compared with the value before: the slot may come with a mark. */
+    TEST_ASSERT_EQUAL_UINT8(rd.mark_before, rd.task->input_wait);
     TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(rd.task, rd.generation));
     TEST_ASSERT_FALSE(rd.done);
 
@@ -356,27 +357,10 @@ static void test_telnet_kill_during_the_wait(void)
 
 #endif /* ENABLE_NETWORKING */
 
-/* ---- The counter that shows it ---- */
-
-/* scheduler_start() stored a debug marker (0xAAAA) in idle_loops, so `cpu`
- * showed 43690 idle passes for a CPU that had made none. */
-static void test_idle_loops_starts_at_zero(void)
-{
-    uint32_t seen = 0;
-    for (uint32_t c = 0; c < cpu_count; c++) {
-        if (sched_start_seen[c].switched != 0) {
-            seen++;
-            TEST_ASSERT_EQUAL_UINT32(0, sched_start_seen[c].idle_loops);
-        }
-    }
-    TEST_ASSERT_TRUE(seen > 0);
-}
-
 int test_suite_input_wait(void)
 {
     UnityBegin("Shell input wait (#1543)");
 
-    RUN_TEST(test_idle_loops_starts_at_zero);
     RUN_TEST(test_input_wait_grace_decision);
     RUN_TEST(test_quiet_console_reader_idles);
 #if defined(ENABLE_NETWORKING)

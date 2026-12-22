@@ -21,9 +21,11 @@
  *     tick, so it can last INPUT_WAIT_SLEEP_MS plus one tick (18 ms). Each
  *     later one starts at a tick and ends by the next (10 ms).
  *
- * The reader keeps no pointer to itself anywhere and nobody wakes it, so
- * task_kill() needs no extra step: it finds the task on the run queue or on
- * the sleep queue.
+ * No pointer to the waiting task is stored and nobody wakes it early, so
+ * nothing here points at a task that task_kill() has stopped. The pause does
+ * not touch task::input_wait (#1047) either: that mark belongs to the
+ * console's callers of uart_getc(). A sleeping reader is not the current
+ * task, so ticks during its sleep count as idle without a mark.
  */
 
 #ifndef INPUT_WAIT_H
@@ -64,5 +66,11 @@ bool input_wait_in_grace(uint64_t now, uint64_t start, uint64_t freq,
  * the caller polls again. Yields when no task runs yet (early boot). Task
  * context, no spinlock held, like yield(). */
 void input_wait_pause(struct input_wait *w);
+
+/* Wait, pausing as above, until `*reg & mask` is non-zero; returns the value
+ * read. `reg` is read once per poll and never written. The whole wait of the
+ * Jetson console: uart_getc() (uart_tegra.c) calls it on the TCU mailbox, and
+ * test_input_wait.c on a variable. */
+uint32_t input_wait_reg(const volatile uint32_t *reg, uint32_t mask);
 
 #endif /* INPUT_WAIT_H */

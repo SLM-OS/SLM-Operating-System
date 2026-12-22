@@ -596,16 +596,12 @@ static int tcp_read_buf(struct shell_io *io, char *dst, int max_len)
     }
     struct tcp_shell_ctx *ctx = (struct tcp_shell_ctx *)io->ctx;
     struct input_wait wait = INPUT_WAIT_INIT;
-    uint8_t prev_wait = 0;      /* valid once wait.started */
 
     for (;;) {
         irq_flags_t flags = spin_lock_irqsave(&ctx->rx_lock);
         uint32_t used = ring_used_mask(ctx->rx_head, ctx->rx_tail,
                                        TCP_SHELL_RX_RING_MASK);
         if (used > 0) {
-            if (wait.started) {
-                task_input_wait_end(prev_wait);   /* the copy is work */
-            }
             uint32_t want = (used < (uint32_t)max_len)
                           ? used
                           : (uint32_t)max_len;
@@ -634,9 +630,6 @@ static int tcp_read_buf(struct shell_io *io, char *dst, int max_len)
         spin_unlock_irqrestore(&ctx->rx_lock, flags);
 
         if (closed) {
-            if (wait.started) {
-                task_input_wait_end(prev_wait);
-            }
             return -1;
         }
         /* Yield at first instead of sleep_ms(10) — net_pump task
@@ -666,10 +659,6 @@ static int tcp_read_buf(struct shell_io *io, char *dst, int max_len)
          * straight back ahead of net_pump (#1103), so callers release
          * the shell mutation lock before reading
          * (shell_session_read_raw). */
-        if (!wait.started) {
-            /* Ticks that land in the wait count as idle (#1047). */
-            prev_wait = task_input_wait_begin();
-        }
         input_wait_pause(&wait);
     }
 }
