@@ -17,9 +17,18 @@ the [D1 add-on](../d1-power/METHOD.md) (pi-5-2, n=3), 1.06 times the new mean;
 that run was not repeated here, and it is another board.
 
 **The spread of the new image is not noise around one value.** Requests take
-one of a few durations: 5.76 s, or about 0.2 s or 0.4 s more. `main` does the
-same (2 of 21 requests, against 7 of 21). The cause is unknown and is
-[#1667](https://github.com/SLM-OS/SLM-Operating-System/issues/1667). The means
+one of a few durations: 5.76 s, or about 0.2 s or 0.4 s more. Some also have a
+time to first token about 0.1 s longer. Both happen on `main` too:
+
+| Requests hit, of 21 (3 boots, discarded and profiled ones included) | `main` | #1633 |
+|---|---|---|
+| Slow decode | 2 | 7 |
+| Long time to first token | 4 | 6 |
+
+The mechanism therefore already exists on `main`. Whether the branch is hit more
+often is neither shown nor excluded: the counts are small and clustered by boot.
+The cause is unknown
+([#1667](https://github.com/SLM-OS/SLM-Operating-System/issues/1667)). The means
 above include the slow requests.
 
 An earlier build of the branch (e57c0e1a, one boot, five requests) decoded at
@@ -80,14 +89,22 @@ Which kernels change results against `main`:
 
 | Kernel | Against `main` |
 |---|---|
-| KV dot, KV weighted sum, RoPE, residual add, SwiGLU product, Q6_K dot | the same bits |
+| KV dot, KV weighted sum, RoPE, residual add, SiLU, SwiGLU product, Q6_K dot | the same bits |
 | RMSNorm | the sum of squares runs in eight lanes, so another order of additions |
 | Softmax | new `exp`; the sum runs in four lanes |
-| SiLU | new `exp` |
 
-The new `exp` is within 1 ULP of `libm::expf` for every F32 input (host test
-`exp_is_close_to_libm_for_every_input`, ignored by default, 16.5 s). On ARM64
-and x86-64 every result is that of the scalar reference, bit for bit.
+So the change of text comes from the softmax and RMSNorm. SiLU uses the new `exp`
+too, but rounds its result to FP16: compared with `main`'s formula and
+`libm::expf` on the x86-64 host, all 65,536 FP16 inputs gave the same bits (a
+throwaway test, not in the tree).
+
+The new `exp` is within 1 ULP of `libm::expf` wherever the result is a normal
+number, checked for every such F32 input (host test
+`exp_is_close_to_libm_for_every_input`, ignored by default, 16.5 s). For `x`
+below about -87.34 the true result is subnormal or smaller and the new `exp`
+returns 0, less than 2^-126 off. Where the result is about 1, 0 or infinity the
+test samples every 4099th input. On ARM64 and x86-64 every result is that of
+the scalar reference, bit for bit.
 
 **On this prompt, `main` and the branch are equally close to llama.cpp.**
 Teacher-forced on llama.cpp's own 200 tokens, x86-64 host:

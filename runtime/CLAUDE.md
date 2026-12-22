@@ -632,8 +632,9 @@ SDOTs. So a loop that matters is written like this:
   `neon_kv_dot3`), or one of them a 6-bit weight (`neon_dot_q6_k`). The
   kernel's comment says why. The wrapper takes the FP16 values themselves or
   documents that its input must hold FP16 values.
-- `exp` is `vec_ops::exp_scalar`, a polynomial within 1 ULP of `libm::expf`,
-  so that NEON can match it. A change to it needs the exhaustive host test
+- `exp` is `vec_ops::exp_scalar`, a polynomial that NEON can match: within
+  1 ULP of `libm::expf` where the result is a normal number, and 0 where it
+  would be subnormal. A change to it needs the exhaustive host test
   `exp_is_close_to_libm_for_every_input` (ignored by default).
 - A safe wrapper checks every length before it passes pointers. Weights come
   from a file.
