@@ -32,6 +32,11 @@
 #define MRQ_HANDSHAKE_TIMEOUT_US  500000
 
 static bool              g_mrq_ready;
+/* A request was handed to BPMP and its caller gave up on it. The next frame to
+ * arrive is its reply. No request is sent meanwhile, so one at most is owed. */
+static bool              g_reply_owed;
+/* A later caller has waited for the owed reply, too: the others don't. */
+static bool              g_owed_wait_done;
 static struct ivc_channel g_tx;
 static struct ivc_channel g_rx;
 
@@ -40,8 +45,9 @@ static struct ivc_channel g_rx;
  * is commit → ring → poll-until-response → consume; the shared
  * g_tx/g_rx channel state can't tolerate a second commit partway
  * through. This lock is held for the full round-trip, which is OK
- * because the whole path is bounded by MRQ_POLL_TIMEOUT_US (100 ms)
- * and no sleep/alloc happens inside it.
+ * because the whole path is bounded by MRQ_POLL_TIMEOUT_US (100 ms),
+ * twice for the first caller after a timeout (take_owed_reply()), and
+ * no sleep/alloc happens inside it.
  */
 static DEFINE_SPINLOCK(g_mrq_lock);
 
@@ -86,10 +92,62 @@ int mrq_init(uintptr_t tx_sram, uintptr_t rx_sram)
 
 bool mrq_is_ready(void) { return g_mrq_ready; }
 
+/* Wait up to timeout_us for BPMP's frame; 0 only looks. True if it is there. */
+static bool wait_reply(uint32_t timeout_us)
+{
+    for (uint32_t waited = 0; !ivc_rx_has_frame(&g_rx); waited++) {
+        if (waited >= timeout_us) {
+            return false;
+        }
+        if (hsp_bpmp_has_notified_ccplex()) {
+            hsp_ack_bpmp_notification();
+        }
+        timer_busy_wait_us(1);
+    }
+    if (hsp_bpmp_has_notified_ccplex()) {
+        hsp_ack_bpmp_notification();
+    }
+    return true;
+}
+
+/*
+ * Take the reply that is owed to an earlier request off the channel. Left
+ * there it would be read as the answer to the next request, and every later
+ * answer would be one request behind (#1691). False if it has not come.
+ *
+ * IRQs are off, so only one caller waits for it. With a BPMP that never
+ * answers again the others fail at once, as they do on a full TX side.
+ */
+static bool take_owed_reply(uint32_t timeout_us)
+{
+    /* Not taken yet: the doorbell may have failed. */
+    if (!ivc_tx_is_empty(&g_tx)) {
+        (void)hsp_ring_bpmp();
+    }
+    if (!wait_reply(g_owed_wait_done ? 0u : timeout_us)) {
+        g_owed_wait_done = true;
+        return false;
+    }
+    (void)ivc_rx_consume(&g_rx, NULL, NULL, 0, NULL);
+    g_reply_owed = false;
+    g_owed_wait_done = false;
+    WARN("BPMP: dropped the late reply to a request that had timed out");
+    return true;
+}
+
 int mrq_send(uint32_t mrq,
              const void *tx_data, uint32_t tx_len,
              void *rx_data, uint32_t rx_len,
              int32_t *err_out)
+{
+    return mrq_send_timeout(mrq, tx_data, tx_len, rx_data, rx_len, err_out,
+                            MRQ_POLL_TIMEOUT_US);
+}
+
+int mrq_send_timeout(uint32_t mrq,
+                     const void *tx_data, uint32_t tx_len,
+                     void *rx_data, uint32_t rx_len,
+                     int32_t *err_out, uint32_t timeout_us)
 {
     if (!g_mrq_ready) {
         return -1;
@@ -99,6 +157,11 @@ int mrq_send(uint32_t mrq,
      * callers (e.g. driver-owned clock gates from different CPUs)
      * would otherwise corrupt the shared g_tx/g_rx state. */
     irq_flags_t flags_irq = spin_lock_irqsave(&g_mrq_lock);
+
+    if (g_reply_owed && !take_owed_reply(timeout_us)) {
+        spin_unlock_irqrestore(&g_mrq_lock, flags_irq);
+        return -4;
+    }
 
     /* Frame must start from an empty TX side. Normally the previous
      * round-trip cleaned up; if not, something is wedged. */
@@ -125,28 +188,17 @@ int mrq_send(uint32_t mrq,
     if (rc != 0) {
         WARN("BPMP: doorbell ring failed rc=%d (enable not set?)", rc);
         /* Not strictly fatal — BPMP may still poll the channel — but
-         * treat as an error since the legacy driver silently ignored. */
+         * treat as an error since the legacy driver silently ignored.
+         * The frame is in the channel, so its reply can still come. */
+        g_reply_owed = true;
         spin_unlock_irqrestore(&g_mrq_lock, flags_irq);
         return -3;
     }
 
     /* Poll for response. BPMP will write to RX frame, bump RX.tx_count,
      * and (if we get interrupts wired later) ring the CCPLEX doorbell. */
-    uint32_t remaining = MRQ_POLL_TIMEOUT_US;
-    while (remaining > 0) {
-        if (hsp_bpmp_has_notified_ccplex()) {
-            hsp_ack_bpmp_notification();
-        }
-
-        if (ivc_rx_has_frame(&g_rx)) {
-            break;
-        }
-
-        timer_busy_wait_us(1);
-        remaining--;
-    }
-
-    if (remaining == 0) {
+    if (!wait_reply(timeout_us)) {
+        g_reply_owed = true;
         WARN("BPMP: timeout waiting for response to mrq=%u (TX=%u RX=%u)",
              (unsigned)mrq,
              (unsigned)ivc_peek_tx_count(&g_tx),
