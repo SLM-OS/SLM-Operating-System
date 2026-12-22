@@ -147,3 +147,62 @@ There `&& cpu == 0` was added to its test of the CPU (a worker's CPU is never
   [ITER 1/1]  [FAIL] test_workers_on_cpus_that_stop (11063115 us)
 
 Without the error it passed, 1 run, on commit febe929e.
+
+AFTER THE TESTS WERE SHORTENED (2026-12-22, commit 77a84663). Every shortened
+test was run again with an error it has to find: QEMU ARM64, 4 CPUs,
+TEST_FILTER, one kernel per letter, one run unless stated. C to F also have the
+stricter checks that C and D led to.
+
+A. ERROR 1 AGAIN (split error). All eleven shortened tests fail:
+   test_others_run_during_a_long_step, test_slow_worker_is_waited_for,
+   test_preempted_worker_is_waited_for, test_workers_killed_at_random,
+   test_unload_waits_for_a_dead_callers_worker,
+   test_logits_same_bits_for_any_threads,
+   test_logits_from_secondary_and_two_tasks,
+   test_prompts_stop_and_two_sessions, test_threaded_prompt_killed,
+   test_forced_kill_with_workers_in_the_model, test_logits_with_workers_killed.
+
+B. THE CALLER GIVES UP ON A LIVE WORKER AFTER 1 S (join_worker() with that limit
+   instead of PAR_NO_LIMIT). The tests now wait 1.2 s instead of 2.5 and 2 s:
+
+    FAILED at kernel/tests/test_cpu_par.c:657 - the caller gave up on a live worker
+  [ITER 1/1]  [FAIL] test_slow_worker_is_waited_for (1204741 us)
+    FAILED at kernel/tests/test_cpu_par.c:720 - the caller gave up on a preempted worker
+  [ITER 1/1]  [FAIL] test_preempted_worker_is_waited_for (1240685 us)
+
+C. A LOOP THAT LOST A WORKER IS NOT DONE AGAIN.
+   test_logits_with_workers_killed failed in 3 of 3 runs.
+   test_workers_killed_at_random failed in only 2 of 3 while it stopped after 3
+   redone loops: a worker may die after its last item, and then none is
+   missing. It now goes on to 6 redone loops or 3 s, and failed in 9 of 10.
+   test_worker_terminated_in_a_chunk, which makes the case happen, was not
+   changed and failed in 10 of 10.
+
+D. THE POOL IS NEVER GIVEN BACK AFTER A STEP (Scope without its drop).
+   test_logits_same_bits_for_any_threads,
+   test_logits_from_secondary_and_two_tasks,
+   test_prompts_stop_and_two_sessions and
+   test_forced_kill_with_workers_in_the_model fail. test_threaded_prompt_killed
+   passed: all its prompts ran on one CPU, and it did not look. It now checks
+   that every step had the pool, and fails too:
+
+    FAILED at kernel/tests/test_cpu_par.c:1509 - st.steps > 0
+  [ITER 1/1]  [FAIL] test_threaded_prompt_killed (784382 us)
+
+E. ERRORS 5 AND 9 AGAIN (unload does not wait). The tests now look after 100 ms
+   instead of 300:
+
+  cpu_par unload, dead caller: freed while the worker ran, then freed
+  [ITER 1/1]  [FAIL] test_unload_waits_for_a_dead_callers_worker (131254 us)
+    FAILED at kernel/tests/test_cpu_par.c:1456 - freed under a running worker
+  [ITER 1/1]  [FAIL] test_forced_kill_with_workers_in_the_model (1424529 us)
+
+F. A WORKER NEVER GIVES UP ITS CPU (PAR_AWAKE_US and PAR_NAP_MS 60 s). The test
+   now watches for 1.2 s instead of 2.5, against a limit of 1 s:
+
+  cpu_par long step: CPU 2 other task ran 68 times, idle loop last at most 1191 ms ago
+    FAILED at kernel/tests/test_cpu_par.c:639 - the CPU did not reach its idle loop
+  [ITER 1/1]  [FAIL] test_others_run_during_a_long_step (1244052 us)
+
+   With only PAR_NAP_MS changed it passes (199 ms): the workers also sleep when
+   the caller pauses. So no test shows that the naps are needed.

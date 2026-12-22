@@ -1109,7 +1109,9 @@ static void test_workers_killed_at_random(void)
     const uint64_t t0 = timer_get_count();
     uint32_t loops = 0;
     bool ok = true;
-    while (ok && chaos_goes_on(t0, 60u, 3u, 3000u)) {
+    /* Not every redone loop had an item missing: the worker may have died after
+     * its last one. So several. */
+    while (ok && chaos_goes_on(t0, 60u, 6u, 3000u)) {
         (void)cpu_par_begin(MAX_CPUS);
         for (uint32_t k = 0; ok && k < 8u; k++) {
             loops++;
@@ -1503,6 +1505,9 @@ static void test_threaded_prompt_killed(void)
                 "a whole one %u ms, %u pools reclaimed\n", inside, KILLS, by_time,
                 (uint32_t)(whole * 1000u / timer_get_frequency()), st.reclaimed);
     TEST_ASSERT_TRUE(inside > 0);
+    /* Every step had the pool: no prompt ran on one CPU unnoticed. */
+    TEST_ASSERT_TRUE(st.steps > 0);
+    TEST_ASSERT_EQUAL_UINT32(0u, st.busy);
     /* The prompt ends between two steps, so the pool was never left claimed. */
     TEST_ASSERT_EQUAL_UINT32(0u, st.reclaimed);
     TEST_ASSERT_EQUAL_UINT32(0u, st.lost);
