@@ -1,0 +1,64 @@
+clocks all
+CLK 1 actmon 19200000
+CLK 5 apb2ape 204000000
+CLK 6 ape 200000000
+CLK 10 can1_host 200000000
+CLK 12 can2_host 200000000
+CLK 22 mss_encrypt 40800000
+CLK 40 fuse 38400000
+CLK 41 gpc0clk 1020000000
+CLK 46 host1x 204000000
+CLK 50 i2c3 136000000
+CLK 94 pll_aon 400000000
+CLK 100 pll_e 100000000
+CLK 103 utmip_pll 960000000
+CLK 107 pwm3 9600000
+CLK 113 rce_cpu_nic 230400000
+CLK 114 rce_nic 230400000
+CLK 123 sdmmc4 19200000
+CLK 124 se 307200000
+CLK 131 sor_safe 24000000
+CLK 152 tach0 1010526
+CLK 165 usb2_trk 9600000
+CLK 172 pex2_c8_core 250000000
+CLK 192 qspi0_2x_pm 199999804
+CLK 214 nafll_rce 230400000
+CLK 217 sdmmc4_axicif 19200000
+CLK 266 xusb_core_mux 102000000
+CLK 267 xusb_core_host 102000000
+CLK 268 xusb_core_ss 102000000
+CLK 269 xusb_falcon 408000000
+CLK 272 xusb_fs 48000000
+CLK 275 xusb_ss 120000000
+CLK 284 can1_core 200000000
+CLK 285 can2_core 200000000
+CLK 304 gpusysclk 1020000000
+CLK 328 pllp_div17 24000000
+CLK 433 rce_cpu 230400000
+PG 1 ofa rc=0 state=0
+PG 2 aud rc=0 state=0
+PG 3 disp rc=0 state=0
+PG 5 pciex8a rc=0 state=0
+PG 6 pciex4a rc=0 state=0
+PG 7 pciex4ba rc=0 state=0
+PG 8 pciex4bb rc=0 state=0
+PG 9 pciex1a rc=0 state=0
+PG 10 xusba rc=0 state=1
+PG 11 xusbb rc=0 state=1
+PG 12 xusbc rc=0 state=1
+PG 13 pciex4ca rc=0 state=1
+PG 14 pciex4cb rc=0 state=0
+PG 15 pciex4cc rc=0 state=0
+PG 16 pciex8b rc=0 state=0
+PG 17 mgbea rc=0 state=0
+PG 18 mgbeba rc=0 state=0
+PG 19 mgbebb rc=0 state=0
+PG 20 mgbebc rc=0 state=0
+PG 22 ispa rc=0 state=0
+PG 23 nvdec rc=0 state=0
+PG 24 nvjpga rc=0 state=0
+PG 28 vi rc=0 state=0
+PG 29 vic rc=0 state=0
+PG 35 gpu rc=0 state=1
+PG 36 nvjpgb rc=0 state=0
+slmos> 

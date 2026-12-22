@@ -1,0 +1,21 @@
+{"cmd": "kill 10", "t": "2026-12-21T23:31:33.541Z", "out": "kill 10\nKilling task 'shell' (pid=10)...\nTask terminated.\nslmos> "}
+{"out": "slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf\n[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB\n[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)\n[slm] zero-copy from boot memory, 344 ms\nslmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on\n[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1\nslmos> "}
+{"pokes": 226, "file": "/tmp/claude-1000/s/690114370516/scratchpad/cg-pokes.txt", "last": "poke 1741bc98 0000c242\nslmos> ", "t": "2026-12-21T23:31:35.264Z"}
+{"cmd": "peek 80bcf980", "t": "2026-12-21T23:31:35.264Z", "out": "peek 80bcf980\n[0x80bcf980] = 0x00000000\nslmos> "}
+{"label": "X0-busy-a", "since": "2026-12-21T23:31:40.106Z", "until": "2026-12-21T23:31:49.757Z", "tokens": 512, "req": [{"tok_s": 53.794, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.865, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.863, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"cmd": "peek 80bcf980", "t": "2026-12-21T23:31:49.757Z", "out": "peek 80bcf980\n[0x80bcf980] = 0x000a5342\nslmos> "}
+{"mode": "18", "out": "poke 80bcf984 18\nslmos> "}
+{"label": "X18-wfe-a", "since": "2026-12-21T23:31:54.577Z", "until": "2026-12-21T23:32:04.227Z", "tokens": 512, "req": [{"tok_s": 53.866, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.864, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.868, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"cmd": "peek 80bcf980", "t": "2026-12-21T23:32:04.227Z", "out": "peek 80bcf980\n[0x80bcf980] = 0x0017746b\nslmos> "}
+{"mode": "0", "out": "poke 80bcf984 0\nslmos> "}
+{"label": "X0-busy-b", "since": "2026-12-21T23:32:09.059Z", "until": "2026-12-21T23:32:18.709Z", "tokens": 512, "req": [{"tok_s": 53.859, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.856, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.859, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"mode": "18", "out": "poke 80bcf984 18\nslmos> "}
+{"label": "X18-wfe-b", "since": "2026-12-21T23:32:23.530Z", "until": "2026-12-21T23:32:33.171Z", "tokens": 512, "req": [{"tok_s": 53.854, "ttft": 76, "tokens": 256, "bytes": 1859}, {"tok_s": 53.852, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.847, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"cmd": "peek 17020200", "t": "2026-12-21T23:32:33.171Z", "out": "peek 17020200\n[0x17020200] = 0x220a2655\nslmos> "}
+{"cmd": "thermal", "t": "2026-12-21T23:32:33.172Z", "out": "thermal\nthermal (C): cpu=60.7 gpu=62.7 soc0=59.2 soc1=57.7 soc2=59.2 tj=62.9\nslmos> "}
+{"mode": "0", "out": "poke 80bcf984 0\nslmos> "}
+{"label": "Y0-busy", "since": "2026-12-21T23:32:46.754Z", "until": "2026-12-21T23:33:01.222Z", "tokens": 768, "req": [{"tok_s": 53.856, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.852, "ttft": 76, "tokens": 256, "bytes": 1859}, {"tok_s": 53.849, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.854, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"mode": "18", "out": "poke 80bcf984 18\nslmos> "}
+{"label": "Y18-wfe", "since": "2026-12-21T23:33:06.042Z", "until": "2026-12-21T23:33:20.533Z", "tokens": 768, "req": [{"tok_s": 53.849, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.847, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.837, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.842, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"mode": "0", "out": "poke 80bcf984 0\nslmos> "}
+{"label": "Y0-busy2", "since": "2026-12-21T23:33:25.362Z", "until": "2026-12-21T23:33:35.031Z", "tokens": 512, "req": [{"tok_s": 53.849, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.851, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.853, "ttft": 77, "tokens": 256, "bytes": 1859}]}

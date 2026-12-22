@@ -1,0 +1,17 @@
+ 18:18:52 up 30 days,  3:24,  8 users,  load average: 18.30, 13.93, 12.19
+[slm-xload] streamed 105454144 bytes in 8.8s (11.41 MB/s)
+[slm-xload] streamed 105454144 bytes in 10.2s (9.81 MB/s)
+[slm-xload] streamed 105454144 bytes in 12.8s (7.85 MB/s)
+[slm-xload] streamed 105454144 bytes in 12.3s (8.20 MB/s)
+[slm-xload] streamed 105454144 bytes in 7.3s (13.87 MB/s)
+[slm-xload] streamed 105454144 bytes in 7.3s (13.86 MB/s)
+13
+slmos> 
+uptime round trip after quiet, ms: min 1.1 median 2.2 max 4.1
+230-char lines damaged 0 of 40
+uptime
+Uptime: 0:03:32
+slmos> 
+ 18:21:44 up 30 days,  3:27,  8 users,  load average: 6.37, 11.17, 11.48
+
+[exited with code 0]
