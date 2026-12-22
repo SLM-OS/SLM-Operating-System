@@ -1,0 +1,42 @@
+prompt 64 tokens
+T 0 "Virtual" 35.3723 | "In" 33.0637 | margin 2.3085
+T 1 " memory" 26.0300 | " Memory" 21.5286 | margin 4.5015
+T 2 " is" 29.9773 | " allows" 29.4090 | margin 0.5683
+T 3 " a" 29.2694 | " the" 26.6924 | margin 2.5771
+T 4 " feature" 23.0414 | " fundamental" 22.8833 | margin 0.1580
+T 5 " of" 27.2415 | " in" 25.9219 | margin 1.3196
+T 6 " operating" 17.9842 | " the" 17.2788 | margin 0.7054
+T 7 " systems" 27.2744 | " system" 23.2443 | margin 4.0300
+T 8 " that" 28.5180 | " designed" 26.1471 | margin 2.3710
+T 9 " allows" 31.1861 | " enables" 27.9213 | margin 3.2649
+T 10 " a" 23.5515 | " processes" 22.7190 | margin 0.8325
+T 11 " program" 20.9468 | " process" 19.9710 | margin 0.9758
+T 12 " to" 33.1224 | "'s" 28.5548 | margin 4.5676
+T 13 " give" 25.7572 | " access" 25.6300 | margin 0.1272
+T 14 " itself" 27.6377 | " each" 27.5566 | margin 0.0812
+T 15 " a" 27.8161 | " access" 26.4693 | margin 1.3468
+T 16 " private" 23.6717 | " separate" 22.0921 | margin 1.5796
+T 17 " address" 23.0160 | " memory" 19.7810 | margin 3.2350
+T 18 " space" 29.9615 | " range" 23.6954 | margin 6.2660
+T 19 "." 29.9757 | "," 29.7090 | margin 0.2667
+T 20 " When" 17.9116 | " This" 17.7171 | margin 0.1945
+T 21 " a" 26.7686 | " you" 24.2964 | margin 2.4722
+T 22 " program" 21.9580 | " process" 17.7378 | margin 4.2201
+T 23 " access" 23.6842 | " runs" 23.4965 | margin 0.1877
+T 24 "es" 33.9072 | " a" 24.6004 | margin 9.3068
+T 25 " a" 25.1646 | " memory" 23.6701 | margin 1.4945
+T 26 " page" 20.5110 | " memory" 19.5605 | margin 0.9505
+T 27 " in" 25.2855 | " that" 25.1025 | margin 0.1830
+T 28 " the" 21.6155 | " memory" 21.4156 | margin 0.1999
+T 29 " kernel" 18.6535 | " virtual" 18.0584 | margin 0.5951
+T 30 "," 24.1907 | " (" 22.5773 | margin 1.6134
+T 31 " it" 21.2631 | " the" 20.3864 | margin 0.8766
+T 32 " is" 27.1022 | " doesn" 25.7682 | margin 1.3340
+T 33 " mapped" 26.0072 | " not" 25.7520 | margin 0.2552
+T 34 " into" 31.2986 | " to" 31.2660 | margin 0.0326
+T 35 " a" 21.5703 | " the" 21.0729 | margin 0.4974
+T 36 " page" 18.4512 | " virtual" 17.1624 | margin 1.2888
+T 37 " table" 23.4619 | " that" 21.9410 | margin 1.5209
+T 38 "." 24.6872 | "," 24.6722 | margin 0.0150
+T 39 " The" 19.0003 | " However" 17.9180 | margin 1.0823
+T 40 " page" 22.1924 | " kernel" 21.2754 | margin 0.9171

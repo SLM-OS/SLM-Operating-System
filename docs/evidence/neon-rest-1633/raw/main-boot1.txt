@@ -9,7 +9,7 @@ net status
 Network: UP
   Default route: eth0
   Interface: eth0
-    IP Address: 192.168.4.25
+    IP Address: <board>
     Link: connected
     DHCP bound at: 7.498676 s (boot clock)
     Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0

@@ -1,0 +1,169 @@
+diff --git a/runtime/src/inference/ops_transformer.rs b/runtime/src/inference/ops_transformer.rs
+index 18a9434f..04e5a338 100644
+--- a/runtime/src/inference/ops_transformer.rs
++++ b/runtime/src/inference/ops_transformer.rs
+@@ -52,6 +52,49 @@ use crate::inference::quant_dot::{
+ use crate::inference::vec_ops;
+ use crate::slm::gguf::{Q4_K_BLOCK_ELEMENTS, q4_k_byte_size};
+ 
++/// #1633 profiling build only, not for merging: ns and count per slot.
++/// 0 KV dot loop, 1 scale and max, 2 softmax exp and sum, 3 normalise,
++/// 4 axpy loop, 5 narrow, 6 SiLU exp loop, 7 SwiGLU element-wise (all, 6
++/// included), 8 Q4_K, 9 Q6_K, 10 Q5_0, 11 Q8_0 matmul except LM head,
++/// 12 LM head, 13 activation widen and quantize (inside 8-12), 14 the cost of
++/// 10,000 `prof` calls.
++pub static PROF: [[core::sync::atomic::AtomicU64; 2]; 15] =
++    [const { [const { core::sync::atomic::AtomicU64::new(0) }; 2] }; 15];
++
++#[inline(always)]
++fn now() -> u64 {
++    crate::kernel_ffi::get_time_ns()
++}
++
++/// Add `now - t0` to `slot`; returns now, so sections can follow each other.
++#[inline(always)]
++fn prof(slot: usize, t0: u64) -> u64 {
++    use core::sync::atomic::Ordering::Relaxed;
++    let t = now();
++    PROF[slot][0].fetch_add(t - t0, Relaxed);
++    PROF[slot][1].fetch_add(1, Relaxed);
++    t
++}
++
++/// Print and clear [`PROF`].
++pub fn prof_dump() {
++    use core::sync::atomic::Ordering::Relaxed;
++    extern "C" {
++        fn shell_printf(fmt: *const u8, ...);
++    }
++    let t0 = now();
++    let mut t = t0;
++    for _ in 0..10_000 {
++        t = prof(14, t);
++    }
++    PROF[14][0].store(t - t0, Relaxed);
++    for (i, s) in PROF.iter().enumerate() {
++        let (ns, n) = (s[0].swap(0, Relaxed), s[1].swap(0, Relaxed));
++        // SAFETY: the format matches the three u64 arguments.
++        unsafe { shell_printf(b"prof %lu ns=%lu n=%lu\n\0".as_ptr(), i as u64, ns, n) };
++    }
++}
++
+ // ---------------------------------------------------------------------------
+ // RMSNorm
+ // ---------------------------------------------------------------------------
+@@ -417,8 +460,10 @@ pub fn matmul_q4k_rows(
+ 
+     // Quantize the shared activations once.
+     let acts_f32 = acts_f32_scratch.get_mut(..cols)?;
++    let t = now();
+     widen(acts_fp16, acts_f32)?;
+     quantize_row_q8_k(acts_f32, q8k)?;
++    prof(13, t);
+     dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q4_k_q8_k(row, q8k))
+ }
+ 
+@@ -479,6 +524,35 @@ pub fn matmul_quant_rows(
+     dequant_scratch: &mut [f32],
+     acts_f32_scratch: &mut [f32],
+     out_fp32: &mut [f32],
++) -> Option<()> {
++    use crate::slm::gguf::GgmlType;
++    let t = now();
++    let r = matmul_quant_rows_inner(
++        quant_type, weights, rows, cols, acts_fp16, q8k_scratch, dequant_scratch,
++        acts_f32_scratch, out_fp32,
++    );
++    let slot = match quant_type {
++        _ if rows > 16384 => 12,
++        GgmlType::Q4_K => 8,
++        GgmlType::Q6_K => 9,
++        GgmlType::Q5_0 => 10,
++        _ => 11,
++    };
++    prof(slot, t);
++    r
++}
++
++#[inline(never)]
++fn matmul_quant_rows_inner(
++    quant_type: crate::slm::gguf::GgmlType,
++    weights: &[u8],
++    rows: usize,
++    cols: usize,
++    acts_fp16: &[u16],
++    q8k_scratch: &mut [u8],
++    dequant_scratch: &mut [f32],
++    acts_f32_scratch: &mut [f32],
++    out_fp32: &mut [f32],
+ ) -> Option<()> {
+     use crate::inference::quant::{dequantize_row_any, quant_row_bytes};
+     use crate::slm::gguf::GgmlType;
+@@ -507,12 +581,14 @@ pub fn matmul_quant_rows(
+     // Widen activations once into the caller-supplied scratch. Only the
+     // first `cols` are written and read; the rest keeps stale data.
+     let acts = acts_f32_scratch.get_mut(..cols)?;
++    let t = now();
+     widen(acts_fp16, acts)?;
+     let acts: &[f32] = acts;
+ 
+     match quant_type {
+         GgmlType::Q5_0 | GgmlType::Q8_0 => {
+             let n = quantize_acts_q8_0(acts, q8k_scratch)?;
++            prof(13, t);
+             let q = &q8k_scratch[..n];
+             return if quant_type == GgmlType::Q5_0 {
+                 dot_rows(weights, row_bytes, out_fp32, |row| vec_dot_q5_0(row, q))
+@@ -645,6 +721,7 @@ pub fn gqa_decode_step(
+         // 1. logits[h][t] = q_h . k_t. The K and V rows are used in FP16 as
+         // the cache stores them. Heads up to MAX_ROW wide (64 and 128 in the
+         // models in use) take one pass, wider ones one per slice.
++        let t = now();
+         logits.fill(0.0);
+         for c in (0..head_dim).step_by(MAX_ROW) {
+             let n = MAX_ROW.min(head_dim - c);
+@@ -653,17 +730,20 @@ pub fn gqa_decode_step(
+             add_dots(q_rows, k_rows, heads, logits)?;
+         }
+ 
++        let t = prof(0, t);
+         // 2. weights[h] = softmax(logits[h] / sqrt(head_dim)).
+         for logits in logits.chunks_exact_mut(seq_len) {
+             vec_ops::softmax(logits, inv_sqrt_head);
+         }
+ 
++        let t = prof(2, t);
+         // 3. out[h] = sum_t weights[h][t] * v_t.
+         for c in (0..head_dim).step_by(MAX_ROW) {
+             let n = MAX_ROW.min(head_dim - c);
+             let v_rows = Rows::new(&v[kv_off + c..], seq_len, kv_per_pos, n)?;
+             weighted_sums(logits, v_rows, heads, &mut out[q_off + c..], head_dim)?;
+         }
++        prof(4, t);
+         hq += heads;
+     }
+ 
+@@ -736,7 +816,9 @@ pub fn swiglu_mlp(
+ /// and `up.len() >= n`.
+ pub fn swiglu_elementwise(gate: &mut [u16], up: &[u16], n: usize) {
+     // Only a length mismatch fails, and both have length `n`.
++    let t = now();
+     let _ = vec_ops::silu_mul(&mut gate[..n], &up[..n]);
++    prof(7, t);
+ }
+ 
+ /// SwiGLU MLP block accepting per-weight quant types.
+diff --git a/runtime/src/lib.rs b/runtime/src/lib.rs
+index ee56c0be..4fbd2224 100644
+--- a/runtime/src/lib.rs
++++ b/runtime/src/lib.rs
+@@ -7407,6 +7407,9 @@ pub unsafe extern "C" fn rust_slm_telemetry(
+ pub extern "C" fn rust_slm_telemetry_profile(session_id: u32, on: u32) -> i32 {
+     match slm::session::telemetry(session_id as usize) {
+         Some(t) => {
++            if on == 0 {
++                inference::ops_transformer::prof_dump();
++            }
+             t.set_profile(on != 0);
+             0
+         }

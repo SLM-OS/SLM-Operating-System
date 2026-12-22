@@ -30,7 +30,7 @@ out = open(path, 'a')
 
 def run(sh, c, limit=600):
     text = sh.cmd(c, limit)
-    out.write(f'##### {p.iso(time.time())} {c.replace(REPO + '/', '')}\n{text}\n')
+    out.write(f'##### {p.iso(time.time())} {c.replace(REPO + '/', '')}\n{text}\n'.replace(ip, '<board>'))
     out.flush()
     return text
 
