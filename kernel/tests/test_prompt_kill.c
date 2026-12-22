@@ -331,6 +331,9 @@ static void test_kill_pending_ends_with_the_prompt(void)
     settle_heap(&heap);
     start_running_prompt();
     job.block = true;
+    /* Killed before the callback blocks, the prompt would stop within the
+     * wait and the kill return TASK_KILL_OK. */
+    TEST_ASSERT_TRUE(test_wait_flag("in the callback", &job.blocked, TEST_WAIT_S(3)) >= 0);
     kill_defer_set_wait_ms_for_test(30u);
     const int rc = task_kill_deferring(job.task, job.generation);
     kill_defer_set_wait_ms_for_test(0u);

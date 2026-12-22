@@ -1,5 +1,6 @@
 //! Bulk FP16 kernels for the SLM decoder: widening, narrowing, and the two
-//! loops of attention over the KV cache (#1544).
+//! loops of attention over the KV cache for one row (#1544). Heads that share
+//! a KV head go through [`crate::inference::kv_attn`], three at a time.
 //!
 //! Each kernel has a scalar reference (`*_scalar`) that defines the result and
 //! runs on every other architecture, and on aarch64 a NEON loop that matches it

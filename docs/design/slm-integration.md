@@ -274,8 +274,11 @@ not make. Its error is at most `sum |w| * step / 2` per row, which a host test
 checks, and it does not show against llama.cpp: teacher-forced on 28 steps of
 SmolLM2-135M (2026-12-19, x86-64 host, `golden_real_model_vs_llama_cpp`), the
 argmax agreed on 27 steps before and after the change, with the same step
-differing. Still scalar: `expf` in SiLU and softmax, RoPE, the Q8_K activation
-quantiser and the arithmetic of the norms and residual adds.
+differing. Query heads that share a KV head go through the cache three at a time
+(`kv_attn.rs`), and SwiGLU, the softmax, RMSNorm, the residual adds and RoPE
+have kernels too (`vec_ops.rs`, #1633). Their `exp` is a polynomial within
+1 ULP of `libm::expf`, checked for every FP32 input. Still scalar: the Q8_K
+activation quantiser.
 
 **Per-op hybrid path.** The forward loop of the CPU path with five operators
 (`rmsnorm_hybrid`, `embedding_lookup_hybrid`, `gqa_decode_hybrid`,
