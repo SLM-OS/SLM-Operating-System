@@ -1896,13 +1896,20 @@ elseif(OPLIB_SASS_FILES)
     set(OPLIB_BLOB_FINAL "${CMAKE_BINARY_DIR}/operator_library.bin")
     set(OPLIB_MANIFEST
         "${CMAKE_SOURCE_DIR}/scripts/cuda/operator_library/MANIFEST.json")
+    # SASS that is not what slm/MANIFEST.json describes stops a Jetson build.
+    # Other platforms never launch it, and nothing rebuilds it for them after a
+    # branch switch, so they leave it out with a warning.
+    set(OPLIB_STALE_OPT "--omit-stale")
+    if(PLATFORM STREQUAL "JETSON_ORIN_NANO")
+        set(OPLIB_STALE_OPT "")
+    endif()
     add_custom_command(
         OUTPUT  "${OPLIB_BLOB_FINAL}"
         COMMAND ${CMAKE_COMMAND} -E echo
                 "[gen] operator_library.bin (auto-detected SASS)"
         COMMAND python3
                 "${CMAKE_SOURCE_DIR}/scripts/build-operator-library.py"
-                --skip-missing
+                --skip-missing ${OPLIB_STALE_OPT}
                 --slm-manifest "${CMAKE_SOURCE_DIR}/scripts/cuda/slm/MANIFEST.json"
                 "${OPLIB_MANIFEST}"
                 "${OPLIB_BLOB_FINAL}"
