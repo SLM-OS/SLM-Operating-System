@@ -7,9 +7,12 @@ test-ga10b-cg; this checks the call sites:
 
   boot      ga10b_cold_run() calls cg_boot() after its step loop, under
             ga10b_cold_cg_due(), before it drops cold_running
-  recovery  recover_gr_engine() resets GR and calls ga10b_cg_reload(...,
-            GA10B_CG_SCOPE_GR) after the last GR init call, before it
-            returns success
+  recovery  ga10b_cold_recover() runs recover_levels() through
+            ga10b_cg_run_ungated(), which ungates before it and gates after
+            it on every result, and nowhere else; the preempts, the GR
+            reset and the channel reset are called only from recover_levels()
+  first-on  cg_begin() asks ga10b_cold_cg_settable(), so `nvgpu cold cg on`
+            works after `nvgpu cold channel`
   acr       the `nvgpu acr` verb, which resets the GSP falcon, calls
             ga10b_cold_cg_after_gsp_reset() after ga10b_bringup_acr()
 
@@ -23,6 +26,11 @@ import sys
 
 COLD = "kernel/gpu/nvidia/ga10b_cold.c"
 SHELL = "kernel/src/shell_sys.c"
+
+UNGATED = "ga10b_cg_run_ungated(&cold_gpu_ops, &cold_cg, recover_levels, &q, &written, &c)"
+# What stops or resets the hung engine.
+RECOVERY_ACTIONS = ("ga10b_chan_preempt_tsg_within", "ga10b_chan_preempt_runlist",
+                    "recover_gr_engine", "recover_channel")
 
 
 def strip_comments(text):
@@ -53,6 +61,11 @@ def in_order(text, patterns):
     return True
 
 
+def calls(text, name):
+    """Calls of `name`, without its definition."""
+    return len(re.findall(r"\b" + name + r"\((?!void\)\s*\{|struct )", text))
+
+
 def boot(cold):
     return in_order(body(cold, "ga10b_cold_run"), [
         r"step_fns\[s\]\(\)", r"cold_done\s*=",
@@ -62,9 +75,18 @@ def boot(cold):
 
 
 def recovery(cold):
-    return in_order(body(cold, "recover_gr_engine"), [
-        r"device_enable\(gr_mask, true\)", r"\bstep_gr_init\(\)", r"\bga10b_grctx_init_support\(",
-        r"\bga10b_cg_reload\(&cold_gpu_ops, &cold_cg, GA10B_CG_SCOPE_GR\)", r"return 0;"])
+    levels = body(cold, "recover_levels")
+    return in_order(body(cold, "ga10b_cold_recover"), [
+        r"\brecover_snapshot\(r\)", re.escape(UNGATED),
+        r"atomic_flag_clear_explicit\(&cold_running"]) and \
+        len(re.findall(r"\brecover_levels\b", cold)) == 2 and \
+        all(calls(levels, a) > 0 and calls(levels, a) == calls(cold, a)
+            for a in RECOVERY_ACTIONS)
+
+
+def first_on(cold):
+    return "ga10b_cold_cg_settable(on, cold_cg.saved, cold_done)" in body(cold, "cg_begin") and \
+        "cg_begin(on)" in body(cold, "ga10b_cold_cg_set")
 
 
 def acr(shell):
@@ -74,8 +96,8 @@ def acr(shell):
 
 RULES = (
     ("boot", COLD, boot, "cg_boot();"),
-    ("recovery", COLD, recovery,
-     "ga10b_cg_reload(&cold_gpu_ops, &cold_cg, GA10B_CG_SCOPE_GR)"),
+    ("recovery", COLD, recovery, UNGATED),
+    ("first-on", COLD, first_on, "ga10b_cold_cg_settable(on, cold_cg.saved, cold_done)"),
     ("acr", SHELL, acr, "ga10b_cold_cg_after_gsp_reset()"),
 )
 

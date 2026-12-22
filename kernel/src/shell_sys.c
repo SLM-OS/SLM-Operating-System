@@ -7278,7 +7278,8 @@ static int nvgpu_cold_cg_fail(int rc)
     shell_printf("nvgpu cold cg: %s (rc=%d)\r\n",
                  rc == GA10B_COLD_ERR_BUSY ? "a bring-up step or a recovery is running" :
                  rc == SLM_GPU_ERR_CHANNEL_DOWN ? "the GPU channel is down" :
-                 "never turned on: the GPU bring-up stopped before the channel step", rc);
+                 "not turned on since boot; `nvgpu cold cg on` turns it on once the "
+                 "channel step is done", rc);
     return -1;
 }
 

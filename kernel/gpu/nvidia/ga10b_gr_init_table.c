@@ -12,7 +12,9 @@
  * Writes that depend on runtime state (GPC MMU copies of the FB MMU
  * registers, CBC backing store, CE enables) are done in ga10b_cold.c;
  * the SLCG/BLCG/ELCG prod values are in ga10b_cg_table.c (#1543). ELCG's
- * engine mode and idle filters are here, in the therm rows.
+ * engine mode and idle filters are here, in the therm rows 0x020200 to
+ * 0x020214. nvgpu also reads 0 from 0x020288 and 0x02028c and writes 0
+ * to them; that is not repeated.
  *
  * Source: MMIO trace of nvgpu's first power-on on jetson-nano-2
  * (L4T R36.4.7), ~/slmos-ref/derivatives/nvgpu-traces/.

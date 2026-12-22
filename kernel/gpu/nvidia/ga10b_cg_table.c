@@ -9,7 +9,10 @@
  * slcg_* are second-level, blcg_* block-level and elcg_* engine-level
  * gating registers. nvgpu's runlist groups are in its HAL list but
  * write nothing in the trace, so they have no rows. ELCG's engine mode
- * and idle filters are in the therm rows of ga10b_gr_init_table.c.
+ * and the idle filters of 0x020200-0x020214 are in the therm rows of
+ * ga10b_gr_init_table.c. nvgpu's ga10b_elcg_init_idle_filters also reads
+ * 0 from 0x020288 and 0x02028c and writes 0 to them; SLM-OS writes
+ * neither.
  *
  * ga10b_cg.c writes and checks the table.
  */
@@ -248,4 +251,63 @@ const struct ga10b_cg_group ga10b_cg_groups[GA10B_CG_GROUPS] = {
     { "slcg_therm", 163u, 1u, GA10B_CG_SCOPE_UNIT },
     { "blcg_ce", 164u, 1u, GA10B_CG_SCOPE_UNIT },
     { "elcg_ce", 165u, 1u, GA10B_CG_SCOPE_UNIT },
+};
+
+/* Not generated. Obtained by reading all 166 registers back on
+ * jetson-nano-1 (2026-12-21) after SLM-OS had written the values above:
+ * these 51 lacked the bits below, and read the same under SD Linux with
+ * nvgpu running, which writes the same values. The bits are taken as not
+ * implemented on this chip. They are still written, as nvgpu does. */
+const struct ga10b_reg_write ga10b_cg_zero_bits[GA10B_CG_ZERO_BITS] = {
+    { 0x100d10u, 0x00008200u },
+    { 0x100d30u, 0x00008200u },
+    { 0x100c98u, 0x00000200u },
+    { 0x4041f0u, 0x00008600u },
+    { 0x406000u, 0x00008400u },
+    { 0x405860u, 0x00008200u },
+    { 0x405bf0u, 0x00008400u },
+    { 0x4078c0u, 0x00000200u },
+    { 0x40590cu, 0x00008400u },
+    { 0x408040u, 0x00008400u },
+    { 0x407000u, 0x40008200u },
+    { 0x41a890u, 0x00000200u },
+    { 0x418970u, 0x00008200u },
+    { 0x418e0cu, 0x00008400u },
+    { 0x418898u, 0x00000200u },
+    { 0x419498u, 0x00000200u },
+    { 0x418500u, 0x00008200u },
+    { 0x418608u, 0x00008200u },
+    { 0x418688u, 0x00008200u },
+    { 0x418828u, 0x00008400u },
+    { 0x418bbcu, 0x00008200u },
+    { 0x418c70u, 0x00008400u },
+    { 0x418cf0u, 0x00008400u },
+    { 0x418d70u, 0x00008400u },
+    { 0x418f0cu, 0x00008400u },
+    { 0x419020u, 0x00008200u },
+    { 0x419868u, 0x00008200u },
+    { 0x419a40u, 0x00000200u },
+    { 0x419a48u, 0x00000200u },
+    { 0x419a50u, 0x00000200u },
+    { 0x419a58u, 0x00000200u },
+    { 0x419a60u, 0x00000200u },
+    { 0x419a68u, 0x00000200u },
+    { 0x419a78u, 0x00000200u },
+    { 0x419a80u, 0x00000200u },
+    { 0x419a70u, 0x00000500u },
+    { 0x419a88u, 0x00000500u },
+    { 0x419c70u, 0x00008400u },
+    { 0x41be28u, 0x00008200u },
+    { 0x41bfe8u, 0x00008400u },
+    { 0x41bed0u, 0x00008400u },
+    { 0x41b818u, 0x00008200u },
+    { 0x41b874u, 0x00008200u },
+    { 0x41b898u, 0x00008200u },
+    { 0x41bc18u, 0x00008200u },
+    { 0x41bc74u, 0x00008200u },
+    { 0x41bc98u, 0x00008200u },
+    { 0x0043f0u, 0x00008200u },
+    { 0x0047f0u, 0x00008200u },
+    { 0x004bf0u, 0x00008200u },
+    { 0x104200u, 0x00008200u },
 };

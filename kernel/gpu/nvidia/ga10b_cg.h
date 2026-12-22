@@ -47,6 +47,11 @@ struct ga10b_cg_group {
 extern const struct ga10b_reg_write ga10b_cg_writes[GA10B_CG_WRITES];
 extern const struct ga10b_cg_group ga10b_cg_groups[GA10B_CG_GROUPS];
 
+/* Per register, the bits nvgpu writes as 1 that read back as 0 (`value`);
+ * a register that is not listed reads back as written. */
+#define GA10B_CG_ZERO_BITS 51u
+extern const struct ga10b_reg_write ga10b_cg_zero_bits[GA10B_CG_ZERO_BITS];
+
 struct ga10b_cg_state {
     bool saved;             /* reset_val is filled in */
     bool on;                /* the prod values are the wanted ones */
@@ -55,21 +60,23 @@ struct ga10b_cg_state {
 
 #define GA10B_CG_CHECK_LIST 8u
 
-/* Read-back of the wanted values. A register that answers with PRI
- * poison is counted as unreadable, not as a mismatch. */
+/* Read-back of the wanted values. `unreadable`: registers that answer
+ * with PRI poison now, or did when the reset values were saved (those are
+ * never written); they are not counted as mismatches. */
 struct ga10b_cg_check {
     uint32_t match, differ, unreadable;
     uint32_t listed;        /* entries of bad[] in use */
     struct { uint32_t offset, want, got; } bad[GA10B_CG_CHECK_LIST];
 };
 
-/* Save the current values (first call only) and write every prod value.
+/* Save the current values (first call only) and write the prod values. A
+ * register that read PRI poison when it was saved is never written, here
+ * or below: its reset value is unknown, so "off" could not undo it.
  * Returns the number of registers written. */
 unsigned ga10b_cg_enable(const struct ga10b_gpu_ops *ops, struct ga10b_cg_state *st);
 
-/* Write the saved values back, last register first. A register whose
- * saved value is PRI poison is left alone. Returns the number written,
- * 0 when nothing was saved. */
+/* Write the saved values back, last register first. Returns the number
+ * written, 0 when nothing was saved. */
 unsigned ga10b_cg_disable(const struct ga10b_gpu_ops *ops, struct ga10b_cg_state *st);
 
 /* After a reset of the units in `scope`: write their prod values again
@@ -78,8 +85,18 @@ unsigned ga10b_cg_disable(const struct ga10b_gpu_ops *ops, struct ga10b_cg_state
 unsigned ga10b_cg_reload(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_state *st,
                          uint32_t scope);
 
-/* Compare the registers in `scope` with the wanted values: prod when
- * on, saved when off. Reads only. All zero before the first enable. */
+/* Run a recovery, `fn(arg)`, with the clocks ungated, as nvgpu does: when
+ * gating is on, the saved values are written first and every prod value
+ * after it, whatever `fn` returned and whatever it reset. With gating off
+ * nothing is written. Returns fn's result; `*written` and `*check` tell
+ * how the last write went. */
+int ga10b_cg_run_ungated(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_state *st,
+                         int (*fn)(void *arg), void *arg, unsigned *written,
+                         struct ga10b_cg_check *check);
+
+/* Compare the registers in `scope` with what they should read: when on,
+ * the prod value without the bits in ga10b_cg_zero_bits; when off, the
+ * saved value. Reads only. All zero before the first enable. */
 void ga10b_cg_verify(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_state *st,
                      uint32_t scope, struct ga10b_cg_check *out);
 

@@ -70,8 +70,8 @@ struct ga10b_cold_recovery {
     uint32_t fecs_mb0, fecs_mb6;
     uint32_t fault_status, fault_info, fault_addr_lo;
     uint32_t chan_flags;        /* GA10B_CHAN_RESET_* used */
-    uint32_t cg_written;        /* level 2: clock-gating registers rewritten (#1543) */
-    uint32_t cg_differ;         /* ... and how many did not read back */
+    uint32_t cg_written;        /* clock-gating registers written at the end (#1543) */
+    uint32_t cg_differ;         /* ... and how many do not read back as they should */
     /* When the probe failed: where the channel stood. */
     uint32_t eng_status_fail, pbdma_status_fail, gr_status_fail;
     uint32_t fecs_mb0_fail, fecs_mb6_fail, fecs_ctx_fail;
@@ -100,8 +100,8 @@ int ga10b_cold_recover(int level, struct ga10b_cold_recovery *r);
  *
  * ga10b_cold_run turns it on when the bring-up is over. These return 0,
  * GA10B_COLD_ERR_BUSY while a bring-up step or a recovery runs, or -1
- * when the bring-up never got far enough to turn it on. They print
- * nothing. */
+ * when it has not been turned on since boot; ga10b_cold_cg_set(true) then
+ * turns it on if the channel step is done. They print nothing. */
 struct ga10b_cg_check;
 
 /* Write nvgpu's values, or put the values from before the first write
@@ -194,6 +194,14 @@ static inline bool ga10b_cold_cg_due(int rc, enum ga10b_cold_step last,
 {
     bool over = rc != 0 || last == (enum ga10b_cold_step)(GA10B_COLD_STEP_COUNT - 1);
     return over && !saved && done >= GA10B_COLD_CHANNEL;
+}
+
+/* May `nvgpu cold cg on|off` write? Once gating has been on (`saved`),
+ * yes. Before, only "on", and only with the channel built: a bring-up
+ * that the shell ran up to `channel` ends without turning it on. */
+static inline bool ga10b_cold_cg_settable(bool on, bool saved, enum ga10b_cold_step done)
+{
+    return saved || (on && done >= GA10B_COLD_CHANNEL);
 }
 
 /* A PRI read that the ring could not route returns a 0xbadfXXXX

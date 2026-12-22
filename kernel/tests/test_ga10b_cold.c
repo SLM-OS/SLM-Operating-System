@@ -106,6 +106,17 @@ static void test_cg_due(void)
                                         GA10B_COLD_GR_HW, false));
 }
 
+/* `nvgpu cold channel` ends with gating never turned on: `cg on` must then
+ * work, `cg off` has nothing to restore. */
+static void test_cg_settable(void)
+{
+    TEST_ASSERT_TRUE(ga10b_cold_cg_settable(true, false, GA10B_COLD_CHANNEL));
+    TEST_ASSERT_FALSE(ga10b_cold_cg_settable(false, false, GA10B_COLD_CHANNEL));
+    TEST_ASSERT_FALSE(ga10b_cold_cg_settable(true, false, GA10B_COLD_GOLDEN));
+    TEST_ASSERT_TRUE(ga10b_cold_cg_settable(true, true, GA10B_COLD_POLICIES));
+    TEST_ASSERT_TRUE(ga10b_cold_cg_settable(false, true, GA10B_COLD_POLICIES));
+}
+
 int test_suite_ga10b_cold(void)
 {
     UnityBegin("test_ga10b_cold.c");
@@ -116,6 +127,7 @@ int test_suite_ga10b_cold(void)
     RUN_TEST(test_acr_image_fits);
     RUN_TEST(test_recover_needs_engine_reset);
     RUN_TEST(test_cg_due);
+    RUN_TEST(test_cg_settable);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     RUN_TEST(test_step_names);
 #endif

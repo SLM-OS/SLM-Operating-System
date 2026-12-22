@@ -8,7 +8,9 @@ again later (ce2, gsp and blcg_gr on the 2026-11-03 trace); a repeated write
 is dropped when it carries the same value and is an error when it does not.
 
 The ELCG idle filters (ga10b_elcg_init_idle_filters) are left out: the therm
-rows of ga10b_gr_init_table.c already write those registers.
+rows of ga10b_gr_init_table.c write 0x020200 to 0x020214. The two others,
+0x020288 and 0x02028c, read 0 on the trace and nvgpu writes 0 to them; no
+SLM-OS table has them.
 
 Scope: the groups nvgpu_cg_init_gr_load_gating_prod loads after every GR reset
 are marked GR, the GSP falcon's group GSP, the rest UNIT.

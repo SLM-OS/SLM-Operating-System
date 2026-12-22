@@ -5,6 +5,35 @@
 
 #include "ga10b_cg.h"
 
+/* What write `i` reads back as on this chip. */
+static uint32_t expected_readback(unsigned i)
+{
+    for (unsigned k = 0; k < GA10B_CG_ZERO_BITS; k++) {
+        if (ga10b_cg_zero_bits[k].offset == ga10b_cg_writes[i].offset) {
+            return ga10b_cg_writes[i].value & ~ga10b_cg_zero_bits[k].value;
+        }
+    }
+    return ga10b_cg_writes[i].value;
+}
+
+/* A register whose reset value could not be read is never written: "off"
+ * could not undo it. */
+static bool writable(const struct ga10b_cg_state *st, unsigned i)
+{
+    return !ga10b_cold_is_pri_poison(st->reset_val[i]);
+}
+
+static unsigned write_saved(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_state *st)
+{
+    unsigned n = 0;
+    for (unsigned i = GA10B_CG_WRITES; i-- > 0;) {
+        if (!writable(st, i)) continue;
+        ops->wr32(ops->ctx, ga10b_cg_writes[i].offset, st->reset_val[i]);
+        n++;
+    }
+    return n;
+}
+
 unsigned ga10b_cg_enable(const struct ga10b_gpu_ops *ops, struct ga10b_cg_state *st)
 {
     if (!st->saved) {
@@ -23,13 +52,7 @@ unsigned ga10b_cg_disable(const struct ga10b_gpu_ops *ops, struct ga10b_cg_state
 {
     if (!st->saved) return 0;
     st->on = false;
-    unsigned n = 0;
-    for (unsigned i = GA10B_CG_WRITES; i-- > 0;) {
-        if (ga10b_cold_is_pri_poison(st->reset_val[i])) continue;
-        ops->wr32(ops->ctx, ga10b_cg_writes[i].offset, st->reset_val[i]);
-        n++;
-    }
-    return n;
+    return write_saved(ops, st);
 }
 
 unsigned ga10b_cg_reload(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_state *st,
@@ -41,11 +64,23 @@ unsigned ga10b_cg_reload(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_
         const struct ga10b_cg_group *grp = &ga10b_cg_groups[g];
         if ((grp->scope & scope) == 0u) continue;
         for (unsigned i = grp->first; i < (unsigned)grp->first + grp->count; i++) {
+            if (!writable(st, i)) continue;
             ops->wr32(ops->ctx, ga10b_cg_writes[i].offset, ga10b_cg_writes[i].value);
             n++;
         }
     }
     return n;
+}
+
+int ga10b_cg_run_ungated(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_state *st,
+                         int (*fn)(void *arg), void *arg, unsigned *written,
+                         struct ga10b_cg_check *check)
+{
+    if (st->on) (void)write_saved(ops, st);
+    int rc = fn(arg);
+    *written = ga10b_cg_reload(ops, st, GA10B_CG_SCOPE_ALL);
+    ga10b_cg_verify(ops, st, GA10B_CG_SCOPE_ALL, check);
+    return rc;
 }
 
 void ga10b_cg_verify(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_state *st,
@@ -58,9 +93,9 @@ void ga10b_cg_verify(const struct ga10b_gpu_ops *ops, const struct ga10b_cg_stat
         if ((grp->scope & scope) == 0u) continue;
         for (unsigned i = grp->first; i < (unsigned)grp->first + grp->count; i++) {
             uint32_t off = ga10b_cg_writes[i].offset;
-            uint32_t want = st->on ? ga10b_cg_writes[i].value : st->reset_val[i];
+            uint32_t want = st->on ? expected_readback(i) : st->reset_val[i];
             uint32_t got = ops->rd32(ops->ctx, off);
-            if (ga10b_cold_is_pri_poison(got)) {
+            if (!writable(st, i) || ga10b_cold_is_pri_poison(got)) {
                 out->unreadable++;
                 continue;
             }

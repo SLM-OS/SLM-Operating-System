@@ -170,10 +170,16 @@ and 53.86 tok/s.
 
 - **nvgpu writes the groups between its power-on steps; SLM-OS writes them all
   at the end.** That is the order the measurement above used.
-- **A reset loses them.** Recovery level 2 resets the GR engine, so it writes
-  the 132 values nvgpu reloads after a GR reset again; `nvgpu acr` resets the
-  GSP and writes the GSP's 4. Level 1 needs nothing: the GR context image holds
-  no gating register.
+- **A recovery runs with the clocks ungated,** as nvgpu's does: the values from
+  before the first write go back before the level 1 preempt, and all 166 are
+  written again at the end, whichever level ran and whether or not it
+  succeeded. This also restores what the GR engine reset of level 2 loses.
+  Unlike nvgpu, SLM-OS leaves ELCG automatic meanwhile. `nvgpu acr` resets the
+  GSP and writes the GSP's 4 values.
+- **51 registers do not read back as written:** each lacks bits such as 0x8200
+  that nvgpu writes as 1. They read the same under Linux with nvgpu running
+  (jetson-nano-1, 2026-12-21), so the bits are taken as not implemented and
+  the read-back check expects 0 there (`ga10b_cg_zero_bits`).
 - **Boot line:** `ga10b-cold: clock gating on: 166 registers written, read-back
   N match, N differ, N unreadable`, with a warning when one differs. A failed
   read-back does not stop the bring-up. The `[gpu] channel recovered` line
