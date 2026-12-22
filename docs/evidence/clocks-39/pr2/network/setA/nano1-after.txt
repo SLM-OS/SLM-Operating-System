@@ -1,0 +1,17 @@
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=6 failed=0 denied=0
+  last: 895549439 bytes in 10013037 us (715.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=100.000%
+slmos> 
+clocks
+  mode       manual, 0 clock changes since it was set
+  governor   changing nothing; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    a rate was set by hand
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 722 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
