@@ -34,8 +34,9 @@ in this directory. They are the #1488 baseline.
 **One missed bar.** `serial/profile-llama.txt`, 512 tokens: 121.834 ms for the
 last full step minus 109.648 ms for the step without logits before it is
 12.19 ms. The bar was 4.0 to 5.5 ms. The two steps are 64 positions apart, and
-Llama's attention takes about 8.4 us per position and layer. The design
-document works this out and says what is left unexplained.
+Llama's attention takes 8.4 to 9.5 us per position and layer. That accounts
+for 8.6 to 9.8 ms and leaves 1 to 2 ms unexplained; the design document works
+this out. A comparison at equal positions was prepared (check 7b) but not run.
 
 MAC addresses are replaced with `MAC` and the host name with `HOST`. Nothing
 else was edited.

@@ -123,9 +123,12 @@ profiler, 4.1 and 6.9 ms. One check looked wrong at first. The last full step
 of the 512-token Llama prompt took 12.2 ms more than the cut step before it,
 against an expected 4.0 to 5.5. Those two steps are 64 positions apart, and
 `slm_gqa_w8`, which Llama's attention runs on, takes time in proportion to the
-position: about 8.4 µs per position and layer on average, 8.6 ms for 64
-positions and 16 layers. That leaves 3.6 ms, 1 ms less than the 4.6. No
-measurement explains that last millisecond.
+position: 8.4 µs per position and layer from position 0 to 128, and about
+9.5 µs from 128 to 384, where one of the two steps ran under the profiler and
+the other did not. For 64 positions and 16 layers that is 8.6 to 9.8 ms. It
+leaves 2.4 to 3.6 ms for the norm and head, 1 to 2 ms less than the 4.6. No
+measurement explains that difference. A comparison at equal positions (one
+more prompt, of 536 tokens) was prepared but not run.
 
 ### Barriers and drains
 
