@@ -63,6 +63,10 @@ pub enum SessionState {
     Stopped,
     /// Slot released; subsequent operations return errors.
     Closed,
+    /// The task that held the session was killed without its cleanup
+    /// (#1641). Only a [`SessionSnapshot`] has this state: the session
+    /// itself is lost, and its slot waits to be closed.
+    NeedsReload,
 }
 
 /// Where a session's forward steps run. Chosen at `slm launch`
@@ -600,10 +604,16 @@ pub enum SlotError {
     Empty,
     /// A prompt holds the session.
     Busy,
+    /// The session was lost with a killed task (#1641): close the slot
+    /// ([`discard_lost_seq`]) and open a new one.
+    NeedsReload,
 }
 
 /// Slot record for a session that's out on a [`SessionLease`].
 struct Leased {
+    /// The task that has it (`kill_defer_task_token`), for
+    /// [`recover_killed`].
+    holder: u64,
     stop: Arc<AtomicBool>,
     telemetry: Arc<Telemetry>,
     snapshot: SessionSnapshot,
@@ -613,6 +623,9 @@ enum Slot {
     Empty,
     Ready(Session),
     Leased(Leased),
+    /// The lease's holder was killed and never gave the session back. The
+    /// record stays, so the slot still answers for the session it was.
+    Lost(Leased),
 }
 
 const EMPTY_SLOT: Slot = Slot::Empty;
@@ -626,7 +639,7 @@ fn slot_is(slot: &Slot, seq: u64) -> bool {
     seq == 0
         || match slot {
             Slot::Ready(s) => s.open_seq == seq,
-            Slot::Leased(l) => l.snapshot.open_seq == seq,
+            Slot::Leased(l) | Slot::Lost(l) => l.snapshot.open_seq == seq,
             Slot::Empty => false,
         }
 }
@@ -688,7 +701,55 @@ pub fn remove_seq(index: usize, seq: u64) -> Result<Session, SlotError> {
             slots[index] = leased;
             Err(SlotError::Busy)
         }
+        lost @ Slot::Lost(_) => {
+            slots[index] = lost;
+            Err(SlotError::NeedsReload)
+        }
     }
+}
+
+/// Free the slot at `index` if its session was lost with a killed task and
+/// is the one opened as `seq` (0: any). Returns whether it did.
+pub fn discard_lost_seq(index: usize, seq: u64) -> bool {
+    if index >= SLM_MAX_SESSIONS {
+        return false;
+    }
+    let lost = {
+        let _g = SESSION_LOCK.lock_irqsave();
+        // SAFETY: lock held.
+        let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
+        if !matches!(slots[index], Slot::Lost(_)) || !slot_is(&slots[index], seq) {
+            return false;
+        }
+        core::mem::replace(&mut slots[index], Slot::Empty)
+    };
+    drop(lost); // its Arc clones, released outside the lock
+    true
+}
+
+/// Mark every session whose holder was killed as lost (#1641). The session
+/// was on that task's stack, in an unknown state: it can't be put back, and
+/// its memory (KV cache, GPU program) is not freed. Returns the slots marked,
+/// one bit each. Takes the table lock only.
+pub fn recover_killed() -> u32 {
+    let mut marked = 0u32;
+    let _g = SESSION_LOCK.lock_irqsave();
+    // SAFETY: lock held.
+    let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
+    for (i, slot) in slots.iter_mut().enumerate() {
+        if !matches!(slot, Slot::Leased(l) if crate::kernel_ffi::task_gone(l.holder)) {
+            continue;
+        }
+        if let Slot::Leased(mut l) = core::mem::replace(slot, Slot::Empty) {
+            l.snapshot.busy = false;
+            l.snapshot.state = SessionState::NeedsReload;
+            // `slm stats` must not show a prompt running for ever.
+            l.telemetry.prompt_lost(StopReason::Stopped as u32, l.snapshot.kv_len);
+            *slot = Slot::Lost(l);
+            marked |= 1 << i;
+        }
+    }
+    marked
 }
 
 /// Run a closure against the session at `index` while the table lock
@@ -722,6 +783,7 @@ where
         Slot::Ready(session) => Ok(f(session)),
         Slot::Empty => Err(SlotError::Empty),
         Slot::Leased(_) => Err(SlotError::Busy),
+        Slot::Lost(_) => Err(SlotError::NeedsReload),
     }
 }
 
@@ -792,6 +854,7 @@ pub fn checkout_seq(index: usize, seq: u64) -> Result<SessionLease, SlotError> {
             snapshot.busy = true;
             snapshot.state = SessionState::Decoding;
             slots[index] = Slot::Leased(Leased {
+                holder: crate::kernel_ffi::task_token(),
                 stop: session.stop_flag.clone(),
                 telemetry: session.telemetry.clone(),
                 snapshot,
@@ -802,6 +865,10 @@ pub fn checkout_seq(index: usize, seq: u64) -> Result<SessionLease, SlotError> {
         leased @ Slot::Leased(_) => {
             slots[index] = leased;
             Err(SlotError::Busy)
+        }
+        lost @ Slot::Lost(_) => {
+            slots[index] = lost;
+            Err(SlotError::NeedsReload)
         }
     }
 }
@@ -830,7 +897,7 @@ pub fn request_stop_seq(index: usize, seq: u64) -> Result<bool, SlotError> {
             leased.stop.store(true, Ordering::Release);
             Ok(true)
         }
-        Slot::Ready(_) => Ok(false),
+        Slot::Ready(_) | Slot::Lost(_) => Ok(false),
         Slot::Empty => Err(SlotError::Empty),
     }
 }
@@ -846,7 +913,7 @@ pub fn snapshot(index: usize) -> Option<SessionSnapshot> {
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     match &slots[index] {
         Slot::Ready(session) => Some(session.snapshot()),
-        Slot::Leased(leased) => Some(leased.snapshot),
+        Slot::Leased(leased) | Slot::Lost(leased) => Some(leased.snapshot),
         Slot::Empty => None,
     }
 }
@@ -863,7 +930,7 @@ pub fn telemetry(index: usize) -> Option<Arc<Telemetry>> {
     let slots = unsafe { &*core::ptr::addr_of!(SESSIONS) };
     match &slots[index] {
         Slot::Ready(session) => Some(session.telemetry.clone()),
-        Slot::Leased(leased) => Some(leased.telemetry.clone()),
+        Slot::Leased(leased) | Slot::Lost(leased) => Some(leased.telemetry.clone()),
         Slot::Empty => None,
     }
 }
@@ -909,7 +976,7 @@ pub fn abandon_lease_for_test(index: usize) {
         // SAFETY: lock held.
         let slots = unsafe { &mut *core::ptr::addr_of_mut!(SESSIONS) };
         match &slots[index] {
-            Slot::Leased(_) => core::mem::replace(&mut slots[index], Slot::Empty),
+            Slot::Leased(_) | Slot::Lost(_) => core::mem::replace(&mut slots[index], Slot::Empty),
             _ => Slot::Empty,
         }
     };
@@ -1126,6 +1193,44 @@ mod tests {
         assert!(try_with_session_seq(idx, 0, |_| ()).is_ok(), "0 means any");
         remove_seq(idx, now).expect("remove its own");
         assert_eq!(open_seq(idx), 0);
+    }
+
+    /// #1641: a lease whose holder was killed becomes a slot that refuses
+    /// every use with `NeedsReload` until it is closed; a live holder's
+    /// lease is left alone.
+    #[test]
+    fn a_killed_holders_session_needs_a_reload() {
+        use crate::test_ffi_stubs::fake_task;
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let idx = insert(make_session()).expect("insert");
+        let seq = open_seq(idx);
+        fake_task::become_task(0x1641_0011);
+        let lease = checkout(idx).expect("checkout");
+        assert_eq!(recover_killed(), 0, "the holder lives");
+        assert!(matches!(checkout(idx), Err(SlotError::Busy)));
+        assert!(!discard_lost_seq(idx, 0), "a running prompt's slot stays");
+
+        core::mem::forget(lease); // a killed task drops nothing
+        fake_task::become_task(0x1641_0012);
+        fake_task::kill(0x1641_0011);
+        assert_eq!(recover_killed(), 1 << idx);
+        assert_eq!(recover_killed(), 0, "once");
+        let snap = snapshot(idx).expect("the slot still answers");
+        assert_eq!((snap.busy, snap.state), (false, SessionState::NeedsReload));
+        assert!(matches!(checkout(idx), Err(SlotError::NeedsReload)));
+        assert!(matches!(remove(idx), Err(SlotError::NeedsReload)));
+        assert_eq!(try_with_session(idx, |s| s.reset()), Err(SlotError::NeedsReload));
+        assert!(!model_busy(snap.model_handle), "no prompt uses the model");
+        assert_eq!(open_seq(idx), seq);
+        assert_eq!(count(), 1);
+
+        assert!(!discard_lost_seq(idx, seq + 1), "another session's number");
+        assert!(discard_lost_seq(idx, seq));
+        assert_eq!(count(), 0);
+        assert_eq!(insert(make_session()), Some(idx), "the slot is free again");
+        remove(idx).expect("remove");
     }
 
     /// The lock must be free while a prompt holds the session, or `slm

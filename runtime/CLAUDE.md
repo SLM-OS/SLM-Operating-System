@@ -237,6 +237,19 @@ let _g = LOCK.lock_yielding();      // task context only: spins, yield()s, then 
 | `try_lock` | unchanged | a caller that must not wait (an IRQs-off reader of a long-held lock) |
 | `lock_yielding` | unchanged (on) | sections that allocate or run long; task context only |
 
+A guard does not drop when its task is killed (`panic = "abort"`, no
+unwinding). `lock_yielding` therefore records the holder's task token
+(`kernel_ffi::task_token()`: slot and generation) in the lock word, and
+`take_over_gone()` takes the lock over only when that task no longer exists
+(#1641). The caller must then repair what the dead holder may have left
+half-changed: `slm::registry` empties a slot whose `SlotWrite` was open. Only
+`slm::registry` and the prompt gate (`ffi_cb::HOLDER`) are recovered this
+way. Running in `kernel_ffi::kill_deferred` only delays a kill: after the
+bound the task is stopped where it is, and any other `lock_yielding` lock it
+holds then stays held, with its waiters asleep for ever. No SLM section takes
+another one today; a new one needs its own recovery in
+`rust_slm_recover_killed()`.
+
 `lock_yielding` yields 16 times (`SLEEP_AFTER_YIELDS`), then sleeps 1 ms
 per attempt: the scheduler is strict priority per CPU, so a waiter that
 only yields starves a lower-priority holder on its CPU
