@@ -140,6 +140,16 @@ static void test_ctl(void)
     CHECK(event_wait_ctl(~0ull, 8u) == ((~0ull & ~0x200F8ull) | 0x80u));
 }
 
+/* `nvgpu wait` adds up pauses for as long as the board is up. */
+static void test_us(void)
+{
+    CHECK(event_wait_us(512u, 31250000u) == 16u);
+    CHECK(event_wait_us(31250000u * 3ull / 2u, 31250000u) == 1500000u);
+    /* 30 days: counts * 1000000 does not fit in 64 bits. */
+    CHECK(event_wait_us(31250000u * 2592000ull, 31250000u) == 2592000000000ull);
+    CHECK(event_wait_us(512u, 0u) == 0u);
+}
+
 /* yield() leaves the event register set. The wait must still sleep, once. */
 static void test_stale_event_is_consumed(void)
 {
@@ -183,6 +193,7 @@ int main(void)
 {
     test_evnti();
     test_ctl();
+    test_us();
     test_stale_event_is_consumed();
     test_interrupt_anywhere();
     if (failures) {

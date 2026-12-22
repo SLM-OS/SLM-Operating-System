@@ -6036,6 +6036,7 @@ int cmd_telemetry(int argc, char *argv[])
 #include "oplib_dispatch.h"
 #include "oplib_cold.h"
 #include "slm_prog.h"           /* slm_prog_vm_lock_stats (#1173) */
+#include "event_wait.h"         /* event_wait_us (#1543) */
 /* cache_clean_range / pmm_alloc_page are already pulled in via the
  * earlier `gpu/gpu.h` and top-level `pmm.h` includes. Don't add
  * `cache.h` here — gpu.h declares cache_clean_range as
@@ -7630,10 +7631,11 @@ int cmd_nvgpu(int argc, char *argv[])
     if (strcmp(argv[1], "wait") == 0) {
         /* `nvgpu wait` - do the pauses between polls of a GPU step last
          * (#1543)? The mean is close to 16 us when they do and near 0 when
-         * the WFE returns at once. */
+         * the WFE returns at once. A task preempted in a pause adds the time
+         * it was off the CPU, so read it on an otherwise idle board. */
         struct slm_prog_wait_stats ws;
         slm_prog_wait_stats(&ws);
-        uint64_t us = ws.counts * 1000000u / timer_get_frequency();
+        uint64_t us = event_wait_us(ws.counts, timer_get_frequency());
         uint64_t mean_x10 = ws.waits ? us * 10u / ws.waits : 0u;
         shell_printf("gpu wait: %lu pauses, %lu ms asleep, mean %lu.%lu us\r\n",
                      (unsigned long)ws.waits, (unsigned long)(us / 1000u),

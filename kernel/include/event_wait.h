@@ -58,6 +58,14 @@ static inline uint64_t event_wait_ctl(uint64_t ctl, unsigned evnti)
            ((uint64_t)evnti << CNTKCTL_EVNTI_SHIFT);
 }
 
+/* Timer counts as microseconds. counts * 1000000 would overflow after 6.8
+ * days at 31.25 MHz, so the whole seconds are converted on their own. */
+static inline uint64_t event_wait_us(uint64_t counts, uint64_t freq_hz)
+{
+    if (freq_hz == 0u) return 0u;
+    return counts / freq_hz * 1000000u + counts % freq_hz * 1000000u / freq_hz;
+}
+
 /* The host test defines this and supplies its own ew_* functions. */
 #if !defined(EVENT_WAIT_MODEL)
 
