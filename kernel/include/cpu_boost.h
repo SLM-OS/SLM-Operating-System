@@ -147,8 +147,9 @@ int cpu_boost_start(const struct cpu_boost_config *cfg);
 
 /* Start the governor again if it was killed. Called by cpu_supervisor on the
  * Pi 5, once a second when CPU 0 has time for a LOW task, and by the fan
- * task on the Jetson, every 2 s. The state survives, so a raised clock is
- * still put back. */
+ * task on the Jetson, every 2 s; without that task nothing replaces it. Does
+ * nothing before cpu_boost_start() made the first one. The state survives, so
+ * a raised clock is still put back. */
 void cpu_boost_keepalive(void);
 
 /* ---- Modes (`clocks` shell command) ---- */
@@ -175,10 +176,13 @@ void cpu_boost_count_change(void);
 
 void cpu_boost_get_status(struct cpu_boost_status *out);
 
-/* The rate a prompt runs `domain` at, for figures worked out after it ended,
- * when the clock may be low again. In AUTO that is the domain's high rate;
- * otherwise, or for a domain the governor does not have, `now_hz`. */
-uint64_t cpu_boost_prompt_rate(const char *domain, uint64_t now_hz);
+/* The rate the last inference ran `domain` at, for figures worked out after it
+ * ended, when the clock may be low again. Pass the current rate in *hz. In
+ * AUTO it becomes the one read back after the last raise. False if there is
+ * none, because the raise failed or none was made in this mode: *hz is then
+ * still the current rate. In the other modes, and for a domain the governor
+ * does not have, the current rate is the answer. */
+bool cpu_boost_prompt_rate(const char *domain, uint64_t *hz);
 
 #if defined(PLATFORM_RASPI5)
 extern const struct cpu_boost_config cpu_boost_pi5_config;
@@ -193,6 +197,9 @@ const struct cpu_boost_config *cpu_boost_tegra_config(void);
 uint32_t cpu_boost_begin_as_for_test(struct task *t);
 /* The governor task, NULL if it is not alive. */
 struct task *cpu_boost_governor_for_test(void);
+/* Back to the moment in cpu_boost_start() before the governor exists. Kill it
+ * first. */
+void cpu_boost_forget_governor_for_test(void);
 /* Use `ms` instead of CPU_BOOST_PERIOD_MS, to keep the tests short. */
 void cpu_boost_set_period_for_test(uint32_t ms);
 /* Kill the governor, remove the backend and clear every counter. Makes no

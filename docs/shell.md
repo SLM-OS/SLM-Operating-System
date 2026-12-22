@@ -499,7 +499,13 @@ one boot, 2026-12-22, two runs of 48-49 dispatches each).
 `clocks fixed` returns only when both clocks read back at their high rate. If
 one does not follow, or `cpu ndiv` has changed a CPU's clock, it prints `FAILED`
 and the mode is not fixed. A benchmark in fixed mode is valid if `clocks` still
-shows 0 clock changes afterwards.
+shows 0 clock changes afterwards. That number counts the governor's own changes
+and the EMC drops that the check every 2 s finds. It does not count a GPU clock
+that something else changed; the rates `clocks` prints show that, if it is still
+so when they are read.
+
+The governor makes every one of these changes, so `clocks fixed`, `clocks auto`
+and `clocks emc <MHz>` need it running. Without it they print `FAILED` and why.
 
 How it works: [jetson-bringup.md](jetson-bringup.md#clock-governor-39).
 

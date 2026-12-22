@@ -1678,11 +1678,12 @@ static int slm_stats(int argc, char *argv[])
 
     /* A BPMP query is too slow to make every plain `slm stats` pay for it. */
     uint64_t emc = 0, gpc = 0;
+    bool of_prompt = true;
     if (gpu || profile) {
         slm_prog_clocks(&emc, &gpc);
         /* The figures are about the prompt, not about the clocks since. */
-        emc = cpu_boost_prompt_rate("EMC", emc);
-        gpc = cpu_boost_prompt_rate("GPU", gpc);
+        const bool emc_known = cpu_boost_prompt_rate("EMC", &emc);
+        of_prompt = cpu_boost_prompt_rate("GPU", &gpc) && emc_known;
     }
     SlmTelemetryC t;
     if (rust_slm_telemetry(sid, gpc, &t) != 0) {
@@ -1690,6 +1691,10 @@ static int slm_stats(int argc, char *argv[])
         return -1;
     }
     slm_stats_print(sid, &t);
+    if (!of_prompt) {
+        shell_puts("  note     : no raised clock was read for the last inference; the\r\n"
+                   "             figures below use the clock as it is now\r\n");
+    }
     if (verbose) slm_stats_verbose(&t);
     if (profile) slm_stats_profile(&t);
     if (gpu) slm_stats_gpu(&t, emc, gpc);

@@ -128,7 +128,8 @@ struct boost_domain {
     bool raised;                /* a restore to saved_hz is owed */
     bool high;                  /* read back at its high rate since */
     uint32_t saved_hz;
-    uint32_t retry_ms;          /* wait before the next restore; 0: none failed */
+    uint32_t reached_hz;        /* read back after the last raise; 0: unknown */
+    uint32_t retry_ms;         /* wait before the next restore; 0: none failed */
     uint64_t retry_from;        /* when the last restore failed */
     /* Governor only: one line from here when a failure starts, not one per
      * prompt or per retry. Cleared by the next success. The mailbox driver
@@ -362,6 +363,13 @@ static void set_raised(struct boost_domain *d, uint32_t saved_hz)
     spin_unlock_irqrestore(&boost_lock, flags);
 }
 
+static void set_reached(struct boost_domain *d, uint32_t hz)
+{
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    d->reached_hz = hz;
+    spin_unlock_irqrestore(&boost_lock, flags);
+}
+
 static void set_high(struct boost_domain *d)
 {
     irq_flags_t flags = spin_lock_irqsave(&boost_lock);
@@ -411,6 +419,7 @@ static void raise_clock(struct boost_domain *d)
     uint32_t target = d->cfg->high_hz;
     uint32_t max = 0;
     throttle_done = false;
+    set_reached(d, 0);
     if (ops->get_max != NULL && ops->get_max(&max) == 0 && max != 0) {
         if (max >= target) {
             d->max_is_low = false;
@@ -435,6 +444,7 @@ static void raise_clock(struct boost_domain *d)
             return;
         }
         if (now >= target) {
+            set_reached(d, now);
             set_high(d);
             return;             /* already there: nothing to put back */
         }
@@ -450,6 +460,7 @@ static void raise_clock(struct boost_domain *d)
     }
     uint32_t now = 0;
     const int read_rc = ops->get_rate(&now);
+    set_reached(d, read_rc == 0 ? now : 0u);
     if (read_rc != 0 || now <= d->saved_hz) {
         raise_failed(d, "did not rise", read_rc);
         return;
@@ -609,6 +620,7 @@ static void forget_rates(void)
     for (uint32_t i = 0; i < boost.count; i++) {
         struct boost_domain *d = &boost.domains[i];
         d->high = false;
+        d->reached_hz = 0;
         if (d->cfg->low_hz != 0) {
             d->raised = true;
             d->saved_hz = d->cfg->low_hz;
@@ -830,9 +842,17 @@ static struct task *governor_if_alive(void)
     return g;
 }
 
+/* Only a governor that existed is replaced. None yet means that
+ * cpu_boost_start() is about to make it: on the Jetson the fan task, which
+ * calls this, starts first. If the new one cannot be created, `governor` still
+ * names the dead one and the next call tries again. */
 void cpu_boost_keepalive(void)
 {
-    if (boost.count != 0 && governor_if_alive() == NULL) {
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    const bool gone = boost.governor != NULL &&
+                      task_is_gone(boost.governor, boost.governor_generation);
+    spin_unlock_irqrestore(&boost_lock, flags);
+    if (gone) {
         WARN("cpu_boost: the governor task is gone, starting it again");
         (void)spawn_governor();
     }
@@ -872,15 +892,22 @@ void cpu_boost_get_status(struct cpu_boost_status *out)
     spin_unlock_irqrestore(&boost_lock, flags);
 }
 
-uint64_t cpu_boost_prompt_rate(const char *domain, uint64_t now_hz)
+bool cpu_boost_prompt_rate(const char *domain, uint64_t *hz)
 {
+    bool known = true;
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
     for (uint32_t i = 0; i < boost.count; i++) {
-        const struct cpu_boost_domain *d = boost.domains[i].cfg;
-        if (strcmp(d->name, domain) == 0 && boost.mode == CPU_BOOST_AUTO) {
-            return d->high_hz;
+        const struct boost_domain *d = &boost.domains[i];
+        if (boost.mode != CPU_BOOST_AUTO || strcmp(d->cfg->name, domain) != 0) {
+            continue;
+        }
+        known = d->reached_hz != 0;
+        if (known) {
+            *hz = d->reached_hz;
         }
     }
-    return now_hz;
+    spin_unlock_irqrestore(&boost_lock, flags);
+    return known;
 }
 
 /* ---- Pi 5 backend ---- */
@@ -941,6 +968,13 @@ struct task *cpu_boost_governor_for_test(void)
 void cpu_boost_set_period_for_test(uint32_t ms)
 {
     period_ms = ms;
+}
+
+void cpu_boost_forget_governor_for_test(void)
+{
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    boost.governor = NULL;
+    spin_unlock_irqrestore(&boost_lock, flags);
 }
 
 bool cpu_boost_reset_for_test(void)

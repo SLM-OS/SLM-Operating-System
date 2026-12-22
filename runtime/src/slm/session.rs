@@ -26,6 +26,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use crate::kernel_ffi::BoostUse;
 use crate::sync::RtLock;
 
 use crate::inference::ops_transformer::{RopePairing, RopeTable};
@@ -87,12 +88,15 @@ pub enum ForwardPath {
 }
 
 impl ForwardPath {
-    /// Whether a prompt on this path raises the clocks as one that computes
-    /// on the CPU (#1544). Not [`ForwardPath::Program`], where the CPU mostly
-    /// waits for the GPU; a program that fails mid-prompt finishes on the CPU
-    /// as the GPU prompt it began as.
-    pub fn steps_on_cpu(self) -> bool {
-        self != ForwardPath::Program
+    /// What a prompt on this path raises the clocks as (#1544, #39). On
+    /// [`ForwardPath::Program`] the CPU mostly waits for the GPU; a program
+    /// that fails mid-prompt finishes on the CPU as the GPU prompt it began
+    /// as.
+    pub fn boost_use(self) -> BoostUse {
+        match self {
+            ForwardPath::Program => BoostUse::PromptGpu,
+            ForwardPath::PerOp | ForwardPath::Cpu => BoostUse::PromptCpu,
+        }
     }
 }
 
@@ -1271,11 +1275,46 @@ mod tests {
         );
     }
 
+    /// Through the FFI the shell uses: the prompt registers before its first
+    /// step, so it may fail afterwards, as it does here without weights.
     #[test]
-    fn only_the_gpu_program_path_leaves_the_cpu_clock_alone() {
-        assert!(ForwardPath::Cpu.steps_on_cpu());
-        assert!(ForwardPath::PerOp.steps_on_cpu());
-        assert!(!ForwardPath::Program.steps_on_cpu());
+    fn a_prompt_raises_the_clocks_for_the_path_it_runs_on() {
+        use crate::test_ffi_stubs::fake_boost;
+        unsafe extern "C" fn stop(
+            _user: *mut core::ffi::c_void,
+            _id: u32,
+            _bytes: *const u8,
+            _len: usize,
+        ) -> i32 {
+            0
+        }
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let idx = insert(make_session()).expect("insert");
+        for (path, want) in [
+            (ForwardPath::Cpu, BoostUse::PromptCpu),
+            (ForwardPath::PerOp, BoostUse::PromptCpu),
+            (ForwardPath::Program, BoostUse::PromptGpu),
+        ] {
+            with_session(idx, |s| s.path = path).expect("slot");
+            fake_boost::clear();
+            // SAFETY: the text outlives the call; `stop` ignores `user`.
+            let _ = unsafe {
+                crate::rust_slm_prompt_ex(
+                    idx as u32,
+                    b"hi".as_ptr(),
+                    2,
+                    crate::SLM_PROMPT_RAW,
+                    1,
+                    stop,
+                    None,
+                    core::ptr::null_mut(),
+                )
+            };
+            assert_eq!(fake_boost::uses(), [want as u32], "{path:?}");
+        }
+        remove(idx).expect("remove");
     }
 
     #[test]

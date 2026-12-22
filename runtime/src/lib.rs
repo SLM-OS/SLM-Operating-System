@@ -664,10 +664,31 @@ mod test_ffi_stubs {
         0
     }
 
-    /// Host stubs for the clock boost (#1544): no clock on the host.
+    /// Host stubs for the clock boost (#1544): no clock on the host, only a
+    /// record of what was asked for.
     #[no_mangle]
-    pub extern "C" fn cpu_boost_begin_for(_use: u32) -> u32 {
+    pub extern "C" fn cpu_boost_begin_for(use_: u32) -> u32 {
+        fake_boost::record(use_);
         0
+    }
+
+    /// What this test thread raised the clocks for. Thread-local: tests run
+    /// in parallel.
+    pub mod fake_boost {
+        use std::cell::RefCell;
+        use std::vec::Vec;
+        std::thread_local! {
+            static USES: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+        }
+        pub fn record(use_: u32) {
+            USES.with(|u| u.borrow_mut().push(use_));
+        }
+        pub fn clear() {
+            USES.with(|u| u.borrow_mut().clear());
+        }
+        pub fn uses() -> Vec<u32> {
+            USES.with(|u| u.borrow().clone())
+        }
     }
 
     #[no_mangle]
@@ -8083,11 +8104,7 @@ fn prompt_in_kill_section(
             // Full clocks for the prefill and the decode (#1544, #39).
             // Declared after the lease, so it ends before the session is
             // free again.
-            let _boost = kernel_ffi::CpuBoost::new(if lease.path.steps_on_cpu() {
-                kernel_ffi::BoostUse::PromptCpu
-            } else {
-                kernel_ffi::BoostUse::PromptGpu
-            });
+            let _boost = kernel_ffi::CpuBoost::new(lease.path.boost_use());
             match slm::decoder::run_prompt(&mut lease, prompt_str, cfg, ffi_cb_trampoline) {
                 Some(_) => 0,
                 None => -1,

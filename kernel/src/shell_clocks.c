@@ -131,7 +131,7 @@ static void clocks_print_governor(void)
                  modes[s.mode], (unsigned)s.changes);
     const char *what = "clocks lowered";
     if (!s.governor_alive) {
-        what = "KILLED, replaced within 2 s";
+        what = "KILLED; the fan task, if it runs, replaces it within 2 s";
     } else if (s.mode == CPU_BOOST_FIXED) {
         what = "holding the clocks high";
     } else if (s.mode == CPU_BOOST_MANUAL) {

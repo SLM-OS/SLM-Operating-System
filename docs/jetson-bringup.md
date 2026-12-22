@@ -364,6 +364,11 @@ CPU clock on the Pi 5) lowers both when nothing needs them:
   from the stored state. If it cannot start, or BPMP does not answer, the clocks
   stay as boot left them. If the GPU was not powered up at boot, only the EMC is
   governed.
+- **Limit: only the fan task replaces it.** If the fan driver or its task did
+  not start (a `[WARN] fan:` line at boot), a killed governor stays dead, the
+  clocks stay as they were and `clocks fixed`, `auto` and `emc` fail until a
+  reboot. A fault that halts the last CPU stops both tasks with the same
+  result, and `clocks` cannot tell: it still shows the governor as running.
 
 Measured on jetson-nano-1 at 7956785f, one cold boot, 2026-12-22:
 
