@@ -273,9 +273,10 @@ static uint32_t reap_holders_locked(void)
  *   idle loop out: busy. That includes net_pump during traffic and a component
  *   that polls with yield().
  * - A CPU that takes no ticks is not busy, whatever runs there. That leaves out
- *   CPUs that are off, halted by a fault, or not started; with
- *   JETSON_HW_TICK=OFF, a secondary waiting in its idle WFE, and also a task
- *   there that never yields, which this misses.
+ *   CPUs that are off, halted by a fault, or not started. With
+ *   JETSON_HW_TICK=OFF schedule() makes the ticks, at most one per call: a CPU
+ *   waiting in its idle loop takes none, a task that yields is seen, and one
+ *   that never yields is missed.
  *
  * Each count is one aligned 32-bit word that its CPU writes with one store and
  * this loads with one load: it cannot tear, and an old value is only an earlier

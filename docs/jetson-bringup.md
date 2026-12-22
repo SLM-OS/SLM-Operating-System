@@ -360,9 +360,11 @@ They are raised in the order of the table and lowered in the reverse order.
 - **Components that poll** count as busy while they do. The echo service polls
   with `yield()` for up to 60 s, the listener for up to 30 s without a message
   (`kernel/src/component_runtime.c`).
-- **No false "busy".** A CPU without timer ticks is never busy: one that is
-  offline or halted, and CPUs 1-5 in a `JETSON_HW_TICK=OFF` build, where only
-  CPU 0 can raise the clocks this way.
+- **No false "busy".** A CPU without timer ticks is never busy, for example one
+  that is offline or halted. In a `JETSON_HW_TICK=OFF` build the ticks are made in
+  `schedule()`: a CPU waiting in its idle loop takes none, a task that polls with
+  `yield()` is seen, and one that computes without yielding is missed, so the
+  clocks stay low for it.
 - **What does not raise the GPU:** the scheduling and eviction policies on it,
   and everything that is not inference. Measure those with `clocks fixed`.
 - **Cost.** The governor reads two counters per CPU and the timer once or twice
