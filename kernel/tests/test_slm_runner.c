@@ -744,6 +744,7 @@ static void test_runner_does_not_adopt_a_reused_session_id(void)
     bus_end();
 }
 
+#if defined(ENABLE_BOOT_TESTS)      /* the short wait is a test hook */
 /* #1641: a task that ran a prompt on the runner's session is killed by force
  * and the session is lost. The runner opens a new one for the next prompt. */
 static volatile bool stuck_in_cb;
@@ -801,6 +802,8 @@ static void test_runner_reopens_a_session_lost_with_a_killed_task(void)
     TEST_ASSERT_EQUAL_INT(0, shell_execute("slm runner stop"));
     bus_end();
 }
+
+#endif /* ENABLE_BOOT_TESTS */
 
 /* #475 W9: a second start while the first is still bringing the runner up
  * is refused, instead of re-running the component under it. */
@@ -1611,7 +1614,9 @@ int test_suite_slm_runner(void)
     RUN_BUS_TEST(test_runner_runs_at_the_shells_priority);
     RUN_BUS_TEST(test_runner_line_prints_before_the_prompt);
     RUN_BUS_TEST(test_runner_does_not_adopt_a_reused_session_id);
+#if defined(ENABLE_BOOT_TESTS)
     RUN_BUS_TEST(test_runner_reopens_a_session_lost_with_a_killed_task);
+#endif
     RUN_BUS_TEST(test_runner_start_is_serialized);
     RUN_BUS_TEST(test_component_run_refused_while_runner_stops);
     RUN_BUS_TEST(test_slow_reader_gets_every_token_in_order);

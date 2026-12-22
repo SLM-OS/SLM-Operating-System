@@ -1005,8 +1005,8 @@ static void test_leaked_kill_keeps_the_request(void)
     job_go = true;
     TEST_ASSERT_TRUE(test_wait_flag("section tried", &job.done, TEST_WAIT_S(3)) >= 0);
     TEST_ASSERT_EQUAL_INT(TASK_KILL_LEAKED, rc);
-    TEST_ASSERT_TRUE(pending);
     TEST_ASSERT_FALSE_MESSAGE(entered_section, "a TERMINATED task opened a section");
+    TEST_ASSERT_TRUE(pending);
     for (uint32_t i = 0; i < 3000u && !job_task_is_gone(NULL); i++) {
         (void)task_destroy_gen(job.task, job.generation);
         task_sleep_ms(1);
