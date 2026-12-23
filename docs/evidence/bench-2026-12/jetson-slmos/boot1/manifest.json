@@ -133,16 +133,16 @@
    "sha256": "718279f4374099ae192abb5e9c5eba6ec3273cf183a08dae3e5cf9547d780911"
   },
   "net-help.txt": {
-   "bytes": 774,
-   "sha256": "6a6c032669cf58c888f71027f8ad89cfac759d9ce1cc61cc6ad9edcfc2e7d78d"
+   "bytes": 750,
+   "sha256": "8acbc962c480b22b2edd666941c0bcaa78aa412b776956288a12a1fc3448a426"
   },
   "policy-boot1.txt": {
    "bytes": 89973,
    "sha256": "33749da495e22bf745e8502628560074e7db1a03dbe03bbd5fbe362580f2b098"
   },
   "qwen-boot1.txt": {
-   "bytes": 129467,
-   "sha256": "4e6070c2afa4d656be6b4ee3d774edee6a0005df7bc732c8462ec774de68994f"
+   "bytes": 129152,
+   "sha256": "dc5351dbe46b7f2b0bf0320bda2669b6266e873b6a726a6a312a57140f276350"
   },
   "slm-help.txt": {
    "bytes": 1523,

@@ -1,0 +1,140 @@
+kernel/sched/sched.c: data symbols 27/27, layout same
+kernel/sched/sched.c: .rodata contents same
+kernel/sched/sched.c: .data contents same
+  schedule +0xd60: .rodata.str1.8+0x4a8 -> .rodata.str1.8+0x4f0, both "schedule: terminated/destroyed task selected as next (CPU %u, task '%s', state=%d)"
+  schedule +0xd70: .rodata.str1.8+0x4a8 -> .rodata.str1.8+0x4f0, both "schedule: terminated/destroyed task selected as next (CPU %u, task '%s', state=%d)"
+  schedule +0xd78: .rodata.str1.8+0x500 -> .rodata.str1.8+0x548, both "\nstack overflow: SP is outside current task's stack\n  current id=%u name='%s' live_sp=0x%lx but stack=[0x%lx..0x%lx)\n  next id=%u name='%s'\n"
+  schedule +0xd84: .rodata.str1.8+0x500 -> .rodata.str1.8+0x548, both "\nstack overflow: SP is outside current task's stack\n  current id=%u name='%s' live_sp=0x%lx but stack=[0x%lx..0x%lx)\n  next id=%u name='%s'\n"
+  schedule +0xd94: .rodata.str1.8+0x590 -> .rodata.str1.8+0x5d8, both "stack overflow: refusing to switch_to with SP outside current task's [stack_base, stack_top]"
+  schedule +0xd98: .rodata.str1.8+0x590 -> .rodata.str1.8+0x5d8, both "stack overflow: refusing to switch_to with SP outside current task's [stack_base, stack_top]"
+  schedule: 872 instructions, 857 same, 9 branch, 6 string, 0 unexplained; linked: 41 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  sched_finish_switch: 4 instructions, 4 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  yield: 1 instructions, 1 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  scheduler_add_task: UNEXPLAINED length 127 / 28
+  pick_next_task: 25 instructions, 25 same, 0 branch, 0 string, 0 unexplained; linked: 3 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  pick_ready_locked: 37 instructions, 37 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  remove_from_cpu_queue_locked: 35 instructions, 35 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  add_to_cpu_queue_locked: 54 instructions, 54 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  update_deadline_boost: 83 instructions, 83 same, 0 branch, 0 string, 0 unexplained; linked: 5 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  spin_unlock: 8 instructions, 8 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  scheduler_add_task_to_cpu.part.0: UNEXPLAINED length 126 / 0
+  sched_ai_record_completion: 52 instructions, 52 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  scheduler_terminate_task +0xe8: .rodata.str1.8+0x390 -> .rodata.str1.8+0x3d8, both "[WARN] scheduler_terminate_task: task '%s' (id=%u, state=%d) %s; left as it is, task_destroy will refuse the slot\n"
+  scheduler_terminate_task +0xec: .rodata.str1.8+0x2f0 -> .rodata.str1.8+0x338, both 'is BLOCKED but not linked in its wait'
+  scheduler_terminate_task +0xf0: .rodata.str1.8+0x2d0 -> .rodata.str1.8+0x318, both 'has a corrupt assigned_cpu'
+  scheduler_terminate_task +0xfc: .rodata.str1.8+0x2f0 -> .rodata.str1.8+0x338, both 'is BLOCKED but not linked in its wait'
+  scheduler_terminate_task +0x104: .rodata.str1.8+0x390 -> .rodata.str1.8+0x3d8, both "[WARN] scheduler_terminate_task: task '%s' (id=%u, state=%d) %s; left as it is, task_destroy will refuse the slot\n"
+  scheduler_terminate_task +0x108: .rodata.str1.8+0x2d0 -> .rodata.str1.8+0x318, both 'has a corrupt assigned_cpu'
+  scheduler_terminate_task +0x130: .rodata.str1.8+0x338 -> .rodata.str1.8+0x380, both "scheduler_terminate_task: refusing to terminate idle task (task='%s', cpu_affinity=%u)"
+  scheduler_terminate_task +0x13c: .rodata.str1.8+0x338 -> .rodata.str1.8+0x380, both "scheduler_terminate_task: refusing to terminate idle task (task='%s', cpu_affinity=%u)"
+  scheduler_terminate_task +0x204: .rodata.str1.8+0x408 -> .rodata.str1.8+0x450, both "[WARN] scheduler_terminate_task: task '%s' (id=%u) did not settle in 1 s (state=%d, wait kind %u, %s); left as it is, task_destroy will refuse the slot\n"
+  scheduler_terminate_task +0x20c: .rodata.str1.8+0x328 -> .rodata.str1.8+0x370, both 'in transit'
+  scheduler_terminate_task +0x214: .rodata.str1.8+0x328 -> .rodata.str1.8+0x370, both 'in transit'
+  scheduler_terminate_task +0x220: .rodata.str1.8+0x318 -> .rodata.str1.8+0x360, both 'wait lock busy'
+  scheduler_terminate_task +0x224: .rodata.str1.8+0x408 -> .rodata.str1.8+0x450, both "[WARN] scheduler_terminate_task: task '%s' (id=%u) did not settle in 1 s (state=%d, wait kind %u, %s); left as it is, task_destroy will refuse the slot\n"
+  scheduler_terminate_task +0x228: .rodata.str1.8+0x318 -> .rodata.str1.8+0x360, both 'wait lock busy'
+  scheduler_terminate_task: 147 instructions, 132 same, 1 branch, 14 string, 0 unexplained; linked: 29 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  steal_pdwin_clear: 123 instructions, 123 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  steal_pdwin_set: 98 instructions, 98 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/sched/task.c: data symbols 5/5, layout same
+kernel/sched/task.c: .rodata contents same
+kernel/sched/task.c: .data contents same
+  task_block_begin: 16 instructions, 16 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_wake_locked: 13 instructions, 13 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_create_with_priority: 153 instructions, 153 same, 0 branch, 0 string, 0 unexplained; linked: 14 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_exit: 28 instructions, 28 same, 0 branch, 0 string, 0 unexplained; linked: 11 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_current: 25 instructions, 25 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_current_on_cpu: 10 instructions, 10 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_destroy_gen: 3 instructions, 3 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_set_current: 15 instructions, 15 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/arch/arm64/context.S: data symbols 0/0, layout same
+kernel/arch/arm64/context.S: .rodata contents same
+kernel/arch/arm64/context.S: .data contents same
+  switch_to: 72 instructions, 72 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/drivers/timer.c: data symbols 3/3, layout same
+kernel/drivers/timer.c: .rodata contents same
+kernel/drivers/timer.c: .data contents same
+  timer_get_count: 2 instructions, 2 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/mm/pmm.c: data symbols 12/12, layout same
+kernel/mm/pmm.c: .rodata contents same
+kernel/mm/pmm.c: .data contents same
+  pmm_alloc_pages +0x1d4: .rodata.str1.8+0xaf0 -> .rodata.str1.8+0xaf8, both '[WARN] PMM: Cannot allocate %u pages (order %u)\n'
+  pmm_alloc_pages +0x1e0: .rodata.str1.8+0xaf0 -> .rodata.str1.8+0xaf8, both '[WARN] PMM: Cannot allocate %u pages (order %u)\n'
+  pmm_alloc_pages +0x214: .rodata.str1.8+0x998 -> .rodata.str1.8+0x9a0, both 'free_list_pop'
+  pmm_alloc_pages +0x220: .rodata.str1.8+0x998 -> .rodata.str1.8+0x9a0, both 'free_list_pop'
+  pmm_alloc_pages +0x238: .rodata.str1.8+0x9a8 -> .rodata.str1.8+0x9b0, both 'PMM: order %u free list head 0x%lx has next link 0x%lx with %lu blocks counted (free-list corruption, #1207)'
+  pmm_alloc_pages +0x24c: .rodata.str1.8+0x9a8 -> .rodata.str1.8+0x9b0, both 'PMM: order %u free list head 0x%lx has next link 0x%lx with %lu blocks counted (free-list corruption, #1207)'
+  pmm_alloc_pages +0x254: .rodata.str1.8+0x960 -> .rodata.str1.8+0x968, both '[WARN] PMM: Requested %u pages exceeds max order\n'
+  pmm_alloc_pages +0x25c: .rodata.str1.8+0x960 -> .rodata.str1.8+0x968, both '[WARN] PMM: Requested %u pages exceeds max order\n'
+  pmm_alloc_pages +0x308: .rodata.str1.8+0x938 -> .rodata.str1.8+0x940, both '[ERROR] %s:%d: PMM not initialized\n'
+  pmm_alloc_pages +0x314: .rodata.str1.8+0x938 -> .rodata.str1.8+0x940, both '[ERROR] %s:%d: PMM not initialized\n'
+  pmm_alloc_pages +0x364: .rodata.str1.8+0xa18 -> .rodata.str1.8+0xa20, both '\n[pmm-verify] order %u: count %lu without a list at %lu ms (%u finding(s) reported before this; last suite boundary: %s)\n'
+  pmm_alloc_pages +0x36c: .rodata.str1.8+0xa18 -> .rodata.str1.8+0xa20, both '\n[pmm-verify] order %u: count %lu without a list at %lu ms (%u finding(s) reported before this; last suite boundary: %s)\n'
+  pmm_alloc_pages +0x384: .rodata.str1.8+0xa98 -> .rodata.str1.8+0xaa0, both 'PMM: order %u free list is empty but its count is %lu (free-list corruption, #1207)'
+  pmm_alloc_pages +0x390: .rodata.str1.8+0xa98 -> .rodata.str1.8+0xaa0, both 'PMM: order %u free list is empty but its count is %lu (free-list corruption, #1207)'
+  pmm_alloc_pages: 235 instructions, 221 same, 0 branch, 14 string, 0 unexplained; linked: 29 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  pmm_free_pages +0x90: .rodata.str1.8+0xc30 -> .rodata.str1.8+0xc38, both '[ERROR] %s:%d: PMM: Address 0x%lx not aligned for order %u\n'
+  pmm_free_pages +0x9c: .rodata.str1.8+0xc30 -> .rodata.str1.8+0xc38, both '[ERROR] %s:%d: PMM: Address 0x%lx not aligned for order %u\n'
+  pmm_free_pages +0xb0: .rodata.str1.8+0xb98 -> .rodata.str1.8+0xba0, both '[ERROR] %s:%d: PMM: Invalid free address 0x%lx\n'
+  pmm_free_pages +0xbc: .rodata.str1.8+0xb98 -> .rodata.str1.8+0xba0, both '[ERROR] %s:%d: PMM: Invalid free address 0x%lx\n'
+  pmm_free_pages +0x1e0: .rodata.str1.8+0x938 -> .rodata.str1.8+0x940, both '[ERROR] %s:%d: PMM not initialized\n'
+  pmm_free_pages +0x1ec: .rodata.str1.8+0x938 -> .rodata.str1.8+0x940, both '[ERROR] %s:%d: PMM not initialized\n'
+  pmm_free_pages +0x278: .rodata.str1.8+0xc70 -> .rodata.str1.8+0xc78, both '[WARN] PMM: Double-free detected at 0x%lx\n'
+  pmm_free_pages +0x284: .rodata.str1.8+0xc70 -> .rodata.str1.8+0xc78, both '[WARN] PMM: Double-free detected at 0x%lx\n'
+  pmm_free_pages +0x2cc: .rodata.str1.8+0xca0 -> .rodata.str1.8+0xca8, both '[ERROR] %s:%d: PMM: free of %u pages at 0x%lx rejected: page 0x%lx is not allocated\n'
+  pmm_free_pages +0x2e0: .rodata.str1.8+0xca0 -> .rodata.str1.8+0xca8, both '[ERROR] %s:%d: PMM: free of %u pages at 0x%lx rejected: page 0x%lx is not allocated\n'
+  pmm_free_pages +0x2fc: .rodata.str1.8+0xbc8 -> .rodata.str1.8+0xbd0, both '[ERROR] %s:%d: PMM: Unaligned free address 0x%lx\n'
+  pmm_free_pages +0x308: .rodata.str1.8+0xbc8 -> .rodata.str1.8+0xbd0, both '[ERROR] %s:%d: PMM: Unaligned free address 0x%lx\n'
+  pmm_free_pages +0x360: .rodata.str1.8+0xc00 -> .rodata.str1.8+0xc08, both '[ERROR] %s:%d: PMM: Invalid free count %u\n'
+  pmm_free_pages +0x36c: .rodata.str1.8+0xc00 -> .rodata.str1.8+0xc08, both '[ERROR] %s:%d: PMM: Invalid free count %u\n'
+  pmm_free_pages: 230 instructions, 216 same, 0 branch, 14 string, 0 unexplained; linked: 33 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/mm/vmm.c: data symbols 20/20, layout same
+kernel/mm/vmm.c: .rodata contents same
+kernel/mm/vmm.c: .data contents same
+  vmm_boot_l1_pa: 3 instructions, 3 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  vmm_user_addrspace_switch: 6 instructions, 6 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/sched/smp.c: data symbols 14/14, layout DIFFERENT
+kernel/sched/smp.c: .rodata contents same
+kernel/sched/smp.c: .data contents same
+  cpu_logical_id: 17 instructions, 17 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  smp_notify_cpu: 60 instructions, 60 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  smp_wake_trace_note: 119 instructions, 119 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/sched/steal_deque.c: data symbols 0/0, layout same
+kernel/sched/steal_deque.c: .rodata contents same
+kernel/sched/steal_deque.c: .data contents same
+  steal_deque_is_empty: 5 instructions, 5 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  steal_deque_push: 67 instructions, 67 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  steal_deque_steal: 20 instructions, 20 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/sched/task_sleep.c: data symbols 2/2, layout same
+kernel/sched/task_sleep.c: .rodata contents same
+kernel/sched/task_sleep.c: .data contents same
+  task_sleep_unlink: 49 instructions, 49 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/kprintf.c: data symbols 1/1, layout same
+kernel/src/kprintf.c: .rodata contents same
+kernel/src/kprintf.c: .data contents same
+  uart_printf: 56 instructions, 56 same, 0 branch, 0 string, 0 unexplained; linked: 4 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/panic.c: data symbols 1/1, layout same
+kernel/src/panic.c: .rodata contents same
+kernel/src/panic.c: .data contents same
+  panic: UNEXPLAINED length 184 / 203
+kernel/src/sched_trace.c: data symbols 4/4, layout same
+kernel/src/sched_trace.c: .rodata contents same
+kernel/src/sched_trace.c: .data contents same
+  sched_trace_record_switch: 52 instructions, 52 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/slm_ffi.c: data symbols 20/20, layout same
+kernel/src/slm_ffi.c: .rodata contents same
+kernel/src/slm_ffi.c: .data contents same
+  slm_get_time_ns: 24 instructions, 24 same, 0 branch, 0 string, 0 unexplained; linked: 2 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/string.c: data symbols 0/0, layout same
+kernel/src/string.c: .rodata contents same
+kernel/src/string.c: .data contents same
+  memset: 10 instructions, 10 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+runtime (Rust), linked image only:
+  sched_runtime_balance_config_acquire: 20 instructions, 20 same, 0 branch, 0 string, 0 unexplained
+  sched_runtime_balance_config_release: 3 instructions, 3 same, 0 branch, 0 string, 0 unexplained
+  sched_runtime_deadline_thresholds_snapshot: 22 instructions, 22 same, 0 branch, 0 string, 0 unexplained
+  sched_trace_ai_record_completion: 77 instructions, 73 same, 3 branch, 0 string, 1 unexplained
+    UNEXPLAINED ((12, 'f0014674', 'adrp\tx20, 2b76000 <wl_slots+0x6c0>', []), (12, 'b0014674', 'adrp\tx20, 2b76000 <wl_slots+0x6c0>', []))
+  sched_trace_ai_record_decision: 142 instructions, 135 same, 6 branch, 0 string, 1 unexplained
+    UNEXPLAINED ((16, 'f0014675', 'adrp\tx21, 2b76000 <wl_slots+0x6c0>', []), (16, 'b0014675', 'adrp\tx21, 2b76000 <wl_slots+0x6c0>', []))
+RESULT: NOT identical (6)

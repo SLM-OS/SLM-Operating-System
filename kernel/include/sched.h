@@ -104,11 +104,16 @@ void scheduler_init_secondary(uint32_t cpu);
 int scheduler_is_initialized(void);
 
 /*
- * Add a task to the run queue.
+ * Add a new task to a run queue: to the CPU it is pinned to, or to a running
+ * CPU chosen by the policy.
  *
  * @task: Task to add (must be in READY state)
+ *
+ * Returns: 0 when queued, which an unpinned READY task always is. -1 as
+ * scheduler_add_task_to_cpu, when the task is pinned to a CPU that is not
+ * running. A woken task goes through scheduler_wake_task instead.
  */
-void scheduler_add_task(struct task *task);
+int scheduler_add_task(struct task *task);
 
 /*
  * Remove a task from the run queue.
@@ -223,8 +228,25 @@ int sched_migrate_task(struct task *task, uint32_t target_cpu);
  *
  * @task: Task to add (must be in READY state)
  * @cpu:  Target CPU ID
+ *
+ * Returns: 0 when queued. -1 if the task is not READY or `cpu` is not
+ * running (cpu_is_online; prints a WARN): the task is on no queue and still
+ * belongs to the caller, which adds it elsewhere or frees it with
+ * scheduler_terminate_task() and then task_destroy().
  */
-void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu);
+int scheduler_add_task_to_cpu(struct task *task, uint32_t cpu);
+
+/*
+ * Queue a task that was just woken (task_wake_locked). Never refuses,
+ * because a waker has nobody to report to: an unpinned task goes to a
+ * running CPU, a pinned one to its own CPU's queue even while that CPU is
+ * off (a CPU that is being restarted runs it; #1692).
+ *
+ * scheduler_wake_task places an unpinned task by policy,
+ * scheduler_wake_task_on on `cpu` if that is running.
+ */
+void scheduler_wake_task(struct task *task);
+void scheduler_wake_task_on(struct task *task, uint32_t cpu);
 
 /*
  * Print scheduler state to UART (for debugging).
@@ -325,10 +347,11 @@ uint32_t sched_get_isolated_cores(void);
  *
  * A READY task is moved to the new CPU (sched_migrate_task). If it is in
  * another mover's hands (a steal, rebalance or wake between dequeue and
- * enqueue) the move is retried for up to SCHED_AFFINITY_TRANSIT_US. A
- * READY task on no queue and in nobody's transit (created and not queued
- * yet, or taken off its queue by its owner) is not moved: the affinity is
- * recorded, its owner's enqueue places it by it, and the call returns 0.
+ * enqueue) the move is retried for up to SCHED_AFFINITY_TRANSIT_US, and
+ * once more after that. A READY task on no queue and in nobody's transit
+ * (created and not queued yet, or taken off its queue by its owner) is not
+ * moved: the affinity is recorded, its owner's enqueue places it by it, and
+ * the call returns 0.
  *
  * Returns: 0 on success, -1 if invalid CPU, 1 if the affinity was recorded
  * but the task was still in transit when the retry time ran out, so it was

@@ -276,6 +276,15 @@ void kernel_main(void *dtb)
     jetson_refuse_unsupported_entry();
 #endif
 
+#if defined(PLATFORM_QEMU_VIRT)
+    /* #1788: QEMU enters an ELF loaded with -kernel with x0 = 0, but its
+     * DTB, with fresh /chosen rng-seed and kaslr-seed, is still in
+     * memory. Find, check and copy it so rng_init can absorb the seeds. */
+    if (!dtb && !boot_source_is_uefi()) {
+        dtb = (void *)dtb_qemu_find_boot_blob();
+    }
+#endif
+
     /* Parse Device Tree (must be done early, before using platform values) */
     fdt_info_t fdt_info = {0};
     int dtb_ret = dtb_parse(dtb, &fdt_info);
@@ -533,15 +542,17 @@ void kernel_main(void *dtb)
      * lwip_rand_slm — the latter is for TCP ISN choices and is
      * explicitly non-crypto. See `kernel/include/rng.h`. */
     INFO("Initializing RNG...");
-    if (rng_init() != 0) {
-        /* rng_init still bootstrapped the jitter pool — the non-zero
-         * return only means firmware-supplied entropy was absent:
-         * neither /chosen seed nor, on a UEFI-direct boot, an
-         * EFI_RNG_PROTOCOL seed (#1308; the [RNG] line says
-         * efi_rng=). On QEMU TCG with a stock DTB this is normal; on
-         * Pi 5 / Jetson it can flag a firmware-config regression. The
-         * jitter source's CNTPCT samples remain the floor. */
-        WARN("RNG firmware seed absent — boot entropy is jitter-only");
+    (void)rng_init();
+    if (!rng_boot_entropy_ok()) {
+        /* Fewer than RNG_BOOT_SEED_MIN_BYTES of usable firmware seed
+         * (/chosen rng-seed / kaslr-seed, the EFI_RNG_PROTOCOL seed,
+         * #1308; all-zero ones count 0) and no hardware TRNG: the pool
+         * rests on CNTPCT samples. Host-key generation and sshd refuse
+         * to run on this boot (#1648, docs/security.md "Jitter-only
+         * boots"). A TRNG with no firmware seed is fine and does not
+         * warn. */
+        WARN("RNG: no usable firmware seed and no hardware TRNG — boot entropy "
+             "is jitter-only; sshd and host-key generation are refused (#1648)");
     }
 
     /* LOCKDEP=ON: start lock tracking before the secondaries take any
@@ -915,13 +926,12 @@ void kernel_main(void *dtb)
 
 #if !defined(ENABLE_BOOT_TESTS)
     /* Spawn the CPU-resurrection supervisor (#216 Tier 2) on platforms
-     * that need it. No-op stub on QEMU / Jetson / x86-64. The
-     * supervisor watches sched_diag[].idle_loops once per second and
-     * issues psci_cpu_on for any CPU whose counter has been frozen
-     * for SUPERVISOR_FROZEN_THRESHOLD samples. Independent of the
-     * test harness's per-test dormancy detector (PR #290) — both
-     * can fire on the same condition; the test harness reports first
-     * and the supervisor recovers.
+     * that need it. No-op stub on QEMU / Jetson / x86-64. Once per
+     * second the supervisor looks for a secondary CPU that took no tick,
+     * made no schedule() call and did not idle for
+     * SUPERVISOR_FROZEN_THRESHOLD samples. It restarts such a CPU only if
+     * PSCI AFFINITY_INFO says that it is off (#1686); otherwise it prints
+     * one warning and leaves the CPU alone. See cpu_supervisor.c.
      *
      * Gated on !ENABLE_BOOT_TESTS for the same reason as net_pump:
      * scheduler tests check exact CPU 0 ready-count and task lists,

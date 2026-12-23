@@ -1,4 +1,4 @@
-[slm-xload] /home/john/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] ~/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
 [slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
   2883584/105454144 (2.7%) | 0.54 MB/s | ETA 182s
   5767168/105454144 (5.5%) | 0.53 MB/s | ETA 180s
@@ -19,11 +19,11 @@
   96993280/105454144 (92.0%) | 1.07 MB/s | ETA 7s
   101974016/105454144 (96.7%) | 0.99 MB/s | ETA 3s
 Traceback (most recent call last):
-  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 281, in <module>
+  File "~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 281, in <module>
     sys.exit(main())
              ^^^^^^
-  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 246, in main
+  File "~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 246, in main
     stream_payload(sock, args.path, size)
-  File "/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 121, in stream_payload
+  File "~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/tools/slm-xload.py", line 121, in stream_payload
     sock.sendall(wire)
 TimeoutError: timed out

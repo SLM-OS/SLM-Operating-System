@@ -1322,7 +1322,7 @@ bool task_block_begin(struct task *self, uint8_t kind, void *obj)
 
 void task_wake_locked(struct task *t)
 {
-    /* In the waker's hands until its scheduler_add_task* (which clears it):
+    /* In the waker's hands until its scheduler_wake_task* (which clears it):
      * set before READY is published, so a terminate that reads READY sees it
      * and waits for the enqueue instead of marking TERMINATED a task the
      * waker is about to link (struct task's in_transit). */

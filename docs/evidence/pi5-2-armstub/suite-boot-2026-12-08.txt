@@ -162,7 +162,7 @@ Hello from Rust!
 [GPU] Initialization complete
 [GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
 [INFO] pcie1: training link (status=0x1e08f before reset)
-[ERROR] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[ERROR] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
 [INFO] pcie1: link training failed (-3) — pcie1 will stay down
 [INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
 [INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
@@ -268,7 +268,7 @@ Tests: 28  Passed: 28  Failed: 0
 ----------------------------------------
 Tests: 14  Passed: 14  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_rtlock.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_rtlock.c
   [PASS] test_rtlock_netpump_path_irqs_masked
 [INFO] Task 'rtlock-holder' (id=19) exiting
 Lua 5.4 scripting initialized
@@ -288,7 +288,7 @@ slmos>[INFO] Task 'rtlock-waiter' (id=20) exiting
 ----------------------------------------
 Tests: 6  Passed: 6  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_steal_deque.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_steal_deque.c
   [PASS] test_init_empty
   [PASS] test_pop_empty_returns_null
   [PASS] test_steal_empty_returns_null
@@ -368,7 +368,7 @@ Tests: 12  Passed: 12  Failed: 0
 ----------------------------------------
 Tests: 8  Passed: 8  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_sched_trace.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_sched_trace.c
   [PASS] test_trace_starts_disabled
   [PASS] test_trace_record_noop_when_disabled
   [PASS] test_trace_start_enables
@@ -379,7 +379,7 @@ Tests: 8  Passed: 8  Failed: 0
 ----------------------------------------
 Tests: 6  Passed: 6  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_latency_hist.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_latency_hist.c
   [PASS] test_bucket_index_below_min_clamps_to_zero
   [PASS] test_bucket_index_at_lower_bound
   [PASS] test_bucket_index_at_high_powers
@@ -420,7 +420,7 @@ Tests: 18  Passed: 18  Failed: 0
 ----------------------------------------
 Tests: 13  Passed: 13  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_gpu_consumer.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_gpu_consumer.c
   [PASS] test_name_round_trip
   [PASS] test_name_lookup
   [PASS] test_default_off
@@ -582,7 +582,7 @@ Tests: 37  Passed: 37  Failed: 0
 ----------------------------------------
 Tests: 2  Passed: 2  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_gpu_dispatch_breaker.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_gpu_dispatch_breaker.c
   [PASS] test_breaker_stubs_on_non_jetson
   [PASS] test_rate_limit_first_call_passes
   [PASS] test_rate_limit_zero_gap_inside_window
@@ -605,7 +605,7 @@ Tests: 2  Passed: 2  Failed: 0
 ----------------------------------------
 Tests: 18  Passed: 18  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_lockdep_gpu_uart.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_lockdep_gpu_uart.c
   [PASS] test_seam_runs_callback
 [lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
   [PASS] test_quiet_hold_reports_nothing
@@ -626,7 +626,7 @@ LOCKDEP: uart-under-gpu-dispatch-lock cpu=0 prints=4 total=6 site=0x132870 "lock
 ----------------------------------------
 Tests: 5  Passed: 5  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_admin_telemetry.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_admin_telemetry.c
   [PASS] test_eviction_starts_zeroed_after_reset
   [PASS] test_eviction_decision_records_latency_and_rate
   [PASS] test_eviction_fallback_separately_counted
@@ -639,7 +639,7 @@ Tests: 5  Passed: 5  Failed: 0
 ----------------------------------------
 Tests: 8  Passed: 8  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_telemetry_feed.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_telemetry_feed.c
   [PASS] test_feed_stats_topic_strings
   [PASS] test_feed_stats_null_safe
   [PASS] test_eviction_publish_increments_counter
@@ -671,7 +671,7 @@ Tests: 8  Passed: 8  Failed: 0
 ----------------------------------------
 Tests: 27  Passed: 27  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_model_engine.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_model_engine.c
   [PASS] test_kind_name_round_trip
   [PASS] test_kind_lookup
   [PASS] test_engine_info_state
@@ -706,7 +706,7 @@ Tests: 27  Passed: 27  Failed: 0
 ----------------------------------------
 Tests: 15  Passed: 15  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_msg_router.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_msg_router.c
   [PASS] test_publish_no_subscribers
 [msg] Topic name too long (max 15 bytes): '/test/abcdefghi...'
 [msg] Topic name too long (max 15 bytes): '/sensors/temper...'
@@ -737,7 +737,7 @@ Tests: 15  Passed: 15  Failed: 0
 ----------------------------------------
 Tests: 17  Passed: 17  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_gic.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_gic.c
   [PASS] test_gic_set_get_affinity_round_trip
   [PASS] test_gic_set_affinity_rejects_non_spi
   [IGNORE] test_gic_set_affinity_rejects_invalid_cpu - Strict cpu_mask validation is a GICv3 contract; GICv2 ITARGETSR accepts any mask (Pi 5 / QEMU)
@@ -749,7 +749,7 @@ Tests: 17  Passed: 17  Failed: 0
 ----------------------------------------
 Tests: 7  Passed: 6  Failed: 0  Ignored: 1
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_coop_preempt.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_coop_preempt.c
   [PASS] test_cntpct_monotonic
   [PASS] test_pit_ticks_advances_over_time
   [PASS] test_timer_handler_count_advances
@@ -760,7 +760,7 @@ Tests: 7  Passed: 6  Failed: 0  Ignored: 1
 ----------------------------------------
 Tests: 6  Passed: 6  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_cpu_supervisor.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_cpu_supervisor.c
 [WARN] cpu_supervisor: invalid resurrect target 0 (cpu_count=4)
   [PASS] test_resurrect_rejects_cpu_zero
 [WARN] cpu_supervisor: invalid resurrect target 9 (cpu_count=4)
@@ -809,7 +809,7 @@ Tests: 10  Passed: 10  Failed: 0
 ----------------------------------------
 Tests: 5  Passed: 5  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_tegra_cpufreq.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_tegra_cpufreq.c
   [PASS] test_reg_id_cluster0
   [PASS] test_reg_id_cluster1_jetson_cpus
   [PASS] test_reg_id_rejects_out_of_layout
@@ -1384,7 +1384,7 @@ commit:  ece89f42-dirty
 Tests: 26  Passed: 26  Failed: 0
 [PASS] All tests passed
 [INFO] VFS tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell.c
   [PASS] test_shell_gpu_cmd_platform_correctness
   [PASS] test_shell_jetson_bpmp_pcie_cmds_correct_platform
   [PASS] test_shell_parse_double_quotes_group_words
@@ -3405,13 +3405,13 @@ Examples:
   [PASS] test_shell_cmd_help_valid
 No help available for 'nonexistent_command'
   [PASS] test_shell_cmd_help_unknown
-    FAILED at /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell.c:2674 - entries within a category must be alphabetized
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell.c:2674 - entries within a category must be alphabetized
   [FAIL] test_builtin_commands_grouped_and_sorted
   [PASS] test_external_commands_categories_in_range
   [PASS] test_shell_help_files_exist
   [PASS] test_shell_help_file_content
   [FAIL] no help entry for built-in 'emmc-bringup'
-    FAILED at /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell.c:2770 - every built-in command must have a HELP_TEXT entry in kernel/src/help.c
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell.c:2770 - every built-in command must have a HELP_TEXT entry in kernel/src/help.c
   [FAIL] test_every_command_has_help_entry
 /mnt/files/help:
   admin.txt  (476 bytes)
@@ -3709,7 +3709,7 @@ Usage: sleep <ms>
 ----------------------------------------
 Tests: 247  Passed: 245  Failed: 2
 [FAIL] 2 test(s) failed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell_session.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell_session.c
   [PASS] test_console_session_is_singleton
   [PASS] test_console_session_has_defaults
   [PASS] test_alloc_returns_fresh_session
@@ -3754,7 +3754,7 @@ Lua error: [string "/mnt/files/lua_fails.lua"]:1: unexpected symbol near '/'
 ----------------------------------------
 Tests: 35  Passed: 35  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell_history.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_shell_history.c
   [PASS] test_add_one_then_prev_then_next
   [PASS] test_ring_overwrites_oldest_when_full
   [PASS] test_skip_blank_and_whitespace
@@ -3811,7 +3811,7 @@ LOCKDEP: recursion: cpu 0 task 'main' (id 5) took 'ld_test_recursion' at test_lo
 ----------------------------------------
 Tests: 13  Passed: 13  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_blob_autoload.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_blob_autoload.c
   [PASS] test_blob_autoload_never_reaches_boot_media
   [PASS] test_blob_autoload_init_creates_conf
 [INFO] Created RAM disk 'autoload_fat': 49152 KB (98304 blocks x 512 bytes)
@@ -3896,7 +3896,7 @@ sched model autoload: invalid blob for config
 ----------------------------------------
 Tests: 27  Passed: 27  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_boot_media.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_boot_media.c
 [INFO] Created RAM disk 'bm_gate': 128 KB (256 blocks x 512 bytes)
 [INFO] Destroying RAM disk 'bm_gate'
   [PASS] test_boot_media_acquire_returns_null_when_creates_blocked
@@ -3919,7 +3919,7 @@ Tests: 27  Passed: 27  Failed: 0
 ----------------------------------------
 Tests: 6  Passed: 6  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_telnet.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_telnet.c
   [PASS] test_plain_data_passes_through
   [PASS] test_iac_iac_emits_literal_0xFF
   [PASS] test_cr_lf_submits_once
@@ -3944,7 +3944,7 @@ Tests: 6  Passed: 6  Failed: 0
 ----------------------------------------
 Tests: 20  Passed: 20  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_telnetd_config.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_telnetd_config.c
   [PASS] test_defaults_sane
   [PASS] test_full_config_parses
   [PASS] test_boolean_variants_accepted
@@ -3964,7 +3964,7 @@ Tests: 20  Passed: 20  Failed: 0
 ----------------------------------------
 Tests: 15  Passed: 15  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_telnetd_cmd.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_telnetd_cmd.c
 Usage: telnetd <start [port] | stop | status | sessions | kick <id>>
   [PASS] test_telnetd_no_args_returns_error
 telnetd: unknown subcommand 'nonsense'
@@ -3996,7 +3996,7 @@ Usage: tcpsh <start [port] | stop | status | sessions | kick <id>>
 ----------------------------------------
 Tests: 14  Passed: 14  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_tcp_telemetry_server.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_tcp_telemetry_server.c
   [PASS] test_sample_format_matches_spec
   [PASS] test_exact_filter_rejects_other_topic
   [PASS] test_glob_filter_matches_prefix
@@ -4064,7 +4064,7 @@ Tests: 20  Passed: 20  Failed: 0
   [dormancy-recover] CPU 1 resumed at test_add_region_leaves_out_partial_last_page (abs 2 after 3 stalled samples)
   [PASS] test_add_region_leaves_out_partial_last_page
   [PASS] test_free_does_not_merge_with_split_buddy
-[ERROR] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/mm/pmm.c:1957: PMM: free of 4 pages at 0x2efe8000 rejected: page 0x2efea000 is not allocated
+[ERROR] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/mm/pmm.c:1957: PMM: free of 4 pages at 0x2efe8000 rejected: page 0x2efea000 is not allocated
   [PASS] test_free_rejects_range_holding_a_free_page
 
 [pmm-verify] FINDING 1 at 30463 ms (verifier self-test: link cleared on purpose; last suite boundary: verifier self-test, before)
@@ -4146,7 +4146,7 @@ Tests: 7  Passed: 7  Failed: 0
 ----------------------------------------
 Tests: 6  Passed: 6  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_bpmp.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_bpmp.c
   [PASS] test_bpmp_init_returns_zero_on_stub_platform
   [PASS] test_bpmp_is_available_returns_false_on_stub
   [PASS] test_bpmp_clk_enable_returns_zero_on_stub
@@ -4164,7 +4164,7 @@ Tests: 6  Passed: 6  Failed: 0
 ----------------------------------------
 Tests: 13  Passed: 13  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_pcie_tegra_cold.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_pcie_tegra_cold.c
 [INFO] pcie-c8: as found: PCIEX4CA pg=0 core clk=0 vpcie3v3 gpio cfg=0x1 ctl=0x1 out=0x0 in=0x0
 [INFO] pcie-c8: timeline s: efi_entry=- efi_exit=- kernel_entry=88.848 c8_start=- c8_powered=- perst_deassert=0.000 l0=0.000
 [INFO] pcie-c8: link up: LTSSM 0x11 Gen1 x1, 0 ms after PERST# release, t=0.000020 s
@@ -6309,7 +6309,7 @@ Tests: 10  Passed: 9  Failed: 0  Ignored: 1
 [PASS] All tests passed
 
 [TEST] LittleFS Integration Tests
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_littlefs.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_littlefs.c
 [INFO] Created RAM disk 'test_rd1': 64 KB (16 blocks x 4096 bytes)
 [INFO] Destroying RAM disk 'test_rd1'
   [PASS] test_ramdisk_create
@@ -7887,7 +7887,7 @@ Tests: 15  Passed: 15  Failed: 0
   [PASS] test_timer_counter_readable
   [PASS] test_timer_counter_advances
   [PASS] test_timer_frequency_reasonable
-    FAILED at /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_scheduler.c:3605
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_scheduler.c:3605
       Expected: 30
       Actual:   26
   [FAIL] test_timer_irq_is_physical
@@ -8802,7 +8802,7 @@ Tests: 35  Passed: 35  Failed: 0
 ----------------------------------------
 Tests: 7  Passed: 7  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_lua.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_lua.c
   [PASS] test_lua_newstate_basic
   [PASS] test_lua_multiple_states
   [PASS] test_lua_close_null
@@ -9349,7 +9349,7 @@ Tests: 7  Passed: 7  Failed: 0
 ----------------------------------------
 Tests: 41  Passed: 41  Failed: 0
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_net.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_net.c
   [PASS] test_net_ip4_addr_basic
   [PASS] test_net_ip4_addr_edge_cases
   [PASS] test_net_ip_to_str_basic
@@ -9455,12 +9455,12 @@ Tests: 41  Passed: 41  Failed: 0
 [INFO] Task 'counter' (id=2893) exiting
 [INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
 [INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
-[INFO]   MAC from DTB: 2c:cf:67:ca:a0:b5 (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
-[INFO]   MAC address: 2c:cf:67:ca:a0:b5
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
 [INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
 [INFO] MACB driver: network operational (polled + IRQ)
 [INFO] Network interface initialized: eth0 (cdns-macb)
-[INFO]   MAC: 2c:cf:67:ca:a0:b5
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
@@ -9504,7 +9504,7 @@ Tests: 41  Passed: 41  Failed: 0
 [INFO] Static IP set on eth0: 192.168.4.97
   [PASS] test_net_boot_deferred_dhcp_waits_for_real_start
 [INFO] Static IP set on eth0: 192.168.4.97
-[ERROR] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/net/lwip_slm.c:336: Failed to start DHCP client on eth0
+[ERROR] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/net/lwip_slm.c:336: Failed to start DHCP client on eth0
 [INFO] Static IP set on eth0: 192.168.4.97
   [PASS] test_net_dhcp_start_failure_clears_pending_state
 [INFO] Static IP set on eth0: 192.168.4.97
@@ -9541,12 +9541,12 @@ Tests: 41  Passed: 41  Failed: 0
 [INFO]   Waiting for PHY auto-negotiate / link up...
 [INFO]   PHY link up (BMSR=0x796d after 37×100 ms)
 [INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
-[INFO]   MAC from DTB: 2c:cf:67:ca:a0:b5 (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
-[INFO]   MAC address: 2c:cf:67:ca:a0:b5
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
 [INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
 [INFO] MACB driver: network operational (polled + IRQ)
 [INFO] Network interface initialized: eth0 (cdns-macb)
-[INFO]   MAC: 2c:cf:67:ca:a0:b5
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
@@ -9569,12 +9569,12 @@ Tests: 41  Passed: 41  Failed: 0
 [INFO]   Waiting for PHY auto-negotiate / link up...
 [INFO]   PHY link up (BMSR=0x796d after 37×100 ms)
 [INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
-[INFO]   MAC from DTB: 2c:cf:67:ca:a0:b5 (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
-[INFO]   MAC address: 2c:cf:67:ca:a0:b5
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
 [INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
 [INFO] MACB driver: network operational (polled + IRQ)
 [INFO] Network interface initialized: eth0 (cdns-macb)
-[INFO]   MAC: 2c:cf:67:ca:a0:b5
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
@@ -9602,12 +9602,12 @@ Tests: 41  Passed: 41  Failed: 0
 [INFO]   Waiting for PHY auto-negotiate / link up...
 [INFO]   PHY link up (BMSR=0x796d after 38×100 ms)
 [INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
-[INFO]   MAC from DTB: 2c:cf:67:ca:a0:b5 (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
-[INFO]   MAC address: 2c:cf:67:ca:a0:b5
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
 [INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
 [INFO] MACB driver: network operational (polled + IRQ)
 [INFO] Network interface initialized: eth0 (cdns-macb)
-[INFO]   MAC: 2c:cf:67:ca:a0:b5
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
@@ -9633,12 +9633,12 @@ Tests: 41  Passed: 41  Failed: 0
 [INFO]   Waiting for PHY auto-negotiate / link up...
 [INFO]   PHY link up (BMSR=0x796d after 39×100 ms)
 [INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
-[INFO]   MAC from DTB: 2c:cf:67:ca:a0:b5 (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
-[INFO]   MAC address: 2c:cf:67:ca:a0:b5
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
 [INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
 [INFO] MACB driver: network operational (polled + IRQ)
 [INFO] Network interface initialized: eth0 (cdns-macb)
-[INFO]   MAC: 2c:cf:67:ca:a0:b5
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
@@ -9664,12 +9664,12 @@ Tests: 41  Passed: 41  Failed: 0
 [INFO]   Waiting for PHY auto-negotiate / link up...
 [INFO]   PHY link up (BMSR=0x796d after 39×100 ms)
 [INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
-[INFO]   MAC from DTB: 2c:cf:67:ca:a0:b5 (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
-[INFO]   MAC address: 2c:cf:67:ca:a0:b5
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
 [INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
 [INFO] MACB driver: network operational (polled + IRQ)
 [INFO] Network interface initialized: eth0 (cdns-macb)
-[INFO]   MAC: 2c:cf:67:ca:a0:b5
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
@@ -9700,12 +9700,12 @@ Tests: 41  Passed: 41  Failed: 0
 [INFO] Task 'digit_classifie' (id=2897) exiting
 [INFO]   PHY link up (BMSR=0x796d after 39×100 ms)
 [INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
-[INFO]   MAC from DTB: 2c:cf:67:ca:a0:b5 (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
-[INFO]   MAC address: 2c:cf:67:ca:a0:b5
+[INFO]   MAC from DTB: <mac> (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: <mac>
 [INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
 [INFO] MACB driver: network operational (polled + IRQ)
 [INFO] Network interface initialized: eth0 (cdns-macb)
-[INFO]   MAC: 2c:cf:67:ca:a0:b5
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
@@ -9719,12 +9719,12 @@ Tests: 41  Passed: 41  Failed: 0
 ----------------------------------------
 Tests: 62  Passed: 60  Failed: 0  Ignored: 2
 [PASS] All tests passed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_net_require.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_net_require.c
 [net-require] eth0: dhcp requested (rc=0)
 [WARN] DHCP timeout on eth0 after 20000 ms; falling back to static IP
 [net-require] eth0: link up, dhcp off, inet 10.0.2.15
 [net-require] usb0: not attached
-    FAILED at /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_net_require.c:137 - no interface reached a DHCP bind within 20 s
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_net_require.c:137 - no interface reached a DHCP bind within 20 s
   [FAIL] test_net_require_dhcp_bound
 [net-require] loopback: connected=1 echoed=1460 got=1460 match=1 in 0 ms
   [PASS] test_net_require_loopback_tcp_round_trip
@@ -9732,7 +9732,7 @@ Tests: 62  Passed: 60  Failed: 0  Ignored: 2
 ----------------------------------------
 Tests: 2  Passed: 1  Failed: 1
 [FAIL] 1 test(s) failed
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_net_http.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_net_http.c
   [PASS] test_parse_http_url_basic
   [PASS] test_parse_http_url_with_port_and_root_default
   [PASS] test_parse_http_url_query_only_uses_root_path
@@ -9821,7 +9821,7 @@ Tests: 12  Passed: 11  Failed: 0  Ignored: 1
   [PASS] test_names_and_lookup
   [PASS] test_register_by_class
 [INFO] Network interface initialized: usb0 (test-fake-usb)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP client started on usb0 (at boot)
 [INFO] DHCP auto-start armed on usb0 (timeout 10000 ms)
@@ -9830,13 +9830,13 @@ Tests: 12  Passed: 11  Failed: 0  Ignored: 1
 [INFO] DHCP client started on eth0 (manual request)
   [IGNORE] test_default_route_follows_eth0_carrier - eth0 has no DHCP lease
 [INFO] Network interface initialized: usb0 (test-fake-usb)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP client started on usb0 (at boot)
 [INFO] DHCP auto-start armed on usb0 (timeout 10000 ms)
 [INFO] net: default route via usb0 (gw 10.0.2.2)
 [INFO] Static IP set on usb0: 10.0.2.77
-    FAILED at /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_netif_multi.c:286
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_netif_multi.c:286
       Expected: 101
       Actual:   117
   [FAIL] test_source_routing
@@ -9846,7 +9846,7 @@ Tests: 12  Passed: 11  Failed: 0  Ignored: 1
 [INFO] Network interface usb0 detached
   [PASS] test_link_events_and_counters_per_iface
 [INFO] Network interface initialized: usb0 (test-fake-usb)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP client started on usb0 (at boot)
 [INFO] DHCP auto-start armed on usb0 (timeout 10000 ms)
@@ -9860,7 +9860,7 @@ Tests: 12  Passed: 11  Failed: 0  Ignored: 1
 [  188.624280] eth0: link up
   [PASS] test_detach_leaves_eth0_default
 [INFO] Network interface initialized: usb0 (test-race-usb)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP auto-start on usb0 deferred until link-ready (timeout 10000 ms)
 [INFO] Network interface usb0 detached
@@ -9883,12 +9883,12 @@ Tests: 12  Passed: 11  Failed: 0  Ignored: 1
 [INFO] shell-tcp: session 3 closed: reason=peer_rst heap_delta=-1768 pool_delta= TCP_PCB_LISTEN-3 TCP_SEG-2
 [INFO] shell-tcp: session 4 closed: reason=peer_rst heap_delta=-1768 pool_delta= TCP_PCB_LISTEN-3 TCP_SEG-2
 [INFO] DHCP client started on eth0 (lease measurement)
-    FAILED at /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_netif_multi.c:543
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_netif_multi.c:543
       Expected: 0
       Actual:   -7
   [FAIL] test_dhcp_measure_phases
 [INFO] Network interface initialized: usb0 (test-fake-usb)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP client started on usb0 (at boot)
 [INFO] DHCP auto-start armed on usb0 (timeout 10000 ms)
@@ -9901,7 +9901,7 @@ Tests: 12  Passed: 11  Failed: 0  Ignored: 1
 [INFO] Network interface usb0 detached
   [PASS] test_admin_down_up
 [INFO] Network interface initialized: usb0 (test-sg-usb)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP client started on usb0 (at boot)
 [INFO] DHCP auto-start armed on usb0 (timeout 10000 ms)
@@ -9914,20 +9914,20 @@ Tests: 12  Passed: 11  Failed: 0  Ignored: 1
   [PASS] test_pump_wake_not_lost
   [PASS] test_pump_grace_decision
 [INFO] Network interface initialized: usb0 (test-fake-usb)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP client started on usb0 (at boot)
 [INFO] DHCP auto-start armed on usb0 (timeout 10000 ms)
 [INFO] Network interface usb0 detached
 [INFO] Network interface initialized: usb0 (test-fake-usb-polled)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP client started on usb0 (at boot)
 [INFO] DHCP auto-start armed on usb0 (timeout 10000 ms)
 [INFO] Network interface usb0 detached
   [PASS] test_pump_grace_counts_polled_only
 [INFO] Network interface initialized: usb0 (test-busy-usb)
-[INFO]   MAC: 02:00:00:00:00:99
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP client started on usb0 (at boot)
 [INFO] DHCP auto-start armed on usb0 (timeout 10000 ms)
@@ -10171,7 +10171,7 @@ Tests: 49  Passed: 49  Failed: 0
 [WARN] usb_core: HCD 'cdc-ecm-test-hcd' replaces 'mock-hcd' — only one HCD allowed
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_probe_binds_and_registers
 [WARN] usb_core: HCD 'empty' replaces 'cdc-ecm-test-hcd' — only one HCD allowed
@@ -10181,14 +10181,14 @@ Tests: 49  Passed: 49  Failed: 0
 [WARN] usb_core: HCD 'cdc-ecm-test-hcd' replaces 'empty' — only one HCD allowed
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: NC DMA pools ready (rx=4 tx=4 size=2048 notify=16)
 [INFO] cdc_ecm: init #1: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
   [PASS] test_net_init_queues_rx_urbs
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #2: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
 [INFO] cdc_ecm: init #3: rx slots pending=4 ready=0 of 4; hcd urbs in flight -1; notify pending
@@ -10198,13 +10198,13 @@ Tests: 49  Passed: 49  Failed: 0
   [PASS] test_net_init_again_submits_only_idle_rx_slots
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #7: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
   [PASS] test_net_init_queues_notification_urb
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #8: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
 [INFO] cdc_ecm: network connection up (if=0)
@@ -10212,14 +10212,14 @@ Tests: 49  Passed: 49  Failed: 0
   [PASS] test_link_status_tracks_network_connection_notification
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #9: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
 [INFO] cdc_ecm: inferred link up from speed change (100000000/100000000 bps)
   [PASS] test_link_status_infers_up_from_speed_change
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #10: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
 [INFO] cdc_ecm: inferred link up from speed change (100000000/100000000 bps)
@@ -10227,71 +10227,71 @@ Tests: 49  Passed: 49  Failed: 0
   [PASS] test_link_status_tracks_down_from_zero_speed_change
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #11: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
 [WARN] cdc_ecm: no link notification after 10 ms; falling back to probe-based link up
   [PASS] test_link_status_falls_back_after_silent_notification_timeout
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #12: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
 [WARN] cdc_ecm: no link notification after 0 ms; falling back to probe-based link up
   [PASS] test_link_status_falls_back_when_notify_wait_started_at_zero
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [WARN] cdc_ecm: no notification endpoint on ctrl iface 0; falling back to probe-based link up
   [PASS] test_link_status_falls_back_when_notification_endpoint_missing
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #13: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
   [PASS] test_send_goes_to_bulk_out
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #14: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
   [PASS] test_send_busy_when_pool_full
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_send_rejects_oversized
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_send_rejects_null
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #15: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
   [PASS] test_recv_returns_frame_and_resubmits
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #16: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
   [PASS] test_recv_zero_when_nothing_ready
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #17: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
   [PASS] test_recv_handles_small_buffer
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:53:4c:4d:00:01 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_mac_fallback_when_imac_zero
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #18: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
 [INFO] cdc_ecm: network connection up (if=0)
@@ -10303,7 +10303,7 @@ Tests: 49  Passed: 49  Failed: 0
   [PASS] test_probe_failure_clears_public_mac
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [WARN] cdc_ecm: no CDC-ECM interface pair (ctrl=-1 data=-1)
   [PASS] test_net_driver_ops_fail_when_unprobed
@@ -10313,46 +10313,46 @@ Tests: 49  Passed: 49  Failed: 0
   [PASS] test_poll_before_probe_is_noop
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_poll_after_probe_dispatches_to_hcd
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_default_mtu_when_mss_zero
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:53:4c:4d:00:02 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_probe_without_functional_descriptor
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #19: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
   [PASS] test_rx_completion_error_drops_slot
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_cdc_ecm_reset_forces_reprobe
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
 [INFO] cdc_ecm: init #20: rx slots pending=0 ready=0 of 4; hcd urbs in flight -1; notify idle
 [INFO] Network interface initialized: usb0 (usb-cdc-ecm)
-[INFO]   MAC: 02:11:22:33:44:55
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP auto-start on usb0 deferred until link-ready (timeout 10000 ms)
 [INFO] net: default route via usb0 (gw 10.0.2.2)
   [PASS] test_net_poll_binds_cdc_ecm_on_enumeration
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_net_poll_is_idempotent_after_bind
 [INFO] cdc_ecm: no USB device — will retry on hot-plug
@@ -10362,7 +10362,7 @@ Tests: 49  Passed: 49  Failed: 0
   [PASS] test_net_poll_no_hcd_is_safe
 [INFO] usb_core: using NC bounce for root initial descriptor buf=0xffe02900 len=64
 [INFO] usb_core: device configured — vid=0x0bda pid=0x8153 class=0x02
-[INFO] cdc_ecm: probed — mac=02:11:22:33:44:55 mtu=1514 bulk_in=0x82 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x82 bulk_out=0x02
 [INFO] cdc_ecm: notification endpoint 0x81 on ctrl iface 0
   [PASS] test_cdc_registers_usb_class_beside_eth
 [INFO] Network interface usb0 detached
@@ -10907,7 +10907,7 @@ LOCKDEP: rust class=lockdep_selftest.expected_report held with IRQs on by a pree
 ========================================
 Integration Tests (Multi-Core)
 ========================================
-[TEST] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_integration.c
+[TEST] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Docs-refresh-D2-batch-5/kernel/tests/test_integration.c
   [PASS] test_multicore_basic
   [PASS] test_task_migration
   [PASS] test_stress_multicpu

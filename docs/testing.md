@@ -236,8 +236,8 @@ the ordered list; in short:
    `check-rust-locks`, `check-c8-guard`, `test-check-tools`,
    `check-deploy-skill` and `check-lua-admin-usage`.
 6. **The QEMU suite**: the test kernel boots under QEMU (4 CPUs, 1 GB, the
-   `systemd-run` memory and CPU caps, `TEST_TIMEOUT` 240 s on ARM64 and
-   x86-64, 400 s with `NET_SSHD=ON`) with virtio-net on QEMU user-mode
+   `systemd-run` memory and CPU caps, `TEST_TIMEOUT` 600 s on every
+   platform, the value CI uses) with virtio-net on QEMU user-mode
    networking, runs every Unity suite and exits. Output goes to
    `build/test-output.log`.
 
@@ -246,6 +246,9 @@ execute at once on a host, counted over every worktree of the same user; the
 others print `qemu-slot: all 2 QEMU test slots on this host are in use ...`
 with the holders, and wait. The wait comes before `timeout` starts, so it does
 not count against `TEST_TIMEOUT`. Builds and host tests are not limited.
+**While a run waits, its test kernel must not be rebuilt:** QEMU boots the image
+that is in the build directory when its turn comes, not the one that was there when
+the run was queued. Another build in the same worktree needs another `BUILD_DIR`.
 `TEST_CONCURRENCY=0` turns the limit off; a run with another value looks only
 at the first `TEST_CONCURRENCY` slots, so runs that share a host should use the
 same value. The slots are locks in `/tmp/slmos-qemu-slots-<uid>/`, held by the
@@ -337,6 +340,7 @@ independent of `PLATFORM`:
 | `test-qemu-slot` | the host-wide limit on `make test`'s QEMU runs (`scripts/qemu-slot.sh`, `TEST_CONCURRENCY`), with a fake QEMU and its own lock directory: never more than the limit at once, the wait is outside the timeout and says so, 0 turns it off, a QEMU that outlives its recipe keeps the slot, a recipe whose `make` was killed stops waiting, bad values stop the run; and the four Makefile recipe lines that start `make test`'s QEMUs take a slot (a new one has to be added to the check) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
 | `test-bpmp-mrq` | the Jetson BPMP request driver (`kernel/drivers/bpmp/mrq.c`) against a fake BPMP and clock (#1691): a reply that arrives after its request timed out is dropped and never taken as the answer to the next request, also when the request was only taken late or its doorbell failed; with a BPMP that never answers, one more caller waits and the later ones fail at once, temperature reads (`bpmp.c`) included; and a caller's own time limit |
+| `check-evidence-scrub` | no MAC address and no `/home/<user>` path in any file under `docs/evidence/`, members of tar, zip and gzip archives included (`scripts/check-evidence-scrub.py`): the whole tree, not only changed files, tracked and new ones. Files git ignores are not seen until they are added with `git add -f`. Made-up and broadcast addresses count too. Not caught: a MAC inside a longer hex run (a DHCP client id, an EUI-64), 12 bare hex digits without `MAC` or `enx`/`wlx` in front, dotted or space-separated forms, escaped or dash-joined home paths (`-home-<user>-`), and archives inside archives; new evidence is checked for these by eye. `--fix <file>...` replaces them with `<mac>` and `~` |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
@@ -720,7 +724,7 @@ The filter comes from the first of these that is set:
 
 | Source | Syntax | Notes |
 |--------|--------|-------|
-| Kernel command line (`/chosen/bootargs`, ARM64) | `slmos.test=<a,b> slmos.test_repeat=<N>` | Pi 5 `cmdline.txt`. Tokens may sit anywhere in the line. QEMU boots the ELF with no device tree (`DTB parsing failed`), and x86-64 reads no command line: use the build-time filter there. |
+| Kernel command line (`/chosen/bootargs`, ARM64) | `slmos.test=<a,b> slmos.test_repeat=<N>` | Pi 5 `cmdline.txt`. Tokens may sit anywhere in the line. On QEMU ARM64, `-append "slmos.test=..."` on a hand-run QEMU command line: QEMU writes it into its DTB, which the kernel copies from address 0 since #1788 (`source=cmdline`); `make test` passes no `-append`. x86-64 reads no command line: use the build-time filter there. |
 | Build time | `make kernel-test TEST_FILTER=<a,b> TEST_REPEAT=<N>` (also `make test ...`) | Baked into the image; used when the command line has no `slmos.test=`. The flags are part of the build signature, so a later build without them re-configures and drops the filter. |
 | Shell of a boot-test kernel | `ktest <a,b> [N]` | After the boot run has finished (hardware only; QEMU exits after the run). |
 
@@ -783,7 +787,7 @@ records which filter the kernel ran. In QEMU:
 
 ```bash
 make test TEST_FILTER=test_preempt_flag_follows_migrated_task TEST_REPEAT=50
-make test TEST_TIMEOUT=600 TEST_FILTER=... TEST_REPEAT=...   # long runs
+make test TEST_TIMEOUT=1200 TEST_FILTER=... TEST_REPEAT=...   # long runs
 ```
 
 **Race-forcing targets are manual.** `make test-task-current-ri` (ARM64;
@@ -838,8 +842,12 @@ make test STEAL_RACES=ON STEAL_RACE_REPEAT=350   # same, in build/, more repeats
 ```
 
 `STEAL_RACES=ON` sets `WORK_STEALING=ON RACE_INJECT=ON SWITCH_CHECK=ON
-RUNTIME_TEST=OFF`, filters to the four tests and repeats each
-`STEAL_RACE_REPEAT` times (default 20). `make test-steal-races` builds in
+RUNTIME_TEST=OFF`, filters to the four tests and
+`test_stress_mixed_priorities` (`kernel/tests/test_scheduler.c`), and repeats each
+`STEAL_RACE_REPEAT` times (default 20). The fifth test is not a stealing race. It is
+there because this build has `RACE_INJECT=ON`, which holds its CRITICAL task between
+the switch-in and its record for two tick periods, so the tick race of #1515 is
+forced on every PR. `make test-steal-races` builds in
 `build/steal-races`, so the cached `RACE_INJECT`/`SWITCH_CHECK` options do
 not leak into `build/kernel-test`. CI runs it as the `qemu-test-steal-races`
 row of the qemu-test job (ARM64).
@@ -1104,7 +1112,9 @@ make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
 |------|-------------|-------|------------|
 | `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed, before #1558: 50%; with it 1 of 50,000 under the 200% CPU quota described below and 0 of 100,000 at 400%) |
 | `forced`, both platforms | same kernel | `test_tick_wake_in_own_switch_window`, `test_irq_wake_in_own_switch_window` (#1558) | more than 5 of 100 wakes that a CPU makes for itself in its switch window, while it goes idle, wait for its tick. The first raises the CPU's own timer interrupt there, the second makes a device handler's `task_sleep_wake()` call there with interrupts masked. Without the run-queue test in `idle_may_wait()` at least 99 of 100 wait |
-| `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
+| `forced`, both platforms | also `RACE_INJECT=ON`, same kernel | `test_kill_waker_of_sleeper`, `test_kill_waker_of_mutex_waiter` (#1772) | a task is lost because its waker was killed after making it READY and before queueing it, or the mutex handed to it stays locked. Three kills per pass, each aimed at that window; with interrupts restored before the enqueue, every kill that lands in it loses the task |
+| `forced`, both platforms | same kernel | `test_caller_killed_while_it_wakes_a_worker` (#1772) | a `cpu_par` worker sleeps on because the caller of a loop was killed after taking the worker's `asleep` flag and before waking it. Three kills per pass; without the fix the first one leaves the worker out of every loop for the rest of its 60 s sleep |
+| `forced`, ARM64 | same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
 | `icount`, ARM64 | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
 | `apstart`, x86-64 | `AP_NO_BOOT_TICK=ON`, real time | `test_ap_scheduler_start_own_cpu`, `test_ap_pending_boot_tick_does_not_switch` | a secondary CPU that enters the scheduler with no tick pending does it under another CPU's id, or takes no tick afterwards (#1550; in the 30-boot QEMU TCG series run on the code before the fix, all three secondaries used CPU 0's id in every boot) |
 
@@ -1434,8 +1444,8 @@ The shell did not load the login profile: run `bash -lc 'make test'`.
 
 ### `TIMEOUT - Tests did not complete within <n>s`
 
-QEMU hit `TEST_TIMEOUT`. On a loaded host raise it
-(`make test TEST_TIMEOUT=600`, as CI does); otherwise look at the end of
+QEMU hit `TEST_TIMEOUT` (600 s by default). On a very loaded host raise it
+(`make test TEST_TIMEOUT=1200`); otherwise look at the end of
 `build/test-output.log` for the last suite that started, or run the suite
 alone with the test filter ([Running Selected Tests](#running-selected-tests-filter-and-repeat)).
 
@@ -1452,4 +1462,4 @@ prints a fault dump ([Fault Dumps](#fault-dumps)).
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 23 December 2026*

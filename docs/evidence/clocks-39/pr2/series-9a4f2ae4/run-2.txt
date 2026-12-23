@@ -204,7 +204,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797989575.42
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797989575.42
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 ### How Virtual Memory Works
 
@@ -217,7 +217,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797989577.63
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797989577.63
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a memory management technique used by operating systems to allow multiple processes to share a single physical memory. In virtual memory, each process has its own virtual address space, which is a logical representation of the memory that the process can access. The physical address space, on the other hand, is the actual memory that the process can access, which may be larger than the virtual address space due to the use of virtual memory.
 When a program touches a page that is not currently resident in physical memory, the following happens in hardware and in the kernel:

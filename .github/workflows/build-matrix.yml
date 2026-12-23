@@ -204,8 +204,9 @@ jobs:
             qemu: qemu-system-aarch64
             packages: qemu-system-arm mtools
           # Forced-window scheduler race tests (#1365 S2): RACE_INJECT=ON
-          # SWITCH_CHECK=ON WORK_STEALING=ON, the four race tests x20
-          # (Makefile STEAL_RACES, docs/testing.md).
+          # SWITCH_CHECK=ON WORK_STEALING=ON, the four race tests and
+          # test_stress_mixed_priorities with its forced tick (#1515), x20
+          # each (Makefile STEAL_RACES, docs/testing.md).
           - id: qemu-test-steal-races
             make_args: "STEAL_RACES=ON"
             qemu: qemu-system-aarch64
@@ -260,20 +261,28 @@ jobs:
           # step runs its toolkit-free checks (including the #1479 block
           # shapes against slm_prog.c) and prints "real build SKIP: no nvcc";
           # the real shader build runs on hosts with nvcc.
-          # Shared runners are slower than a developer host: allow the
-          # suite 10 minutes instead of the Makefile's hang guard (240 s
-          # ARM64 and x86-64, 400 s NET_SSHD=ON). TEST_TIMEOUT is a hang
-          # guard, not a budget (#1446): the x86-64 suite took about 113 s
-          # on the developer host and 87 s on a runner (2026-12-17; the
-          # local default went from 120 s to 240 s in #1628), so 600 s kills only a hung run
-          # while leaving room for a much slower runner; the job's 45 min
-          # also covers the builds and, on x86-64, test-x86-memmap (its own
-          # 120 s per boot, X86_MEMMAP_TIMEOUT).
+          # TEST_TIMEOUT=600 is also the Makefile's default; it is passed so
+          # that a change of the local default does not change CI. It is a
+          # hang guard, not a budget (#1446): the x86-64 suite took about
+          # 113 s on the developer host and 87 s on a runner (2026-12-17),
+          # so 600 s kills only a hung run while leaving room for a much
+          # slower runner; the job's 45 min also covers the builds and, on
+          # x86-64, test-x86-memmap (its own 120 s per boot,
+          # X86_MEMMAP_TIMEOUT).
           # A test on the script's quarantine list (empty since #1230) that
           # fails alone passes the job with a ::warning line in the log and
           # on the run summary; any other failure fails the job
           # (scripts/ci/make_test_quarantine.sh).
           bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=600
+      # Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
+      # boots"): a NET_SSHD=ON NET_SSHD_AUTOSTART=ON kernel booted without
+      # seeds must refuse sshd and host-key generation, and booted with
+      # QEMU's DTB seeds must start sshd.
+      - name: make test-sshd-jitter-only
+        if: matrix.id == 'qemu-test-NET_SSHD=ON'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          make test-sshd-jitter-only TEST_TIMEOUT=600
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -284,6 +293,7 @@ jobs:
             test-output.txt
             build/test-output.log
             build/sched-wake-*.log
+            build/sshd-jitter-only/*.log
           retention-days: 30
 
   # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md

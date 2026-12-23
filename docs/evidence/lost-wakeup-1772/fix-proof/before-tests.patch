@@ -1,0 +1,174 @@
+diff --git a/kernel/tests/test_cpu_par.c b/kernel/tests/test_cpu_par.c
+index 0c5a7499..85d47220 100644
+--- a/kernel/tests/test_cpu_par.c
++++ b/kernel/tests/test_cpu_par.c
+@@ -1142,6 +1142,155 @@ static void test_next_caller_with_a_stuck_worker(void)
+     expect_pool_works(WORKER_CPU);
+ }
+ 
++/* ==== #1772 scratch diagnosis, not for a PR ==== */
++#include "pi_mutex.h"
++#include "race_inject.h"
++#include "race_points_s3.h"
++
++static void lw_dump(const char *tag, struct task *t)
++{
++    const int q = sched_test_find_queued(t);
++    uart_printf("  %s: '%s' id=%u state=%d queued_on=%d in_transit=%u assigned=%u affinity=%u "
++                "on_cpu=%u flags=0x%x wait_kind=%u asleepq=%d mutexes=%u\n", tag, t->name, t->id,
++                (int)t->state, q, (unsigned)t->in_transit, t->assigned_cpu, t->cpu_affinity,
++                (unsigned)t->on_cpu, (unsigned)t->flags, (unsigned)t->wait_kind,
++                (int)task_sleep_queue_contains(t), (unsigned)t->pi_mutexes_held);
++    for (uint32_t c = 0; c < cpu_count; c++) {
++        const struct task *cur = task_current_on_cpu(c);
++        uart_printf("    CPU %u: ready=%u current='%s' id=%u schedule=%u\n", c,
++                    sched_cpu_rq(c)->ready_count, cur ? cur->name : "-", cur ? cur->id : 0u,
++                    (unsigned)sched_diag[c].schedule);
++    }
++}
++
++#if defined(CONFIG_RACE_INJECT)
++static pi_mutex_t lw_mutex;
++static struct task *lw_sleeper;
++static volatile bool lw_go, lw_ran, lw_ready, lw_waker_done;
++static volatile bool lw_use_mutex;
++
++static void lw_sleeper_entry(void *arg)
++{
++    (void)arg;
++    if (lw_use_mutex) {
++        pi_mutex_lock(&lw_mutex);
++        lw_ran = true;
++        pi_mutex_unlock(&lw_mutex);
++    } else {
++        task_sleep_ms(600000u);
++        lw_ran = true;
++    }
++}
++
++static void lw_waker_entry(void *arg)
++{
++    (void)arg;
++    if (lw_use_mutex) {
++        pi_mutex_lock(&lw_mutex);
++    }
++    lw_ready = true;
++    while (!lw_go) {
++        task_sleep_ms(1);
++    }
++    /* Only this task's enqueue may take the delay. */
++    race_inject_arm(RI_S3_ENQUEUE_CHECKED, 100000u, 1u, CALLER_CPU);
++    if (lw_use_mutex) {
++        pi_mutex_unlock(&lw_mutex);
++    } else {
++        task_sleep_wake(lw_sleeper);
++    }
++    lw_waker_done = true;
++}
++
++static void lw_forced(bool mutex, bool kill)
++{
++    NEED_CPUS(4u);
++    lw_use_mutex = mutex;
++    lw_go = lw_ran = lw_ready = lw_waker_done = false;
++    pi_mutex_init(&lw_mutex);
++    struct task *waker = start_task("lw_waker", lw_waker_entry, NULL, CALLER_CPU,
++                                    TASK_PRIORITY_NORMAL);
++    const uint32_t wgen = waker->generation;
++    TEST_ASSERT_TRUE(test_wait_flag("waker ready", &lw_ready, TEST_WAIT_S(5)) >= 0);
++    lw_sleeper = start_task("lw_sleeper", lw_sleeper_entry, NULL, 3u, TASK_PRIORITY_NORMAL);
++    const uint32_t sgen = lw_sleeper->generation;
++    uint64_t t0 = timer_get_count();
++    while (lw_sleeper->state != TASK_BLOCKED && !past(t0, 5000u)) {
++        task_sleep_ms(1);
++    }
++    TEST_ASSERT_EQUAL_INT(TASK_BLOCKED, lw_sleeper->state);
++    task_sleep_ms(20);
++    race_inject_disarm(RI_S3_ENQUEUE_CHECKED);
++    race_inject_arm(RI_S3_ENQUEUE_CHECKED, 0u, 0u, CALLER_CPU);     /* counters to 0 */
++    lw_go = true;
++    t0 = timer_get_count();
++    while (race_inject_delays(RI_S3_ENQUEUE_CHECKED) == 0 && !past(t0, 5000u)) {
++        __asm__ volatile("yield" ::: "memory");
++    }
++    const int rc = kill ? task_kill(waker, wgen) : -1;
++    race_inject_disarm(RI_S3_ENQUEUE_CHECKED);
++    task_sleep_ms(1500);
++    const bool ran = lw_ran;
++    uart_printf("  forced %s kill=%d: kill rc=%d waker_done=%d sleeper ran=%d\n",
++                mutex ? "mutex" : "sleep", (int)kill, rc, (int)lw_waker_done, (int)ran);
++    if (!ran) {
++        lw_dump("LOST", lw_sleeper);
++        uart_printf("  kill of the lost task: rc=%d (BUSY=%d HOLDS_LOCK=%d)\n",
++                    task_kill(lw_sleeper, sgen), TASK_KILL_BUSY, TASK_KILL_HOLDS_LOCK);
++        if (mutex) {
++            uart_printf("  mutex: owner='%s' trylock=%d\n",
++                        lw_mutex.owner ? lw_mutex.owner->name : "-",
++                        pi_mutex_trylock(&lw_mutex));
++        }
++        scheduler_add_task(lw_sleeper);         /* what the waker owed it */
++        task_sleep_ms(200);
++        uart_printf("  after a late enqueue: ran=%d\n", (int)lw_ran);
++    }
++    TEST_ASSERT_TRUE_MESSAGE(ran, "the woken task was lost with its killed waker");
++}
++
++static void test_lw_sleep_control(void) { lw_forced(false, false); }
++static void test_lw_sleep_killed(void) { lw_forced(false, true); }
++static void test_lw_mutex_control(void) { lw_forced(true, false); }
++static void test_lw_mutex_killed(void) { lw_forced(true, true); }
++#endif
++
++/* No injection: start and kill a held caller as the suite does, and look at the
++ * worker of CPU 3, which the caller wakes after it woke the one that holds. */
++static void test_lw_natural(void)
++{
++    NEED_CPUS(4u);
++    static uint32_t runs, lost_total;
++    for (uint32_t i = 0; i < 50u; i++) {
++        uint64_t t0 = timer_get_count();
++        expect_pool_works(WORKER_CPU);
++        while (!(cpu_par_asleep_for_test(2u) && cpu_par_asleep_for_test(3u)) && !past(t0, 3000u)) {
++            task_sleep_ms(1);
++        }
++        runs++;
++        start_held_caller(HOLD_SPIN, 90u);
++        const int rc = task_kill(caller.task, caller.generation);
++        hold.release = true;
++        (void)cpu_par_stop_dead_loop(5000u);
++        hold.mode = HOLD_NONE;
++        struct task *w = cpu_par_worker_for_test(3u);
++        t0 = timer_get_count();
++        while (w && w->state == TASK_READY && w->in_transit && sched_test_find_queued(w) < 0 &&
++               !past(t0, 1000u)) {
++            task_sleep_ms(1);
++        }
++        if (w && past(t0, 1000u)) {
++            lost_total++;
++            uart_printf("  natural: worker lost in run %u, caller kill rc=%d\n", runs, rc);
++            lw_dump("LOST", w);
++            scheduler_add_task(w);
++        }
++    }
++    uart_printf("  natural: %u lost in %u runs\n", lost_total, runs);
++    TEST_ASSERT_EQUAL_UINT32(0u, lost_total);
++}
++/* ==== end of #1772 scratch ==== */
++
+ /* Workers killed all the time, both ways, at whatever they are doing. A test
+  * goes on until enough kills hit a worker, some of them in a loop, or `ms`. */
+ static volatile bool chaos_done;
+@@ -1664,6 +1813,13 @@ int test_suite_cpu_par(void)
+     RUN_TEST(test_worker_cannot_be_created);
+     RUN_TEST(test_stop_dead_loop_during_a_takeover);
+     RUN_TEST(test_next_caller_with_a_stuck_worker);
++#if defined(CONFIG_RACE_INJECT)
++    RUN_TEST(test_lw_sleep_control);
++    RUN_TEST(test_lw_sleep_killed);
++    RUN_TEST(test_lw_mutex_control);
++    RUN_TEST(test_lw_mutex_killed);
++#endif
++    RUN_TEST(test_lw_natural);
+     RUN_TEST(test_workers_killed_at_random);
+     RUN_TEST(test_unload_waits_for_a_dead_callers_worker);
+     RUN_TEST(test_logits_same_bits_for_any_threads);

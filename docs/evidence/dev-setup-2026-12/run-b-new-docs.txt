@@ -340,7 +340,7 @@ sudo mkdir -p /opt/arm-gnu-toolchain
 sudo tar -xf $TC -C /opt/arm-gnu-toolchain --strip-components=1
 cd -
 arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-elf.tar.xz: OK
-/home/dev
+~
 ### exit=0  elapsed=26s  end=2026-12-08T10:00:53Z
 ================================================================
 ### STEP: setup.md 4. Rust (verbatim; rustc --version run in the repository root)
@@ -680,7 +680,7 @@ RASPI5 rc=0 91s
 JETSON_ORIN_NANO rc=0 90s
 7948800 build/kernel/slmos.bin
 10111288 build/kernel/slmos.elf
-# WARNING: no SASS in /home/dev/SLM-Operating-System/scripts/cuda/operator_library and no nvcc to build it.
+# WARNING: no SASS in ~/SLM-Operating-System/scripts/cuda/operator_library and no nvcc to build it.
 # The SLM GPU path will be CPU-only, as will MNIST, sched and eviction.
 # Install CUDA 12.0 (the pinned toolkit) and rerun, or run `make oplib-shaders`.
 ##########################################################################
@@ -703,9 +703,9 @@ rc=0 19s
 $ du -sh /usr /opt/arm-gnu-toolchain ~/.rustup ~/.cargo ~/SLM-Operating-System
 2.7G	/usr
 478M	/opt/arm-gnu-toolchain
-1.3G	/home/dev/.rustup
-24M	/home/dev/.cargo
-646M	/home/dev/SLM-Operating-System
+1.3G	~/.rustup
+24M	~/.cargo
+646M	~/SLM-Operating-System
 $ aarch64-none-elf-gdb --version
 aarch64-none-elf-gdb: error while loading shared libraries: libncursesw.so.5: cannot open shared object file: No such file or directory
 $ make kernel-clean && time make kernel
@@ -721,7 +721,7 @@ Kill the program being debugged? (y or n) [answered Y; input not from terminal]
 [Inferior 1 (process 1) killed]
 $ make debug (background); make gdb GDB=gdb-multiarch < /dev/null
 0x0000000040010000 in real_start ()
-(gdb) Detaching from program: /home/dev/SLM-Operating-System/build/kernel/slmos.elf, process 1
+(gdb) Detaching from program: ~/SLM-Operating-System/build/kernel/slmos.elf, process 1
 Ending remote debugging.
 [Inferior 1 (process 1) detached]
 ### end=2026-12-08T10:39:23Z

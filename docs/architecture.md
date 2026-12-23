@@ -100,7 +100,7 @@ through `kernel/arch/x86_64/trampoline32.S` (Multiboot2) or
 
 | Platform | Path | Entry | Notes |
 |---|---|---|---|
-| QEMU_VIRT | `-kernel slmos.elf` | `boot.S`, DTB in `x0` | `make run`, `make test` |
+| QEMU_VIRT | `-kernel slmos.elf` | `boot.S`; x0 is 0 for an ELF, so `kernel_main` copies QEMU's DTB from address 0 (`dtb_qemu_find_boot_blob`, #1788; QEMU 8.2's placement). The CPU count then follows `-smp` | `make run`, `make test` |
 | QEMU_VIRT | QEMU AArch64 UEFI | `kernel/arch/arm64/efi_stub.c` | host check `make test-qemu-uefi` |
 | RASPI5 | Pi firmware loads `kernel_2712.img`, with a custom TF-A BL31 as `armstub8-2712.bin` (`deploy/pi5/config.txt`) | `boot.S` | `docs/deploy/pi5-sdcard.md` |
 | JETSON_ORIN_NANO | UEFI direct from the NVMe ESP (#26, PR #1085); the only Jetson entry (ADR 0018) | `efi_stub_entry` in `efi_stub.c`, then `boot.S` | `scripts/jetson-uefi-deploy.sh`, `docs/deploy/jetson-uefi-direct.md` |
@@ -574,7 +574,7 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   PAN on with checked user copies (#29), and the shell verbs moved to
   user-space ELF programs (ADR 0012). Today the only EL0 ELF consumer is
   the `userelf` verb (`cmd_userelf` in `kernel/src/shell_sys.c`).
-  [ADR 0019](adr/0019-user-mode-isolation.md) (proposed, not started) gives the
+  [ADR 0019](adr/0019-user-mode-isolation.md) (accepted, no stage shipped yet) gives the
   staged design; it does not need the TTBR1 move first.
 - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path
   (ADR 0018, #1252). On x86-64 GRUB Multiboot2 is the supported path, and
