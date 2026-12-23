@@ -1,0 +1,13 @@
+boot 1 qwen  p1    decode  62.61, bar 62.29, before 62.6: PASS
+boot 1 qwen  p1    first token     55 ms, bar 60, before 68, predicted 53-53: PASS
+boot 1 qwen  L512  decode  61.84, bar 61.54, before 61.85: PASS
+boot 1 qwen  L512  first token    374 ms, bar 421, before 481, predicted 361-361: PASS
+boot 1 qwen  L2048 decode  58.92, bar 58.64, before 58.93: PASS
+boot 1 qwen  L2048 first token   1545 ms, bar 1732, before 1972, predicted 1492-1492: PASS
+boot 1 llama p1    decode  80.06, bar 79.67, before 80.07: PASS
+boot 1 llama p1    first token     56 ms, bar 66, before 76, predicted 53-56: PASS
+boot 1 llama L512  decode  79.23, bar 78.83, before 79.23: PASS
+boot 1 llama L512  first token    226 ms, bar 307, before 387, predicted 203-227: PASS
+boot 1 llama L2048 decode  76.25, bar 75.86, before 76.24: PASS
+boot 1 llama L2048 first token    936 ms, bar 1260, before 1579, predicted 843-939: PASS
+check_1715 speed: PASS

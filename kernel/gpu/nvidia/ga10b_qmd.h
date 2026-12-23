@@ -74,6 +74,15 @@
 /* Shared / local memory. */
 #define GA10B_QMD_SHARED_MEMORY_SIZE_HI             561
 #define GA10B_QMD_SHARED_MEMORY_SIZE_LO             544
+/* How much of an SM's L1 becomes shared memory: NVC7C0_QMDV03_00_*_SM_CONFIG_
+ * SHARED_MEM_SIZE in ~/slmos-ref/mesa/mesa-clc7c0qmd.h. Set only by
+ * ga10b_prog.c, for launches over GA10B_PROG_SMEM_UNCONFIGURED; 0 elsewhere. */
+#define GA10B_QMD_MIN_SM_CONFIG_SMEM_HI             567
+#define GA10B_QMD_MIN_SM_CONFIG_SMEM_LO             562
+#define GA10B_QMD_MAX_SM_CONFIG_SMEM_HI             574
+#define GA10B_QMD_MAX_SM_CONFIG_SMEM_LO             569
+#define GA10B_QMD_TARGET_SM_CONFIG_SMEM_HI          662
+#define GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO          657
 #define GA10B_QMD_SHADER_LOCAL_MEM_LOW_SIZE_HI      759
 #define GA10B_QMD_SHADER_LOCAL_MEM_LOW_SIZE_LO      736
 #define GA10B_QMD_SHADER_LOCAL_MEM_HIGH_SIZE_HI     1623

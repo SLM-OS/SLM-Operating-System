@@ -1,0 +1,470 @@
+diff --git a/docs/design/slm-gpu-program.md b/docs/design/slm-gpu-program.md
+index 31e94dd6..418916f1 100644
+--- a/docs/design/slm-gpu-program.md
++++ b/docs/design/slm-gpu-program.md
+@@ -888,8 +888,8 @@ gives the same reason.
+ | Command | Expected |
+ |---|---|
+ | `slm gpu smoke [n]` | `PASS`, n launches, ns per launch. Needs only `rmsnorm_f16_shader.sass`; no model |
+-| `slm gpu opts <wfi-flush\|flush\|wfi> [lean] [profile] [simt]` | Barrier and QMD options for the next launch, to measure them. The default is `wfi lean` |
+-| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size |
++| `slm gpu opts <wfi-flush\|flush\|wfi> [lean] [profile] [simt] [smcfg\|smcfg-all]` | Barrier and QMD options for the next launch, to measure them. The default is `wfi lean`. `smcfg` is an experiment (#1166): it fills the QMD's three `*_SM_CONFIG_SHARED_MEM_SIZE` fields by NVK's rule for launches with over 16 KB of shared memory per CTA, `smcfg-all` for every launch |
++| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size. `mm_down_alt` is the first `ffn_down` of the other quant type than layer 0's. `smcfg min/target/max` at the end of a line is read back from the launch's QMD, in units of KB / 4 + 1; 0/0/0 is unset. Uses the `lean` and `smcfg` options of `slm gpu opts` |
+ | `slm gpu actdiff <handle> [layer]` | One layer's ops, GPU program against the CPU path at the last prompt position of the outcheck prompt: one line per op with max and RMS difference and cosine, `<-- DIVERGES` under cosine 0.99, and for each RoPE op which pairing the GPU applied. Ends with the first diverging op, or `no divergence` (#1431) |
+ | `slm gpu profile <session>` | Time per decode step, and per kernel with `opts ... profile`. Refused while a prompt runs on that session |
+ | `slm gpu inject <hang\|fault\|off>` | Make the next launch's decode program fail, to test the timeout path and the channel recovery (#1171). One launch only: the build that uses it clears it |
+diff --git a/host-tools/gsp-harness/test_ga10b_bringup.c b/host-tools/gsp-harness/test_ga10b_bringup.c
+index ba343902..3cbcd434 100644
+--- a/host-tools/gsp-harness/test_ga10b_bringup.c
++++ b/host-tools/gsp-harness/test_ga10b_bringup.c
+@@ -3129,6 +3129,63 @@ static void test_prog_drain_before_cut_release(void)
+     }
+ }
+ 
++/* The shared memory configuration (#1166, an experiment). Without a flag the
++ * whole QMD is the one ga10b_qmd_populate and today's setters give, so its
++ * three fields are 0; with one, only those fields differ. */
++static void test_prog_sm_config(void)
++{
++    printf("== test_prog_sm_config ==\n");
++    static const struct {
++        uint32_t smem, block_x, min, target, max;
++        bool big;
++    } want[] = {
++        { 45056u, 256u, 17u, 34u, 42u, true },   /* _ahead: 3 CTAs, 132 KB */
++        { 24576u, 256u, 9u, 42u, 42u, true },    /* _bs16: 6 CTAs, 144 -> 164 KB */
++        { 24576u, 128u, 9u, 42u, 42u, true },
++        { 16384u, 256u, 5u, 26u, 42u, false },   /* _bs: 6 CTAs, 96 -> 100 KB */
++        { 3840u, 32u, 3u, 42u, 42u, false },     /* _b1s: 43 CTAs */
++        { 32u, 32u, 3u, 5u, 42u, false },        /* 256 B x 48 = 12 -> 16 KB */
++        { 0u, 256u, 1u, 1u, 42u, false },
++    };
++    for (size_t k = 0; k < sizeof(want) / sizeof(want[0]); k++) {
++        static struct ga10b_prog p;
++        struct ga10b_prog_launch l = pd_launch();
++        l.smem_size_bytes = want[k].smem;
++        l.block_x = want[k].block_x;
++
++        uint32_t ref[GA10B_QMD_DWORDS];
++        memset(ref, 0, sizeof(ref));
++        ga10b_qmd_populate(ref, l.shader_gpu_va, 0x1000020000ull, l.register_count_v,
++                           1u, 1u, 1u, l.block_x, 1u, 1u);
++        ga10b_qmd_set_bits(ref, 561, 544, l.smem_size_bytes);
++        ga10b_qmd_set_bits(ref, 759, 736, l.slm_size_bytes);
++        ga10b_qmd_set_bits(ref, 767, 763, l.barrier_count);
++        REQUIRE_EQ(pd_init(&p, 0u, GA10B_PROG_BARRIER_WFI), GA10B_PROG_OK);
++        REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
++        REQUIRE_EQ(memcmp(ga10b_prog_qmd(&p, 0), ref, sizeof(ref)), 0);
++
++        uint32_t lean[GA10B_QMD_DWORDS];
++        REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_LEAN_QMD, GA10B_PROG_BARRIER_WFI), GA10B_PROG_OK);
++        REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
++        memcpy(lean, ga10b_prog_qmd(&p, 0), sizeof(lean));
++
++        /* Word 17 holds MIN at 562 and MAX at 569, word 20 TARGET at 657. */
++        uint32_t set[GA10B_QMD_DWORDS];
++        memcpy(set, lean, sizeof(set));
++        set[17] |= (want[k].min << 18) | (want[k].max << 25);
++        set[20] |= want[k].target << 17;
++        REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_LEAN_QMD | GA10B_PROG_F_SMCFG_ALL,
++                           GA10B_PROG_BARRIER_WFI), GA10B_PROG_OK);
++        REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
++        REQUIRE_EQ(memcmp(ga10b_prog_qmd(&p, 0), set, sizeof(set)), 0);
++
++        REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_LEAN_QMD | GA10B_PROG_F_SMCFG_BIG,
++                           GA10B_PROG_BARRIER_WFI), GA10B_PROG_OK);
++        REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
++        REQUIRE_EQ(memcmp(ga10b_prog_qmd(&p, 0), want[k].big ? set : lean, sizeof(set)), 0);
++    }
++}
++
+ /* ======================================================================
+  * Entry
+  * ====================================================================== */
+@@ -3264,6 +3321,7 @@ int main(void)
+     test_prog_drain_before_profile_timestamp();
+     test_prog_drain_mark_idles_under_flush_barrier();
+     test_prog_drain_before_cut_release();
++    test_prog_sm_config();
+ 
+     if (failures) {
+         fprintf(stderr, "[test_ga10b_bringup] %d FAILURES\n", failures);
+diff --git a/kernel/gpu/nvidia/ga10b_prog.c b/kernel/gpu/nvidia/ga10b_prog.c
+index 793161ac..68f55daa 100644
+--- a/kernel/gpu/nvidia/ga10b_prog.c
++++ b/kernel/gpu/nvidia/ga10b_prog.c
+@@ -186,7 +186,47 @@ int ga10b_prog_init(struct ga10b_prog *p, const struct ga10b_prog_mem *pb,
+     return GA10B_PROG_OK;
+ }
+ 
+-/* Fill the QMD: ga10b_qmd_pool_prepare's field set, plus the lean option. */
++/* Shared memory sizes an SM of GA10B can be set to, in KB, and the warps it
++ * holds: ~/slmos-ref/mesa/mesa-nouveau_device.c:132-137, 175-203. */
++static const uint8_t sm_smem_kb[] = { 0, 8, 16, 32, 64, 100, 132, 164 };
++#define SM_SMEM_MAX_KB 164u
++#define SM_WARPS       48u
++
++/* The QMD value of the smallest size holding `bytes` (at most the largest):
++ * KB / 4 + 1, gv100_smem_size_to_hw in ~/slmos-ref/mesa/mesa-nak_qmd.rs:358. */
++static uint32_t sm_smem_hw(uint32_t bytes)
++{
++    size_t i = 0;
++    while (sm_smem_kb[i] < SM_SMEM_MAX_KB && sm_smem_kb[i] * 1024u < bytes) {
++        i++;
++    }
++    return sm_smem_kb[i] / 4u + 1u;
++}
++
++/* NVK's rule (mesa-nak_qmd.rs:365-412): MIN holds one CTA, TARGET as many as
++ * the SM's warps allow and its shared memory can hold, MAX is the largest.
++ * Registers can allow fewer CTAs; the rule does not look at them. */
++static void write_sm_config(uint32_t *q, const struct ga10b_prog_launch *l)
++{
++    uint32_t bytes = (l->smem_size_bytes + 255u) & ~255u;
++    uint32_t warps = (l->block_x * l->block_y * l->block_z + 31u) / 32u;
++    if (bytes > SM_SMEM_MAX_KB * 1024u || warps == 0u || warps > SM_WARPS) {
++        return;
++    }
++    uint32_t ctas = SM_WARPS / warps;
++    if (bytes != 0u && ctas > SM_SMEM_MAX_KB * 1024u / bytes) {
++        ctas = SM_SMEM_MAX_KB * 1024u / bytes;
++    }
++    ga10b_qmd_set_bits(q, GA10B_QMD_MIN_SM_CONFIG_SMEM_HI, GA10B_QMD_MIN_SM_CONFIG_SMEM_LO,
++                       sm_smem_hw(bytes));
++    ga10b_qmd_set_bits(q, GA10B_QMD_TARGET_SM_CONFIG_SMEM_HI, GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO,
++                       sm_smem_hw(bytes * ctas));
++    ga10b_qmd_set_bits(q, GA10B_QMD_MAX_SM_CONFIG_SMEM_HI, GA10B_QMD_MAX_SM_CONFIG_SMEM_LO,
++                       SM_SMEM_MAX_KB / 4u + 1u);
++}
++
++/* Fill the QMD: ga10b_qmd_pool_prepare's field set, plus the lean option and
++ * the shared memory configuration when asked for. */
+ static void write_qmd(const struct ga10b_prog *p, uint32_t idx, const struct ga10b_prog_launch *l)
+ {
+     uint32_t *q = ga10b_prog_qmd(p, idx);
+@@ -200,6 +240,10 @@ static void write_qmd(const struct ga10b_prog *p, uint32_t idx, const struct ga1
+                        GA10B_QMD_SHADER_LOCAL_MEM_LOW_SIZE_LO, l->slm_size_bytes);
+     ga10b_qmd_set_bits(q, GA10B_QMD_BARRIER_COUNT_HI, GA10B_QMD_BARRIER_COUNT_LO,
+                        l->barrier_count);
++    if ((p->flags & GA10B_PROG_F_SMCFG_ALL) ||
++        ((p->flags & GA10B_PROG_F_SMCFG_BIG) && l->smem_size_bytes > GA10B_PROG_SMCFG_BIG)) {
++        write_sm_config(q, l);
++    }
+     if (p->flags & GA10B_PROG_F_LEAN_QMD) {
+         static const unsigned off[] = {
+             GA10B_QMD_INVALIDATE_TEXTURE_HEADER_CACHE_BIT,
+diff --git a/kernel/gpu/nvidia/ga10b_prog.h b/kernel/gpu/nvidia/ga10b_prog.h
+index 7fb1513b..8f024583 100644
+--- a/kernel/gpu/nvidia/ga10b_prog.h
++++ b/kernel/gpu/nvidia/ga10b_prog.h
+@@ -90,6 +90,12 @@ enum ga10b_prog_barrier {
+ #define GA10B_PROG_F_INJECT_HANG (1u << 2) /* wait on a semaphore nobody releases */
+ #define GA10B_PROG_F_MARKS     (1u << 3)  /* second pushbuffer with marks */
+ #define GA10B_PROG_F_CUT       (1u << 4)  /* second pushbuffer that ends at the cut */
++/* Experiment (#1166): fill the QMD's *_SM_CONFIG_SHARED_MEM_SIZE fields, which
++ * are 0 otherwise, for launches with more than GA10B_PROG_SMCFG_BIG bytes of
++ * shared memory per CTA, or for every launch. */
++#define GA10B_PROG_F_SMCFG_BIG (1u << 5)
++#define GA10B_PROG_F_SMCFG_ALL (1u << 6)
++#define GA10B_PROG_SMCFG_BIG   16384u
+ 
+ /* One region of GPU-visible memory. */
+ struct ga10b_prog_mem {
+diff --git a/kernel/gpu/nvidia/ga10b_qmd.h b/kernel/gpu/nvidia/ga10b_qmd.h
+index 76247f5e..5c15d3ff 100644
+--- a/kernel/gpu/nvidia/ga10b_qmd.h
++++ b/kernel/gpu/nvidia/ga10b_qmd.h
+@@ -74,6 +74,15 @@
+ /* Shared / local memory. */
+ #define GA10B_QMD_SHARED_MEMORY_SIZE_HI             561
+ #define GA10B_QMD_SHARED_MEMORY_SIZE_LO             544
++/* How much of an SM's L1 becomes shared memory: NVC7C0_QMDV03_00_*_SM_CONFIG_
++ * SHARED_MEM_SIZE in ~/slmos-ref/mesa/mesa-clc7c0qmd.h. Set only by
++ * ga10b_prog.c, on request; 0 everywhere else. */
++#define GA10B_QMD_MIN_SM_CONFIG_SMEM_HI             567
++#define GA10B_QMD_MIN_SM_CONFIG_SMEM_LO             562
++#define GA10B_QMD_MAX_SM_CONFIG_SMEM_HI             574
++#define GA10B_QMD_MAX_SM_CONFIG_SMEM_LO             569
++#define GA10B_QMD_TARGET_SM_CONFIG_SMEM_HI          662
++#define GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO          657
+ #define GA10B_QMD_SHADER_LOCAL_MEM_LOW_SIZE_HI      759
+ #define GA10B_QMD_SHADER_LOCAL_MEM_LOW_SIZE_LO      736
+ #define GA10B_QMD_SHADER_LOCAL_MEM_HIGH_SIZE_HI     1623
+diff --git a/kernel/gpu/slm_prog.c b/kernel/gpu/slm_prog.c
+index 841e6d13..6c2f9a39 100644
+--- a/kernel/gpu/slm_prog.c
++++ b/kernel/gpu/slm_prog.c
+@@ -1053,6 +1053,13 @@ static int open_locked(const struct slm_prog_backend *be, const struct slm_prog_
+     uint32_t pf = 0;
+     if (a->flags & SLM_PROG_FLAG_LEAN_QMD) pf |= GA10B_PROG_F_LEAN_QMD;
+     if (a->flags & SLM_PROG_FLAG_PROFILE) pf |= GA10B_PROG_F_PROFILE;
++    if (a->flags & SLM_PROG_FLAG_SMCFG) pf |= GA10B_PROG_F_SMCFG_BIG;
++    if (a->flags & SLM_PROG_FLAG_SMCFG_ALL) pf |= GA10B_PROG_F_SMCFG_ALL;
++    if (a->flags & (SLM_PROG_FLAG_SMCFG | SLM_PROG_FLAG_SMCFG_ALL)) {
++        uart_puts((a->flags & SLM_PROG_FLAG_SMCFG_ALL)
++                      ? "[slm-prog] smcfg-all: shared memory config set on every launch\n"
++                      : "[slm-prog] smcfg: shared memory config set on launches over 16 KB\n");
++    }
+     uint32_t sized = pf | ((a->flags & SLM_PROG_FLAG_INJECT_HANG) ? GA10B_PROG_F_INJECT_HANG : 0u);
+     for (unsigned i = 0; i < SLM_PROG_SHAPES; i++) {
+         if (a->max_launches[i] == 0u) continue;
+@@ -1494,6 +1501,20 @@ uint32_t slm_prog_profile(int32_t h, uint32_t shape, uint64_t *ns, uint32_t cap)
+     return n;
+ }
+ 
++uint32_t slm_prog_sm_config(int32_t h, uint32_t shape, uint32_t idx)
++{
++    if (!session_ops(h)) return UINT32_MAX;
++    struct prog_shape *ps = shape_of(&g_sessions[h], shape);
++    if (!ps || idx >= ps->p.n_launches) return UINT32_MAX;
++    const uint32_t *q = ga10b_prog_qmd(&ps->p, idx);
++    const uint32_t mask = 0x3Fu;    /* all three fields are 6 bits in one word */
++    return ((q[GA10B_QMD_MIN_SM_CONFIG_SMEM_LO / 32u] >> (GA10B_QMD_MIN_SM_CONFIG_SMEM_LO % 32u)) & mask) |
++           (((q[GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO / 32u] >>
++              (GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO % 32u)) & mask) << 8) |
++           (((q[GA10B_QMD_MAX_SM_CONFIG_SMEM_LO / 32u] >>
++              (GA10B_QMD_MAX_SM_CONFIG_SMEM_LO % 32u)) & mask) << 16);
++}
++
+ static bool sass_present(const struct slm_prog_backend *be, uint32_t sass)
+ {
+     uint64_t va = 0;
+diff --git a/kernel/include/slm_prog.h b/kernel/include/slm_prog.h
+index 739fca86..b7b41ab8 100644
+--- a/kernel/include/slm_prog.h
++++ b/kernel/include/slm_prog.h
+@@ -72,6 +72,9 @@ _Static_assert(sizeof(struct slm_prog_op) == 72, "slm_prog_op is shared with Rus
+ #define SLM_PROG_FLAG_PROFILE  2u
+ #define SLM_PROG_FLAG_SIMT     4u   /* Rust: SIMT matmuls, the bring-up reference */
+ #define SLM_PROG_FLAG_INJECT_HANG 8u /* `slm gpu inject`: decode never completes */
++/* 16 is Rust's: `slm gpu inject fault`. */
++#define SLM_PROG_FLAG_SMCFG     32u  /* GA10B_PROG_F_SMCFG_BIG, an experiment (#1166) */
++#define SLM_PROG_FLAG_SMCFG_ALL 64u  /* GA10B_PROG_F_SMCFG_ALL */
+ 
+ struct slm_prog_open_args {
+     const void *weights;        /* CPU pointer to the file bytes */
+@@ -220,6 +223,11 @@ uint32_t slm_prog_max_batch(bool simt);
+  * of it running, as for slm_prog_clean. */
+ uint32_t slm_prog_profile(int32_t h, uint32_t shape, uint64_t *ns, uint32_t cap);
+ 
++/* The shared memory configuration in launch `idx`'s QMD, read back from the
++ * memory the GPU takes it from: MIN | TARGET << 8 | MAX << 16, each KB / 4 + 1,
++ * or 0 when unset. UINT32_MAX for no such launch. No lock, as slm_prog_profile. */
++uint32_t slm_prog_sm_config(int32_t h, uint32_t shape, uint32_t idx);
++
+ /* EMC and GPU clocks, in Hz (0 when unknown). */
+ void slm_prog_clocks(uint64_t *emc_hz, uint64_t *gpc_hz);
+ 
+diff --git a/kernel/src/slm_shell.c b/kernel/src/slm_shell.c
+index 4edbaf60..66312cad 100644
+--- a/kernel/src/slm_shell.c
++++ b/kernel/src/slm_shell.c
+@@ -1732,12 +1732,14 @@ static void slm_gpu_sessions(void)
+     }
+ }
+ 
+-/* slm gpu opts <wfi-flush|flush|wfi> [lean] [profile] [simt]: applies to the next
+- * launch. Exists to measure barriers on hardware, not to be tuned by hand. */
++/* slm gpu opts <wfi-flush|flush|wfi> [lean] [profile] [simt] [smcfg|smcfg-all]:
++ * applies to the next launch, and smcfg to `slm gpu opcheck` too. Exists to
++ * measure on hardware, not to be tuned by hand. */
+ static int slm_gpu_opts(int argc, char *argv[])
+ {
+     if (argc < 4) {
+-        shell_puts("Usage: slm gpu opts <wfi-flush|flush|wfi> [lean] [profile] [simt]\r\n");
++        shell_puts("Usage: slm gpu opts <wfi-flush|flush|wfi> [lean] [profile] [simt] "
++                   "[smcfg|smcfg-all]\r\n");
+         return -1;
+     }
+     uint32_t barrier;
+@@ -1759,6 +1761,10 @@ static int slm_gpu_opts(int argc, char *argv[])
+             flags |= SLM_PROG_FLAG_PROFILE;
+         } else if (strcmp(argv[i], "simt") == 0) {
+             flags |= SLM_PROG_FLAG_SIMT;
++        } else if (strcmp(argv[i], "smcfg") == 0) {
++            flags |= SLM_PROG_FLAG_SMCFG;
++        } else if (strcmp(argv[i], "smcfg-all") == 0) {
++            flags |= SLM_PROG_FLAG_SMCFG_ALL;
+         } else {
+             shell_printf("slm gpu opts: unknown option '%s'\r\n", argv[i]);
+             return -1;
+diff --git a/kernel/tests/test_slm_prog.c b/kernel/tests/test_slm_prog.c
+index 0fb24ab9..1b4b0b91 100644
+--- a/kernel/tests/test_slm_prog.c
++++ b/kernel/tests/test_slm_prog.c
+@@ -2032,6 +2032,30 @@ static void test_profile_reads_without_the_lock(void)
+     pmm_free_pages(w, wp);
+ }
+ 
++/* `slm gpu opts ... smcfg-all` reaches the descriptors and is read back from
++ * them; without it the fields are 0 (#1166). The bits themselves:
++ * test_prog_sm_config in host-tools/gsp-harness/test_ga10b_bringup.c. */
++static void test_sm_config_flag_and_readback(void)
++{
++    fake_up();
++    uint32_t wp;
++    void *w = alloc_weights(&wp);
++    TEST_ASSERT_NOT_NULL(w);
++    struct slm_prog_open_out a, b;
++    open_built_flags(w, &a, SLM_PROG_FLAG_SMCFG_ALL);
++    open_built(w, &b);
++    TEST_ASSERT_EQUAL_UINT32(42, slm_prog_sm_config(a.handle, 0, 0) >> 16);
++    TEST_ASSERT_EQUAL_UINT32(42, slm_prog_sm_config(a.handle, 0, 1) >> 16);
++    TEST_ASSERT_EQUAL_UINT32(0, slm_prog_sm_config(b.handle, 0, 0));
++    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(a.handle, 0, 2));
++    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(a.handle, 7, 0));
++    slm_prog_close(a.handle);
++    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(a.handle, 0, 0));
++    slm_prog_close(b.handle);
++    fake_down();
++    pmm_free_pages(w, wp);
++}
++
+ /* Review suggestion: the step deadline counted the time submit spent waiting
+  * for the dispatch lock, so a step queued behind another GPU consumer could
+  * time out (and kill its session) with the GPU never late. */
+@@ -2920,6 +2944,7 @@ int test_suite_slm_prog(void)
+     RUN_TEST(test_two_sessions_never_overlap);
+     RUN_TEST(test_cache_ops_never_skipped_while_another_step_runs);
+     RUN_TEST(test_profile_reads_without_the_lock);
++    RUN_TEST(test_sm_config_flag_and_readback);
+     RUN_TEST(test_deadline_starts_at_the_doorbell);
+     RUN_TEST(test_prog_barrier_cap);
+     RUN_TEST(test_kernel_lookup_and_batch);
+diff --git a/runtime/src/slm/gpu_program.rs b/runtime/src/slm/gpu_program.rs
+index 88a20930..aa773b99 100644
+--- a/runtime/src/slm/gpu_program.rs
++++ b/runtime/src/slm/gpu_program.rs
+@@ -110,6 +110,11 @@ pub const FLAG_SIMT: u32 = 4;
+ pub const FLAG_INJECT_HANG: u32 = 8;
+ /// The first decode op writes to an unmapped GPU address: an MMU fault.
+ pub const FLAG_INJECT_FAULT: u32 = 16;
++/// `SLM_PROG_FLAG_SMCFG` and `_ALL`: set the shared memory configuration in
++/// the launch descriptors, an experiment (#1166).
++pub const FLAG_SMCFG: u32 = 32;
++pub const FLAG_SMCFG_ALL: u32 = 64;
++const FLAGS_SMCFG: u32 = FLAG_SMCFG | FLAG_SMCFG_ALL;
+ const UNMAPPED_VA: u64 = 0x1F_0000_0000;
+ 
+ const MM_OUT_F16: u32 = 1;
+@@ -153,6 +158,7 @@ extern "C" {
+     fn slm_prog_run_marked(h: i32, shape: u32, stats: *mut RunStats, ns: *mut u64, cap: u32) -> i32;
+     fn slm_prog_max_batch(simt: bool) -> u32;
+     fn slm_prog_profile(h: i32, shape: u32, ns: *mut u64, cap: u32) -> u32;
++    fn slm_prog_sm_config(h: i32, shape: u32, idx: u32) -> u32;
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -1001,7 +1007,7 @@ impl GpuProgram {
+                                             core::sync::atomic::Ordering::Relaxed);
+         let simt = flags & FLAG_SIMT != 0;
+         let inject_fault = flags & FLAG_INJECT_FAULT != 0;
+-        flags &= FLAG_LEAN_QMD | FLAG_PROFILE | FLAG_INJECT_HANG;
++        flags &= FLAG_LEAN_QMD | FLAG_PROFILE | FLAG_INJECT_HANG | FLAGS_SMCFG;
+         // SAFETY: plain FFI query.
+         let max_batch = unsafe { slm_prog_max_batch(simt) };
+         if max_batch == 0 {
+@@ -2262,12 +2268,17 @@ impl OpCheck {
+     }
+ 
+     fn report(&self, name: &str, op: &ProgOp, max_m: i32, rms_m: i32, over: u32, gpu_ns: u64, verdict: &str) {
++        // SAFETY: plain query of the program's one launch; no step of it runs.
++        let sm = unsafe { slm_prog_sm_config(self.h, 0, 0) };
+         let mut line = String::new();
+         let _ = write!(
+             line,
+-            "[opcheck] {name} rows={} {verdict}: max {max_m} rms {rms_m} milli, {over} over, gpu {} us\n\0",
++            "[opcheck] {name} rows={} {verdict}: max {max_m} rms {rms_m} milli, {over} over, gpu {} us, smcfg {}/{}/{}\n\0",
+             op.rows,
+-            gpu_ns / 1000
++            gpu_ns / 1000,
++            sm & 0xFF,
++            (sm >> 8) & 0xFF,
++            (sm >> 16) & 0xFF
+         );
+         crate::kernel_ffi::print(line.as_bytes());
+     }
+@@ -2320,7 +2331,7 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
+         data_bytes: data_bytes as u64,
+         step_bytes: 4096,
+         max_launches: [1, 0],
+-        flags: OPT_FLAGS.load(core::sync::atomic::Ordering::Relaxed) & FLAG_LEAN_QMD,
++        flags: OPT_FLAGS.load(core::sync::atomic::Ordering::Relaxed) & (FLAG_LEAN_QMD | FLAGS_SMCFG),
+         barrier: OPT_BARRIER.load(core::sync::atomic::Ordering::Relaxed),
+     };
+     let mut out = OpenOut::default();
+@@ -2394,6 +2405,7 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
+     let simt_flag = if simt { MM_SIMT } else { 0 };
+ 
+     let l0 = d.layers[0];
++    let other_down = d.layers.iter().find(|l| l.down.kernel as u32 != l0.down.kernel as u32);
+     let fill_a = |n: usize| move |c: &OpCheck| c.write_u16s(a_off, n, 0x1234);
+ 
+     for rows in [1usize, 2, 9, 63, ROWS] {
+@@ -2412,6 +2424,11 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
+         mm(&mut c, "mm_k", &l0.k, hidden, nkv * hd, true, rows);
+         mm(&mut c, "mm_gate", &l0.gate, hidden, inter, true, rows);
+         mm(&mut c, "mm_down", &l0.down, inter, hidden, true, rows);
++        // Q4_K_M files mix types: half the ffn_down are Q6_K, half Q4_K, and
++        // layer 0 has only one of them.
++        if let Some(l) = other_down {
++            mm(&mut c, "mm_down_alt", &l.down, inter, hidden, true, rows);
++        }
+         mm(&mut c, "mm_o", &l0.o, nq * hd, hidden, true, rows);
+ 
+         let op = ProgOp {
+@@ -2576,6 +2593,8 @@ pub mod soft {
+ 
+     pub static STATE: Mutex<Option<Soft>> = Mutex::new(None);
+     pub static MARKED_RUNS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
++    /// `OpenArgs::flags` of the last open.
++    pub static LAST_OPEN_FLAGS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+     pub static KNOBS: Mutex<Knobs> = Mutex::new(Knobs {
+         no_backend: false,
+         max_batch: 64,
+@@ -2647,6 +2666,7 @@ pub mod soft {
+         let mut k = KNOBS.lock().unwrap();
+         k.opens += 1;
+         let a = unsafe { &*a };
++        LAST_OPEN_FLAGS.store(a.flags, core::sync::atomic::Ordering::Relaxed);
+         let mut st = STATE.lock().unwrap();
+         // 8-aligned host memory stands in for PMM pages.
+         let data = alloc::vec![0u8; a.data_bytes as usize];
+@@ -2756,6 +2776,10 @@ pub mod soft {
+         slm_prog_patch(h, shape, idx, op)
+     }
+     #[no_mangle]
++    extern "C" fn slm_prog_sm_config(_h: i32, _shape: u32, _idx: u32) -> u32 {
++        0
++    }
++    #[no_mangle]
+     extern "C" fn slm_prog_clean(_h: i32, _p: *const u8, _len: usize) {}
+     #[no_mangle]
+     extern "C" fn slm_prog_invalidate(_h: i32, _p: *const u8, _len: usize) {}
+@@ -3766,6 +3790,26 @@ pub(crate) mod tests {
+         reset_for_tests();
+     }
+ 
++    /// `slm gpu opts ... smcfg` reaches both opcheck's program and a model's,
++    /// and is off by default (#1166).
++    #[test]
++    fn smcfg_option_reaches_opcheck_and_the_model() {
++        use core::sync::atomic::Ordering::Relaxed;
++        soft::reset_knobs();
++        let model = load_tiny();
++        let old = OPT_FLAGS.load(Relaxed);
++        for f in [0, FLAG_SMCFG, FLAG_SMCFG_ALL] {
++            OPT_FLAGS.store(FLAG_LEAN_QMD | f, Relaxed);
++            assert_eq!(opcheck(model, false), Ok(0));
++            assert_eq!(soft::LAST_OPEN_FLAGS.load(Relaxed), FLAG_LEAN_QMD | f);
++            soft::LAST_OPEN_FLAGS.store(0, Relaxed);
++            drop(build_tiny_result(model).unwrap());
++            assert_eq!(soft::LAST_OPEN_FLAGS.load(Relaxed), FLAG_LEAN_QMD | f);
++        }
++        OPT_FLAGS.store(old, Relaxed);
++        reset_for_tests();
++    }
++
+     /// The smoke chain against its own CPU reference, and a run that fails.
+     #[test]
+     fn smoke_chain_agrees_with_the_cpu() {
