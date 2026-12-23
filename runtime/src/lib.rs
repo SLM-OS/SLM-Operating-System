@@ -5464,7 +5464,8 @@ pub extern "C" fn rust_model_load_builtin_mnist() -> i32 {
 
 /// Load an ONNX model from a buffer.
 ///
-/// Returns model registry index (>= 0) on success, negative error on failure.
+/// Returns model registry index (>= 0) on success, -2 if the model keeps
+/// weights in a separate file (`ExternalData`), -1 on any other failure.
 ///
 /// # Safety
 /// - `name` must be a valid null-terminated string pointer
@@ -5492,8 +5493,52 @@ pub unsafe extern "C" fn rust_model_load(
 
     match loader::registry::load_model(name_slice, data_slice) {
         Ok(idx) => idx as i32,
+        Err(loader::LoadError::ExternalData) => -2,
         Err(_) => -1,
     }
+}
+
+/// Write into `text` why the ONNX model in `data` can't be loaded, for example
+/// "weights take 3.1 MB, the limit is 2 MB per model". To be called after
+/// `rust_model_load` or `rust_model_swap` failed on the same `data`. The text
+/// is NUL-terminated and cut to `text_len` bytes with the NUL.
+///
+/// # Safety
+/// - `data` must be a valid pointer to `data_len` bytes
+/// - `text` must be a valid pointer to `text_len` writable bytes
+#[no_mangle]
+pub unsafe extern "C" fn rust_model_load_failure(
+    data: *const u8,
+    data_len: usize,
+    text: *mut u8,
+    text_len: usize,
+) {
+    struct Text<'a> {
+        buf: &'a mut [u8],
+        len: usize,
+    }
+    impl core::fmt::Write for Text<'_> {
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            // The last byte stays for the NUL.
+            let n = s.len().min(self.buf.len() - 1 - self.len);
+            self.buf[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
+            self.len += n;
+            Ok(())
+        }
+    }
+
+    if data.is_null() || data_len == 0 || text.is_null() || text_len == 0 {
+        return;
+    }
+    // SAFETY: the caller guarantees both buffers; neither is null or empty.
+    let (data, buf) = unsafe {
+        core::ptr::write_bytes(text, 0, text_len);
+        (core::slice::from_raw_parts(data, data_len),
+         core::slice::from_raw_parts_mut(text, text_len))
+    };
+    let mut out = Text { buf, len: 0 };
+    let _ = core::fmt::Write::write_fmt(
+        &mut out, format_args!("{}", loader::registry::load_failure(data)));
 }
 
 /// Unload a model by registry index.
@@ -5639,7 +5684,8 @@ pub extern "C" fn rust_model_share_weights(index: u32) -> i32 {
 ///  * `-2` if the slot is empty (`InvalidIndex`)
 ///  * `-3` if the slot's backend does not support swap
 ///         (Hailo CCW re-upload tracked in #532)
-///  * `-4` for any parser / allocation failure
+///  * `-4` for any other parser / allocation failure
+///  * `-5` if the new model keeps weights in a separate file (`ExternalData`)
 ///
 /// # Safety
 /// - `name` must be a valid null-terminated string pointer
@@ -5670,6 +5716,7 @@ pub unsafe extern "C" fn rust_model_swap(
         Ok(()) => 0,
         Err(LoadError::InvalidIndex) => -2,
         Err(LoadError::SwapNotSupported) => -3,
+        Err(LoadError::ExternalData) => -5,
         Err(_) => -4,
     }
 }

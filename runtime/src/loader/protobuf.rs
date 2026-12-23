@@ -66,6 +66,8 @@ pub enum ParseError {
     /// An initializer has a dimension that is negative or over `u32::MAX`, more
     /// than `MAX_DIMS` dimensions, or an element count over `usize::MAX`.
     InvalidShape,
+    /// An initializer's data is in another file.
+    ExternalData,
 }
 
 /// Decode a varint from a byte slice.
