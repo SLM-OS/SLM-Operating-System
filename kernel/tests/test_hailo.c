@@ -7804,6 +7804,7 @@ static void test_inf_hailo_run_happy_path_via_auto_advance(void)
     TEST_ASSERT_EQUAL_INT(INF_OK, inference_run(dev, h, &in, &out));
 }
 
+#if defined(ENABLE_BOOT_TESTS)      /* lua_slm.c has the allocator's test hook */
 static bool lua_infer_no_memory(void)
 {
     return true;
@@ -7845,6 +7846,7 @@ static void test_inf_hailo_lua_infer_frees_output_on_oom(void)
     TEST_ASSERT_TRUE_MESSAGE(rc == LUA_ERRMEM, "no memory error");
     TEST_ASSERT_TRUE_MESSAGE(before == after, "the output buffer leaked");
 }
+#endif
 
 /* #338 regression: when the HEF has boundary pads (has_stream_info=true
  * on input + output), load_model allocates slot-lifetime boundary
@@ -8752,7 +8754,9 @@ int test_suite_hailo(void)
     RUN_TEST(test_inf_hailo_run_rejects_wrong_dtype);
     RUN_TEST(test_inf_hailo_run_rejects_size_mismatch);
     RUN_TEST(test_inf_hailo_run_happy_path_via_auto_advance);
+#if defined(ENABLE_BOOT_TESTS)
     RUN_TEST(test_inf_hailo_lua_infer_frees_output_on_oom);
+#endif
     RUN_TEST(test_inf_hailo_run_reuses_load_boundary_iovas);
     RUN_TEST(test_inf_hailo_free_releases_slot);
     RUN_TEST(test_inf_hailo_load_refuses_no_output_pad);
