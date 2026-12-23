@@ -70,9 +70,10 @@ have the same text apart from the source tree's path.
 In the linked `slmos.elf`, a word differs only where the object has a relocation
 or one of those branches. The linker changed no other word.
 
-**Control:** with one struct offset changed by hand in a copy of the "after"
+**Control:** with one struct offset changed by hand in a copy of an "after"
 image (`0x338` to `0x340` in `sched_finish_switch`), `compare.py` reports it as
-unexplained and exits with 1.
+unexplained and exits with 1. This was run once, on an earlier pair of images
+(`4215b686` and `23660e75`).
 
 ## What this does not show
 
@@ -93,3 +94,26 @@ unexplained and exits with 1.
 - `jetson/` only:
   - `raw-before.txt`, `raw-after.txt`: `objdump -dr` of each function
   - `before.txt`, `after.txt`: the same as offset, word, instruction, relocation
+- `board/`: console captures from pi-5-2, next section
+
+## Board captures (`board/`)
+
+The captures behind the hardware figures in PR #1728, pi-5-2, 2026-12-22
+(times in the files are UTC). Each part of a `serial-*` file starts with a line
+that gives the time and the labctl call; the text after it is what labctl
+returned, so these are transcripts, not raw logs. The `boot-*` files are the
+files that `boot_test` wrote.
+
+| File | Image (`slmos.bin` sha256) | Content |
+|---|---|---|
+| `serial-4db8d71d-and-before.txt`, 23:30 to 23:39 | `4db8d71d`, production (`4a5f8b48c86c0cc6...`) | `bench context 1 1000` six times (the "after" side); two tasks pinned to CPU 2 for 40 s, three times; `cpu resurrect 2` during that load |
+| same file, 23:41 to 23:42 | `4db8d71d`, test kernel (`5a5db76e90e39b94...`) | the seven new tests, 10 times each; `test_supervisor_restarts_cpu_that_is_off` turns CPU 3 off and the supervisor restarts it |
+| same file, 23:43 to 23:44 | `b9f93b7f`, production (`c124b8d76b47c68c...`), reports its commit as `unknown` | `bench context 1 1000` six times (the "before" side); the same load on the old code: the busy CPU is "resurrected" and task B never finishes |
+| `boot-987b1fa7-01.txt` to `-10.txt` | `987b1fa7`, production (`9d6896b0e8933115...`) | the 10 cold boots |
+| `serial-987b1fa7.txt`, 00:28 to 00:36 | same image | one `bench context` run; the load three times; `cpu resurrect 2` during it |
+| same file, 00:38 | `987b1fa7`, test kernel (`a4b8ea05d94cd69f...`) | the seven tests, 10 times each, with CPU 3 off and restarted |
+
+The `987b1fa7` images embed a 32-byte stub instead of the GPU operator library,
+so that `bench context` run is not comparable with the six-run pair. The console
+files of the 10 cold boots of `4db8d71d` are not included. Every boot prints one
+`[ERROR]` line, for the empty `pcie1` slot (#1622).
