@@ -1889,29 +1889,32 @@ mod tests {
         /// others. Each of these models passes the loader.
         #[test]
         fn conv_checks_its_inputs() {
-            let ones = |name: &str, dims: &[i64]| {
-                let n = dims.iter().product::<i64>() as usize;
-                init(name, FLOAT, dims, Some((RAW_DATA, &floats(&vec![1.0; n]))))
+            // Values 1, 2, 3, ... so that a filter read at the wrong place shows.
+            let count = |name: &str, dims: &[i64]| {
+                let v: Vec<f32> = (1..=dims.iter().product::<i64>()).map(|i| i as f32).collect();
+                init(name, FLOAT, dims, Some((RAW_DATA, &floats(&v))))
             };
             // x is [1, 2, 2, 2] = 1..8; `e` has five dimensions and no elements.
             let conv = |inputs: &[&str], w: &[i64], b: &[i64], e: &[i64]| {
                 let nodes = [node("Reshape", &["s", "t"], "e"), node("Conv", inputs, "y")];
-                run(&nodes, &[1, 2, 2, 2], 1, &[ones("s", &[]), target(e), ones("w", w), ones("b", b)])
+                run(&nodes, &[1, 2, 2, 2], 1, &[count("s", &[]), target(e), count("w", w), count("b", b)])
             };
             let refused = Err(EngineError::ShapeMismatch);
             let (xw, xwb) = (&["x", "w"][..], &["x", "w", "b"][..]);
             let none = &[-1i64, 1, 1, 1, 1][..];
 
-            let good = |b: f32| Ok((vec![1, 2, 1, 1], vec![36.0 + b; 2]));
-            assert_eq!(conv(xw, &[2, 2, 2, 2], &[1], none), good(0.0));
-            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[2], none), good(1.0));
-            // Further dimensions of 1 are ignored, and so is the bias's shape.
-            assert_eq!(conv(xwb, &[2, 2, 2, 2, 1], &[1, 2, 1, 1], none), good(1.0));
+            let plain = Ok((vec![1, 2, 1, 1], vec![204.0, 492.0]));
+            let biased = Ok((vec![1, 2, 1, 1], vec![205.0, 494.0]));
+            assert_eq!(conv(xw, &[2, 2, 2, 2], &[1], none), plain);
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[2], none), biased);
+            // Further dimensions of 1, the bias's shape and extra bias values
+            // are ignored.
+            assert_eq!(conv(xwb, &[2, 2, 2, 2, 1], &[1, 2, 1, 1], none), biased);
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[3], none), biased);
 
-            // More channels or bias values than needed ran before #1098 too.
-            assert_eq!(conv(xw, &[2, 3, 2, 2], &[1], none), good(0.0));
-            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[3], none), good(1.0));
-
+            // Before #1098: [204, 492], the second filter read from the end of
+            // the first. Its own values give 636.
+            assert_eq!(conv(xw, &[2, 3, 2, 2], &[1], none), refused, "too many channels");
             assert_eq!(conv(xw, &[2, 1, 2, 2], &[1], none), refused, "too few channels");
             assert_eq!(conv(xwb, &[2, 2, 2, 2], &[1], none), refused, "short bias");
             assert_eq!(conv(&["x", "e"], &[1], &[1], &[2, 2, 2, 2, -1]), refused, "empty weight");

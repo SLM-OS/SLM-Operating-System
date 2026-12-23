@@ -67,9 +67,10 @@ Until #1086 these attributes were ignored (stride 1, pad 0, every pool 2x2 /
 stride 2). The ONNX-zoo MNIST model still produced a 16x4x4 tensor for its
 MatMul, so its logits were silently wrong.
 
-Conv fails with `ShapeMismatch` when the weight has fewer elements than the input's
-channels need, or the bias fewer than one value per output channel (#1098). Extra
-weight channels or bias values are not refused.
+Conv fails with `ShapeMismatch` when the weight's channel count differs from the
+input's, or the bias has fewer values than there are output channels (#1098). A
+weight with extra channels used to run, but every filter after the first was read
+from the wrong place. Extra bias values are ignored.
 
 ### Add broadcasting
 

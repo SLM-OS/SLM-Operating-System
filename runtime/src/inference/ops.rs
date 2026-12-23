@@ -299,13 +299,14 @@ pub fn conv2d(
         return Ok(());
     }
 
-    // The loops index the weight by the input's channels, the bias by the
-    // output's, and both tensors by their first four dimensions only (#1098).
-    // An empty kernel does not read the input. More elements than needed are
-    // never read out of bounds, so they are not refused.
-    if !covers(weight, &[c_out, c_in, kh, kw])
+    // The loops index the weight by the input's channels, so with another
+    // channel count every filter after the first starts at the wrong place.
+    // They index the bias by the output's channels, and use only the first
+    // four dimensions of the other two (#1098). Extra bias values are ignored.
+    if weight.dim(1) != input.dim(1)
+        || !covers(weight, &[c_out, c_in, kh, kw])
         || bias.map_or(false, |b| !covers(b, &[c_out]))
-        || (kh > 0 && kw > 0 && !covers(input, &[batch, c_in, h_in, w_in])) {
+        || !covers(input, &[batch, c_in, h_in, w_in]) {
         return Err(EngineError::ShapeMismatch);
     }
 
