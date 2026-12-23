@@ -6244,85 +6244,143 @@ static void test_ringbuf_interleaved(void)
  * Sleep: Timer-driven sleep tests
  * ============================================================================ */
 
+enum sleep_verdict { SLEEP_IN_TIME, SLEEP_TOO_SHORT, SLEEP_TOO_LONG };
+
+#define SLEEP_ATTEMPTS 5
+
+/*
+ * Run @sleep and check that it takes min_ms to max_ms.
+ *
+ * On QEMU the counter runs on while a busy host keeps a vCPU off the CPU,
+ * and that vCPU takes no ticks (#1754). So the time decides only if no CPU
+ * lost a tick; every CPU counts, because any of them may be the one that
+ * wakes the sleeper. If one did, the sleep is in time if some CPU took fewer
+ * ticks than fit in max_ms, and is tried again otherwise: a waking CPU
+ * stopped between taking the sleeper off the sleep queue and queueing it
+ * lets the other CPUs tick on, then catches up. A sleep that is really too
+ * long fails every attempt. Lost ticks would hide a tick programmed too far
+ * ahead, so that is checked too.
+ */
+static enum sleep_verdict time_sleep(void (*sleep)(void), uint32_t min_ms,
+                                     uint32_t max_ms)
+{
+    for (int attempt = 0; attempt < SLEEP_ATTEMPTS; attempt++) {
+        /* The ticks are read inside the time measured: a stop between two
+         * reads then looks like lost ticks, not like extra ones. */
+        uint32_t tick0[MAX_CPUS];
+        uint64_t before = slm_get_time_ns();
+        for (uint32_t c = 0; c < cpu_count; c++) {
+            tick0[c] = sched_diag[c].tick;
+        }
+        sleep();
+        uint32_t ticks = UINT32_MAX;        /* the fewest any CPU took */
+        for (uint32_t c = 0; c < cpu_count; c++) {
+            uint32_t n = sched_diag[c].tick - tick0[c];
+            ticks = n < ticks ? n : ticks;
+        }
+        uint64_t elapsed_ms = (slm_get_time_ns() - before) / 1000000;
+
+        if (elapsed_ms < min_ms) {
+            return SLEEP_TOO_SHORT;
+        }
+        bool tick_is_far = false;
+        bool ticks_lost = false;
+#if defined(PLATFORM_QEMU_VIRT)
+        int64_t to_next;
+        __asm__ volatile("mrs %0, cntp_tval_el0" : "=r"(to_next));
+        tick_is_far = (int32_t)to_next > (int64_t)(timer_get_frequency() / TIMER_HZ);
+        ticks_lost = ticks < elapsed_ms * TIMER_HZ / 1000u;
+#endif
+        if (!tick_is_far && (elapsed_ms <= max_ms ||
+                             (ticks_lost && ticks < max_ms * TIMER_HZ / 1000u))) {
+            return SLEEP_IN_TIME;
+        }
+        uart_printf("[sleep] %lu ms, limit %u ms; every CPU took at least %u ticks%s\n",
+                    (unsigned long)elapsed_ms, max_ms, ticks,
+                    tick_is_far ? "; the next tick is too far ahead" : "");
+        if (tick_is_far || !ticks_lost) {
+            return SLEEP_TOO_LONG;
+        }
+    }
+    return SLEEP_TOO_LONG;
+}
+
 /*
  * Test: sleep_ms(0) returns immediately without blocking.
+ *
+ * The shortest of 20 calls counts: a busy host can stop the vCPU inside
+ * one call, not inside each of them.
  */
 static void test_sleep_zero_returns_immediately(void)
 {
-    uint64_t before = slm_get_time_ns();
-    sleep_ms(0);
-    uint64_t after = slm_get_time_ns();
+    uint64_t shortest_us = UINT64_MAX;
+    for (int i = 0; i < 20; i++) {
+        uint64_t before = slm_get_time_ns();
+        sleep_ms(0);
+        uint64_t us = (slm_get_time_ns() - before) / 1000;
+        shortest_us = us < shortest_us ? us : shortest_us;
+    }
 
     /* Should complete in well under 1ms */
-    uint64_t elapsed_us = (after - before) / 1000;
-    TEST_ASSERT_MESSAGE(elapsed_us < 1000, "sleep_ms(0) took > 1ms");
+    TEST_ASSERT_MESSAGE(shortest_us < 1000, "sleep_ms(0) took > 1ms");
 }
 
 /*
  * Test: sleep_ms blocks for approximately the requested duration.
  * Timer tick is 10ms, so sleep_ms(50) should sleep ~50ms (5 ticks).
  */
+static void sleep_50_ms(void) { sleep_ms(50); }
+
 static void test_sleep_ms_duration(void)
 {
-    uint64_t before = slm_get_time_ns();
-    sleep_ms(50);
-    uint64_t after = slm_get_time_ns();
-
-    uint64_t elapsed_ms = (after - before) / 1000000;
-
-    /* Should be at least 40ms (allowing for tick alignment) */
-    TEST_ASSERT_MESSAGE(elapsed_ms >= 40, "sleep_ms(50) woke too early");
-    /* Should be no more than 80ms (50ms + 2 extra ticks tolerance) */
-    TEST_ASSERT_MESSAGE(elapsed_ms <= 80, "sleep_ms(50) woke too late");
+    /* At least 40ms (allowing for tick alignment), and no more than 80ms
+     * (50ms + 2 extra ticks tolerance) */
+    enum sleep_verdict v = time_sleep(sleep_50_ms, 40, 80);
+    TEST_ASSERT_MESSAGE(v != SLEEP_TOO_SHORT, "sleep_ms(50) woke too early");
+    TEST_ASSERT_MESSAGE(v != SLEEP_TOO_LONG, "sleep_ms(50) woke too late");
 }
 
 /*
  * Test: sleep_ms with a short duration (1 tick or less).
  * sleep_ms(5) should wake on the next tick (~10ms).
  */
+static void sleep_5_ms(void) { sleep_ms(5); }
+
 static void test_sleep_ms_short(void)
 {
-    uint64_t before = slm_get_time_ns();
-    sleep_ms(5);
-    uint64_t after = slm_get_time_ns();
-
-    uint64_t elapsed_ms = (after - before) / 1000000;
-
     /* Should wake within ~20ms (at most 2 ticks) */
-    TEST_ASSERT_MESSAGE(elapsed_ms <= 30, "sleep_ms(5) took > 30ms");
+    TEST_ASSERT_MESSAGE(time_sleep(sleep_5_ms, 0, 30) == SLEEP_IN_TIME,
+                        "sleep_ms(5) took > 30ms");
 }
 
 /*
  * Test: sleep_us works for microsecond-level durations.
  * Since timer tick is 10ms, sub-tick sleeps wake on next tick.
  */
+static void sleep_1000_us(void) { sleep_us(1000); }    /* 1ms = sub-tick */
+
 static void test_sleep_us_wakes_on_tick(void)
 {
-    uint64_t before = slm_get_time_ns();
-    sleep_us(1000);  /* 1ms = sub-tick */
-    uint64_t after = slm_get_time_ns();
-
-    uint64_t elapsed_ms = (after - before) / 1000000;
-
     /* Should wake within ~20ms (next tick or two) */
-    TEST_ASSERT_MESSAGE(elapsed_ms <= 30, "sleep_us(1000) took > 30ms");
+    TEST_ASSERT_MESSAGE(time_sleep(sleep_1000_us, 0, 30) == SLEEP_IN_TIME,
+                        "sleep_us(1000) took > 30ms");
 }
 
 /*
  * Test: Multiple sequential sleeps accumulate correctly.
  */
+static void sleep_30_ms_twice(void)
+{
+    sleep_ms(30);
+    sleep_ms(30);
+}
+
 static void test_sleep_sequential(void)
 {
-    uint64_t before = slm_get_time_ns();
-    sleep_ms(30);
-    sleep_ms(30);
-    uint64_t after = slm_get_time_ns();
-
-    uint64_t elapsed_ms = (after - before) / 1000000;
-
     /* Two 30ms sleeps should total ~60ms, allow 40-100ms range */
-    TEST_ASSERT_MESSAGE(elapsed_ms >= 40, "Sequential sleeps too short");
-    TEST_ASSERT_MESSAGE(elapsed_ms <= 100, "Sequential sleeps too long");
+    enum sleep_verdict v = time_sleep(sleep_30_ms_twice, 40, 100);
+    TEST_ASSERT_MESSAGE(v != SLEEP_TOO_SHORT, "Sequential sleeps too short");
+    TEST_ASSERT_MESSAGE(v != SLEEP_TOO_LONG, "Sequential sleeps too long");
 }
 
 /*
