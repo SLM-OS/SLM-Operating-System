@@ -1225,7 +1225,9 @@ int bench_user_probe_run(struct bench_user_probe *probes, uint32_t n,
 #define UBENCH_TRIPS        1000u
 #define UBENCH_TIMEOUT_MS   20000u
 
-static const char *ub_rc_str(int rc)
+/* cold: in a section of its own, so that a new text here does not move the
+ * measured handlers and change the padding inside them. */
+static __attribute__((cold)) const char *ub_rc_str(int rc)
 {
     switch (rc) {
     case BENCH_OK:          return "ok";
@@ -1348,7 +1350,8 @@ static int ubench_syscall(uint32_t cpu, uint32_t calls)
     return worst;
 }
 
-/* *r is written unless another run is active. */
+/* *out is written unless the run was refused: another one is active, or a CPU
+ * is not running. */
 static int ubench_ipc_one(uint32_t a, uint32_t b, uint32_t trips, uint32_t bytes,
                           enum bench_user_ipc_mode mode,
                           struct bench_user_ipc_result *out)
@@ -1363,7 +1366,7 @@ static int ubench_ipc_one(uint32_t a, uint32_t b, uint32_t trips, uint32_t bytes
     shell_printf("  %3lu bytes, %-18s", (unsigned long)bytes, names[mode]);
     if (rc != BENCH_OK) {
         shell_printf("FAILED: %s\r\n", ub_rc_str(rc));
-        if (rc != BENCH_ERR_BUSY) {
+        if (rc != BENCH_ERR_BUSY && rc != BENCH_ERR_OFFLINE) {
             shell_printf("    requests %lu, received %lu, switched in %lu/%lu,"
                          " ended with %ld/%ld\r\n",
                          (unsigned long)r.requests, (unsigned long)r.server_received,
@@ -1412,6 +1415,9 @@ static int ubench_ipc(bool cross, uint32_t trips, uint32_t bytes)
         if (bytes) {
             break;
         }
+    }
+    if (r.bytes == 0) {         /* every run was refused */
+        return worst;
     }
     ub_print_ssb(a, r.ssb_kernel[0], r.ssb_el0[0]);
     if (a != b) {

@@ -1198,6 +1198,39 @@ static void check_failures_print_no_figure(void)
     TEST_ASSERT_EQUAL_STRING("", out.next);
 }
 
+/* A CPU that is not running (#1692): the reason on every line, and nothing
+ * that only a run could have told. */
+static void check_offline_prints_why(void)
+{
+    static const char why[] = "FAILED: CPU is not running";
+    const char *rest;
+    struct shell_session *s = capture_begin();
+    TEST_ASSERT_NOT_NULL(s);
+    smp_set_cpu_online(1, false);
+    const int rc_calls = run_verb(4, "syscall", "1", "20", NULL);
+    const int rc_trips = run_verb(5, "ipc", "same", "20", "64");
+    smp_set_cpu_online(1, true);
+    capture_end(s);
+    TEST_ASSERT_EQUAL_INT(1, rc_calls);
+    TEST_ASSERT_EQUAL_INT(1, rc_trips);
+
+    expect_rule();
+    EXPECT_START(rest, "System call from EL0 and back, 20 calls per batch");
+    EXPECT_START(rest, "  CPU 1 runs at 0 MHz");
+    for (uint32_t v = 0; v < 5; v++) {
+        EXPECT_LINE("%.28s%s", sys_want[v].line, why);
+    }
+    expect_rule();
+    EXPECT_START(rest, "Round trip between two EL0 tasks, client CPU 1");
+    EXPECT_START(rest, "  CPU 1 runs at 0 MHz");
+    EXPECT_START(rest, "  receive + reply: ");
+    EXPECT_START(rest, "  reply_wait: ");
+    EXPECT_LINE("   64 bytes, receive + reply   %s", why);
+    EXPECT_LINE("   64 bytes, reply_wait        %s", why);
+    EXPECT_LINE("   64 bytes, reply_wait, plain %s", why);
+    TEST_ASSERT_EQUAL_STRING("", out.next);
+}
+
 /* Tasks really pinned to the next CPU: a figure for the stated one is wrong. */
 static void test_ubench_wrong_cpu_is_an_error(void)
 {
@@ -1219,6 +1252,7 @@ static void test_ubench_wrong_cpu_is_an_error(void)
     bench_user_test_faults = 0;
     TEST_ASSERT_EQUAL_INT(BENCH_USER_ERR_CPU, rc);
     check_failures_print_no_figure();
+    check_offline_prints_why();
 }
 
 /* Just below, at and just above each limit, for one figure and for the mean
