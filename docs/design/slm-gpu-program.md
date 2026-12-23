@@ -288,8 +288,9 @@ switch the fields, two runs each way, µs:
   24 KB fit in that and two of 44 KB do not, which agrees with every time
   above. No document found says what 0 means. The 32 KB limit in
   `ga10b_prog.h` is half of it.
-- Not explained: `_bs16` gets 5 % (Qwen) and 17 % (Llama) slower with the
-  fields set. It is why they are not set for every launch. More shared memory
+- Not explained: `_bs16` gets 5 % (Qwen) and 17 % (Llama) slower at 64 rows
+  with the fields set; at 9 rows, 2 % faster and 15 % slower. It is why they
+  are not set for every launch. More shared memory
   leaves less L1, and `_bs16` reads its weights through L1 where `_ahead`
   stages them in shared memory; whether that is the reason was not tested.
 - Not tried: any other TARGET. By registers an SM holds two of these CTAs,
