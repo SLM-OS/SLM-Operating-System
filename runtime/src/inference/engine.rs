@@ -1645,6 +1645,42 @@ mod tests {
         }
     }
 
+    /// #1726: files written by the `onnx` package
+    /// (`scripts/tools/make-onnx-fixtures.py`), not by the encoder of the
+    /// other tests, which would share a wrong field number with the parser.
+    mod onnx_files {
+        use crate::loader::{registry::{shape_tests::load, unload_model}, LoadError};
+        use super::*;
+
+        static RAW_DATA: &[u8] = include_bytes!("../../../models/test/raw_data.onnx");
+
+        /// FP32, FP16 and INT64 initializers, all in `raw_data`. The values are
+        /// those of the package's reference evaluator.
+        #[test]
+        fn weights_in_raw_data_are_used() {
+            let idx = load(RAW_DATA).expect("load");
+            let x: [f32; 16] = core::array::from_fn(|i| i as f32);
+            let mut y = [0.0f32; 6];
+            // SAFETY: both arrays are live and sized as passed.
+            let r = unsafe { run_inference(idx, x.as_ptr(), 16, y.as_mut_ptr(), 6) };
+            unload_model(idx).expect("unload");
+            assert_eq!(r, Ok(6));
+            assert_eq!(y, [-1468.25, -1726.25, -1984.25, 1807.75, 2156.25, 2504.75]);
+        }
+
+        /// The same model with its weights in another file.
+        #[test]
+        fn weights_in_another_file_are_refused() {
+            static EXTERNAL_DATA: &[u8] =
+                include_bytes!("../../../models/test/external_data.onnx");
+            assert_eq!(load(EXTERNAL_DATA), Err(LoadError::ExternalData));
+            let idx = load(RAW_DATA).expect("load");
+            let swapped = registry::swap_model(idx, b"external", EXTERNAL_DATA);
+            unload_model(idx).expect("unload");
+            assert_eq!(swapped, Err(LoadError::ExternalData));
+        }
+    }
+
     /// #1727: Reshape targets, and tensors without elements.
     mod reshape {
         extern crate std;
@@ -1652,7 +1688,7 @@ mod tests {
         use std::vec;
         use std::vec::Vec;
         use super::*;
-        use crate::loader::registry::shape_tests::*;
+        use crate::loader::{registry::shape_tests::*, LoadError};
 
         fn int64s(v: &[i64]) -> Vec<u8> {
             v.iter().flat_map(|d| d.to_le_bytes()).collect()
@@ -1800,6 +1836,82 @@ mod tests {
                       init("t", FLOAT, &[], Some((RAW_DATA, &floats(&[24.0]))))] {
                 assert_eq!(reshape_x(&[2, 3, 4], t), Ok(vec![2, 12]));
             }
+        }
+
+        /// #1726: the arithmetic operators read FP32. Integer data used to pass
+        /// for it and gave a wrong result; it is refused at load, in every
+        /// position, also when Reshape and Flatten pass it on. FP32 in the same
+        /// place runs.
+        #[test]
+        fn integer_operands_are_refused() {
+            let x4 = &[1i64, 1, 2, 2][..];
+            for (op, inputs, x_dims, dims) in [
+                ("MatMul", &["x", "w"][..], &[1i64, 2][..], &[2i64, 1][..]),
+                ("MatMul", &["w", "x"], &[1, 2], &[2, 1]),
+                ("Gemm", &["x", "f", "w"], &[1, 2], &[1]),
+                ("Gemm", &["x", "w"], &[1, 2], &[2, 1]),
+                ("Add", &["x", "w"], &[1, 2], &[2]),
+                ("Add", &["w", "x"], &[1, 2], &[2]),
+                ("Relu", &["w"], &[1, 2], &[1, 2]),
+                ("Softmax", &["w"], &[1, 2], &[1, 2]),
+                ("MaxPool", &["w"], &[1, 2], &[1, 1, 2, 2]),
+                ("Conv", &["x", "w"], x4, &[1, 1, 2, 2]),
+                ("Conv", &["w", "c"], x4, &[1, 1, 2, 2]),
+                ("Conv", &["x", "c", "w"], x4, &[1]),
+            ] {
+                let n: i64 = dims.iter().product();
+                let raw = |size: i64| vec![1u8; (n * size) as usize];
+                let list: Vec<u8> = (1..=n as u64).flat_map(varint).collect();
+                let f: Vec<f32> = (1..=n).map(|v| v as f32).collect();
+                for passed_on in [false, true] {
+                    let what = std::format!("{} {:?} {}", op, inputs, passed_on);
+                    let nodes = if passed_on {
+                        // `w` reaches the operator through two nodes, with its
+                        // own shape.
+                        let through: Vec<&str> =
+                            inputs.iter().map(|&i| if i == "w" { "p" } else { i }).collect();
+                        vec![node("Flatten", &["w"], "q"), node("Reshape", &["q", "t"], "p"),
+                             node(op, &through, "y")]
+                    } else {
+                        vec![node(op, inputs, "y")]
+                    };
+                    let inits = |ty, field, data: &[u8]| {
+                        let one = |name, dims: &[i64]| {
+                            let n = dims.iter().product::<i64>() as usize;
+                            init(name, FLOAT, dims, Some((RAW_DATA, &floats(&vec![1.0; n]))))
+                        };
+                        [init("w", ty, dims, Some((field, data))), target(dims),
+                         one("f", &[2, 1]), one("c", &[1, 1, 2, 2])]
+                    };
+                    assert!(run(&nodes, x_dims, 1, &inits(FLOAT, RAW_DATA, &floats(&f))).is_ok(),
+                            "{}", what);
+                    for (ty, field, data, integer) in [
+                        (INT32, RAW_DATA, raw(4), true),
+                        (INT64, RAW_DATA, raw(8), true),
+                        (INT64, INT64_DATA, list.clone(), true),
+                        (INT8, RAW_DATA, raw(1), true),
+                        (UINT8, RAW_DATA, raw(1), true),
+                        // Types the parser has no name for: INT16 and BOOL.
+                        (5, RAW_DATA, raw(2), false),
+                        (BOOL, RAW_DATA, raw(1), false),
+                    ] {
+                        let op = OpType::from_name(op.as_bytes());
+                        assert_eq!(load(&model_of(&nodes, x_dims, &inits(ty, field, &data))),
+                                   Err(LoadError::WeightType { op, integer }),
+                                   "{} type {} field {}", what, ty, field);
+                    }
+                }
+            }
+        }
+
+        /// Integers that no arithmetic operator uses are no reason to refuse a
+        /// model.
+        #[test]
+        fn integers_outside_arithmetic_load() {
+            let unused = init("u", INT32, &[2], Some((RAW_DATA, &[0; 8])));
+            let nodes = [node("Reshape", &["x", "t"], "r"), node("Relu", &["r"], "y")];
+            let (shape, y) = run(&nodes, &[1, 2], 1, &[target(&[2, 1]), unused]).expect("run");
+            assert_eq!((shape, y), (vec![2, 1], vec![1.0, 2.0]));
         }
 
         /// One FP32 value before it leaves the target on a 4-byte boundary. A

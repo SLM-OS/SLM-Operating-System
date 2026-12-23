@@ -19,6 +19,7 @@
 
 #include "host_key.h"
 #include "net.h"
+#include "rng.h"
 #include "shell.h"
 #include "shell_internal.h"
 #include "string.h"
@@ -79,6 +80,14 @@ static int do_start(int argc, char **argv)
         }
     }
 
+    /* #1648: refuse before bringing the network up, as autostart does;
+     * sshd_start checks again for its other callers. */
+    if (!rng_require_seeded_boot("sshd start")) {
+        shell_printf("sshd: refused: boot entropy is jitter-only (the [RNG] line "
+                     "above names the missing seed source)\r\n");
+        return SSHD_E_ENTROPY;
+    }
+
     if (!net_is_up()) {
         int rc = net_init();
         if (rc != 0) {
@@ -96,6 +105,9 @@ static int do_start(int argc, char **argv)
                                           "above says which)\r\n"); break;
     case SSHD_E_LISTEN_FAIL: shell_printf("sshd: listen on port %u failed\r\n", (unsigned)port); break;
     case SSHD_E_WOLF_INIT:   shell_printf("sshd: wolfSSH init failed\r\n"); break;
+    case SSHD_E_ENTROPY:     shell_printf("sshd: refused: boot entropy is jitter-only "
+                                          "(the [RNG] line above names the missing "
+                                          "seed source)\r\n"); break;
     default:                 shell_printf("sshd start: rc=%d\r\n", rc); break;
     }
     return rc;

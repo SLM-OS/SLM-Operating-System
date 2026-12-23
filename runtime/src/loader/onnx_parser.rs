@@ -50,7 +50,12 @@ const TENSOR_DATA_TYPE: u32 = 2;
 const TENSOR_FLOAT_DATA: u32 = 4;
 const TENSOR_INT64_DATA: u32 = 7;
 const TENSOR_NAME: u32 = 8;
-const TENSOR_RAW_DATA: u32 = 13;
+const TENSOR_RAW_DATA: u32 = 9;
+const TENSOR_EXTERNAL_DATA: u32 = 13;
+const TENSOR_DATA_LOCATION: u32 = 14;
+
+/// `TensorProto.DataLocation.EXTERNAL`
+const DATA_LOCATION_EXTERNAL: u64 = 1;
 
 // ValueInfoProto
 const VALUE_INFO_NAME: u32 = 1;
@@ -209,7 +214,7 @@ pub struct TensorInfo<'a> {
     pub name: Name,
     pub shape: ParsedShape,
     pub data_type: OnnxDataType,
-    /// Raw weight data (field 13: raw_data). Points into the ONNX buffer.
+    /// Raw weight data (field 9: raw_data). Points into the ONNX buffer.
     pub raw_data: Option<&'a [u8]>,
     /// Packed float data (field 4: float_data). Points into the ONNX buffer.
     pub float_data: Option<&'a [u8]>,
@@ -620,6 +625,8 @@ fn parse_attribute(data: &[u8], attrs: &mut NodeAttrs) -> Result<(), ParseError>
 /// Parse a TensorProto message (initializer / weight tensor).
 fn parse_tensor_proto<'a>(data: &'a [u8]) -> Result<TensorInfo<'a>, ParseError> {
     let mut tensor = TensorInfo::EMPTY;
+    let mut has_external_data = false;
+    let mut is_external = false;
 
     for field in ProtoIter::new(data) {
         let field = field?;
@@ -659,8 +666,28 @@ fn parse_tensor_proto<'a>(data: &'a [u8]) -> Result<TensorInfo<'a>, ParseError> 
                     tensor.raw_data = Some(raw);
                 }
             }
+            TENSOR_EXTERNAL_DATA => has_external_data = true,
+            TENSOR_DATA_LOCATION => {
+                is_external = protobuf::field_as_u64(&field) == DATA_LOCATION_EXTERNAL;
+            }
             _ => {}
         }
+    }
+
+    // ONNX allows one of the fields. Where a file has more, an empty one does
+    // not count, and the typed ones go first: they were read before `raw_data`
+    // was (#1726).
+    let filled = |d: Option<&[u8]>| d.is_some_and(|d| !d.is_empty());
+    if filled(tensor.float_data) || filled(tensor.int64_data) {
+        tensor.raw_data = None;
+    } else if filled(tensor.raw_data) {
+        tensor.float_data = None;
+        tensor.int64_data = None;
+    } else if has_external_data {
+        is_external = true;
+    }
+    if is_external {
+        return Err(ParseError::ExternalData);
     }
 
     // Also refuses negative dimensions and those that do not fit u32.

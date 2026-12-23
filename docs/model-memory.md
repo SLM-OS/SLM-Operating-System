@@ -91,11 +91,12 @@ pub fn gpu_unmap(handle: ModelHandle) -> Result<(), GpuError>;  // invalidate ca
 ```
 
 **`alloc_weights` and `alloc_workspace` ignore the size** and always return
-one 2 MB block. The ONNX loader nevertheless copies all of a model's
-initializers into its block, so a model with more than 2 MB of weights writes
-past it ([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395),
-open). Until that is fixed, ONNX models are limited to 2 MB of weights in
-practice ([`onnx-support.md`](onnx-support.md#limits)).
+one 2 MB block. The ONNX loader copies all of a model's initializers into its
+block, so **an ONNX model can have at most 2 MB of weights**, FP16 weights
+counted at their FP32 size. The loader refuses a larger one before it allocates
+anything (`WeightsTooLarge`, [`onnx-support.md`](onnx-support.md#limits)). More
+than one block per model is
+[#1790](https://github.com/SLM-OS/SLM-Operating-System/issues/1790).
 
 A block is freed when its last reference goes: `free` on a shared block only
 drops the count.
@@ -186,4 +187,4 @@ block contents take no lock. See `runtime/CLAUDE.md`, "Locking".
 | `kernel/include/config.h` | Pool sizes per platform |
 | `kernel/tests/test_model_mem_smoke.c` | Pools-initialised check |
 
-*Last updated: 8 December 2026*
+*Last updated: 23 December 2026*
