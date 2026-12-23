@@ -2222,6 +2222,9 @@ static void test_prefill_matmul_pf_launch(void)
         bool pf16;
         uint32_t grid_x, grid_y, nw;
     } want[] = {
+        /* to 8 rows: up to N = 2048 only */
+        { 2, 2048, false, 1, 16, 8 },    { 8, 1536, false, 1, 16, 6 },
+        { 2, 256, false, 1, 4, 4 },
         /* rows from 9 to 64: one group of 64 */
         { 9, 8960, false, 1, 70, 8 },    { 64, 8960, false, 1, 70, 8 },
         /* small N: warps follow N times the groups, so that the SMs fill */
@@ -2281,17 +2284,29 @@ static void test_prefill_matmul_pf_launch(void)
     op.ptr[1] = 0x2001;
     TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_PF16, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q6K_HMMA_BS16, slm_prog_op_sass(&op));
+    /* To 8 rows b8 keeps those weights, and every N above 2048. */
+    op.rows = 8;
+    op.dim[1] = 2048;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q6K_HMMA_B8, slm_prog_op_sass(&op));
+    op.ptr[1] = 0x2000;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q6K_HMMA_PF8, slm_prog_op_sass(&op));
+    op.dim[1] = 2049;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q6K_HMMA_B8, slm_prog_op_sass(&op));
+    op.kernel = SLM_PROG_K_MM_Q4K;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_MM_Q4K_HMMA_B8, slm_prog_op_sass(&op));
 }
 
 /* #1744: an operator library without the pf kernels runs a 64-row step on the
  * kernels of #1166, and on b8 for a small N. */
 static void test_prefill_matmul_falls_back_without_pf(void)
 {
-    static const struct { uint32_t kernel, n; int sass; } want[] = {
-        { SLM_PROG_K_MM_Q4K, 2048, SLM_SASS_MM_Q4K_HMMA_AHEAD },
-        { SLM_PROG_K_MM_Q6K, 2048, SLM_SASS_MM_Q6K_HMMA_BS16 },
-        { SLM_PROG_K_MM_Q4K, 256, SLM_SASS_MM_Q4K_HMMA_B8 },
-        { SLM_PROG_K_MM_Q6K, 256, SLM_SASS_MM_Q6K_HMMA_B8 },
+    static const struct { uint32_t kernel, n, rows; int sass; } want[] = {
+        { SLM_PROG_K_MM_Q4K, 2048, 64, SLM_SASS_MM_Q4K_HMMA_AHEAD },
+        { SLM_PROG_K_MM_Q6K, 2048, 64, SLM_SASS_MM_Q6K_HMMA_BS16 },
+        { SLM_PROG_K_MM_Q4K, 256, 64, SLM_SASS_MM_Q4K_HMMA_B8 },
+        { SLM_PROG_K_MM_Q6K, 256, 64, SLM_SASS_MM_Q6K_HMMA_B8 },
+        { SLM_PROG_K_MM_Q4K, 2048, 8, SLM_SASS_MM_Q4K_HMMA_B8 },
+        { SLM_PROG_K_MM_Q6K, 2048, 8, SLM_SASS_MM_Q6K_HMMA_B8 },
     };
     fake_up();
     uint32_t wp;
@@ -2303,7 +2318,7 @@ static void test_prefill_matmul_falls_back_without_pf(void)
     g_fk.no_pf = true;
     for (unsigned i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
         struct slm_prog_op op = {
-            .kernel = want[i].kernel, .rows = 64, .dim = { 2048, want[i].n },
+            .kernel = want[i].kernel, .rows = want[i].rows, .dim = { 2048, want[i].n },
             .ptr = { 0x100, 0x200, 0x300 },
         };
         TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &op) >= 0);

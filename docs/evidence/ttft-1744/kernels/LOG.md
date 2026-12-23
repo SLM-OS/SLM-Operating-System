@@ -49,3 +49,66 @@ warps, x groups as neighbours. Qwen 37.9 / 29.8 / 28.2 / 27.4 and Llama
 24.0 / 22.9 / 21.2 / 20.3 ms at 64 / 128 / 256 / 512 rows. The kernels that split
 the Q6_K scale (`pf8s`, `pf16s`) were slower than the others for every down
 projection at 256 rows and are dropped.
+
+## First SLM-OS run, 2026-12-23 (`slmos-1/`)
+
+Plan and bars: METHOD-slmos-1.md. jetson-nano-2, one cold boot for each image:
+`main` `4eb0b1e38`, `new` `9f53b9b4a`.
+
+The first series on `new` (`slmos-1/new-void-auto-clocks/`) is void: the script
+sent `clocks fixed` before the shell answered, so it ran in auto mode. The series
+was repeated on the same boot with the clocks checked (`slmos-1/new/`). The void
+figures were within 1 % of the repeated ones and are not used.
+
+### Result (measured, `clocks fixed`, 0 changes before and after)
+
+First token in ms, two runs each:
+
+| Model | Tokens | main | predicted | new |
+|---|---|---|---|---|
+| Qwen | 64 | 54 | 50 | 45, 46 |
+| Qwen | 512 | 374 | 251 to 268 | 252, 253 |
+| Qwen | 2048 | 1545 | 1053 to 1124 | 1038, 1038 |
+| Llama | 66 | 56 | 54 to 60 | 50, 50 |
+| Llama | 512 | 226 | 185 to 191 | 188, 188 |
+| Llama | 2048 | 935 | 772 to 795 | 781, 781 |
+
+Every bar is met. Qwen at 64 and 2048 tokens and Llama at 66 came out faster than
+predicted. Decode is that of main: 62.57 / 61.79 / 58.90 tok/s on Qwen and 80.14 /
+79.30 / 76.32 on Llama. Session arena for Qwen at `--ctx 4096`: 132 MB (131
+predicted, 118 on main).
+
+Checks on `new`: `slm gpu opcheck 0` 0 failed for both models at every row count
+(run after the timed series), with SM_CONFIG 17/34/42 on pf8 and 26/42/42 on pf16;
+the 24 odd-length texts and the benchmark texts equal those of main.
+`nvgpu cold race 400` beside Llama prompts of 2048 tokens: 1600 results, 0 wrong,
+the slowest round 103 ms. A prompt step of 256 rows takes up to 91 ms on Llama and
+120 ms on Qwen at position 0, and the others wait for it. `slm gpu inject hang`:
+the prompt went on after the recovery and gave main's text, and the next prompts
+ran at full speed.
+
+### What the sweep changed
+
+pf is faster than the kernels of main at every measured length from 9 to 64. Two
+lengths were slower than on main: Llama at 65 tokens (45.7 against 38.7 ms) and at
+129 (69.3 against 65.6). So the cutting rule of METHOD-slmos-1.md applies.
+
+opcheck also showed that pf8 at 9 rows beats b8 at 2 rows for Q6_K ffn_down (385
+against 520 us on Qwen, 445 against 842 on Llama), so pf8 now takes 2 to 8 rows as
+well, up to N = 2048. That is not in METHOD-slmos-1.md: it was found in the data.
+It makes a short last step cheaper, which changes the choice of the rule. The
+table has the worst loss in ms against the best cut, over the measured lengths,
+from the sweep with f(2..8) lowered by what opcheck gives (2.2 ms on Qwen, 5.8 on
+Llama, derived):
+
+| Cut at 64 or 128 | Qwen | Llama |
+|---|---|---|
+| never | 19.0 | 7.5 |
+| 65, 129 | 7.9 | 2.3 |
+| 65, 129 to 136 | 3.4 | 2.3 |
+| 65, 129 to 144 | 2.9 | 3.6 |
+| 65, 129 to 192 | 1.1 | 3.9 |
+| 65, 129 to 136, 193 | 3.7 | 0.7 |
+
+No rule keeps both models within 1 ms, so the third row is taken: the smallest
+worst loss.

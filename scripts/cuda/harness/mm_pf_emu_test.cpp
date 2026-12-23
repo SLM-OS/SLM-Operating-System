@@ -133,7 +133,7 @@ static std::vector<PfCase> cases()
         for (int n : {1, 7, 8, 9, 15, 16, 17, 31, 63, 64, 65, 130}) {
             add(256 * (1 + n % 3), n, n % 2 ? 64 : 73, BSX_PLAIN, n % 2 == 1, n % 3 == 0);
         }
-        for (int b : {1, 9, 47, 63, 64, 65, 100, 127, 128, 129, 200, 255, 256, 257}) {
+        for (int b : {1, 2, 8, 9, 47, 63, 64, 65, 100, 127, 128, 129, 200, 255, 256, 257}) {
             add(768, 40, b, BSX_PLAIN, b % 2 == 0);
         }
         for (BsX x : {BSX_MEAN, BSX_SPIKE, BSX_6EM4, BSX_2EM4, BSX_2EM5, BSX_POS, BSX_MIX, BSX_BIG,

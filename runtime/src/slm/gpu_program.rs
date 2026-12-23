@@ -130,6 +130,25 @@ const MM_TILE_ROWS: u64 = 15;
 /// Most rows of a step whose matmuls can't all run on the pf kernels (#1744):
 /// the others in `slm_prog.c` take no more.
 const SHORT_STEP_ROWS: u32 = 64;
+
+/// Rows of the next step of a prompt with `left` tokens to go (#1744): all
+/// that fit, except that 65 and 129 to 136 are cut at 64 and 128. The matmul
+/// kernels take x in groups of 64 or 128 rows, so those few rows would cost as
+/// much as a whole group. As a step of their own they run on cheaper kernels.
+/// On jetson-nano-2 no measured length of either benchmark model is more than
+/// 3.4 ms from its best cut with this rule; the other rules tried came to 3.6
+/// or more (docs/evidence/ttft-1744/kernels/).
+pub fn prompt_step_rows(left: usize, max_batch: usize) -> usize {
+    if left > max_batch {
+        return max_batch;
+    }
+    match left {
+        65 => 64,
+        129..=136 => 128,
+        _ => left,
+    }
+}
+
 /// Put in `logits[0]` before a step whose logits are read. A NaN no kernel
 /// produces (GPU arithmetic gives the default NaN), so finding it afterwards
 /// means the LM head never wrote and the rest of the buffer is an older
@@ -2944,6 +2963,34 @@ pub(crate) mod tests {
         assert!(Arena::compute(&QWEN_1_5B, 0, 1).is_none());
         assert!(Arena::compute(&QWEN_1_5B, 1, 0).is_none());
         assert!(Arena::compute(&QWEN_1_5B, u64::MAX / 2, 1).is_none());
+    }
+
+    /// #1744: the steps a prompt is cut into.
+    #[test]
+    fn prompts_are_cut_where_a_few_rows_would_cost_a_group() {
+        let steps = |mut left: usize, max: usize| {
+            let mut v = Vec::new();
+            while left > 0 {
+                let n = prompt_step_rows(left, max);
+                assert!(n >= 1 && n <= left.min(max), "{n} of {left}, max {max}");
+                v.push(n);
+                left -= n;
+            }
+            v
+        };
+        for (n, want) in [
+            (1, vec![1]), (64, vec![64]), (65, vec![64, 1]), (66, vec![66]), (128, vec![128]),
+            (129, vec![128, 1]), (136, vec![128, 8]), (137, vec![137]), (193, vec![193]),
+            (256, vec![256]), (257, vec![256, 1]), (321, vec![256, 64, 1]), (511, vec![256, 255]),
+            (512, vec![256, 256]), (2048, vec![256; 8]),
+        ] {
+            assert_eq!(steps(n, 256), want, "{n} tokens");
+        }
+        // A program with shorter steps (older operator library, SIMT).
+        assert_eq!(steps(130, 64), [64, 64, 2]);
+        assert_eq!(steps(65, 64), [64, 1]);
+        assert_eq!(steps(20, 8), [8, 8, 4]);
+        assert_eq!(steps(3, 1), [1, 1, 1]);
     }
 
     /// #1744: the kernels of a long step load 16 bytes of Q4_K at a time and
