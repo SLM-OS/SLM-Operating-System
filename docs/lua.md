@@ -212,8 +212,8 @@ wait and are delivered next. It follows that:
   wait never ends;
 - a message is acknowledged when its last callback has returned, so a callback
   that sleeps keeps the publisher waiting too;
-- a callback that publishes to its own topic gets 0 back and the message is
-  dropped, because the mailbox still holds the current one.
+- a callback that publishes to its own topic does not get that message, and the
+  returned number does not count it: the mailbox still holds the current one.
 
 `msg_publish` waits for every other subscriber: up to 5 s for room in its
 mailbox and up to 5 s for its acknowledgement. It does not wait for a
