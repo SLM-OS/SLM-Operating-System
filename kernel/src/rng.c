@@ -211,12 +211,18 @@ static int jitter_read_locked(uint8_t *buf, size_t len)
  * the record, whether or not it held one, so the bytes don't stay in
  * .data. Returns the bytes absorbed.
  */
-static size_t absorb_boot_record_locked(volatile struct boot_entropy_record *rec)
+static size_t absorb_boot_record_locked(volatile struct boot_entropy_record *rec,
+                                        size_t *out_credit)
 {
     uint8_t seed[BOOT_ENTROPY_MAX];
     size_t n = boot_entropy_copy(rec, seed, sizeof(seed));
     if (n > 0u) {
         pool_absorb(seed, n);
+    }
+    /* #1648: credited only if the firmware gave something other than
+     * zeros; checked before the bytes are wiped. */
+    if (out_credit != NULL) {
+        *out_credit = rng_seed_credit(seed, n);
     }
     secure_zero(seed, sizeof(seed));
     boot_entropy_wipe(rec);
@@ -236,37 +242,34 @@ static size_t absorb_boot_record_locked(volatile struct boot_entropy_record *rec
  *   - A boot constant so two boots with identical timing still
  *     differ in pool state.
  *
- * Reports per-source contribution byte counts via the out-params so
- * the caller can surface them in the boot banner — easier to diagnose
- * firmware regressions (e.g. Pi 5 EEPROM updates have been observed
- * to drop rng-seed while keeping kaslr-seed). `out_rng_seed_bytes`
- * and `out_kaslr_seed_bytes` may be NULL.
+ * Reports per-source byte counts in `out` so the caller can surface
+ * them in the boot banner — easier to diagnose firmware regressions
+ * (e.g. Pi 5 EEPROM updates have been observed to drop rng-seed while
+ * keeping kaslr-seed) — and the bytes credited as entropy (#1648): a
+ * source whose bytes are all zero is absorbed but credited 0.
  *
  * The jitter samples are absorbed unconditionally regardless of
  * firmware contribution.
  */
-static void mix_boot_entropy_locked(size_t *out_rng_seed_bytes,
-                                    size_t *out_kaslr_seed_bytes,
-                                    size_t *out_efi_seed_bytes)
+static void mix_boot_entropy_locked(struct rng_boot_seeds *out)
 {
-    size_t rng_seed_bytes   = 0;
-    size_t kaslr_seed_bytes = 0;
-    size_t efi_seed_bytes   = 0;
-
     const dtb_chosen_t *ch = dtb_get_chosen();
     if (ch != NULL) {
         if (ch->rng_seed_len > 0u && ch->rng_seed_len <= sizeof(ch->rng_seed)) {
             pool_absorb(ch->rng_seed, ch->rng_seed_len);
-            rng_seed_bytes = ch->rng_seed_len;
+            out->rng_seed_bytes  = ch->rng_seed_len;
+            out->rng_seed_credit = rng_seed_credit(ch->rng_seed, ch->rng_seed_len);
         }
         if (ch->kaslr_seed_len > 0u && ch->kaslr_seed_len <= sizeof(ch->kaslr_seed)) {
             pool_absorb(ch->kaslr_seed, ch->kaslr_seed_len);
-            kaslr_seed_bytes = ch->kaslr_seed_len;
+            out->kaslr_seed_bytes  = ch->kaslr_seed_len;
+            out->kaslr_seed_credit = rng_seed_credit(ch->kaslr_seed, ch->kaslr_seed_len);
         }
     }
 
     /* #1308: the UEFI stub's seed. */
-    efi_seed_bytes = absorb_boot_record_locked(&slmos_boot_entropy);
+    out->efi_seed_bytes = absorb_boot_record_locked(&slmos_boot_entropy,
+                                                    &out->efi_seed_credit);
 
     /* Capture some CNTPCT-jitter samples regardless of firmware
      * contribution. On QEMU TCG these are quasi-deterministic but
@@ -280,10 +283,6 @@ static void mix_boot_entropy_locked(size_t *out_rng_seed_bytes,
      * in the pool. Eight bytes of "I was here". */
     const uint8_t tag[] = { 'S', 'L', 'M', 'O', 'S', '/', 'r', 'n' };
     pool_absorb(tag, sizeof(tag));
-
-    if (out_rng_seed_bytes)   *out_rng_seed_bytes   = rng_seed_bytes;
-    if (out_kaslr_seed_bytes) *out_kaslr_seed_bytes = kaslr_seed_bytes;
-    if (out_efi_seed_bytes)   *out_efi_seed_bytes   = efi_seed_bytes;
 }
 
 int rng_init(void)
@@ -298,19 +297,16 @@ int rng_init(void)
     /* Bootstrap the jitter pool unconditionally — it's the floor source
      * even when TRNG is available, used both as fallback and as
      * additional entropy mixed into the boot banner. */
-    size_t rng_seed_bytes = 0;
-    size_t kaslr_seed_bytes = 0;
-    size_t efi_seed_bytes = 0;
-    mix_boot_entropy_locked(&rng_seed_bytes, &kaslr_seed_bytes,
-                            &efi_seed_bytes);
+    memset(&g_boot_seeds, 0, sizeof(g_boot_seeds));
+    mix_boot_entropy_locked(&g_boot_seeds);
+    const size_t rng_seed_bytes   = g_boot_seeds.rng_seed_bytes;
+    const size_t kaslr_seed_bytes = g_boot_seeds.kaslr_seed_bytes;
+    const size_t efi_seed_bytes   = g_boot_seeds.efi_seed_bytes;
 
     /* Probe for hardware TRNG. */
     enum rng_source probed = rng_arch_probe();
     g_active = (probed == RNG_SOURCE_NONE) ? RNG_SOURCE_JITTER : probed;
 
-    g_boot_seeds.rng_seed_bytes   = rng_seed_bytes;
-    g_boot_seeds.kaslr_seed_bytes = kaslr_seed_bytes;
-    g_boot_seeds.efi_seed_bytes   = efi_seed_bytes;
     g_boot_seeds.efi_status = boot_entropy_status_name(slmos_boot_entropy.status);
     g_boot_seeds.trng = (g_active == RNG_SOURCE_RNDR ||
                          g_active == RNG_SOURCE_RDRAND);
@@ -335,6 +331,14 @@ int rng_init(void)
                     (unsigned)kaslr_seed_bytes,
                     boot_entropy_status_name(slmos_boot_entropy.status));
     }
+    /* #1648: the class, and the seed bytes credited (an all-zero source
+     * counts 0) against the RNG_BOOT_SEED_MIN_BYTES a seeded boot needs. */
+    uart_printf("[RNG] boot entropy: %s (credited seed bytes %u of %u needed)\r\n",
+                rng_boot_entropy_name(g_boot_entropy),
+                (unsigned)(g_boot_seeds.rng_seed_credit +
+                           g_boot_seeds.kaslr_seed_credit +
+                           g_boot_seeds.efi_seed_credit),
+                (unsigned)RNG_BOOT_SEED_MIN_BYTES);
     /* rng_init's documented contract: 0 on success; negative when
      * boot-time mixing produced insufficient entropy (no firmware seed
      * AND no jitter — but jitter is always available, so the only
@@ -390,6 +394,16 @@ int rng_get_bytes(uint8_t *buf, size_t len)
         if (rc != 0) {
             g_hw_failures++;
             g_hw_degrade_events++;
+            /* #1648: a TRNG that failed a read no longer counts as one.
+             * Only the probed TRNG demotes the class (a forced source in
+             * a test kernel does not); the class then rests on the
+             * credited firmware seeds alone. A plain word store: readers
+             * of g_boot_entropy see the old or the new class. */
+            if (use == g_active && g_boot_seeds.trng) {
+                g_boot_seeds.trng = false;
+                g_boot_seeds.trng_failed = true;
+                g_boot_entropy = rng_class_after_trng_failure(&g_boot_seeds);
+            }
             /* Fall back to jitter on TRNG failure. Pool is always
              * available as the floor source. */
             rc = jitter_read_locked(buf, len);
@@ -451,11 +465,45 @@ enum rng_boot_entropy rng_classify_boot_entropy(const struct rng_boot_seeds *s)
     if (s->trng) {
         return RNG_BOOT_ENTROPY_TRNG;
     }
-    if (s->rng_seed_bytes > 0u || s->kaslr_seed_bytes > 0u ||
-        s->efi_seed_bytes > 0u) {
+    /* Credited bytes only (all-zero sources count 0), and enough of them:
+     * a present but worthless seed must not pass (#1648 review B1). */
+    size_t credited = s->rng_seed_credit + s->kaslr_seed_credit +
+                      s->efi_seed_credit;
+    if (credited >= RNG_BOOT_SEED_MIN_BYTES) {
         return RNG_BOOT_ENTROPY_FIRMWARE_SEED;
     }
     return RNG_BOOT_ENTROPY_JITTER_ONLY;
+}
+
+size_t rng_seed_credit(const uint8_t *bytes, size_t len)
+{
+    if (bytes == NULL) return 0u;
+    for (size_t i = 0; i < len; i++) {
+        if (bytes[i] != 0u) {
+            return len;
+        }
+    }
+    return 0u;
+}
+
+enum rng_boot_entropy rng_class_after_trng_failure(const struct rng_boot_seeds *s)
+{
+    if (s == NULL) return RNG_BOOT_ENTROPY_UNKNOWN;
+    struct rng_boot_seeds t = *s;
+    t.trng = false;
+    return rng_classify_boot_entropy(&t);
+}
+
+const char *rng_expected_seed_source(void)
+{
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    return "UEFI EFI_RNG_PROTOCOL";
+#elif defined(PLATFORM_X86_64)
+    return "RDRAND";
+#else
+    /* Pi 5 firmware and QEMU virt both fill /chosen/rng-seed. */
+    return "DTB /chosen/rng-seed";
+#endif
 }
 
 enum rng_boot_entropy rng_boot_entropy(void)
@@ -481,7 +529,7 @@ const char *rng_boot_entropy_name(enum rng_boot_entropy e)
     case RNG_BOOT_ENTROPY_FIRMWARE_SEED: return "firmware seed";
     case RNG_BOOT_ENTROPY_JITTER_ONLY:   return "jitter-only";
     case RNG_BOOT_ENTROPY_UNKNOWN:
-    default:                             return "unknown (rng_init not run)";
+    default:                             return "RNG not initialised (rng_init has not run)";
     }
 }
 
@@ -494,68 +542,61 @@ void rng_boot_seeds(struct rng_boot_seeds *out)
     }
 }
 
-/* Append `s` at buf[*pos], keeping room for the NUL. */
-static void refusal_append(char *buf, size_t cap, size_t *pos, const char *s)
-{
-    while (*s != '\0' && (*pos + 1u) < cap) {
-        buf[(*pos)++] = *s++;
-    }
-    buf[*pos] = '\0';
-}
-
 size_t rng_format_entropy_refusal(char *buf, size_t cap, const char *what,
-                                  const struct rng_boot_seeds *s)
+                                  enum rng_boot_entropy cls,
+                                  const struct rng_boot_seeds *s,
+                                  const char *expected)
 {
     if (buf == NULL || cap == 0u) return 0u;
-    size_t pos = 0u;
-    buf[0] = '\0';
-    bool first = true;
-
-    refusal_append(buf, cap, &pos, "[RNG] refusing ");
-    refusal_append(buf, cap, &pos, (what != NULL) ? what : "this");
-    refusal_append(buf, cap, &pos, ": boot entropy is jitter-only (");
-    if (s == NULL || s->rng_seed_bytes == 0u) {
-        refusal_append(buf, cap, &pos, "no rng-seed");
-        first = false;
+    if (what == NULL) what = "this";
+    int n;
+    if (cls == RNG_BOOT_ENTROPY_UNKNOWN || s == NULL) {
+        n = uart_snprintf(buf, cap,
+                          "[RNG] refusing %s: the RNG is not initialised "
+                          "(rng_init has not run); see docs/security.md "
+                          "\"Jitter-only boots\" (#1648)\r\n", what);
+    } else {
+        n = uart_snprintf(buf, cap,
+                          "[RNG] refusing %s: boot entropy is jitter-only: %s is "
+                          "missing or unusable (credited seed bytes: rng-seed %u, "
+                          "kaslr-seed %u, EFI_RNG %u [efi_rng=%s]; %u needed) and %s; "
+                          "see docs/security.md \"Jitter-only boots\" (#1648)\r\n",
+                          what, (expected != NULL) ? expected : "a firmware seed",
+                          (unsigned)s->rng_seed_credit,
+                          (unsigned)s->kaslr_seed_credit,
+                          (unsigned)s->efi_seed_credit,
+                          (s->efi_status != NULL) ? s->efi_status : "n/a",
+                          (unsigned)RNG_BOOT_SEED_MIN_BYTES,
+                          s->trng_failed ? "the hardware TRNG failed a read"
+                                         : "there is no hardware TRNG");
     }
-    if (s == NULL || s->kaslr_seed_bytes == 0u) {
-        refusal_append(buf, cap, &pos, first ? "no kaslr-seed" : ", no kaslr-seed");
-        first = false;
+    if (n < 0) {
+        buf[0] = '\0';
+        return 0u;
     }
-    if (s == NULL || s->efi_seed_bytes == 0u) {
-        refusal_append(buf, cap, &pos, first ? "no EFI_RNG seed [efi_rng="
-                                             : ", no EFI_RNG seed [efi_rng=");
-        refusal_append(buf, cap, &pos,
-                       (s != NULL && s->efi_status != NULL) ? s->efi_status : "n/a");
-        refusal_append(buf, cap, &pos, "]");
-        first = false;
-    }
-    if (s == NULL || !s->trng) {
-        refusal_append(buf, cap, &pos, first ? "no hardware TRNG" : ", no hardware TRNG");
-    }
-    refusal_append(buf, cap, &pos,
-                   "); see docs/security.md \"Jitter-only boots\" (#1648)\r\n");
-    return pos;
+    return ((size_t)n < cap) ? (size_t)n : cap - 1u;
 }
 
 bool rng_require_seeded_boot(const char *what)
 {
-    if (rng_boot_entropy_ok()) {
+    enum rng_boot_entropy cls = rng_boot_entropy();
+    if (cls == RNG_BOOT_ENTROPY_TRNG || cls == RNG_BOOT_ENTROPY_FIRMWARE_SEED) {
         return true;
     }
     struct rng_boot_seeds s;
-    char line[320];
+    char line[384];
     rng_boot_seeds(&s);
 #if defined(ENABLE_BOOT_TESTS)
     if (g_force_jitter_only) {
         /* The forced class: report it as a boot without any source. */
-        s.rng_seed_bytes   = 0u;
-        s.kaslr_seed_bytes = 0u;
-        s.efi_seed_bytes   = 0u;
-        s.trng             = false;
+        s.rng_seed_credit   = 0u;
+        s.kaslr_seed_credit = 0u;
+        s.efi_seed_credit   = 0u;
+        s.trng              = false;
     }
 #endif
-    (void)rng_format_entropy_refusal(line, sizeof(line), what, &s);
+    (void)rng_format_entropy_refusal(line, sizeof(line), what, cls, &s,
+                                     rng_expected_seed_source());
     uart_puts(line);
     return false;
 }
@@ -579,6 +620,7 @@ void rng_get_stats(struct rng_stats *out)
     out->jitter_reseeds    = g_jitter_reseeds;
 }
 
+#if defined(ENABLE_BOOT_TESTS)
 enum rng_source rng_test_force_source(enum rng_source src)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_rng_lock);
@@ -598,11 +640,12 @@ size_t rng_test_inject_bytes(const uint8_t *bytes, size_t len)
     spin_unlock_irqrestore(&g_rng_lock, flags);
     return accepted;
 }
+#endif /* ENABLE_BOOT_TESTS */
 
 size_t rng_test_absorb_boot_record(volatile struct boot_entropy_record *rec)
 {
     irq_flags_t flags = spin_lock_irqsave(&g_rng_lock);
-    size_t n = absorb_boot_record_locked(rec);
+    size_t n = absorb_boot_record_locked(rec, NULL);
     spin_unlock_irqrestore(&g_rng_lock, flags);
     return n;
 }

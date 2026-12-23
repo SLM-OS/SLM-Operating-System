@@ -165,6 +165,12 @@ make test-sched-wake # forced cross-CPU wake tests that `make test` cannot
 make test-x86-memmap PLATFORM=X86_64  # page allocator against the memory map,
                      #   in guests with RAM above 4 GB (#1553); an unfiltered
                      #   `make test PLATFORM=X86_64` runs it first
+make test-sshd-jitter-only  # QEMU ARM64: boots a NET_SSHD=ON autostart kernel
+                     #   jitter-only (dtb-randomness=off) and checks sshd and
+                     #   host-key generation are refused, then seeded and
+                     #   checks sshd starts (#1648, docs/security.md
+                     #   "Jitter-only boots"); not part of `make test`, CI
+                     #   runs it in the qemu-test-NET_SSHD=ON job
 
 # x86-64 platform:
 make kernel PLATFORM=X86_64    # Build for x86-64 (bare-metal, linked at 0x100000)

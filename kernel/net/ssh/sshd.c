@@ -725,6 +725,7 @@ int sshd_start(uint16_t port)
      * regenerated the key. */
     if (g_hostkey_raw_len == 0u) {
         int rc = host_key_load_or_generate(g_hostkey_raw);
+        if (rc == HOST_KEY_E_ENTROPY) return SSHD_E_ENTROPY;   /* #1648 */
         if (rc != HOST_KEY_OK) return SSHD_E_NO_HOSTKEY;
         g_hostkey_raw_len = HOST_KEY_RAW_BUF_LEN;
     }

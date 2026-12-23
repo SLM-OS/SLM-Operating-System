@@ -535,14 +535,15 @@ void kernel_main(void *dtb)
     INFO("Initializing RNG...");
     (void)rng_init();
     if (!rng_boot_entropy_ok()) {
-        /* No firmware seed (neither /chosen seed nor, on a UEFI-direct
-         * boot, an EFI_RNG_PROTOCOL seed, #1308) and no hardware TRNG:
-         * the pool holds CNTPCT samples only. Host-key generation and
-         * sshd refuse to run on this boot (#1648, docs/security.md
-         * "Jitter-only boots"). A TRNG with no firmware seed is fine
-         * and no longer warns. */
-        WARN("RNG: no firmware seed and no hardware TRNG — boot entropy is "
-             "jitter-only; sshd and host-key generation are refused (#1648)");
+        /* Fewer than RNG_BOOT_SEED_MIN_BYTES of usable firmware seed
+         * (/chosen rng-seed / kaslr-seed, the EFI_RNG_PROTOCOL seed,
+         * #1308; all-zero ones count 0) and no hardware TRNG: the pool
+         * rests on CNTPCT samples. Host-key generation and sshd refuse
+         * to run on this boot (#1648, docs/security.md "Jitter-only
+         * boots"). A TRNG with no firmware seed is fine and does not
+         * warn. */
+        WARN("RNG: no usable firmware seed and no hardware TRNG — boot entropy "
+             "is jitter-only; sshd and host-key generation are refused (#1648)");
     }
 
     /* LOCKDEP=ON: start lock tracking before the secondaries take any

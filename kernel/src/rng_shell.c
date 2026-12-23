@@ -39,13 +39,20 @@ static void print_status(void)
     {
         struct rng_boot_seeds seeds;
         rng_boot_seeds(&seeds);
-        uart_printf("  boot entropy: %s (rng-seed %uB, kaslr-seed %uB, "
-                    "efi_rng %uB [%s])%s\r\n",
+#if defined(NET_SSHD)
+        const char *note = rng_boot_entropy_ok() ? "" : "; sshd refused (#1648)";
+#else
+        const char *note = "";
+#endif
+        uart_printf("  boot entropy: %s (credited seed bytes: rng-seed %u/%u, "
+                    "kaslr-seed %u/%u, efi_rng %u/%u [%s]; %u needed)%s%s\r\n",
                     rng_boot_entropy_name(rng_boot_entropy()),
-                    (unsigned)seeds.rng_seed_bytes,
-                    (unsigned)seeds.kaslr_seed_bytes,
-                    (unsigned)seeds.efi_seed_bytes, seeds.efi_status,
-                    rng_boot_entropy_ok() ? "" : "; sshd refused (#1648)");
+                    (unsigned)seeds.rng_seed_credit, (unsigned)seeds.rng_seed_bytes,
+                    (unsigned)seeds.kaslr_seed_credit, (unsigned)seeds.kaslr_seed_bytes,
+                    (unsigned)seeds.efi_seed_credit, (unsigned)seeds.efi_seed_bytes,
+                    seeds.efi_status, (unsigned)RNG_BOOT_SEED_MIN_BYTES,
+                    seeds.trng_failed ? "; hardware TRNG failed a read" : "",
+                    note);
     }
     uart_printf("  bytes served: %llu\r\n",
                 (unsigned long long)st.bytes_served);

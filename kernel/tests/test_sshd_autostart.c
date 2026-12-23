@@ -253,14 +253,16 @@ static void test_autostart_refused_on_jitter_only_boot(void)
 {
     struct sshd_stats st;
     sshd_get_stats(&st);
-    if (st.running) {
-        TEST_IGNORE_MESSAGE("sshd already running; the refusal needs it stopped");
-    }
+    /* A running sshd would make "not running afterwards" prove nothing:
+     * an earlier suite left it up, which is a failure, not a skip. */
+    TEST_ASSERT_FALSE_MESSAGE(st.running,
+                              "sshd already running; the refusal can't be observed");
     const char *sub;
     struct lfs_mount *m = vfs_get_mount_ctx("/mnt/files", &sub);
     TEST_ASSERT_NOT_NULL_MESSAGE(m, "/mnt/files is not mounted");
 
-    /* Keep any config that is there, and put it back after. */
+    /* Keep any config that is there. Nothing below asserts until it is
+     * put back, so a failure leaves /etc/sshd.conf as it was. */
     char old[256];
     int old_len = -1;
     int f = littlefs_file_open(m, T1648_CONF, LFS_O_RDONLY);
@@ -270,17 +272,23 @@ static void test_autostart_refused_on_jitter_only_boot(void)
     }
     static const char conf[] = "enabled=true\nport=2399\n";
     (void)littlefs_mkdir(m, "/etc");
+    int wrote = -1;
+    int close_rc = -1;
     f = littlefs_file_open(m, T1648_CONF, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
-    TEST_ASSERT_TRUE(f >= 0);
-    TEST_ASSERT_EQUAL_INT((int)sizeof(conf) - 1,
-                          littlefs_file_write(m, f, conf, sizeof(conf) - 1));
-    TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(m, f));
+    if (f >= 0) {
+        wrote = littlefs_file_write(m, f, conf, sizeof(conf) - 1);
+        close_rc = littlefs_file_close(m, f);
+    }
+    const bool conf_ok = (f >= 0 && wrote == (int)sizeof(conf) - 1 && close_rc == 0);
 
-    (void)rng_test_force_jitter_only(true);
-    sshd_autostart();
-    (void)rng_test_force_jitter_only(false);
+    if (conf_ok) {
+        (void)rng_test_force_jitter_only(true);
+        sshd_autostart();
+        (void)rng_test_force_jitter_only(false);
+    }
     sshd_get_stats(&st);
 
+    /* Restore first, assert after. */
     if (old_len >= 0) {
         f = littlefs_file_open(m, T1648_CONF, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
         if (f >= 0) {
@@ -290,10 +298,13 @@ static void test_autostart_refused_on_jitter_only_boot(void)
     } else {
         (void)littlefs_remove(m, T1648_CONF);
     }
-    if (st.running) {
+    const bool was_running = st.running;
+    if (was_running) {
         (void)sshd_stop();
     }
-    TEST_ASSERT_FALSE(st.running);
+
+    TEST_ASSERT_TRUE_MESSAGE(conf_ok, "could not write the test /etc/sshd.conf");
+    TEST_ASSERT_FALSE_MESSAGE(was_running, "autostart started sshd on a jitter-only boot");
 }
 
 int test_suite_sshd_autostart(void)

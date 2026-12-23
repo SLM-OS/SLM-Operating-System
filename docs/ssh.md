@@ -58,9 +58,10 @@ make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON \
 On the Pi 5 and the Jetson, sshd then starts at boot on port 2222
 (`NET_SSHD_AUTOSTART`, default ON there), and the console prints
 `[SSHD] autostart: listening on port 2222`. On QEMU it waits for
-`sshd start`. On a boot whose entropy is jitter-only (no firmware seed and
-no hardware TRNG) sshd does not start at all, by autostart or by hand, and
-the console names the missing seed sources: see
+`sshd start`. On a boot whose entropy is jitter-only (fewer than 32 usable
+firmware seed bytes and no working hardware TRNG) sshd does not start at
+all, by autostart or by hand, and the console names the missing seed
+source: see
 [Jitter-only boots](#jitter-only-boots). `NET_SSHD=ON` links wolfSSH (GPL-3.0+) and wolfCrypt
 (GPL-2.0+), so the image is covered by the GPL (README "License", #1258).
 
@@ -347,14 +348,15 @@ included (#1518).
 sshd and host-key generation need a seeded RNG (#1648; the full policy,
 the per-platform seed sources and the reasoning are in
 [`security.md`](security.md#jitter-only-boots)). `rng_init` classes the
-boot once: hardware TRNG, firmware seed (`/chosen/rng-seed`,
-`/chosen/kaslr-seed` or the UEFI stub's EFI_RNG seed), or jitter-only. On a
-jitter-only boot:
+boot once: hardware TRNG, firmware seed (at least 32 credited bytes from
+`/chosen/rng-seed`, `/chosen/kaslr-seed` and the UEFI stub's EFI_RNG seed;
+an all-zero source counts 0), or jitter-only; a TRNG that later fails a
+read lowers the class. On a jitter-only boot:
 
 | Path | Result |
 |---|---|
 | Autostart | not started, before `net_init()`: `[RNG] refusing sshd autostart: ...` then `[SSHD] autostart: not started (jitter-only boot entropy)` |
-| `sshd start` (and any `sshd_start()` caller) | `SSHD_E_ENTROPY`: `[RNG] refusing sshd start: ...` then `sshd: refused: boot entropy is jitter-only ...` |
+| `sshd start` (and any `sshd_start()` caller) | `SSHD_E_ENTROPY` (the shell checks before `net_init()`): `[RNG] refusing sshd start: ...` then `sshd: refused: boot entropy is jitter-only ...` |
 | No stored host key, or no `/mnt/files` | `HOST_KEY_E_ENTROPY`, nothing written: `[RNG] refusing host-key generation: ...` |
 | `sshd regenerate-host-key` | `HOST_KEY_E_ENTROPY`, the old key stays |
 | A stored host key | still loads (no random bytes needed; Ed25519 signing is deterministic), but sshd itself is refused |
@@ -363,14 +365,23 @@ The `[RNG]` line in full, on a QEMU direct boot with
 `-machine virt,dtb-randomness=off`:
 
 ```
-[RNG] refusing sshd autostart: boot entropy is jitter-only (no rng-seed, no kaslr-seed, no EFI_RNG seed [efi_rng=n/a], no hardware TRNG); see docs/security.md "Jitter-only boots" (#1648)
+[RNG] refusing sshd autostart: boot entropy is jitter-only: DTB /chosen/rng-seed is missing or unusable (credited seed bytes: rng-seed 0, kaslr-seed 0, EFI_RNG 0 [efi_rng=n/a]; 32 needed) and there is no hardware TRNG; see docs/security.md "Jitter-only boots" (#1648)
 ```
+
+The line names the source the platform should have supplied: `DTB
+/chosen/rng-seed` on Pi 5 and QEMU, `UEFI EFI_RNG_PROTOCOL` on a Jetson.
 
 There is no override. The operator fixes the boot, not sshd: firmware
 that supplies a seed (Pi 5 `rng-seed`, Jetson EFI_RNG_PROTOCOL), QEMU with
 DTB randomness on (its default) or a virtio-rng device for a UEFI boot,
 then a reboot. `rng status` shows the class (`boot entropy:`). `make
 test-sshd-jitter-only` checks the refusal end to end.
+
+A host key generated on an earlier jitter-only boot (before #1648 nothing
+refused it: a QEMU disk image from before the QEMU DTB seeding fix, a
+Jetson from before EFI_RNG seeding, #1308) still loads. Replace it once on
+a seeded boot with `sshd regenerate-host-key`; clients then see a new
+host-key fingerprint.
 
 ## Build flags
 
@@ -384,14 +395,14 @@ test-sshd-jitter-only` checks the refusal end to end.
 
 | Test | Suite size | Scope |
 |---|---|---|
-| `kernel/tests/test_rng.c` | 13 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test; boot entropy class, the refusal line and the forced jitter-only class (#1648) |
+| `kernel/tests/test_rng.c` | 19 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test; boot entropy class (all-zero and short seeds jitter-only, the 32 B threshold, TRNG failure demotion), the refusal lines and the forced jitter-only class (#1648) |
 | `kernel/tests/test_sshd.c` | 11 cases | Listener + ring buffer round-trip + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 8 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused (#1648) |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 
-70 cases. They are built only with `NET_SSHD=ON`: run them with
+76 cases. They are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
 CMake and raises the QEMU timeout to 400 s, since real scrypt is slow under
 TCG). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and
