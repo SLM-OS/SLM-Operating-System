@@ -8,8 +8,9 @@ use crate::sync::RtLock;
 
 use crate::mm::{self, BlockPin, ModelHandle};
 use crate::loader::error::LoadError;
-use super::onnx_parser::{self, OnnxDataType};
-use super::graph::{OperatorGraph, WeightTable, WeightEntry, TensorName, TensorShape, ElemType};
+use super::onnx_parser::{self, OnnxDataType, ParsedOnnx, TensorInfo};
+use super::graph::{OperatorGraph, OpType, WeightTable, WeightEntry, TensorName, TensorShape,
+                   ElemType, MAX_GRAPH_NODES};
 
 /// Maximum simultaneously loaded models.
 pub const MAX_MODELS: usize = 8;
@@ -245,6 +246,84 @@ struct PreparedPayload {
     name_buf: [u8; MODEL_NAME_LEN],
 }
 
+/// Bytes an initializer takes in the weight block, 0 if it is not copied there.
+/// Its shape and data have to agree (`data_matches_shape`), so nothing overflows.
+fn loaded_size(t: &TensorInfo) -> usize {
+    let has_data = t.raw_data.is_some() || t.float_data.is_some() || t.int64_data.is_some();
+    match t.data_type {
+        _ if !has_data => 0,
+        // The engine reads every weight as FP32 (a Reshape target as int64).
+        // One-byte elements would be read four times past their end, and the
+        // size of an unknown type was not checked, so neither is bound.
+        OnnxDataType::UInt8 | OnnxDataType::Int8 | OnnxDataType::Unknown => 0,
+        // Widened to FP32.
+        OnnxDataType::Float16 => t.num_elements() * 4,
+        _ => t.num_elements() * t.data_type.element_size(),
+    }
+}
+
+/// The first arithmetic operator that uses a weight which is not FP32 or FP16,
+/// directly or through Reshape and Flatten nodes, and whether that is one of the
+/// integer types. The engine would take the weight's bits for FP32 values.
+fn wrong_weight_type(parsed: &ParsedOnnx, graph: &OperatorGraph) -> Option<LoadError> {
+    let nodes = &graph.nodes[..graph.node_count];
+    // Per node: its output is such a weight, passed on (`Some(integer)`).
+    let mut passed_on = [None; MAX_GRAPH_NODES];
+    for (i, node) in nodes.iter().enumerate() {
+        let wrong = |name: &TensorName| {
+            let weight = parsed.initializers[..parsed.initializer_count].iter()
+                .find(|t| t.name.as_bytes() == name.as_bytes());
+            match weight.map(|t| t.data_type) {
+                Some(OnnxDataType::Float | OnnxDataType::Float16) => None,
+                Some(ty) => Some(ty != OnnxDataType::Unknown),
+                None => (0..i).rev()
+                    .find(|&j| nodes[j].outputs[0].as_bytes() == name.as_bytes())
+                    .and_then(|j| passed_on[j]),
+            }
+        };
+        let mut inputs = node.inputs[..node.input_count as usize].iter();
+        if node.op_type.is_arithmetic() {
+            if let Some(integer) = inputs.find_map(wrong) {
+                return Some(LoadError::WeightType { op: node.op_type, integer });
+            }
+        } else if matches!(node.op_type, OpType::Reshape | OpType::Flatten) {
+            passed_on[i] = inputs.next().and_then(wrong);
+        }
+    }
+    None
+}
+
+/// Parse an ONNX buffer and check all that can be checked without memory for
+/// the model.
+fn check_onnx(data: &[u8]) -> Result<(ParsedOnnx<'_>, OperatorGraph), LoadError> {
+    let parsed = onnx_parser::parse_onnx(data)?;
+    let graph = onnx_parser::build_graph(&parsed)?;
+    let initializers = &parsed.initializers[..parsed.initializer_count];
+    if !initializers.iter().all(|t| t.data_matches_shape()) {
+        return Err(LoadError::CorruptedData);
+    }
+    if let Some(e) = wrong_weight_type(&parsed, &graph) {
+        return Err(e);
+    }
+    // The pool hands out one block whatever the request (#1395).
+    let bytes = initializers.iter().map(loaded_size).fold(0, usize::saturating_add);
+    if bytes > mm::BLOCK_SIZE {
+        return Err(LoadError::WeightsTooLarge { bytes });
+    }
+    if parsed.total_weight_size_expanded() == 0 {
+        return Err(LoadError::InvalidFormat);
+    }
+    Ok((parsed, graph))
+}
+
+/// Why `data` can't be loaded, for the user. Call it after a load or swap of
+/// `data` failed: it repeats the checks, so that the reason of one caller can't
+/// be mistaken for another's.
+pub fn load_failure(data: &[u8]) -> LoadError {
+    // A sound file: no memory, or no free slot.
+    check_onnx(data).err().unwrap_or(LoadError::AllocFailed)
+}
+
 /// Parse an ONNX buffer, allocate weight + workspace blocks, populate
 /// the weight memory, and assemble the metadata. Frees its own
 /// allocations on any error before returning. Holds no registry lock —
@@ -254,16 +333,8 @@ struct PreparedPayload {
 fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, LoadError> {
     // CPU and memory clocks up (#39): a load and a swap both do their work here.
     let _boost = crate::kernel_ffi::CpuBoost::new(crate::kernel_ffi::BoostUse::Load);
-    let parsed = onnx_parser::parse_onnx(data)?;
-    let graph = onnx_parser::build_graph(&parsed)?;
-    if !parsed.initializers[..parsed.initializer_count].iter().all(|t| t.data_matches_shape()) {
-        return Err(LoadError::CorruptedData);
-    }
-
+    let (parsed, graph) = check_onnx(data)?;
     let total_weight_size = parsed.total_weight_size_expanded();
-    if total_weight_size == 0 {
-        return Err(LoadError::InvalidFormat);
-    }
 
     let weights = mm::alloc_weights(total_weight_size)?;
     let weight_ptr = match mm::get_ptr(weights) {
@@ -278,15 +349,7 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
     let mut offset: usize = 0;
     for i in 0..parsed.initializer_count {
         let tensor = &parsed.initializers[i];
-        let data_size = tensor.data_size();
-        if data_size == 0 {
-            continue;
-        }
-        // The engine reads every weight as FP32 (a Reshape target as int64).
-        // One-byte elements would be read four times past their end, and the
-        // size of an unknown type was not checked, so neither is bound.
-        if matches!(tensor.data_type, OnnxDataType::UInt8 | OnnxDataType::Int8
-                                      | OnnxDataType::Unknown) {
+        if loaded_size(tensor) == 0 {
             continue;
         }
 
@@ -374,13 +437,10 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
         // bytes, which can be fewer than the decoded ones; without
         // this check the copy_nonoverlapping below would write past
         // the budget.
+        // `check_onnx` compared the size of all weights with the block;
+        // the block's size is here too because this is what the copy relies on.
         match offset.checked_add(stored_size) {
-            // The pool hands out one block whatever the request (#1395).
-            Some(end) if end > mm::BLOCK_SIZE => {
-                let _ = mm::free(weights);
-                return Err(LoadError::ModelTooLarge);
-            }
-            Some(end) if end <= total_weight_size => {}
+            Some(end) if end <= total_weight_size.min(mm::BLOCK_SIZE) => {}
             _ => {
                 let _ = mm::free(weights);
                 return Err(LoadError::CorruptedData);
@@ -990,11 +1050,11 @@ pub(crate) mod shape_tests {
     pub(crate) const INT64_DATA: u64 = 7;
     pub(crate) const RAW_DATA: u64 = 9;
     pub(crate) const FLOAT: u64 = 1;
-    const UINT8: u64 = 2;
-    const INT8: u64 = 3;
+    pub(crate) const UINT8: u64 = 2;
+    pub(crate) const INT8: u64 = 3;
     pub(crate) const INT32: u64 = 6;
     pub(crate) const INT64: u64 = 7;
-    const BOOL: u64 = 9;
+    pub(crate) const BOOL: u64 = 9;
     const FLOAT16: u64 = 10;
 
     pub(crate) fn varint(mut v: u64) -> Vec<u8> {
@@ -1171,12 +1231,21 @@ pub(crate) mod shape_tests {
     }
 
     /// The engine reads weights as FP32, so one-byte elements and types of
-    /// unknown size must not reach it: it would read four bytes for each.
+    /// unknown size must not reach it: it would read four bytes for each. A
+    /// node that computes with one is refused at load (#1726).
     #[test]
     fn narrow_types_are_not_bound() {
         for ty in [UINT8, INT8, BOOL] {
-            assert!(infer_matmul(init("w", ty, &[2, 1], Some((RAW_DATA, &[1, 2])))).is_err(),
-                    "type {}", ty);
+            let w = init("w", ty, &[2, 1], Some((RAW_DATA, &[1, 2])));
+            assert!(load(&model("MatMul", &["x", "w"], &[1, 2], &[w.clone()])).is_err(), "type {}", ty);
+            // Beside it one that is bound, or the model has no weights.
+            let one = init("o", FLOAT, &[1], Some((RAW_DATA, &floats(&[1.0]))));
+            let idx = load(&model("Flatten", &["w"], &[1, 2], &[w, one])).expect("load");
+            let (x, mut y) = ([1.0f32, 2.0], [0.0f32; 2]);
+            // SAFETY: both arrays are live and sized as passed.
+            let r = unsafe { run_inference(idx, x.as_ptr(), 2, y.as_mut_ptr(), 2) };
+            unload_model(idx).expect("unload");
+            assert_eq!(r, Err(crate::inference::engine::EngineError::WeightNotFound), "type {}", ty);
         }
     }
 
@@ -1272,26 +1341,33 @@ pub(crate) mod shape_tests {
         let free = mm::weight_pool_stats().free_blocks;
 
         let raw = vec![0xAAu8; mm::BLOCK_SIZE + 8];
+        let too_large = |bytes| Err(LoadError::WeightsTooLarge { bytes });
         let mut results = Vec::new();
         for (ty, size, stored) in [(FLOAT, 4, 4), (FLOAT16, 2, 4), (INT64, 8, 8), (UINT8, 1, 0)] {
             // `load_with` adds a tensor of four bytes before this one.
             let fits = (mm::BLOCK_SIZE - 4) / if stored == 0 { size } else { stored };
-            for (n, ok) in [(fits, true), (fits + 1, stored == 0)] {
+            for n in [fits, fits + 1] {
                 let t = init("t", ty, &[n as i64], Some((RAW_DATA, &raw[..n * size])));
-                results.push((ty, n, ok, load_with(t)));
+                let bytes = 4 + n * stored;
+                let want = if bytes > mm::BLOCK_SIZE { too_large(bytes) } else { Ok(()) };
+                results.push((ty, n, want, load_with(t)));
             }
         }
+        // One byte above is no whole element; two tensors add up.
+        let t = init("t", FLOAT, &[(mm::BLOCK_SIZE / 4 - 1) as i64],
+                     Some((RAW_DATA, &raw[..mm::BLOCK_SIZE - 3])));
+        results.push((FLOAT, 0, Err(LoadError::CorruptedData), load_with(t)));
         let first = init("a", FLOAT, &[1 << 18], Some((RAW_DATA, &raw[..1 << 20])));
         let second = init("b", FLOAT, &[1 << 18], Some((RAW_DATA, &raw[..1 << 20])));
-        results.push((FLOAT, 2 << 18, false, load_with([first, second].concat())));
+        results.push((FLOAT, 2 << 18, too_large(mm::BLOCK_SIZE + 4), load_with([first, second].concat())));
         // SAFETY: as above.
         let intact = unsafe { core::slice::from_raw_parts(next, mm::BLOCK_SIZE) }
             .iter().all(|&b| b == 0x55);
         let free_after = mm::weight_pool_stats().free_blocks;
         mm::free(blocks[1]).expect("free");
 
-        for (ty, n, ok, r) in results {
-            assert_eq!(r, if ok { Ok(()) } else { Err(LoadError::ModelTooLarge) }, "type {} x {}", ty, n);
+        for (ty, n, want, r) in results {
+            assert_eq!(r, want, "type {} x {}", ty, n);
         }
         assert!(intact);
         assert_eq!(free_after, free, "a refused model keeps no block");

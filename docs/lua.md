@@ -295,7 +295,7 @@ CACHEUS expert weights in basis points. In a kernel built with
 | `slm.infer_stats()` | safe | `{total, total_ns, min_ns, max_ns, last_ns, errors}` |
 | `slm.inference_rate()` | safe | Live call rate and latency |
 | `slm.infer_batch_status()` | safe | Batching counters, see below |
-| `slm.model_load(path[, name])` | admin | Load an ONNX file; index, -2 if its weights are in a separate file (not supported), or -1. Without `name`, the file name without its extension |
+| `slm.model_load(path[, name])` | admin | Load an ONNX file; index, -2 if its weights are in a separate file (not supported), or -1; if the file was refused, a second value gives the reason (below). Without `name`, the file name without its extension |
 | `slm.model_load_mnist()` | admin | Load the built-in MNIST model; index or -1 |
 | `slm.model_preload(name)` | admin | Load in a background task; only `"mnist"`; returns a status |
 | `slm.model_preload_wait(name[, timeout_ms])` | admin | Wait (default 5000 ms); index, -1 nothing to wait for, -2 timeout, -3 load failed |
@@ -316,6 +316,17 @@ GPU setting. Inferences already running finish on the old weights. It returns
 -1 for a bad argument or a read error, -2 for an empty slot, -3 when the
 slot's backend can't swap, -4 when the new file can't be parsed or
 allocated, and -5 when its weights are in a separate file.
+
+When the loader refuses a file, `model_load` and `model_swap` (-4 and -5)
+return the reason as a second value; it is nil in all other cases:
+
+```lua
+local idx, why = slm.model_load("/mnt/files/big.onnx")
+if idx < 0 then print(why) end  -- weights take 3.1 MB, the limit is 2 MB per model
+```
+
+A model can have at most 2 MB of weights, and arithmetic operators take FP32 and
+FP16 weights only ([`onnx-support.md`](onnx-support.md#limits)).
 
 `model_infer_bytes` input is little-endian fp32, a multiple of 4 bytes and at
 most 32 KB (3,136 bytes for MNIST). Decode the result with

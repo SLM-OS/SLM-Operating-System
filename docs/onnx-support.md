@@ -121,8 +121,18 @@ fewer elements than the dimensions they use (`ShapeMismatch`).
 | FLOAT16 (FP16) | 10 | Initializers converted to FP32 at load (`prepare_onnx_payload`, `runtime/src/loader/registry.rs`). |
 | INT64 | 7 | Shape tensors (Reshape targets); `int64_data` is decoded from varints at load. |
 | INT32 | 6 | Recognised by the parser; not used by the ONNX operators. |
-| INT64 or INT32 as an operand | | MatMul, Gemm, Conv, Add, Relu, Softmax and MaxPool compute in FP32 and refuse it (`ShapeMismatch`). Before #1726 they took its bits for FP32 values and gave a wrong result. |
-| INT8, UINT8 | 3, 2 | Recognised by the parser and checked, but not handed to the engine, which reads weights as FP32: a node that uses one fails with `WeightNotFound`. The same goes for a type not in this table, whose size is not checked. |
+| INT8, UINT8 | 3, 2 | Recognised by the parser and checked, but not handed to the engine, which reads weights as FP32. The same goes for a type not in this table, whose size is not checked. A node that only passes such a tensor on (Reshape, Flatten) fails with `WeightNotFound`. |
+
+**Integer weights in arithmetic are not supported**
+([#1790](https://github.com/SLM-OS/SLM-Operating-System/issues/1790)). MatMul,
+Gemm, Conv, Add, Relu, Softmax and MaxPool compute in FP32. A model in which one
+of them uses a weight that is not FP32 or FP16, directly or through Reshape and
+Flatten nodes, is refused at load (`WeightType`), and the message names the
+operator: `integer weights in MatMul are not supported, only FP32/FP16`. (For a
+type the parser does not know it starts `weights of this type in`.) Before #1726
+INT32 and INT64 weights were taken for FP32 values and gave a wrong result, and
+the other types failed at inference. Reshape targets stay INT64, and an integer
+tensor that no arithmetic operator uses does no harm.
 
 Weights may be stored as `raw_data` (field 9) or as typed `float_data` /
 `int64_data`; if a file fills both, the typed data is used. Before #1726
@@ -132,10 +142,15 @@ Inputs and outputs are FP32.
 
 **External data is not supported.** Exporters can keep weights in a second file
 next to the `.onnx` file (`external_data`, field 13, with `data_location`, field
-14, set to `EXTERNAL`). Such a model is refused at load (`ExternalData`), and
-the shell prints `model load: failed to load <name> (its weights are in a
-separate file, which is not supported)`. The `onnx` Python package puts the
-weights back into the model file: `onnx.save(onnx.load("in.onnx"), "out.onnx")`.
+14, set to `EXTERNAL`). Such a model is refused at load (`ExternalData`): `its
+weights are in a separate file, which is not supported`. The `onnx` Python
+package puts the weights back into the model file:
+`onnx.save(onnx.load("in.onnx"), "out.onnx")`.
+
+**Where the reason of a refusal shows.** `model load` and `model swap` print
+`failed to load <name> (<reason>)`, `model preload-status` prints it under the
+slot, and `slm.model_load` and `slm.model_swap` return it as a second value.
+All use `rust_model_load_failure` ([`api/onnx-engine.md`](api/onnx-engine.md)).
 
 **Shapes are checked at load** (#1700). The model is refused (`CorruptedData`;
 the shell prints `model load: failed to load <name> (parse error)`) when an
@@ -161,15 +176,20 @@ a graph input or output counts as 1.
 | Tensor and node name length | 40 bytes, truncated beyond | `NAME_LEN`, `TENSOR_NAME_LEN` |
 | Tensor dimensions | 8 | `MAX_DIMS` |
 | Shapes | static only | dynamic dimensions are not supported |
-| Loaded ONNX models | 8 | `MAX_MODELS` (`loader/registry.rs`); a full registry evicts the least recently used unpinned model, and `ModelTooLarge` can mean that every slot is pinned |
-| Weights per model | one 2 MB weight-pool block | `alloc_weights` returns one block whatever the request ([`model-memory.md`](model-memory.md)) |
+| Loaded ONNX models | 8 | `MAX_MODELS` (`loader/registry.rs`); a full registry evicts the least recently used unpinned model, and `ModelTooLarge` means every slot is pinned |
+| Weights per model | **2 MB**, one weight-pool block | `alloc_weights` returns one block whatever the request ([`model-memory.md`](model-memory.md)) |
 | Workspace per model | one 2 MB workspace-pool block | sized at 25 % of the weights, at least 64 KB, within that block |
 
-**A model whose weights exceed one 2 MB block is refused** (`ModelTooLarge`; the
-shell prints the parse-error message) since #1726. FP16 weights count at their
-FP32 size. Before, the weights were written past the end of the block
-([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395)). MNIST
-needs 24 KB.
+**A model with more than 2 MB of weights is refused at load** (`WeightsTooLarge`),
+with a message such as `weights take 3.1 MB, the limit is 2 MB per model` (the
+size is rounded up). What counts is the size in the block: FP16 weights at
+their FP32 size, twice that in the file, and not the tensors that are never
+copied (INT8, UINT8 and unknown types). Exactly 2 MB loads. Before #1726 the
+weights were written past the end of the block
+([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395)). Support
+for more than one block is
+[#1790](https://github.com/SLM-OS/SLM-Operating-System/issues/1790). MNIST needs
+24 KB.
 
 **A model over the node or initializer limit loads truncated, with no error.**
 The parser skips nodes past 16 and initializers past 16, and the graph keeps

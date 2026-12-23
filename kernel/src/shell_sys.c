@@ -4029,6 +4029,8 @@ static char preload_name[MODEL_PRELOAD_MAX][PRELOAD_NAME_LEN]; /* model name bei
  * task reads the file into a PMM buffer and passes it to
  * rust_model_load. */
 static char preload_path[MODEL_PRELOAD_MAX][VFS_MAX_PATH];
+/* Why the loader refused the file; empty for any other outcome. */
+static char preload_why[MODEL_PRELOAD_MAX][MODEL_LOAD_FAILURE_LEN];
 
 static void preload_task_entry(void *arg)
 {
@@ -4063,6 +4065,10 @@ static void preload_task_entry(void *arg)
         /* Use the slot's name if non-empty, else filename. */
         const char *mname = preload_name[slot][0] ? preload_name[slot] : "model";
         idx = rust_model_load(mname, buf, (size_t)bytes);
+        if (idx < 0) {
+            rust_model_load_failure(buf, (size_t)bytes, preload_why[slot],
+                                    sizeof(preload_why[slot]));
+        }
         pmm_free_pages(buf, pages);
     }
 
@@ -4135,6 +4141,7 @@ static int model_preload_start(const char *name)
     for (size_t i = 0; i < nlen; i++) preload_name[slot][i] = name[i];
     preload_name[slot][nlen] = '\0';
     preload_path[slot][0] = '\0';
+    preload_why[slot][0] = '\0';
 
     /* Determine load method: built-in shortcut or VFS path. */
     bool is_mnist = (name[0]=='m' && name[1]=='n' && name[2]=='i' &&
@@ -4312,15 +4319,14 @@ static int model_load(int argc, char *argv[])
 
     /* Load via Rust FFI */
     int result = rust_model_load(model_name, buf, (size_t)bytes_read);
+    char why[MODEL_LOAD_FAILURE_LEN] = "";
+    if (result < 0) {
+        rust_model_load_failure(buf, (size_t)bytes_read, why, sizeof(why));
+    }
     pmm_free_pages(buf, pages_needed);
 
-    if (result == -2) {
-        shell_printf("model load: failed to load %s (its weights are in a "
-                     "separate file, which is not supported)\r\n", model_name);
-        return -1;
-    }
     if (result < 0) {
-        shell_printf("model load: failed to load %s (parse error)\r\n", model_name);
+        shell_printf("model load: failed to load %s (%s)\r\n", model_name, why);
         return -1;
     }
 
@@ -4481,6 +4487,10 @@ static int model_swap(int argc, char *argv[])
 
     int rc = rust_model_swap((uint32_t)idx, model_name,
                              buf, (size_t)bytes_read);
+    char why[MODEL_LOAD_FAILURE_LEN] = "";
+    if (rc == -4 || rc == -5) {
+        rust_model_load_failure(buf, (size_t)bytes_read, why, sizeof(why));
+    }
     pmm_free_pages(buf, pages_needed);
 
     switch (rc) {
@@ -4501,12 +4511,8 @@ static int model_swap(int argc, char *argv[])
                      "(Hailo CCW re-upload tracked in #532)\r\n", idx);
         return -1;
     case -4:
-        shell_printf("model swap: failed to load %s (parse or alloc error)\r\n",
-                     model_name);
-        return -1;
     case -5:
-        shell_printf("model swap: failed to load %s (its weights are in a "
-                     "separate file, which is not supported)\r\n", model_name);
+        shell_printf("model swap: failed to load %s (%s)\r\n", model_name, why);
         return -1;
     default:
         shell_printf("model swap: unexpected error %d\r\n", rc);
@@ -5157,7 +5163,8 @@ int cmd_model(int argc, char *argv[])
         } else if (rc == -2) {
             shell_printf("Timeout waiting for '%s'\r\n", argv[2]);
         } else {
-            shell_printf("Preload of '%s' failed\r\n", argv[2]);
+            shell_printf("Preload of '%s' failed (see 'model preload-status')\r\n",
+                         argv[2]);
         }
         return (rc >= 0) ? 0 : -1;
     }
@@ -5171,6 +5178,9 @@ int cmd_model(int argc, char *argv[])
                                 st == 1 ? "loading" :
                                 st == 2 ? "done" : "failed";
             shell_printf("  %4d  %-8s  %d\r\n", i, label, preload_result[i]);
+            if (st == -1 && preload_why[i][0] != '\0') {
+                shell_printf("        %s: %s\r\n", preload_name[i], preload_why[i]);
+            }
         }
         return 0;
     }

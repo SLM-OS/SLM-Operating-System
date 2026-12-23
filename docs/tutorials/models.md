@@ -82,15 +82,22 @@ Loaded model 'zoo' (slot 1)
   Outputs:    1
 ```
 
-A file that uses something outside the supported subset either fails here
-(`model load: failed to load <name> (parse error)`) or loads and fails at
-inference with an unsupported-operator error. A model that keeps its weights in
-a second file is refused with a message that says so;
-[`../onnx-support.md`](../onnx-support.md) lists what runs. One exception: a
-model with more than 12 nodes or 16 weight tensors loads **truncated, with no
-error** ([#1478](https://github.com/SLM-OS/SLM-Operating-System/issues/1478)),
-so check those counts first. A model with more than 2 MB of weights is
-refused.
+A file that uses something outside the supported subset either fails here or
+loads and fails at inference with an unsupported-operator error;
+[`../onnx-support.md`](../onnx-support.md) lists what runs. The message gives
+the reason, for example:
+
+```
+model load: failed to load big (weights take 3.1 MB, the limit is 2 MB per model)
+model load: failed to load quant (integer weights in MatMul are not supported, only FP32/FP16)
+model load: failed to load split (its weights are in a separate file, which is not supported)
+model load: failed to load broken (parse error)
+```
+
+One exception: a model with more than 12 nodes or 16 weight tensors loads
+**truncated, with no error**
+([#1478](https://github.com/SLM-OS/SLM-Operating-System/issues/1478)), so check
+those counts first.
 
 ## Step 3: Give it an input
 
@@ -213,7 +220,7 @@ predicted	3
 | `slm.model_info(idx)` | `lua` | `{index, name, format, params, weight_size, workspace_size, nodes, inputs, outputs}` |
 | `slm.model_find(name)` | `lua` | slot index, or a negative value |
 | `slm.model_stats()` | `lua` | `{weights = {...}, workspace = {...}}` pool counters |
-| `slm.model_load(path [, name])` | `lua-admin` | slot index; -2 if the weights are in a separate file; -1 on any other error |
+| `slm.model_load(path [, name])` | `lua-admin` | slot index; -2 if the weights are in a separate file; -1 on any other error. If the file was refused, also the reason as a string |
 | `slm.model_load_mnist()` | `lua-admin` | slot of the built-in MNIST |
 | `slm.model_infer_file(idx, path)` | `lua-admin` | logits as a string of FP32 bytes, and the argmax; or `nil, <negative code>` |
 | `slm.model_infer_bytes(idx, bytes)` | `lua-admin` | the same, from a Lua string of FP32 bytes (at most 32 KB) |

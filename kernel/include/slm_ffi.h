@@ -779,8 +779,22 @@ extern int msg_router_publish_large(const char *topic_name, const char *data,
  * Load an ONNX model from a buffer.
  * Returns: Registry index (>= 0) on success, -2 if the model keeps weights in
  * a separate file (ONNX external data, not supported), -1 on any other error.
+ * More than 2 MB of weights, and integer weights in arithmetic operators, are
+ * refused (#1790); rust_model_load_failure() gives the reason.
  */
 extern int rust_model_load(const char *name, const uint8_t *data, size_t data_len);
+
+/* Holds every text of rust_model_load_failure(). */
+#define MODEL_LOAD_FAILURE_LEN 96
+
+/*
+ * Write into `text` why the ONNX model in `data` can't be loaded, for example
+ * "weights take 3.1 MB, the limit is 2 MB per model". To be called after
+ * rust_model_load() or rust_model_swap() failed on the same `data`. The text is
+ * NUL-terminated and cut to `text_len` bytes with the NUL.
+ */
+extern void rust_model_load_failure(const uint8_t *data, size_t data_len,
+                                    char *text, size_t text_len);
 
 /*
  * Unload a model by registry index.

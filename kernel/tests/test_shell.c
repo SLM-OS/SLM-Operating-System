@@ -26,6 +26,7 @@
 #include "../include/shell_io.h"
 #include "../include/slm_ffi_test.h"
 #endif
+#include "test_onnx_files.h"
 
 /* snprintf is part of the test kernel's runtime (kernel/lib) but isn't
  * pulled in by the headers above. Declare it once for all tests that
@@ -957,41 +958,65 @@ static void test_shell_cmd_model_pin_lifecycle(void)
 }
 
 /*
- * #1726: a model with its weights in another file is refused with a message
- * that says so, and another bad file still is a parse error. The model is an
- * initializer with only an `external_data` entry; the swap leaves the slot as
- * it was.
+ * #1726, #1395: `model load`, `model swap` and `model preload-status` say why a
+ * model was refused: weights in another file, integer weights, or more than
+ * 2 MB of them. Another bad file is a parse error. A refused swap leaves the
+ * slot as it was.
  */
-static void test_shell_cmd_model_external_data(void)
+static void test_shell_cmd_model_refusals(void)
 {
-    const char *why = "ext (its weights are in a separate file, which is not supported)";
-
-    TEST_ASSERT_EQUAL_INT(0, shell_execute("write /mnt/files/ext.onnx \"\\x3a\\x06\\x2a\\x04\\x6a\\x02\\x0a\\x00\""));
-    TEST_ASSERT_EQUAL_INT(0, shell_execute("write /mnt/files/bad.onnx hello-world"));
+    bool written = onnx_refused_write();
+    shell_execute("write /mnt/files/bad.onnx hello-world");
     int mnist = rust_model_load_builtin_mnist();
     uint32_t count = rust_model_count();
-    char swap[64];
-    uart_snprintf(swap, sizeof(swap), "model swap %d /mnt/files/ext.onnx", mnist);
 
-    int load_rc = capture_shell_output("model load /mnt/files/ext.onnx");
-    bool load_says = strstr(shell_out_buf, why) != NULL;
-    int swap_rc = capture_shell_output(swap);
-    bool swap_says = strstr(shell_out_buf, why) != NULL;
+    unsigned said = 0;
+    for (size_t i = 0; i < ONNX_REFUSED_COUNT; i++) {
+        char cmd[64], line[MODEL_LOAD_FAILURE_LEN + 48];
+        uart_snprintf(cmd, sizeof(cmd), "model load /mnt/files/%s.onnx", onnx_refused[i].name);
+        uart_snprintf(line, sizeof(line), "model load: failed to load %s (%s)\r\n",
+                      onnx_refused[i].name, onnx_refused[i].why);
+        if (capture_shell_output(cmd) == -1 && strstr(shell_out_buf, line)) {
+            said |= 1u << (3 * i);
+        }
+        uart_snprintf(cmd, sizeof(cmd), "model swap %d /mnt/files/%s.onnx", mnist,
+                      onnx_refused[i].name);
+        uart_snprintf(line, sizeof(line), "model swap: failed to load %s (%s)\r\n",
+                      onnx_refused[i].name, onnx_refused[i].why);
+        if (capture_shell_output(cmd) == -1 && strstr(shell_out_buf, line)) {
+            said |= 2u << (3 * i);
+        }
+        uart_snprintf(cmd, sizeof(cmd), "model preload /mnt/files/%s.onnx", onnx_refused[i].name);
+        shell_execute(cmd);
+        /* Fails at once if the task is done already. */
+        uart_snprintf(cmd, sizeof(cmd), "model preload-wait /mnt/files/%s.onnx 5000",
+                      onnx_refused[i].name);
+        shell_execute(cmd);
+        uart_snprintf(line, sizeof(line), "/mnt/files/%s.onnx: %s\r\n", onnx_refused[i].name,
+                      onnx_refused[i].why);
+        if (capture_shell_output("model preload-status") == 0 && strstr(shell_out_buf, line)) {
+            said |= 4u << (3 * i);
+        }
+    }
     int bad_rc = capture_shell_output("model load /mnt/files/bad.onnx");
     bool bad_says = strstr(shell_out_buf, "bad (parse error)") != NULL;
     uint32_t count_after = rust_model_count();
     bool still_there = rust_model_find("mnist") >= 0;
 
+    /* A text that does not fit is cut, with its NUL. */
+    char text[12] = "xxxxxxxxxxx";
+    rust_model_load_failure(onnx_refused[1].head, onnx_refused[1].head_len, text, 8);
+
     /* Assert after cleanup, so a failure can't leak the model or the files. */
     int unload_rc = rust_model_unload((uint32_t)mnist);
-    shell_execute("rm /mnt/files/ext.onnx");
+    onnx_refused_remove();
     shell_execute("rm /mnt/files/bad.onnx");
 
+    TEST_ASSERT_TRUE(written);
     TEST_ASSERT_TRUE(mnist >= 0);
-    TEST_ASSERT_EQUAL_INT(-1, load_rc);
-    TEST_ASSERT_TRUE(load_says);
-    TEST_ASSERT_EQUAL_INT(-1, swap_rc);
-    TEST_ASSERT_TRUE(swap_says);
+    TEST_ASSERT_EQUAL_HEX32((1u << (3 * ONNX_REFUSED_COUNT)) - 1, said);
+    TEST_ASSERT_EQUAL_STRING("integer", text);
+    TEST_ASSERT_EQUAL_INT('x', text[8]);
     TEST_ASSERT_EQUAL_INT(-1, bad_rc);
     TEST_ASSERT_TRUE(bad_says);
     TEST_ASSERT_EQUAL_UINT32(count, count_after);
@@ -4438,7 +4463,7 @@ int test_suite_shell(void)
     RUN_TEST(test_shell_cmd_sched_rebalance_lifecycle);
     RUN_TEST(test_shell_cmd_model_pin_lifecycle);
     RUN_TEST(test_shell_cmd_model_preload);
-    RUN_TEST(test_shell_cmd_model_external_data);
+    RUN_TEST(test_shell_cmd_model_refusals);
     RUN_TEST(test_shell_cmd_model_preload_wait);
     RUN_TEST(test_shell_cmd_model_preload_wait_not_inflight);
     RUN_TEST(test_boot_preload_conf_exists);
