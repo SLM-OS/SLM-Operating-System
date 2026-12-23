@@ -208,7 +208,7 @@ touches a Tegra block.
 | 0 | Boot entropy (#1308, PR #1324) | `efi_stub_entry`, before ExitBootServices: 32 bytes from EFI_RNG_PROTOCOL into `slmos_boot_entropy`; `rng_init` absorbs and wipes them | none needed (a firmware call) | no protocol: jitter-only entropy, `efi_rng=absent`; GetRNG error: `efi_rng=failed`. The Jetson firmware (UEFI 36.4.7) offers the protocol: `efi_rng=32B` on jetson-nano-2, 10/10 boots, 2026-12-02 (#1308) | `kernel/tests/test_boot_entropy.c`, `make test-qemu-uefi` |
 | 1 | Entry check (ADR 0018) | `jetson_refuse_unsupported_entry()` right after `uart_init()` | `boot_entry_supported(slmos_boot_source)` | anything but `BOOT_SOURCE_UEFI` halts with `unsupported entry` | `make check-jetson-entry-order` |
 | 2 | BPMP | `bpmp_init()`: HSP doorbell discovery and IVC handshake ([below](#bpmp)) | `bpmp_is_available()` (initialised and `MRQ_PING` answered) for every later caller | `BPMP init: rc=<n>`: `hsp_init` -1 (no HSP base) or -2 (DIMENSIONING read all ones); `mrq_init` -1 (no SYSRAM address) or the IVC handshake's -1 (bad arguments) or -2 (BPMP did not acknowledge within 500 ms); per call, `mrq_send` -1..-5 | `kernel/tests/test_bpmp.c` |
-| 3 | EMC floor (#1161) | `emc_hold_boot_begin()`, only if BPMP answers the ping: `MRQ_BWMGR_INT` `CALC_AND_SET` for 3199 MHz | BPMP only, no MMIO | rate checked after every later boot step and every 2 s; `EMC: 3199 MHz at the end of boot (N checks, M drops)`; `clocks` shows the counters | `make check-emc-rate-path` (no `MRQ_CLK` `set_rate` on EMC); `test_emc_hold.c` |
+| 3 | EMC floor (#1161) | `emc_hold_boot_begin()`, only if BPMP answers the ping: `MRQ_BWMGR_INT` `CALC_AND_SET` for 3199 MHz | BPMP only, no MMIO | rate checked after every later boot step and every 2 s; `EMC: 3199 MHz at the end of boot (N checks, M drops)`; `clocks` shows the counters. After boot the [clock governor](#clock-governor-39) sets the floor | `make check-emc-rate-path` (no `MRQ_CLK` `set_rate` on EMC, one owner of the floor); `test_emc_hold.c` |
 | 4 | Fan (#1105) | `tegra_fan_init()`: BPMP clocks PWM3 (`0x032A0000`) and the tachometer (`0x039C0000`), deasserts their resets, sets a level; the control task starts later | `g_fan.ready` (set only after the clocks are on) | -1 without BPMP; `fan: PWM3 setup failed (step N)` | `test_tegra_fan.c` (no `make check-*`) |
 | 5 | cam_i2c, I2C3 (#1235) | `tegra_i2c_cam_boot_hook(bpmp_rc)`: parent, rate, clock, reset, then `tegra_i2c_init` | `tegra_i2c_bus_is_powered`, inside `i2c_bus_acquire()` | -6 `TEGRA_I2C_ERR_NOT_POWERED`, -7 `IMX219_ERR_BUS_WEDGED`, -4 `slm.camera.ERR_NOT_POWERED` | `make check-cam-i2c-cold-order`, `make check-imx219-session` |
 | 6 | PCIe C8 (#25) | `tegra_pcie_c8_boot_hook(bpmp_rc)`: power domain, `vpcie3v3` (PAA.05), clocks and resets, PERST#, link, bus 1 (Type 0), BARs, MSI-X self-test | `pcie_c8_mmio_check()` / `_guard()`; `tegra_pcie_c8_access_begin()`/`_end()` around NIC access; `tegra_pcie_c8_powered_begin()`/`_end()` for root-port-only reads | the cold run returns `TEGRA_PCIE_ERR_*` -20 and -30..-39 (refusals and failures, [`jetson-pcie-investigation.md`](jetson-pcie-investigation.md#error-codes)), printed as `pcie-c8: cold bring-up stopped at <step>: <reason> (rc=<n>, ...)`; C8 stays powered after a late failure such as -35 | `make check-pcie-c8-cold-order` (supply before PERST#, Type 0 config for bus 1), `make check-c8-guard` (no C8 or NIC MMIO outside the guard) |
@@ -325,14 +325,234 @@ the source, not read from the device tree (DT) or the UEFI memory map.
 | PCIe | The generic PCIe layer has no Jetson backend (`pcie: no backend available`). PCIe C8, the only root complex SLM-OS uses on Jetson, is brought up by its own cold run (#25) |
 | Onboard RJ45 | Works on jetson-nano-2; on jetson-nano-1 every recorded boot stopped at the MSI self-test (#1340) (#25; see [Onboard RJ45](#onboard-rj45-rtl8168-on-pcie-c8-25)): C8 cold bring-up, RTL8168 as `eth0` beside `usb0`, DHCP, telnet, iperf3 TCP/UDP at or above stock Linux, 1 GiB to-DUT about 0.2 % behind its best case |
 | Models from disk | Works ([ADR 0002](adr/0002-uefi-model-delivery.md), [Models on the ESP](deploy/jetson-uefi-direct.md#models-on-the-esp)): a 1.04 GiB GGUF reads in 780 ms from NVMe, 68 s from SD; 20/20 cold boots verified it and `slm load` took 346 ms (c69438a2, 2026-11-07; that run's 55.6 s from power-on to `slmos>` predates the caches-on stub copy of 2026-12-01, 90bb8063, which removed about 21 s) |
-| Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
+| Memory clock | UEFI leaves EMC at 204 MHz. Right after `bpmp_init`, `main.c` asks BPMP's bandwidth manager for a 3199 MHz floor (finding 18); the rate is checked after every boot step and every 2 s after boot. After boot it is 204 MHz again until something runs ([clock governor](#clock-governor-39)). `clocks` shows the rates and the check counters, `clocks emc <MHz>` requests another floor |
 
 CPU inference on Qwen2.5-1.5B Q4_K_M from `/boot/models` (c69438a2, 2026-11-07;
 current figures for every path are in [`results.md`](results.md)), measured after a cold boot with EMC at 3199 MHz: the 64-token prompt
 `bench/475/prompts/p1.txt`, greedy, `--gpu cpu`, 256 tokens gives TTFT 155.8 s
-and 0.400 tok/s. The forward path is single-threaded, so `--threads 4` has no
-effect yet. EMC at 204 MHz gives 165.6 s and 0.384 tok/s, so memory clock is
+and 0.400 tok/s, on one CPU (`--threads` had no effect before #1170). EMC at 204 MHz gives 165.6 s and 0.384 tok/s, so memory clock is
 not what limits the CPU path. `slm load` does feel it: 590 ms at 204 MHz.
+
+### Clock governor (#39)
+
+Boot runs with the CPUs at 1728 MHz, the GPU at 1020 MHz and the memory (EMC) at
+3199 MHz. Once the shell is up, the governor (`kernel/sched/cpu_boost.c`, the
+one that raises the CPU clock on the Pi 5) lowers them when nothing needs them:
+
+| Clock | Idle | During inference | CPU busy with something else | How it is set |
+|---|---|---|---|---|
+| CPU, all six cores | 730 MHz (NDIV 57) | 1728 MHz (NDIV 135) | 1728 MHz | a register per core |
+| GPU (`gpusysclk`, `gpc0clk`) | 306 MHz | 1020 MHz | 306 MHz | `MRQ_CLK` |
+| Memory (EMC) | 204 MHz | 3199 MHz | 3199 MHz | bandwidth-manager floor (finding 18) |
+
+They are raised in the order of the table and lowered in the reverse order.
+
+- **Inference raises all three:** a language model prompt on any path, an ONNX
+  inference, and the `slm` GPU check commands. Each registers as a holder and
+  does not wait for the clocks. They are lowered 1 s after the last holder ends.
+- **Loading and launching a model raises CPU and EMC** for as long as the call
+  runs: `slm load`, `slm launch`, and loading or swapping an ONNX model. Neither
+  computes on the GPU, so its clock stays low. Loading a `.hef` file and reading
+  a model file from a file system before the load are not covered.
+- **A busy CPU raises CPU and EMC.** Every 500 ms the governor takes the load of
+  each CPU, the share of the time since its last look that the CPU did not wait
+  in its idle loop. A load of 90 % raises the two clocks. While they are up for
+  that reason, a CPU counts as busy at 20 %, and the clocks go down after a hold
+  that begins at the last look that found one. The hold is 1 s, and up to 30 s if
+  the clocks cycle (below).
+- **Why two limits.** The same work is a smaller load at the high clocks. With
+  one limit the clocks would go down, the CPU would fill up, and they would go up
+  again, for ever. A load that raised them is at least 90 % at the low clocks,
+  so it is at least 22 % at the high ones if they do the work up to four times
+  as fast. The CPU clock alone is 2.4 times as fast. Receiving from the network
+  also waits for the memory: at the low clocks it stops at 403 Mbit/s, and 420
+  Mbit/s are a load of 34 % at the high ones (table below), about three times
+  less. That was the smallest load that raised the clocks in the network runs, so
+  a lower limit of 35 % would have been too high.
+- **The hold grows if the clocks cycle.** The memory clock alone differs 15.7
+  times, so some work can still be over 90 % at the low clocks and under 20 % at
+  the high ones. If a CPU is busy again within 10 s of a lowering by this rule,
+  the next hold doubles: 1, 2, 4 s and so on up to 30 s. In a simulated 5 minutes
+  of such work the clocks changed 27 times instead of 400. After a pause of more
+  than 10 s the hold is 1 s again. Bursts of work that come closer together than
+  that keep the clocks up in between: on the board the hold went from 1 to 2, 4
+  and 8 s. The hold after an inference or a model load does not grow, and a
+  lowering at its end does not make the next one grow.
+- **The delay.** A CPU that becomes busy runs at 730 MHz for 0.5 to 1 s until the
+  governor has seen it. Work shorter than that stays slow, and so does work that
+  loads the CPU less than 90 % at 730 MHz. Inference and model loads do not wait
+  for a look. After the load ends, the clocks stay up for 1 to 1.5 s, or longer
+  with a grown hold.
+- **Network traffic** raises the clocks when it fills CPU 0, a large transfer for
+  example, so its first 0.5 to 1 s run at the low clocks. `net_pump` on a quiet
+  network, open telnet sessions, the fan task and the governor itself sleep
+  between their passes and don't raise them.
+- **Components that poll** with `yield()` load their CPU to 100 % although they
+  only wait, so CPU and EMC go up 0.5 to 1 s after they start and down 1 s after
+  they end, or later with a grown hold. `echo` ends 60 s after its start, whether
+  messages come or not. `listener` and `sensor_monitor` end 30 s after their last
+  message, so messages that keep coming keep the clocks up. `digit_classifier`
+  sleeps between its looks and does not raise them
+  (`kernel/src/component_runtime.c`).
+- **No false "busy".** A CPU without timer ticks is never busy, for example one
+  that is offline or halted. In a `JETSON_HW_TICK=OFF` build the ticks are made in
+  `schedule()`: a CPU waiting in its idle loop takes none, a task that polls with
+  `yield()` is seen, and one that computes without yielding is missed, so the
+  clocks stay low for it. CPU 0 is not watched in that build, because it never
+  waits there. The other CPUs have no tick there that ends a wait, and a wait
+  counts when it ends: one that works for 20 ms and then waits past the end of the
+  window can read busy once, and CPU and EMC then go up for one hold.
+- **What does not raise the GPU:** the scheduling and eviction policies on it,
+  and everything that is not inference. Measure those with `clocks fixed`.
+- **Cost.** The idle loop reads the timer before and after each wait and adds the
+  difference to the CPU's `sched_diag` line; `schedule()` and the context switch
+  are unchanged. The governor reads two values per CPU at each look, in the wakeup
+  it had already (2 per second). It reads them without a lock and sends no
+  interrupt; the decision is made under its own `boost_lock`, which it took at
+  each look before, too. BPMP is called only to change a clock.
+- **A clock that does not rise** is tried again while it is still wanted, after
+  0.5 s and then after twice as long each time, up to 30 s, as a lowering is. A
+  prompt that starts during such a wait has it tried at once.
+  Both are counted (`clocks`). If BPMP stops answering, the CPU clock still
+  follows the rule, because it does not go through BPMP. One request waits 100 ms
+  with interrupts masked, the next waits up to 100 ms for the late reply, and
+  after that each fails at once until the reply has come.
+- **What the CPU registers say** is what each core asks for, and a cluster runs
+  at its highest core's request. The governor writes and reads back all cores.
+  `clocks` and `cpu` also measure the speed of each core, over 2 ms, by its cycle
+  counter.
+- **Time does not follow the CPU clock.** Ticks, sleeps, timeouts and
+  `timer_busy_wait_us()` use the 31.25 MHz system counter. The loops in the GPU
+  and Falcon code that count iterations take up to 2.4 times longer at 730 MHz;
+  they are minimum delays or limits on polling, so a longer one is safe.
+  Benchmarks report real time: run them after `clocks fixed`.
+- **One owner.** One task, `cpu_boost`, makes every clock change after boot, the
+  ones the [`clocks` command](shell.md#clocks) asks for included. It reads
+  every lowering back and tries again if it did not take effect.
+- **The EMC's 204 MHz are a floor, not a rate.** BPMP keeps the EMC higher for
+  some seconds after memory traffic and lowers it by itself: 2133 MHz 1.3 s after
+  a GPU prompt, 665 MHz at 2.2 s, 204 MHz by 3.8 s. So a lowering has worked when
+  BPMP accepted the floor and the EMC reads at or above it. Raising it, and
+  `clocks fixed`, need 3199 MHz read back. BPMP also raises the EMC by itself
+  under load.
+- **The EMC check** that runs every 2 s from the fan task follows the governor's
+  last request, so a lowering is not counted as a drop. `make
+  check-emc-rate-path` rejects any other caller that sets the floor.
+- **Where it runs:** on the last CPU, with the fan task. An EMC change is one
+  BPMP call of 7 to 11 ms with interrupts masked on the calling CPU, which would
+  hold up the network on CPU 0.
+- **If it is killed,** the fan task starts it again within 2 s and it continues
+  from the stored state. If it cannot start, or BPMP does not answer, the clocks
+  stay as boot left them. If the GPU was not powered up at boot, only the CPU and
+  the EMC are governed.
+- **Limit: only the fan task replaces it.** If the fan driver or its task did
+  not start (a `[WARN] fan:` line at boot), a killed governor stays dead, the
+  clocks stay as they were and `clocks fixed`, `auto` and `emc` fail until a
+  reboot. A fault that halts the last CPU stops both tasks with the same
+  result, and `clocks` cannot tell: it still shows the governor as running.
+
+First readings with the CPU clock governed, jetson-nano-1 at 0db2e349, one cold
+boot, 2026-12-22. That build called a CPU busy when it had not idled for 500 ms,
+and did not raise the clocks for a model load:
+
+| What | Reading |
+|---|---|
+| Wall power, idle at the prompt, sessions closed, 62 s | 6.68 W mean (6.62-6.73) |
+| Measured CPU speed | 729 MHz idle; 1725-1728 MHz during a prompt and in fixed mode; 1343-1344 MHz at `cpu ndiv 105` |
+| Lua loop on CPU 0 | CPU and EMC at their high clocks at the first look after 0.7 s, GPU at 306 MHz; low again after the loop ended and after it was killed |
+| Two idle telnet sessions | nothing raised |
+| GPU prompt | 53.51-53.52 tok/s, first token 79 ms, then 74 ms |
+| `slm load` | 711 ms |
+| `bench context 1 1000` | 161-162 ns in fixed mode, 365-367 ns in auto |
+
+`bench context` is too short for the busy rule, so in auto mode it runs at
+729 MHz: latency figures need `clocks fixed`. The clocks came back to 729, 306
+and 204 MHz after `slm stop`, a killed prompt, a killed loop, a loop together
+with a prompt, and a killed governor with the connection dropped; no raise and no
+lowering failed, and `slm outcheck` passed.
+
+At 2d6c0cba, with the load rule and the model loads (jetson-nano-1, one cold boot,
+2026-12-22), `slm load` took 349 ms (359 ms on main), decode ran at 53.52-53.54
+tok/s with a first token after 79 ms and then 74-75 ms, and a Lua loop had not
+raised the clocks after 0.7 s and had after 1.4 s. No raise and no lowering
+failed. At ccd36ae2 (one cold boot, same day) `slm load` took 347 ms and decode
+ran at 53.68-53.70 tok/s with a first token after 79 and then 73 ms. When a prompt
+ended during a loop, only the GPU came down.
+
+Network throughput, iperf3 over the RJ45 of jetson-nano-1 from and to
+jetson-nano-2, 2026-12-22, 3 runs of 10 s each, at ccd36ae2 one of 10 s and one of
+20 s. The first two rows are clocks set or left low, without the busy rule:
+
+| Clocks | Build | To jetson-nano-1 | From jetson-nano-1 |
+|---|---|---|---|
+| CPU 729 MHz, EMC 204 MHz, set by hand | 0db2e349 | 403 Mbit/s | 709-716 Mbit/s |
+| CPU 1728 MHz, EMC 204 MHz | 4c8620d2 | 440-442 Mbit/s | 829-835 Mbit/s |
+| auto, from idle clocks | 2d6c0cba | 894-913 Mbit/s | 900-915 Mbit/s |
+| auto, from idle clocks | ccd36ae2 | 897 and 927 Mbit/s | 930 and 933 Mbit/s |
+| `clocks fixed` | 4c8620d2 | 941 Mbit/s | 936-939 Mbit/s |
+
+At ccd36ae2 the first second ran at 522 and 675 Mbit/s to the board and at 829 and
+798 from it, and every later one at 933-944 and 940-941. A steady 420 Mbit/s of
+TCP to the board and 700 Mbit/s of UDP from it held every second for 20 s, with no
+datagram lost. The clocks rose once and fell once per run, and the hold stayed at
+1 s. A TCP send at a limited rate could not be tested: `iperf3d` ignores `-b`
+there (#1717). At 2d6c0cba, sending dipped to 843 Mbit/s in some seconds.
+`clocks`, which measures each core for 2 ms, was run every second then; the dips
+did not come back with it run every 4 s or not at all, so it is the likely cause,
+but that is not proven.
+
+The load of CPU 0 at the high clocks, from the `cpu load` line of `clocks` at
+ccd36ae2:
+
+| Transfer | Load of CPU 0 |
+|---|---|
+| Receiving at line rate | 77 % |
+| Sending at line rate | 78-82 % |
+| Receiving 420 Mbit/s | 34 % |
+| Sending 700 Mbit/s, UDP | 38-39 % |
+
+The CPU use in iperf3's own report is another measure: `iperf3d` counts the ticks
+that find a task running, on all CPUs together. At 2d6c0cba it said 71-73 %
+receiving, 29 % at 420 Mbit/s and 92-94 % sending. The 30.8 % for sending in the
+[#25 table](networking.md#onboard-rj45-jetson-rtl8168-on-pcie-c8-25) is that figure
+from an earlier build; why it differs is not known.
+
+The figures below are from the governor's first version, which left the CPUs at
+1728 MHz and had no rule for busy CPUs.
+
+Measured on jetson-nano-1 at 7956785f, one cold boot, 2026-12-22:
+
+| What | From idle clocks (auto) | Fixed mode |
+|---|---|---|
+| GPU prompt, decode | 53.70-53.80 tok/s | 53.85-53.86 tok/s |
+| GPU prompt, first token | 77-80 ms | 76-77 ms |
+| Scheduler policy on the GPU, average per dispatch | 682-683 µs | 148 µs |
+| ONNX (`bench infer-stress 2 20`), average | 2.94-3.01 ms | the same range |
+| 2 MB RAM copy, median | 1233 µs | 1217 µs |
+
+Against main, jetson-nano-1, one cold boot per image, 2026-12-22:
+
+| What | main c62cbab3 | Governor 767f8984 |
+|---|---|---|
+| Model load, as `slm load` prints it | 359 ms | 608 ms (EMC at 204 MHz) |
+| `slm launch` | 0.12 s | 0.13 s |
+| First token, first prompt | 74 ms | 78 ms |
+| First token, later prompts | 73 ms | 73 ms (2.2 s apart, so the GPU was low again) |
+| Decode | 53.50-53.51 tok/s | 53.47-53.72 tok/s |
+| `bench context 1 1000`, mean of 5 runs right after boot | 161.8 ns (160-163) | fixed 163.2 ns (161-165), auto 162.8 ns (161-165) |
+
+`bench context` was also compared within that boot, in 6 rounds of 3 runs with
+the modes alternating, the first run right after `bench eviction-decide`: auto
+164.2, 161.7 and 162.0 ns, fixed 161.3, 161.0 and 161.0 ns. In auto mode single
+switches took up to 2.8 µs; p95 stayed at 192 ns. Two earlier single runs in auto
+mode, after other GPU benches, read means of 190 and 268 ns with a p99 of 1376
+and 1696 ns. These rounds did not reproduce that, and its cause is not known.
+
+Nine GPU prompts at 767f8984 gave no failed raise and no failed lowering; the
+EMC read 204 MHz by 4.3 s after a prompt. The clocks came back to 306 and
+204 MHz after a normal end, `slm stop`, a `kill` of the prompt's task, a killed
+governor (replaced within 2.6 s at 7956785f) and a killed governor with the
+connection dropped during the same prompt.
 
 ### Onboard RJ45 (RTL8168 on PCIe C8, #25)
 
@@ -573,6 +793,9 @@ logit within 1e-3 for the scheduler, row-0 score 0.673633 within 1e-4
 for eviction. The scheduler reference assumes the default
 `AI_WEIGHTS=synthetic`.
 
+These dispatches do not raise the clocks ([clock governor](#clock-governor-39)),
+so scheduler and eviction GPU latencies are measured after `clocks fixed`.
+
 | Command | Expected |
 |---|---|
 | `nvgpu cold` | `cold: rc=0 done=policies` |
@@ -805,8 +1028,11 @@ where the two disagree.
     checks, no drop) and through another client's recompute. An MRQ_CLK
     request can still pull the rate below a floor until the next
     recompute, so `make check-emc-rate-path` (part of `make test`) rejects
-    any `bpmp_clk_set_rate` on the EMC clock. The bisection used a
-    post-request hook in `bpmp.c` that reads EMC back after every BPMP
+    any `bpmp_clk_set_rate` on the EMC clock, and any request for a floor
+    outside `emc_hold.c` and the [clock governor](#clock-governor-39). A
+    floor is a minimum: lowering it does not lower the EMC at once, because
+    BPMP keeps it higher for some seconds after memory traffic (#39). The
+    bisection used a post-request hook in `bpmp.c` that reads EMC back after every BPMP
     request at boot (`kernel/drivers/emc_hold.c`; build with
     `EMC_HOLD_BISECT` set to 1 in that file to log every request).
 19. **Only what ends by `__data_end` survives the hand-off** (#1224).

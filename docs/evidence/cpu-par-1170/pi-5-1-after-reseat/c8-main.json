@@ -1,0 +1,90 @@
+{
+ "boot": "c8-main",
+ "settings": [
+  "main"
+ ],
+ "requests": [
+  {
+   "setting": "main",
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-23T00:37:58.849Z",
+   "tok_s": 44.14,
+   "ttft_ms": 1442,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 40.5
+  },
+  {
+   "setting": "main",
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-23T00:38:06.187Z",
+   "tok_s": 44.934,
+   "ttft_ms": 1443,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 40.5
+  },
+  {
+   "setting": "main",
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-23T00:38:13.455Z",
+   "tok_s": 43.341,
+   "ttft_ms": 1442,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 41.1
+  },
+  {
+   "setting": "main",
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-23T00:38:20.933Z",
+   "tok_s": 44.937,
+   "ttft_ms": 1340,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 42.2
+  }
+ ],
+ "thermal": [
+  [
+   "before the load",
+   37.2,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "after the load",
+   35.6,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 0",
+   40.5,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 1",
+   40.5,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 2",
+   41.1,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 3",
+   42.2,
+   "0x0 (now: none; since boot: none)"
+  ]
+ ],
+ "sha": "4215b686",
+ "load": [
+  "ok",
+  38.5
+ ],
+ "load_at": "2026-12-23T00:37:20.147Z"
+}

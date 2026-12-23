@@ -1,0 +1,50 @@
+=== ls /boot/models 0.003s
+ls /boot/models
+/boot/models:
+  qwen2.5-1.5b-instruct-q4_k_m.gguf  (1117320736 bytes)
+  llama-3.2-1b-instruct-q4_k_m.gguf  (807694464 bytes)
+slmos> 
+=== slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf 0.379s
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 360 ms
+slmos> 
+=== slm launch 0 --gpu on 0.111s
+slm launch 0 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=61MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=topkp ctx=2048 temp=0.700 top_k=40 top_p=0.900 seed=1
+slmos> 
+=== slm reset 0 0.002s
+slm reset 0
+Reset session 0
+slmos> 
+=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256 4.852s
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+### How Virtual Memory Works
+
+Virtual memory is a system design that allows an operating system to address a larger address space than is physically available. It does this by using a combination of a smaller "virtual" address space and a larger "physical" address space. The virtual address space is the space that the program is using, and the physical address space is the space that the operating system is using to map the program's address space.
+
+When a program starts running, the operating system initializes a new address space for the program. This address space is a contiguous block of virtual addresses that the program can use to access memory. The program's code and data are loaded into this virtual address space from the program's source code or other files. The address space is divided into pages, each of which can hold a fixed amount of data (typically 4 KB).
+
+### When a Page is Not Currently Resident in Physical Memory
+
+When a program touches a page that is not currently resident in physical memory, the operating system needs to take the following steps:
+
+1. **Faulting the Page:**
+   - The program writes to a page that is not in physical memory. This triggers a fault, which is an error or a request for the operating system to perform an action.
+   - The
+[slm] ttft=74 ms  decode=53.449 tok/s  total=4845 ms tokens=256 bytes=1285 stop=max
+slmos> 
+=== slm reset 0 0.002s
+slm reset 0
+Reset session 0
+slmos> 
+=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256 4.855s
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a technique used by operating systems to manage memory usage by dividing it into two spaces: the virtual address space and the physical address space. The virtual address space is the address space that the program sees and can use to access memory. The physical address space is the actual physical memory that the program is accessing.
+
+In virtual memory, the operating system creates a separate address space for each process. Each process has its own virtual address space, which contains all the memory addresses that the process can use. The operating system can then manage the physical memory by allocating pages of memory to each process's virtual address space. This means that each process has its own private address space, and the pages of memory that the process needs are allocated from the physical memory.
+
+When a program touches a page that is not currently resident in physical memory, the operating system needs to move that page from the swap space (which is a storage area that the operating system uses for storing data that is not currently in physical memory) to the physical memory. This is done by the operating system's page fault handler, which is a special routine that is called when the program tries to access a page that is not currently in physical memory. The page fault handler uses the hardware to move the page from the swap space
+[slm] ttft=73 ms  decode=53.516 tok/s  total=4838 ms tokens=256 bytes=1387 stop=max
+slmos> 

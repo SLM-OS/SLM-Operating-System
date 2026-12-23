@@ -208,7 +208,7 @@ in the code. Steps without a platform note run everywhere.
 | `boot_media_allow_creates()` | From here the Pi 5 SD controller may be started on demand (#414) |
 | `sched_ai_init()` | With `AI_SCHED=ON` |
 | `ipc_init()`, the `main` task | |
-| `cpu_supervisor_start()`, `cpu_boost_start()`, `net_pump` task | Not in test kernels. `cpu_boost_start()` on the Pi 5 only ([CPU clock](pi5-baremetal-status.md#cpu-clock)) |
+| `cpu_supervisor_start()`, `cpu_boost_start()`, `net_pump` task | Not in test kernels. `cpu_boost_start()` on the Pi 5 ([CPU clock](pi5-baremetal-status.md#cpu-clock)) and, after the fan task, on the Jetson ([clock governor](jetson-bringup.md#clock-governor-39)) |
 | `shell_start()` | Creates the shell task, which prints `slmos>` |
 | `scheduler_start(0)` | Starts the tick, unmasks interrupts and switches to the first task. Does not return |
 

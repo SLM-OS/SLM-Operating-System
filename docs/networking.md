@@ -81,6 +81,17 @@ bulk data:
 | Jetson `eth0` (RJ45), iperf3 TCP to / from the board, 60 s | 941.5 / 940.6 Mbit/s | 941.4 / 931.5 Mbit/s | [Onboard RJ45](#onboard-rj45-jetson-rtl8168-on-pcie-c8-25), jetson-nano-2, `evidence/nic-25/` (before D1) |
 | Pi 5 `eth0`, TCP to the board | 0.01-0.05 Mbit/s on the runs that completed (#1425) | 941.5 Mbit/s | [results.md](results.md#network), D1, pi-5-2 |
 
+The Jetson figures are from before the clock governor (#39), at full clocks;
+measure with `clocks fixed` to repeat them. In auto mode a transfer starts at the
+idle clocks, and they rise 0.5 to 1 s later if it fills CPU 0. iperf3 between the
+two Jetsons ran at 522 and 675 Mbit/s to the board and 829 and 798 from it in the
+first second, and at 933-944 and 940-941 after it. Over 10 s that makes 897 and
+930 Mbit/s, over 20 s 927 and 933, against 941 and 936-939 in fixed mode
+(jetson-nano-1, 2026-12-22; auto at ccd36ae2, one run each; fixed at 4c8620d2, 3
+runs of 10 s each). At the idle clocks throughout it is 403 and 709-716. All
+figures and how the rule works:
+[jetson-bringup.md](jetson-bringup.md#clock-governor-39).
+
 ---
 
 ## Services and their defaults

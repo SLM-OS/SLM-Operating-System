@@ -1,0 +1,2 @@
+[Captured 1 lines in 1.3s, pattern 'closed: reason' matched]
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-

@@ -2,8 +2,8 @@
  * test_mrq_late_reply.c - the BPMP request driver against a fake BPMP that
  * answers late or never (#1691).
  *
- * The real kernel/drivers/bpmp/mrq.c is compiled into this file. Faked: the
- * IVC channel (one request and one reply at a time, as on the Tegra234), the
+ * The real mrq.c and bpmp.c of kernel/drivers/bpmp are compiled into this file.
+ * Faked: the IVC channel (one request and one reply at a time, as on the Tegra234), the
  * doorbells, the clock (it moves only in timer_busy_wait_us) and the
  * spinlock. The fake BPMP answers request N with N's own number, so a reply
  * handed to the wrong request shows.
@@ -144,6 +144,13 @@ uint32_t ivc_peek_rx_count(const struct ivc_channel *c) { (void)c; return 0; }
 
 #include "../../kernel/drivers/bpmp/mrq.c"
 
+/* The API above it, already initialised. */
+#define HSP_TOP_BASE    0
+#define BPMP_TX_BASE    1
+#define BPMP_RX_BASE    1
+int hsp_init(uintptr_t hsp_base) { (void)hsp_base; return 0; }
+#include "../../kernel/drivers/bpmp/bpmp.c"
+
 static int ask(uint32_t mrq, uint32_t *answer)
 {
     int32_t err = 0;
@@ -209,6 +216,29 @@ static void test_dead_bpmp_costs_one_more_wait(void)
     }
 }
 
+/* The governor's request times out. The fan task and `thermal` read the
+ * temperatures through the same channel: together they wait once more, then
+ * they and the clock requests fail at once. */
+static void test_dead_bpmp_and_the_temperatures(void)
+{
+    uint64_t hz;
+    int32_t mc = 0;
+    g_bpmp_initialised = true;
+    delay_us = NEVER;
+    CHECK(bpmp_clk_set_rate(1, 306000000, NULL) == -4);
+    uint64_t t = now_us;
+    CHECK(bpmp_thermal_get_temp(0, &mc) == -4);
+    CHECK(now_us - t <= 100001);
+    t = now_us;
+    for (uint32_t zone = 0; zone < 9; zone++) {
+        CHECK(bpmp_thermal_get_temp(zone, &mc) == -4);
+    }
+    CHECK(bpmp_emc_floor_khz(1, 204000, &hz) == -4);
+    CHECK(bpmp_clk_get_rate(2, &hz) == -4);
+    CHECK(now_us == t);
+    CHECK(sent == 1);
+}
+
 /* BPMP takes request 1 off the TX side only after its caller gave up. */
 static void test_request_taken_late(void)
 {
@@ -253,6 +283,7 @@ int main(void)
         { "a late reply is not the next request's answer", test_late_reply_is_not_the_next_answer },
         { "a late reply already in the channel", test_late_reply_already_there },
         { "a dead BPMP costs one more wait", test_dead_bpmp_costs_one_more_wait },
+        { "a dead BPMP and the temperatures", test_dead_bpmp_and_the_temperatures },
         { "a request taken late", test_request_taken_late },
         { "a doorbell that fails", test_doorbell_failure },
         { "a caller's own time limit", test_own_time_limit },

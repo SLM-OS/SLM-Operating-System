@@ -1336,6 +1336,11 @@ unsafe fn run_inference_inner(
 ) -> Result<usize, EngineError> {
     let _guard = ENGINE_LOCK.lock_yielding();
 
+    // Clocks up (#39). Every ONNX inference comes through here (infer,
+    // classify, bench, stress, batched), the scheduling and eviction
+    // policies do not. Behind the lock, so there is one of these at a time.
+    let _boost = kernel_ffi::CpuBoost::new(kernel_ffi::BoostUse::Onnx);
+
     // Pin the weight block for the duration of the call. If a
     // concurrent `unload` or `swap_model` retargets the registry slot
     // mid-flight, the OLD weight block stays allocated until this

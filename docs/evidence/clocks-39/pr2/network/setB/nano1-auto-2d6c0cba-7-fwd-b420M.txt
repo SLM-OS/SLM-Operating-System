@@ -1,0 +1,41 @@
+# start 2026-12-22T17:55:20Z  iperf3 -c 192.168.4.100 -t 30 -i 1 -b 420M
+Connecting to host 192.168.4.100, port 5201
+[  5] local 192.168.4.5 port 48936 connected to 192.168.4.100 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]   1.00-2.00   sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]   2.00-3.00   sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]   3.00-4.00   sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]   4.00-5.00   sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]   5.00-6.00   sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]   6.00-7.00   sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]   7.00-8.00   sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]   8.00-9.00   sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]   9.00-10.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  10.00-11.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  11.00-12.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  12.00-13.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  13.00-14.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  14.00-15.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  15.00-16.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  16.00-17.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  17.00-18.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  18.00-19.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  19.00-20.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  20.00-21.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  21.00-22.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  22.00-23.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  23.00-24.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  24.00-25.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  25.00-26.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  26.00-27.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  27.00-28.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+[  5]  28.00-29.00  sec  50.0 MBytes   419 Mbits/sec    0   1.05 MBytes       
+[  5]  29.00-30.00  sec  50.1 MBytes   420 Mbits/sec    0   1.05 MBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-30.00  sec  1.47 GBytes   420 Mbits/sec    0             sender
+[  5]   0.00-30.00  sec  1.47 GBytes   420 Mbits/sec                  receiver
+
+iperf Done.
+# rc=0 end 2026-12-22T17:55:50Z

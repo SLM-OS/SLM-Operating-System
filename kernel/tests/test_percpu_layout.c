@@ -26,6 +26,7 @@
 #include "unity.h"
 #include "test_harness.h"
 #include "../include/cacheline.h"
+#include "../include/cpu_par.h"
 #include "../include/percpu_layout.h"
 #include "../include/sched.h"
 #include "../include/sched_diag.h"
@@ -137,6 +138,10 @@ static void test_sched_static_arrays_one_line_per_cpu(void)
     for (size_t i = 0; i < n; i++) {
         check_ent(&tab[i]);
     }
+    /* The worker slots of cpu_par.c (#1170). */
+    n = cpu_par_percpu_layout(&tab);
+    TEST_ASSERT_EQUAL_UINT64(1, n);
+    check_ent(&tab[0]);
 #else
     TEST_IGNORE_MESSAGE("test kernel only");
 #endif
