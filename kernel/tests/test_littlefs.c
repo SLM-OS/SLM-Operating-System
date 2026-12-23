@@ -903,15 +903,29 @@ static void mv_out_write(struct shell_io *io, const char *buf, size_t len)
     mv_out[mv_out_len] = '\0';
 }
 
-/* The text for every way to LFS_ERR_INVAL that a user can type. */
+/* True when the bound session's mv fails with exactly this text. */
+static bool mv_says(const char *cmd, const char *want)
+{
+    mv_out_len = 0;
+    mv_out[0] = '\0';
+    return shell_execute(cmd) == -1 && strcmp(mv_out, want) == 0;
+}
+
+/* Each cause of LFS_ERR_INVAL gets the text that is true for it. */
 static void test_shell_mv_invalid_text(void)
 {
     static const char *const cases[][2] = {
-        { "mv " MV_MNT "/b/d " MV_MNT "/b/d/sub/x", MV_MNT "/b/d" },
-        { "mv " MV_MNT " " MV_MNT "/x", MV_MNT },
-        { "mv " MV_MNT " " MV_MNT, MV_MNT },
-        { "mv " MV_MNT "/b/d " MV_MNT "/", MV_MNT "/b/d" },
+        { "mv " MV_MNT "/b/d " MV_MNT "/b/d/sub/x",
+          "mv: " MV_MNT "/b/d: Cannot move a directory into itself\r\n" },
+        { "mv " MV_MNT " " MV_MNT "/x",
+          "mv: " MV_MNT ": Cannot move the root of a mount\r\n" },
+        { "mv " MV_MNT " " MV_MNT,
+          "mv: " MV_MNT ": Cannot move the root of a mount\r\n" },
+        { "mv " MV_MNT "/b/d " MV_MNT "/",
+          "mv: " MV_MNT ": Cannot replace the root of a mount\r\n" },
     };
+    /* After the unmount, a name that starts like the source as well. */
+    static const char gone[] = "mv " MV_MNT "/b/d " MV_MNT "/b/d2";
     struct blkdev *dev = ramdisk_create("test_mv_txt", 4096, 32);
     TEST_ASSERT_NOT_NULL(dev);
     struct lfs_mount *mnt = littlefs_mount_at(MV_MNT, dev, true);
@@ -927,16 +941,14 @@ static void test_shell_mv_invalid_text(void)
         session->io = &io;
         shell_session_bind(task_current(), session);
         for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]) && !failed; i++) {
-            char want[200];
-            snprintf(want, sizeof(want),
-                     "mv: %s: Invalid move (a directory cannot go into itself; "
-                     "a mount root cannot be moved or replaced)\r\n", cases[i][1]);
-            mv_out_len = 0;
-            mv_out[0] = '\0';
-            if (shell_execute(cases[i][0]) != -1 || strcmp(mv_out, want) != 0 ||
-                !tree_1690_intact(mnt, "/b")) {
+            if (!mv_says(cases[i][0], cases[i][1]) || !tree_1690_intact(mnt, "/b")) {
                 failed = cases[i][0];
             }
+        }
+        /* As `shutdown` does it: LittleFS is unmounted, the VFS node stays. */
+        littlefs_unmount(mnt);
+        if (!failed && !mv_says(gone, "mv: Failed (error -22)\r\n")) {
+            failed = gone;
         }
         shell_session_unbind(task_current());
         session->io = NULL;

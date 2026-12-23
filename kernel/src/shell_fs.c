@@ -1499,12 +1499,18 @@ int cmd_mv(int argc, char *argv[])
 
     int err = littlefs_rename(src_mnt, src_subpath, dst_subpath);
     if (err < 0) {
+        /* LFS_ERR_INVAL has more than one cause; an unmount is another. */
+        const size_t src_len = strlen(src_subpath);
         if (err == LFS_ERR_NOENT) {
             shell_printf("mv: %s: No such file or directory\r\n", src_resolved);
-        } else if (err == LFS_ERR_INVAL) {
-            /* Also for a mount root, and for a mount that just went away. */
-            shell_printf("mv: %s: Invalid move (a directory cannot go into itself; "
-                         "a mount root cannot be moved or replaced)\r\n", src_resolved);
+        } else if (err == LFS_ERR_INVAL && strcmp(src_subpath, "/") == 0) {
+            shell_printf("mv: %s: Cannot move the root of a mount\r\n", src_resolved);
+        } else if (err == LFS_ERR_INVAL && strcmp(dst_subpath, "/") == 0) {
+            shell_printf("mv: %s: Cannot replace the root of a mount\r\n", dst_resolved);
+        } else if (err == LFS_ERR_INVAL &&
+                   strncmp(dst_subpath, src_subpath, src_len) == 0 &&
+                   dst_subpath[src_len] == '/') {
+            shell_printf("mv: %s: Cannot move a directory into itself\r\n", src_resolved);
         } else {
             shell_printf("mv: Failed (error %d)\r\n", err);
         }
