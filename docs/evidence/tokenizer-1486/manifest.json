@@ -40,8 +40,8 @@
    "sha256": "28236210ec2dd2b0afeecf46ba8d6204527a75a613d0c96dcb06b68aaee1391a"
   },
   "nano2-boot.txt": {
-   "bytes": 19070,
-   "sha256": "40fd2e7ea2c0552409b435a13f80f220ee672dee34a843c5b992af5b23caf2d1"
+   "bytes": 19016,
+   "sha256": "87cc64e4a85b617e17e84b6ac3e9bca442b6b30db5a41d9c06033e8545d42dc2"
   },
   "qwen-vs-d1.txt": {
    "bytes": 369,
