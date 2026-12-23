@@ -165,6 +165,11 @@ int shell_read_line(char *buf, int max_len);
  */
 bool shell_session_poll_interrupt(void);
 
+/* True once the current session's client is gone. Bytes it sent before that
+ * can still be unread. A command that loops until a key is pressed must end
+ * on this too (#1695). */
+bool shell_session_closed(void);
+
 /* Flush the current session's output, for output that must appear now. */
 void shell_flush(void);
 

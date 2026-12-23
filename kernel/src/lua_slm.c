@@ -205,6 +205,8 @@ static const char *lua_error_text(lua_State *L);
  * further down the file (#207). */
 static void lua_msg_drain(lua_State *L);
 
+static void lua_session_sleep(lua_State *L, uint32_t ms);
+
 /**
  * slm.sleep(ms) - Sleep the calling Lua task for milliseconds (#319)
  *
@@ -218,13 +220,16 @@ static void lua_msg_drain(lua_State *L);
  * `ms`). Scripts that need tighter subscriber responsiveness should
  * yield more often instead of a single long sleep. Called from a
  * callback, slm.sleep only sleeps and drains nothing (#1697).
+ *
+ * In a remote session it raises "session closed" once the client is gone,
+ * at most LUA_SLEEP_SLICE_MS after that (#1695).
  */
 static int l_sleep(lua_State *L) {
     if (!L) return 0;
     lua_Integer ms = luaL_checkinteger(L, 1);
     if (ms > 0) {
         lua_msg_drain(L);
-        task_sleep_ms((uint32_t)ms);
+        lua_session_sleep(L, (uint32_t)ms);
         lua_msg_drain(L);
     }
     return 0;
@@ -931,6 +936,10 @@ struct lua_state_slot {
     uint8_t warn_cont;                  /* lua_slm_warn: inside a message */
     uint8_t draining;                   /* lua_msg_drain is running (#1697) */
     struct lua_task_ctx *ctx;           /* Lua task owning the state, or NULL */
+    /* The remote session whose command runs this state, or NULL (#1695).
+     * Written under lua_state_slots_lock. */
+    struct shell_io *session_io;
+    uint64_t closed_at;                 /* session seen closed; 0 = it is open */
 };
 
 static struct lua_state_slot lua_state_slots[LUA_MSG_COMPONENT_CAP];
@@ -991,6 +1000,8 @@ static struct lua_state_slot *lua_state_slot_alloc(struct lua_task_ctx *ctx)
             slot->warn_cont = 0;
             slot->draining = 0;         /* set if killed in a callback */
             slot->ctx = ctx;
+            slot->session_io = NULL;
+            slot->closed_at = 0;
             if (ctx) ctx->slot = slot;
             lua_state_count++;
             break;
@@ -1010,11 +1021,103 @@ static void lua_state_slot_release(struct lua_state_slot *slot)
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
     if (slot->ctx) slot->ctx->slot = NULL;
     slot->ctx = NULL;
+    slot->session_io = NULL;
     slot->active = 0;
     slot->L = NULL;
     slot->component_idx = 0;
     if (--lua_state_count == 0) {
         heap_reset();
+    }
+    spin_unlock_irqrestore(&lua_state_slots_lock, flags);
+}
+
+/* ============================================================================
+ * Scripts whose remote client is gone (#1695)
+ *
+ * slm.try_getc() and slm.sleep() raise "session closed", but a script can
+ * catch that, or call neither. So net_poll() also sets a count hook in every
+ * state that a closed session runs. LUA_CLOSE_GRACE_MS after the close, the
+ * hook raises at every VM instruction: a pcall catches one error, and the
+ * next instruction after it raises again, until the script has unwound.
+ * The hook is set only then because a hook makes all Lua code run about half
+ * as fast. Lua does not run hooks inside a __gc finalizer.
+ * ============================================================================ */
+
+#define LUA_CLOSE_GRACE_MS  1000u       /* for a script's own clean-up */
+#define LUA_SLEEP_SLICE_MS  100u        /* how often slm.sleep looks */
+
+static volatile int lua_session_runs;   /* slots with session_io set */
+
+static void lua_closed_hook(lua_State *L, lua_Debug *ar)
+{
+    (void)ar;
+    struct lua_state_slot *slot = lua_state_slot_from_state(L);
+    if (slot && slot->closed_at != 0 &&
+        timer_get_count() - slot->closed_at >=
+            timer_get_frequency() / 1000u * LUA_CLOSE_GRACE_MS) {
+        luaL_error(L, "session closed");
+    }
+}
+
+static void lua_session_set(lua_State *L, struct shell_io *io)
+{
+    struct lua_state_slot *slot = lua_state_slot_from_state(L);
+    if (!slot) return;
+    irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+    lua_session_runs += (io != NULL) - (slot->session_io != NULL);
+    slot->session_io = io;
+    spin_unlock_irqrestore(&lua_state_slots_lock, flags);
+}
+
+void lua_slm_session_begin(lua_State *L)
+{
+    struct shell_session *s = shell_session_current();
+    if (s && s->id != 0 && s->io && s->io->is_open) {
+        lua_session_set(L, s->io);
+    }
+}
+
+void lua_slm_session_end(lua_State *L)
+{
+    lua_session_set(L, NULL);
+}
+
+/* slm.sleep: in slices, so that a long sleep ends with its session. */
+static void lua_session_sleep(lua_State *L, uint32_t ms)
+{
+    struct shell_session *s = shell_session_current();
+    if (!s || s->id == 0) {             /* console or Lua task: never closes */
+        task_sleep_ms(ms);
+        return;
+    }
+    const uint64_t per_ms = timer_get_frequency() / 1000u;
+    const uint64_t start = timer_get_count();
+    while (!shell_session_closed()) {
+        const uint64_t slept = (timer_get_count() - start) / per_ms;
+        if (slept >= ms) return;
+        const uint64_t left = ms - slept;
+        task_sleep_ms(left < LUA_SLEEP_SLICE_MS ? (uint32_t)left
+                                                : LUA_SLEEP_SLICE_MS);
+    }
+    luaL_error(L, "session closed");
+}
+
+/* Runs on CPU 0, like every remote session's task, so it only ever
+ * interrupts that task: lua_sethook() is made for that (a signal handler may
+ * call it). Repeated on each poll: the interrupted task can be just about to
+ * clear the trap flag that lua_sethook() sets. */
+void lua_slm_poll_closed_sessions(void)
+{
+    if (lua_session_runs == 0) return;
+    irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+    for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
+        struct lua_state_slot *slot = &lua_state_slots[i];
+        struct shell_io *io = slot->session_io;
+        if (!io || io->is_open(io)) continue;
+        if (slot->closed_at == 0) {
+            slot->closed_at = timer_get_count() | 1u;
+        }
+        lua_sethook(slot->L, lua_closed_hook, LUA_MASKCOUNT, 1);
     }
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }
@@ -3768,13 +3871,19 @@ static int l_read_line(lua_State *L) {
  * slm.try_getc() - Read one input character without blocking.
  *
  * Returns a one-byte Lua string when input is available, or nil when the
- * current shell session has no pending character.
+ * current shell session has no pending character. Raises "session closed"
+ * when the client is gone and everything it sent has been read (#1695).
  */
 static int l_try_getc(lua_State *L) {
     if (!L) return 0;
     lua_msg_drain(L);
+    /* In this order: the last bytes can arrive just before the close. */
+    const bool closed = shell_session_closed();
     int ch = shell_try_getc();
     if (ch < 0) {
+        if (closed) {
+            return luaL_error(L, "session closed");
+        }
         lua_pushnil(L);
     } else {
         char c = (char)ch;
@@ -5444,7 +5553,7 @@ void lua_slm_repl(lua_State *L) {
         bool paused = shell_mutation_pause();
         int c = shell_getc();
         shell_mutation_resume(paused);
-        if (c < 0) continue;
+        if (c < 0) break;               /* the session closed (#1695) */
 
         if (c == '\r' || c == '\n') {
             shell_printf("\n");

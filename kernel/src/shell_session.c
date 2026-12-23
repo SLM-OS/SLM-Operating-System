@@ -187,6 +187,12 @@ struct shell_session *shell_session_current(void)
     return &console_session;
 }
 
+bool shell_session_closed(void)
+{
+    struct shell_session *s = shell_session_current();
+    return s->io && s->io->is_open && !s->io->is_open(s->io);
+}
+
 struct shell_session *shell_session_alloc(void)
 {
     irq_flags_t flags = spin_lock_irqsave(&pool_lock);
