@@ -3986,21 +3986,28 @@ int sched_set_task_affinity(struct task *task, uint32_t cpu)
          * the mover put it. Bounded in time (critic r2 defect 4: 64 bare
          * `yield` instructions ended long before a mover could finish):
          * up to SCHED_AFFINITY_TRANSIT_US, then return 1 so the caller
-         * knows the task was not moved (the affinity itself is recorded). */
+         * knows the task was not moved (the affinity itself is recorded).
+         * The time is read before each attempt, so the last one starts after
+         * the limit: a caller held up between attempts must not give up on
+         * a task that has landed meanwhile (#1731). */
         uint64_t t0 = timer_get_count();
         uint64_t span = timer_get_frequency() *
                         (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
         bool unqueued = false;
         uint32_t backoff = TASK_INSPECT_BACKOFF_MIN;
-        while (task->state == TASK_READY &&
-               migrate_task(task, target, &unqueued) == 1) {
+        for (;;) {
+            bool last = timer_get_count() - t0 > span;
+            if (task->state != TASK_READY ||
+                migrate_task(task, target, &unqueued) != 1) {
+                break;
+            }
             if (unqueued) {
                 /* Created (or held) READY and not queued yet: its owner's
                  * enqueue places it by the affinity just recorded
                  * (test_set_affinity_updates_field). */
                 return 0;
             }
-            if (timer_get_count() - t0 > span) {
+            if (last) {
                 return 1;
             }
             /* migrate_task took wait_lock (task_wait_lock_inspect): back
