@@ -151,7 +151,7 @@ static void mhz_task(void *arg)
 
 uint32_t bench_cpu_mhz(uint32_t cpu)
 {
-    if (cpu >= cpu_count || __atomic_exchange_n(&mhz_run.active, 1, __ATOMIC_ACQ_REL)) {
+    if (!cpu_is_online(cpu) || __atomic_exchange_n(&mhz_run.active, 1, __ATOMIC_ACQ_REL)) {
         return 0;
     }
     uint32_t mhz = 0;
@@ -244,6 +244,10 @@ int bench_ctx_run(uint32_t cpu, uint32_t iters, uint32_t timeout_ms,
         return BENCH_ERR_BUSY;
     }
     *out = (struct bench_ctx_result){ .cpu = cpu };
+    if (!cpu_is_online(cpu)) {
+        ctx.active = 0;
+        return BENCH_ERR_OFFLINE;
+    }
 
     ctx.target = iters;
     ctx.count = 0;
@@ -431,6 +435,9 @@ int bench_ipc_run(uint32_t cpu_a, uint32_t cpu_b, uint32_t iters,
     }
     *out = (struct bench_ipc_result){ .cpu_a = cpu_a, .cpu_b = cpu_b,
                                       .msg_size = sizeof(uint64_t) };
+    if (!cpu_is_online(cpu_a) || !cpu_is_online(cpu_b)) {
+        return BENCH_ERR_OFFLINE;
+    }
     if (__atomic_exchange_n(&ipcb.active, 1, __ATOMIC_ACQ_REL)) {
         return BENCH_ERR_BUSY;
     }

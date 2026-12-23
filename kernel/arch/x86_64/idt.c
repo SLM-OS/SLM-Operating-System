@@ -11,6 +11,7 @@
 #include "uart.h"
 #include "fault_dump.h"
 #include "lockdep.h"
+#include "smp.h"
 static void serial_puts(const char *s) { uart_puts(s); }
 static void serial_print_hex(uint64_t v) { uart_printf("0x%lx", v); }
 
@@ -200,6 +201,12 @@ void exception_handler(struct interrupt_frame *frame)
          * mid-panic. Once we're committed to halting, no other IRQs need
          * to run. */
         __asm__ volatile("cli");
+
+        /* This CPU halts below: no task may be placed on it (#1692). CPU 0
+         * is left out, because the system ends with it. */
+        if (cpu_id() != 0) {
+            smp_set_cpu_online(cpu_id(), false);
+        }
 
         /* One dump at a time, every line tagged with this CPU; the
          * dumping CPU's uart_puts skips the UART lock (fault_dump.h). */

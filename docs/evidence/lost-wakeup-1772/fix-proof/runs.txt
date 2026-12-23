@@ -1,0 +1,186 @@
+Lines of the guest logs. Host load was 7 to 32 during these runs.
+
+== before the fix, main e55f3228, forced (before-tests.patch), 3 passes
+slmos>   forced sleep kill=0: kill rc=-1 waker_done=1 sleeper ran=1
+  forced sleep kill=1: kill rc=0 waker_done=0 sleeper ran=0
+  forced mutex kill=0: kill rc=-1 waker_done=1 sleeper ran=1
+  forced mutex kill=1: kill rc=0 waker_done=0 sleeper ran=0
+  forced sleep kill=0: kill rc=-1 waker_done=1 sleeper ran=1
+  forced sleep kill=1: kill rc=0 waker_done=0 sleeper ran=0
+  forced mutex kill=0: kill rc=-1 waker_done=1 sleeper ran=1
+  forced mutex kill=1: kill rc=0 waker_done=0 sleeper ran=0
+  forced sleep kill=0: kill rc=-1 waker_done=1 sleeper ran=1
+  forced sleep kill=1: kill rc=0 waker_done=0 sleeper ran=0
+  forced mutex kill=0: kill rc=-1 waker_done=1 sleeper ran=1
+  forced mutex kill=1: kill rc=0 waker_done=0 sleeper ran=0
+[FILTER] [PASS] test_lw_sleep_control: runs=3 passed=3 failed=0 ignored=0 us min=1526953 avg=1533225 max=1538949
+[FILTER] [FAIL] test_lw_sleep_killed: runs=3 passed=0 failed=3 ignored=0 us min=2744577 avg=2746689 max=2748131
+[FILTER] [PASS] test_lw_mutex_control: runs=3 passed=3 failed=0 ignored=0 us min=1529122 avg=1532497 max=1535262
+[FILTER] [FAIL] test_lw_mutex_killed: runs=3 passed=0 failed=3 ignored=0 us min=1738161 avg=1742426 max=1750540
+
+== before the fix, unforced, CPUQuota 60 %, WORK_STEALING=ON
+  natural: 11 lost in 2000 runs
+
+== before the fix, unforced, CPUQuota 60 %, WORK_STEALING=OFF
+  natural: 9 lost in 2000 runs
+
+== fixed, forced
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+[FILTER] [PASS] test_kill_waker_of_sleeper: runs=5 passed=5 failed=0 ignored=0 us min=211724 avg=221310 max=234363
+[FILTER] [PASS] test_kill_waker_of_mutex_waiter: runs=5 passed=5 failed=0 ignored=0 us min=211701 avg=220706 max=236847
+
+== revert-sleep.patch
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=3 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=3 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=3 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=3 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=3 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+[FILTER] [FAIL] test_kill_waker_of_sleeper: runs=5 passed=0 failed=5 ignored=0 us min=3077512 avg=3096598 max=3106008
+[FILTER] [PASS] test_kill_waker_of_mutex_waiter: runs=5 passed=5 failed=0 ignored=0 us min=210820 avg=215659 max=220230
+
+== revert-mutex.patch
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=3 mutex_stuck=3 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=3 mutex_stuck=3 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=3 mutex_stuck=3 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=3 mutex_stuck=3 setup_fail=0
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=3 mutex_stuck=3 setup_fail=0
+[FILTER] [PASS] test_kill_waker_of_sleeper: runs=5 passed=5 failed=0 ignored=0 us min=206410 avg=215670 max=224758
+[FILTER] [FAIL] test_kill_waker_of_mutex_waiter: runs=5 passed=0 failed=5 ignored=0 us min=3081638 avg=3094492 max=3111305
+
+== caller of a loop killed at a wake, before the change in post() (post-window.patch)
+post-window kill rc=0 t=0s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=1s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=2s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=10s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=20s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=30s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=40s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=50s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window: both workers back after 60 s
+  post-window kill rc=0 t=0s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=1s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=2s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=10s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=20s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=30s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=40s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window kill rc=0 t=50s: w2 state=2 asleep=0 sleepq=1 | w3 state=2 asleep=1 sleepq=1
+  post-window: both workers back after 60 s
+
+== the same window, fixed
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+[FILTER] [PASS] test_caller_killed_while_it_wakes_a_worker: runs=5 passed=5 failed=0 ignored=0 us min=170294 avg=180954 max=188208
+
+== revert-post.patch
+  caller killed at a wake: in_window=1 kill rc=0 worker back=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=0
+[FILTER] [FAIL] test_caller_killed_while_it_wakes_a_worker: runs=5 passed=0 failed=5 ignored=0 us min=5012739 avg=5018361 max=5023812
+
+== fixed (48db4205), unforced (natural.patch), CPUQuota 60 %, WORK_STEALING=ON
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1005404 avg=1483077 max=1910672
+
+== fixed (48db4205), unforced (natural.patch), CPUQuota 60 %, WORK_STEALING=OFF
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=575468 avg=1211390 max=1690374
+
+== masked.patch, -icount shift=0 (1 ns = 1 instruction, timer step 16 ns), LOCKDEP=OFF, AI_SCHED=ON, WORK_STEALING=ON
+[FILTER] tests=test_lw_masked repeat=1 source=build index=3674
+masked sleeper, pinned (heuristic): n=1000 before: mean=54 max=304 ns | after: mean=271 max=912 ns, 10 us or longer=0
+  masked sleeper, any CPU (heuristic): n=1000 before: mean=54 max=336 ns | after: mean=895 max=1920 ns, 10 us or longer=0
+  masked mutex (heuristic): n=1000 before: mean=208 max=1072 ns | after: mean=630 max=1744 ns, 10 us or longer=0
+  masked sleeper, pinned (ai_mlp): n=1000 before: mean=54 max=176 ns | after: mean=271 max=400 ns, 10 us or longer=0
+  masked sleeper, any CPU (ai_mlp): n=1000 before: mean=57 max=160 ns | after: mean=184933 max=187952 ns, 10 us or longer=1000
+  masked mutex (ai_mlp): n=1000 before: mean=145 max=704 ns | after: mean=579 max=1600 ns, 10 us or longer=0
+  [ITER 1/1]  [PASS] test_lw_masked (7181706 us)
+
+== test_wake_in_idle_pre_wfi_window on a loaded host, base 5019728a (1692) and branch d275de39 (1772fix), 10 runs of 10 each, in alternation
+1692 run 1: pass 10 of 10
+1692 run 2: pass 3 of 10
+1692 run 3: pass 0 of 10
+1692 run 4: pass 0 of 10
+1692 run 5: pass 3 of 10
+1692 run 6: pass 7 of 10
+1692 run 7: pass 0 of 10
+1692 run 8: pass 0 of 10
+1692 run 9: pass 3 of 10
+1692 run 10: pass 1 of 10
+1772fix run 1: pass 2 of 10
+1772fix run 2: pass 0 of 10
+1772fix run 3: pass 0 of 10
+1772fix run 4: pass 0 of 10
+1772fix run 5: pass 7 of 10
+1772fix run 6: pass 10 of 10
+1772fix run 7: pass 7 of 10
+1772fix run 8: pass 0 of 10
+1772fix run 9: pass 0 of 10
+1772fix run 10: pass 0 of 10
+
+== x86-64, test_pi_floor_set_on_handoff_for_remaining_waiters, base (1692) and branch (1772fix), 2 x 2000 each
+1692: [FILTER] [FAIL] test_pi_floor_set_on_handoff_for_remaining_waiters: runs=2000 passed=1997 failed=3 ignored=0 us min=2702 avg=8816 max=138563
+1692: [FILTER] [PASS] test_pi_floor_set_on_handoff_for_remaining_waiters: runs=2000 passed=2000 failed=0 ignored=0 us min=2784 avg=8977 max=43281
+1772fix: [FILTER] [PASS] test_pi_floor_set_on_handoff_for_remaining_waiters: runs=2000 passed=2000 failed=0 ignored=0 us min=2639 avg=8777 max=42688
+1772fix: [FILTER] [PASS] test_pi_floor_set_on_handoff_for_remaining_waiters: runs=2000 passed=2000 failed=0 ignored=0 us min=2999 avg=9008 max=66995
+
+== revert-post.patch with natural.patch (d275de39 + evidence), unforced, CPUQuota 60 %, WORK_STEALING=ON; state 2 is BLOCKED
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1287562 avg=1493635 max=1682928
+  natural: 0 lost, 19 stalls in 3000 runs
+     19     worker 3 not asleep after 3 s: flag=0 state=2 in_transit=0 queued_on=-1 on_sleep_queue=1
+[FILTER] [FAIL] test_lw_natural: runs=60 passed=49 failed=11 ignored=0 us min=1073685 avg=2467046 max=61031234
+  natural: 0 lost, 19 stalls in 3000 runs
+     19     worker 3 not asleep after 3 s: flag=0 state=2 in_transit=0 queued_on=-1 on_sleep_queue=1
+[FILTER] [FAIL] test_lw_natural: runs=60 passed=6 failed=54 ignored=0 us min=1172621 avg=2483535 max=60868150
+  natural: 0 lost, 38 stalls in 3000 runs
+     38     worker 3 not asleep after 3 s: flag=0 state=2 in_transit=0 queued_on=-1 on_sleep_queue=1
+[FILTER] [FAIL] test_lw_natural: runs=60 passed=13 failed=47 ignored=0 us min=1375616 avg=3548497 max=60984483
+
+== fixed, the same test, six runs
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=979207 avg=1355910 max=1710175
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=901776 avg=1239888 max=1648495
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1089265 avg=1514829 max=1889568
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=986204 avg=1273881 max=1576410
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1205258 avg=1532020 max=1782026
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1218922 avg=1501269 max=1754930

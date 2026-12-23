@@ -111,6 +111,7 @@
 #include "cacheline.h"
 #include "debug.h"
 #include "kill_defer.h"
+#include "race_points_s3.h"
 #include "sched.h"
 #include "sched_diag.h"
 #include "smp.h"
@@ -488,7 +489,13 @@ static void spawn_worker(uint32_t cpu)
         task_set_affinity(t, cpu);
         w->id = id_of(t);       /* before the add: the task may run at once */
         HOLD_AT(CPU_PAR_HOLD_SPAWN);
-        scheduler_add_task(t);
+        if (scheduler_add_task(t) != 0) {
+            /* The CPU stopped after this step chose it (#1692). */
+            w->id = 0;
+            scheduler_terminate_task(t);
+            task_destroy(t);
+            t = NULL;
+        }
     }
     irq_restore(flags);
     if (t == NULL) {
@@ -763,14 +770,22 @@ static uint32_t post(uint32_t max)
     }
     for (uint32_t cpu = 1; cpu < MAX_CPUS; cpu++) {
         struct par_worker *w = &workers[cpu];
-        if (((mask >> cpu) & 1u) &&
-            __atomic_exchange_n(&w->asleep, 0u, __ATOMIC_SEQ_CST) != 0 &&
+        if (!((mask >> cpu) & 1u) || __atomic_load_n(&w->asleep, __ATOMIC_SEQ_CST) == 0) {
+            continue;
+        }
+        /* Whoever takes `asleep` owes the wake. With interrupts on, an owner
+         * killed in between never sends it, and as `asleep` is 0 no later one
+         * does: the worker is missing until PAR_SLEEP_MS is over (#1772). */
+        const irq_flags_t flags = irq_save();
+        if (__atomic_exchange_n(&w->asleep, 0u, __ATOMIC_SEQ_CST) != 0 &&
             !task_never_runs(w->id)) {
+            RACE_INJECT_POINT(RI_S3_PAR_WAKE);
             STAT_ADD(stats.wakes, 1u);
             /* Killed since the check, with its slot in use again: the new
              * task gets one early wake, which sleepers must stand anyway. */
             task_sleep_wake(task_of(w->id));
         }
+        irq_restore(flags);
     }
     return mask;
 }

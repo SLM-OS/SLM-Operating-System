@@ -926,13 +926,12 @@ void kernel_main(void *dtb)
 
 #if !defined(ENABLE_BOOT_TESTS)
     /* Spawn the CPU-resurrection supervisor (#216 Tier 2) on platforms
-     * that need it. No-op stub on QEMU / Jetson / x86-64. The
-     * supervisor watches sched_diag[].idle_loops once per second and
-     * issues psci_cpu_on for any CPU whose counter has been frozen
-     * for SUPERVISOR_FROZEN_THRESHOLD samples. Independent of the
-     * test harness's per-test dormancy detector (PR #290) — both
-     * can fire on the same condition; the test harness reports first
-     * and the supervisor recovers.
+     * that need it. No-op stub on QEMU / Jetson / x86-64. Once per
+     * second the supervisor looks for a secondary CPU that took no tick,
+     * made no schedule() call and did not idle for
+     * SUPERVISOR_FROZEN_THRESHOLD samples. It restarts such a CPU only if
+     * PSCI AFFINITY_INFO says that it is off (#1686); otherwise it prints
+     * one warning and leaves the CPU alone. See cpu_supervisor.c.
      *
      * Gated on !ENABLE_BOOT_TESTS for the same reason as net_pump:
      * scheduler tests check exact CPU 0 ready-count and task lists,

@@ -338,12 +338,15 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
         /* Counts the acquisition and sets READY (task_wake_locked). */
         note_mutex_handoff(best);
 
-        spin_unlock_irqrestore(&mutex->guard, flags);
+        /* Interrupts stay masked until `best` is queued (#1772): it owns the
+         * mutex and is READY on no queue, and an unlocker killed and
+         * preempted here would never queue it. */
+        spin_unlock(&mutex->guard);
 
-        /* Re-add the woken task to the run queue so the scheduler can
-         * dispatch it. scheduler_add_task_to_cpu handles NC memory
-         * visibility and cross-CPU notification. */
-        scheduler_add_task_to_cpu(best, best->assigned_cpu);
+        /* Re-add the woken task to the run queue it ran from, or to another
+         * CPU's if that CPU stopped and the task is not pinned to it. */
+        scheduler_wake_task_on(best, best->assigned_cpu);
+        irq_restore(flags);
     } else {
         /* No waiters — just release. */
         mutex->owner = NULL;

@@ -220,6 +220,27 @@ with main up to `4e906643e` (#1793). Bars: those of METHOD-slmos-4.md.
 
 The board was left as before: session slot cleared, 25W on SD Linux, off.
 
+## Repeat after the scheduler changes, 2026-12-23 (`slmos-6/`)
+
+Plan: METHOD-slmos-5.md. Image of `158ed35a3` (sha256 `c418d42a55ccf3de`), with main
+up to `55b4e9566` (#1810, #1765, #1808, #1821).
+
+- **Boots H and I**: both reached the prompt in 42 s of capture with no `[ERROR]`
+  line, `kernel status` shows `158ed35a3`, clocks fixed with 0 changes, and
+  `tools/check_boot.py` reports every bar met: all texts equal main's.
+- First token: Qwen 45 to 46, 252 to 253, and 1035 to 1036 (H) or 1038 to 1039 ms (I);
+  Llama 50, 188 to 189, and 781 to 782 ms. Decode: Qwen 62.52 to 62.59, 61.81 to 61.94
+  and 58.90 to 59.04 tok/s; Llama 79.97 to 80.15, 79.29 to 79.31 and 76.30 to 76.32.
+- GPU time of the prompt, all 51 lengths of the sweep: at most 0.6 ms outside the range
+  of F and G. The scheduler changes make no difference that these boots show.
+- **`slm outcheck`**: PASS (identical) on both models, on both boots.
+- **`slm gpu opcheck 0` on H** (`H/opcheck-serial.txt`, Qwen first): 0 failed on both
+  models at all eight row counts, and every error is the one of boot F.
+- The captures were scrubbed with `check-evidence-scrub.py --fix` before they were
+  compared and committed (two MAC addresses per boot capture, and home paths).
+
+The board was left as before: session slot cleared, 25W on SD Linux, off.
+
 ## Points left open by the bench, closed
 
 **Rule 1, emulation.** The bench ran at 14:10; the full emulation passed only at

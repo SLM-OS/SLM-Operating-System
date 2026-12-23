@@ -72,7 +72,7 @@ A blocking wait goes through the task lifecycle protocol of #1147:
    `block_on_queue()` drops the lock and calls `task_die_killed()` instead.
 2. The other side's `msg_send_priority()` or `msg_recv()` copies its message and
    calls `wake_one()`, still under the queue lock. That unlinks one waiter, makes it
-   READY through `task_wake_locked()`, and queues it with `scheduler_add_task()`. If
+   READY through `task_wake_locked()`, and queues it with `scheduler_wake_task()`. If
    the waiter's CPU is another one, that CPU gets a wake interrupt.
 3. The woken task takes the queue lock again and re-checks the condition in a loop.
 
