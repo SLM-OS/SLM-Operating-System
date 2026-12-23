@@ -1,0 +1,180 @@
+=== kernel status 1797951661.03
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222145616, sha 4c8620d2)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+=== tasks 1797951661.03
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  632
+   2  idle_3           RUNNING       4    3  9
+   3  idle_4           RUNNING       4    4  6
+   4  idle_5           RUNNING       4    5  12
+   5  idle_2           RUNNING       4    2  8
+   6  idle_1           RUNNING       4    1  10
+  10  net_pump         READY         0    0  343
+   8  fan_ctl          BLOCKED       4    5  2
+   9  cpu_boost        BLOCKED       6    5  8
+  11  shell            BLOCKED       0    0  382
+  13  rtl_watch        BLOCKED       4    3  38
+  14  shell-tcp1       RUNNING       0    0  13
+
+slmos> 
+=== clocks 1797951661.08
+clocks
+  mode       auto, 2 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 67 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks fixed 1797951661.14
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks 1797951661.16
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench context 1 1000 1797951661.20
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 448 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797951661.22
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 1376 ns
+    Mean: 164 ns (n=1000)
+    Round trip (two switches): 328 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797951661.26
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797951661.28
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 1024 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797951661.32
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks auto 1797951661.34
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high, about to be lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== ls /boot/models 1797951662.85
+ls /boot/models
+/boot/models:
+  qwen2.5-1.5b-instruct-q4_k_m.gguf  (1117320736 bytes)
+  llama-3.2-1b-instruct-q4_k_m.gguf  (807694464 bytes)
+slmos> 
+=== slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf 1797951663.46
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 583 ms
+slmos> 
+=== slm launch 0 --gpu on 1797951663.60
+slm launch 0 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=61MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=topkp ctx=2048 temp=0.700 top_k=40 top_p=0.900 seed=1
+slmos> 
+=== slm reset 0 1797951663.60
+slm reset 0
+Reset session 0
+slmos> 
+=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797951666.06
+slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+### How Virtual Memory Works
+
+Virtual memory is a system design that allows an operating system to address a larger address space than is physically available. It does this by using a combination of a smaller "virtual" address space and a larger "physical" address space. The virtual address space is the space that the program is using, and the physical address space is the space that the operating system is using to map the program's address space.
+
+When a program starts running, the operating system initializes a new address space for the program. This address space is a contiguous block of virtual addresses that the program can use to access memory. The program's code
+[slm] ttft=78 ms  decode=53.603 tok/s  total=2448 ms tokens=128 bytes=678 stop=max
+slmos> 
+=== slm reset 0 1797951667.58
+slm reset 0
+Reset session 0
+slmos> 
+=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797951670.03
+slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique used by operating systems to allow multiple processes to share a single physical memory. In virtual memory, each process has its own virtual address space, which is a logical representation of the memory that the process can access. The physical address space, on the other hand, is the actual memory that the process can access, which may be larger than the virtual address space due to the use of virtual memory.
+When a program touches a page that is not currently resident in physical memory, the following happens in hardware and in the kernel:
+1. The program makes a page fault request to the operating system. This request is
+[slm] ttft=73 ms  decode=53.616 tok/s  total=2442 ms tokens=128 bytes=679 stop=max
+slmos> 
+=== clocks 1797951674.54
+clocks
+  mode       auto, 10 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 2 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 

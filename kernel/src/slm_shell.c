@@ -37,6 +37,7 @@
  */
 
 #include "slm_shell.h"
+#include "cpu_boost.h"
 #include "shell.h"
 #include "shell_internal.h"
 #include "uart.h"
@@ -1677,8 +1678,12 @@ static int slm_stats(int argc, char *argv[])
 
     /* A BPMP query is too slow to make every plain `slm stats` pay for it. */
     uint64_t emc = 0, gpc = 0;
+    bool emc_of_prompt = true, gpc_of_prompt = true;
     if (gpu || profile) {
         slm_prog_clocks(&emc, &gpc);
+        /* The figures are about the prompt, not about the clocks since. */
+        emc_of_prompt = cpu_boost_prompt_rate("EMC", &emc);
+        gpc_of_prompt = cpu_boost_prompt_rate("GPU", &gpc);
     }
     SlmTelemetryC t;
     if (rust_slm_telemetry(sid, gpc, &t) != 0) {
@@ -1686,6 +1691,11 @@ static int slm_stats(int argc, char *argv[])
         return -1;
     }
     slm_stats_print(sid, &t);
+    if (!emc_of_prompt || !gpc_of_prompt) {
+        const char *which = gpc_of_prompt ? "EMC" : emc_of_prompt ? "GPC" : "EMC or GPC";
+        shell_printf("  note     : no raised %s clock was read for the last inference;\r\n"
+                     "             the figures below use that clock as it is now\r\n", which);
+    }
     if (verbose) slm_stats_verbose(&t);
     if (profile) slm_stats_profile(&t);
     if (gpu) slm_stats_gpu(&t, emc, gpc);
@@ -2029,30 +2039,44 @@ static int slm_gpu_ops(int argc, char *argv[])
     return 0;
 }
 
+/* Run a GPU check with the clocks up, as a prompt has them (#39). */
+static int slm_run_check(int (*check)(int argc, char *argv[]), int argc, char *argv[])
+{
+    const uint32_t boost = cpu_boost_begin_for(CPU_BOOST_CHECK);
+    const int rc = check(argc, argv);
+    cpu_boost_end(boost);
+    return rc;
+}
+
+/* slm gpu profile <session>: per-kernel GPU times of one decode step. */
+static int slm_gpu_profile(int argc, char *argv[])
+{
+    (void)argc;
+    uint32_t sid = 0;
+    int32_t rc = shell_parse_uint(argv[3], &sid) == 0 ? rust_slm_session_gpu_profile(sid) : -1;
+    if (rc == SLM_ERR_BUSY) {
+        shell_puts("slm gpu profile: a prompt is running on that session\r\n");
+        return -1;
+    }
+    if (rc == SLM_ERR_NEEDS_RELOAD) {
+        slm_print_needs_reload("slm gpu profile", sid);
+        return -1;
+    }
+    if (rc != 0) {
+        shell_puts("slm gpu profile: no session on a GPU program there\r\n");
+        return -1;
+    }
+    return 0;
+}
+
 static int slm_gpu(int argc, char *argv[])
 {
     if (argc >= 3 && strcmp(argv[2], "ops") == 0) return slm_gpu_ops(argc, argv);
     if (argc >= 3 && strcmp(argv[2], "opts") == 0) return slm_gpu_opts(argc, argv);
-    if (argc >= 3 && strcmp(argv[2], "opcheck") == 0) return slm_gpu_opcheck(argc, argv);
-    if (argc >= 3 && strcmp(argv[2], "actdiff") == 0) return slm_gpu_actdiff(argc, argv);
-    if (argc >= 4 && strcmp(argv[2], "profile") == 0) {
-        uint32_t sid = 0;
-        int32_t rc = shell_parse_uint(argv[3], &sid) == 0 ? rust_slm_session_gpu_profile(sid) : -1;
-        if (rc == SLM_ERR_BUSY) {
-            shell_puts("slm gpu profile: a prompt is running on that session\r\n");
-            return -1;
-        }
-        if (rc == SLM_ERR_NEEDS_RELOAD) {
-            slm_print_needs_reload("slm gpu profile", sid);
-            return -1;
-        }
-        if (rc != 0) {
-            shell_puts("slm gpu profile: no session on a GPU program there\r\n");
-            return -1;
-        }
-        return 0;
-    }
-    if (argc >= 3 && strcmp(argv[2], "smoke") == 0) return slm_gpu_smoke(argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "opcheck") == 0) return slm_run_check(slm_gpu_opcheck, argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "actdiff") == 0) return slm_run_check(slm_gpu_actdiff, argc, argv);
+    if (argc >= 4 && strcmp(argv[2], "profile") == 0) return slm_run_check(slm_gpu_profile, argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "smoke") == 0) return slm_run_check(slm_gpu_smoke, argc, argv);
     if (argc >= 4 && strcmp(argv[2], "inject") == 0) {
         uint32_t kind = strcmp(argv[3], "hang") == 0 ? 1u : strcmp(argv[3], "fault") == 0 ? 2u : 0u;
         rust_slm_gpu_set_inject(kind);
@@ -2061,7 +2085,7 @@ static int slm_gpu(int argc, char *argv[])
         return 0;
     }
 #ifdef SLM_GPU_GOLDEN
-    if (argc >= 3 && strcmp(argv[2], "golden") == 0) return slm_gpu_golden(argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "golden") == 0) return slm_run_check(slm_gpu_golden, argc, argv);
 #endif
     slm_gpu_sessions();
     /* Walk the 8 first-class SLM op kinds and report which tier the
@@ -2367,12 +2391,12 @@ static int slm_dispatch_mutating(const char *verb, int argc, char *argv[])
     if (strcmp(verb, "reset")  == 0) return slm_reset(argc, argv);
     if (strcmp(verb, "close")  == 0) return slm_close(argc, argv);
     /* Builds a GPU program and opens a CPU session: same lock as golden. */
-    if (strcmp(verb, "outcheck") == 0) return slm_outcheck(argc, argv);
+    if (strcmp(verb, "outcheck") == 0) return slm_run_check(slm_outcheck, argc, argv);
 #ifdef SLM_REAL_GOLDEN
     /* It changes the model's weights for a mutation run, so it takes the
      * lock too: no shell `slm prompt` can run beside it. */
     if (strcmp(verb, "golden") == 0) {
-        return slm_golden(argc, argv);
+        return slm_run_check(slm_golden, argc, argv);
     }
 #endif
 

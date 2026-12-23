@@ -54,12 +54,16 @@ extern percpu_int_t preempt_disabled[MAX_CPUS];
 struct cpu_runqueue *sched_cpu_rq(uint32_t cpu);
 
 /*
- * Drain the per-CPU run queue (#216 Tier 2 / kernel/sched/cpu_supervisor.c).
- * Resets head/tail/zombie/ready_count to zero under rq_lock. Tasks left
- * on the queue are leaked — caller must have already declared the CPU
- * dead. Safe to call from a task context on any CPU.
+ * Discard the run queue of a CPU that is off (kernel/sched/cpu_supervisor.c).
+ * cpu_was_off(cpu, arg) decides, under rq_lock[cpu] with IRQs masked: only
+ * if it returns true are head/tail/zombie/ready_count reset, before the lock
+ * is released. The tasks on the queue are leaked. It may start the CPU: the
+ * CPU takes this lock before it uses its queue, so it finds it empty and
+ * tasks queued to it later are kept (#1686). Task context, any CPU.
  */
-void sched_drain_cpu_runqueue(uint32_t cpu);
+void sched_drain_cpu_runqueue(uint32_t cpu,
+                              bool (*cpu_was_off)(uint32_t cpu, void *arg),
+                              void *arg);
 
 /*
  * Zero every field of a run queue, the AI tick counters included

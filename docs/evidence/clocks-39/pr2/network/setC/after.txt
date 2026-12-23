@@ -1,0 +1,11 @@
+### iperf-after 2026-12-22T19:17:36Z up 230.53 s load 0.17 0.50 0.25
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 49656; gpu-thermal 51187; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 49500; soc1-thermal 50156; soc2-thermal 49218; tj-thermal 51218; 
+matched clocks: yes
+Restoring system configuration from /tmp/clocks-as-found.conf
+NV Power Mode: 25W
+1
+pmode:0001
