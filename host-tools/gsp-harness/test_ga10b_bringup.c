@@ -3166,8 +3166,9 @@ static void sm_config_is(const struct ga10b_prog_launch *l, uint32_t min, uint32
     }
 }
 
-/* Every SLM kernel in the manifest: only the 44 KB one gets the fields, 64,
- * 132 and 164 KB as KB / 4 + 1. */
+/* Every SLM kernel in the manifest: the 44 KB one of #1166 and the four of
+ * #1744 (44 to 78 KB) get the fields, as KB / 4 + 1: 64 or 100 KB for one CTA,
+ * 132 or 164 KB for two or three, 164 KB at most. */
 static void test_prog_sm_config_per_kernel(void)
 {
     printf("== test_prog_sm_config_per_kernel ==\n");
@@ -3175,23 +3176,38 @@ static void test_prog_sm_config_per_kernel(void)
         const char *name;
         uint32_t tier, regs, smem, barriers;
     } kernels[SLM_SASS_COUNT] = { SLM_SASS_TABLE };
+    static const struct {
+        const char *name;
+        uint32_t nw_min, nw_max, min, target;
+    } big[] = {
+        { "slm_mm_q4k_hmma_ahead", 8u, 8u, 17u, 34u },
+        { "slm_mm_q4k_hmma_pf8", 4u, 8u, 17u, 34u },
+        { "slm_mm_q6k_hmma_pf8", 4u, 8u, 17u, 34u },
+        { "slm_mm_q4k_hmma_pf16", 4u, 6u, 26u, 42u },
+        { "slm_mm_q6k_hmma_pf16", 4u, 6u, 26u, 42u },
+    };
     uint32_t set = 0;
     for (uint32_t k = 0; k < SLM_SASS_COUNT; k++) {
         struct ga10b_prog_launch l = pd_launch();
         l.register_count_v = kernels[k].regs;
         l.smem_size_bytes = kernels[k].smem;
         l.barrier_count = kernels[k].barriers;
-        bool ahead = strcmp(kernels[k].name, "slm_mm_q4k_hmma_ahead") == 0;
-        set += ahead;
-        for (l.block_y = ahead ? 8u : 1u; l.block_y <= 8u; l.block_y++) {
-            if (ahead) {
-                sm_config_is(&l, 17u, 34u, 42u);
-            } else {
+        size_t b = 0;
+        while (b < sizeof(big) / sizeof(big[0]) && strcmp(kernels[k].name, big[b].name) != 0) {
+            b++;
+        }
+        if (b == sizeof(big) / sizeof(big[0])) {
+            for (l.block_y = 1u; l.block_y <= 8u; l.block_y++) {
                 sm_config_is(&l, 0u, 0u, 0u);
             }
+            continue;
+        }
+        set++;
+        for (l.block_y = big[b].nw_min; l.block_y <= big[b].nw_max; l.block_y++) {
+            sm_config_is(&l, big[b].min, big[b].target, 42u);
         }
     }
-    REQUIRE_EQ(set, 1u);
+    REQUIRE_EQ(set, sizeof(big) / sizeof(big[0]));
 }
 
 /* Around the limit, and NVK's rule at the largest sizes. */

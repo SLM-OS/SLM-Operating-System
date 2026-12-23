@@ -36,7 +36,7 @@ use crate::slm::{
     },
     forward::{forward_one, ForwardScratch},
     gguf::ArchKind,
-    gpu_program::GpuProgram,
+    gpu_program::{self, GpuProgram},
     registry,
     session::{ForwardPath, Session, SessionState, StopReason},
     tokenizer::Bbpe,
@@ -276,8 +276,7 @@ pub fn run_prompt(
             .gpu
             .as_ref()
             .filter(|_| !script::armed())
-            .map_or(1, |p| p.max_batch as usize)
-            .min(prompt_ids.len() - i);
+            .map_or(1, |p| gpu_program::prompt_step_rows(prompt_ids.len() - i, p.max_batch as usize));
         let tokens = &prompt_ids[i..i + batch];
         // Only the prompt's last position is sampled from (#1166).
         let want_logits = i + batch == prompt_ids.len();

@@ -1051,6 +1051,14 @@ test-gqa-emu:
 test-mm-bs16-emu:
 	@bash scripts/cuda/harness/mm-bs16-emu-test.sh $(MM_BS16_EMU_ARGS)
 
+# The matmuls of prompt steps of more than 64 rows (#1744,
+# scripts/cuda/slm/slm_mm_pf.cu), the same way: 28 mutants that must fail, and
+# the cubin's launch rules with nvcc. About ten minutes at JOBS=2 on a loaded
+# host; MM_PF_EMU_ARGS=--mutants runs only the mutants and the cubin check.
+.PHONY: test-mm-pf-emu
+test-mm-pf-emu:
+	@bash scripts/cuda/harness/mm-pf-emu-test.sh $(MM_PF_EMU_ARGS)
+
 # The one-row Q6_K matmul for large N (#1488, scripts/cuda/slm/slm_mm_b1s.cu),
 # checked the same way: lane by lane on the host against the exact reference,
 # five deliberate mutants must fail, and with nvcc the cubin must be launchable
@@ -2628,6 +2636,7 @@ help:
 	@echo "  slm-real-golden-host  The real-model golden on the host (needs the 1.1 GB GGUF)"
 	@echo "  test-gqa-emu          HMMA GQA kernel lane by lane on the host, plus mutants (GQA_EMU_ARGS=--quick)"
 	@echo "  test-mm-bs16-emu      16-row prefill matmuls the same way (MM_BS16_EMU_ARGS=--full)"
+	@echo "  test-mm-pf-emu        Matmuls of a 256-row prompt step the same way"
 	@echo ""
 	@echo "Utility targets:"
 	@echo "  info           Show build configuration"
