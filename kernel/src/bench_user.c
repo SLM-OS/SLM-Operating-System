@@ -106,6 +106,7 @@ static struct {
     struct bench_user_probe *probes;
     uint32_t n_probes;
     uint32_t next_probe;
+    uint32_t made[SYS_UB_LIMIT - SYS_UB_BASE];  /* calls of each number */
 #endif
 } ub;
 
@@ -130,6 +131,11 @@ uint32_t bench_user_history_rounds(void)
 uint32_t bench_user_runs_started(void)
 {
     return ub_runs_started;
+}
+
+uint32_t bench_user_calls_made(uint32_t sysno)
+{
+    return __atomic_load_n(&ub.made[sysno - SYS_UB_BASE], __ATOMIC_ACQUIRE);
 }
 
 bool bench_user_active(void)
@@ -640,12 +646,25 @@ static const ub_handler_t ub_table[SYS_UB_LIMIT - SYS_UB_BASE] = {
     [SYS_UB_REPLY - SYS_UB_BASE]            = ub_sys_reply,
 };
 
+/* bench_user_syscall() clears the history from SYS_UB_HARDENED on: the calls
+ * whose figures include that must be there, those compared with them not. */
+_Static_assert(SYS_UB_NULL_BHB >= SYS_UB_HARDENED && SYS_UB_PLANNED >= SYS_UB_HARDENED &&
+               SYS_UB_CALL >= SYS_UB_HARDENED && SYS_UB_REPLY_WAIT >= SYS_UB_HARDENED &&
+               SYS_UB_RECEIVE >= SYS_UB_HARDENED && SYS_UB_REPLY >= SYS_UB_HARDENED,
+               "a hardened bench call would not clear the branch history");
+_Static_assert(SYS_UB_NULL < SYS_UB_HARDENED && SYS_UB_CALL_PLAIN < SYS_UB_HARDENED &&
+               SYS_UB_REPLY_WAIT_PLAIN < SYS_UB_HARDENED,
+               "a plain bench call would clear the branch history");
+
 bool bench_user_syscall(uint64_t sysno, struct trap_frame *frame)
 {
     uint64_t i = sysno - SYS_UB_BASE;   /* wraps to a large number below it */
     if (i >= SYS_UB_LIMIT - SYS_UB_BASE) {
         return false;
     }
+#if defined(ENABLE_BOOT_TESTS)
+    (void)__atomic_fetch_add(&ub.made[i], 1, __ATOMIC_RELAXED);
+#endif
     /* Linux clears the history in the vector, before any C code. The cost is
      * the same here, and the other calls stay as they are. */
     if (i >= SYS_UB_HARDENED - SYS_UB_BASE) {
@@ -690,6 +709,7 @@ static bool ub_acquire(void)
 #if defined(ENABLE_BOOT_TESTS)
     ub_runs_started++;
     ub.probes = NULL;
+    memset(ub.made, 0, sizeof(ub.made));
 #endif
     return true;
 }
@@ -934,6 +954,7 @@ int bench_user_syscall_run(uint32_t cpu, enum bench_user_variant variant,
     out->wrong_cpu = p->wrong_cpu;
     out->ssb_kernel = p->ssb_kernel;
     out->ssb_el0 = p->ssb_el0;
+    out->total_ns = total;
     if (n > 0) {
         out->mean_ns_x10 = total * 10u / ((uint64_t)n * calls);
     }
@@ -1009,6 +1030,7 @@ int bench_user_ipc_run(uint32_t cpu_client, uint32_t cpu_server,
         out->ssb_kernel[i] = ub.proc[i].ssb_kernel;
         out->ssb_el0[i] = ub.proc[i].ssb_el0;
     }
+    out->total_ns = total;
     if (n > 0) {
         out->mean_ns_x10 = total * 10u / n;
     }
@@ -1133,10 +1155,11 @@ static void ub_print_rule(void)
 #endif
 }
 
-static void ub_print_verdict(uint64_t mean_ns_x10, uint32_t limit_ns)
+/* On the total, not on the printed mean, which is cut to tenths of a ns. */
+static void ub_print_verdict(uint64_t total_ns, uint64_t n, uint32_t limit_ns)
 {
     shell_printf("    [stop rule] limit %lu ns: %s\r\n", (unsigned long)limit_ns,
-                 mean_ns_x10 <= (uint64_t)limit_ns * 10u ? "within" : "OVER");
+                 bench_user_mean_within(total_ns, n, limit_ns) ? "within" : "OVER");
 }
 
 static int ubench_syscall(uint32_t cpu, uint32_t calls)
@@ -1171,7 +1194,7 @@ static int ubench_syscall(uint32_t cpu, uint32_t calls)
                          (unsigned long)r.bhb_rounds);
         }
         if (v == BENCH_USER_PLANNED_16 || v == BENCH_USER_PLANNED_256) {
-            ub_print_verdict(r.mean_ns_x10, BENCH_USER_SYSCALL_LIMIT_NS);
+            ub_print_verdict(r.total_ns, r.calls_made, BENCH_USER_SYSCALL_LIMIT_NS);
         }
         if (!ssb_shown) {
             ub_print_ssb(cpu, r.ssb_kernel, r.ssb_el0);
@@ -1213,7 +1236,7 @@ static int ubench_ipc_one(uint32_t a, uint32_t b, uint32_t trips, uint32_t bytes
                  (unsigned long)r.round_trips, (unsigned long)r.switches[0],
                  (unsigned long)r.switches[1]);
     if (mode == BENCH_USER_IPC_SEPARATE && a == b) {
-        ub_print_verdict(r.mean_ns_x10, BENCH_USER_ROUND_TRIP_LIMIT_NS);
+        ub_print_verdict(r.total_ns, r.round_trips, BENCH_USER_ROUND_TRIP_LIMIT_NS);
     }
     return 0;
 }

@@ -141,6 +141,13 @@ enum bench_user_ssb {
 #define BENCH_USER_SYSCALL_LIMIT_NS     600u    /* PLANNED_16 and PLANNED_256 */
 #define BENCH_USER_ROUND_TRIP_LIMIT_NS  4000u   /* SEPARATE, one CPU, every size */
 
+/* Whether the mean of n figures that add up to total_ns is at most limit_ns. */
+static inline bool bench_user_mean_within(uint64_t total_ns, uint64_t n,
+                                          uint32_t limit_ns)
+{
+    return total_ns <= n * limit_ns;
+}
+
 /* A task ran on another CPU than its result names. Beside BENCH_ERR_*. */
 #define BENCH_USER_ERR_CPU      -100
 
@@ -158,7 +165,8 @@ struct bench_user_sys_result {
     uint64_t stamp_ns;          /* median empty batch: the error of one batch */
     uint32_t wrong_cpu;         /* system calls seen on another CPU than `cpu` */
     enum bench_user_ssb ssb_kernel, ssb_el0;
-    uint64_t mean_ns_x10;       /* per call, in tenths of a ns */
+    uint64_t total_ns;          /* all timed calls */
+    uint64_t mean_ns_x10;       /* per call, in tenths of a ns, rounded down */
     struct bench_lat_stats batch;   /* ns per batch of `calls` */
 };
 
@@ -175,7 +183,8 @@ struct bench_user_ipc_result {
     uint32_t wrong_cpu[2];      /* their system calls seen on another CPU */
     enum bench_user_ssb ssb_kernel[2], ssb_el0[2];
     int64_t  status[2];         /* 0, or the UB_E_* each ended with */
-    uint64_t mean_ns_x10;       /* total time / round trips, in tenths of a ns */
+    uint64_t total_ns;          /* all timed round trips */
+    uint64_t mean_ns_x10;       /* total_ns / round_trips, in tenths of a ns, rounded down */
     struct bench_lat_stats lat; /* ns per round trip */
 };
 
@@ -231,6 +240,7 @@ extern volatile uint32_t bench_user_test_killed;    /* tasks ended by task_kill 
 bool bench_user_active(void);
 uint32_t bench_user_history_rounds(void);           /* of the next hardened call */
 uint32_t bench_user_runs_started(void);             /* since boot */
+uint32_t bench_user_calls_made(uint32_t sysno);     /* of a bench number, since the last run began */
 #endif
 
 #endif /* BENCH_USER_H */

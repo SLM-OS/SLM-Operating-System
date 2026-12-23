@@ -1553,9 +1553,16 @@ if(USER_BENCH)
     if(ENABLE_BOOT_TESTS)
         target_sources(slmos.elf PRIVATE kernel/tests/test_bench_user.c)
     endif()
-    # Fails the build if the measured calls lost a hardening step.
+    # Optimised in every build type, like Release: at -O0 the EL0 programs
+    # outgrow the one page of .text.user, and the figures would be those of
+    # other code. Release builds get no extra flag.
+    set_source_files_properties(kernel/src/bench_user.c kernel/src/user_bench.c
+        PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Release>>:-O2>")
+    # Fails the build if the measured calls lost a hardening step. slmos.bin is
+    # made after it; an old one must not outlive a failure.
     string(REGEX REPLACE "objcopy" "objdump" USER_BENCH_OBJDUMP "${CMAKE_OBJCOPY}")
     add_custom_command(TARGET slmos.elf POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -f slmos.bin
         COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/check-ubench-code.py"
                 --objdump "${USER_BENCH_OBJDUMP}" $<TARGET_FILE:slmos.elf>
         VERBATIM)

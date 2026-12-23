@@ -164,6 +164,56 @@ static void check_ssb(enum bench_user_ssb kernel, enum bench_user_ssb el0)
 #endif
 }
 
+/*
+ * The printed mean (total time / n) against the samples (lat, each cut to a
+ * whole ns, their mean cut again), where one sample holds per_sample figures.
+ * lat->mean_ns is therefore low by less than 2 ns, and the mean by less than a
+ * tenth of a ns.
+ */
+static void check_mean(uint64_t mean_ns_x10, uint64_t per_sample,
+                       const struct bench_lat_stats *lat)
+{
+    const uint64_t low = mean_ns_x10 * per_sample;
+    const uint64_t high = low + per_sample;
+    TEST_ASSERT_TRUE_MESSAGE(high > lat->min_ns * 10u, "mean below the minimum");
+    TEST_ASSERT_TRUE_MESSAGE(low < (lat->max_ns + 1u) * 10u, "mean above the maximum");
+    TEST_ASSERT_TRUE_MESSAGE(high > lat->mean_ns * 10u &&
+                             low < (lat->mean_ns + 2u) * 10u,
+                             "mean is not that of the samples");
+}
+
+/* The server's and the client's system calls, warm-up included: each trip
+ * takes one `call` and the server's one or two; the server's last wait ends
+ * the run. */
+static void check_calls_per_trip(enum bench_user_ipc_mode mode, uint32_t trips)
+{
+    const bool separate = mode == BENCH_USER_IPC_SEPARATE;
+    const bool combined = mode == BENCH_USER_IPC_COMBINED;
+    const bool plain = mode == BENCH_USER_IPC_PLAIN;
+    const struct { uint32_t nr, want; } c[] = {
+        { SYS_UB_CALL,             plain ? 0u : trips },
+        { SYS_UB_RECEIVE,          separate ? trips + 1u : 0u },
+        { SYS_UB_REPLY,            separate ? trips : 0u },
+        { SYS_UB_REPLY_WAIT,       combined ? trips + 1u : 0u },
+        { SYS_UB_CALL_PLAIN,       plain ? trips : 0u },
+        { SYS_UB_REPLY_WAIT_PLAIN, plain ? trips + 1u : 0u },
+    };
+    uint32_t all = 0;
+    for (uint32_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        const uint32_t made = bench_user_calls_made(c[i].nr);
+        TEST_ASSERT_EQUAL_UINT32(c[i].want, made);
+        all += made;
+    }
+    TEST_ASSERT_EQUAL_UINT32((separate ? 3u : 2u) * trips + 1u, all);
+}
+
+static void test_ubench_limit_is_on_the_whole_mean(void)
+{
+    /* 600.000005 ns prints as 600.0 and is over a limit of 600. */
+    TEST_ASSERT_TRUE(bench_user_mean_within(600u * 200000ull, 200000, 600));
+    TEST_ASSERT_FALSE(bench_user_mean_within(600u * 200000ull + 1u, 200000, 600));
+}
+
 static void test_ubench_syscall_makes_every_call(void)
 {
     const uint32_t calls = 50, batches = 10;
@@ -184,6 +234,7 @@ static void test_ubench_syscall_makes_every_call(void)
         TEST_ASSERT_TRUE(r.stamp_ns > 0);
         TEST_ASSERT_TRUE(r.batch.min_ns <= r.batch.p50_ns);
         TEST_ASSERT_TRUE(r.batch.p50_ns <= r.batch.max_ns);
+        check_mean(r.mean_ns_x10, calls, &r.batch);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
         TEST_ASSERT_EQUAL_UINT32(32u, r.bhb_rounds);
 #else
@@ -215,6 +266,8 @@ static void check_ipc(uint32_t server_cpu)
         TEST_ASSERT_TRUE(r.mean_ns_x10 > 0);
         TEST_ASSERT_TRUE(r.lat.min_ns <= r.lat.p50_ns);
         TEST_ASSERT_TRUE(r.lat.p50_ns <= r.lat.max_ns);
+        check_mean(r.mean_ns_x10, 1, &r.lat);
+        check_calls_per_trip(mode, calls);
         if (server_cpu == bench_cpu()) {
             TEST_ASSERT_TRUE_MESSAGE(r.switches[0] >= calls && r.switches[1] >= calls,
                                      "the two tasks did not take turns");
@@ -542,6 +595,7 @@ int test_suite_bench_user(void)
     RUN_TEST(test_ubench_syscall_makes_every_call);
     RUN_TEST(test_ubench_ipc_same_cpu);
     RUN_TEST(test_ubench_ipc_cross_cpu);
+    RUN_TEST(test_ubench_limit_is_on_the_whole_mean);
     RUN_TEST(test_ubench_rejects_bad_args);
     RUN_TEST(test_ubench_calls_refuse_bad_arguments);
     RUN_TEST(test_ubench_calls_refuse_other_tasks);
