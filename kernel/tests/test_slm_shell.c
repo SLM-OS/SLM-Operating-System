@@ -20,6 +20,8 @@
  */
 
 #include "unity.h"
+#include "../include/config.h"
+#include "../include/cpu_par.h"
 #include "../include/shell.h"
 #include "../include/shell_internal.h"
 #include "../include/slm_shell.h"
@@ -386,8 +388,19 @@ static void test_slm_launch_gpu_cpu_is_stored_and_reported(void)
     TEST_ASSERT_EQUAL_UINT32(0u, info.gpu_ops);
 
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend=CPU(--gpu cpu)"));
-    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "threads=3(stored; forward is single-threaded)"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, cpu_par_max_lanes() >= 3u ? "threads=3 sampler="
+                                                                  : "threads=3("));
     TEST_ASSERT_NULL(strstr(cap.buf, "M5.3.2"));
+
+    /* More than there are: the banner says how many a step can use. */
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close(0));
+    cap_clear();
+    TEST_ASSERT_EQUAL_INT(0,
+        shell_execute("slm launch 0 --ctx 8 --gpu cpu --threads 64"));
+    char want[48];
+    (void)uart_snprintf(want, sizeof(want), "threads=64(%u CPU%s available)",
+                        cpu_par_max_lanes(), cpu_par_max_lanes() == 1u ? "" : "s");
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, want));
     slm_prompt_teardown();
 }
 
@@ -449,7 +462,7 @@ static void test_slm_launch_defaults_to_gpu_auto(void)
     TEST_ASSERT_EQUAL_INT(0, info_rc);
     TEST_ASSERT_EQUAL_INT(0, gpu_rc);
     TEST_ASSERT_EQUAL_UINT32(SLM_GPU_AUTO, info.gpu_mode);
-    TEST_ASSERT_EQUAL_UINT32(4u, info.threads);
+    TEST_ASSERT_EQUAL_UINT32(SLM_DEFAULT_THREADS, info.threads);
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend="));
     if (boot_expects_cold_channel()) {
         TEST_ASSERT_EQUAL_UINT32(0u, info.gpu_ops);

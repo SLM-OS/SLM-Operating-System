@@ -1,0 +1,1001 @@
+{
+ "polls": [
+  {
+   "at": "2026-12-23T02:12:28.098Z",
+   "t": 1797991948.0987666,
+   "when": "after boot",
+   "mode": "auto",
+   "governor": "clocks lowered",
+   "because": "no inference, no model load and no busy CPU",
+   "load": "0 0 0 0 0 0",
+   "hold": "0",
+   "ran": "729 729 729 729 729 729",
+   "asks": "729 729 729 729 729 729",
+   "emc": "204",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:12:28.597Z",
+   "t": 1797991948.5974977,
+   "when": "before",
+   "mode": "auto",
+   "governor": "clocks high until the hold ends",
+   "because": "hold after an inference, a model load or a busy CPU",
+   "load": "12 0 2 0 0 0",
+   "hold": "0",
+   "ran": "1727 1727 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:12:29.147Z",
+   "t": 1797991949.1473427,
+   "when": "before",
+   "mode": "auto",
+   "governor": "clocks high until the hold ends",
+   "because": "hold after an inference, a model load or a busy CPU",
+   "load": "51 0 1 0 0 1",
+   "hold": "0",
+   "ran": "1728 1727 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:12:29.690Z",
+   "t": 1797991949.6904504,
+   "when": "before",
+   "mode": "auto",
+   "governor": "clocks lowered",
+   "because": "no inference, no model load and no busy CPU",
+   "load": "4 0 0 0 0 0",
+   "hold": "0",
+   "ran": "729 729 729 729 729 729",
+   "asks": "729 729 729 729 729 729",
+   "emc": "204",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:12:29.732Z",
+   "t": 1797991949.7326808,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks lowered",
+   "because": "no inference, no model load and no busy CPU",
+   "load": "4 0 0 0 0 0",
+   "hold": "0",
+   "ran": "729 1689 1727 1727 1727 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:30.301Z",
+   "t": 1797991950.3012738,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running",
+   "load": "80 75 75 75 0 3",
+   "hold": "0",
+   "ran": "1728 1727 1727 1727 1727 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:30.880Z",
+   "t": 1797991950.8802528,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1728 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:31.450Z",
+   "t": 1797991951.4508946,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1727 1728 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:32.072Z",
+   "t": 1797991952.07218,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1727 1727 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:32.727Z",
+   "t": 1797991952.7279582,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1728 1728 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:33.337Z",
+   "t": 1797991953.33752,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1727 1727 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:33.918Z",
+   "t": 1797991953.9183247,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:34.497Z",
+   "t": 1797991954.4977994,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1727 1727 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:35.079Z",
+   "t": 1797991955.0796833,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:35.659Z",
+   "t": 1797991955.6598277,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:36.242Z",
+   "t": 1797991956.242709,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 98 98 98 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1727 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:36.819Z",
+   "t": 1797991956.8198957,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1727 1728 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:37.409Z",
+   "t": 1797991957.4098966,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1727 1727 1728 1727 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:37.992Z",
+   "t": 1797991957.9929745,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:38.577Z",
+   "t": 1797991958.5779424,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1728 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:39.158Z",
+   "t": 1797991959.1586854,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 98 98 98 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1727 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:39.730Z",
+   "t": 1797991959.7302067,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 98 98 98 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1728 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:40.312Z",
+   "t": 1797991960.3128972,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1728 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:40.955Z",
+   "t": 1797991960.955502,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1728 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:41.584Z",
+   "t": 1797991961.5842693,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1727 1727 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:42.174Z",
+   "t": 1797991962.1742718,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1727 1727 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:42.758Z",
+   "t": 1797991962.7588959,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1728 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:43.379Z",
+   "t": 1797991963.3794746,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1727 1728 1728 1727 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:44.010Z",
+   "t": 1797991964.01058,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 98 98 98 2 0",
+   "hold": "1000",
+   "ran": "1728 1728 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:44.594Z",
+   "t": 1797991964.5943675,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1727 1727 1727 1727 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:45.225Z",
+   "t": 1797991965.22576,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1728 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:45.804Z",
+   "t": 1797991965.804527,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:46.395Z",
+   "t": 1797991966.395527,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1728 1728 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:46.980Z",
+   "t": 1797991966.9808245,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 98 98 98 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1728 1728 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:47.614Z",
+   "t": 1797991967.6146631,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1727 1728 1727 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:48.182Z",
+   "t": 1797991968.1825883,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1728 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:48.751Z",
+   "t": 1797991968.7513027,
+   "when": "during",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "1 inference(s) running; busy CPU: 0 1 2 3",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1728 1728 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:49.329Z",
+   "t": 1797991969.3299713,
+   "when": "after",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "busy CPU: 0 1 2 3 (CPU and EMC only)",
+   "load": "25 20 20 20 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1727 1728 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:49.640Z",
+   "t": 1797991969.640721,
+   "when": "after",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "busy CPU: 0 1 2 3 (CPU and EMC only)",
+   "load": "25 20 20 20 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1727 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:12:49.954Z",
+   "t": 1797991969.9541013,
+   "when": "after",
+   "mode": "auto",
+   "governor": "clocks high until the hold ends",
+   "because": "hold after an inference, a model load or a busy CPU",
+   "load": "9 0 0 0 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1727 1727 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:12:50.262Z",
+   "t": 1797991970.2626045,
+   "when": "after",
+   "mode": "auto",
+   "governor": "clocks high until the hold ends",
+   "because": "hold after an inference, a model load or a busy CPU",
+   "load": "9 0 0 0 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1727 1727 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:12:50.571Z",
+   "t": 1797991970.5715299,
+   "when": "after",
+   "mode": "auto",
+   "governor": "clocks lowered",
+   "because": "no inference, no model load and no busy CPU",
+   "load": "7 2 2 2 0 0",
+   "hold": "1000",
+   "ran": "729 729 729 729 729 729",
+   "asks": "729 729 729 729 729 729",
+   "emc": "665",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:12:50.882Z",
+   "t": 1797991970.8821826,
+   "when": "after",
+   "mode": "auto",
+   "governor": "clocks lowered",
+   "because": "no inference, no model load and no busy CPU",
+   "load": "4 0 0 0 0 1",
+   "hold": "1000",
+   "ran": "729 729 729 729 729 729",
+   "asks": "729 729 729 729 729 729",
+   "emc": "665",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:12:51.191Z",
+   "t": 1797991971.1919599,
+   "when": "after",
+   "mode": "auto",
+   "governor": "clocks lowered",
+   "because": "no inference, no model load and no busy CPU",
+   "load": "4 0 0 0 0 1",
+   "hold": "1000",
+   "ran": "729 729 729 729 729 729",
+   "asks": "729 729 729 729 729 729",
+   "emc": "204",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:13:13.428Z",
+   "t": 1797991993.4289045,
+   "when": "1 threads, discarded request",
+   "mode": "fixed",
+   "governor": "holding the clocks high",
+   "because": "`clocks fixed` was given",
+   "load": "100 0 0 0 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1728 1727 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:15:41.588Z",
+   "t": 1797992141.588178,
+   "when": "1 threads, after",
+   "mode": "fixed",
+   "governor": "holding the clocks high",
+   "because": "`clocks fixed` was given",
+   "load": "100 0 0 0 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1728 1728 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:15:44.738Z",
+   "t": 1797992144.738862,
+   "when": "4 threads, discarded request",
+   "mode": "fixed",
+   "governor": "holding the clocks high",
+   "because": "`clocks fixed` was given",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1727 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:16:32.213Z",
+   "t": 1797992192.213337,
+   "when": "4 threads, after",
+   "mode": "fixed",
+   "governor": "holding the clocks high",
+   "because": "`clocks fixed` was given",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1728 1728 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:16:35.391Z",
+   "t": 1797992195.3919058,
+   "when": "6 threads, discarded request",
+   "mode": "fixed",
+   "governor": "holding the clocks high",
+   "because": "`clocks fixed` was given",
+   "load": "100 99 99 99 99 99",
+   "hold": "1000",
+   "ran": "1728 1727 1727 1727 1728 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:17:06.819Z",
+   "t": 1797992226.8191667,
+   "when": "6 threads, after",
+   "mode": "fixed",
+   "governor": "holding the clocks high",
+   "because": "`clocks fixed` was given",
+   "load": "100 99 99 99 99 99",
+   "hold": "1000",
+   "ran": "1727 1727 1728 1728 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:17:07.576Z",
+   "t": 1797992227.5766144,
+   "when": "GPU program, discarded request",
+   "mode": "fixed",
+   "governor": "holding the clocks high",
+   "because": "`clocks fixed` was given",
+   "load": "100 0 0 0 0 0",
+   "hold": "1000",
+   "ran": "1726 1727 1726 1726 1726 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:17:11.397Z",
+   "t": 1797992231.3970988,
+   "when": "GPU program, after",
+   "mode": "fixed",
+   "governor": "holding the clocks high",
+   "because": "`clocks fixed` was given",
+   "load": "100 0 0 0 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1728 1728 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:19:13.286Z",
+   "t": 1797992353.2867527,
+   "when": "auto again",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "busy CPU: 0 1 2 3 (CPU and EMC only)",
+   "load": "100 99 99 99 0 0",
+   "hold": "1000",
+   "ran": "1728 1727 1728 1727 1728 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:19:13.836Z",
+   "t": 1797992353.8366983,
+   "when": "auto again",
+   "mode": "auto",
+   "governor": "clocks high",
+   "because": "busy CPU: 0 1 2 3 (CPU and EMC only)",
+   "load": "40 33 33 33 0 0",
+   "hold": "1000",
+   "ran": "1728 1728 1728 1728 1727 1727",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "1020"
+  },
+  {
+   "at": "2026-12-23T02:19:14.382Z",
+   "t": 1797992354.3820598,
+   "when": "auto again",
+   "mode": "auto",
+   "governor": "clocks high until the hold ends",
+   "because": "hold after an inference, a model load or a busy CPU",
+   "load": "4 0 0 0 0 0",
+   "hold": "1000",
+   "ran": "1727 1728 1728 1728 1727 1728",
+   "asks": "1728 1728 1728 1728 1728 1728",
+   "emc": "3199",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:19:14.925Z",
+   "t": 1797992354.9254067,
+   "when": "auto again",
+   "mode": "auto",
+   "governor": "clocks lowered",
+   "because": "no inference, no model load and no busy CPU",
+   "load": "5 0 0 0 1 0",
+   "hold": "1000",
+   "ran": "729 729 729 729 729 729",
+   "asks": "729 729 729 729 729 729",
+   "emc": "665",
+   "gpu": "306"
+  },
+  {
+   "at": "2026-12-23T02:19:15.469Z",
+   "t": 1797992355.4698925,
+   "when": "auto again",
+   "mode": "auto",
+   "governor": "clocks lowered",
+   "because": "no inference, no model load and no busy CPU",
+   "load": "4 0 0 0 0 2",
+   "hold": "1000",
+   "ran": "729 729 729 729 729 729",
+   "asks": "729 729 729 729 729 729",
+   "emc": "204",
+   "gpu": "306"
+  }
+ ],
+ "settings": {
+  "1 threads": {
+   "tok_s": [
+    3.353,
+    3.353,
+    3.354
+   ],
+   "ttft_ms": [
+    18978,
+    18983,
+    18976
+   ],
+   "same_text": [
+    true,
+    true,
+    true,
+    true
+   ]
+  },
+  "4 threads": {
+   "tok_s": [
+    10.066,
+    10.066,
+    10.066
+   ],
+   "ttft_ms": [
+    6339,
+    6338,
+    6338
+   ],
+   "same_text": [
+    true,
+    true,
+    true,
+    true
+   ]
+  },
+  "6 threads": {
+   "tok_s": [
+    14.822,
+    14.821,
+    14.822
+   ],
+   "ttft_ms": [
+    4295,
+    4295,
+    4296
+   ],
+   "same_text": [
+    true,
+    true,
+    true,
+    true
+   ]
+  },
+  "GPU program": {
+   "tok_s": [
+    62.875,
+    62.863,
+    62.877
+   ],
+   "ttft_ms": [
+    68,
+    68,
+    68
+   ],
+   "same_text": [
+    true,
+    true,
+    true,
+    true
+   ]
+  }
+ },
+ "stops": [
+  [
+   "stop",
+   "prefill",
+   true
+  ],
+  [
+   "stop",
+   "decode",
+   true
+  ],
+  [
+   "kill",
+   "prefill",
+   true
+  ],
+  [
+   "kill",
+   "decode",
+   true
+  ]
+ ],
+ "temperatures": [
+  [
+   "2026-12-23T02:12:28.162Z",
+   [
+    36.9,
+    38.3,
+    37.3,
+    36.8,
+    36.8,
+    38.3
+   ]
+  ],
+  [
+   "2026-12-23T02:13:10.275Z",
+   [
+    43.8,
+    44.5,
+    42.6,
+    42.0,
+    43.0,
+    44.5
+   ]
+  ],
+  [
+   "2026-12-23T02:15:41.650Z",
+   [
+    48.2,
+    49.8,
+    48.1,
+    47.5,
+    48.0,
+    49.6
+   ]
+  ],
+  [
+   "2026-12-23T02:16:32.278Z",
+   [
+    51.0,
+    52.4,
+    50.4,
+    50.0,
+    50.4,
+    52.4
+   ]
+  ],
+  [
+   "2026-12-23T02:17:06.887Z",
+   [
+    53.1,
+    54.5,
+    52.2,
+    52.1,
+    52.4,
+    54.5
+   ]
+  ],
+  [
+   "2026-12-23T02:17:11.448Z",
+   [
+    54.1,
+    57.0,
+    53.2,
+    52.6,
+    53.9,
+    57.0
+   ]
+  ],
+  [
+   "2026-12-23T02:17:19.969Z",
+   [
+    52.7,
+    54.4,
+    52.4,
+    52.2,
+    52.3,
+    54.4
+   ]
+  ],
+  [
+   "2026-12-23T02:19:13.241Z",
+   [
+    52.2,
+    53.2,
+    51.0,
+    50.8,
+    51.3,
+    53.2
+   ]
+  ]
+ ],
+ "auto_polled": [
+  9.975,
+  6385,
+  19117,
+  128
+ ],
+ "down_after_s": 2.33,
+ "auto_unpolled": [
+  10.045,
+  6343,
+  18986,
+  128
+ ]
+}

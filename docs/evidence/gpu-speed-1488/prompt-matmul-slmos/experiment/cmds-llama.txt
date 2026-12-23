@@ -1,0 +1,84 @@
+slm gpu opts wfi lean
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+slm close 0
+slm gpu opts wfi lean smcfg-all
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+slm close 0
+slm gpu opts wfi lean
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+slm close 0
+slm gpu opts wfi lean smcfg-all
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+@prompt:/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt:256
+slm reset 0
+slm close 0

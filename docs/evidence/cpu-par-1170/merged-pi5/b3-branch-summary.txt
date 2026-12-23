@@ -1,0 +1,244 @@
+started 2026-12-22T10:28:21Z, power-on just before
+2026-12-22T10:30:21Z
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+before the load: 33.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+LOAD ok after 43.5 s, 34.5 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+before: 35.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+K=1  decode tok/s [42.569, 44.09, 44.097, 42.599, 44.116] mean 43.49 sd 0.83 median 44.09 ttft ms [1464, 1361, 1361, 1463, 1361] tokens 256 texts identical
+during: 40.5 C, 2400.0 MHz, 0x0 (now: none; since boot: none)
+after each: ['37.8 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '39.4 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '39.4 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '38.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '39.4 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '39.4 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '41.1 C, 1500.0 MHz, 0x0 (now: none; since boot: none)']
+after: 41.1 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+workers  : 0 alive, 0 asleep, up to 4 CPUs per step, wait=spin
+steps    : 0 threaded, 0 found the pool taken, 0 us in all
+loops    : 0 shared, 0 posts taken back, 0 redone, 0 us waiting for workers
+tasks    : 0 created, 0 failed, 0 wakes, 0 naps, 0 pools reclaimed
+caller   : 0 chunks
+slmos> 
+end: 40.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+before: 36.1 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+K=2 spin decode tok/s [65.629, 65.615, 69.237, 69.231, 65.6] mean 67.06 sd 1.98 median 65.63 ttft ms [970, 970, 970, 972, 868] tokens 256 texts identical
+during: 47.1 C, 2400.0 MHz, 0x0 (now: none; since boot: none)
+after each: ['42.7 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '42.7 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '46.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)']
+after: 44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=spin
+steps    : 1595 threaded, 0 found the pool taken, 23215138 us in all
+loops    : 382295 shared, 0 posts taken back, 0 redone, 818152 us waiting for workers
+tasks    : 0 created, 0 failed, 1626 wakes, 0 naps, 0 pools reclaimed
+caller   : 5311292 chunks
+CPU 1    : 5281183 chunks, 19798543 us working, 2526484 us waiting awake
+slmos> 
+end: 44.4 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+before: 42.7 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+K=2 wfe decode tok/s [69.07, 68.795, 68.494, 68.393, 68.405] mean 68.63 sd 0.29 median 68.49 ttft ms [868, 871, 978, 877, 868] tokens 256 texts identical
+during: 47.7 C, 2400.0 MHz, 0x0 (now: none; since boot: none)
+after each: ['46.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '46.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '47.7 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '46.6 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '47.1 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '48.2 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '46.6 C, 1500.0 MHz, 0x0 (now: none; since boot: none)']
+after: 46.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=wfe
+steps    : 1595 threaded, 0 found the pool taken, 22674082 us in all
+loops    : 382295 shared, 0 posts taken back, 0 redone, 751933 us waiting for workers
+tasks    : 0 created, 0 failed, 1630 wakes, 0 naps, 0 pools reclaimed
+caller   : 5304626 chunks
+CPU 1    : 5287849 chunks, 20005429 us working, 2496822 us waiting awake
+slmos> 
+end: 44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+before: 44.4 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+K=1  decode tok/s [43.62, 43.608, 43.612, 43.614, 43.617] mean 43.61 sd 0.00 median 43.61 ttft ms [1478, 1476, 1374, 1373, 1478] tokens 256 texts identical
+during: 44.9 C, 2400.0 MHz, 0x0 (now: none; since boot: none)
+after each: ['44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '46.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '45.5 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '47.1 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '46.6 C, 1500.0 MHz, 0x0 (now: none; since boot: none)']
+after: 44.9 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=wfe
+steps    : 0 threaded, 0 found the pool taken, 0 us in all
+loops    : 0 shared, 0 posts taken back, 0 redone, 0 us waiting for workers
+tasks    : 0 created, 0 failed, 0 wakes, 0 naps, 0 pools reclaimed
+caller   : 0 chunks
+slmos> 
+end: 43.8 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+K=1 p1: [slm] ttft=1393 ms  decode=43.605 tok/s  total=7241 ms tokens=256 bytes=1161 stop=max same
+K=1 p2: [slm] ttft=1445 ms  decode=44.724 tok/s  total=7146 ms tokens=256 bytes=1100 stop=max same
+K=1 p3: [slm] ttft=1385 ms  decode=44.656 tok/s  total=7095 ms tokens=256 bytes=1295 stop=max same
+K=1 L512: [slm] ttft=13056 ms  decode=37.788 tok/s  total=16417 ms tokens=128 bytes=427 stop=max same
+session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+K=2 p1: [slm] ttft=879 ms  decode=68.437 tok/s  total=4605 ms tokens=256 bytes=1161 stop=max same
+K=2 p2: [slm] ttft=965 ms  decode=69.373 tok/s  total=4641 ms tokens=256 bytes=1100 stop=max same
+K=2 p3: [slm] ttft=889 ms  decode=69.338 tok/s  total=4567 ms tokens=256 bytes=1295 stop=max same
+K=2 L512: [slm] ttft=8529 ms  decode=58.000 tok/s  total=10718 ms tokens=128 bytes=427 stop=max same
+after: 48.8 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+end: 48.8 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+K=2 spin window 2026-12-22T10:35:28.287Z 2026-12-22T10:36:43.725Z 75.4 s, 16 prompts, 4096 tokens, decode 68.536..68.576 mean 68.55
+after: 50.4 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=spin
+steps    : 5104 threaded, 0 found the pool taken, 73274664 us in all
+loops    : 1223344 shared, 0 posts taken back, 0 redone, 2312126 us waiting for workers
+tasks    : 0 created, 0 failed, 5218 wakes, 0 naps, 0 pools reclaimed
+caller   : 17003088 chunks
+CPU 1    : 16892832 chunks, 64028027 us working, 8132059 us waiting awake
+slmos> 
+end: 50.4 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+K=2 wfe window 2026-12-22T10:36:49.433Z 2026-12-22T10:38:05.146Z 75.7 s, 16 prompts, 4096 tokens, decode 68.38..68.437 mean 68.41
+after: 52.6 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=wfe
+steps    : 5104 threaded, 0 found the pool taken, 73519972 us in all
+loops    : 1223344 shared, 0 posts taken back, 0 redone, 2395973 us waiting for workers
+tasks    : 0 created, 0 failed, 5214 wakes, 0 naps, 0 pools reclaimed
+caller   : 16974452 chunks
+CPU 1    : 16921468 chunks, 64285770 us working, 8017573 us waiting awake
+slmos> 
+end: 52.1 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+K=1  window 2026-12-22T10:38:13.076Z 2026-12-22T10:39:33.485Z 80.4 s, 11 prompts, 2816 tokens, decode 43.611..43.629 mean 43.62
+after: 48.2 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=wfe
+steps    : 0 threaded, 0 found the pool taken, 0 us in all
+loops    : 0 shared, 0 posts taken back, 0 redone, 0 us waiting for workers
+tasks    : 0 created, 0 failed, 0 wakes, 0 naps, 0 pools reclaimed
+caller   : 0 chunks
+CPU 1    : 0 chunks, 0 us working, 0 us waiting awake
+slmos> 
+end: 48.8 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+idle from 2026-12-22T10:39:33.723769Z
+idle to 2026-12-22T10:40:58.736964Z
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+stop prefill -> ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=stopped | [slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one | slmos> 
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+slmos> 
+slm reset 0
+Reset session 0
+slmos>
+  good prompt after it: same text
+stop decode -> ode=71.999 tok/s  total=1510 ms tokens=39 bytes=188 stop=stopped | [slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one | slmos> 
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+slmos> 
+slm reset 0
+Reset session 0
+slmos>
+  good prompt after it: same text
+kill prefill ->  block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\\n<|im_start|>assistant\\n"\r\n'
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+slmos> 
+slm reset 0
+Reset session 0
+slmos>
+  good prompt after it: same text
+kill decode -> am to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of'
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+slmos> 
+slm reset 0
+Reset session 0
+slmos>
+  good prompt after it: same text
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=wfe
+steps    : 943 threaded, 0 found the pool taken, 13244732 us in all
+loops    : 223483 shared, 0 posts taken back, 0 redone, 232946 us waiting for workers
+tasks    : 0 created, 0 failed, 967 wakes, 0 naps, 0 pools reclaimed
+caller   : 3134239 chunks
+CPU 1    : 3120656 chunks, 11246653 us working, 1410664 us waiting awake
+slmos> 
+end: 40.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+closed in prefill
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=wfe
+steps    : 1121 threaded, 0 found the pool taken, 15635485 us in all
+loops    : 265541 shared, 0 posts taken back, 0 redone, 274200 us waiting for workers
+tasks    : 0 created, 0 failed, 1149 wakes, 0 naps, 0 pools reclaimed
+caller   : 3725491 chunks
+CPU 1    : 3709694 chunks, 13343557 us working, 1683567 us waiting awake
+slmos> 
+slm reset 0
+Reset session 0
+slmos>
+  good prompt after it: same text
+closed in decode
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=wfe
+steps    : 1351 threaded, 0 found the pool taken, 18933300 us in all
+loops    : 320131 shared, 0 posts taken back, 0 redone, 331961 us waiting for workers
+tasks    : 0 created, 0 failed, 1386 wakes, 0 naps, 0 pools reclaimed
+caller   : 4490490 chunks
+CPU 1    : 4470525 chunks, 16076603 us working, 2025016 us waiting awake
+slmos> 
+slm reset 0
+Reset session 0
+slmos>
+  good prompt after it: same text
+end: 43.8 C, 1500.0 MHz, 0x0 (now: none; since boot: none)

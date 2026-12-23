@@ -1,0 +1,792 @@
+===== 2026-12-23T00:37:07Z cmd: slm gpu opts wfi lean
+slm gpu opts wfi lean
+ok, for the next `slm launch`
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:07Z cmd: slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-23T00:37:07Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=276 ms  decode=79.227 tok/s  total=2510 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:37:10Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:10Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=275 ms  decode=79.233 tok/s  total=2509 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:37:13Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:13Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=275 ms  decode=79.242 tok/s  total=2509 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:37:15Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:15Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.078 tok/s  total=3246 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.2 s, prompt)
+===== 2026-12-23T00:37:18Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:18Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.080 tok/s  total=3247 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:37:22Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:22Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.073 tok/s  total=3247 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:37:25Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:25Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.067 tok/s  total=3247 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:37:28Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:28Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.074 tok/s  total=3247 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:37:31Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:31Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.070 tok/s  total=3247 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:37:35Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:35Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:35Z cmd: slm gpu opts wfi lean smcfg-all
+slm gpu opts wfi lean smcfg-all
+ok, for the next `slm launch`
+slmos> 
+===== end (71 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:35Z cmd: slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-23T00:37:35Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=230 ms  decode=79.244 tok/s  total=2463 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:37:37Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:37Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=229 ms  decode=79.254 tok/s  total=2463 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:37:40Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:40Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=229 ms  decode=79.258 tok/s  total=2462 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:37:42Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:42Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=56 ms  decode=80.080 tok/s  total=3241 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:37:45Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:45Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.069 tok/s  total=3241 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.2 s, prompt)
+===== 2026-12-23T00:37:49Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:49Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.068 tok/s  total=3241 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.2 s, prompt)
+===== 2026-12-23T00:37:52Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:52Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.065 tok/s  total=3242 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.2 s, prompt)
+===== 2026-12-23T00:37:55Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:55Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.070 tok/s  total=3241 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.2 s, prompt)
+===== 2026-12-23T00:37:58Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:37:58Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.072 tok/s  total=3241 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:02Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:02Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:02Z cmd: slm gpu opts wfi lean
+slm gpu opts wfi lean
+ok, for the next `slm launch`
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:02Z cmd: slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-23T00:38:02Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=276 ms  decode=79.221 tok/s  total=2510 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:38:04Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:04Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=275 ms  decode=79.220 tok/s  total=2510 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:38:07Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:07Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=275 ms  decode=79.232 tok/s  total=2509 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:38:10Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:10Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.064 tok/s  total=3247 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:13Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:13Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.053 tok/s  total=3248 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:16Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:16Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.054 tok/s  total=3248 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:19Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:19Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.050 tok/s  total=3248 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:23Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:23Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.053 tok/s  total=3248 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:26Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:26Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=62 ms  decode=80.048 tok/s  total=3248 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:29Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:29Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:29Z cmd: slm gpu opts wfi lean smcfg-all
+slm gpu opts wfi lean smcfg-all
+ok, for the next `slm launch`
+slmos> 
+===== end (71 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:29Z cmd: slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-23T00:38:29Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=230 ms  decode=79.228 tok/s  total=2464 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:38:32Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:32Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=229 ms  decode=79.235 tok/s  total=2463 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:38:34Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:34Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/L512.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=229 ms  decode=79.237 tok/s  total=2463 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end (3022 B, 2.5 s, prompt)
+===== 2026-12-23T00:38:37Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:37Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=56 ms  decode=80.064 tok/s  total=3241 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:40Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:40Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.057 tok/s  total=3242 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:43Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:43Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.064 tok/s  total=3242 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.2 s, prompt)
+===== 2026-12-23T00:38:47Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:47Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.067 tok/s  total=3242 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:50Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:50Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.061 tok/s  total=3242 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:53Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:53Z cmd: slm prompt 0 --raw --max 256 @/tmp/claude-1000/s/108305706556/scratchpad/images/tools/scripts/bench/prompts/llama32/p1.txt
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=57 ms  decode=80.065 tok/s  total=3242 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end (1912 B, 3.3 s, prompt)
+===== 2026-12-23T00:38:56Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end (37 B, 0.0 s, prompt)
+===== 2026-12-23T00:38:56Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)

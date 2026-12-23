@@ -71,6 +71,7 @@ use crate::inference::ops_transformer::{
     add_fp16_f32, gqa_decode_step, lm_head_q, matmul_quant_rows, rmsnorm, swiglu_elementwise,
     swiglu_mlp_q, RopePairing, RopeTable,
 };
+use crate::inference::par;
 use crate::inference::quant::{dequantize_row_any, q8_k_byte_size};
 use crate::slm::gguf::{ArchInfo, GgmlType};
 use crate::slm::registry::LoadedSlm;
@@ -443,7 +444,8 @@ pub struct ForwardScratch {
 
     /// Attention output, `n_head_q × head_dim` u16s.
     pub attn_out: Vec<u16>,
-    /// Attention softmax scratch (`max_ctx` f32s for each of [`HEADS`]).
+    /// Attention softmax scratch (`max_ctx` f32s for each of [`HEADS`], per
+    /// lane once a step runs on several).
     pub attn_logits: Vec<f32>,
 
     /// SwiGLU `gate` intermediate (`intermediate_size` u16s).
@@ -717,6 +719,11 @@ pub fn forward_one(
         return None;
     }
 
+    // `--threads`: the matmuls and the attention below split their work over
+    // the CPUs this gets, until the function returns (#1170). The buffers they
+    // use are in `scratch`, the KV cache and the model, none on this stack.
+    let _cpus = par::Scope::begin(session.threads);
+
     // `slm stats --profile`. Off: one branch per class, no clock read.
     let mut lap = LapTimer::new(session.telemetry.profile_on());
 
@@ -840,10 +847,14 @@ pub fn forward_one(
         // return `0..len`, which would short the most recent slot
         // and trip `gqa_decode_step`'s shape check on every call.
         let seq_len = pos.checked_add(1)?;
-        // Room for the heads `gqa_decode_step` takes together.
-        let logits_len = seq_len.checked_mul(HEADS)?;
-        if scratch.attn_logits.len() < logits_len {
-            scratch.attn_logits.resize(logits_len, 0.0);
+        // Room for the heads `gqa_decode_step` takes together, in each lane.
+        // Sized for the whole context at once, so that a longer sequence does
+        // not allocate again.
+        let per_pos = HEADS.checked_mul(par::lanes())?;
+        let logits_len = seq_len.checked_mul(per_pos)?;
+        let whole = session.max_ctx.max(seq_len).checked_mul(per_pos)?;
+        if scratch.attn_logits.len() < whole {
+            scratch.attn_logits.resize(whole, 0.0);
         }
         let k_view = session.kv.k_view_with_pending(layer)?;
         let v_view = session.kv.v_view_with_pending(layer)?;

@@ -1,0 +1,6 @@
+llama L2048.txt 78c15e274128 158 eos x12
+llama L512.txt 8d397a54504c 177 eos x12
+llama p1.txt 29cd0f4c4f51 256 max x54
+qwen L2048.txt 52986460b13f 256 max x12
+qwen L512.txt 11c9968c565a 113 eos x12
+qwen p1.txt d30e2f934a77 256 max x45
