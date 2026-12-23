@@ -71,6 +71,12 @@ while read -r n l; do printf "Boot%s* %s\tHD()/File(x)\n" "$n" "$l"; done < "$E"
 stub stat 'echo 1'
 stub systemctl 'echo "systemctl $*" >> "$T_LOG"'
 stub udevadm 'echo "udevadm $*" >> "$T_LOG"'
+# With LATE_NODE=<file>, the file appears at the third sleep.
+stub sleep '
+if [ -n "${LATE_NODE:-}" ]; then
+    echo >> "$T_DIR/sleeps"; [ "$(wc -l < "$T_DIR/sleeps")" -lt 3 ] || : > "$LATE_NODE"
+fi
+exec /bin/sleep "$@"'
 # ssh runs the remote command line locally; scp copies to $T/rtmp. Both
 # log every call (the reachability probe included), so "the board was
 # not contacted" is an empty log.
@@ -331,14 +337,14 @@ for args in "--check 192.0.2.1" "--restore 192.0.2.1" "192.0.2.1 $T/new.efi"; do
        && has '^udevadm settle'; then ok "missing ESP node (${args%% *}): settle, wait, ESP_NOT_PRESENT exit 5, no fsck"
     else fail "missing ESP node (${args%% *}): rc=$rc"; show; fi
 done
-# The node shows up after 0.3 s, well inside the wait (1000 steps of
-# 10 ms): the run waits for it and goes on.
-reset; rm -f "$T/nvme-late"
-( sleep 0.3; : > "$T/nvme-late" ) & late=$!
-if ESP_DEV="$T/nvme-late" ESP_WAIT_SECS=1000 run --check 192.0.2.1 && grep -q "appeared after" "$T/out" \
+# The node shows up at the script's third wait step, not after a fixed time:
+# on a loaded host the script first looked after that (#1735). The run waits
+# for it and goes on.
+reset; rm -f "$T/nvme-late" "$T/sleeps"
+if LATE_NODE="$T/nvme-late" ESP_DEV="$T/nvme-late" ESP_WAIT_SECS=1000 run --check 192.0.2.1 \
+   && grep -q "appeared after 3s" "$T/out" \
    && grep -q "esp:   SLMOS.efi" "$T/out"; then ok "late ESP node: waited for, then --check passed"
 else fail "late ESP node"; show; fi
-wait "$late"
 rm -f "$T/nvme-late"
 if ESP_WAIT_SECS=x run --check 192.0.2.1; [ $? = 2 ]; then ok "ESP_WAIT_SECS must be a number"
 else fail "ESP_WAIT_SECS validation"; show; fi
