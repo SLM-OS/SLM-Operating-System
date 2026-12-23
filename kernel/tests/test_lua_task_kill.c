@@ -1809,16 +1809,32 @@ static bool sc_finish(struct sc_run *r)
     return ended;
 }
 
+static bool sc_has_command(void *name)
+{
+    for (int i = 0; i < num_external_commands; i++) {
+        if (strcmp(external_commands[i].name, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void sc_setup(void)
 {
     sc_pump_start();
-    /* A filtered run can get here before the shell task registered them. */
-    for (int i = 0; i < num_external_commands; i++) {
-        if (strcmp(external_commands[i].name, "lua-admin") == 0) {
-            return;
-        }
+#if !defined(PLATFORM_X86_64)
+    /* A filtered run can get here before the shell task, whose shell_init()
+     * empties the table first: wait for `ktest`, which it registers after the
+     * Lua commands. Sleep, because yield() does not let that task run: its
+     * priority is lower. On x86-64 the harness has registered them. */
+    for (uint32_t i = 0; i < 200u && !sc_has_command("ktest"); i++) {
+        task_sleep_ms(10);
     }
-    lua_shell_init();
+    TEST_ASSERT_TRUE_MESSAGE(sc_has_command("ktest"), "no shell task");
+#endif
+    if (!sc_has_command("lua-admin")) {
+        lua_shell_init();
+    }
 }
 
 /*
