@@ -432,6 +432,44 @@ missing required tool fails with its name and an optional one only warns.
   see it. `python3 scripts/check-neon-kernels.py <slmos.elf>` checks any other
   ARM64 image.
 
+**The forward pass on several CPUs (#1170)** is tested in three places:
+
+- `test_suite_cpu_par` (`kernel/tests/test_cpu_par.c`, ARM64 and x86-64) tests
+  the worker pool: every item once for any split, callers on any CPU, workers
+  that are slow, preempted, killed, terminated or on a CPU that stops (the last
+  is simulated: the task masks IRQs and spins), and a caller that is terminated
+  in begin, in a loop, while it creates a worker, and in end. `slm unload` must
+  keep a model's pages while a terminated caller's worker is in a chunk, and the
+  rest of a terminated caller's loop must not be done. One
+  test kills a real prompt by force (#1641) while its workers are held inside a
+  forward step: another session's prompt must run, and the unload must wait.
+  It then runs the first 4 steps of the small golden model and compares every
+  logit bit for bit with one thread, also while its workers are killed, and
+  stops and kills threaded prompts. These runs split the ops down to single
+  rows and heads; one more, of 2 steps, uses the real 16 KiB per chunk, which
+  gives the larger matrices of this model 56 to 113 rows per chunk and a shorter
+  last one. Its `cpu_par:` WARN lines are expected. Except for the test that
+  runs both wait modes, the tests use the mode that is set, spin by default.
+  To run them with WFE on a board, use `slm threads wait wfe` and then `ktest`
+  in the test kernel's shell, with at most 16 names per call
+  ([a Jetson run](evidence/cpu-par-1170/jetson/README.md)).
+- `test_workers_on_cpus_that_stop` really stops CPUs 1 to 3, each with a worker
+  in the middle of a loop: a page fault, a breakpoint (which ends in `panic()`)
+  and the stack-overflow panic inside `schedule()`. They stay stopped, so it is
+  only in `FAULT_DUMP_SELFTEST=ON` kernels and runs alone, on ARM64 and x86-64:
+  `make test FAULT_DUMP_SELFTEST=ON TEST_FILTER=test_workers_on_cpus_that_stop`.
+  No CI job builds such a kernel, so this is a manual check: run it on both
+  architectures after a change to `cpu_par.c`, `fault_dump.c` or an exception
+  or panic path.
+- `make runtime-test` splits each op, and the golden model, over 1 to 9 real
+  threads, again bit for bit: down to single rows, and with several rows per
+  chunk and a shorter last chunk. Attention is split with 3, 4 and 8 query heads
+  per KV head. In a group of 4, three heads go through the 3-head kernel and one
+  alone, or all four go one at a time, depending on the number of threads. That
+  the two NEON kernels agree follows from their ARM64 self-tests, which compare
+  each with the same scalar functions bit for bit (`kv_attn_neon_self_test`,
+  `fp16_neon_self_test`).
+
 The host tests for `scripts/jetson-uefi-deploy.sh` and
 `scripts/tests/jetson-uefi-net-smoke.sh` run them with stub ssh and board
 commands, so the waits a real board needs are set near zero there through
@@ -847,7 +885,9 @@ Exception and panic dumps are serialized (`kernel/include/fault_dump.h`,
 IRQs masked and `fault_dump_end()` after its last line, right before the
 CPU halts: `panic()`, the ARM64 EL1 synchronous handler (page-fault dump,
 SLOT_TRACE fault lines), the SLOT_TRACE bad-SP dump, and the x86-64
-exception dump.
+exception dump. `fault_dump_end()` also tells the CPU pool that this CPU has
+stopped (`cpu_par_cpu_lost()`, #1170), so a caller must not return to the task
+after it.
 
 - **One dump at a time.** A CPU that faults while another dumps waits for
   the dump lock until the holder finishes, or until the holder has printed
@@ -886,7 +926,8 @@ exception dump.
 `kernel/tests/test_fault_dump.c` tests the lock on private instances (free,
 nested, silent holder times out at the stall bound, printing holder holds
 until the cap, release hand-off, frozen counter). `make test
-FAULT_DUMP_SELFTEST=ON` (ARM64, default OFF, no code when OFF) builds a test
+FAULT_DUMP_SELFTEST=ON` (default OFF, no code when OFF; these two tests are ARM64
+only, the CPU pool's own test above runs on x86-64 too) builds a test
 kernel that faults CPU 1 (data abort) and CPU 2 (BRK) at the same instant
 and checks that both dumps complete, then faults CPU 3 and stops it for good
 12 lines into its dump (holding both locks) and checks that CPU 0 still

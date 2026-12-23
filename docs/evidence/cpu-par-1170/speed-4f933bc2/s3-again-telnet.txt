@@ -1,0 +1,51 @@
+##### 2026-12-22T21:19:37.362Z thermal
+thermal
+SoC temperature: 35.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T21:19:37.442Z ls /mnt/files
+ls /mnt/files
+/mnt/files:
+  admin.lua  (10020 bytes)
+  autoload/
+  blob_autoload.conf  (157 bytes)
+  camera_flatfield.lua  (10640 bytes)
+  camera_heatmap.lua  (4769 bytes)
+  camera_metrics.lua  (16137 bytes)
+  camera_sweep.lua  (5866 bytes)
+  demo.lua  (8125 bytes)
+  demo_auto.lua  (6688 bytes)
+  demo_hailo.lua  (10949 bytes)
+  demo_imx219_mnist.lua  (5587 bytes)
+  demo_menu.lua  (21957 bytes)
+  help/
+  models/
+  multiproc_demo.lua  (17747 bytes)
+  policies/
+  preload.conf  (196 bytes)
+  smol.gguf  (105454144 bytes)
+slmos> 
+##### 2026-12-22T21:19:37.472Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T21:19:39.053Z slm threads
+slm threads
+workers  : 0 alive, 0 asleep, up to 4 CPUs per step, wait=spin
+steps    : 0 threaded, 0 found the pool taken, 0 us in all
+loops    : 0 shared, 0 posts taken back, 0 redone, 0 us waiting for workers
+tasks    : 0 created, 0 failed, 0 wakes, 0 naps, 0 pools reclaimed
+caller   : 0 chunks
+slmos> 
+##### 2026-12-22T21:19:39.069Z thermal
+thermal
+SoC temperature: 34.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
