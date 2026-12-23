@@ -98,7 +98,9 @@ void shell_io_tcp_foreach(tcp_session_visitor_t visitor, void *ctx);
 /* Force-disconnect the session with the given id. Marks the shell_io
  * closed so the session task's REPL exits on its next read; the net
  * pump path then tcp_closes the pcb and frees the pool slot. Returns
- * true if a matching session was found, false otherwise. */
+ * true if an open session with the id was found, false otherwise. A
+ * session that is already closed does not count, even while it still
+ * holds its pool slot (#1668). */
 bool shell_io_tcp_kick(uint32_t session_id);
 
 /* Test-only helper: normalize one or two output chunks using the same

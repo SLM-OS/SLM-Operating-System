@@ -13,7 +13,9 @@
  *   - tcpsh alias dispatches through the same handler
  *   - shell_io_tcp_foreach visits zero entries when pool is empty
  *   - shell_io_tcp_kick returns false when pool is empty
- *   - shell_io_tcp_active_count starts at 0
+ *   - shell_io_tcp_kick passes over closed slots with the same id (#1668)
+ *   - shell_io_tcp_active_count starts at 0 (and is 0 again after the
+ *     kick tests, so they freed their slots)
  *
  * Tests run before any `telnetd start` is issued, so global state is
  * stable (listener off, pool idle). We never *start* the listener —
@@ -132,6 +134,99 @@ static void test_kick_empty_pool_returns_false(void)
     TEST_ASSERT_FALSE(shell_io_tcp_kick(0xFFFFFFFF));
 }
 
+/* ============================================================================
+ * Kick with a closed slot in the pool (#1668)
+ *
+ * A closed session keeps its pool slot and its id until the close has
+ * settled, and the next session may get the same id meanwhile.
+ * ============================================================================ */
+
+/* Above MAX_TCP_SHELL_SESSIONS, so no real session has them. */
+#define KICK_ID        1668u
+#define KICK_OTHER_ID  1669u
+
+/* Counts the open sessions with the id that `c` points to. */
+static bool count_id_visitor(const struct tcp_session_info *info, void *c)
+{
+    if (info->session_id == *(const uint32_t *)c) {
+        visit_count++;
+    }
+    return true;
+}
+
+static uint32_t open_sessions_with_id(uint32_t id)
+{
+    visit_count = 0;
+    shell_io_tcp_foreach(count_id_visitor, &id);
+    return visit_count;
+}
+
+/* Two slots with KICK_ID, one of them closed, and an open one with another
+ * id. Every slot is freed before the first assert, because a failed assert
+ * returns. */
+static void check_kick_closes_the_open_slot(bool closed_slot_first)
+{
+    struct shell_io *first  = shell_io_tcp_test_open(KICK_ID);
+    struct shell_io *second = shell_io_tcp_test_open(KICK_ID);
+    struct shell_io *other  = shell_io_tcp_test_open(KICK_OTHER_ID);
+    bool have_slots = first && second && other;
+    bool in_pool_order = (uintptr_t)first < (uintptr_t)second;
+    uint32_t open_before = 0;
+    uint32_t open_after = 0;
+    uint32_t others_after = 0;
+    bool kicked = false;
+    bool kicked_again = false;
+
+    if (have_slots) {
+        shell_io_tcp_test_close(closed_slot_first ? first : second);
+        open_before = open_sessions_with_id(KICK_ID);
+        kicked = shell_io_tcp_kick(KICK_ID);
+        open_after = open_sessions_with_id(KICK_ID);
+        others_after = open_sessions_with_id(KICK_OTHER_ID);
+        kicked_again = shell_io_tcp_kick(KICK_ID);
+    }
+    if (first) {
+        shell_io_tcp_test_free(first);
+    }
+    if (second) {
+        shell_io_tcp_test_free(second);
+    }
+    if (other) {
+        shell_io_tcp_test_free(other);
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(have_slots, "no free session slots");
+    TEST_ASSERT_TRUE_MESSAGE(in_pool_order, "slots not taken in pool order");
+    TEST_ASSERT_EQUAL_UINT32(1, open_before);
+    TEST_ASSERT_TRUE_MESSAGE(kicked, "the kick did not find the open session");
+    TEST_ASSERT_TRUE_MESSAGE(open_after == 0,
+                             "kick reported success but left the session open (#1668)");
+    TEST_ASSERT_EQUAL_UINT32(1, others_after);
+    TEST_ASSERT_FALSE_MESSAGE(kicked_again,
+                              "a second kick found a session that is closed");
+}
+
+static void test_kick_skips_closed_slot_before_open_one(void)
+{
+    check_kick_closes_the_open_slot(true);
+}
+
+static void test_kick_skips_closed_slot_after_open_one(void)
+{
+    check_kick_closes_the_open_slot(false);
+}
+
+static void test_kick_only_closed_slot_returns_false(void)
+{
+    struct shell_io *io = shell_io_tcp_test_open(KICK_ID);
+    TEST_ASSERT_NOT_NULL(io);
+    shell_io_tcp_test_close(io);
+    bool kicked = shell_io_tcp_kick(KICK_ID);
+    shell_io_tcp_test_free(io);
+    TEST_ASSERT_FALSE_MESSAGE(kicked,
+                              "kick reported success for a closed session (#1668)");
+}
+
 static void test_active_count_starts_zero(void)
 {
     /* Runs before any TCP session, so the pool is idle. */
@@ -192,6 +287,9 @@ int test_suite_telnetd_cmd(void)
     RUN_TEST(test_foreach_empty_pool_visits_zero);
     RUN_TEST(test_foreach_null_visitor_is_noop);
     RUN_TEST(test_kick_empty_pool_returns_false);
+    RUN_TEST(test_kick_skips_closed_slot_before_open_one);
+    RUN_TEST(test_kick_skips_closed_slot_after_open_one);
+    RUN_TEST(test_kick_only_closed_slot_returns_false);
     RUN_TEST(test_active_count_starts_zero);
     RUN_TEST(test_output_normalization_preserves_split_crlf);
 

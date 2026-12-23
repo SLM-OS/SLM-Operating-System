@@ -1669,12 +1669,26 @@ bool shell_io_tcp_kick(uint32_t session_id)
      * pool_lock is safe. `closed` is volatile, so the unlocked
      * reader in tcp_read_char will observe the new value on its
      * next iteration; we don't need rx_lock for the store itself
-     * (it's there to guard head/tail on the recv path, not the flag). */
+     * (it's there to guard head/tail on the recv path, not the flag).
+     *
+     * Slots that are already closed are passed over (#1668). A closed
+     * session keeps its slot and its id for TCP_SHELL_CLOSE_SETTLE_MS,
+     * but shell_session_free releases the id at once, so the next
+     * session often gets the same one. At most one slot with an id is
+     * open: an id is released only after mark_closed, and the new
+     * session's ctx_alloc takes pool_lock after that, so this scan
+     * can't see the new slot and still read the old one as open.
+     *
+     * mark_closed can set `closed` during the scan, because it holds
+     * rx_lock and not pool_lock. That is harmless: `closed` only goes
+     * back to false in ctx_alloc, under pool_lock, so either the slot
+     * is passed over or `closed` is set twice, and the session ends in
+     * both cases. */
     bool kicked = false;
     irq_flags_t flags = spin_lock_irqsave(&pool_lock);
     for (uint32_t i = 0; i < MAX_TCP_SHELL_SESSIONS; i++) {
         struct tcp_shell_ctx *ctx = &ctx_pool[i];
-        if (ctx->in_use && ctx->session_id == session_id) {
+        if (ctx->in_use && !ctx->closed && ctx->session_id == session_id) {
             if (!ctx->close_reason) {
                 ctx->close_reason = "kicked";
             }
