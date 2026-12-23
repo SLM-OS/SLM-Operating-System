@@ -16,6 +16,7 @@ before the first counted run; `LOG.md` lists every deviation, dated.
 | `profile/gap-table.md` | GPU time per kernel class, llama.cpp against SLM-OS |
 | `profile/llamacpp/`, `profile/slmos/` | the records behind it |
 | `warm-reset/` | #1541: cold power-on boots against warm resets |
+| `SHA256SUMS` | hashes of the raw files and CSVs in `baseline/`, `after/`, `profile/`, `warm-reset/` and `boards/`, made after the MAC address was masked; check with `sha256sum -c SHA256SUMS` in this directory |
 | `boards/` | the board's boot state before and after |
 | `tools/` | the scripts that ran the boots and made the tables |
 | `prompt-waste-board/` (PR #1712), `lm-head-*/` (PR #1710), `gqa-hd64/` (PR #1711), `prompt-matmul-*/` (PR #1715) | the evidence of the four speed changes, measured by themselves |

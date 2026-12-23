@@ -12,25 +12,37 @@ read-backs on the SLM-OS boots matched, so no series is void. The GPU and CPU
 paths gave the same 16 greedy tokens (`slm outcheck`) for both models on all
 five boots.
 
-**Limits of what is claimed:** no speed difference to llama.cpp or Ollama below
-0.5 %, and no energy difference below 1 %. They come from how far the control
+**Limits of what is claimed** against llama.cpp and Ollama: no first-token
+difference below 1.5 % or within the timing difference below, no decode difference
+below 0.5 %, no energy difference below 1 %. They come from how far the control
 boots moved (below). No figure is corrected.
+
+"Before" and "after" are 16 merged PRs apart, not only the four GPU speed changes.
+The effect of each of those is in its own directory (`README.md`).
 
 ## Time to first token, ms
 
 | Model | Prompt tokens | Before | After | llama.cpp | Ollama | After vs before | After vs llama.cpp | After vs Ollama |
 |---|---|---|---|---|---|---|---|---|
-| Qwen | 64 | 77 | 55 | 52.6 | 59.6 | -28.6 % | +4.5 % | -7.7 % |
+| Qwen | 64 | 77 | 55 | 52.6 | 59.6 | -28.6 % | +4.5 to +6.4 % | not claimed |
 | Qwen | 512 | 567 | 374 | 271.7 | 280.2 | -34.0 % | +37.7 % | +33.5 % |
 | Qwen | 2048 | 2325 | 1546 | 1107.2 | 1124.5 | -33.5 % | +39.6 % | +37.5 % |
 | Llama | 66 | 95 | 56 | 41.4 | 47.6 | -41.1 % | +35.4 % | +17.7 % |
 | Llama | 512 | 747 | 226 | 201.8 | 210.9 | -69.7 % | +12.0 % | +7.2 % |
 | Llama | 2048 | 6214 | 935 | 817.1 | 840.3 | -85.0 % | +14.4 % | +11.3 % |
 
-SLM-OS reports whole milliseconds (1 ms is 1.8 % of 55 ms) and takes its own
-timestamp; the Linux figures are the client's wall time and include HTTP and
-tokenizing (`README.md`). The Qwen comparison at 64 tokens is the one where this
-matters most: the gap to llama.cpp there is about 2 ms.
+SLM-OS takes its own timestamp and cuts it down to whole milliseconds. The Linux
+figures are the client's wall time and include HTTP and tokenizing (`README.md`),
+which favours SLM-OS at every length. Client time minus the server's own prompt
+time, ms, median over the five boots of the baseline:
+
+| | Qwen 64 | Qwen 512 | Qwen 2048 | Llama 66 | Llama 512 | Llama 2048 |
+|---|---|---|---|---|---|---|
+| llama-server | 1.5 | 3.1 | 7.0 | 1.2 | 2.1 | 4.5 |
+| Ollama | 5.2 | 6.7 | 16.6 | 4.3 | 5.3 | 11.5 |
+
+On Qwen's 64-token prompt the gap to llama.cpp is 2.4 to 3.4 ms. Ollama's own
+prompt time there is 54.5 ms, so SLM-OS's 55 ms is no lead over it.
 
 ## Decode, tok/s
 
@@ -84,7 +96,9 @@ range over its five boots.
 
 | | Control 1 | Control 2 |
 |---|---|---|
-| Speed figures outside the baseline range | 6 of 24, by at most 0.21 % | 5 of 24, by at most 0.15 % |
+| First token, largest deviation from the baseline median | -1.24 % (Llama 512, Ollama) | -0.98 % (Llama 512, Ollama) |
+| Decode, largest deviation from the baseline median | +0.10 % | +0.13 % |
+| Speed figures outside the baseline range (unrounded) | 7 of 24 | 5 of 24 |
 | Energy figures outside the baseline range | 4 of 4 | 3 of 4 |
 
 | J/token | Baseline median | Control 1 | Control 2 | Control 2 vs 1 |

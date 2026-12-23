@@ -81,9 +81,9 @@ Times are UTC, 2026-12-22.
   (`boards/nano2-check-before-after.txt`). SLM-OS image `2f58a9ae`, sha256
   `53b0797a6a851151...`; `main` at `87cbb3ea` has the same files outside
   `docs/`.
-- 03:27-04:02 Linux control boot 1. All 4 energy figures and 6 of 24 speed
-  figures are outside the baseline's range (`after/tables.md`). The five
-  baseline boots stay the comparison.
+- 03:27-04:02 Linux control boot 1. All 4 energy figures and 7 of 24 speed
+  figures (unrounded) are outside the baseline's range (`after/tables.md`). The
+  five baseline boots stay the comparison.
 - The plug's readings stop for a few seconds at times. Three windows were under
   90 % coverage, so void, and repeated on the same boot. Both attempts are in
   the raw files:
@@ -109,5 +109,12 @@ Times are UTC, 2026-12-22.
 - The board's Ethernet MAC address is replaced by `xx:xx:xx:xx:xx:xx` in every
   boot log of this directory's baseline, final, profile and warm-reset runs.
   Nothing else in the raw files is changed.
+- After the measurement the limit for first-token claims was raised from the
+  method's 0.5 % to 1.5 %: the control boots moved by up to 1.24 % on Ollama's
+  first token. Decode moved by at most 0.13 %, so its limit stays 0.5 %.
+- In the energy windows Ollama reuses part of the prompt from its cache from the
+  second request on (its own prompt time falls from about 51 to 25 ms on Qwen and
+  36 to 17 ms on Llama), about 0.5 % of a request's time in its favour. The speed
+  requests are not affected: each followed an unload.
 - 06:12 The llama.cpp build and Ollama were removed from the board's SD Linux
   after the last Linux boot.

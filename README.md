@@ -67,11 +67,13 @@ power fixes of [#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/154
 
 - **The first token is slower than llama.cpp's.** On the Jetson GPU
   Qwen2.5-1.5B's first token takes 38-40 % longer at 512 and 2048 prompt tokens
-  and 5 % longer at 64; Llama-3.2-1B's takes 12-14 % longer at 512 and 2048 and
-  35 % longer at 66. Ollama is also ahead, except on Qwen's 64-token prompt.
-  Decode is faster, so SLM-OS still finishes a 256-token reply first, but for a
-  short reply to a 2048-token prompt (up to about 75 tokens on Qwen, 47 on Llama)
-  llama.cpp is done earlier. Prompt processing is tracked in
+  and 5-6 % longer at 64; Llama-3.2-1B's takes 12-14 % longer at 512 and 2048 and
+  35-38 % longer at 66. Ollama is ahead too, except on Qwen's 64-token prompt,
+  where no difference is claimed. The Linux times include HTTP and SLM-OS's do not,
+  so the real gaps are wider. Decode is faster, so SLM-OS still finishes a
+  256-token reply first, but llama.cpp is done earlier with short replies: up to
+  about 17 tokens at 512 prompt tokens and 74 at 2048 on Qwen, and 6, 10 and 46 at
+  66, 512 and 2048 on Llama. Prompt processing is tracked in
   [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
   [Source](docs/results.md#language-model-inference-against-linux-jetson)
 - **Only two models run on the GPU.** Qwen2.5-1.5B and Llama-3.2-1B have GPU
