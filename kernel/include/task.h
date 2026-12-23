@@ -1029,7 +1029,8 @@ void task_wait_unlock(struct task *t, irq_flags_t flags);
  * (task_kill, scheduler_terminate_task, sched_set_task_affinity) call
  * task_inspect_backoff() between attempts, so the word stays free for a
  * growing interval, and give up after their own limit (1 s, 1 s and
- * SCHED_AFFINITY_TRANSIT_US): that limit is the bound on this wait.
+ * SCHED_AFFINITY_TRANSIT_US). That limit bounds this wait; for
+ * sched_set_task_affinity add one back-off and one last attempt (#1731).
  */
 void task_wait_quiesce(struct task *t);
 

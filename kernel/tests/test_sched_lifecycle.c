@@ -1616,18 +1616,30 @@ static void test_set_affinity_in_transit(void)
 /* ----------------------------------------------------------------------------
  * sched_set_task_affinity held up between two attempts (#1731). The actor
  * interrupts the caller (CPU 0) and queues T on CPU 3 while the handler holds
- * CPU 0 past the retry time. An attempt runs with IRQs masked, so the
- * interrupt is often taken right at its end. The old code read the time
- * there, after the failed attempt, and returned 1 with T queued since long.
+ * CPU 0 past the retry time. The old code read the time after the failed
+ * attempt and then returned 1 with T queued since long.
+ *
+ * The interrupt has to be taken right after a failed attempt. An attempt takes
+ * T's wait_lock with IRQs masked. The actor holds that lock when it sends the
+ * SGI, so CPU 0 waits in an attempt and takes the SGI at its end. An iteration
+ * counts as a hit if CPU 0 had not taken the SGI when the lock was released.
+ *
+ * If a loaded host lets the SGI through only after the retry time, the last
+ * attempt may be over, and rc 1 is right (`late`). An SGI taken before the call
+ * proves nothing (`early`). Such iterations are repeated.
  * ---------------------------------------------------------------------------- */
 #define S3_HOLD_UP_SGI      6u
-#define S3_HOLD_UP_ITERS    12u
+#define S3_HOLD_UP_HITS     6u      /* wanted */
+#define S3_HOLD_UP_ITERS    60u     /* at most */
 
 static volatile uint32_t s3_hold_up_in;     /* the handler runs */
 static volatile uint32_t s3_hold_up_out;    /* T is queued: it may end */
+static volatile uint32_t s3_hold_up_masked; /* the SGI waited for the lock */
+static volatile uint64_t s3_hold_up_at;     /* the handler began */
 
 static void s3_hold_up_handler(void)
 {
+    s3_hold_up_at = timer_get_count();
     S3_ST(&s3_hold_up_in, 1u);
     bool ok;
     s3_spin_us(SCHED_AFFINITY_TRANSIT_US + 1000u);
@@ -1638,8 +1650,12 @@ static void s3_hold_up_handler(void)
 static void s3_act_enqueue_in_hold_up(void)
 {
     bool ok;
-    s3_spin_us(20u);
+    irq_flags_t flags = task_wait_lock_inspect(s3_act_task);
+    s3_spin_us(1000u);      /* longer than the caller's longest back-off */
     gic_send_sgi(S3_HOLD_UP_SGI, 0);
+    s3_spin_us(100u);       /* the SGI arrives */
+    S3_ST(&s3_hold_up_masked, S3_LD(&s3_hold_up_in) == 0 ? 1u : 0u);
+    task_wait_unlock(s3_act_task, flags);
     S3_SPIN_UNTIL(ok, S3_LD(&s3_hold_up_in) != 0, 10000000u);
     (void)ok;
     sched_test_enqueue(s3_act_task, S3_LD(&s3_act_cpu));
@@ -1659,7 +1675,10 @@ static void test_set_affinity_held_up(void)
     struct task *actor = s3_actor_start(1);
 
     uint32_t gave_up = 0, not_moved = 0, setup_fail = actor ? 0 : 1;
-    for (uint32_t it = 0; actor && it < S3_HOLD_UP_ITERS; it++) {
+    uint32_t hits = 0, late = 0, early = 0, it;
+    const uint64_t span = timer_get_frequency() *
+                          (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
+    for (it = 0; actor && it < S3_HOLD_UP_ITERS && hits < S3_HOLD_UP_HITS; it++) {
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
                                                    NULL, TASK_PRIORITY_LOW);
         if (!t) {
@@ -1676,14 +1695,22 @@ static void test_set_affinity_held_up(void)
         s3_act_task = t;
         S3_ST(&s3_act_cpu, 3u);
         uint32_t r = s3_act_go(s3_act_enqueue_in_hold_up);
+        uint64_t called = timer_get_count();
         int rc = sched_set_task_affinity(t, 2);
         if (!s3_act_wait(r, 20000000u) || S3_LD(&s3_hold_up_in) == 0) {
             setup_fail++;
         }
+        /* `called` is before the function's own start: an SGI taken within the
+         * limit from it was taken before the last attempt. */
+        const bool was_early = s3_hold_up_at < called;
+        const bool was_late = !was_early && s3_hold_up_at - called > span;
+        early += was_early ? 1u : 0u;
+        late += was_late ? 1u : 0u;
+        hits += !was_early && !was_late && S3_LD(&s3_hold_up_masked) != 0 ? 1u : 0u;
         int q = sched_test_find_queued(t);
-        if (rc == 1) {
+        if (rc == 1 && !was_late) {
             gave_up++;
-        } else if (rc != 0 || q != 2) {
+        } else if (rc == 1 ? q != 3 : rc != 0 || q != 2) {
             not_moved++;
         }
         scheduler_remove_task(t);
@@ -1700,11 +1727,16 @@ static void test_set_affinity_held_up(void)
     s3_hold_stop_all(hold, n_hold);
     gic_disable_irq(S3_HOLD_UP_SGI);
     (void)gic_unregister_handler(S3_HOLD_UP_SGI);
-    uart_printf("  affinity held up: iterations=%u gave_up=%u not_moved=%u "
-                "setup_fail=%u\n", S3_HOLD_UP_ITERS, gave_up, not_moved, setup_fail);
+    uart_printf("  affinity held up: iterations=%u hits=%u late=%u early=%u gave_up=%u "
+                "not_moved=%u setup_fail=%u\n", it, hits, late, early, gave_up,
+                not_moved, setup_fail);
     TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
     TEST_ASSERT_TRUE_MESSAGE(gave_up == 0, "gave up on a task that had landed");
     TEST_ASSERT_EQUAL_UINT32(0, not_moved);
+    TEST_ASSERT_TRUE_MESSAGE(hits != 0, "no interrupt right after a failed attempt");
+#if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_ASSERT_EQUAL_UINT32(0, late);          /* no host to hold up the mover */
+#endif
 }
 #endif
 
