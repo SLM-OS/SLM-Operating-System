@@ -1,0 +1,20 @@
+===== 2026-12-22T20:09:39Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 426 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (245 B, 0.0 s, prompt)
+===== 2026-12-22T20:09:39Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222170615, sha 58acead1)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)
+===== 2026-12-22T20:09:39Z cmd: nvgpu cold recover status
+nvgpu cold recover status
+recoveries: 0, channel up, epoch 0
+slmos> 
+===== end (70 B, 0.0 s, prompt)

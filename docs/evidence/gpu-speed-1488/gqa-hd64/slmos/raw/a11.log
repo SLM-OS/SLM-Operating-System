@@ -1,0 +1,30 @@
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+[slm] ttft=1873 ms  decode=0.000 tok/s  total=1873 ms tokens=1 bytes=4 stop=max
+[slm] ttft=492 ms  decode=0.000 tok/s  total=492 ms tokens=1 bytes=4 stop=max
+[slm] ttft=500 ms  decode=0.000 tok/s  total=500 ms tokens=1 bytes=4 stop=max
+[slm] ttft=509 ms  decode=0.000 tok/s  total=509 ms tokens=1 bytes=3 stop=max
+ docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+The document describes the current
+[slm] ttft=517 ms  decode=57.536 tok/s  total=586 ms tokens=5 bytes=34 stop=ctx-full
+[slm] context full: `slm reset` for a fresh conversation, or `slm launch --ctx` larger
+slmos> 
+slm stats 0
+session 0  prompts=5  tokens_in=4092  tokens_out=9
+  ttft     : 517 ms
+  prefill  : 511 tokens, 511 ms, 998.7 tok/s
+  decode   : 5 tokens, 69 ms total, 57.5 tok/s
+  stop     : ctx-full
+  kv_used  : 4096 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 129, tier-2 114, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+edge rc=0
+'clocks': 245 B, 0.0 s, prompt
+'kernel status': 177 B, 0.0 s, prompt
+'nvgpu cold recover status': 70 B, 0.0 s, prompt
+ALLDONE

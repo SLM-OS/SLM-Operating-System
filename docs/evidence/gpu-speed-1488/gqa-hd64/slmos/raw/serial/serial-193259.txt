@@ -1,0 +1,26 @@
+[Captured 25 lines in 27.3s, pattern 'closed: reason' matched]
+[opcheck] mm_gate rows=63 ok: max 3 rms 0 milli, 0 over, gpu 496 us
+[opcheck] mm_down rows=63 ok: max 7 rms 0 milli, 0 over, gpu 857 us
+[opcheck] mm_o rows=63 ok: max 3 rms 0 milli, 0 over, gpu 107 us
+[opcheck] embed rows=63 ok: max 0 rms 0 milli, 0 over, gpu 22 us
+[opcheck] rmsnorm rows=63 ok: max 1 rms 0 milli, 0 over, gpu 19 us
+[opcheck] add rows=63 ok: max 0 rms 0 milli, 0 over, gpu 38 us
+[opcheck] swiglu rows=63 ok: max 0 rms 0 milli, 0 over, gpu 306 us
+[opcheck] rope rows=63 ok: max 0 rms 0 milli, 0 over, gpu 20 us
+[opcheck] rope_norm rows=63 ok: max 0 rms 0 milli, 0 over, gpu 20 us
+[opcheck] gqa rows=63 ok: max 1 rms 0 milli, 0 over, gpu 33 us
+[opcheck] mm_q rows=64 ok: max 3 rms 0 milli, 0 over, gpu 107 us
+[opcheck] mm_k rows=64 ok: max 1 rms 0 milli, 0 over, gpu 83 us
+[opcheck] mm_gate rows=64 ok: max 3 rms 0 milli, 0 over, gpu 498 us
+[opcheck] mm_down rows=64 ok: max 7 rms 0 milli, 0 over, gpu 863 us
+[opcheck] mm_o rows=64 ok: max 3 rms 0 milli, 0 over, gpu 107 us
+[opcheck] embed rows=64 ok: max 0 rms 0 milli, 0 over, gpu 21 us
+[opcheck] rmsnorm rows=64 ok: max 1 rms 0 milli, 0 over, gpu 19 us
+[opcheck] add rows=64 ok: max 0 rms 0 milli, 0 over, gpu 38 us
+[opcheck] swiglu rows=64 ok: max 0 rms 0 milli, 0 over, gpu 313 us
+[opcheck] rope rows=64 ok: max 0 rms 0 milli, 0 over, gpu 20 us
+[opcheck] rope_norm rows=64 ok: max 0 rms 0 milli, 0 over, gpu 20 us
+[opcheck] gqa rows=64 ok: max 1 rms 0 milli, 0 over, gpu 34 us
+[opcheck] lm_head rows=1 ok: max 0 rms 0 milli, 0 over, gpu 3648 us
+[INFO] Task 'shell-tcp2' (id=15) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-2 TCP_SEG-2 SYS_TIMEOUT-1 PBUF_POOL-1

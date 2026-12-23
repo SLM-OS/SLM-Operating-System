@@ -1,0 +1,4 @@
+checks rc=0 (must be 0) checks: 0 of 118 HMMA checks failed; slm_gqa_w8 failed 1 (not counted)
+mutant rc=1 (must be 1) checks: 11 of 16 HMMA checks failed; slm_gqa_w8 failed 0 (not counted)
+timing rc=0 (must be 0)
+run-gqa-bench: exit 0, logs in /root/bench-1488/gqa64/logs/llama-20261222T162444Z, done 2026-12-22T16:26:49Z

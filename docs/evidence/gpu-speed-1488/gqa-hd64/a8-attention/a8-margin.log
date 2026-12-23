@@ -1,0 +1,100 @@
+threads 4, opt-level 3, 2026-12-22T20:06:15Z
+    Finished `release` profile [optimized] target(s) in 0.01s
+
+running 1 test
+test slm::output_check::tests::scratch_long ... 2048 tokens
+511 tokens
+prompt tokens 2559
+resumed at 256
+288 tokens, 19.1 s
+320 tokens, 39.6 s
+352 tokens, 59.7 s
+384 tokens, 79.9 s
+416 tokens, 101.2 s
+448 tokens, 121.8 s
+480 tokens, 142.2 s
+512 tokens, 162.8 s
+544 tokens, 184.8 s
+576 tokens, 206.0 s
+608 tokens, 227.5 s
+640 tokens, 250.0 s
+672 tokens, 271.7 s
+704 tokens, 293.6 s
+736 tokens, 315.7 s
+768 tokens, 338.0 s
+800 tokens, 360.4 s
+832 tokens, 381.8 s
+864 tokens, 410.1 s
+896 tokens, 441.2 s
+928 tokens, 464.8 s
+960 tokens, 488.3 s
+992 tokens, 512.2 s
+1024 tokens, 536.4 s
+1056 tokens, 561.9 s
+1088 tokens, 586.1 s
+1120 tokens, 611.0 s
+1152 tokens, 636.4 s
+1184 tokens, 661.5 s
+1216 tokens, 687.3 s
+1248 tokens, 712.2 s
+1280 tokens, 737.3 s
+1312 tokens, 763.8 s
+1344 tokens, 789.5 s
+1376 tokens, 816.2 s
+1408 tokens, 841.6 s
+1440 tokens, 868.5 s
+1472 tokens, 895.6 s
+1504 tokens, 922.9 s
+1536 tokens, 950.8 s
+1568 tokens, 989.4 s
+1600 tokens, 1029.7 s
+1632 tokens, 1060.1 s
+1664 tokens, 1090.5 s
+1696 tokens, 1119.0 s
+1728 tokens, 1155.2 s
+1760 tokens, 1188.0 s
+1792 tokens, 1227.2 s
+1824 tokens, 1267.2 s
+1856 tokens, 1307.9 s
+1888 tokens, 1342.3 s
+1920 tokens, 1375.8 s
+1952 tokens, 1409.3 s
+1984 tokens, 1446.2 s
+2016 tokens, 1485.8 s
+2048 tokens, 1521.9 s
+2080 tokens, 1566.8 s
+2112 tokens, 1602.6 s
+2144 tokens, 1656.7 s
+2176 tokens, 1692.3 s
+2208 tokens, 1737.5 s
+2240 tokens, 1776.0 s
+2272 tokens, 1812.8 s
+2304 tokens, 1851.1 s
+2336 tokens, 1889.7 s
+2368 tokens, 1928.8 s
+2400 tokens, 1970.8 s
+2432 tokens, 2015.3 s
+2464 tokens, 2060.6 s
+2496 tokens, 2107.9 s
+2528 tokens, 2157.3 s
+step 0 token 8586 "Here" margin 1.2910 top5 [8586 "Here" 27.4136, 791 "The" 26.1227, 2028 "This" 22.0706, 8143 "SL" 21.8931, 32 "A" 20.6833]
+step 1 token 374 " is" margin 5.7946 top5 [374 " is" 31.2164, 527 " are" 25.4218, 706 " has" 16.3876, 574 " was" 16.3466, 439 " as" 16.1060]
+step 2 token 264 " a" margin 8.0041 top5 [264 " a" 35.2649, 279 " the" 27.2608, 4330 " five" 23.6383, 12399 " summary" 21.9449, 459 " an" 20.5615]
+step 3 token 12399 " summary" margin 1.8659 top5 [12399 " summary" 28.9851, 4330 " five" 27.1192, 220 " " 23.7211, 3116 " four" 20.6170, 69729 " summarized" 20.0054]
+step 4 token 315 " of" margin 14.1724 top5 [315 " of" 33.7359, 304 " in" 19.5635, 369 " for" 15.6893, 1073 "of" 14.5668, 323 " and" 14.4908]
+step 5 token 279 " the" margin 13.7701 top5 [279 " the" 36.6630, 264 " a" 22.8929, 220 " " 21.1838, 1403 " two" 19.5981, 3116 " four" 19.5365]
+step 6 token 2246 " document" margin 6.7518 top5 [2246 " document" 31.9825, 1495 " text" 25.2307, 2728 " given" 22.5142, 3984 " provided" 22.1803, 9904 " documentation" 21.9020]
+step 7 token 304 " in" margin 12.3268 top5 [304 " in" 31.1787, 1473 ":\n\n" 18.8519, 2949 " within" 17.7544, 11 "," 16.2161, 315 " of" 15.7164]
+step 8 token 4330 " five" margin 10.1064 top5 [4330 " five" 32.9021, 220 " " 22.7957, 53770 "five" 21.6433, 7041 " exactly" 21.6016, 3116 " four" 21.1894]
+step 9 token 23719 " sentences" margin 11.1336 top5 [23719 " sentences" 27.5783, 43743 " paragraphs" 16.4447, 77003 "_sentences" 16.0942, 6622 " seconds" 15.3621, 25526 "sent" 15.2463]
+step 10 token 1473 ":\n\n" margin 12.2020 top5 [1473 ":\n\n" 31.6773, 11 "," 19.4753, 401 ";\n\n" 18.3841, 512 ":\n" 17.9195, 323 " and" 17.4558]
+step 11 token 791 "The" margin 0.5967 top5 [791 "The" 23.5607, 8143 "SL" 22.9640, 2028 "This" 20.1461, 9691 "SM" 19.2525, 11237 "LM" 18.7694]
+step 12 token 2246 " document" margin 0.0430 top5 [2246 " document" 21.0034, 328 " S" 20.9604, 1887 " system" 20.4516, 1495 " text" 18.1336, 1510 " current" 17.9400]
+step 13 token 16964 " describes" margin 2.2564 top5 [16964 " describes" 24.0136, 374 " is" 21.7572, 5825 " provides" 21.6738, 35434 " discusses" 20.9390, 50729 " outlines" 20.1500]
+step 14 token 279 " the" margin 2.0659 top5 [279 " the" 25.6297, 328 " S" 23.5639, 264 " a" 20.8201, 1268 " how" 19.8436, 17216 " SL" 19.4525]
+step 15 token 1510 " current" margin 0.7004 top5 [1510 " current" 21.2744, 328 " S" 20.5740, 12743 " bare" 19.8352, 18112 " architecture" 19.4088, 1887 " system" 19.1946]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 420 filtered out; finished in 2293.98s
+
+rc=0 2026-12-22T20:44:29Z

@@ -26,7 +26,7 @@ ABI = ["q", "k", "v", "pos", "out", "nhq", "nhkv", "hd", "B"]
 W8_OFFSETS = [0x160, 0x168, 0x170, 0x178, 0x180, 0x188, 0x18C, 0x190, 0x194]
 ALLOWED_LOW = {0x28, 0x118}
 # The operator library's build (no GQA_P16_VARIANTS).
-EXPECT = {"slm_gqa_hmma_dec", "slm_gqa_hmma_pf"}
+EXPECT = {"slm_gqa_hmma_dec", "slm_gqa_hmma_pf", "slm_gqa_hmma_dec_hd64", "slm_gqa_hmma_pf_hd64"}
 
 
 def low_cbuf_reads(cubin, mangled):
