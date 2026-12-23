@@ -30,10 +30,11 @@ success and -1 on error. Models are named by their registry index (slot).
 | Function | Behavior |
 |---|---|
 | `int rust_model_loader_init(void)` | Initialise the registry. Called once at boot. |
-| `int rust_model_load(const char *name, const uint8_t *data, size_t data_len)` | Parse an ONNX buffer, copy its weights into the weight pool, register it. Returns the slot, or -1. The caller keeps `data`. A full registry (8 models) evicts the least recently used unpinned model first. |
+| `int rust_model_load(const char *name, const uint8_t *data, size_t data_len)` | Parse an ONNX buffer, copy its weights into the weight pool, register it. Returns the slot, -2 if the model keeps weights in a separate file (not supported), or -1. The caller keeps `data`. A full registry (8 models) evicts the least recently used unpinned model first. |
+| `void rust_model_load_failure(const uint8_t *data, size_t data_len, char *text, size_t text_len)` | After a failed load or swap of `data`: write the reason into `text`, for example `weights take 3.1 MB, the limit is 2 MB per model`. It checks `data` again and keeps no state, so two loads at a time can't mix up their reasons. `MODEL_LOAD_FAILURE_LEN` bytes hold every text. |
 | `int rust_model_load_builtin_mnist(void)` | Load the MNIST model embedded in the kernel. Returns the slot. |
 | `int rust_model_unload(uint32_t index)` | Free a slot. |
-| `int rust_model_swap(uint32_t index, const char *name, const uint8_t *data, size_t data_len)` | Replace the graph and weights at a slot with a new ONNX payload; inferences already running keep the old weights until they finish. 0; -1 bad argument; -2 empty slot; -3 the slot's backend cannot swap; -4 parse, allocation or shape failure. Shell: `model swap <name\|idx> <path>`. |
+| `int rust_model_swap(uint32_t index, const char *name, const uint8_t *data, size_t data_len)` | Replace the graph and weights at a slot with a new ONNX payload; inferences already running keep the old graph, weights and workspace until they finish. 0; -1 bad argument; -2 empty slot; -3 the slot's backend cannot swap; -4 parse, allocation or shape failure; -5 the new model keeps weights in a separate file. Shell: `model swap <name\|idx> <path>`. |
 | `int rust_model_pin(uint32_t index)` / `rust_model_unpin` | Exclude a model from LRU eviction, or allow it again. |
 | `int rust_model_share_weights(uint32_t index)` | Take a reference on the model's weight block. |
 | `int rust_model_get_info(uint32_t index, RustModelInfo *info)` | Fill `info` (below). |
@@ -149,15 +150,19 @@ pub enum LoadError {
     AllocInvalidHandle,   // handle no longer names a live block
     AllocInternal,        // allocator precondition violated
     InvalidFormat,
-    ModelTooLarge,        // also: registry full and every model pinned
+    ModelTooLarge,        // registry full and every model pinned
     CorruptedData,        // e.g. an initializer whose shape and data disagree
+    ExternalData,         // the model keeps weights in a separate file
+    WeightsTooLarge { bytes: usize },           // over 2 MB (#1790)
+    WeightType { op: OpType, integer: bool },   // not FP32/FP16 in arithmetic (#1790)
     InvalidIndex,         // slot not active
     SwapNotSupported,     // the slot's backend cannot hot-swap
     InUse,                // a GPU program still maps the memory
 }
 ```
 
-`LoadError` is shared with the GGUF loader (`runtime/src/loader/error.rs`).
+`LoadError` is shared with the GGUF loader (`runtime/src/loader/error.rs`). Its
+`Display` text is the reason that the shell and Lua show.
 
 ### Engine (`runtime/src/inference/engine.rs`)
 
@@ -249,4 +254,4 @@ and `launch` verbs (not covered here)
 | `model pools` | pool statistics ([`../model-memory.md`](../model-memory.md)) |
 | `model gpu`, `model engines`, `model profile` | GPU status, engines, profiler |
 
-*Last updated: 22 December 2026*
+*Last updated: 23 December 2026*

@@ -336,7 +336,7 @@ five kinds of job:
 
 | Job | What it does | Gates? |
 |---|---|---|
-| `build` (one job per cell) | Builds every platform's default kernel, test kernel and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
+| `build` (one job per cell) | Builds every platform's default kernel, test kernel, production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701) and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
 | `summary` | Lists each cell's result and new warnings. Fails if any cell that is not allowed to fail failed or left no result (cancelled, timed out, artifact missing), or if the `build` job as a whole did not succeed, because a re-run can still see an earlier attempt's results (#1619); an allowed cell that times out does not count | **Yes** |
 | `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `qemu-test-steal-races`, `qemu-test-board-config` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` and board-config jobs pass `RUNTIME_TEST=OFF`; `STEAL_RACES=ON` the forced-window race tests; board-config the suite with `AI_SCHED=ON WORK_STEALING=ON`, the scheduler options both boards ship, #1702), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (#1616): the test kernel from a GRUB ISO, `make test-x86-memmap` first, with `TEST_TIMEOUT=600`, through the same script | **Yes**: any failing test fails the job |
@@ -362,7 +362,16 @@ required on its own (`qemu-test-X86_64` is the x86-64 suite's, #1616).
 Jobs install Ubuntu packages with `sudo bash scripts/ci/apt_install.sh <package>...`,
 never with apt directly: it first removes the runner image's
 `packages.microsoft.com` sources, whose 403s failed builds that need nothing from
-them (#1549). `make test-ci-apt`, part of `host-test`, enforces this.
+them (#1549). `make test-ci-apt`, part of `host-test`, enforces this. Every
+apt call has a time limit, because some runners download at 60 to 220 kB/s and the
+109 MB GSP firmware package then takes 8 to 29 minutes (#1716). The package lists
+and the installation get three tries. The download gets as many tries of 4 minutes,
+each continuing the partial file, as the job's limit allows (`--download-tries`):
+12 in the build cells, enough at about 38 kB/s; 8 in `qemu-test`, where the x86-64
+suite's 128 MB need 67 kB/s; and 6 in `test-sched-wake`, which needs 89 kB/s.
+Three download tries in a row that bring nothing end the step early. A step that
+gives up prints `apt_install: ERROR: <packages> not installed: <reason>`; re-running
+the job starts it on another runner.
 
 The quarantine script lets a known flaky test fail alone with a `::warning`
 line instead of failing the job; its list is empty (the last entry, `test_litmus_patterns_pass` for #1230, was removed once fixed).

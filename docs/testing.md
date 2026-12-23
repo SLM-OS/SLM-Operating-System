@@ -331,8 +331,8 @@ independent of `PLATFORM`:
 | `test-clock-governor` | the Jetson clocks of the clock governor (`kernel/sched/cpu_boost_tegra.c`, #39) against a fake BPMP and fake CPU registers: every core gets the CPU rate and one that asks for another is reported, both GPU clocks are set and one that lags is reported, the EMC goes through `emc_hold.c`, no governor without BPMP, no GPU domain without a powered GPU. The governor itself is tested in the kernel, with several fake clocks (`test_jet_*`, and `test_busy_*` for the CPU clock and busy CPUs, in `kernel/tests/test_cpu_boost.c`) |
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
-| `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the update retry; also fails when a workflow or `scripts/ci` script calls apt directly |
-| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616) |
+| `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the retries; an `apt-get` that hangs is stopped and retried, and a package left half installed is repaired or fails the step (#1716); also fails when a workflow or `scripts/ci` script calls apt directly |
+| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616); each job's `--download-tries` fit its time limit (#1716) |
 | `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; the Makefile hands both platforms' runs to the script, checked by whole lines so an ignored exit status fails (#1630); and `make test-task-current-ri`, run with the fake QEMU, fails when its tests did not run or were ignored (#1629) |
 | `test-qemu-slot` | the host-wide limit on `make test`'s QEMU runs (`scripts/qemu-slot.sh`, `TEST_CONCURRENCY`), with a fake QEMU and its own lock directory: never more than the limit at once, the wait is outside the timeout and says so, 0 turns it off, a QEMU that outlives its recipe keeps the slot, a recipe whose `make` was killed stops waiting, bad values stop the run; and the four Makefile recipe lines that start `make test`'s QEMUs take a slot (a new one has to be added to the check) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
@@ -497,7 +497,7 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 
 | Job | Runs | Gates the PR |
 |---|---|---|
-| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel and test kernel, the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
+| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel, test kernel and production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701), the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
 | `summary` | lists every cell's result and new warnings; fails if a cell that is not on the list failed or left no result | **Yes** |
 | `qemu-test-default` | `make test` on QEMU ARM64 with `TEST_TIMEOUT=600`, runtime host tests included | **Yes** |
 | `qemu-test-NET_SSHD=ON` | the same with `NET_SSHD=ON` and `RUNTIME_TEST=OFF` (the SSH suites) | **Yes** |
@@ -720,7 +720,7 @@ The filter comes from the first of these that is set:
 
 | Source | Syntax | Notes |
 |--------|--------|-------|
-| Kernel command line (`/chosen/bootargs`, ARM64) | `slmos.test=<a,b> slmos.test_repeat=<N>` | Pi 5 `cmdline.txt`. Tokens may sit anywhere in the line. QEMU boots the ELF with no device tree (`DTB parsing failed`), and x86-64 reads no command line: use the build-time filter there. |
+| Kernel command line (`/chosen/bootargs`, ARM64) | `slmos.test=<a,b> slmos.test_repeat=<N>` | Pi 5 `cmdline.txt`. Tokens may sit anywhere in the line. On QEMU ARM64, `-append "slmos.test=..."` on a hand-run QEMU command line: QEMU writes it into its DTB, which the kernel copies from address 0 since #1788 (`source=cmdline`); `make test` passes no `-append`. x86-64 reads no command line: use the build-time filter there. |
 | Build time | `make kernel-test TEST_FILTER=<a,b> TEST_REPEAT=<N>` (also `make test ...`) | Baked into the image; used when the command line has no `slmos.test=`. The flags are part of the build signature, so a later build without them re-configures and drops the filter. |
 | Shell of a boot-test kernel | `ktest <a,b> [N]` | After the boot run has finished (hardware only; QEMU exits after the run). |
 
@@ -1104,7 +1104,9 @@ make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
 |------|-------------|-------|------------|
 | `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed, before #1558: 50%; with it 1 of 50,000 under the 200% CPU quota described below and 0 of 100,000 at 400%) |
 | `forced`, both platforms | same kernel | `test_tick_wake_in_own_switch_window`, `test_irq_wake_in_own_switch_window` (#1558) | more than 5 of 100 wakes that a CPU makes for itself in its switch window, while it goes idle, wait for its tick. The first raises the CPU's own timer interrupt there, the second makes a device handler's `task_sleep_wake()` call there with interrupts masked. Without the run-queue test in `idle_may_wait()` at least 99 of 100 wait |
-| `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
+| `forced`, both platforms | also `RACE_INJECT=ON`, same kernel | `test_kill_waker_of_sleeper`, `test_kill_waker_of_mutex_waiter` (#1772) | a task is lost because its waker was killed after making it READY and before queueing it, or the mutex handed to it stays locked. Three kills per pass, each aimed at that window; with interrupts restored before the enqueue, every kill that lands in it loses the task |
+| `forced`, both platforms | same kernel | `test_caller_killed_while_it_wakes_a_worker` (#1772) | a `cpu_par` worker sleeps on because the caller of a loop was killed after taking the worker's `asleep` flag and before waking it. Three kills per pass; without the fix the first one leaves the worker out of every loop for the rest of its 60 s sleep |
+| `forced`, ARM64 | same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
 | `icount`, ARM64 | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
 | `apstart`, x86-64 | `AP_NO_BOOT_TICK=ON`, real time | `test_ap_scheduler_start_own_cpu`, `test_ap_pending_boot_tick_does_not_switch` | a secondary CPU that enters the scheduler with no tick pending does it under another CPU's id, or takes no tick afterwards (#1550; in the 30-boot QEMU TCG series run on the code before the fix, all three secondaries used CPU 0's id in every boot) |
 
@@ -1148,8 +1150,10 @@ production `make kernel` images leave it off. Each violation prints one
 the kernel continues. `test_suite_lockdep` (first suite) seeds one
 violation per check on test-only classes; `test_suite_lockdep_final`
 (last suite) prints `[LOCKDEP] summary: ...` and fails if any report came
-from a class outside the seeded tests. Design and checks:
-`docs/lockdep.md`.
+from a class outside the seeded tests. A production image built with
+`make kernel LOCKDEP=ON` prints the same lines, with no limit on their
+number, but has neither suite, so it prints no summary and nothing fails.
+Design and checks: `docs/lockdep.md`.
 
 ### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
 
@@ -1186,6 +1190,13 @@ run, `ktest`) the harness prints
 and fails the run (`[PDW] [FAIL] N unexpected witness report(s)`, one
 failure in the total) on any violation outside `test_suite_pd_witness`,
 which seeds one per kind inside `pd_witness_seed_begin()`/`_end()`.
+
+A production image built with `make kernel PD_WITNESS=ON` prints only the
+violation lines, and only the first 8 since boot, all kinds and CPUs
+together (`PDW_PRINT_MAX`). Later violations are counted but nothing
+prints the counts: the totals and the end-of-run report come from the
+harness, which runs only in test kernels. So silence after the eighth line
+does not mean that the violations stopped.
 
 **Forcing tests (`RACE_INJECT=ON`, ARM64).** `test_pdmf_*` in
 `kernel/tests/test_scheduler.c` run the worker loop of

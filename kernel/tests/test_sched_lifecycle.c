@@ -3408,6 +3408,144 @@ static void test_not_running_cpu_wakeups(void)
     TEST_ASSERT_EQUAL_UINT32(0, bad);
 }
 
+#if defined(CONFIG_RACE_INJECT)
+/* ----------------------------------------------------------------------------
+ * A waker killed between making a task READY and queueing it (#1772). The
+ * waker (CPU 1) ends the wait of W (pinned to CPU 3), and
+ * RI_S3_ENQUEUE_CHECKED holds it for KW_HOLD_US before W is on a run queue.
+ * CPU 0 kills the waker in that window. The hold covers several ticks of
+ * CPU 1, so with interrupts on, the tick switches the dead waker out for
+ * good: W stays READY on no queue, and in the mutex case it owns the mutex.
+ * With interrupts masked the kill takes effect after W is queued. Round 0
+ * kills nobody.
+ * ---------------------------------------------------------------------------- */
+#define KW_ROUNDS   4u
+#define KW_HOLD_US  50000u
+
+static pi_mutex_t kw_mutex;
+static bool kw_use_mutex;
+static struct task *kw_w;
+static volatile uint32_t kw_ready, kw_go, kw_woke;
+
+static void kw_waiter(void *arg)
+{
+    (void)arg;
+    if (kw_use_mutex) {
+        pi_mutex_lock(&kw_mutex);
+        pi_mutex_unlock(&kw_mutex);
+    } else {
+        task_sleep_ms(600000u);
+    }
+    S3_ST(&kw_woke, 1u);
+}
+
+static void kw_waker(void *arg)
+{
+    (void)arg;
+    if (kw_use_mutex) {
+        pi_mutex_lock(&kw_mutex);
+    }
+    S3_ST(&kw_ready, 1u);
+    while (!S3_LD(&kw_go)) {
+        S3_RELAX();
+    }
+    race_inject_arm(RI_S3_ENQUEUE_CHECKED, KW_HOLD_US, 1, 1);
+    if (kw_use_mutex) {
+        pi_mutex_unlock(&kw_mutex);
+    } else {
+        task_sleep_wake(kw_w);
+    }
+}
+
+/* One wake. *hit: the kill came while W was on its way to a queue. Returns
+ * false if the setup failed. */
+static bool kw_round(bool kill, bool *hit, bool *woke, bool *stuck)
+{
+    bool ok = false, in = false;
+    *hit = *woke = *stuck = false;
+    S3_ST(&kw_ready, 0u);
+    S3_ST(&kw_go, 0u);
+    S3_ST(&kw_woke, 0u);
+    race_inject_arm(RI_S3_ENQUEUE_CHECKED, 0u, 0u, 1);      /* zero the counts */
+
+    struct task *waker = task_create("kw_waker", kw_waker, NULL);
+    struct sched_test_held waker_held = sched_test_hold(waker);
+    kw_w = task_create("kw_w", kw_waiter, NULL);
+    struct sched_test_held w_held = sched_test_hold(kw_w);
+    if (!waker || !kw_w) {
+        sched_test_release(waker_held);
+        sched_test_release(w_held);
+        return false;
+    }
+    task_set_affinity(waker, 1);
+    (void)scheduler_add_task_to_cpu(waker, 1);
+    S3_YIELD_UNTIL(ok, S3_LD(&kw_ready) != 0, 2000000u);
+    task_set_affinity(kw_w, 3);
+    (void)scheduler_add_task_to_cpu(kw_w, 3);
+    bool blocked;
+    S3_YIELD_UNTIL(blocked, S3_LD(&kw_w->state) == TASK_BLOCKED, 2000000u);
+    ok = ok && blocked;
+
+    S3_ST(&kw_go, 1u);
+    S3_SPIN_UNTIL(in, race_inject_delays(RI_S3_ENQUEUE_CHECKED) >= 1, 2000000u);
+    ok = ok && in;
+    if (kill) {
+        *hit = S3_LD(&kw_w->state) == TASK_READY && S3_LD(&kw_w->in_transit) != 0;
+        int rc = task_kill(waker, waker_held.gen);
+        /* A waker that got through before the kill is gone already. */
+        ok = ok && (rc == TASK_KILL_OK || !*hit);
+    }
+    S3_YIELD_UNTIL(*woke, S3_LD(&kw_woke) != 0, 1000000u);
+    race_inject_disarm(RI_S3_ENQUEUE_CHECKED);
+    /* W has let the mutex go again, so anyone can take it. Checked before the
+     * repair below. */
+    *stuck = !pi_mutex_trylock(&kw_mutex);
+    if (!*stuck) {
+        pi_mutex_unlock(&kw_mutex);
+    }
+    if (!*woke && S3_LD(&kw_w->state) == TASK_READY && sched_test_find_queued(kw_w) < 0) {
+        uart_printf("  kill-waker %s: W lost: state=%d in_transit=%u mutex owner=%s\n",
+                    kw_use_mutex ? "mutex" : "sleep", (int)kw_w->state,
+                    (unsigned)kw_w->in_transit, kw_mutex.owner == kw_w ? "W" : "-");
+        scheduler_wake_task(kw_w);          /* what the waker owed it */
+        bool late;
+        S3_YIELD_UNTIL(late, S3_LD(&kw_woke) != 0, 1000000u);
+        ok = ok && late;
+    }
+    sched_test_release(waker_held);
+    sched_test_release(w_held);
+    return ok;
+}
+
+static void kw_run(bool use_mutex)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    uint32_t lost = 0, hits = 0, locked = 0, setup_fail = 0;
+    kw_use_mutex = use_mutex;
+    for (uint32_t i = 0; i < KW_ROUNDS; i++) {
+        bool hit, woke, stuck;
+        pi_mutex_init(&kw_mutex);
+        setup_fail += kw_round(i > 0, &hit, &woke, &stuck) ? 0u : 1u;
+        hits += hit ? 1u : 0u;
+        lost += woke ? 0u : 1u;
+        locked += stuck ? 1u : 0u;
+    }
+    uart_printf("  kill-waker %s: rounds=%u killed_in_window=%u lost=%u "
+                "mutex_stuck=%u setup_fail=%u\n", use_mutex ? "mutex" : "sleep",
+                KW_ROUNDS, hits, lost, locked, setup_fail);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(hits > 0, "no kill came inside the window");
+    TEST_ASSERT_TRUE_MESSAGE(lost == 0, "the woken task was lost with its killed waker");
+    TEST_ASSERT_EQUAL_UINT32(0, locked);
+}
+
+static void test_kill_waker_of_sleeper(void) { kw_run(false); }
+static void test_kill_waker_of_mutex_waiter(void) { kw_run(true); }
+#endif /* CONFIG_RACE_INJECT */
+
 int test_suite_sched_lifecycle(void)
 {
     UnityBegin("Migration and Task Lifecycle (S3, #1241 #1147)");
@@ -3451,6 +3589,8 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_terminate_vs_real_steal);
     RUN_TEST(test_migrate_stolen_mid_migration);
     RUN_TEST(test_terminate_vs_real_rebalance);
+    RUN_TEST(test_kill_waker_of_sleeper);
+    RUN_TEST(test_kill_waker_of_mutex_waiter);
 #endif
     return UnityEnd();
 }

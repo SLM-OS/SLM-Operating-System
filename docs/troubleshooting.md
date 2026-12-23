@@ -219,10 +219,10 @@ Sizes are per platform in `kernel/include/config.h`:
 | Task stack (`STACK_SIZE`) | 256 KB | 256 KB | 256 KB |
 
 Pools allocate 2 MB blocks and are capped at 1024 MB each. `model pools` shows
-their use; unload models after use (`model unload <name>`). An ONNX model with
-more than 2 MB of weights overruns its single weight block (#1395), and one
-with more than 12 nodes or 16 initializers is truncated instead of refused
-(#1478). The language-model registry does not use these pools; it maps the
+their use; unload models after use (`model unload <name>`). An ONNX model can
+have at most 2 MB of weights; a larger one is refused with a message that gives
+its size and the limit (#1790). One with more than 12 nodes or 16 initializers
+is truncated instead of refused (#1478). The language-model registry does not use these pools; it maps the
 GGUF file directly.
 
 ### Stack overflow during model load or inference
@@ -251,12 +251,20 @@ The file is truncated or corrupt (re-fetch it with `scripts/fetch-slm.sh`, which
 checks its hash), it is not GGUF v3, or all four registry slots are full: a
 full registry is misreported as a parse failure (#1472); `slm unload` one.
 
-### `slm prompt` panics in a memory allocation
+### `slm launch` reports `session_open failed`, or `slm prompt` runs out of memory
 
-A panic from a failed allocation after `slm load` and `slm launch` succeeded
-means the KV cache and scratch buffers outgrew the Rust heap (table above). The KV
-cache needs `2 × n_layers × n_kv_heads × head_dim × ctx × 2` bytes; lower
-`--ctx` at `slm launch`. Loading models is described in
+With the model loaded and fewer than four sessions open, `slm launch: session_open
+failed (... or KV cache OOM)` means the KV cache doesn't fit the free Rust heap
+(table above). It needs `2 × n_layers × n_kv_heads × head_dim × ctx × 2` bytes,
+in two equal pieces. A prompt allocates further buffers; without room for them
+`slm prompt` prints `[slm] not enough memory for the prompt's buffers` and fails
+with `rc=-1`. Lower `--ctx` at `slm launch`, or `slm close` another session. The
+system and the other sessions go on (#1698). The slm-runner answers
+`err=open-failed` in the first case and `rc=-1` in the second.
+
+After a failed GPU step the session needs a KV cache for the CPU. Without room for
+it, a console line says so, the conversation starts again from empty, and the
+next prompt tries the CPU again. Loading models is described in
 [`tutorials/slm-models.md`](tutorials/slm-models.md).
 
 ### Jetson: `slm launch --gpu on` is refused, or everything runs on the CPU
@@ -335,4 +343,4 @@ device link (#1328). Nothing was written. Run the same command once more after
 
 ---
 
-*Last updated: 8 December 2026*
+*Last updated: 23 December 2026*

@@ -91,14 +91,29 @@ pub fn gpu_unmap(handle: ModelHandle) -> Result<(), GpuError>;  // invalidate ca
 ```
 
 **`alloc_weights` and `alloc_workspace` ignore the size** and always return
-one 2 MB block. The ONNX loader nevertheless copies all of a model's
-initializers into its block, so a model with more than 2 MB of weights writes
-past it ([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395),
-open). Until that is fixed, ONNX models are limited to 2 MB of weights in
-practice ([`onnx-support.md`](onnx-support.md#limits)).
+one 2 MB block. The ONNX loader copies all of a model's initializers into its
+block, so **an ONNX model can have at most 2 MB of weights**, FP16 weights
+counted at their FP32 size. The loader refuses a larger one before it allocates
+anything (`WeightsTooLarge`, [`onnx-support.md`](onnx-support.md#limits)). More
+than one block per model is
+[#1790](https://github.com/SLM-OS/SLM-Operating-System/issues/1790).
 
 A block is freed when its last reference goes: `free` on a shared block only
 drops the count.
+
+**Blocks in use are pinned** (#1694). A `BlockPin` holds a reference and keeps
+the block from being evicted until it is dropped. An ONNX inference pins the
+weights and the workspace it starts with (`registry::ModelLease`), so a
+`model swap`, `model unload` or eviction meanwhile leaves them in place. After a
+swap or unload both are freed when the inference ends. Two limits:
+
+- A task killed during its inference never drops its pins, so those two blocks
+  (4 MB) stay allocated until a reboot. It is one pair at most: the engine lock
+  is not released either, and later inferences wait for it
+  ([#1500](https://github.com/SLM-OS/SLM-Operating-System/issues/1500), open).
+- An idle model is not pinned. A full pool can evict its blocks, also after
+  `model pin`, and its next inference fails
+  ([#1763](https://github.com/SLM-OS/SLM-Operating-System/issues/1763), open).
 
 ```rust
 pub struct ModelHandle {       // opaque, 8 bytes
@@ -136,7 +151,7 @@ clears the mark.
 ## Eviction
 
 When a pool is full, `alloc_with_eviction` asks the active eviction policy for
-a victim among the blocks with a single reference and retries. The policy
+a victim among the unpinned blocks with a single reference and retries. The policy
 runs with the pool lock dropped; the victim is re-checked under the lock and,
 if it changed meanwhile, the policy is asked again, up to 4 times
 (`MAX_STALE_VICTIMS`). That needs the eviction framework, which every build
@@ -172,4 +187,4 @@ block contents take no lock. See `runtime/CLAUDE.md`, "Locking".
 | `kernel/include/config.h` | Pool sizes per platform |
 | `kernel/tests/test_model_mem_smoke.c` | Pools-initialised check |
 
-*Last updated: 8 December 2026*
+*Last updated: 23 December 2026*

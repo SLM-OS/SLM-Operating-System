@@ -1,8 +1,8 @@
 # No task on a CPU that is not running (#1692)
 
-Two things are recorded here: that the task-switch code did not change, and which
-test fails when each part of the fix is taken out. Everything was run in QEMU or
-read from built images on 2026-12-22. Nothing here was measured on a board.
+Three things are recorded here: that the task-switch code did not change, which test
+fails when each part of the fix is taken out, and the board series. The first two were
+run in QEMU or read from built images on 2026-12-22.
 
 ## Task-switch code
 
@@ -37,6 +37,25 @@ not excluded.
 
 Not covered: the cost of placing or waking a task, which did change. `bench context`
 does not measure it; `bench ipc` does.
+
+## Board series
+
+One series on pi-5-2 and jetson-nano-1 on 2026-12-23 covers #1692, #1772 and #1731
+together. The image is 5bdb352b: this branch at 9736a198, #1772 at 65c4ebeb and #1731
+at 3f611ce3c. "Before" is `main` 69667443. The files are in `series/`.
+
+| Check | pi-5-2 | jetson-nano-1 |
+|---|---|---|
+| Cold boots (`*-boots.txt`) | 10 of 10 | 10 of 10 |
+| A CPU switched off and on again, nine tests, 10 runs each (`pi-5-2-cpu-off-tests.txt`) | all pass | not run: the Jetson has no supervisor to bring the CPU back |
+| #1772: a waker killed inside the window, three tests, 20 runs each (`*-kill-tests.txt`) | all pass | all pass |
+| #1772: time with interrupts masked per wake (`*-masked.txt`) | measured | measured |
+| `bench context`, `bench ipc`, `bench smp` (`*-before.txt`, `*-after.txt`) | measured | measured |
+
+The figures are in the row of [`context-switch.md`](../../perf/context-switch.md). They
+come from one boot per side. The files hold the parts of the console and telnet output
+that belong to each check, not whole boot logs. `main` changed after the series (#1792,
+#1793); these results do not cover that.
 
 ## Fix-proof
 

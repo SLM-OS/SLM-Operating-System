@@ -1127,6 +1127,23 @@ test-qemu-uefi:
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery)"
 
+# Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
+# boots"): builds a NET_SSHD=ON NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel in its
+# own build directory and boots it twice (scripts/test-sshd-jitter-only.sh):
+# with -machine virt,dtb-randomness=off (no seed source: sshd autostart,
+# `sshd start` and host-key generation must be refused, with the [RNG] line),
+# and with QEMU's DTB seeds (sshd must start). The seeded boot needs the
+# kernel to find QEMU's DTB on a direct boot. QEMU ARM64 only; CI runs it in
+# the qemu-test-NET_SSHD=ON job.
+SSHD_JITTER_BUILD_DIR := $(BUILD_DIR)/kernel-sshd-jitter-only
+.PHONY: test-sshd-jitter-only
+test-sshd-jitter-only:
+	@test "$(PLATFORM)" = QEMU_VIRT || { echo "test-sshd-jitter-only: QEMU_VIRT only"; exit 2; }
+	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(SSHD_JITTER_BUILD_DIR) \
+	    NET_SSHD=ON NET_SSHD_AUTOSTART=ON
+	@bash scripts/test-sshd-jitter-only.sh $(SSHD_JITTER_BUILD_DIR)/slmos.elf \
+	    $(TEST_TIMEOUT) $(BUILD_DIR)/sshd-jitter-only
+
 # Host C unit tests: each source is compiled to its own object under
 # <dir>/obj/<binary>/ with -MMD -MP, so a rerun recompiles only what changed
 # (the source or any header it includes, read from the .d files), and links
@@ -2287,7 +2304,8 @@ endif
 # their own build directories:
 #   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
 #           switch window of a CPU going idle, by another CPU and by that
-#           CPU itself (#1558). ARM64 also RACE_INJECT=ON: the
+#           CPU itself (#1558); RACE_INJECT=ON, a waker killed before it
+#           queues the task it woke (#1772). ARM64 also: the
 #           wake forced into the idle loop's pre-WFI window, the spawned-task
 #           id and the test release of a task already picked.
 #   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
@@ -2297,12 +2315,11 @@ endif
 #   apstart x86-64 only, AP_NO_BOOT_TICK=ON (#1550): the APs enter the
 #           scheduler with no tick pending; each must do it under its own id.
 # A test that fails, never runs or is ignored fails the target.
-ifeq ($(PLATFORM),X86_64)
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window
-SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
-else
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
+ifeq ($(PLATFORM),X86_64)
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
+else
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
 endif
 SCHED_WAKE_APSTART_TESTS := test_ap_scheduler_start_own_cpu,test_ap_pending_boot_tick_does_not_switch
 SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries

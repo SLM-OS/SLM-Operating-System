@@ -100,6 +100,13 @@ impl OpType {
     pub fn is_supported(&self) -> bool {
         !matches!(self, OpType::Unknown)
     }
+
+    /// Whether the engine computes with this operator's inputs, which it reads
+    /// as FP32. The others pass a tensor on, or read it as a shape.
+    pub fn is_arithmetic(&self) -> bool {
+        matches!(self, OpType::MatMul | OpType::Gemm | OpType::Conv | OpType::Add
+                       | OpType::Relu | OpType::Softmax | OpType::MaxPool)
+    }
 }
 
 /// A tensor name stored as a fixed-size byte array.
