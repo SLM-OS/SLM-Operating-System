@@ -1918,8 +1918,9 @@ the CPU uses it for its matmul rows and attention heads
   that has not started is told not to; one that has is waited for.
 - **Waiting.** Within a step a worker polls for the next loop for up to 500 µs,
   yielding every 50 µs, and then sleeps. Outside a step it sleeps. After 500 ms
-  without its CPU reaching the idle loop it sleeps for a tick, because the Pi 5
-  CPU supervisor takes a CPU that does not idle for 6 s for dead. `slm threads
+  without its CPU reaching the idle loop it sleeps for a tick, so that a task of
+  lower priority on that CPU runs too. (The Pi 5 CPU supervisor does not take a
+  busy CPU for dead any more, #1686.) `slm threads
   wait wfe` makes it poll in WFE instead. With two threads on a Pi 5 the two
   showed no difference in speed or energy
   ([one boot](evidence/cpu-par-1170/merged-pi5/README.md); the energy is

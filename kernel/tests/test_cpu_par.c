@@ -619,7 +619,7 @@ static void busy_entry(void *arg)
  * and, but for the first two, its idle loop often enough. */
 static bool others_ran(void)
 {
-    /* What the Pi 5 supervisor watches: it calls 6 s without a change dead. */
+    /* A CPU that reaches its idle loop has let its lower tasks run. */
     uint32_t seen[MAX_CPUS], ticks[MAX_CPUS];
     uint64_t since[MAX_CPUS], worst[MAX_CPUS];
     const uint64_t t0 = timer_get_count();

@@ -96,10 +96,10 @@
  * Waiting. Loops in a step are microseconds apart, a wake costs more than
  * that, so a worker stays awake for PAR_AWAKE_US after its last loop and
  * calls yield() while it waits. Outside a step it sleeps: no worker is awake
- * between prompts. A worker's CPU must also reach its idle loop now and
- * then: the Pi 5 supervisor takes a CPU whose idle counter is frozen for 6 s
- * for dead (cpu_supervisor.c). When the counter has not moved for
- * PAR_NAP_MS the worker sleeps for a tick.
+ * between prompts. In a long step a task of lower priority on the worker's CPU
+ * would never run, so when that CPU has not reached its idle loop for
+ * PAR_NAP_MS the worker sleeps for a tick. (The Pi 5 supervisor no longer
+ * needs this: it does not take a busy CPU for dead, #1686.)
  *
  * IRQs masked: the owner runs its loops alone, since it could neither yield
  * nor sleep in the join.
@@ -124,7 +124,7 @@
 #define PAR_AWAKE_US    500u
 /* It calls yield() this often meanwhile, for other tasks of its CPU. */
 #define PAR_YIELD_US    50u
-/* See "Waiting" above. The supervisor needs 6 s. */
+/* See "Waiting" above. */
 #define PAR_NAP_MS      500u
 /* A sleeping worker is woken by a post; this only bounds the sleep. */
 #define PAR_SLEEP_MS    60000u
