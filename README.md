@@ -102,11 +102,11 @@ commit `af7d7d1a`, with the clock governor of
   than llama.cpp or Ollama at the same clocks and 32-33 % more than in Linux's
   default power mode. It finishes sooner, so a token takes 0.480 J against 0.546 to
   0.554 J. Idle, SLM-OS lowers its clocks and draws 6.6 W, against 7.8 W for Linux
-  in the default mode; the first prompt after an idle spell then waits about 2 ms
-  longer than with the clocks held high (n=5 cold boots). On the Raspberry Pi 5 it
+  in the default mode (n=5 cold boots). The first prompt after an idle spell then
+  waits 2 to 9 ms longer, depending on the model and the prompt. On the Raspberry
+  Pi 5 it
   idles at 3.3 W against 3.0 W for Raspberry Pi OS (2026-12-15). These are
-  whole-board
-  wall-plug readings at 1 to 3 Hz; the boards' own power sensors are not read yet
+  whole-board wall-plug readings at 1 to 3 Hz; the boards' own power sensors are not read yet
   ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
   [Source](docs/results.md#power-and-energy)
 - **No isolation yet.** Models, the shell and drivers run in kernel mode, and

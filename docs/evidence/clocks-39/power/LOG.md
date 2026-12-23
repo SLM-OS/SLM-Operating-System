@@ -24,7 +24,8 @@ the evidence.
   not of the present `main`.
 - **2026-12-23 06:03:49, the only watched outlet on the strip.** The session that
   measured on jetson-nano-2 (outlet 1 of the same strip) stopped its watch then.
-  Readings of this outlet went from about 1.55 to 2.9 a second, and none of the
+  labctl's stated rate for this outlet went from about 1.55 to 2.9 a second (the
+  counted windows hold 1.8 and 2.4 readings a second on average), and none of the
   next 16 minutes had a gap over 2 s.
 - **2026-12-23 06:28, one more gap** of 4.9 s, in cycle 5's llama.cpp decode window
   at matched clocks (coverage 92 %, so it counts). Sampling both boards at once
@@ -45,3 +46,14 @@ the evidence.
   coverage. The repeat boots' other windows are marked `void`. No boot failed.
 - **2026-12-23 06:31 and 06:57, two more meter gaps** of 13.1 s and 6.6 s after the
   other task had stopped its watch. The second is the cause of the 89.1 % above.
+- **Order of the entries.** The entries were written during the session, except that
+  the last two were added after it. The folder was first committed after the last
+  window, so the git history does not show when each was written; `raw/calls.jsonl`
+  has the times of the repeat boots.
+- **Check with every covered window.** With the voided windows counted too where
+  their coverage is at least 90 % (n = 6 in some rows), every comparison in
+  `summary.txt` keeps its result except one: decode speed in the default mode
+  against "before" becomes "not shown" (-0.014 tok/s, p = 0.03).
+- **Clock readings.** `METHOD.md` says the clocks are read before and after an idle
+  window. The idle window without a model has a reading only after it; the
+  governor's change counter is the same there (5) on every boot.

@@ -967,7 +967,9 @@ SLM-OS lowers its clocks when nothing needs them and raises them for a prompt
 ([clock governor](jetson-bringup.md#clock-governor-39)). In that default mode
 (`clocks auto`) it idles at CPU 729, GPU 306 and EMC 204 MHz and decodes at CPU
 1728, GPU 1020 and EMC 3199 MHz. `clocks fixed` holds the high clocks, as every
-build before the governor did.
+build before the governor did. The clocks were read around the windows, not during
+default-mode decoding, where the governor's change counter and a decode speed equal
+to `clocks fixed` show the raise.
 
 Linux was measured in two modes on the same boots: the board's default 25W mode,
 with dynamic clocks (GPU up to 918 MHz, EMC 2133 MHz, CPU up to 1344 MHz), and
@@ -1001,10 +1003,12 @@ every value from which no difference to it is shown.
 - **The governor saves idle power, not decode energy.** While a prompt runs the
   clocks are the same with and without it, and no difference in energy per token
   or decode power is shown.
-- **Decode speed is 0.02 tok/s (0.03 %) lower in the default mode** than before the
-  governor. The five boots do not overlap, so by the rule used here that is a
-  difference. In `clocks fixed` none is shown.
-- **The first prompt after an idle spell waits about 2 ms longer:** 71.2 ± 0.4 ms
+- **Decode speed is the same to within 0.02 tok/s (0.03 %).** The default mode's five
+  boots all read lower than the five before the governor, so by the rule used here
+  that is a difference, but it is not shown once the voided windows with full
+  coverage are counted too. In `clocks fixed` none is shown.
+- **The first prompt after an idle spell waits about 2 ms longer** with this
+  64-token prompt: 71.2 ± 0.4 ms
   to the first token against 69.0 ms before the governor. Later prompts take
   68 ms on both, and every prompt does in `clocks fixed`. SLM-OS prints whole
   milliseconds. #1715 has since made prompts faster; present times are under
@@ -1041,8 +1045,14 @@ every value from which no difference to it is shown.
   ([#1539](https://github.com/SLM-OS/SLM-Operating-System/issues/1539)).
 - **Meter gaps.** Coverage was at least 90 % in every window used, and the longest
   gap between readings was 5.9 s; 25 of the 125 windows have a gap over 2 s. Five
-  windows fell below 90 % and were repeated on new cold boots, by a rule written
-  before the repeats ([log](evidence/clocks-39/power/LOG.md)).
+  windows fell below 90 %. They were repeated on new cold boots, four of them
+  together with the five sound windows of their groups of three, by a rule the
+  [log](evidence/clocks-39/power/LOG.md) records as written before the repeats.
+  With every window of at least 90 % coverage counted, the voided ones included,
+  every comparison but the decode speed above keeps its result.
+- **Order within a boot.** `clocks fixed` was measured after the default mode on the
+  same boots, with the chip about 4 °C warmer, and Linux at matched clocks after
+  the 25W mode.
 - Ollama reuses its prompt cache in these windows, which D1's timed requests
   avoided. That saves it at most about 1 % of the work.
 
