@@ -920,6 +920,22 @@ pub enum BuildError {
 const SHAPE_DECODE: u32 = 0;
 const SHAPE_PREFILL: u32 = 1;
 
+/// DIAGNOSTIC ONLY (#1744): when the last prompt started, had its tokens,
+/// started its first step and had its first token sampled. CPU ns.
+pub static PROMPT_T: [core::sync::atomic::AtomicU64; 4] = [const { core::sync::atomic::AtomicU64::new(0) }; 4];
+
+/// DIAGNOSTIC ONLY (#1744): one step, CPU ns at its start, after the token
+/// copy and the cbuf patches, after the GPU run, and at its end.
+#[derive(Clone, Copy)]
+struct StepLog {
+    pos: u32,
+    rows: u32,
+    cut: bool,
+    t: [u64; 4],
+    stats: RunStats,
+}
+const STEP_LOG_CAP: usize = 48;
+
 pub struct GpuProgram {
     h: i32,
     arena: Arena,
@@ -952,6 +968,7 @@ pub struct GpuProgram {
     /// The last batched step, (rows, GPU ns): with logits, and without.
     prefill_last: (u32, u64),
     prefill_last_cut: (u32, u64),
+    step_log: Vec<StepLog>,
     pub gpu_ns_total: u64,
     pub wait_us_total: u64,
     pub evict_us_total: u64,
@@ -1112,7 +1129,8 @@ impl GpuProgram {
                                             core::sync::atomic::Ordering::Relaxed);
         let simt = flags & FLAG_SIMT != 0;
         let inject_fault = flags & FLAG_INJECT_FAULT != 0;
-        flags &= FLAG_LEAN_QMD | FLAG_PROFILE | FLAG_INJECT_HANG;
+        // 32 and 64: SLM_PROG_FLAG_SMCFG_*, diagnostic (#1744).
+        flags &= FLAG_LEAN_QMD | FLAG_PROFILE | FLAG_INJECT_HANG | 32 | 64;
         // SAFETY: plain FFI query.
         let mut max_batch = unsafe { slm_prog_max_batch(simt) };
         if max_batch == 0 {
@@ -1191,6 +1209,7 @@ impl GpuProgram {
             decode_wall_ns: 0,
             prefill_last: (0, 0),
             prefill_last_cut: (0, 0),
+            step_log: Vec::with_capacity(STEP_LOG_CAP),
             gpu_ns_total: 0,
             wait_us_total: 0,
             evict_us_total: 0,
@@ -1384,6 +1403,7 @@ impl GpuProgram {
         if out.is_some() {
             self.arm_logits();
         }
+        let t1 = crate::kernel_ffi::get_time_ns();
         // SAFETY: the handle is ours; stats and mark_ns outlive the call.
         let rc = unsafe {
             if cut {
@@ -1399,6 +1419,7 @@ impl GpuProgram {
             self.last_rc = rc;
             return Err(err_message(rc));
         }
+        let t2 = crate::kernel_ffi::get_time_ns();
         self.last_stats = stats;
         self.last_marked = marked;
         if marked {
@@ -1429,7 +1450,30 @@ impl GpuProgram {
         self.evict_us_total = self.evict_us_total.wrapping_add(stats.evict_us);
         self.history.extend_from_slice(tokens);
         self.runs.push(rows);
+        if pos == 0 {
+            self.step_log.clear();
+        }
+        if self.step_log.len() < STEP_LOG_CAP {
+            let t = [t0, t1, t2, crate::kernel_ffi::get_time_ns()];
+            self.step_log.push(StepLog { pos: pos as u32, rows, cut, t, stats });
+        }
         Ok(())
+    }
+
+    /// DIAGNOSTIC ONLY (#1744): the last prompt's steps, times in ns.
+    fn print_step_log(&self) {
+        let p: [u64; 4] = core::array::from_fn(|i| PROMPT_T[i].load(core::sync::atomic::Ordering::Relaxed));
+        let mut l = String::new();
+        let _ = write!(l, "[ttft] prompt: tokens at {}, first step at {}, first token at {}\n\0",
+                       p[1].wrapping_sub(p[0]), p[2].wrapping_sub(p[0]), p[3].wrapping_sub(p[0]));
+        crate::kernel_ffi::print(l.as_bytes());
+        for s in &self.step_log {
+            l.clear();
+            let _ = write!(l, "[ttft] step pos={} rows={} cut={} at={} patch={} run={} after={} gpu={} wait_us={} evict_us={}\n\0",
+                           s.pos, s.rows, s.cut as u32, s.t[0].wrapping_sub(p[0]), s.t[1] - s.t[0], s.t[2] - s.t[1],
+                           s.t[3] - s.t[2], s.stats.gpu_ns, s.stats.wait_us, s.stats.evict_us);
+            crate::kernel_ffi::print(l.as_bytes());
+        }
     }
 
     /// A new conversation: the KV cache's contents no longer count.
@@ -1568,6 +1612,7 @@ impl GpuProgram {
             self.prefill_last_cut.1 / 1000
         );
         crate::kernel_ffi::print(line.as_bytes());
+        self.print_step_log();
         self.print_kernel_times("decode", SHAPE_DECODE, &self.decode);
         if let Some(p) = self.prefill.as_ref() {
             self.print_kernel_times("prefill", SHAPE_PREFILL, p);

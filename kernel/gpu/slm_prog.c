@@ -1117,6 +1117,8 @@ static int open_locked(const struct slm_prog_backend *be, const struct slm_prog_
         off += align256(se);
         uint32_t spf = pf | shape_copy(i);
         if (i == 0u && (a->flags & SLM_PROG_FLAG_INJECT_HANG)) spf |= GA10B_PROG_F_INJECT_HANG;
+        if (i == 1u && (a->flags & SLM_PROG_FLAG_SMCFG_ALL)) spf |= GA10B_PROG_F_SMCFG_ALL;
+        if (i == 1u && (a->flags & SLM_PROG_FLAG_SMCFG_NOTQ6)) spf |= GA10B_PROG_F_SMCFG_NOTQ6;
         if (ga10b_prog_init(&s->shapes[i].p, &m_pb, &m_q, &m_c, &m_s, a->max_launches[i], spf,
                             (enum ga10b_prog_barrier)a->barrier) != GA10B_PROG_OK) {
             rc = SLM_PROG_ERR_ARG;

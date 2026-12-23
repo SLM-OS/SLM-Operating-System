@@ -1842,6 +1842,10 @@ static int slm_gpu_opts(int argc, char *argv[])
             flags |= SLM_PROG_FLAG_PROFILE;
         } else if (strcmp(argv[i], "simt") == 0) {
             flags |= SLM_PROG_FLAG_SIMT;
+        } else if (strcmp(argv[i], "smcfg-all") == 0) {    /* diagnostic (#1744) */
+            flags |= SLM_PROG_FLAG_SMCFG_ALL;
+        } else if (strcmp(argv[i], "smcfg-notq6") == 0) {
+            flags |= SLM_PROG_FLAG_SMCFG_NOTQ6;
         } else {
             shell_printf("slm gpu opts: unknown option '%s'\r\n", argv[i]);
             return -1;
