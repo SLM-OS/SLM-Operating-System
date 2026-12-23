@@ -1,0 +1,17 @@
+===== 2026-12-22T20:25:20Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=1  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 597 ms
+slmos> 
+===== end (299 B, 0.6 s, prompt)
+===== 2026-12-22T20:25:20Z cmd: slm gpu opcheck 1
+slm gpu opcheck 1
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 43.3 s, prompt)
+===== 2026-12-22T20:26:04Z cmd: slm outcheck 1
+slm outcheck 1
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 12045 us/token
+slmos> 
+===== end (180 B, 7.4 s, prompt)

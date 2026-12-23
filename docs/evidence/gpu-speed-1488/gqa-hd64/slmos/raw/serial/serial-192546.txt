@@ -1,0 +1,6 @@
+[Captured 5 lines in 170.0s, timeout]
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[slm] outcheck GPU program: [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU path   : [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU top-2 margins (milli): 4651 2701 1482 5734 6217 1050 7485 4375 2616 1219 5374 6320 2382 7813 4333 2705
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3802 at 30465 rms(d)=0.0810 rms(cpu)=2.9933 cos=0.999639 (n=151936)

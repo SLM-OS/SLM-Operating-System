@@ -161,7 +161,7 @@ board.
 | `append <path> <content>` | All | Append text to a file |
 | `cat <path> [offset] [length]` | All | Show a file: 1024 bytes by default, up to 4095 at a time. Offset and length work on mounted files only |
 | `cd [path]` | All | Change directory (default `/`) |
-| `cp <src> <dst>` | All | Copy a file, also between mounts |
+| `cp <src> <dst>` | All | Copy a file, also between mounts. The copy is written to `<dst>.cp-tmp` and renamed over `<dst>` at the end, so a read or write error leaves `<dst>` as it was (#1609); the destination's mount needs room for both while it runs |
 | `df [path]` | All | Blocks used and free, the longest file operation, and on an SD card store the longest card command, wait for the card and time with interrupts off |
 | `find <path> <pattern>` | All | Find files by name; `*` and `?` are wildcards |
 | `grep <pattern> <path>` | All | Lines containing a substring, with line numbers |
@@ -193,8 +193,8 @@ empty again after one
 | Command | Available | Purpose |
 |---|---|---|
 | `canary` | All | Check the stack canary of every task |
-| `cpu` | All | Per-CPU state; on Jetson also the clock of each core |
-| `cpu ndiv <9-135>` | Jetson | Diagnostic: set every core's clock multiplier (MHz = 12.8 × NDIV). Lasts until reboot |
+| `cpu` | All | Per-CPU state; on Jetson also the clock each core asks for and the speed measured |
+| `cpu ndiv <9-135>` | Jetson | Diagnostic: set every core's clock multiplier (MHz = 12.8 × NDIV) and switch to manual [clock mode](#clocks-jetson). Lasts until `clocks auto`, `clocks fixed` or a reboot |
 | `cpu resurrect <n>` | Pi 5 | Restart a secondary CPU that stopped. A supervisor does this on its own (`kernel/sched/cpu_supervisor.c`) |
 | `dtb` | All | Device tree values in use |
 | `ipc` | All | Message queue and shared buffer counters |
@@ -286,7 +286,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `c8 [status\|asfound\|up\|off\|dump]` † | Jetson | PCIe C8 power, link and evidence dump |
 | `camstate` | Jetson | Camera clocks and power domains, from BPMP queries only |
 | `cdcdiag` | Jetson, networking | USB Ethernet transmit state |
-| `clocks [emc <MHz>]` | Jetson | Memory and GPU clock rates; `emc` requests a memory clock floor |
+| `clocks [fixed\|auto\|emc <MHz>]` | Jetson | [Clock rates and clock mode](#clocks) |
 | `csidiag` | Jetson | Capture one IMX219 frame |
 | `hspdiag` | Jetson | HSP mailbox and BPMP doorbell state |
 | `imx219` | Jetson | Power the camera sensor and read its ID |
@@ -466,6 +466,74 @@ were there before the upload.
 The three `use` switches are off at boot. Only Jetson has a GPU driver that
 runs compute, so on other ARM64 platforms work stays on the CPU. See
 [`gpu-compute.md`](gpu-compute.md).
+
+### clocks (Jetson)
+
+```
+clocks
+clocks fixed | auto
+clocks emc <MHz>
+```
+
+`clocks` prints the clock mode, how often a clock changed since the mode was set,
+what the clock governor is doing and why, the speed of each CPU measured over
+2 ms and the clock it asks for, the memory (EMC) and GPU rates BPMP reports, and
+the counters of the EMC check.
+
+| Mode | CPU | GPU | EMC | Set by |
+|------|-----|-----|-----|--------|
+| auto (after boot) | 730 MHz, 1728 MHz during inference or while a CPU is busy | 306 MHz, 1020 MHz during inference | 204 MHz, 3199 MHz during inference or while a CPU is busy | `clocks auto` |
+| fixed | 1728 MHz | 1020 MHz | 3199 MHz | `clocks fixed` |
+| manual | as it was, or as `cpu ndiv` set it | as it was | as it was, or the requested rate as BPMP rounds it | `clocks emc <MHz>`, `cpu ndiv <n>` |
+
+Inference means a language model prompt, an ONNX inference or an `slm` GPU check
+(`outcheck`, `gpu opcheck`, `gpu actdiff`, `gpu smoke`, `gpu golden`, `gpu
+profile`). Loading or launching a model raises the CPU and the EMC like a busy
+CPU, but at once. A CPU is busy when it is at least 90 % loaded for 500 ms at the
+low clocks, and stays busy until its load is under 20 % at the high ones, so
+other work runs at the low clocks for its first 0.5 to 1 s.
+
+The clocks go down after a hold: 1 s after the last inference or model load, and
+1 s or more after the last busy CPU. That one doubles each time a CPU is busy
+again within 10 s of the lowering, up to 30 s, and is 1 s again after a longer
+pause. Work that the memory clock makes more than four times faster is busy at the
+low clocks and not at the high ones, and without the longer hold the clocks would
+change every second or two for as long as it runs.
+
+The 204 MHz are a minimum: after memory traffic BPMP keeps the EMC higher for a
+few seconds, and `clocks` says so next to the rate.
+
+The `because` line names the reason for the clocks: the inferences and model
+loads running, the busy CPUs by number, the hold, or the mode. `top` shows what
+runs on a busy CPU. The `cpu load` line has the load of each CPU, in percent of
+the time between the governor's last two looks, 0.5 s or more. A `-` is a CPU that
+is not measured. The hold at its end is the one of the last busy CPU, 0 if there
+was none: the next one is twice as long within 10 s, and 1 s later than that.
+
+Latency figures need `clocks fixed`. A short benchmark does not load a CPU for
+long enough to raise the clocks: `bench context 1 1000` reads 161-162 ns in fixed
+mode and 365-367 ns in auto mode (jetson-nano-1, one boot, 2026-12-22).
+
+The scheduling and eviction policies on the GPU don't raise the clocks, so their
+latencies are measured in fixed mode. The scheduler policy (`sched policy
+ai_mlp`, `gpu use sched on`, off by default) took 682-683 µs per dispatch on
+average at idle clocks and 148 µs in fixed mode, 4.6 times less (jetson-nano-1,
+one boot, 2026-12-22, two runs of 48-49 dispatches each).
+
+`clocks fixed` returns only when all three clocks read back at their high rate,
+the CPU's on every core. If one does not follow, it prints `FAILED` and the mode
+is not fixed. A benchmark in fixed mode is valid if `clocks` still
+shows 0 clock changes afterwards. That number counts the governor's own changes
+and the EMC drops that the check every 2 s finds. It does not count a GPU clock
+that something else changed; the rates `clocks` prints show that, if it is still
+so when they are read.
+
+The governor makes every one of these changes, so `clocks fixed`, `clocks auto`,
+`clocks emc <MHz>` and `cpu ndiv <n>` need it running. Without it they print
+`FAILED` and why. Only `cpu ndiv` also works if there has been no governor since
+boot.
+
+How it works: [jetson-bringup.md](jetson-bringup.md#clock-governor-39).
 
 ### nvgpu (Jetson)
 

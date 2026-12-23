@@ -1,0 +1,22 @@
+boot 1 qwen  p1    decode         62.59  bar >= 61.98  PASS
+boot 1 qwen  p1    first token    68.00  bar <= 71     PASS
+boot 1 qwen  L512  decode         61.82  bar >= 61.21  PASS
+boot 1 qwen  L512  first token   481.00  bar <= 484    PASS
+boot 1 qwen  L2048 decode         58.91  bar >= 58.35  PASS
+boot 1 qwen  L2048 first token  1973.00  bar <= 1974   PASS
+boot 1 llama p1    decode         73.23  bar >= 72.69  PASS
+boot 1 llama p1    first token    83.00  bar <= 87     PASS
+boot 1 llama L512  decode         61.65  bar >= 61.22  PASS
+boot 1 llama L512  first token   676.00  bar <= 679    PASS
+boot 1 llama L2048 decode         38.72  bar >= 38.45  PASS
+boot 1 llama L2048 first token  5906.00  bar <= 5924   PASS
+slmos-1.txt text qwen @prompt:p1.txt:256: PASS
+slmos-1.txt text qwen @prompt:L512.txt:256: PASS
+slmos-1.txt text qwen @prompt:L2048.txt:256: PASS
+slmos-1.txt text llama @prompt:llama32/p1.txt:256: PASS
+slmos-1.txt text llama @prompt:llama32/L512.txt:256: PASS
+slmos-1.txt text llama @prompt:llama32/L2048.txt:256: PASS
+opcheck lm_head rows=1 ok 1912 us  bar 1800 to 2300 PASS
+opcheck lm_head rows=1 ok 2151 us  bar 1800 to 2300 PASS
+confirm: PASS
+exit 0

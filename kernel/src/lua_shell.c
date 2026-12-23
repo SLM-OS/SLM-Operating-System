@@ -9,8 +9,32 @@
 #include "shell_session.h"
 #include "debug.h"
 
-#include "../lib/lua/src/lua.h"      /* lua_newtable, lua_rawseti, lua_setglobal */
+#include "../lib/lua/src/lua.h"      /* lua_newtable, lua_setglobal, lua_pcall */
 #include <stddef.h>
+
+struct lua_arg_list {
+    int argc;           /* 0: no `arg` table */
+    char **argv;
+};
+
+/* lua_pcall body: set the global `arg` from the struct lua_arg_list, as a
+ * standalone Lua interpreter does (arg[0] = script path, arg[1..] = extra
+ * args), or to nil. Persistent per-session Lua states must not leak argv
+ * from a prior script or -e run. */
+static int set_arg_global(lua_State *L) {
+    const struct lua_arg_list *args = lua_touserdata(L, 1);
+    if (args->argc == 0) {
+        lua_pushnil(L);
+    } else {
+        lua_newtable(L);
+        for (int i = 1; i < args->argc; i++) {
+            lua_pushstring(L, args->argv[i]);
+            lua_rawseti(L, -2, i - 1);
+        }
+    }
+    lua_setglobal(L, "arg");
+    return 0;
+}
 
 /**
  * lua [script] - Run Lua script or enter REPL
@@ -41,29 +65,29 @@ static int cmd_lua_common(int argc, char *argv[], bool admin) {
 
     int rc = 0;
 
-    /* Each invocation gets a fresh `arg` view. Persistent per-session
-     * Lua states must not leak argv from a prior script or -e run. */
-    lua_pushnil(L);
-    lua_setglobal(L, "arg");
-
-    if (argc == 1) {
+    const bool inline_code = argc >= 3 && argv[1][0] == '-' && argv[1][1] == 'e';
+    struct lua_arg_list args = {
+        .argc = argc >= 2 && !inline_code ? argc : 0,
+        .argv = argv,
+    };
+    /* Protected: out of Lua memory must fail the command, not end the
+     * shell task (#1696). */
+    lua_pushcfunction(L, set_arg_global);
+    lua_pushlightuserdata(L, &args);
+    if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
+        const char *msg = lua_slm_geterror(L);
+        shell_printf("Failed to set the Lua arguments: %s\n",
+                     msg ? msg : "(unknown)");
+        lua_pop(L, 1);
+        rc = -1;
+    } else if (argc == 1) {
         /* No arguments - enter REPL */
         lua_slm_repl(L);
-    } else if (argc >= 3 && argv[1][0] == '-' && argv[1][1] == 'e') {
+    } else if (inline_code) {
         /* -e "code" - execute code */
         rc = lua_slm_dostring(L, argv[2]) == 0 ? 0 : -1;
     } else if (argc >= 2) {
-        /* Filename + optional positional args. Populate Lua's `arg`
-         * global with argv[2..argc-1] so scripts like demo_hailo.lua
-         * can read `arg[1]`, `arg[2]`, ... just like a standalone
-         * Lua interpreter. arg[0] holds the script path. */
-        lua_newtable(L);
-        for (int i = 1; i < argc; i++) {
-            lua_pushstring(L, argv[i]);
-            lua_rawseti(L, -2, i - 1);  /* arg[0] = script path,
-                                           arg[1..] = extra args */
-        }
-        lua_setglobal(L, "arg");
+        /* Filename + optional positional args */
         if (lua_slm_dofile(L, argv[1]) != 0) {
             /* File loading failed - try as inline code */
             rc = lua_slm_dostring(L, argv[1]) == 0 ? 0 : -1;

@@ -103,12 +103,23 @@ bool mrq_is_ready(void);
  *   -1         Not initialised.
  *   -2         TX channel busy (prior frame not yet acknowledged).
  *   -3         TX commit rejected (typically wrong IVC state).
- *   -4         Timed out waiting for response.
+ *   -4         Timed out waiting for response, or a request that timed
+ *              out before still has no response: then this one was not
+ *              sent. Only the first caller after a timeout waits for
+ *              that response; the others get -4 at once.
  *   -5         RX consume failed.
  */
 int mrq_send(uint32_t mrq,
              const void *tx_data, uint32_t tx_len,
              void *rx_data, uint32_t rx_len,
              int32_t *err_out);
+
+/* mrq_send() with its own time limit in place of 100 ms. IRQs are off on this
+ * CPU for as long as it waits, so only for requests BPMP answers slowly. No
+ * caller in the kernel yet: it is here for the GPU work on another branch. */
+int mrq_send_timeout(uint32_t mrq,
+                     const void *tx_data, uint32_t tx_len,
+                     void *rx_data, uint32_t rx_len,
+                     int32_t *err_out, uint32_t timeout_us);
 
 #endif /* DRIVERS_BPMP_MRQ_H */

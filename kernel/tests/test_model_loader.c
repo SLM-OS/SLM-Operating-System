@@ -74,6 +74,40 @@ static void test_model_count_after_init(void)
     TEST_ASSERT_EQUAL_UINT32(0, count);
 }
 
+/*
+ * #1700: an initializer that declares more elements than it carries is
+ * refused at load. y = MatMul(x, w), x is [1, 1], w is FP32 with one value;
+ * dim is the first dimension of w ([dim, 1]). The host tests in
+ * runtime/src/loader/registry.rs cover the other cases.
+ */
+static int load_matmul_model(uint8_t dim)
+{
+    const uint8_t onnx[] = {
+        0x3A, 0x4E,                                     /* graph */
+        0x0A, 0x11, 0x0A, 0x01, 'x', 0x0A, 0x01, 'w',   /* node */
+        0x12, 0x01, 'y', 0x22, 0x06, 'M', 'a', 't', 'M', 'u', 'l',
+        0x2A, 0x0F, 0x08, dim, 0x08, 0x01, 0x10, 0x01,  /* initializer w */
+        0x22, 0x04, 0x00, 0x00, 0x80, 0x3F, 0x42, 0x01, 'w',
+        0x5A, 0x13, 0x0A, 0x01, 'x', 0x12, 0x0E, 0x0A, 0x0C, 0x08, 0x01,
+        0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x01,
+        0x62, 0x13, 0x0A, 0x01, 'y', 0x12, 0x0E, 0x0A, 0x0C, 0x08, 0x01,
+        0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x01,
+    };
+    return rust_model_load("shape_test", onnx, sizeof(onnx));
+}
+
+static void test_model_load_shape_mismatch(void)
+{
+    int idx = load_matmul_model(1);
+    TEST_ASSERT_TRUE(idx >= 0);
+    TEST_ASSERT_EQUAL_INT(0, rust_infer_and_print((uint32_t)idx));
+    TEST_ASSERT_EQUAL_INT(0, rust_model_unload((uint32_t)idx));
+
+    TEST_ASSERT_EQUAL_INT(-1, load_matmul_model(2));
+    TEST_ASSERT_EQUAL_INT(-1, load_matmul_model(127));
+    TEST_ASSERT_EQUAL_UINT32(0, rust_model_count());
+}
+
 /* ============================================================================
  * Test Suite Runner
  * ============================================================================ */
@@ -100,6 +134,7 @@ int test_suite_model_loader(void)
     RUN_TEST(test_model_find_null);
     RUN_TEST(test_model_unload_invalid_index);
     RUN_TEST(test_model_count_after_init);
+    RUN_TEST(test_model_load_shape_mismatch);
 
     failures += UnityEnd();
 
