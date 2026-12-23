@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: boot.sh <ip> <sha9> <outdir>
 set -u
-W=/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Qwen-time-to-first-token
+W=~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Qwen-time-to-first-token
 SH="python3 $W/scripts/bench/slmos_shell.py $1"; T=$W/docs/evidence/ttft-1744/kernels/tools; P=$W/scripts/bench/prompts; O=$3; mkdir -p $O
 for i in $(seq 1 30); do nc -z -w2 $1 2323 && break; sleep 2; done; sleep 2
 $SH $O/start.txt 60 "kernel status" "clocks fixed" "@sleep:1" "clocks"
