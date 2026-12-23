@@ -347,8 +347,8 @@ uint32_t sched_get_isolated_cores(void);
  *
  * A READY task is moved to the new CPU (sched_migrate_task). If it is in
  * another mover's hands (a steal, rebalance or wake between dequeue and
- * enqueue) the move is retried for up to SCHED_AFFINITY_TRANSIT_US. A
- * READY task on no queue and in nobody's transit (created and not queued
+ * enqueue) the move is retried for up to SCHED_AFFINITY_TRANSIT_US, and
+ * once more after that. A READY task on no queue and in nobody's transit (created and not queued
  * yet, or taken off its queue by its owner) is not moved: the affinity is
  * recorded, its owner's enqueue places it by it, and the call returns 0.
  *
