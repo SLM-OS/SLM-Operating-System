@@ -704,6 +704,10 @@ static void test_timer_running_after_boot(void)
 }
 
 #if CONFIG_WORK_STEALING
+#ifdef CONFIG_AI_SCHEDULER
+#include "../sched/ai/runtime_model.h"   /* sched_model_clear */
+#endif
+
 /* ============================================================================
  * Work-stealing integration test (#59 Phase B)
  *
@@ -775,11 +779,17 @@ static void test_work_stealing_distributes_load(void)
      * if tasks never left the owner, stealing is broken.
      *
      * 5 of 8 attempts must succeed. With stealing broken an attempt can
-     * still succeed, because sched_rebalance_tick() moves a task now and
-     * then: on QEMU at most 1 of 8 did, and all 8 with stealing working
-     * (#1747). `distinct` is a secondary diagnostic in the Pi 5 ws-diag
-     * dump.
+     * still succeed, because sched_rebalance_tick() moves a task once per
+     * interval: at the default 100 ticks at most 1 of 8 did on QEMU, and
+     * all 8 with stealing working (#1747). A shorter interval lets the
+     * balancer alone pass the test, so a rebalance blob left active by an
+     * earlier test is cleared first. This detects stealing that moves
+     * nothing, not stealing that works only part of the time.
+     * `distinct` is a secondary diagnostic in the Pi 5 ws-diag dump.
      */
+#ifdef CONFIG_AI_SCHEDULER
+    TEST_ASSERT_EQUAL_INT(0, sched_model_clear(SCHED_MODEL_KIND_REBALANCE));
+#endif
     const int ATTEMPTS = 8;
     const int REQUIRED_SUCCESSES = 5;
     const uint32_t OWNER_CPU = 1;
