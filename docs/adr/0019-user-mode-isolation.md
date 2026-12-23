@@ -567,7 +567,9 @@ Other inputs:
   stage 4. Lab scripts need the `NET_KERNEL_SHELL=ON` image or the serial console.
 - Claims are bounded: until stage 5 a bug in lwIP, telnet or SSH parsing is still a
   kernel bug, and kernel memory stays writable and executable at once, which makes any
-  kernel bug easier to exploit. Making it write-xor-execute is separate work under #29.
+  kernel bug easier to exploit. Making it write-xor-execute is separate work, now under
+  way as #1693: memory outside the kernel image is no longer executable, and the image
+  itself (text read-only, data not executable) is that issue's second part.
 - Each process costs memory: a 256 KB kernel stack per task and its page tables; 3.4
   has the budget for model processes, and limits them to four at a time.
 - A conversation can end without the user asking: a session idle for five minutes loses
