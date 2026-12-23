@@ -1620,18 +1620,23 @@ static void test_set_affinity_in_transit(void)
  * attempt and then returned 1 with T queued since long.
  *
  * The interrupt has to be taken right after a failed attempt. An attempt takes
- * T's wait_lock with IRQs masked. The actor holds that lock when it sends the
- * SGI, so CPU 0 waits in an attempt and takes the SGI at its end. An iteration
- * counts as a hit if CPU 0 had not taken the SGI when the lock was released.
+ * T's wait_lock with IRQs masked. The actor holds that lock from before the
+ * call until it has sent the SGI, so CPU 0 waits in its first attempt and takes
+ * the SGI at its end. An iteration counts as a hit if CPU 0 had not taken the
+ * SGI when the lock was released.
  *
  * If a loaded host lets the SGI through only after the retry time, the last
  * attempt may be over, and rc 1 is right (`late`). An SGI taken before the call
- * proves nothing (`early`). Such iterations are repeated.
+ * proves nothing (`early`). Such iterations are repeated. A slow host may stop
+ * at one hit; the boards must have them all.
  * ---------------------------------------------------------------------------- */
 #define S3_HOLD_UP_SGI      6u
 #define S3_HOLD_UP_HITS     6u      /* wanted */
 #define S3_HOLD_UP_ITERS    60u     /* at most */
+#define S3_HOLD_UP_S        5u      /* then one hit is enough */
 
+static volatile uint32_t s3_hold_up_locked; /* the actor holds T's wait_lock */
+static volatile uint32_t s3_hold_up_calling; /* CPU 0 makes the call now */
 static volatile uint32_t s3_hold_up_in;     /* the handler runs */
 static volatile uint32_t s3_hold_up_out;    /* T is queued: it may end */
 static volatile uint32_t s3_hold_up_masked; /* the SGI waited for the lock */
@@ -1651,9 +1656,11 @@ static void s3_act_enqueue_in_hold_up(void)
 {
     bool ok;
     irq_flags_t flags = task_wait_lock_inspect(s3_act_task);
-    s3_spin_us(1000u);      /* longer than the caller's longest back-off */
+    S3_ST(&s3_hold_up_locked, 1u);
+    S3_SPIN_UNTIL(ok, S3_LD(&s3_hold_up_calling) != 0, 10000000u);
+    s3_spin_us(20u);        /* the caller waits for the lock */
     gic_send_sgi(S3_HOLD_UP_SGI, 0);
-    s3_spin_us(100u);       /* the SGI arrives */
+    s3_spin_us(50u);        /* the SGI arrives */
     S3_ST(&s3_hold_up_masked, S3_LD(&s3_hold_up_in) == 0 ? 1u : 0u);
     task_wait_unlock(s3_act_task, flags);
     S3_SPIN_UNTIL(ok, S3_LD(&s3_hold_up_in) != 0, 10000000u);
@@ -1678,7 +1685,11 @@ static void test_set_affinity_held_up(void)
     uint32_t hits = 0, late = 0, early = 0, it;
     const uint64_t span = timer_get_frequency() *
                           (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
+    const uint64_t begun = timer_get_count();
     for (it = 0; actor && it < S3_HOLD_UP_ITERS && hits < S3_HOLD_UP_HITS; it++) {
+        if (hits != 0 && timer_get_count() - begun > S3_HOLD_UP_S * timer_get_frequency()) {
+            break;
+        }
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
                                                    NULL, TASK_PRIORITY_LOW);
         if (!t) {
@@ -1694,8 +1705,14 @@ static void test_set_affinity_held_up(void)
         S3_ST(&s3_hold_up_out, 0u);
         s3_act_task = t;
         S3_ST(&s3_act_cpu, 3u);
+        S3_ST(&s3_hold_up_locked, 0u);
+        S3_ST(&s3_hold_up_calling, 0u);
         uint32_t r = s3_act_go(s3_act_enqueue_in_hold_up);
+        bool locked;
+        S3_SPIN_UNTIL(locked, S3_LD(&s3_hold_up_locked) != 0, 10000000u);
+        setup_fail += locked ? 0u : 1u;
         uint64_t called = timer_get_count();
+        S3_ST(&s3_hold_up_calling, 1u);
         int rc = sched_set_task_affinity(t, 2);
         if (!s3_act_wait(r, 20000000u) || S3_LD(&s3_hold_up_in) == 0) {
             setup_fail++;
@@ -1736,6 +1753,7 @@ static void test_set_affinity_held_up(void)
     TEST_ASSERT_TRUE_MESSAGE(hits != 0, "no interrupt right after a failed attempt");
 #if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
     TEST_ASSERT_EQUAL_UINT32(0, late);          /* no host to hold up the mover */
+    TEST_ASSERT_EQUAL_UINT32(S3_HOLD_UP_HITS, hits);
 #endif
 }
 #endif
