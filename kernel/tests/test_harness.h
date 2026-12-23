@@ -69,6 +69,9 @@ int test_suite_slm_dispatch_stats(void);
  * logits and greedy tokens through the production FFI. All platforms. */
 int test_suite_slm_golden(void);
 
+/* SLM weight pager (#1534): shell verb, SD card source, greedy tokens. */
+int test_suite_slm_pager(void);
+
 /* Priority inheritance mutex tests */
 int test_suite_pi_mutex(void);
 int test_suite_sched_lifecycle(void);
