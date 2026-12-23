@@ -23,10 +23,11 @@ check() {   # check <what> <command>...
     fi
 }
 
-# Fake QEMU: runs for 2 s.
+# Fake QEMU: runs for 2 s, and for as long as the file "hold" exists.
 cat > "$WORK/qemu" <<EOF
 #!/bin/sh
 echo + >> "$WORK/events"
+while [ -e "$WORK/hold" ]; do sleep 0.1; done
 sleep 2
 echo - >> "$WORK/events"
 EOF
@@ -34,28 +35,49 @@ chmod +x "$WORK/qemu"
 
 # run <TEST_CONCURRENCY> [timeout s]: a recipe as make runs it (/bin/sh -c)
 run() {
-    TEST_CONCURRENCY=$1 /bin/sh -c ". '$SLOT'; timeout ${2:-20} '$WORK/qemu' > '$WORK/out' 2>&1"
+    TEST_CONCURRENCY=$1 /bin/sh -c ". '$SLOT'; timeout ${2:-60} '$WORK/qemu' > '$WORK/out' 2>&1"
+}
+# wait_lines <count> <pattern> <file>: until the file has that many matching
+# lines. Gives up after 30 s; the checks then say what is missing.
+wait_lines() {
+    local i
+    for ((i = 0; i < 300; i++)); do
+        [ "$(grep -c "$2" "$3")" -ge "$1" ] && return
+        sleep 0.1
+    done
 }
 # peak: the most fake QEMUs that ran at once
 peak() { awk '/\+/ { n++; if (n > m) m = n } /-/ { n-- } END { print m + 0 }' "$WORK/events"; }
 
-# batch <TEST_CONCURRENCY> <runs>: runs in parallel; OKS = how many exited 0
+# batch <TEST_CONCURRENCY> <runs> [first]: runs in parallel; OKS = how many
+# exited 0. With [first], that many runs hold their slots until the others
+# have printed the waiting message. The others start once the first QEMUs run:
+# a slot's lock is taken a moment before its holder's name is in the file, and
+# the name is there before QEMU starts (#1768).
 batch() {
-    local i pids=()
+    local i pids=() first=${3:-0}
     : > "$WORK/events"
     : > "$WORK/err"
     OKS=0
+    [ "$first" -eq 0 ] || touch "$WORK/hold"
     for ((i = 0; i < $2; i++)); do
+        if [ "$first" -gt 0 ] && [ "$i" -eq "$first" ]; then
+            wait_lines "$first" + "$WORK/events"
+        fi
         run "$1" 2>> "$WORK/err" &
         pids+=($!)
     done
+    if [ "$first" -gt 0 ]; then
+        wait_lines $(($2 - first)) "if that process is gone" "$WORK/err"
+        rm "$WORK/hold"
+    fi
     for i in "${pids[@]}"; do
         wait "$i" && OKS=$((OKS + 1))
     done
 }
 
 echo "qemu-slot: the limit"
-batch 2 4
+batch 2 4 2
 check "4 runs with 2 slots: 2 at a time (peak $(peak))" [ "$(peak)" = 2 ]
 check "  all pass" [ "$OKS" = 4 ]
 check "  a waiting run says so" grep -q "all 2 QEMU test slots .* waiting" "$WORK/err"
