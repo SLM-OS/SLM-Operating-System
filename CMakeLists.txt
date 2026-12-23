@@ -1117,9 +1117,9 @@ set(KERNEL_SOURCES
     # logs and exits, used by the `usertest` shell command.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/user_smoke.c>
 
-    # ELF loader for EL0 user-mode tasks. Companion to elf.c which
-    # loads ELFs into kernel space; this variant maps PT_LOAD
-    # segments into a per-task user L1 with the right RWX bits.
+    # ELF loader for EL0 user-mode tasks: maps PT_LOAD segments
+    # into a per-task user L1 with the right RWX bits. elf.c has
+    # the header check it uses.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/src/elf_user.c>
 
     # Semihosting (for QEMU test exit)
@@ -1994,7 +1994,7 @@ set_source_files_properties(
 # ============================================================================
 # EL0 hello ELF (user/hello/) — built stand-alone with the ARM64
 # toolchain and embedded into the kernel image via .incbin so the
-# `elftest` shell command can load it without a filesystem.
+# `run hello` and `userelf` can load it without a filesystem.
 # ============================================================================
 #
 # Built only on ARM64 platforms (the EL0 path is not yet wired on

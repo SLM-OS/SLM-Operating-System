@@ -482,11 +482,9 @@ typedef void (*task_entry_t)(void *arg);
 #define TASK_STACK_CANARY_PATTERN 0xDEADBEEFCAFEBABEULL
 
 /* Initialize the canary at stack bottom. Called from
- * `task_create_with_priority` (the standard path) and from
- * `elf_create_task_with_args` (the ELF-loader path that bypasses
- * task_create). Any future task-creation path that assigns
- * stack_base directly must also call this so cmd_canary and the
- * panic-time inventory cover those tasks too. */
+ * `task_create_with_priority`. Any future task-creation path that
+ * assigns stack_base directly must also call this so cmd_canary and
+ * the panic-time inventory cover those tasks too. */
 void task_canary_init(struct task *task);
 
 /* Verify a single task's canary. Returns 0 if intact, 1 if broken.
@@ -830,7 +828,7 @@ void task_sleep_link_running_for_test(struct task *t, uint64_t deadline);
  * new task: a reused slot still linked there is woken by the next
  * task_wake_sleepers() (its wake_time_ns is 0) and queued a second time,
  * and its cleared sleep_next cuts the sleepers behind it off the list.
- * task_exit() and task_alloc()/task_create*() check and record each such
+ * task_exit() and task_create*() check and record each such
  * slot here; tests print the records.
  */
 #define TASK_SLOT_DIAG_EXIT   1u   /* exiting while linked */

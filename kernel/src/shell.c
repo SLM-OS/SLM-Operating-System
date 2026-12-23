@@ -153,8 +153,8 @@ const shell_cmd_t builtin_commands[] = {
     {"msg",       cmd_msg,       "Message router (send/list/subscribe)",                     true, SHELL_CAT_COMPONENTS},
 
     /* --- Scripting & programs --- */
-    {"elftest", cmd_elftest, "Test ELF loader",                                              true, SHELL_CAT_SCRIPTING},
-    {"run",     cmd_run,     "Run a program (run <name>)",                                   true, SHELL_CAT_SCRIPTING},
+    {"elftest", cmd_elftest, "Test the ELF header check",                                    true, SHELL_CAT_SCRIPTING},
+    {"run",     cmd_run,     "Run a program in user mode (run <name>)",                      true, SHELL_CAT_SCRIPTING},
 
     /* --- Hardware control & diagnostics ---
      * Alphabetized strictly by name, with #if gates inline per-entry. The

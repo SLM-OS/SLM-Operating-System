@@ -3787,7 +3787,7 @@ static int l_try_getc(lua_State *L) {
  * slm.shell_exec(cmd) - Run a shell command string and return its exit code.
  *
  * Dispatches `cmd` through the same parser the shell REPL uses, so anything
- * the user could type (e.g. "bench smp", "tasks", "run test") works from
+ * the user could type (e.g. "bench smp", "tasks", "run hello") works from
  * Lua. Output goes to UART as it normally would. Returns the command's
  * integer return value, or -1 if the command was not found / line too long.
  *

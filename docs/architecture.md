@@ -446,7 +446,8 @@ through it never completes and the work is shelved: [`hailo.md`](hailo.md).
   are embedded when `EMBED_DEMO_SCRIPTS=ON`. ADR 0013; `docs/lua.md`.
 - **User space.** Static ARM64 ELF tasks at EL0 (`kernel/src/elf_user.c`,
   `kernel/src/syscall.c`, `kernel/arch/arm64/user_entry.S`; sample program
-  `user/hello/`). Kernel-mode ELF loading in `kernel/src/elf.c`.
+  `user/hello/`, started with `run hello`). `kernel/src/elf.c` checks ELF
+  headers; no ELF program runs in kernel mode (#1693).
 - **Components.** C helpers in `kernel/src/component.c` and
   `component_runtime.c`, registry in `runtime/src/component/`. Detail:
   `docs/tutorials/component.md`, `docs/component-isolation.md`.
@@ -569,8 +570,9 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   `exceptions.c`, `user_entry.S`). What is planned is the split itself:
   the kernel moved out of the user tables to a high-VA TTBR1_EL2 mapping,
   PAN on with checked user copies (#29), and the shell verbs moved to
-  user-space ELF programs (ADR 0012). Today the only EL0 ELF consumer is
-  the `userelf` verb (`cmd_userelf` in `kernel/src/shell_sys.c`).
+  user-space ELF programs (ADR 0012). Today the only EL0 ELF consumers
+  are the verbs `run` (`cmd_run` in `kernel/src/shell_exec.c`) and `userelf`
+  (`cmd_userelf` in `kernel/src/shell_sys.c`), both with one small program.
   [ADR 0019](adr/0019-user-mode-isolation.md) (proposed, not started) gives the
   staged design; it does not need the TTBR1 move first.
 - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path
