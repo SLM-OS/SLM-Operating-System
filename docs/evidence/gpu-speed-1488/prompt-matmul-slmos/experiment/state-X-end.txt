@@ -1,0 +1,20 @@
+===== 2026-12-23T00:39:09Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222234024, sha 776e93f7)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)
+===== 2026-12-23T00:39:09Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 667 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (245 B, 0.0 s, prompt)
+===== 2026-12-23T00:39:09Z cmd: thermal
+thermal
+thermal (C): cpu=60.7 gpu=62.5 soc0=60.6 soc1=60.5 soc2=60.2 tj=62.5
+slmos> 
+===== end (86 B, 0.0 s, prompt)

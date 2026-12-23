@@ -297,6 +297,27 @@ switch the fields, two runs each way, µs:
   so 100 KB would be enough; NVK's rule counts warps only, allows three, and
   gives 132.
 
+**Time to first token** on jetson-nano-2, ms, 2026-12-22 to 23 UTC, one boot
+per column, median of runs 2 to 6. The last column is commit `4715629d`, from
+before main was merged in again:
+
+| Model | Prompt tokens | Without these kernels | Fields 0 | Predicted, fields set | Fields set |
+|---|---|---|---|---|---|
+| Qwen2.5-1.5B | 64 | 68 | 63 | 53 | 55 |
+| Qwen2.5-1.5B | 512 | 481 | 442 | 362 | 374 |
+| Qwen2.5-1.5B | 2048 | 1972 | 1820 | 1500 | 1545 |
+| Llama-3.2-1B | 66 | 76 | 62 | 56 | 56 |
+| Llama-3.2-1B | 512 | 387 | 275 | 224 | 226 |
+| Llama-3.2-1B | 2048 | 1579 | 1130 | 925 | 936 |
+
+Decode did not change. Qwen misses the prediction by about 3 %, 1.45 ms per
+64-row step; with the fields set on every launch it was faster (366 ms at 512
+tokens). An untested lead: launches with different settings may not share an
+SM, and on Qwen `attn_k` and `attn_v`, which run without a barrier next to
+`attn_q`, leave the fields at 0. Llama with the fields at 0 gained 14.0 ms per
+step where its kernel times add up to 16.3; that is unexplained too. Both are
+in #1744. Raw logs: `docs/evidence/gpu-speed-1488/prompt-matmul-slmos/`.
+
 Measured on jetson-nano-2 under JetPack (`run-mm-bs16-bench.sh`, 2026-12-22,
 GPC 1020 MHz, EMC 3199 MHz, L2 scrubbed before each launch, median of 21), at
 64 rows, and the range of the ratio over 64, 40, 24, 16 and 9 rows:
