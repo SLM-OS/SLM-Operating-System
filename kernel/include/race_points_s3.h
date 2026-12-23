@@ -47,4 +47,8 @@
  * scheduler_add_task_to_cpu queues it on the idle CPU. */
 #define RI_S3_REBALANCE_IN_HAND  407u
 
+/* cpu_par.c post(): the owner has taken a sleeping worker's `asleep`, before
+ * it wakes the worker (#1772: the owner killed in between). */
+#define RI_S3_PAR_WAKE           408u
+
 #endif /* SLMOS_RACE_POINTS_S3_H */

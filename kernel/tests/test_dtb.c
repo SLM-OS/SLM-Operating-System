@@ -13,6 +13,9 @@
 
 #include "unity.h"
 #include "../include/dtb.h"
+#include "../include/rng.h"
+#include "../include/boot_source.h"
+#include "../include/platform.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -519,10 +522,391 @@ static void test_blob_range_rejects_oversized_totalsize(void)
     TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_parse(g_test_dtb, &info));
     TEST_ASSERT_FALSE(dtb_get_blob_range(&addr, &size));
 
-    /* With no boot blob to re-parse (QEMU), the test blob stays current
-     * after this suite: leave it with its real size. */
+    /* Leave the test blob with its real size, in case there is no boot
+     * blob to re-parse (a QEMU boot whose DTB was not found, #1788) and
+     * it stays current after this suite. */
     set_test_totalsize(real_total);
     TEST_ASSERT_TRUE(dtb_get_blob_range(&addr, &size));
+}
+
+/* ============================================================================
+ * Candidate checks (dtb_check_header / dtb_check_struct) and the QEMU boot
+ * blob (#1788). QEMU enters an ELF with x0 = 0; dtb_qemu_find_boot_blob
+ * finds QEMU's DTB in memory, and these checks are all that stand between
+ * whatever is at that address and the parser.
+ * ============================================================================ */
+
+/* Header of a plausible blob at physical `pa`: 1 MB totalsize, blocks as
+ * QEMU 8.2's virt DTB lays them out. */
+#define CAND_REGION_LO 0x0ull
+#define CAND_REGION_HI 0x08000000ull
+static void fill_candidate(struct fdt_header *hdr)
+{
+    fill_header(hdr, FDT_MAGIC, FDT_VERSION, 0x40, 0x1d14, 0x100000);
+    hdr->off_dt_strings  = cpu_to_be32(0x1d54);
+    hdr->size_dt_strings = cpu_to_be32(0x1cd);
+    hdr->off_mem_rsvmap  = cpu_to_be32(0x30);
+}
+
+static int check_cand(const struct fdt_header *hdr, uint64_t pa,
+                      uint64_t excl_lo, uint64_t excl_hi, uint32_t *used)
+{
+    return dtb_check_header(hdr, pa, CAND_REGION_LO, CAND_REGION_HI,
+                            excl_lo, excl_hi, used);
+}
+
+static void test_candidate_accepts_qemu_layout(void)
+{
+    struct fdt_header hdr;
+    fill_candidate(&hdr);
+    uint32_t used = 0;
+    TEST_ASSERT_EQUAL_INT(FDT_OK, check_cand(&hdr, 0, 0x40000000ull,
+                                             0x42000000ull, &used));
+    /* end of strings 0x1d54 + 0x1cd = 0x1f21, rounded up to 8 */
+    TEST_ASSERT_EQUAL_UINT32(0x1f28, used);
+}
+
+static void test_candidate_rejects_bad_magic_and_version(void)
+{
+    struct fdt_header hdr;
+    uint32_t used = 1;
+    fill_candidate(&hdr);
+    hdr.magic = cpu_to_be32(0x00005A4DU);   /* "MZ": the kernel's own header */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADMAGIC, check_cand(&hdr, 0, 0, 0, &used));
+    TEST_ASSERT_EQUAL_UINT32(0, used);
+    fill_candidate(&hdr);
+    hdr.version = cpu_to_be32(FDT_VERSION - 1);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADVERSION, check_cand(&hdr, 0, 0, 0, &used));
+}
+
+static void test_candidate_rejects_bad_totalsize(void)
+{
+    struct fdt_header hdr;
+    uint32_t used = 0;
+    fill_candidate(&hdr);
+    hdr.totalsize = cpu_to_be32(0);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE, check_cand(&hdr, 0, 0, 0, &used));
+    hdr.totalsize = cpu_to_be32(39);        /* smaller than the header */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE, check_cand(&hdr, 0, 0, 0, &used));
+    hdr.totalsize = cpu_to_be32(DTB_MAX_BLOB_SIZE + 1);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE, check_cand(&hdr, 0, 0, 0, &used));
+    hdr.totalsize = cpu_to_be32(0xFFFFFFFFu);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE, check_cand(&hdr, 0, 0, 0, &used));
+    /* Smaller than its blocks: the strings block would run past the end. */
+    hdr.totalsize = cpu_to_be32(0x1f00);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+}
+
+static void test_candidate_rejects_blob_outside_region(void)
+{
+    struct fdt_header hdr;
+    uint32_t used = 0;
+    fill_candidate(&hdr);
+    /* Last MB of the region fits exactly; one byte further does not. */
+    TEST_ASSERT_EQUAL_INT(FDT_OK,
+                          check_cand(&hdr, CAND_REGION_HI - 0x100000, 0, 0, &used));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE,
+                          check_cand(&hdr, CAND_REGION_HI - 0xFFFFF, 0, 0, &used));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE,
+                          check_cand(&hdr, CAND_REGION_HI, 0, 0, &used));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE,
+                          dtb_check_header(&hdr, 0x1000, 0x2000, 0x8000000,
+                                           0, 0, &used));
+    /* An empty region accepts nothing. */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE,
+                          dtb_check_header(&hdr, 0, 0, 0, 0, 0, &used));
+}
+
+static void test_candidate_rejects_overlap_with_kernel(void)
+{
+    struct fdt_header hdr;
+    uint32_t used = 0;
+    fill_candidate(&hdr);
+    /* Kernel image at [0x200000, 0x400000) inside the region. */
+    TEST_ASSERT_EQUAL_INT(FDT_OK,
+                          check_cand(&hdr, 0x100000, 0x200000, 0x400000, &used));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE,
+                          check_cand(&hdr, 0x100001, 0x200000, 0x400000, &used));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE,
+                          check_cand(&hdr, 0x200000, 0x200000, 0x400000, &used));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE,
+                          check_cand(&hdr, 0x3FFFFF, 0x200000, 0x400000, &used));
+    TEST_ASSERT_EQUAL_INT(FDT_OK,
+                          check_cand(&hdr, 0x400000, 0x200000, 0x400000, &used));
+    /* A blob at the start of RAM, where the kernel is linked. */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE,
+                          dtb_check_header(&hdr, 0x40000000ull, 0x40000000ull,
+                                           0x80000000ull, 0x40000000ull,
+                                           0x41800000ull, &used));
+}
+
+static void test_candidate_rejects_bad_block_offsets(void)
+{
+    struct fdt_header hdr;
+    uint32_t used = 0;
+
+    fill_candidate(&hdr);
+    hdr.off_mem_rsvmap = cpu_to_be32(0x10);  /* inside the header */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+    hdr.off_mem_rsvmap = cpu_to_be32(0x34);  /* not 8-aligned */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+    hdr.off_mem_rsvmap = cpu_to_be32(0x38);  /* no room for the terminator */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+
+    fill_candidate(&hdr);
+    hdr.off_dt_struct = cpu_to_be32(0x42);   /* not 4-aligned */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+
+    fill_candidate(&hdr);
+    hdr.off_dt_struct  = cpu_to_be32(0xFFFFFFF0u);  /* off + size wraps 32 bits */
+    hdr.size_dt_struct = cpu_to_be32(0x100);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+
+    fill_candidate(&hdr);
+    hdr.off_dt_strings = cpu_to_be32(0x100); /* inside the structure block */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+    hdr.off_dt_strings = cpu_to_be32(0x8);   /* inside the header */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADPTR, check_cand(NULL, 0, 0, 0, &used));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADPTR, check_cand(&hdr, 0, 0, 0, NULL));
+}
+
+/* A make_test_dtb blob with /chosen seeds: a valid tree to break. */
+static uint32_t make_seeded_dtb(void)
+{
+    static const uint8_t rng[32] = { 1, 2, 3, 4 };
+    static const uint8_t kaslr[8] = { 9, 8, 7 };
+    struct test_dtb_spec spec = {0};
+    spec.chosen_rng_seed = rng;
+    spec.chosen_rng_seed_len = sizeof(rng);
+    spec.chosen_kaslr_seed = kaslr;
+    spec.chosen_kaslr_seed_len = sizeof(kaslr);
+    return make_test_dtb(g_test_dtb, sizeof(g_test_dtb), &spec);
+}
+
+static uint32_t hdr_field(uint32_t byte_off)
+{
+    const uint8_t *p = g_test_dtb + byte_off;
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+static void put_be32_at(uint32_t byte_off, uint32_t v)
+{
+    uint32_t o = byte_off;
+    emit_u32_be(g_test_dtb, &o, v);
+}
+
+static void test_struct_check_accepts_well_formed(void)
+{
+    make_seeded_dtb();
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_check_struct(g_test_dtb));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADPTR, dtb_check_struct(NULL));
+}
+
+static void test_struct_check_rejects_missing_end(void)
+{
+    make_seeded_dtb();
+    uint32_t off_struct = hdr_field(8), size_struct = hdr_field(36);
+    /* FDT_END is the last word: make it a NOP, so the walk runs off. */
+    put_be32_at(off_struct + size_struct - 4, FDT_NOP);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, dtb_check_struct(g_test_dtb));
+}
+
+static void test_struct_check_rejects_unbalanced_nodes(void)
+{
+    make_seeded_dtb();
+    uint32_t off_struct = hdr_field(8), size_struct = hdr_field(36);
+    /* The root's END_NODE becomes a NOP: FDT_END is reached at depth 1. */
+    put_be32_at(off_struct + size_struct - 8, FDT_NOP);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, dtb_check_struct(g_test_dtb));
+}
+
+static void test_struct_check_rejects_bad_property(void)
+{
+    make_seeded_dtb();
+    uint32_t off_struct = hdr_field(8);
+    /* Layout: BEGIN_NODE "" (8 B), BEGIN_NODE "chosen" (12 B), then the
+     * rng-seed FDT_PROP: token, len, nameoff. */
+    uint32_t prop = off_struct + 8 + 12;
+    TEST_ASSERT_EQUAL_HEX32(FDT_PROP, hdr_field(prop));
+    put_be32_at(prop + 8, hdr_field(32));          /* nameoff = size_strings */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, dtb_check_struct(g_test_dtb));
+
+    make_seeded_dtb();
+    put_be32_at(prop + 4, 0x7FFFFFF0u);            /* len past the block */
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, dtb_check_struct(g_test_dtb));
+}
+
+static void test_struct_check_rejects_unterminated_reserve_map(void)
+{
+    make_seeded_dtb();
+    /* make_test_dtb leaves room for 9 entries before its strings block;
+     * point the map at a non-zero word with no terminator before the
+     * structure block. */
+    uint32_t off_struct = hdr_field(8);
+    for (uint32_t o = hdr_field(16); o < off_struct; o += 4) {
+        put_be32_at(o, 0x1000u);
+    }
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, dtb_check_struct(g_test_dtb));
+}
+
+static void test_candidate_rejects_strings_over_reserve_map(void)
+{
+    struct fdt_header hdr;
+    uint32_t used = 0;
+    fill_candidate(&hdr);
+    hdr.off_dt_strings  = cpu_to_be32(0x30);  /* on the map's terminator */
+    hdr.size_dt_strings = cpu_to_be32(0x10);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, check_cand(&hdr, 0, 0, 0, &used));
+}
+
+static void test_struct_check_rejects_strings_over_reserve_map(void)
+{
+    make_seeded_dtb();
+    /* Point the reserve map at the strings block: the walk finds its
+     * terminator in the zero padding after the names, so the map covers
+     * them. */
+    put_be32_at(16, hdr_field(12));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, dtb_check_struct(g_test_dtb));
+}
+
+/* dtb_find_blob, the search dtb_qemu_find_boot_blob runs, pointed at test
+ * buffers instead of QEMU's addresses (RAM is mapped one-to-one). */
+#define FIND_DST_SIZE 2048u
+static uint8_t g_find_dst[FIND_DST_SIZE] __attribute__((aligned(8)));
+static uint8_t g_not_a_dtb[64] __attribute__((aligned(8)));
+
+static struct dtb_candidate cand_for(const void *buf, uint32_t size)
+{
+    struct dtb_candidate c;
+    c.pa = (uint64_t)(uintptr_t)buf;
+    c.region_lo = c.pa;
+    c.region_hi = c.pa + size;
+    c.where = "test buffer";
+    return c;
+}
+
+static bool dst_all(uint8_t v, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) {
+        if (g_find_dst[i] != v) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void test_find_blob_copies_first_good_candidate(void)
+{
+    uint32_t total = make_seeded_dtb();
+    memset(g_not_a_dtb, 0, sizeof(g_not_a_dtb));
+    struct dtb_candidate cand[2] = {
+        cand_for(g_not_a_dtb, sizeof(g_not_a_dtb)),
+        cand_for(g_test_dtb, sizeof(g_test_dtb)),
+    };
+    int rc[2] = { 99, 99 };
+    memset(g_find_dst, 0xA5, sizeof(g_find_dst));
+
+    const void *got = dtb_find_blob(cand, 2, 0, 0, g_find_dst,
+                                    FIND_DST_SIZE, rc);
+    TEST_ASSERT_EQUAL_PTR(g_find_dst, got);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADMAGIC, rc[0]);
+    TEST_ASSERT_EQUAL_INT(FDT_OK, rc[1]);
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_check_struct(g_find_dst));
+    /* The copy's totalsize is what was copied: at most the source's. */
+    uint32_t copied = ((uint32_t)g_find_dst[4] << 24) |
+                      ((uint32_t)g_find_dst[5] << 16) |
+                      ((uint32_t)g_find_dst[6] << 8) | g_find_dst[7];
+    TEST_ASSERT_TRUE(copied > 40u && copied <= total);
+    TEST_ASSERT_EQUAL_MEMORY(g_test_dtb + 8, g_find_dst + 8, copied - 8);
+}
+
+static void test_find_blob_not_found(void)
+{
+    make_seeded_dtb();
+    memset(g_not_a_dtb, 0, sizeof(g_not_a_dtb));
+    /* The real blob, but in a region that ends one byte too early. */
+    struct dtb_candidate short_region = cand_for(g_test_dtb, hdr_field(4) - 1);
+    struct dtb_candidate cand[2] = {
+        cand_for(g_not_a_dtb, sizeof(g_not_a_dtb)),
+        short_region,
+    };
+    int rc[2] = { 99, 99 };
+    memset(g_find_dst, 0xA5, sizeof(g_find_dst));
+
+    TEST_ASSERT_NULL(dtb_find_blob(cand, 2, 0, 0, g_find_dst,
+                                   FIND_DST_SIZE, rc));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADMAGIC, rc[0]);
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE, rc[1]);
+    TEST_ASSERT_TRUE(dst_all(0xA5, FIND_DST_SIZE));   /* nothing copied */
+
+    /* The kernel-image exclusion: the same blob over an excluded range. */
+    struct dtb_candidate whole = cand_for(g_test_dtb, sizeof(g_test_dtb));
+    TEST_ASSERT_NULL(dtb_find_blob(&whole, 1, whole.pa + 64, whole.pa + 128,
+                                   g_find_dst, FIND_DST_SIZE, rc));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADRANGE, rc[0]);
+}
+
+static void test_find_blob_too_big_for_buffer(void)
+{
+    make_seeded_dtb();
+    struct dtb_candidate c = cand_for(g_test_dtb, sizeof(g_test_dtb));
+    int rc = 99;
+    memset(g_find_dst, 0xA5, sizeof(g_find_dst));
+
+    TEST_ASSERT_NULL(dtb_find_blob(&c, 1, 0, 0, g_find_dst, 64, &rc));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_TOOBIG, rc);
+    TEST_ASSERT_TRUE(dst_all(0xA5, FIND_DST_SIZE));   /* nothing copied */
+}
+
+static void test_find_blob_clears_copy_that_fails_struct_check(void)
+{
+    make_seeded_dtb();
+    uint32_t off_struct = hdr_field(8), size_struct = hdr_field(36);
+    put_be32_at(off_struct + size_struct - 4, FDT_NOP);   /* no FDT_END */
+    struct dtb_candidate c = cand_for(g_test_dtb, sizeof(g_test_dtb));
+    int rc = 99;
+    memset(g_find_dst, 0xA5, sizeof(g_find_dst));
+
+    TEST_ASSERT_NULL(dtb_find_blob(&c, 1, 0, 0, g_find_dst,
+                                   FIND_DST_SIZE, &rc));
+    TEST_ASSERT_EQUAL_INT(FDT_ERR_BADSTRUCT, rc);
+    TEST_ASSERT_TRUE(dst_all(0x00, FIND_DST_SIZE));   /* whole buffer cleared */
+}
+
+/* The fix-proof for #1788: QEMU enters the test kernel (an ELF loaded with
+ * -kernel) with x0 = 0. Before the fix dtb_parse got NULL (code -5) and the
+ * boot RNG got no firmware seed: `rng_seed=0B kaslr_seed=0B`. Runs first in
+ * the suite, while the boot blob is still the parsed one. */
+static void test_qemu_boot_blob_found_and_seeds_absorbed(void)
+{
+#if defined(PLATFORM_QEMU_VIRT)
+    if (boot_source_is_uefi()) {
+        TEST_IGNORE_MESSAGE("UEFI-direct boot: the stub hands the DTB over");
+    }
+    TEST_ASSERT_NOT_NULL_MESSAGE(g_boot_blob,
+        "QEMU boot DTB not found (x0 = 0, #1788)");
+    TEST_ASSERT_TRUE(dtb_get_info()->valid);
+
+    /* The blob is the copy inside the kernel image, never address 0. */
+    extern char _start[], __kernel_end[];
+    uint64_t addr = 0, size = 0;
+    TEST_ASSERT_TRUE(dtb_get_blob_range(&addr, &size));
+    TEST_ASSERT_TRUE(addr >= (uint64_t)(uintptr_t)_start);
+    TEST_ASSERT_TRUE(addr + size <= (uint64_t)(uintptr_t)__kernel_end);
+    TEST_ASSERT_EQUAL_INT(FDT_OK, dtb_check_struct(g_boot_blob));
+
+    struct rng_boot_seeds s;
+    rng_boot_seeds(&s);
+    TEST_ASSERT_TRUE_MESSAGE(s.rng_seed_bytes > 0,
+        "boot RNG absorbed no /chosen rng-seed");
+    TEST_ASSERT_TRUE_MESSAGE(s.kaslr_seed_bytes > 0,
+        "boot RNG absorbed no /chosen kaslr-seed");
+#else
+    TEST_IGNORE_MESSAGE("QEMU virt only");
+#endif
 }
 
 static void test_boot_blob_restored(void)
@@ -538,6 +922,8 @@ int test_suite_dtb(void)
     UnityBegin("DTB Parser Tests");
 
     g_boot_blob = dtb_get_blob();
+
+    RUN_TEST(test_qemu_boot_blob_found_and_seeds_absorbed);
 
     RUN_TEST(test_dtb_validate_rejects_null);
     RUN_TEST(test_dtb_validate_rejects_bad_magic);
@@ -559,6 +945,24 @@ int test_suite_dtb(void)
 
     RUN_TEST(test_blob_range_reports_parsed_blob);
     RUN_TEST(test_blob_range_rejects_oversized_totalsize);
+
+    RUN_TEST(test_candidate_accepts_qemu_layout);
+    RUN_TEST(test_candidate_rejects_bad_magic_and_version);
+    RUN_TEST(test_candidate_rejects_bad_totalsize);
+    RUN_TEST(test_candidate_rejects_blob_outside_region);
+    RUN_TEST(test_candidate_rejects_overlap_with_kernel);
+    RUN_TEST(test_candidate_rejects_bad_block_offsets);
+    RUN_TEST(test_struct_check_accepts_well_formed);
+    RUN_TEST(test_struct_check_rejects_missing_end);
+    RUN_TEST(test_struct_check_rejects_unbalanced_nodes);
+    RUN_TEST(test_struct_check_rejects_bad_property);
+    RUN_TEST(test_struct_check_rejects_unterminated_reserve_map);
+    RUN_TEST(test_candidate_rejects_strings_over_reserve_map);
+    RUN_TEST(test_struct_check_rejects_strings_over_reserve_map);
+    RUN_TEST(test_find_blob_copies_first_good_candidate);
+    RUN_TEST(test_find_blob_not_found);
+    RUN_TEST(test_find_blob_too_big_for_buffer);
+    RUN_TEST(test_find_blob_clears_copy_that_fails_struct_check);
 
     /* Outside RUN_TEST, so it happens even when a test above failed. */
     if (g_boot_blob != NULL) {

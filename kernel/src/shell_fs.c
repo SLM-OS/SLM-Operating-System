@@ -525,8 +525,10 @@ int cmd_write(int argc, char *argv[])
         return -1;
     }
 
-    /* Build content from remaining arguments (with escape translation) */
-    static char content[4096];
+    /* Build content from remaining arguments (with escape translation).
+     * On the stack: the open and the write below can sleep, and another
+     * session may run this command meanwhile (#1703). */
+    char content[4096];
     int pos = shell_build_content(argc, argv, 2, content, (int)sizeof(content));
     if (pos < 0) {
         shell_printf("write: content too long (max %d bytes)\r\n",
@@ -599,14 +601,10 @@ int cmd_put(int argc, char *argv[])
         return -1;
     }
 
-    /* Decode buffer for hex-encoded chunk payload. Sized at 16 KB
-     * to match the post-#581 SHELL_MAX_LINE = 32768 ceiling: the
-     * `xput chunk OFFSET HEXDATA\n` line carries up to ~32 KB of
-     * hex (= 16 KB binary) after subtracting the prefix and slm-put.py's
-     * 16-char headroom. Static so it stays out of the 64 KB task
-     * stack; the same line is parsed into argv anyway, so this
-     * buffer's lifetime is bounded by the single shell command. */
-    static uint8_t data[16384];
+    /* Decode buffer: half of SHELL_MAX_LINE, as two hex digits make a
+     * byte. On the stack (256 KB per task) for the reason given in
+     * cmd_write. */
+    uint8_t data[16384];
     int bytes = shell_build_hex(argc, argv, data_arg, data, (int)sizeof(data));
     if (bytes == -1) {
         shell_printf("put: hex payload too large (max %d bytes per command)\r\n",
@@ -819,7 +817,7 @@ int cmd_xput(int argc, char *argv[])
 
         uint32_t checksum = 0x811C9DC5u;
         {
-            static uint8_t scratch[4096];
+            uint8_t scratch[4096];  /* on the stack: see cmd_write */
             uint32_t left = info.size;
             while (left > 0) {
                 uint32_t want =
@@ -865,14 +863,8 @@ int cmd_xput(int argc, char *argv[])
 
     if (strcmp(argv[1], "chunk") == 0) {
         uint32_t offset;
-        /* Decode buffer for hex-encoded chunk payload. Sized at 16 KB
-         * to match the post-#581 SHELL_MAX_LINE = 32768 ceiling: the
-         * `xput chunk OFFSET HEXDATA\n` line carries up to ~32 KB of
-         * hex (= 16 KB binary) after subtracting the prefix and slm-put.py's
-         * 16-char headroom. Static so it stays out of the 64 KB task
-         * stack; the same line is parsed into argv anyway, so this
-         * buffer's lifetime is bounded by the single shell command. */
-        static uint8_t data[16384];
+        /* Decode buffer: size and place as in cmd_put. */
+        uint8_t data[16384];
         int bytes;
         int written;
 
@@ -1756,8 +1748,9 @@ int cmd_append(int argc, char *argv[])
     }
 
     /* Build content from remaining arguments (with escape translation).
-     * Reserve one byte at the end for the trailing newline. */
-    static char content[4096];
+     * Reserve one byte at the end for the trailing newline. On the stack:
+     * see cmd_write. */
+    char content[4096];
     int pos = shell_build_content(argc, argv, 2, content, (int)sizeof(content) - 1);
     if (pos < 0) {
         shell_printf("append: content too long (max %d bytes)\r\n",

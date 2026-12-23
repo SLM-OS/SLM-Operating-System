@@ -31,7 +31,7 @@ preempting the holder. `irq_save()` masks IRQ, and FIQ as well on a `PI5_FIQ_TIM
 
    | Order | Lock | Notes |
    |---|---|---|
-   | 1 | The wait's own lock: `queue->lock`, `mutex->guard` or `sleep_queue_lock` | Held across `task_wake_locked()`. The enqueue and the wake interrupt may come before its release (message queues) or after it (sleep queue, `pi_mutex`) |
+   | 1 | The wait's own lock: `queue->lock`, `mutex->guard` or `sleep_queue_lock` | Held across `task_wake_locked()`. The enqueue and the wake interrupt may come before its release (message queues) or after it (sleep queue, `pi_mutex`), but interrupts stay masked from `task_wake_locked()` until the task is queued ([#1772](scheduler.md#adding-a-blocking-wait)) |
    | 2 | `task->wait_lock` | Only operations on another task take it (kill, terminate, migrate), through `task_wait_lock_inspect()`, which also masks interrupts. A wake, and the `pi_mutex` fast path, only wait for it to be free (`task_wait_quiesce()`). Entering a wait does not look at it |
    | 3 | `rq_lock[cpu]` | Two at once only in `sched_migrate_task()`, lower CPU first, the second with `spin_lock_nested()` |
    | 4 | `steal_deque_lock[cpu]` | Never held together with an `rq_lock`: every path, stealing included, drops one before taking the other |
@@ -65,6 +65,11 @@ component L2):
 |-------|---------|----------|
 | Production image (`make kernel`, every platform) | OFF | `make kernel LOCKDEP=ON` |
 | Boot-test kernel (`make test`, `make kernel-test`, both arches) | ON | `make test LOCKDEP=OFF` |
+
+A production image with `LOCKDEP=ON` boots to the shell as usual and prints
+reports on the console; it has no seeded violations and no end-of-run summary,
+which belong to the boot-test kernel. CI builds one for every platform
+(`debug-checks` cells, #1701).
 
 Names used everywhere: Make variable `LOCKDEP=ON|OFF`, CMake option `LOCKDEP`,
 C macro `CONFIG_LOCKDEP` (defined to 1 when on, undefined when off), Rust cargo
@@ -211,7 +216,8 @@ second measurement after the review fixes):
 measurements the ARM64 suite ran within a few seconds of 120 s on a loaded
 host, and one LOCKDEP=ON run was killed at 120 s while still making progress.
 ARM64 therefore got 180 s, and 240 s since the suite grew (#1446); x86-64
-kept 120 s until #1628 gave it 240 s too.
+kept 120 s until #1628 gave it 240 s too. Since 2026-12-23 both have 600 s, CI's
+value.
 
 Memory with lockdep on: about 370 KiB of BSS in `lockdep.c` (class table,
 edge matrix and edge records, reported list, per-CPU and per-task stacks),
@@ -247,4 +253,4 @@ be seen.
 
 Output format and the tests that force the windows: [`testing.md`](testing.md), "PD_WITNESS".
 
-*Last updated: 15 December 2026*
+*Last updated: 23 December 2026*

@@ -90,17 +90,16 @@
  * `max_framed_chunk_bytes` in scripts/tools/slm-put.py for the
  * live arithmetic.
  *
- * Stack cost is 32 KB on the stack-local `line_buffer` in
- * shell_run() and on the `buf` in shell_execute(). On a 64 KB
- * STACK_SIZE that's 50% per buffer — only one is live at a time
- * (shell_run's REPL is the only caller of shell_execute via
- * dispatch_cmd), and the deepest call chain underneath
- * (shell_run → cmd_xput → littlefs_file_write → COW metadata
- * helpers) typically uses < 4 KB more. Headroom remains.
+ * Stack cost is 32 KB for `line_buffer` in shell_run() and 32 KB
+ * for `buf` in shell_execute(), of the 256 KB STACK_SIZE. Both are
+ * live at once when a Lua script calls slm.shell_exec(): shell_run
+ * → cmd_lua → shell_execute → the command. Under them cmd_put and
+ * cmd_xput have a 16 KB data buffer on the stack (#1703). The
+ * deepest use measured is 90,416 bytes (`put` and `xput` from Lua
+ * over SSH, ARM64); a script that nests or recurses adds to it.
  *
- * BSS cost lands in TCP_SHELL_RING_SIZE (16 KB / session × 16
- * sessions = 256 KB; see shell_io_tcp.c) and the static `data[]`
- * decode buffer in cmd_xput chunk (16 KB now).
+ * BSS cost lands in the TCP session rings (16 KB tx + 256 KB rx
+ * per session × 16 sessions; see shell_io_tcp.c).
  *
  * Both sides of the protocol must agree on this value:
  * `SHELL_MAX_LINE` in scripts/tools/slm-put.py mirrors it.

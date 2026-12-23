@@ -101,7 +101,7 @@ the shell is in [`getting-started.md`](getting-started.md).
 | `make test` | Every host check, the runtime host tests, the host unit tests, then the boot-test kernel in QEMU (next section) |
 | `make test PLATFORM=X86_64` | The same on x86-64, without the runtime host tests (`RUNTIME_TEST=ON` forces them) |
 | `make runtime-test` | The Rust runtime's host `cargo test`, alone |
-| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker, CI apt helper, CI build-cell gate, Pi 5 firmware mailbox); each is also its own target, such as `make test-ga10b-bringup` |
+| `make host-unit-tests` | The host unit tests alone (GA10B, VBIOS, firmware wrapper, GSP bring-up, Falcon, GSP platform shim, RPC ring, GSP extraction script, brace checker, CI apt helper, CI build-cell gate, Pi 5 firmware mailbox, evidence scrub check); each is also its own target, such as `make test-ga10b-bringup` |
 | `make kernel-test TEST_FILTER=<a,b> TEST_REPEAT=<n>` | A test kernel that runs only the named tests ([`testing.md`](testing.md), "Running Selected Tests") |
 | `make check-braces` | `clang-tidy`'s brace rule on C lines changed since `origin/main` ([`code-review-standards.md`](code-review-standards.md)); `BRACES_ARGS=--all` for the whole tree |
 
@@ -143,8 +143,9 @@ prerequisites and stops at the first that fails, then boots the test kernel:
    semaphore release), the VBIOS and firmware-wrapper parsers, GSP-RM bring-up,
    the Falcon driver, the Jetson GSP platform shim, the RPC ring and the Pi 5
    firmware mailbox driver (#1280), plus the GSP firmware extraction script,
-   the brace checker's own tests and the CI apt helper's (#1549). They use
-   the host `gcc` (and `clang-tidy` for the brace checker), about 20 s in all.
+   the brace checker's own tests, the CI apt helper's (#1549) and the check for
+   MAC addresses and home-directory paths in `docs/evidence/`. They use
+   the host `gcc` (and `clang-tidy` for the brace checker), about 30 s in all.
    The table of what each covers is in [`testing.md`](testing.md).
 4. **`make runtime-test`** (ARM64 by default, #1365 L5): the Rust runtime's
    host `cargo test`, twice (`--features slm`, then
@@ -172,13 +173,13 @@ took 4 min 37 s: about 35 s of host checks, 21 s of host unit tests, 13 s per
 runtime feature set, about 80 s of deploy-script tests (they contain fixed
 waits), and 112 s for the QEMU suite.
 
-**Resource guards.** QEMU runs under `timeout` (`TEST_TIMEOUT`: 240 s for
-ARM64 and x86-64, 400 s with `NET_SSHD=ON`), and, where
+**Resource guards.** QEMU runs under `timeout` (`TEST_TIMEOUT`: 600 s on every
+platform, the value CI uses), and, where
 `systemd-run --user` works, inside a scope with `MemoryMax=3G` and
 `CPUQuota=200%`. Inside a container or a session without a systemd user
 manager the scope is skipped and only the timeout applies. The limit is a hang
 guard, not a time budget (#1446). On a host loaded enough to reach it, raise it
-with `make test TEST_TIMEOUT=600` (what CI does). A run that ends with exit code
+with `make test TEST_TIMEOUT=1200`. A run that ends with exit code
 137 and `Killed` was stopped by the memory cap. At most `TEST_CONCURRENCY`
 (default 2, 0 = no limit) of these QEMU runs execute at once per user on a host; the
 others wait and say so ([`testing.md`](testing.md), "Parallel runs").
@@ -336,7 +337,7 @@ five kinds of job:
 
 | Job | What it does | Gates? |
 |---|---|---|
-| `build` (one job per cell) | Builds every platform's default kernel, test kernel and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
+| `build` (one job per cell) | Builds every platform's default kernel, test kernel, production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701) and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
 | `summary` | Lists each cell's result and new warnings. Fails if any cell that is not allowed to fail failed or left no result (cancelled, timed out, artifact missing), or if the `build` job as a whole did not succeed, because a re-run can still see an earlier attempt's results (#1619); an allowed cell that times out does not count | **Yes** |
 | `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `qemu-test-steal-races`, `qemu-test-board-config` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` and board-config jobs pass `RUNTIME_TEST=OFF`; `STEAL_RACES=ON` the forced-window race tests; board-config the suite with `AI_SCHED=ON WORK_STEALING=ON`, the scheduler options both boards ship, #1702), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (#1616): the test kernel from a GRUB ISO, `make test-x86-memmap` first, with `TEST_TIMEOUT=600`, through the same script | **Yes**: any failing test fails the job |
@@ -362,7 +363,16 @@ required on its own (`qemu-test-X86_64` is the x86-64 suite's, #1616).
 Jobs install Ubuntu packages with `sudo bash scripts/ci/apt_install.sh <package>...`,
 never with apt directly: it first removes the runner image's
 `packages.microsoft.com` sources, whose 403s failed builds that need nothing from
-them (#1549). `make test-ci-apt`, part of `host-test`, enforces this.
+them (#1549). `make test-ci-apt`, part of `host-test`, enforces this. Every
+apt call has a time limit, because some runners download at 60 to 220 kB/s and the
+109 MB GSP firmware package then takes 8 to 29 minutes (#1716). The package lists
+and the installation get three tries. The download gets as many tries of 4 minutes,
+each continuing the partial file, as the job's limit allows (`--download-tries`):
+12 in the build cells, enough at about 38 kB/s; 8 in `qemu-test`, where the x86-64
+suite's 128 MB need 67 kB/s; and 6 in `test-sched-wake`, which needs 89 kB/s.
+Three download tries in a row that bring nothing end the step early. A step that
+gives up prints `apt_install: ERROR: <packages> not installed: <reason>`; re-running
+the job starts it on another runner.
 
 The quarantine script lets a known flaky test fail alone with a `::warning`
 line instead of failing the job; its list is empty (the last entry, `test_litmus_patterns_pass` for #1230, was removed once fixed).
@@ -389,4 +399,4 @@ QEMU) are in [`troubleshooting.md`](troubleshooting.md).
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 23 December 2026*

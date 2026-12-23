@@ -1,0 +1,15 @@
+jetson-nano-1 series 2 = 5ab2e260 (sha256 1f2a357639291ec7), started 2026-12-23T20:48Z
+boot 01: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 02: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 03: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 04: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 05: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 06: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 07: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 08: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 09: PASS lines=1404 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+boot 10: PASS lines=1403 warn: [WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off;[WARN] xhci: ADDRESS_DEVICE(BSR=0) cc=4;[WARN] usb_core: device_open failed;[WARN] usb_core: hotplug enumerate failed rc=-1;
+
+Entropy lines, the same on all 10 boots: True
+[RNG] init: source=jitter rng_seed=0B kaslr_seed=0B efi_rng=32B
+[RNG] boot entropy: firmware seed (credited seed bytes 32 of 32 needed)

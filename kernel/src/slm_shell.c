@@ -1157,7 +1157,8 @@ static int run_prompt(uint32_t sid, const char *text, uint32_t flags,
     }
     if (rc != 0) {
         shell_printf("slm prompt: failed rc=%ld (no such session, invalid "
-                     "UTF-8, or its model was unloaded)\r\n", (long)rc);
+                     "UTF-8, its model was unloaded, or out of memory)\r\n",
+                     (long)rc);
         return -1;
     }
 

@@ -331,7 +331,7 @@ Hello from Rust!
 [INFO] Starting timer (100 Hz)...
 [INFO] Enabling interrupts...
 [INFO] cdc_ecm: activated interface 1 alt 1
-[INFO] cdc_ecm: probed — mac=a0:ce:c8:0e:9a:21 mtu=1514 bulk_in=0x81 bulk_out=0x02
+[INFO] cdc_ecm: probed — mac=<mac> mtu=1514 bulk_in=0x81 bulk_out=0x02
 Lua 5.4 scripting initialized
 Preloading 'mnist' in background (slot 0, task 'preload_0')
 [boot] Started 1 mode[INFO] cdc_ecm: notification endpoint 0x83 on ctrl iface 0
@@ -340,14 +340,14 @@ l preload(s) from /mnt/files/preload.conf
 [INFO] lwIP 2.2.0 initialized
 [INFO] cdc_ecm: NC DMA pools ready (rx=4 tx=4 size=2048 notify=16)
 [INFO] Network interface initialized: usb0 (usb-cdc-ecm)
-[INFO]   MAC: a0:ce:c8:0e:9a:21
+[INFO]   MAC: <mac>
 [INFO] Network configured: usb0 IP=0.0.0.0 GW=0.0.0.0 Mask=0.0.0.0
 [INFO] DHCP auto-start on usb0 deferred until link-ready (timeout 10000 ms)
 [INFO] net: default route via usb0 (gw 0.0.0.0)
-[INFO] rtl8168: up, MAC 3c:6d:66:b5:49:08, rings 1024/1024, MSI-X vector 0, PHY MCU code 0x0083
+[INFO] rtl8168: up, MAC <mac>, rings 1024/1024, MSI-X vector 0, PHY MCU code 0x0083
 [INFO] cdc_ecm: network connection down (if=0)
 [INFO] Network interface initialized: eth0 (rtl8168)
-[INFO]   MAC: 3c:6d:66:b5:49:08
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP auto-start on eth0 deferred until link-ready (timeout 10000 ms)
 [INFO] net: default route via eth0 (gw 10.0.2.2)

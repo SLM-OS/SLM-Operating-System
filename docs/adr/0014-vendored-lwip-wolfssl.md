@@ -25,7 +25,7 @@ Other stacks were not evaluated (user, 2026-11-14). The record names no other TC
 - License: the SLM-OS repository is MIT (`LICENSE`); wolfCrypt is GPL-2.0 and wolfSSH GPL-3.0 per their `VENDOR.md` files, lwIP is BSD-style (`kernel/lib/lwip/COPYING`). None of the three is listed in `LICENSES.md`. Decision on the GPL terms: move to an MIT/BSD-compatible SSH and crypto stack, tracked in #1258 (user, 2026-11-14).
 - The wolfCrypt `VENDOR.md` refresh procedure names `scripts/refresh-wolfcrypt.sh` as a TODO; no such script exists.
 - `docs/ssh.md` reports SSH shipped and hardware-validated on jetson-nano-1 and pi-5-2; #199 and #893 were closed on 2026-11-14.
-- `make test NET_SSHD=ON` raises `TEST_TIMEOUT` to 400 s for real scrypt under TCG (`Makefile`).
+- `make test NET_SSHD=ON` raises `TEST_TIMEOUT` to 400 s for real scrypt under TCG (`Makefile`). (Since 2026-12-23 every `make test` has 600 s.)
 
 ## Evidence
 

@@ -25,6 +25,7 @@ use core::panic::PanicInfo;
 
 pub mod kernel_ffi;
 pub mod sync;
+pub mod try_vec;
 pub mod log;
 pub mod ml;
 pub mod mm;
@@ -684,7 +685,8 @@ mod test_ffi_stubs {
             USES.with(|u| u.borrow_mut().push(use_));
         }
         pub fn clear() {
-            USES.with(|u| u.borrow_mut().clear());
+            // Freed, not emptied: tests that count heap bytes call this.
+            USES.with(|u| *u.borrow_mut() = Vec::new());
         }
         pub fn uses() -> Vec<u32> {
             USES.with(|u| u.borrow().clone())
@@ -5462,7 +5464,8 @@ pub extern "C" fn rust_model_load_builtin_mnist() -> i32 {
 
 /// Load an ONNX model from a buffer.
 ///
-/// Returns model registry index (>= 0) on success, negative error on failure.
+/// Returns model registry index (>= 0) on success, -2 if the model keeps
+/// weights in a separate file (`ExternalData`), -1 on any other failure.
 ///
 /// # Safety
 /// - `name` must be a valid null-terminated string pointer
@@ -5490,8 +5493,52 @@ pub unsafe extern "C" fn rust_model_load(
 
     match loader::registry::load_model(name_slice, data_slice) {
         Ok(idx) => idx as i32,
+        Err(loader::LoadError::ExternalData) => -2,
         Err(_) => -1,
     }
+}
+
+/// Write into `text` why the ONNX model in `data` can't be loaded, for example
+/// "weights take 3.1 MB, the limit is 2 MB per model". To be called after
+/// `rust_model_load` or `rust_model_swap` failed on the same `data`. The text
+/// is NUL-terminated and cut to `text_len` bytes with the NUL.
+///
+/// # Safety
+/// - `data` must be a valid pointer to `data_len` bytes
+/// - `text` must be a valid pointer to `text_len` writable bytes
+#[no_mangle]
+pub unsafe extern "C" fn rust_model_load_failure(
+    data: *const u8,
+    data_len: usize,
+    text: *mut u8,
+    text_len: usize,
+) {
+    struct Text<'a> {
+        buf: &'a mut [u8],
+        len: usize,
+    }
+    impl core::fmt::Write for Text<'_> {
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            // The last byte stays for the NUL.
+            let n = s.len().min(self.buf.len() - 1 - self.len);
+            self.buf[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
+            self.len += n;
+            Ok(())
+        }
+    }
+
+    if data.is_null() || data_len == 0 || text.is_null() || text_len == 0 {
+        return;
+    }
+    // SAFETY: the caller guarantees both buffers; neither is null or empty.
+    let (data, buf) = unsafe {
+        core::ptr::write_bytes(text, 0, text_len);
+        (core::slice::from_raw_parts(data, data_len),
+         core::slice::from_raw_parts_mut(text, text_len))
+    };
+    let mut out = Text { buf, len: 0 };
+    let _ = core::fmt::Write::write_fmt(
+        &mut out, format_args!("{}", loader::registry::load_failure(data)));
 }
 
 /// Unload a model by registry index.
@@ -5627,9 +5674,9 @@ pub extern "C" fn rust_model_share_weights(index: u32) -> i32 {
 }
 
 /// Atomically swap the weights and graph at a registry slot with a
-/// new ONNX payload. In-flight inferences holding a `WeightLease`
-/// continue against the OLD weights until they finish; subsequent
-/// inferences see the NEW weights.
+/// new ONNX payload. In-flight inferences hold a `ModelLease` and
+/// continue with the OLD graph, weights and workspace until they
+/// finish; subsequent inferences see the NEW model.
 ///
 /// Returns:
 ///  * `0`  on success
@@ -5637,7 +5684,8 @@ pub extern "C" fn rust_model_share_weights(index: u32) -> i32 {
 ///  * `-2` if the slot is empty (`InvalidIndex`)
 ///  * `-3` if the slot's backend does not support swap
 ///         (Hailo CCW re-upload tracked in #532)
-///  * `-4` for any parser / allocation failure
+///  * `-4` for any other parser / allocation failure
+///  * `-5` if the new model keeps weights in a separate file (`ExternalData`)
 ///
 /// # Safety
 /// - `name` must be a valid null-terminated string pointer
@@ -5668,6 +5716,7 @@ pub unsafe extern "C" fn rust_model_swap(
         Ok(()) => 0,
         Err(LoadError::InvalidIndex) => -2,
         Err(LoadError::SwapNotSupported) => -3,
+        Err(LoadError::ExternalData) => -5,
         Err(_) => -4,
     }
 }
@@ -5687,9 +5736,9 @@ pub unsafe extern "C" fn rust_model_swap(
 ///  * happy path: load A → swap to A under a different name; verify
 ///    new metadata is visible and the underlying weight handle
 ///    differs from the pre-swap one
-///  * lease-protects-old-weights: hold a `WeightLease` across a swap;
-///    confirm the OLD handle still resolves to a non-NULL pointer
-///    AFTER the swap (because the lease keeps refcount > 0)
+///  * lease-protects-old-blocks: hold a `ModelLease` across a swap;
+///    confirm the OLD weights and workspace are still allocated AFTER
+///    the swap, and freed when the lease drops
 ///  * slot identity preserved: pin a slot, swap, verify pin stays
 ///    and `gpu_dispatch_enabled` is unaffected
 #[no_mangle]
@@ -5764,22 +5813,18 @@ pub extern "C" fn rust_model_swap_test() -> i32 {
     };
     print_test_result(b"swap: pre-test load mnist\0", true);
 
-    // Capture the pre-swap weight handle by sharing it. Hold this
-    // lease across the swap and check below that the OLD pointer is
-    // still valid after the swap completes.
-    //
-    // Weights only — workspace has no analogous lease. The engine
-    // writes scratch into the workspace block, but it doesn't hold a
-    // raw pointer to it across `run_inference` boundaries the way it
-    // does for weights. So `mm::free(old_workspace)` inside
-    // `swap_model` is allowed to take effect immediately. If a future
-    // change ever stashes a workspace pointer past `run_inference`,
-    // a parallel `WorkspaceLease` will need to land too.
-    let pre_lease = loader::registry::WeightLease::acquire(slot_idx);
-    let pre_ok = pre_lease.is_some();
-    print_test_result(b"swap: pre-swap WeightLease acquire\0", pre_ok);
+    // Lease the model as an inference does. Hold the lease across the
+    // swap and check below that the OLD weights and workspace are still
+    // allocated after the swap completes (#1694).
+    let mut graph = alloc::boxed::Box::new(loader::graph::OperatorGraph::EMPTY);
+    let mut table = alloc::boxed::Box::new(loader::graph::WeightTable::EMPTY);
+    let pre_lease = loader::registry::ModelLease::acquire(slot_idx, &mut graph, &mut table);
+    let pre_ok = pre_lease.as_ref().map_or(false, |l| l.workspace.is_some());
+    print_test_result(b"swap: pre-swap ModelLease acquire\0", pre_ok);
     if !pre_ok { failures += 1; }
-    let pre_handle = pre_lease.as_ref().map(|l| l.handle());
+    let pre_handle = pre_lease.as_ref().map(|l| l.weights.handle());
+    let pre_workspace = pre_lease.as_ref()
+        .and_then(|l| l.workspace.as_ref()).map(|p| p.handle());
     let pre_ptr = pre_handle.and_then(|h| mm::get_ptr(h));
     let pre_ptr_ok = pre_ptr.is_some();
     print_test_result(b"swap: pre-swap pointer non-null\0", pre_ptr_ok);
@@ -5830,15 +5875,14 @@ pub extern "C" fn rust_model_swap_test() -> i32 {
         if !still_pinned { failures += 1; }
     }
 
-    // After-swap: the OLD weight pointer (pinned by `pre_lease`) is
-    // STILL valid, because the lease holds a refcount on the OLD
-    // weight block. This is the core safety property of the design.
-    {
-        let still_valid = match pre_handle {
-            Some(h) => mm::get_ptr(h).is_some(),
-            None => false,
-        };
-        print_test_result(b"swap: pre-swap pointer still valid (lease pin)\0", still_valid);
+    // After-swap: the OLD blocks are STILL allocated, because `pre_lease`
+    // pins them. This is the core safety property of the design.
+    for (what, handle) in [
+        (&b"swap: old weights still allocated (lease pin)\0"[..], pre_handle),
+        (&b"swap: old workspace still allocated (lease pin)\0"[..], pre_workspace),
+    ] {
+        let still_valid = handle.and_then(mm::get_ptr).is_some();
+        print_test_result(what, still_valid);
         if !still_valid { failures += 1; }
     }
 
@@ -5855,10 +5899,14 @@ pub extern "C" fn rust_model_swap_test() -> i32 {
         if !distinct { failures += 1; }
     }
 
-    // Drop pre-swap lease (releases refcount on OLD block; the
-    // model_mem allocator will then deallocate it on the next pool
-    // pass). This also serves as the cleanup for the test.
+    // The OLD blocks are freed with the last lease on them.
     drop(pre_lease);
+    {
+        let freed = pre_handle.map_or(false, |h| mm::get_ptr(h).is_none())
+            && pre_workspace.map_or(false, |h| mm::get_ptr(h).is_none());
+        print_test_result(b"swap: old blocks freed with the lease\0", freed);
+        if !freed { failures += 1; }
+    }
 
     // Cleanup: unpin and unload.
     let _ = loader::registry::unpin_model(slot_idx);
@@ -7421,8 +7469,9 @@ pub extern "C" fn rust_slm_session_open(
 /// Apply `slm launch --gpu` / `--threads` to an open session.
 ///
 /// `gpu_mode` is one of the `SLM_GPU_*` constants. `threads` must be
-/// `1..=MAX_THREADS`. Returns 0 on success, -1 on a bad argument or
-/// unknown session, `SLM_ERR_BUSY` while a prompt runs on it.
+/// `1..=MAX_THREADS`. Returns 0 on success, -1 on a bad argument, an
+/// unknown session or no memory to move a session off the GPU program,
+/// `SLM_ERR_BUSY` while a prompt runs on it.
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, threads: u32) -> i32 {
@@ -7445,6 +7494,7 @@ pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, thr
         lease.threads = threads;
         match lease.choose_path(mode) {
             Ok(()) => 0,
+            Err(_) if mode == slm::session::GpuMode::Cpu => -1,
             Err(_) => SLM_ERR_GPU_PROGRAM,
         }
     })
@@ -8015,7 +8065,8 @@ pub unsafe extern "C" fn rust_slm_prompt(
 ///
 /// Returns 0 when the prompt ran (including when it stopped early or
 /// didn't fit), -1 on error (invalid pointers, invalid UTF-8, no such
-/// session), `SLM_ERR_BUSY` when a prompt is already running.
+/// session, no memory for the prompt's buffers), `SLM_ERR_BUSY` when a
+/// prompt is already running.
 ///
 /// # Safety
 /// - `prompt` must be a valid pointer to `prompt_len` bytes of UTF-8

@@ -5,8 +5,8 @@ A build cell that fails must fail CI unless the ALLOWED_TO_FAIL list in
 .github/workflows/build-matrix.yml names it. Covers the list's validation
 (scripts/ci/build_matrix.py), the cell's exit code (build_cell.sh, with a stub
 `make`), the summary's verdict (summarize.py) and the workflow's own list and
-wiring, and the qemu-test jobs' names and x86-64 entry (#1616). Needs no
-toolchain and no network.
+wiring, the debug-checks cells (#1701), and the qemu-test jobs' names and
+x86-64 entry (#1616). Needs no toolchain and no network.
 """
 
 import json
@@ -45,6 +45,12 @@ def workflow():
         return f.read()
 
 
+def workflow_allowed():
+    """The workflow's ALLOWED_TO_FAIL list, or None without the block."""
+    m = re.search(r"^( +)ALLOWED_TO_FAIL: \|\n((?:\1 .*\n|\s*\n)*)", workflow(), re.M)
+    return textwrap.dedent(m[2]) if m else None
+
+
 class AllowedList(unittest.TestCase):
     def flags(self, allowed):
         r = plan(allowed)
@@ -75,10 +81,29 @@ class AllowedList(unittest.TestCase):
         self.rejected("pi5-wide  # #1\npi5-wide  # #1\n", "'pi5-wide' is listed twice")
 
     def test_list_in_workflow_is_valid(self):
-        m = re.search(r"^( +)ALLOWED_TO_FAIL: \|\n((?:\1 .*\n|\s*\n)*)", workflow(), re.M)
-        self.assertIsNotNone(m, "no ALLOWED_TO_FAIL block in the workflow")
-        listed = [line for line in m[2].splitlines() if line.strip() and line.strip()[0] != "#"]
-        self.assertEqual(len(self.flags(textwrap.dedent(m[2]))), len(listed))
+        text = workflow_allowed()
+        self.assertIsNotNone(text, "no ALLOWED_TO_FAIL block in the workflow")
+        listed = [line for line in text.splitlines() if line.strip() and line.strip()[0] != "#"]
+        self.assertEqual(len(self.flags(text)), len(listed))
+
+
+class Matrix(unittest.TestCase):
+    def test_debug_checks_cells(self):
+        """Every platform builds a production kernel with LOCKDEP and
+        PD_WITNESS on, and the cell gates: it is not on the workflow's
+        ALLOWED_TO_FAIL list (#1701). The options are on in the test
+        kernels, so no other cell shows that a shell image links."""
+        allowed = workflow_allowed()
+        self.assertIsNotNone(allowed, "no ALLOWED_TO_FAIL block in the workflow")
+        r = plan(allowed)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cells = {c["id"]: c for c in json.loads(r.stdout.removeprefix("matrix="))["include"]}
+        for short, platform in (("qemu", "QEMU_VIRT"), ("pi5", "RASPI5"),
+                                ("jetson", "JETSON_ORIN_NANO"), ("x86", "X86_64")):
+            c = cells.get(f"{short}-debug-checks")
+            self.assertIsNotNone(c, f"no {short}-debug-checks cell")
+            self.assertEqual((c["platform"], c["target"], c["make_args"], c["extra_cmake"], c["allowed_to_fail"]),
+                             (platform, "kernel", "LOCKDEP=ON PD_WITNESS=ON", "", False))
 
 
 class Workflow(unittest.TestCase):
@@ -137,6 +162,14 @@ class Workflow(unittest.TestCase):
             # The scheduler options Pi 5 and Jetson ship (#1702).
             "qemu-test-board-config": ['"AI_SCHED=ON WORK_STEALING=ON RUNTIME_TEST=OFF"'],
             "qemu-test-X86_64": ['"PLATFORM=X86_64"']})
+        # What STEAL_RACES=ON runs: the four race tests, and the forced tick
+        # of #1515, which no other job forces.
+        with open(os.path.join(ROOT, "Makefile")) as f:
+            races = re.search(r"(?m)^STEAL_RACE_TESTS := (\S+)$", f.read())
+        self.assertEqual(races[1].split(","), [
+            "test_steal_aba_recycled_slot", "test_steal_midswitch_outgoing_task",
+            "test_pi_mutex_waiter_steal", "test_task_current_migration",
+            "test_stress_mixed_priorities"])
         x86 = dict(entries)["qemu-test-X86_64"]
         self.assertIn("qemu: qemu-system-x86_64\n", x86)
         pkgs = re.search(r"packages: (.*)\n", x86)[1].split()
@@ -171,6 +204,21 @@ class Workflow(unittest.TestCase):
         script = body[body.index("        run: |\n") + len("        run: |\n"):]
         return [line.strip() for line in script.splitlines()
                 if line.strip() and not line.strip().startswith("#")]
+
+    def test_apt_download_tries_fit_the_jobs(self):
+        """Each job that installs packages gives a slow download (#1716) this
+        many tries of 4 minutes, which leave its other work 5 minutes or more."""
+        found = {}
+        for job in re.split(r"\n(?=  [a-z][a-z0-9-]*:\n)", workflow()):
+            for tries in re.findall(r"^ +sudo bash scripts/ci/apt_install\.sh(?: --download-tries (\d+))? ", job, re.M):
+                limit = int(re.search(r"^    timeout-minutes: (\d+)$", job, re.M)[1])
+                found[job.strip().split(":")[0]] = (int(tries or 8), limit)
+        # The runner image has host-test's package: nothing is downloaded.
+        self.assertEqual(found.pop("host-test"), (8, 10))
+        self.assertEqual({job: tries for job, (tries, _) in found.items()},
+                         {"build": 12, "qemu-test": 8, "test-sched-wake": 6})
+        for job, (tries, limit) in found.items():
+            self.assertLessEqual(tries * 4 + 5, limit, job)
 
     def test_summary_job_takes_the_verdict(self):
         self.assertEqual(self.verdict(0), 0)

@@ -1141,7 +1141,8 @@ void shell_run(void)
 {
     /* Stack-local line buffer so two concurrent sessions (console +
      * TCP) don't corrupt each other's in-progress input. SHELL_MAX_LINE
-     * (post-#581: 8 KB) + argv is well within the 64 KB task stack. */
+     * (32 KB) + argv is well within the 256 KB task stack; config.h has
+     * the stack use of the deepest paths. */
     char line_buffer[SHELL_MAX_LINE];
     char *argv[SHELL_MAX_ARGS];
     int argc;

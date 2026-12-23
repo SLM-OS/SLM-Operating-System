@@ -763,7 +763,8 @@ A plain `nc` client shows the 12 negotiation bytes as garbage and then works.
 
 A command whose table entry has `mutates = true` (marked † above) runs under one
 priority-inheriting mutex, so two sessions cannot change global state at the
-same time. Other commands do not wait for it.
+same time. Other commands do not wait for it: two sessions can run `write`,
+`append`, `put` or `xput` at once, each with a buffer of its own (#1703).
 
 The lock is released while a command waits for input (`slm stream`, `slm xload`,
 `slm.read_line()` under `lua-admin`), so another session's command can run

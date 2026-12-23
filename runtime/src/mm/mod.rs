@@ -15,7 +15,7 @@ pub mod eviction;
 pub mod weight_cache;
 
 pub use model_mem::{
-    AllocError, ModelHandle, PoolStats,
+    AllocError, BlockPin, ModelHandle, PoolStats, BLOCK_SIZE,
     alloc_weights, alloc_workspace, free,
     share, unshare, get_ptr, get_size,
     weight_pool_stats, workspace_pool_stats,
