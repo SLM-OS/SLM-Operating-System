@@ -529,7 +529,8 @@ fn check_steps(
     let mut session = Session::open_with(model, 64, Sampler::Greedy, 0, OpenPath::PerOp)
         .ok_or_else(|| malformed("session open"))?;
     let mut scratch =
-        ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref());
+        ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref())
+            .ok_or_else(|| malformed("out of memory"))?;
     let steps = logits.len() / n_vocab;
     let mut token = ids[0];
     let mut generated = 0usize;
@@ -633,7 +634,8 @@ pub fn check_threads(
         s.path = crate::slm::session::ForwardPath::Cpu;
         s.threads = threads;
         let scratch =
-            ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref());
+            ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref())
+                .ok_or_else(|| malformed("out of memory"))?;
         runs.push((s, scratch));
     }
     for (step, &token) in ids.iter().enumerate() {
@@ -1738,7 +1740,8 @@ mod tests {
         seq.extend_from_slice(&tokens);
         let mut session = Session::open_with(model, 64, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let mut scratch =
-            ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref());
+            ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref())
+                .unwrap();
         for step in 0..want.len() / n_vocab {
             registry::with_loaded_slm(model as usize, |slm| {
                 forward_one(&mut session, slm, seq[step], &mut scratch)
@@ -1821,7 +1824,8 @@ mod tests {
 
         let mut session = Session::open_with(model, total + 8, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let mut scratch =
-            ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref());
+            ForwardScratch::new(&session.arch, session.max_ctx, session.vocab_size as usize, session.rope_factors.as_deref())
+                .unwrap();
         // The pairing before #1156, for the before/after table in the design doc.
         if std::env::var("SLM_NUM_ROPE").as_deref() == Ok("interleaved") {
             scratch.rope = RopeTable::new(
@@ -1944,7 +1948,8 @@ mod tests {
         let model = load_tiny();
         let mut session = Session::open_with(model, 16, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let n_vocab = session.vocab_size as usize;
-        let mut scratch = ForwardScratch::new(&session.arch, session.max_ctx, n_vocab, session.rope_factors.as_deref());
+        let mut scratch =
+            ForwardScratch::new(&session.arch, session.max_ctx, n_vocab, session.rope_factors.as_deref()).unwrap();
         let mut probe = registry::with_loaded_slm(model as usize, |slm| {
             Probe::new(slm, Rounding::parse("all"), 16, n_vocab)
         })
@@ -1969,7 +1974,8 @@ mod tests {
         let model = load_tiny();
         let mut session = Session::open_with(model, 16, Sampler::Greedy, 0, OpenPath::PerOp).unwrap();
         let n_vocab = session.vocab_size as usize;
-        let mut scratch = ForwardScratch::new(&session.arch, session.max_ctx, n_vocab, session.rope_factors.as_deref());
+        let mut scratch =
+            ForwardScratch::new(&session.arch, session.max_ctx, n_vocab, session.rope_factors.as_deref()).unwrap();
         let n_layers = session.arch.block_count as usize;
         let per_pos_bytes = (session.arch.head_count_kv * session.arch.head_dim) as u32 * 2;
         let tokens = [1u32, 40, 77];
