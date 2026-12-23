@@ -1025,6 +1025,8 @@ int cmd_xput(int argc, char *argv[])
  *
  * The bytes go to <path>.xput-tmp, which replaces <path> by a rename
  * once all of them are stored, so <path> never holds part of an upload.
+ * That name is reserved: a file there is taken for a partial copy and
+ * replaced; a directory there makes the upload fail.
  *
  * Resume: a cut upload leaves <path>.xput-tmp. A client that wants to go
  * on from it passes the size of that partial copy and the FNV-1a checksum
@@ -1112,6 +1114,13 @@ static int xput_bin_receive(const char *resolved, uint32_t total,
     if (littlefs_stat_path(mnt, subpath, &info) == LFS_ERR_OK &&
         info.type == LFS_TYPE_DIR) {
         shell_printf("xput-bin: %s: Is a directory\r\n", resolved);
+        return -1;
+    }
+    /* The remove below would delete an empty one. */
+    if (littlefs_stat_path(mnt, tmp, &info) == LFS_ERR_OK &&
+        info.type == LFS_TYPE_DIR) {
+        shell_printf("xput-bin: %s" XPUT_BIN_TMP_SUFFIX ": Is a directory\r\n",
+                     resolved);
         return -1;
     }
 

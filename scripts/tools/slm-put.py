@@ -517,12 +517,18 @@ def connect_serial(target: str, prompt: bytes, timeout: float,
     )
 
 
+class PathTooLong(RuntimeError):
+    """The board cannot name the file: its resolved path is too long."""
+
+
 def remote_stat(shell: Shell, path: str, debug: bool) -> int | None:
     out = shell.run_command(f"stat {path}")
     log_response(debug, f"stat:{path}", out)
     if shell_command_failed(out):
         if stat_missing(out):
             return None
+        if b"path too long" in out:
+            raise PathTooLong(f"path too long for the board: {path}")
         raise RuntimeError(f"remote stat failed for {path}")
     size = parse_size_from_stat(out)
     if size is None:
@@ -1051,11 +1057,18 @@ def upload_xput_bin(shell: "Shell",
         try:
             partial = remote_stat(shell, args.remote_path + XPUT_BIN_TMP_SUFFIX,
                                   args.debug)
+        except PathTooLong:
+            # The board takes the upload, but `stat` cannot name the partial
+            # copy: nothing to compare, so send everything.
+            partial = None
         except RuntimeError as exc:
             print(f"xput-bin: {exc}", file=sys.stderr)
             return 1
         if partial is not None and 0 < partial <= total:
             have = partial
+            # fnv1a32() does only a few MB/s.
+            print(f"checking {format_bytes(have)} of an unfinished upload "
+                  "against the local file", file=sys.stderr)
             cmd += f" {have} {fnv1a32(data[:have])}"
     shell.sock.sendall(cmd.encode("ascii") + b"\n")
 

@@ -456,7 +456,9 @@ arrived. After a refused write (`write`, a full card for example; `close`,
 An upload goes on from `<path>.xput-tmp` only if the command names its size
 (`<have>`) and the FNV-1a checksum of that many bytes, in decimal, and both
 match. Otherwise the board answers `offset=0` and starts over (#1706). A
-`.xput-tmp` file that no later upload picks up stays until `rm`.
+`.xput-tmp` file that no later upload picks up stays until `rm`. The name
+`<path>.xput-tmp` is reserved for uploads: any file there is replaced, and a
+directory there makes the upload fail.
 
 ### gpu (ARM64)
 

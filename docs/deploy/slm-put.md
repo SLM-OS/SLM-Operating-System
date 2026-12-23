@@ -57,14 +57,19 @@ The writable directories under `/mnt/files` are listed in
 arrived. An existing file of any size is replaced, and a failed upload leaves it
 as it was. The filesystem needs room for both files at once; if it has none, the
 upload fails with `reason=write` and the partial copy is removed. Deleting the
-old file first (`rm`) makes the room. `framed` and `legacy` write into the file
+old file first (`rm`) makes the room. The name `<remote_path>.xput-tmp` is
+reserved for uploads: any file there is replaced without a question, and a
+directory there makes the upload fail. `framed` and `legacy` write into the file
 itself, so a failed upload leaves a partial file there.
 
 **Resume.** An interrupted `binary` or `framed` upload goes on where it stopped
 when the same command is run again, but only if a checksum shows that the bytes
 on the board are the start of the local file; otherwise it starts over (#1706).
 For `binary` these are the bytes in `<remote_path>.xput-tmp`, which stay on the
-board until the next upload to that path or an `rm`. `legacy` cannot check an
+board until the next upload to that path or an `rm`. Checking them takes a while
+for a large partial copy, because the tool computes the checksum at a few MB/s.
+If the path with `.xput-tmp` added is longer than the 127 characters the shell
+allows, the tool cannot check and sends everything. `legacy` cannot check an
 existing prefix, so a new run truncates the remote file and starts from 0. Within
 one run, `framed` and `legacy` retry a chunk that loses its connection from the
 last confirmed offset (for `legacy`, the remote file's `stat` size); `binary`

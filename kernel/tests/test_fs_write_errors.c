@@ -335,14 +335,16 @@ static void sweep(const struct write_case *c)
         const bool claimed = strstr(peer.out, c->claim) != NULL;
         const bool torn = c->else_before && !saved &&
                           !holds(c->before, strlen(c->before));
+        /* Only one write fails, so xput-bin can remove its partial copy. */
+        const bool part = size_of(PART) >= 0;
         if (Unity.current_test_failed) {
             return;
         }
         if ((rc == 0) != claimed || (rc == 0 && !saved) || (!hit && rc != 0) ||
-            torn || !all_handles_free()) {
+            torn || part || !all_handles_free()) {
             uart_snprintf(msg, sizeof(msg),
-                          "`%s`, write %u fails: rc=%d claimed=%d saved=%d torn=%d",
-                          c->cmd, k, rc, claimed, saved, torn);
+                          "`%s`, write %u fails: rc=%d claimed=%d saved=%d torn=%d part=%d",
+                          c->cmd, k, rc, claimed, saved, torn, part);
             unity_fail(__FILE__, __LINE__, msg);
             return;
         }
@@ -541,6 +543,14 @@ static void test_xput_bin_replaces_other_contents(void)
         TEST_ASSERT_TRUE(upload("xput-bin " MNT "/d 3", "new", 3) != 0);
         TEST_ASSERT_NULL(strstr(peer.out, "ready"));
         TEST_ASSERT_EQUAL_INT(2, root_entries(mnt));
+
+        /* A directory with the name of the partial copy is not deleted. */
+        TEST_ASSERT_EQUAL_INT(0, littlefs_mkdir(mnt, PART));
+        TEST_ASSERT_TRUE(upload("xput-bin " MNT "/f 3", "new", 3) != 0);
+        TEST_ASSERT_NULL(strstr(peer.out, "ready"));
+        TEST_ASSERT_NOT_NULL(strstr(peer.out, MNT PART ": Is a directory\r\n"));
+        TEST_ASSERT_TRUE(holds("", 0));
+        TEST_ASSERT_EQUAL_INT(3, root_entries(mnt));
     }
     teardown();
 }

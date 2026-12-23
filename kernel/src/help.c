@@ -249,6 +249,8 @@ static const struct help_entry help_entries[] = {
         "The bytes go to <path>.xput-tmp, which replaces <path> once all\n"
         "of them are stored. A cut upload leaves it. N is <have> if that\n"
         "file is <have> bytes long with this FNV-1a checksum, else 0.\n"
+        "That name is reserved for uploads: a file there is replaced, a\n"
+        "directory there makes the upload fail.\n"
         "\n"
         "Use `slm-put.py --protocol binary` to drive this from the\n"
         "host side.\n"

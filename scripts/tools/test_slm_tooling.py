@@ -444,6 +444,7 @@ class FakeBoard:
         self.checked = checked
         self.cut_after: int | None = None
         self.drop_done = False
+        self.max_path = 127
         self.commands: list[str] = []
         self.payload_bytes = 0
 
@@ -497,6 +498,8 @@ class FakeBoard:
 
     def _run(self, argv):
         if argv[0] == "stat":
+            if len(argv[1]) > self.max_path:
+                return False, "stat: path too long\r\n"
             if argv[1] not in self.files:
                 return False, f"stat: {argv[1]}: No such file or directory\r\n"
             return True, f"  Size: {len(self.files[argv[1]])} bytes\r\n"
@@ -620,6 +623,17 @@ def test_put_binary_restarts_when_partial_is_of_other_contents():
 def test_put_binary_no_resume_sends_everything():
     board = FakeBoard({"/f": b"o" * len(NEW), "/f.xput-tmp": NEW[:300]})
     rc, _ = _put(board, NEW, "--no-resume")
+    assert rc == 0
+    assert board.files == {"/f": NEW}
+    assert board.payload_bytes == len(NEW)
+
+
+def test_put_binary_sends_everything_if_partial_path_is_too_long():
+    """The board takes the target path, but `stat` refuses it with the
+    suffix of the partial copy added."""
+    board = FakeBoard({"/f": b"o" * 300, "/f.xput-tmp": NEW[:300]})
+    board.max_path = len("/f")
+    rc, _ = _put(board, NEW)
     assert rc == 0
     assert board.files == {"/f": NEW}
     assert board.payload_bytes == len(NEW)
@@ -1464,6 +1478,7 @@ def main() -> int:
     runner.run("put_binary_resumes_after_cut_connection", test_put_binary_resumes_after_cut_connection)
     runner.run("put_binary_restarts_when_partial_is_of_other_contents", test_put_binary_restarts_when_partial_is_of_other_contents)
     runner.run("put_binary_no_resume_sends_everything", test_put_binary_no_resume_sends_everything)
+    runner.run("put_binary_sends_everything_if_partial_path_is_too_long", test_put_binary_sends_everything_if_partial_path_is_too_long)
     runner.run("put_binary_without_done_line_is_not_success", test_put_binary_without_done_line_is_not_success)
     runner.run("put_old_kernel_uses_framed_and_replaces", test_put_old_kernel_uses_framed_and_replaces)
     runner.run("put_binary_reports_refused_upload", test_put_binary_reports_refused_upload)
