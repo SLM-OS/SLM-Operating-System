@@ -12,6 +12,7 @@ off). Qwen2.5-1.5B Q4_K_M on the GPU program. The images, in order: `4c8620d2`
 | `network/` | iperf3 from jetson-nano-2 over the wired port, client side per run, and nano-1's clocks during the runs. `nano1-clocks-*`: `4c8620d2`, auto and fixed. `setA/`: rates set by hand to CPU 729 and memory 204 MHz. `setB/`: `2d6c0cba`. `setC/`: `ccd36ae2`. `fwd` is towards nano-1, `rev` from it |
 | `latency/` | `bench context 1 1000`, `bench ipc cross` and `bench irq` after `clocks fixed`, five runs per file. `merged-main-*`: main `7939ef6f`. `merged-idlebench-1`, `-2`: `ddcd37c5`, first boot; `-3` to `-5`: a second boot |
 | `boards/` | Clocks around a model load, a busy CPU, prompts and every exit path; one directory per image (the sha is in each capture) |
+| `pi-5-2/` | pi-5-2, 2026-12-23, one cold boot each of main `7939ef6f` and `ddcd37c5`: six `bench context 1 1000`, then the CPU clock (`thermal`) before, during and after prompts on the CPU, one of them ended with `slm stop`. SmolLM2-135M Q4_K_M |
 | `bpmp-1718-series/` | Ten cold boots of `e351bbdb`, the BPMP reply fix (#1718) that this change builds on |
 | `tools/` | The scripts that made the captures, run from the repository root; they need `docs/evidence/d1-power/tools/power_run.py` |
 
@@ -33,7 +34,11 @@ In auto mode the first second of a transfer runs at the low clocks. TCP held at
 iperf3d ignores a TCP rate limit when it is the sender (#1717), so
 `rev-b720M` is an unlimited run.
 
-Latency after `clocks fixed`, range of the five-run files:
+Pi 5: `bench context` 233-235 ns on main and 233-234 ns on `ddcd37c5`. On both,
+the CPU ran at 1500 MHz when idle, at 2400 MHz during a prompt, and at 1500 MHz
+again after a prompt that ended and one that was stopped.
+
+Latency on jetson-nano-1 after `clocks fixed`, range of the five-run files:
 
 | | main `7939ef6f`, 10 runs | `ddcd37c5`, 25 runs, 2 boots |
 |---|---|---|
