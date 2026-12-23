@@ -132,19 +132,18 @@ const MM_TILE_ROWS: u64 = 15;
 const SHORT_STEP_ROWS: u32 = 64;
 
 /// Rows of the next step of a prompt with `left` tokens to go (#1744): all
-/// that fit, except that 65 and 129 to 136 are cut at 64 and 128. The matmul
-/// kernels take x in groups of 64 or 128 rows, so those few rows would cost as
-/// much as a whole group. As a step of their own they run on cheaper kernels.
-/// On jetson-nano-2 no measured length of either benchmark model is more than
-/// 3.4 ms from its best cut with this rule; the other rules tried came to 3.6
-/// or more (docs/evidence/ttft-1744/kernels/).
+/// that fit, except that 65 is cut at 64, and 129 to 193 at 128. The matmul
+/// kernels take x in groups of 64 or 128 rows, so a group with few rows costs
+/// as much as a full one. On jetson-nano-2 no measured length of either
+/// benchmark model is more than 1.7 ms from its best cut with this rule; the
+/// other rules tried came to 4.5 or more (docs/evidence/ttft-1744/kernels/).
 pub fn prompt_step_rows(left: usize, max_batch: usize) -> usize {
     if left > max_batch {
         return max_batch;
     }
     match left {
         65 => 64,
-        129..=136 => 128,
+        129..=193 => 128,
         _ => left,
     }
 }
@@ -2980,7 +2979,7 @@ pub(crate) mod tests {
         };
         for (n, want) in [
             (1, vec![1]), (64, vec![64]), (65, vec![64, 1]), (66, vec![66]), (128, vec![128]),
-            (129, vec![128, 1]), (136, vec![128, 8]), (137, vec![137]), (193, vec![193]),
+            (129, vec![128, 1]), (192, vec![128, 64]), (193, vec![128, 64, 1]), (194, vec![194]),
             (256, vec![256]), (257, vec![256, 1]), (321, vec![256, 64, 1]), (511, vec![256, 255]),
             (512, vec![256, 256]), (2048, vec![256; 8]),
         ] {

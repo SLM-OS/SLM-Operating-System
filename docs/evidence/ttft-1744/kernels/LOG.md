@@ -112,3 +112,41 @@ Llama, derived):
 
 No rule keeps both models within 1 ms, so the third row is taken: the smallest
 worst loss.
+
+## Second SLM-OS run, 2026-12-23 (`slmos-2/`)
+
+Plan and bars: METHOD-slmos-2.md. Image `62dea636b` (origin/main `c7d186879`
+merged in), one cold boot, `clocks fixed`, 0 changes. GPU ms of the prompt:
+
+| Tokens | Qwen main | predicted | Qwen | Llama main | predicted | Llama |
+|---|---|---|---|---|---|---|
+| 2 | 28.6 | 26.4 | 27.6 | 24.4 | 18.7 | 20.3 |
+| 8 | 29.4 | 27.2 | 27.8 | 25.1 | 19.3 | 20.5 |
+| 65 | 59.6 | 52.2 | 50.3 | 38.7 | 38.4 | 36.1 |
+| 129 | 104.0 | 78.1 | 76.3 | 65.6 | 62.0 | 59.7 |
+| 130 | 117.3 | 89.2 | 88.6 | 78.1 | 68.7 | 68.1 |
+| 136 | 118.4 | 90.0 | 89.1 | 78.8 | 69.3 | 68.4 |
+
+No measured length is slower than on main by more than 0.1 ms. The benchmark
+prompts, decode and the texts are those of the first run.
+
+Two predictions missed. Llama at 65 and 129 tokens is 2.3 ms faster than
+predicted, outside the 2 ms band: a step that isn't the prompt's last leaves out
+the LM head (#1166), 1.9 ms on Qwen and 2.2 on Llama, and the prediction counted
+it for both parts. The gain at 2 to 8 rows is about half of the one predicted for
+Qwen and 70 % for Llama.
+
+The rule applied again, with the LM head counted once (`slmos-2/cut_rule.txt`),
+worst loss in ms:
+
+| Cut at 64 or 128 | Qwen | Llama |
+|---|---|---|
+| never | 20.7 | 9.6 |
+| 65, 129 | 8.8 | 4.5 |
+| 65, 129 to 136 (this image) | 5.6 | 4.5 |
+| 65, 129 to 192 | 3.5 | 4.5 |
+| 65, 129 to 193 | 1.1 | 1.7 |
+
+The last one is better by more than 1 ms, so it is taken, and its lengths are
+timed in the next run. Expected there (derived): 92.6 to 98 ms for Qwen at 137 to
+192 tokens and 111 at 193, and 71 to 75 for Llama at 137 to 192 and 84 at 193.
