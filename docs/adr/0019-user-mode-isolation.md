@@ -370,7 +370,7 @@ nothing a user sees; (d) is the visible step.
   - [#1518](https://github.com/SLM-OS/SLM-Operating-System/issues/1518): `adduser`, `passwd`
     and `deluser` run on the serial console only;
   - [#1668](https://github.com/SLM-OS/SLM-Operating-System/issues/1668): `telnetd kick`
-    closes the session it names, not a dead one with the same id;
+    closes the session it names, not a dead one with the same id (done, #1810);
   - the retry of [#1719](https://github.com/SLM-OS/SLM-Operating-System/issues/1719): a host
     key that exists but cannot be read is tried again a few times before sshd stays
     down. The other findings of #1719 are not part of stage 1.
@@ -385,10 +385,12 @@ nothing a user sees; (d) is the visible step.
   whichever comes first. The pull request that meets this condition writes the removal
   date here, and the option is removed within 30 days. **Removal date: not set yet.**
 - *SSH uploads.* Stage 1 checks whether the SSH stack supports SFTP or scp. If it does,
-  uploads over SSH are part of stage 1, so that the stopgap can go early. Known so far:
-  wolfSSH has both, but SLM-OS's copy leaves out their source files, `wolfsftp.c` and
-  `wolfscp.c` (`kernel/lib/wolfssh/VENDOR.md`), so they would have to be added first.
-  Nobody has built them for SLM-OS yet.
+  uploads over SSH are part of stage 1, so that the stopgap can go early. Result so far,
+  from reading the source: wolfSSH 1.4.18, the version in the tree, has both, but
+  SLM-OS's copy leaves out their source files, `wolfsftp.c` and `wolfscp.c`
+  (`kernel/lib/wolfssh/VENDOR.md`), so they have to be added first. Nothing has been
+  built yet. The plan on #1673 therefore has scp uploads in stage 1. They meet only the
+  upload half of the condition; the benchmark steps need a form of their own.
 - *Tests.* Every call with NULL, kernel, unmapped, read-only and page-straddling
   pointers returns an error and the kernel lives; an EL0 loop does not stop other
   tasks on its CPU, on QEMU and on both boards; killing a process in each blocking

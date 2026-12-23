@@ -145,7 +145,7 @@ prerequisites and stops at the first that fails, then boots the test kernel:
    firmware mailbox driver (#1280), plus the GSP firmware extraction script,
    the brace checker's own tests, the CI apt helper's (#1549) and the check for
    MAC addresses and home-directory paths in `docs/evidence/`. They use
-   the host `gcc` (and `clang-tidy` for the brace checker), about 20 s in all.
+   the host `gcc` (and `clang-tidy` for the brace checker), about 30 s in all.
    The table of what each covers is in [`testing.md`](testing.md).
 4. **`make runtime-test`** (ARM64 by default, #1365 L5): the Rust runtime's
    host `cargo test`, twice (`--features slm`, then

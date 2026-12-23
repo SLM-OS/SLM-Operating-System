@@ -1058,7 +1058,8 @@ every value from which no difference to it is shown.
   the 125 Jetson windows of 2026-12-23 the longest gap between readings was 5.9 s,
   and 25 of them have a gap over 2 s. In the 152 windows of 2026-12-15 (both boards,
   boots included) coverage was at least 96.9 %, the longest gap was 2.3 s, and 9
-  have a gap over 2 s. The Pi 5's #1544 windows have 100 % coverage. Five
+  have a gap over 2 s. The 85 Jetson windows of 2026-12-22 (#1543) have at least
+  95.2 % and a longest gap of 2.9 s, and the Pi 5's #1544 windows have 100 %. Five
   windows of 2026-12-23 fell below 90 %. They were repeated on new cold boots, four of them
   together with the five sound windows of their groups of three, by a rule the
   [log](evidence/clocks-39/power/LOG.md) records as written before the repeats.

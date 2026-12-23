@@ -1861,8 +1861,9 @@ gdb:
 # Test output file and timeout (kills QEMU if tests hang to prevent OOM)
 TEST_OUTPUT := $(BUILD_DIR)/test-output.log
 # TEST_TIMEOUT is a hang guard, not a time budget: a limit near the normal
-# run time kills runs that are still making progress, as 120 s did (#1446,
-# #1628) and as 240 s did on a developer host that other sessions loaded.
+# run time kills runs that are still making progress, as 120 s did (#1446)
+# and as 240 s did on a developer host that other sessions loaded (#1628 had
+# raised x86-64 to it).
 # 600 s on both platforms and with NET_SSHD=ON (real scrypt under TCG,
 # ~3-4 min, #1068), the value CI passes.
 TEST_TIMEOUT := 600
