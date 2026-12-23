@@ -67,6 +67,9 @@ static enum rng_source       g_active   = RNG_SOURCE_NONE;
 static enum rng_source       g_forced   = RNG_SOURCE_NONE;
 static bool                  g_inited;
 
+/* What rng_init absorbed from each firmware seed source (rng_boot_seeds). */
+static struct rng_boot_seeds g_boot_seeds;
+
 /* Jitter pool. Updated under g_rng_lock. */
 static uint8_t               g_pool[SHA256_DIGEST_LEN];
 static uint64_t              g_counter;
@@ -218,9 +221,11 @@ static size_t absorb_boot_record_locked(volatile struct boot_entropy_record *rec
 /*
  * Boot-time entropy mix:
  *
- *   - DTB /chosen rng-seed (firmware-supplied, up to 64 B on Pi 5
- *     and Jetson; QEMU passes through 64 B by default).
- *   - DTB /chosen kaslr-seed (16 B).
+ *   - DTB /chosen rng-seed (at most 64 B kept: the Pi 5 firmware
+ *     supplies 64 B, QEMU 8.2 virt 32 B; the Jetson's UEFI DTB has
+ *     none). On QEMU the blob comes from dtb_qemu_find_boot_blob, since
+ *     QEMU enters an ELF with x0 = 0 (#1788).
+ *   - DTB /chosen kaslr-seed (at most 16 B kept; Pi 5 and QEMU 8 B).
  *   - The UEFI stub's EFI_RNG_PROTOCOL seed (32 B, boot_entropy.h), on a
  *     UEFI-direct boot whose firmware offers the protocol (#1308); that
  *     boot's firmware DTB carries neither /chosen seed. Wiped once read.
@@ -300,6 +305,9 @@ int rng_init(void)
     enum rng_source probed = rng_arch_probe();
     g_active = (probed == RNG_SOURCE_NONE) ? RNG_SOURCE_JITTER : probed;
 
+    g_boot_seeds.rng_seed_bytes   = rng_seed_bytes;
+    g_boot_seeds.kaslr_seed_bytes = kaslr_seed_bytes;
+    g_boot_seeds.efi_seed_bytes   = efi_seed_bytes;
     g_inited = true;
     spin_unlock_irqrestore(&g_rng_lock, flags);
 
@@ -431,6 +439,12 @@ void rng_get_stats(struct rng_stats *out)
     out->hw_failures       = g_hw_failures;
     out->hw_degrade_events = g_hw_degrade_events;
     out->jitter_reseeds    = g_jitter_reseeds;
+}
+
+void rng_boot_seeds(struct rng_boot_seeds *out)
+{
+    if (out == NULL) return;
+    *out = g_boot_seeds;   /* written once, by rng_init, before g_inited */
 }
 
 enum rng_source rng_test_force_source(enum rng_source src)

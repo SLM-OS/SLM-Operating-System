@@ -734,3 +734,279 @@ const fdt_info_t *dtb_get_info(void)
 {
     return &g_fdt_info;
 }
+
+/* ============================================================================
+ * Candidate DTB checks (#1788)
+ *
+ * A blob that was not handed over in x0 is found by looking at memory, so
+ * nothing about it is trusted until these checks pass. Every read is
+ * bytewise: dtb_qemu_find_boot_blob runs with the MMU off, where memory is
+ * Device memory and an unaligned access faults.
+ * ============================================================================ */
+
+#define FDT_HEADER_SIZE ((uint32_t)sizeof(struct fdt_header))  /* 40 */
+#define FDT_MAX_DEPTH   64
+
+static uint32_t rd_be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8)  |  (uint32_t)p[3];
+}
+
+int dtb_check_header(const struct fdt_header *hdr, uint64_t pa,
+                     uint64_t region_lo, uint64_t region_hi,
+                     uint64_t excl_lo, uint64_t excl_hi,
+                     uint32_t *out_used)
+{
+    if (!hdr || !out_used) {
+        return FDT_ERR_BADPTR;
+    }
+    *out_used = 0;
+
+    if (be32_to_cpu(hdr->magic) != FDT_MAGIC) {
+        return FDT_ERR_BADMAGIC;
+    }
+    if (be32_to_cpu(hdr->version) < FDT_VERSION) {
+        return FDT_ERR_BADVERSION;
+    }
+
+    /* The whole blob, as its header claims it, must lie in the region
+     * and clear of the excluded range. 64-bit arithmetic: totalsize is
+     * at most DTB_MAX_BLOB_SIZE, and pa <= region_hi is checked first. */
+    uint64_t total = be32_to_cpu(hdr->totalsize);
+    if (total < FDT_HEADER_SIZE || total > DTB_MAX_BLOB_SIZE) {
+        return FDT_ERR_BADRANGE;
+    }
+    if (region_hi <= region_lo || pa < region_lo || pa > region_hi ||
+        total > region_hi - pa) {
+        return FDT_ERR_BADRANGE;
+    }
+    if (excl_lo < excl_hi && pa < excl_hi && excl_lo < pa + total) {
+        return FDT_ERR_BADRANGE;
+    }
+
+    uint64_t off_rsv      = be32_to_cpu(hdr->off_mem_rsvmap);
+    uint64_t off_struct   = be32_to_cpu(hdr->off_dt_struct);
+    uint64_t size_struct  = be32_to_cpu(hdr->size_dt_struct);
+    uint64_t off_strings  = be32_to_cpu(hdr->off_dt_strings);
+    uint64_t size_strings = be32_to_cpu(hdr->size_dt_strings);
+    uint64_t end_struct   = off_struct + size_struct;
+    uint64_t end_strings  = off_strings + size_strings;
+
+    /* Reserve map: 8-aligned, after the header, room for at least its
+     * (0, 0) terminator before the structure block. */
+    if (off_rsv < FDT_HEADER_SIZE || (off_rsv & 7u) != 0 ||
+        off_rsv + 16u > off_struct) {
+        return FDT_ERR_BADSTRUCT;
+    }
+    /* Structure block: 4-aligned, at least BEGIN_NODE "" END_NODE END. */
+    if ((off_struct & 3u) != 0 || size_struct < 16u || end_struct > total) {
+        return FDT_ERR_BADSTRUCT;
+    }
+    /* Strings block: after the header, inside the blob, not overlapping
+     * the structure block. */
+    if (off_strings < FDT_HEADER_SIZE || end_strings > total ||
+        (off_strings < end_struct && off_struct < end_strings)) {
+        return FDT_ERR_BADSTRUCT;
+    }
+
+    uint64_t used = end_struct > end_strings ? end_struct : end_strings;
+    used = (used + 7u) & ~(uint64_t)7u;
+    if (used > total) {
+        used = total;
+    }
+    *out_used = (uint32_t)used;
+    return FDT_OK;
+}
+
+int dtb_check_struct(const void *blob)
+{
+    if (!blob) {
+        return FDT_ERR_BADPTR;
+    }
+    const uint8_t *b = blob;
+    uint64_t total        = rd_be32(b + 4);
+    uint64_t off_struct   = rd_be32(b + 8);
+    uint64_t off_strings  = rd_be32(b + 12);
+    uint64_t off_rsv      = rd_be32(b + 16);
+    uint64_t size_strings = rd_be32(b + 32);
+    uint64_t size_struct  = rd_be32(b + 36);
+
+    if (off_struct + size_struct > total || off_strings + size_strings > total ||
+        off_rsv > off_struct) {
+        return FDT_ERR_BADSTRUCT;
+    }
+
+    /* Reserve map: (0, 0)-terminated before the structure block. */
+    for (uint64_t o = off_rsv;; o += 16u) {
+        if (o + 16u > off_struct) {
+            return FDT_ERR_BADSTRUCT;
+        }
+        if (rd_be32(b + o) == 0 && rd_be32(b + o + 4) == 0 &&
+            rd_be32(b + o + 8) == 0 && rd_be32(b + o + 12) == 0) {
+            break;
+        }
+    }
+
+    const uint8_t *st   = b + off_struct;
+    const uint8_t *strs = b + off_strings;
+    uint64_t pos = 0;
+    int depth = 0;
+    bool root_seen = false;
+
+    for (;;) {
+        if (pos + 4u > size_struct) {
+            return FDT_ERR_BADSTRUCT;
+        }
+        uint32_t tok = rd_be32(st + pos);
+        pos += 4u;
+
+        switch (tok) {
+        case FDT_BEGIN_NODE: {
+            if (depth == 0 && root_seen) {
+                return FDT_ERR_BADSTRUCT;   /* a second root node */
+            }
+            uint64_t n = 0;
+            while (pos + n < size_struct && st[pos + n] != '\0') {
+                n++;
+            }
+            if (pos + n >= size_struct || (depth == 0 && n != 0)) {
+                return FDT_ERR_BADSTRUCT;   /* unterminated, or named root */
+            }
+            pos = (pos + n + 1u + 3u) & ~(uint64_t)3u;
+            if (++depth > FDT_MAX_DEPTH) {
+                return FDT_ERR_BADSTRUCT;
+            }
+            root_seen = true;
+            break;
+        }
+        case FDT_END_NODE:
+            if (depth == 0) {
+                return FDT_ERR_BADSTRUCT;
+            }
+            depth--;
+            break;
+        case FDT_PROP: {
+            if (depth == 0 || pos + 8u > size_struct) {
+                return FDT_ERR_BADSTRUCT;
+            }
+            uint64_t len     = rd_be32(st + pos);
+            uint64_t nameoff = rd_be32(st + pos + 4);
+            pos += 8u;
+            if (len > size_struct - pos || nameoff >= size_strings) {
+                return FDT_ERR_BADSTRUCT;
+            }
+            uint64_t k = nameoff;
+            while (k < size_strings && strs[k] != '\0') {
+                k++;
+            }
+            if (k >= size_strings) {
+                return FDT_ERR_BADSTRUCT;   /* name runs off the strings block */
+            }
+            pos = (pos + len + 3u) & ~(uint64_t)3u;
+            break;
+        }
+        case FDT_NOP:
+            break;
+        case FDT_END:
+            return (depth == 0 && root_seen) ? FDT_OK : FDT_ERR_BADSTRUCT;
+        default:
+            return FDT_ERR_BADSTRUCT;
+        }
+    }
+}
+
+#if defined(PLATFORM_QEMU_VIRT)
+/* QEMU virt's flash region: two 64 MB pflash banks from address 0. */
+#define QEMU_VIRT_FLASH_BASE 0x0ull
+#define QEMU_VIRT_FLASH_SIZE 0x08000000ull
+/* QEMU 8.2's virt blob uses about 8 KB of its 1 MB totalsize. */
+#define QEMU_DTB_COPY_MAX    (64u * 1024u)
+
+static uint8_t g_qemu_dtb_copy[QEMU_DTB_COPY_MAX] __attribute__((aligned(8)));
+
+/* Copy n bytes from physical address pa. The blob is at address 0, so the
+ * address goes through an empty asm: the compiler cannot prove the
+ * pointer NULL and turn the reads into a trap. Volatile bytewise reads:
+ * the MMU is off (Device memory, no unaligned or merged accesses). */
+static void qemu_phys_copy(void *dst, uint64_t pa, uint32_t n)
+{
+    __asm__ volatile("" : "+r"(pa));
+    const volatile uint8_t *src = (const volatile uint8_t *)(uintptr_t)pa;
+    uint8_t *d = dst;
+    for (uint32_t i = 0; i < n; i++) {
+        d[i] = src[i];
+    }
+}
+
+static void qemu_copy_clear(void)
+{
+    volatile uint8_t *d = g_qemu_dtb_copy;
+    for (uint32_t i = 0; i < QEMU_DTB_COPY_MAX; i++) {
+        d[i] = 0;
+    }
+}
+
+static int qemu_try_candidate(uint64_t pa, uint64_t lo, uint64_t hi,
+                              uint64_t klo, uint64_t khi,
+                              uint32_t *out_total, uint32_t *out_used)
+{
+    struct fdt_header hdr;
+    qemu_phys_copy(&hdr, pa, (uint32_t)sizeof(hdr));
+    *out_total = be32_to_cpu(hdr.totalsize);
+    int rc = dtb_check_header(&hdr, pa, lo, hi, klo, khi, out_used);
+    if (rc != FDT_OK) {
+        return rc;
+    }
+    if (*out_used > QEMU_DTB_COPY_MAX) {
+        return FDT_ERR_TOOBIG;
+    }
+    qemu_phys_copy(g_qemu_dtb_copy, pa, *out_used);
+    /* The copy ends at its last block: say so, so dtb_get_blob_range and
+     * every later bounds check use the copied size, not QEMU's 1 MB. */
+    struct fdt_header *c = (struct fdt_header *)g_qemu_dtb_copy;
+    c->totalsize = be32_to_cpu(*out_used);
+    rc = dtb_check_struct(g_qemu_dtb_copy);
+    if (rc != FDT_OK) {
+        qemu_copy_clear();
+    }
+    return rc;
+}
+
+const void *dtb_qemu_find_boot_blob(void)
+{
+    extern char _start[], __kernel_end[];
+    const uint64_t klo = (uint64_t)(uintptr_t)_start;
+    const uint64_t khi = (uint64_t)(uintptr_t)__kernel_end;
+    /* QEMU's order: the start of RAM if the image leaves room there,
+     * else address 0. SLM-OS is linked at the start of RAM, so the first
+     * candidate fails (the kernel's own header is there) and the second
+     * is the blob; both are tried so a relinked image still works. */
+    static const struct {
+        uint64_t    pa, lo, hi;
+        const char *where;
+    } cand[] = {
+        { RAM_BASE, RAM_BASE, (uint64_t)RAM_BASE + RAM_SIZE, "start of RAM" },
+        { QEMU_VIRT_FLASH_BASE, QEMU_VIRT_FLASH_BASE,
+          QEMU_VIRT_FLASH_BASE + QEMU_VIRT_FLASH_SIZE, "flash base" },
+    };
+    int rc[2];
+
+    for (int i = 0; i < 2; i++) {
+        uint32_t total = 0, used = 0;
+        rc[i] = qemu_try_candidate(cand[i].pa, cand[i].lo, cand[i].hi,
+                                   klo, khi, &total, &used);
+        if (rc[i] == FDT_OK) {
+            uart_printf("[BOOT] QEMU DTB found at 0x%lx (%s): totalsize %u B, "
+                        "%u B used, copied to %p\n",
+                        (unsigned long)cand[i].pa, cand[i].where,
+                        (unsigned)total, (unsigned)used,
+                        (void *)g_qemu_dtb_copy);
+            return g_qemu_dtb_copy;
+        }
+    }
+    uart_printf("[BOOT] QEMU DTB not found (start of RAM: %d, flash base: %d)\n",
+                rc[0], rc[1]);
+    return NULL;
+}
+#endif /* PLATFORM_QEMU_VIRT */
