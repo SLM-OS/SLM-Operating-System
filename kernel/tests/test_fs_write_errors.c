@@ -13,6 +13,9 @@
  * the end of one. With NET_SSHD it also checks a power cut at each write of a
  * passwd change (an undo log of the RAM disk, mounted as it was after each
  * write), a kill while passwd has its new file open, and two changes at once.
+ *
+ * #1703: two sessions run write, append, put or xput at the same time, and each
+ * file has to hold its own session's data.
  */
 
 #include "unity.h"
@@ -20,21 +23,22 @@
 #include "../include/blkdev.h"
 #include "../include/littlefs_slm.h"
 #include "../include/littlefs_vfs.h"
+#include "../include/lua_slm.h"
 #include "../include/ramdisk.h"
+#include "../include/sched.h"
 #include "../include/shell.h"
 #include "../include/shell_io.h"
 #include "../include/shell_session.h"
+#include "../include/smp.h"
 #include "../include/string.h"
 #include "../include/task.h"
 #include "../include/uart.h"
 #include "../include/vfs.h"
+#include "test_wait.h"
 #if defined(NET_SSHD)
 #include "../include/kill_defer.h"
-#include "../include/sched.h"
-#include "../include/smp.h"
 #include "../net/ssh/host_key.h"
 #include "../net/ssh/passwd.h"
-#include "test_wait.h"
 #endif
 #include <stdbool.h>
 #include <stdint.h>
@@ -1566,6 +1570,365 @@ static void test_passwd_two_changes_at_once(void)
 #endif /* ENABLE_BOOT_TESTS */
 #endif /* NET_SSHD */
 
+/* ---- Two sessions in the same command at once (#1703) ---- */
+
+/* A session of its own in a task of its own, as two telnet clients have. */
+struct writer {
+    struct shell_io io;         /* first: writer_out() casts back */
+    char out[512];
+    size_t len;
+    struct shell_session *session;
+    struct task *task;
+    uint32_t generation;
+    const char *cmd;
+    volatile int rc;
+    volatile bool done;
+};
+
+/* Holds the mount: its first card write waits in the block device, with the
+ * mount lock taken, until both writers are blocked on that lock. */
+static struct {
+    struct task *task;
+    volatile bool holding;
+    volatile bool release;
+    volatile bool done;
+} holder;
+
+static void hold_mount(struct blkdev *dev, uint32_t block, uint32_t off,
+                       uint32_t size)
+{
+    (void)dev;
+    (void)block;
+    (void)off;
+    (void)size;
+    if (task_current() != holder.task || holder.holding) {
+        return;
+    }
+    holder.holding = true;
+    for (int i = 0; i < 60000 && !holder.release; i++) {
+        task_sleep_ms(1);
+    }
+}
+
+static void holder_entry(void *arg)
+{
+    (void)arg;
+    (void)littlefs_remove(mnt, "/hold");    /* an unchanged file is not written */
+    (void)littlefs_put_file(mnt, "/hold", "h", 1);
+    holder.done = true;
+}
+
+static void writer_out(struct shell_io *wio, const char *buf, size_t len)
+{
+    struct writer *w = (struct writer *)wio;
+    for (size_t i = 0; i < len && w->len + 1 < sizeof(w->out); i++) {
+        w->out[w->len++] = buf[i];
+    }
+    w->out[w->len] = '\0';
+}
+
+static void writer_entry(void *arg)
+{
+    struct writer *w = arg;
+    w->rc = shell_execute(w->cmd);
+    shell_session_unbind(task_current());
+    w->done = true;
+}
+
+static bool writer_start(struct writer *w, const char *cmd, uint32_t cpu)
+{
+    w->cmd = cmd;
+    w->rc = -99;
+    w->done = false;
+    w->len = 0;
+    w->out[0] = '\0';
+    w->task = task_create("writer", writer_entry, w);
+    if (!w->task) {
+        w->done = true;
+        return false;
+    }
+    w->generation = w->task->generation;
+    shell_session_bind(w->task, w->session);
+    task_set_affinity(w->task, cpu < cpu_count ? cpu : 0u);
+    scheduler_add_task(w->task);
+    return true;
+}
+
+static bool writer_blocked(void *ctx)
+{
+    const struct writer *w = ctx;
+    return !w->done && w->task->generation == w->generation &&
+           w->task->state == TASK_BLOCKED &&
+           w->task->wait_kind == TASK_WAIT_PI_MUTEX;
+}
+
+static bool all_done(void *ctx)
+{
+    const struct writer *w = ctx;
+    return w[0].done && w[1].done && holder.done;
+}
+
+/* Runs cmd[0] and cmd[1] at once, and is true when both were blocked on the
+ * mount lock together: each has filled its buffer and none has written it. */
+static bool run_both(struct writer *w, const char *const cmd[2])
+{
+    memset((void *)&holder, 0, sizeof(holder));
+    w[0].done = w[1].done = true;
+    holder.task = task_create("holder", holder_entry, NULL);
+    if (!holder.task) {
+        return false;
+    }
+    bad_before_write = hold_mount;
+    scheduler_add_task(holder.task);
+    bool ok = test_wait_flag("the mount is held", &holder.holding,
+                             TEST_WAIT_S(10)) >= 0;
+    ok = ok && writer_start(&w[0], cmd[0], 1) &&
+         test_wait_until("writer A blocked", writer_blocked, &w[0],
+                         TEST_WAIT_S(10)) >= 0;
+    ok = ok && writer_start(&w[1], cmd[1], 2) &&
+         test_wait_until("writer B blocked", writer_blocked, &w[1],
+                         TEST_WAIT_S(10)) >= 0;
+    ok = ok && writer_blocked(&w[0]);
+    holder.release = true;
+    ok = test_wait_until("both commands done", all_done, w,
+                         TEST_WAIT_S(60)) >= 0 && ok;
+    bad_before_write = NULL;
+    return ok;
+}
+
+/* One session alone runs `cmd`: the steps before and after the overlap. */
+static int run_alone(struct writer *w, const char *cmd)
+{
+    if (!writer_start(w, cmd, 1)) {
+        return -98;
+    }
+    return test_wait_flag("one command", &w->done, TEST_WAIT_S(60)) >= 0
+               ? w->rc : -97;
+}
+
+static bool printed_checksum_of(const struct writer *w, char byte, size_t len)
+{
+    char want[40];
+    uint32_t sum = 0x811C9DC5u;
+    for (size_t i = 0; i < len; i++) {
+        sum = (sum ^ (uint8_t)byte) * 0x01000193u;
+    }
+    uart_snprintf(want, sizeof(want), "checksum=%lu", (unsigned long)sum);
+    return strstr(w->out, want) != NULL;
+}
+
+static const char *const pair_path[2] = { "/a", "/b" };
+
+struct pair_case {
+    const char *verb[2];        /* what the two sessions run, up to the data */
+    char byte[2];               /* the data is 'a' or 'b' PAIR_DATA times; the
+                                 * files have to hold these bytes ... */
+    size_t len;                 /* ... this often */
+    const char *tail;           /* and then this */
+    bool xput;                  /* begin before it, finish after it */
+};
+
+#define PAIR_DATA 2000u
+
+static void pair_check(struct writer *w, const struct pair_case *c)
+{
+    static char line[2][PAIR_DATA + 64];
+    static char want[PAIR_DATA + 8], got[PAIR_DATA + 8];
+    const char *const cmd[2] = { line[0], line[1] };
+    const size_t len = c->len + strlen(c->tail);
+    char msg[120];
+
+    for (int i = 0; i < 2; i++) {
+        const size_t n = strlen(c->verb[i]);
+        memcpy(line[i], c->verb[i], n);
+        memset(line[i] + n, 'a' + i, PAIR_DATA);
+        line[i][n + PAIR_DATA] = '\0';
+        if (c->xput) {
+            uart_snprintf(msg, sizeof(msg), "xput begin " MNT "%s %u",
+                          pair_path[i], (unsigned)c->len);
+            TEST_ASSERT_EQUAL_INT(0, run_alone(&w[i], msg));
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(run_both(w, cmd), "the two commands did not overlap");
+    TEST_ASSERT_EQUAL_INT(0, w[0].rc);
+    TEST_ASSERT_EQUAL_INT(0, w[1].rc);
+
+    bool sums = true;
+    for (int i = 0; i < 2 && c->xput; i++) {
+        TEST_ASSERT_EQUAL_INT(0, run_alone(&w[i], "xput finish"));
+        sums = sums && printed_checksum_of(&w[i], c->byte[i], c->len);
+    }
+    for (int i = 0; i < 2; i++) {
+        memset(want, c->byte[i], c->len);
+        memcpy(want + c->len, c->tail, strlen(c->tail));
+        const int n = read_file(mnt, pair_path[i], got, sizeof(got));
+        if (n != (int)len || memcmp(got, want, len) != 0) {
+            uart_snprintf(msg, sizeof(msg),
+                          "%s: %d bytes (want %u), first byte 0x%x, want 0x%x",
+                          pair_path[i], n, (unsigned)len,
+                          (unsigned)(uint8_t)got[0],
+                          (unsigned)(uint8_t)want[0]);
+            unity_fail(__FILE__, __LINE__, msg);
+            return;
+        }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(sums, "xput finish printed another checksum");
+}
+
+/* `xput resume` reads the file block by block and sums each block after the
+ * read. The two sessions start together and then take turns at the mount lock
+ * for RESUME_BLOCKS blocks, so one reads while the other sums. Which of the two
+ * is faster on a block is not under the test's control: one round missed the
+ * fault 2 times in 10, hence several. */
+#define RESUME_BLOCKS 20u
+#define RESUME_ROUNDS 8
+
+static void resume_check(struct writer *w, const struct pair_case *c)
+{
+    static char block[4096];
+    const size_t size = RESUME_BLOCKS * sizeof(block);
+
+    for (int i = 0; i < 2; i++) {
+        memset(block, c->byte[i], sizeof(block));
+        const int f = littlefs_file_open(mnt, pair_path[i],
+                                         LFS_O_WRONLY | LFS_O_CREAT);
+        int bytes = 0;
+        for (uint32_t b = 0; b < RESUME_BLOCKS; b++) {
+            bytes += littlefs_file_write(mnt, f, block, sizeof(block));
+        }
+        TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(mnt, f));
+        TEST_ASSERT_EQUAL_INT((int)size, bytes);
+    }
+    for (int round = 0; round < RESUME_ROUNDS; round++) {
+        TEST_ASSERT_TRUE_MESSAGE(run_both(w, c->verb),
+                                 "the two commands did not overlap");
+        for (int i = 0; i < 2; i++) {
+            TEST_ASSERT_EQUAL_INT(0, w[i].rc);
+            TEST_ASSERT_TRUE_MESSAGE(printed_checksum_of(&w[i], c->byte[i], size),
+                                     "xput resume printed another checksum");
+        }
+    }
+}
+
+/* The buffers are on the task's stack, so the deepest way to them has to fit:
+ * `put` run by a Lua script, with a command line buffer at each level. Measured
+ * in the block device, below all of the file system code. */
+static uint32_t deepest;
+
+static void note_depth(struct blkdev *dev, uint32_t block, uint32_t off,
+                       uint32_t size)
+{
+    (void)dev;
+    (void)block;
+    (void)off;
+    (void)size;
+    const uintptr_t here = (uintptr_t)__builtin_frame_address(0);
+    const uint32_t used = (uint32_t)((uintptr_t)task_current()->stack_top - here);
+    deepest = used > deepest ? used : deepest;
+}
+
+static void stack_check(struct writer *w, const struct pair_case *c)
+{
+    /* A filtered run can get here before the shell task registered them. */
+    extern shell_cmd_t external_commands[];
+    extern int num_external_commands;
+    bool have_lua = false;
+    for (int i = 0; i < num_external_commands; i++) {
+        have_lua |= strcmp(external_commands[i].name, "lua-admin") == 0;
+    }
+    if (!have_lua) {
+        lua_shell_init();
+    }
+    deepest = 0;
+    bad_before_write = note_depth;
+    const int rc = run_alone(&w[0], c->verb[0]);
+    bad_before_write = NULL;
+    uart_printf("  put from Lua: %u of %u stack bytes used at the card write\n",
+                deepest, (uint32_t)STACK_SIZE);
+    TEST_ASSERT_TRUE_MESSAGE(rc == 0, w[0].out);
+    TEST_ASSERT_TRUE(holds("\xaa\xbb", 2));
+    TEST_ASSERT_TRUE_MESSAGE(deepest > 0 && deepest < STACK_SIZE / 2,
+                             "put leaves less than half of the stack free");
+}
+
+static void run_pair(const struct pair_case *c,
+                     void (*check)(struct writer *, const struct pair_case *))
+{
+    static struct writer w[2];
+    if (setup()) {
+        memset(w, 0, sizeof(w));
+        for (int i = 0; i < 2; i++) {
+            w[i].io.write = writer_out;
+            w[i].session = shell_session_alloc();
+            if (w[i].session) {
+                w[i].session->io = &w[i].io;
+            }
+        }
+        if (w[0].session && w[1].session) {
+            check(w, c);
+        } else {
+            unity_fail(__FILE__, __LINE__, "no shell session");
+        }
+        shell_session_free(w[0].session);
+        shell_session_free(w[1].session);
+    }
+    teardown();
+}
+
+static void test_two_sessions_write(void)
+{
+    static const struct pair_case c = {
+        .verb = { "write " MNT "/a ", "write " MNT "/b " },
+        .byte = { 'a', 'b' }, .len = PAIR_DATA, .tail = "",
+    };
+    run_pair(&c, pair_check);
+}
+
+static void test_two_sessions_append(void)
+{
+    static const struct pair_case c = {
+        .verb = { "append " MNT "/a ", "append " MNT "/b " },
+        .byte = { 'a', 'b' }, .len = PAIR_DATA, .tail = "\n",
+    };
+    run_pair(&c, pair_check);
+}
+
+static void test_two_sessions_put(void)
+{
+    static const struct pair_case c = {
+        .verb = { "put " MNT "/a ", "put " MNT "/b " },
+        .byte = { (char)0xaa, (char)0xbb }, .len = PAIR_DATA / 2, .tail = "",
+    };
+    run_pair(&c, pair_check);
+}
+
+static void test_two_sessions_xput_chunk(void)
+{
+    static const struct pair_case c = {
+        .verb = { "xput chunk 0 ", "xput chunk 0 " },
+        .byte = { (char)0xaa, (char)0xbb }, .len = PAIR_DATA / 2, .tail = "",
+        .xput = true,
+    };
+    run_pair(&c, pair_check);
+}
+
+static void test_two_sessions_xput_resume(void)
+{
+    static const struct pair_case c = {
+        .verb = { "xput resume " MNT "/a 90000", "xput resume " MNT "/b 90000" },
+        .byte = { 'a', 'b' },
+    };
+    run_pair(&c, resume_check);
+}
+
+static void test_put_from_lua_fits_the_stack(void)
+{
+    static const struct pair_case c = {
+        .verb = { "lua-admin -e \"slm.shell_exec('put " MNT "/f aabb')\"", NULL },
+    };
+    run_pair(&c, stack_check);
+}
+
 int test_suite_fs_write_errors(void)
 {
     uart_puts("\n[TEST] Writers report a failed close (#1579)\n");
@@ -1583,6 +1946,12 @@ int test_suite_fs_write_errors(void)
     RUN_TEST(test_xput_bin_full_disk_keeps_old_file);
     RUN_TEST(test_read_error_then_read_again);
     RUN_TEST(test_cp_read_error_keeps_destination);
+    RUN_TEST(test_two_sessions_write);
+    RUN_TEST(test_two_sessions_append);
+    RUN_TEST(test_two_sessions_put);
+    RUN_TEST(test_two_sessions_xput_chunk);
+    RUN_TEST(test_two_sessions_xput_resume);
+    RUN_TEST(test_put_from_lua_fits_the_stack);
 #if defined(NET_SSHD)
     RUN_TEST(test_passwd_failed_save_keeps_users);
     RUN_TEST(test_host_key_failed_save_keeps_old_key);
