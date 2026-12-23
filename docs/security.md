@@ -182,22 +182,34 @@ blob in guest memory, at the start of RAM when the image leaves room
 there and otherwise at address 0, the start of the flash region (QEMU
 8.2 `hw/arm/boot.c`, `arm_setup_direct_kernel_boot`; CI's ubuntu-24.04
 runners have the same QEMU 8.2.2). SLM-OS is linked at the start of RAM,
-so the blob is at address 0. Until #1788 the kernel ignored it and QEMU
-boots were jitter-only (`rng_seed=0B kaslr_seed=0B`).
+so the blob is at address 0. That placement is QEMU 8.2's behaviour, not
+a documented interface; if a later QEMU moves the blob, the test below
+fails. Until #1788 the kernel ignored the blob and QEMU boots were
+jitter-only (`rng_seed=0B kaslr_seed=0B`).
 `dtb_qemu_find_boot_blob()` (`kernel/src/dtb.c`), called on QEMU virt
-when x0 is NULL and the boot is not UEFI-direct, looks at both places,
+when x0 is NULL and the boot is not UEFI-direct, runs `dtb_find_blob()`
+over both places: it
 checks the header (`dtb_check_header`: magic, version, a totalsize of at
 most 2 MB lying inside RAM or the flash region and clear of the kernel
-image, block offsets in order) and copies the blob's used bytes (about
-8 KB of QEMU's 1 MB totalsize) into a 64 KB buffer in the kernel's BSS,
-where a bounds-checked walk of the structure block (`dtb_check_struct`)
-must pass before `dtb_parse` reads it. The copy stays readable with the
-MMU on, where address 0 is left unmapped. A QEMU boot prints
-`[BOOT] QEMU DTB found at 0x0 (flash base): totalsize 1048576 B, ...`
-and `[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a`;
-the test kernel's `test_qemu_boot_blob_found_and_seeds_absorbed` fails
-when either seed was not absorbed (`kernel/tests/test_dtb.c`, which also
-feeds the checks broken headers and trees). The Jetson's UEFI firmware offers
+image, block offsets in order, the strings block clear of the structure
+block and the reserve map) and copies the blob's used bytes (about 8 KB
+of QEMU's 1 MB totalsize) into a 64 KB buffer in the kernel's BSS, where
+a bounds-checked walk of the structure block (`dtb_check_struct`) must
+pass before `dtb_parse` reads it; a blob too large for the buffer is not
+copied, and a copy that fails the walk is cleared. The copy stays
+readable with the MMU on, where address 0 is left unmapped. A QEMU boot
+prints `[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B,
+...` and `[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B
+efi_rng=n/a`; the test kernel's
+`test_qemu_boot_blob_found_and_seeds_absorbed` fails when either seed
+was not absorbed (`kernel/tests/test_dtb.c`, which also feeds the
+checks broken headers and trees and runs `dtb_find_blob` over test
+buffers: found, not found, too big, cleared after a failed walk).
+
+The DTB's other values now apply on QEMU too. They match the platform
+defaults under the Makefile's QEMU command line, with one difference on
+a hand-run QEMU: the CPU count follows `-smp` (it was `CPU_MAX`, 4,
+whatever `-smp` said). The Jetson's UEFI firmware offers
 EFI_RNG_PROTOCOL: jetson-nano-2 (firmware 36.4.7) booted with
 `efi_rng=32B` on 2026-12-02 (#1308). The CNTPCT-jitter samples
 are the lower-bound source; on QEMU TCG they are quasi-deterministic

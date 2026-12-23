@@ -804,9 +804,13 @@ int dtb_check_header(const struct fdt_header *hdr, uint64_t pa,
         return FDT_ERR_BADSTRUCT;
     }
     /* Strings block: after the header, inside the blob, not overlapping
-     * the structure block. */
+     * the structure block or the reserve map's terminator. The map's
+     * full length is known only once its terminator is found, so
+     * dtb_check_struct checks the strings block against the whole map. */
     if (off_strings < FDT_HEADER_SIZE || end_strings > total ||
-        (off_strings < end_struct && off_struct < end_strings)) {
+        (off_strings < end_struct && off_struct < end_strings) ||
+        (size_strings > 0u && off_strings < off_rsv + 16u &&
+         off_rsv < end_strings)) {
         return FDT_ERR_BADSTRUCT;
     }
 
@@ -837,15 +841,22 @@ int dtb_check_struct(const void *blob)
         return FDT_ERR_BADSTRUCT;
     }
 
-    /* Reserve map: (0, 0)-terminated before the structure block. */
+    /* Reserve map: (0, 0)-terminated before the structure block, and
+     * clear of the strings block. */
+    uint64_t rsv_end = 0;
     for (uint64_t o = off_rsv;; o += 16u) {
         if (o + 16u > off_struct) {
             return FDT_ERR_BADSTRUCT;
         }
         if (rd_be32(b + o) == 0 && rd_be32(b + o + 4) == 0 &&
             rd_be32(b + o + 8) == 0 && rd_be32(b + o + 12) == 0) {
+            rsv_end = o + 16u;
             break;
         }
+    }
+    if (size_strings > 0u && off_strings < rsv_end &&
+        off_rsv < off_strings + size_strings) {
+        return FDT_ERR_BADSTRUCT;
     }
 
     const uint8_t *st   = b + off_struct;
@@ -916,20 +927,16 @@ int dtb_check_struct(const void *blob)
     }
 }
 
-#if defined(PLATFORM_QEMU_VIRT)
-/* QEMU virt's flash region: two 64 MB pflash banks from address 0. */
-#define QEMU_VIRT_FLASH_BASE 0x0ull
-#define QEMU_VIRT_FLASH_SIZE 0x08000000ull
-/* QEMU 8.2's virt blob uses about 8 KB of its 1 MB totalsize. */
-#define QEMU_DTB_COPY_MAX    (64u * 1024u)
+static inline uint32_t cpu_to_be32(uint32_t v)
+{
+    return be32_to_cpu(v);   /* a byte swap is its own inverse */
+}
 
-static uint8_t g_qemu_dtb_copy[QEMU_DTB_COPY_MAX] __attribute__((aligned(8)));
-
-/* Copy n bytes from physical address pa. The blob is at address 0, so the
- * address goes through an empty asm: the compiler cannot prove the
+/* Copy n bytes from physical address pa. QEMU's blob is at address 0, so
+ * the address goes through an empty asm: the compiler cannot prove the
  * pointer NULL and turn the reads into a trap. Volatile bytewise reads:
  * the MMU is off (Device memory, no unaligned or merged accesses). */
-static void qemu_phys_copy(void *dst, uint64_t pa, uint32_t n)
+static void phys_copy(void *dst, uint64_t pa, uint32_t n)
 {
     __asm__ volatile("" : "+r"(pa));
     const volatile uint8_t *src = (const volatile uint8_t *)(uintptr_t)pa;
@@ -939,74 +946,94 @@ static void qemu_phys_copy(void *dst, uint64_t pa, uint32_t n)
     }
 }
 
-static void qemu_copy_clear(void)
+static void clear_bytes(void *dst, uint32_t n)
 {
-    volatile uint8_t *d = g_qemu_dtb_copy;
-    for (uint32_t i = 0; i < QEMU_DTB_COPY_MAX; i++) {
+    volatile uint8_t *d = dst;
+    for (uint32_t i = 0; i < n; i++) {
         d[i] = 0;
     }
 }
 
-static int qemu_try_candidate(uint64_t pa, uint64_t lo, uint64_t hi,
-                              uint64_t klo, uint64_t khi,
-                              uint32_t *out_total, uint32_t *out_used)
+static int try_candidate(const struct dtb_candidate *c,
+                         uint64_t excl_lo, uint64_t excl_hi,
+                         void *dst, uint32_t cap,
+                         uint32_t *out_total, uint32_t *out_used)
 {
     struct fdt_header hdr;
-    qemu_phys_copy(&hdr, pa, (uint32_t)sizeof(hdr));
+    phys_copy(&hdr, c->pa, (uint32_t)sizeof(hdr));
     *out_total = be32_to_cpu(hdr.totalsize);
-    int rc = dtb_check_header(&hdr, pa, lo, hi, klo, khi, out_used);
+    int rc = dtb_check_header(&hdr, c->pa, c->region_lo, c->region_hi,
+                              excl_lo, excl_hi, out_used);
     if (rc != FDT_OK) {
         return rc;
     }
-    if (*out_used > QEMU_DTB_COPY_MAX) {
+    if (*out_used > cap) {
         return FDT_ERR_TOOBIG;
     }
-    qemu_phys_copy(g_qemu_dtb_copy, pa, *out_used);
+    phys_copy(dst, c->pa, *out_used);
     /* The copy ends at its last block: say so, so dtb_get_blob_range and
      * every later bounds check use the copied size, not QEMU's 1 MB. */
-    struct fdt_header *c = (struct fdt_header *)g_qemu_dtb_copy;
-    c->totalsize = be32_to_cpu(*out_used);
-    rc = dtb_check_struct(g_qemu_dtb_copy);
+    struct fdt_header *h = dst;
+    h->totalsize = cpu_to_be32(*out_used);
+    rc = dtb_check_struct(dst);
     if (rc != FDT_OK) {
-        qemu_copy_clear();
+        clear_bytes(dst, cap);
     }
     return rc;
 }
 
+const void *dtb_find_blob(const struct dtb_candidate *cand, int n,
+                          uint64_t excl_lo, uint64_t excl_hi,
+                          void *dst, uint32_t cap, int *out_rc)
+{
+    for (int i = 0; i < n; i++) {
+        uint32_t total = 0, used = 0;
+        int rc = try_candidate(&cand[i], excl_lo, excl_hi, dst, cap,
+                               &total, &used);
+        if (out_rc) {
+            out_rc[i] = rc;
+        }
+        if (rc == FDT_OK) {
+            uart_printf("[BOOT] DTB found at 0x%lx (%s): totalsize %u B, "
+                        "%u B used, copied to %p\n",
+                        (unsigned long)cand[i].pa, cand[i].where,
+                        (unsigned)total, (unsigned)used, dst);
+            return dst;
+        }
+    }
+    uart_printf("[BOOT] DTB not found:");
+    for (int i = 0; i < n; i++) {
+        uart_printf(" %s %d", cand[i].where, out_rc ? out_rc[i] : 0);
+    }
+    uart_printf("\n");
+    return NULL;
+}
+
+#if defined(PLATFORM_QEMU_VIRT)
+/* QEMU virt's flash region: two 64 MB pflash banks from address 0. */
+#define QEMU_VIRT_FLASH_BASE 0x0ull
+#define QEMU_VIRT_FLASH_SIZE 0x08000000ull
+/* QEMU 8.2's virt blob uses about 8 KB of its 1 MB totalsize. */
+#define QEMU_DTB_COPY_MAX    (64u * 1024u)
+
+static uint8_t g_qemu_dtb_copy[QEMU_DTB_COPY_MAX] __attribute__((aligned(8)));
+
 const void *dtb_qemu_find_boot_blob(void)
 {
     extern char _start[], __kernel_end[];
-    const uint64_t klo = (uint64_t)(uintptr_t)_start;
-    const uint64_t khi = (uint64_t)(uintptr_t)__kernel_end;
     /* QEMU's order: the start of RAM if the image leaves room there,
      * else address 0. SLM-OS is linked at the start of RAM, so the first
      * candidate fails (the kernel's own header is there) and the second
      * is the blob; both are tried so a relinked image still works. */
-    static const struct {
-        uint64_t    pa, lo, hi;
-        const char *where;
-    } cand[] = {
-        { RAM_BASE, RAM_BASE, (uint64_t)RAM_BASE + RAM_SIZE, "start of RAM" },
+    static const struct dtb_candidate cand[] = {
+        { RAM_BASE, RAM_BASE, (uint64_t)RAM_BASE + RAM_SIZE,
+          "QEMU start of RAM" },
         { QEMU_VIRT_FLASH_BASE, QEMU_VIRT_FLASH_BASE,
-          QEMU_VIRT_FLASH_BASE + QEMU_VIRT_FLASH_SIZE, "flash base" },
+          QEMU_VIRT_FLASH_BASE + QEMU_VIRT_FLASH_SIZE, "QEMU flash base" },
     };
     int rc[2];
-
-    for (int i = 0; i < 2; i++) {
-        uint32_t total = 0, used = 0;
-        rc[i] = qemu_try_candidate(cand[i].pa, cand[i].lo, cand[i].hi,
-                                   klo, khi, &total, &used);
-        if (rc[i] == FDT_OK) {
-            uart_printf("[BOOT] QEMU DTB found at 0x%lx (%s): totalsize %u B, "
-                        "%u B used, copied to %p\n",
-                        (unsigned long)cand[i].pa, cand[i].where,
-                        (unsigned)total, (unsigned)used,
-                        (void *)g_qemu_dtb_copy);
-            return g_qemu_dtb_copy;
-        }
-    }
-    uart_printf("[BOOT] QEMU DTB not found (start of RAM: %d, flash base: %d)\n",
-                rc[0], rc[1]);
-    return NULL;
+    return dtb_find_blob(cand, 2, (uint64_t)(uintptr_t)_start,
+                         (uint64_t)(uintptr_t)__kernel_end,
+                         g_qemu_dtb_copy, QEMU_DTB_COPY_MAX, rc);
 }
 #endif /* PLATFORM_QEMU_VIRT */
