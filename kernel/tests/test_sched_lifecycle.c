@@ -45,6 +45,9 @@
 #include "lua_slm.h"
 #include "sched_policy.h"
 #include "slm_ffi.h"
+#if !defined(PLATFORM_X86_64)
+#include "gic.h"
+#endif
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -1350,11 +1353,14 @@ static void s3_spin_us(uint32_t us)
     (void)s3_ign_;
 }
 
+static volatile uint64_t s3_act_landed;     /* s3_act_task was queued by then */
+
 /* After 2 ms, queue s3_act_task on s3_act_cpu as a thief does. */
 static void s3_act_enqueue_late(void)
 {
     s3_spin_us(2000u);
     sched_test_enqueue(s3_act_task, S3_LD(&s3_act_cpu));
+    s3_act_landed = timer_get_count();
 }
 
 /* ----------------------------------------------------------------------------
@@ -1450,12 +1456,18 @@ static void test_terminate_in_transit_ready(void)
  *      follow it and end with T on the new CPU (alternately 2, the CPU named
  *      by T's stale assigned_cpu, and 1) and rc 0. Round-2 code returned 0
  *      after 64 `yield` instructions with T left on CPU 3 (`claimed_moved`);
- *      the benchmark returned 0 at once.
+ *      the benchmark returned 0 at once. A busy host can hold up the mover's
+ *      vCPU past the retry time. Then rc 1 is right, but only if T landed
+ *      after the limit: the last attempt starts after it, so it cannot have
+ *      missed a T that was queued before (#1731, `gave_up_early`).
  *  (b) No mover ever queues T: the call must return 1 (not moved) within
  *      SCHED_AFFINITY_TRANSIT_US plus S3_AFF_MARGIN_US, not 0: 50 ms on
  *      hardware (pi-5-1 and jetson-nano-2 returned in 100.0 ms), 500 ms
  *      on QEMU for host load (one run under a loaded host took 152 ms).
- *      An unbounded retry never returns at all.
+ *      A host that keeps the caller's vCPU off for longer than that (1.09 s
+ *      seen) also costs it its ticks, so the call is slow only if this CPU
+ *      took half the ticks that time holds (30; a call that ends at the
+ *      limit takes about 10). An unbounded retry never returns at all.
  * ---------------------------------------------------------------------------- */
 #define S3_AFF_LATE_ITERS   S3_R3_ITERS
 #if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
@@ -1478,6 +1490,9 @@ static void test_set_affinity_in_transit(void)
     TEST_ASSERT_NOT_NULL(actor);
 
     uint32_t claimed_moved = 0, rc_bad = 0, setup_fail = 0;
+    uint32_t gave_up_early = 0, landed_late = 0;
+    const uint64_t span = timer_get_frequency() *
+                          (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
     for (uint32_t it = 0; it < S3_AFF_LATE_ITERS; it++) {
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
                                                    NULL, TASK_PRIORITY_LOW);
@@ -1497,8 +1512,9 @@ static void test_set_affinity_in_transit(void)
         s3_act_task = t;
         S3_ST(&s3_act_cpu, 3u);
         uint32_t r = s3_act_go(s3_act_enqueue_late);
+        uint64_t called = timer_get_count();
         int rc = sched_set_task_affinity(t, pin);
-        if (!s3_act_wait(r, 1000000u)) {
+        if (!s3_act_wait(r, 10000000u)) {       /* a hang guard */
             setup_fail++;
         }
         int q = sched_test_find_queued(t);
@@ -1508,6 +1524,14 @@ static void test_set_affinity_in_transit(void)
                 uart_printf("  s3-r3 affinity it=%u: rc 0, pinned to %u, T on "
                             "cpu%d's queue (assigned_cpu=%u)\n",
                             it, pin, q, t->assigned_cpu);
+            }
+        } else if (rc == 1 && q == 3) {
+            /* `called` is before the function's own start, so a landing
+             * within the limit from it is before the last attempt. */
+            if (s3_act_landed - called <= span) {
+                gave_up_early++;
+            } else {
+                landed_late++;
             }
         } else if (rc != 0) {
             rc_bad++;
@@ -1521,7 +1545,7 @@ static void test_set_affinity_in_transit(void)
         task_destroy(t);
     }
 
-    uint32_t never_rc0 = 0, never_slow = 0;
+    uint32_t never_rc0 = 0, never_slow = 0, max_ticks = 0;
     uint64_t max_us = 0;
     for (uint32_t it = 0; it < S3_AFF_NEVER_ITERS; it++) {
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
@@ -1538,16 +1562,25 @@ static void test_set_affinity_in_transit(void)
         if (!sched_test_dequeue_transit(t, 2)) {
             setup_fail++;
         }
+        uint32_t tick0 = sched_diag[0].tick;        /* this task's CPU */
         uint64_t t0 = timer_get_count();
         int rc = sched_set_task_affinity(t, 1);
         uint64_t us = (timer_get_count() - t0) * 1000000u / timer_get_frequency();
+        uint32_t ticks = sched_diag[0].tick - tick0;
         if (us > max_us) {
             max_us = us;
+            max_ticks = ticks;
         }
         if (rc == 0) {
             never_rc0++;
         }
-        if (us > SCHED_AFFINITY_TRANSIT_US + S3_AFF_MARGIN_US) {
+        const uint32_t limit_us = SCHED_AFFINITY_TRANSIT_US + S3_AFF_MARGIN_US;
+#if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
+        (void)ticks;
+        if (us > limit_us) {
+#else
+        if (us > limit_us && ticks >= limit_us / (1000000u / TIMER_HZ) / 2u) {
+#endif
             never_slow++;
         }
         sched_test_enqueue(t, 2);               /* the mover lands at last */
@@ -1562,16 +1595,118 @@ static void test_set_affinity_in_transit(void)
     s3_actor_stop(actor);
     s3_hold_stop_all(hold, n_hold);
     uart_printf("  s3-r3 affinity-transit: late=%u claimed_moved=%u rc_bad=%u "
-                "never=%u never_rc0=%u never_slow=%u never_max_us=%u "
+                "gave_up_early=%u landed_late=%u "
+                "never=%u never_rc0=%u never_slow=%u never_max_us=%u (%u ticks) "
                 "setup_fail=%u cpus=%u\n",
-                S3_AFF_LATE_ITERS, claimed_moved, rc_bad, S3_AFF_NEVER_ITERS,
-                never_rc0, never_slow, (unsigned)max_us, setup_fail, cpu_count);
+                S3_AFF_LATE_ITERS, claimed_moved, rc_bad, gave_up_early,
+                landed_late, S3_AFF_NEVER_ITERS, never_rc0, never_slow,
+                (unsigned)max_us, max_ticks, setup_fail, cpu_count);
     TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
     TEST_ASSERT_TRUE_MESSAGE(claimed_moved == 0, "rc 0 but T not on its pinned CPU");
-    TEST_ASSERT_TRUE_MESSAGE(rc_bad == 0, "mover landed in time but rc != 0");
+    TEST_ASSERT_TRUE_MESSAGE(gave_up_early == 0, "mover landed in time but rc 1");
+    TEST_ASSERT_TRUE_MESSAGE(rc_bad == 0, "neither moved nor on the mover's CPU");
+#if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_ASSERT_EQUAL_UINT32(0, landed_late);   /* no host to hold up the mover */
+#endif
     TEST_ASSERT_TRUE_MESSAGE(never_rc0 == 0, "T never moved but rc 0");
     TEST_ASSERT_TRUE_MESSAGE(never_slow == 0, "retry not bounded");
 }
+
+#if !defined(PLATFORM_X86_64)
+/* ----------------------------------------------------------------------------
+ * sched_set_task_affinity held up between two attempts (#1731). The actor
+ * interrupts the caller (CPU 0) and queues T on CPU 3 while the handler holds
+ * CPU 0 past the retry time. An attempt runs with IRQs masked, so the
+ * interrupt is often taken right at its end. The old code read the time
+ * there, after the failed attempt, and returned 1 with T queued since long.
+ * ---------------------------------------------------------------------------- */
+#define S3_HOLD_UP_SGI      6u
+#define S3_HOLD_UP_ITERS    12u
+
+static volatile uint32_t s3_hold_up_in;     /* the handler runs */
+static volatile uint32_t s3_hold_up_out;    /* T is queued: it may end */
+
+static void s3_hold_up_handler(void)
+{
+    S3_ST(&s3_hold_up_in, 1u);
+    bool ok;
+    s3_spin_us(SCHED_AFFINITY_TRANSIT_US + 1000u);
+    S3_SPIN_UNTIL(ok, S3_LD(&s3_hold_up_out) != 0, 10000000u);
+    (void)ok;
+}
+
+static void s3_act_enqueue_in_hold_up(void)
+{
+    bool ok;
+    s3_spin_us(20u);
+    gic_send_sgi(S3_HOLD_UP_SGI, 0);
+    S3_SPIN_UNTIL(ok, S3_LD(&s3_hold_up_in) != 0, 10000000u);
+    (void)ok;
+    sched_test_enqueue(s3_act_task, S3_LD(&s3_act_cpu));
+    S3_ST(&s3_hold_up_out, 1u);
+}
+
+static void test_set_affinity_held_up(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    TEST_ASSERT_EQUAL_INT(0, gic_register_handler(S3_HOLD_UP_SGI, s3_hold_up_handler));
+    gic_enable_irq(S3_HOLD_UP_SGI);         /* for this CPU */
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *actor = s3_actor_start(1);
+
+    uint32_t gave_up = 0, not_moved = 0, setup_fail = actor ? 0 : 1;
+    for (uint32_t it = 0; actor && it < S3_HOLD_UP_ITERS; it++) {
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        t->cpu_affinity = 3u;       /* pinned: see test_set_affinity_in_transit */
+        scheduler_add_task_to_cpu(t, 2);
+        if (!sched_test_dequeue_transit(t, 2)) {
+            setup_fail++;
+        }
+        S3_ST(&s3_hold_up_in, 0u);
+        S3_ST(&s3_hold_up_out, 0u);
+        s3_act_task = t;
+        S3_ST(&s3_act_cpu, 3u);
+        uint32_t r = s3_act_go(s3_act_enqueue_in_hold_up);
+        int rc = sched_set_task_affinity(t, 2);
+        if (!s3_act_wait(r, 20000000u) || S3_LD(&s3_hold_up_in) == 0) {
+            setup_fail++;
+        }
+        int q = sched_test_find_queued(t);
+        if (rc == 1) {
+            gave_up++;
+        } else if (rc != 0 || q != 2) {
+            not_moved++;
+        }
+        scheduler_remove_task(t);
+        q = sched_test_find_queued(t);
+        if (q >= 0) {
+            (void)sched_test_dequeue(t, (uint32_t)q);
+        }
+        scheduler_terminate_task(t);
+        task_destroy(t);
+    }
+    if (actor) {
+        s3_actor_stop(actor);
+    }
+    s3_hold_stop_all(hold, n_hold);
+    gic_disable_irq(S3_HOLD_UP_SGI);
+    (void)gic_unregister_handler(S3_HOLD_UP_SGI);
+    uart_printf("  affinity held up: iterations=%u gave_up=%u not_moved=%u "
+                "setup_fail=%u\n", S3_HOLD_UP_ITERS, gave_up, not_moved, setup_fail);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(gave_up == 0, "gave up on a task that had landed");
+    TEST_ASSERT_EQUAL_UINT32(0, not_moved);
+}
+#endif
 
 /* ----------------------------------------------------------------------------
  * scheduler_terminate_task on a BLOCKED task it cannot detach (critic r2
@@ -3247,6 +3382,9 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_kill_running_task);
     RUN_TEST(test_terminate_in_transit_ready);
     RUN_TEST(test_set_affinity_in_transit);
+#if !defined(PLATFORM_X86_64)
+    RUN_TEST(test_set_affinity_held_up);
+#endif
     RUN_TEST(test_terminate_leaves_unsettled_blocked);
     RUN_TEST(test_pi_mutex_fast_path_cost);
     RUN_TEST(test_not_running_cpu_gets_no_unpinned_task);
