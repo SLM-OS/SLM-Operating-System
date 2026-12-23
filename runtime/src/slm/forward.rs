@@ -419,9 +419,10 @@ fn table_row_bytes_q4k(info: &crate::slm::registry::OwnedTensorInfo,
 // Public types
 // ---------------------------------------------------------------------------
 
-/// Per-prompt scratch for [`forward_one`]. Allocated once per prompt
-/// (cheap relative to the matmuls; M5.3.3 / M9 can revisit if the
-/// allocation cost shows up in profiles).
+/// Per-prompt scratch for [`forward_one`]. Allocated once per prompt that
+/// runs on the CPU path, or when a GPU step failed: the RoPE table of
+/// `max_ctx` positions takes milliseconds to make, which a CPU prompt
+/// doesn't notice and a GPU prompt did (#1744).
 pub struct ForwardScratch {
     /// Hidden state (FP16). `embedding_length` u16s.
     pub x_fp16: Vec<u16>,
