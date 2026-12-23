@@ -1,0 +1,42 @@
+    Finished `release` profile [optimized] target(s) in 0.02s
+     Running unittests src/lib.rs (/tmp/claude-1000/s/108305706556/scratchpad/hw/target/x86_64-unknown-linux-gnu/release/deps/slm_runtime-7a84d497c33e2a8f)
+
+running 1 test
+test slm::output_check::tests::scratch_margins ... prompt tokens 68
+step 0 token 8586 "Here" margin 0.4560
+step 1 token 374 " is" margin 6.7441
+step 2 token 264 " a" margin 7.0524
+step 3 token 12399 " summary" margin 1.1915
+step 4 token 315 " of" margin 10.9106
+step 5 token 279 " the" margin 9.2966
+step 6 token 2246 " document" margin 3.9720
+step 7 token 304 " in" margin 4.0231
+step 8 token 4330 " five" margin 7.5722
+step 9 token 23719 " sentences" margin 10.6147
+step 10 token 1473 ":\n\n" margin 8.5676
+step 11 token 791 "The" margin 1.9795
+step 12 token 2246 " document" margin 1.6518
+step 13 token 16964 " describes" margin 0.9380
+step 14 token 279 " the" margin 4.1375
+step 15 token 1510 " current" margin 3.3394
+step 16 token 1614 " state" margin 3.8645
+step 17 token 315 " of" margin 5.3055
+step 18 token 279 " the" margin 1.8214
+step 19 token 1887 " system" margin 4.3575
+step 20 token 439 " as" margin 0.7175
+step 21 token 315 " of" margin 0.7245
+step 22 token 6841 " November" margin 6.8069
+step 23 token 220 " " margin 7.1587
+step 24 token 2366 "202" margin 7.2675
+step 25 token 21 "6" margin 6.5003
+step 26 token 13 "." margin 0.4935
+step 27 token 1102 " It" margin 0.6239
+step 28 token 5825 " provides" margin 0.6974
+step 29 token 459 " an" margin 0.0367
+step 30 token 24131 " overview" margin 6.2317
+step 31 token 315 " of" margin 6.5333
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 420 filtered out; finished in 903.41s
+
+rc=0

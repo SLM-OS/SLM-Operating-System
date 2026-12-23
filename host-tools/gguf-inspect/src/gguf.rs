@@ -76,6 +76,11 @@ const MAX_PLAUSIBLE_DIM: u64 = 1 << 40;
 /// a billion-entry Vec.
 const MAX_PLAUSIBLE_ARRAY_LEN: u64 = 1 << 20;
 
+/// Most metadata arrays inside each other (an array of scalars is one
+/// level). Real files use one; the reader recurses once per level.
+/// Same value as `runtime/src/slm/gguf.rs`.
+pub const MAX_ARRAY_DEPTH: u32 = 4;
+
 /// GGUF metadata-value type tag (1 byte on the wire).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
@@ -395,14 +400,18 @@ impl Gguf {
 /// Recursive metadata-value reader.
 fn read_meta_value(r: &mut Reader<'_>) -> Result<MetaValue, GgufError> {
     let ty = MetaType::from_u32(r.u32()?)?;
-    read_meta_value_with_type(r, ty)
+    read_meta_value_with_type(r, ty, 0)
 }
 
 /// Read a value of a *known* type. Used both for top-level KV values
 /// (after the type tag is consumed by [`read_meta_value`]) and for
 /// homogeneous array elements (where the type tag is hoisted out of
-/// each element).
-fn read_meta_value_with_type(r: &mut Reader<'_>, ty: MetaType) -> Result<MetaValue, GgufError> {
+/// each element). `depth` is the number of arrays around the value.
+fn read_meta_value_with_type(
+    r: &mut Reader<'_>,
+    ty: MetaType,
+    depth: u32,
+) -> Result<MetaValue, GgufError> {
     Ok(match ty {
         MetaType::Uint8 => MetaValue::Uint8(r.u8()?),
         MetaType::Int8 => MetaValue::Int8(r.u8()? as i8),
@@ -417,8 +426,11 @@ fn read_meta_value_with_type(r: &mut Reader<'_>, ty: MetaType) -> Result<MetaVal
         MetaType::Bool => MetaValue::Bool(r.u8()? != 0),
         MetaType::String => MetaValue::String(r.string()?),
         MetaType::Array => {
+            if depth >= MAX_ARRAY_DEPTH {
+                return Err(GgufError::ArrayTooDeep);
+            }
             let elem_type = MetaType::from_u32(r.u32()?)?;
-            MetaValue::Array(read_array_of_type(r, elem_type)?)
+            MetaValue::Array(read_array_of_type(r, elem_type, depth + 1)?)
         }
     })
 }
@@ -427,7 +439,12 @@ fn read_meta_value_with_type(r: &mut Reader<'_>, ty: MetaType) -> Result<MetaVal
 /// The element-type tag is *not* read here — callers must consume it
 /// before calling. Centralizing the length sanity check here means
 /// both the top-level and nested-array code paths get the same bound.
-fn read_array_of_type(r: &mut Reader<'_>, elem_type: MetaType) -> Result<MetaArray, GgufError> {
+/// `depth` counts this array and the arrays around it.
+fn read_array_of_type(
+    r: &mut Reader<'_>,
+    elem_type: MetaType,
+    depth: u32,
+) -> Result<MetaArray, GgufError> {
     let len = r.u64()?;
     let min_elem = elem_type.min_element_size();
     // Reject arrays whose element bodies couldn't possibly fit in the
@@ -445,7 +462,7 @@ fn read_array_of_type(r: &mut Reader<'_>, elem_type: MetaType) -> Result<MetaArr
     let cap = len.min(MAX_PLAUSIBLE_ARRAY_LEN) as usize;
     let mut values = Vec::with_capacity(cap);
     for _ in 0..len {
-        values.push(read_meta_value_with_type(r, elem_type)?);
+        values.push(read_meta_value_with_type(r, elem_type, depth)?);
     }
     Ok(MetaArray { elem_type, values })
 }
@@ -535,6 +552,8 @@ pub enum GgufError {
     /// Array length exceeds remaining bytes — file is corrupt or
     /// hostile.
     ArrayTooLong(u64),
+    /// Metadata arrays nested deeper than [`MAX_ARRAY_DEPTH`].
+    ArrayTooDeep,
     /// `general.alignment` was zero or not a power of two.
     BadAlignment(u64),
 }
@@ -570,6 +589,9 @@ impl fmt::Display for GgufError {
             }
             GgufError::ArrayTooLong(n) => {
                 write!(f, "metadata array claims {n} elements, exceeds file size")
+            }
+            GgufError::ArrayTooDeep => {
+                write!(f, "metadata arrays nested more than {MAX_ARRAY_DEPTH} deep")
             }
             GgufError::BadAlignment(a) => {
                 write!(f, "general.alignment = {a} (must be non-zero power of two)")

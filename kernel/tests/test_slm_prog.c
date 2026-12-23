@@ -851,6 +851,89 @@ static void test_gqa_selects_hmma(void)
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&m, SLM_SASS_GQA_W8, 0xA000, &l, a));
 }
 
+/* #1488: head dim 64 has its own HMMA pair. Llama-3.2-1B (32 query heads on
+ * 8 KV heads) takes the decode kernel up to 2 rows (8 M rows, its tile), the
+ * prefill kernel past that, with grids of 32 output dims and four 16-row M
+ * tiles per CTA. The encoder refuses a pair built for the other head dim. */
+static void test_gqa_selects_hmma_hd64(void)
+{
+    struct ga10b_prog_launch l;
+    uint8_t a[GA10B_PROG_CBUF_ARGS_MAX];
+    struct slm_prog_op g = {
+        .kernel = SLM_PROG_K_GQA, .rows = 1, .dim = { 32, 8, 64 },
+        .ptr = { 0x10, 0x20, 0x30, 0x40, 0x50 },
+    };
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_GQA_HMMA_DEC_HD64, slm_prog_op_sass(&g));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&g, SLM_SASS_GQA_HMMA_DEC_HD64, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_UINT32(8, l.grid_x);  /* KV heads */
+    TEST_ASSERT_EQUAL_UINT32(2, l.grid_y);  /* 64 dims / 32 */
+    TEST_ASSERT_EQUAL_UINT32(32, l.block_x);
+    TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
+    TEST_ASSERT_EQUAL_UINT32(1, l.barrier_count);
+    TEST_ASSERT_TRUE(l.smem_size_bytes >= 8704u);
+    /* Same arguments as slm_gqa_w8. */
+    TEST_ASSERT_EQUAL_HEX64(0x10, arg64(a, 0x00));
+    TEST_ASSERT_EQUAL_HEX64(0x20, arg64(a, 0x08));
+    TEST_ASSERT_EQUAL_HEX64(0x30, arg64(a, 0x10));
+    TEST_ASSERT_EQUAL_HEX64(0x40, arg64(a, 0x18));
+    TEST_ASSERT_EQUAL_HEX64(0x50, arg64(a, 0x20));
+    TEST_ASSERT_EQUAL_UINT32(32, arg32(a, 0x28));
+    TEST_ASSERT_EQUAL_UINT32(8, arg32(a, 0x2C));
+    TEST_ASSERT_EQUAL_UINT32(64, arg32(a, 0x30));
+    TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x34));
+
+    g.rows = 2; /* 8 M rows fill the decode tile */
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_GQA_HMMA_DEC_HD64, slm_prog_op_sass(&g));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&g, SLM_SASS_GQA_HMMA_DEC_HD64, 0xA000, &l, a));
+    g.rows = 3; /* 12 do not fit, although hd 128's tile would take them */
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_GQA_HMMA_PF_HD64, slm_prog_op_sass(&g));
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&g, SLM_SASS_GQA_HMMA_DEC_HD64, 0xA000, &l, a));
+
+    g.rows = 64; /* 256 M rows: 16 tiles, 4 per CTA */
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_GQA_HMMA_PF_HD64, slm_prog_op_sass(&g));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&g, SLM_SASS_GQA_HMMA_PF_HD64, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_UINT32(8, l.grid_x);
+    TEST_ASSERT_EQUAL_UINT32(4, l.grid_y);
+    TEST_ASSERT_EQUAL_UINT32(4, l.block_y);
+    TEST_ASSERT_EQUAL_UINT32(1, l.barrier_count);
+    TEST_ASSERT_TRUE(l.smem_size_bytes >= 8192u);
+    TEST_ASSERT_EQUAL_UINT32(64, arg32(a, 0x34));
+
+    /* Neither pair takes the other's head dim: the kernel would return
+     * without writing its output. */
+    g.rows = 1;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&g, SLM_SASS_GQA_HMMA_DEC, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&g, SLM_SASS_GQA_HMMA_PF, 0xA000, &l, a));
+    g.dim[0] = 12;
+    g.dim[1] = 2;
+    g.dim[2] = 128;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&g, SLM_SASS_GQA_HMMA_DEC_HD64, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&g, SLM_SASS_GQA_HMMA_PF_HD64, 0xA000, &l, a));
+
+    /* The Llama-shaped program fixture: 4 query heads on one KV head. */
+    struct slm_prog_op f = g;
+    f.dim[0] = 4;
+    f.dim[1] = 1;
+    f.dim[2] = 64;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_GQA_HMMA_DEC_HD64, slm_prog_op_sass(&f));
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&f, SLM_SASS_GQA_HMMA_DEC_HD64, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_UINT32(1, l.grid_x);
+    TEST_ASSERT_EQUAL_UINT32(2, l.grid_y);
+
+    /* No whole groups, or another head dim: slm_gqa_w8. */
+    f.dim[1] = 3;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_GQA_W8, slm_prog_op_sass(&f));
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&f, SLM_SASS_GQA_HMMA_PF_HD64, 0xA000, &l, a));
+    f.dim[1] = 1;
+    f.dim[2] = 96;
+    TEST_ASSERT_EQUAL_INT(SLM_SASS_GQA_W8, slm_prog_op_sass(&f));
+
+    /* 16-byte loads of q, k and v, as for head dim 128. */
+    f.dim[2] = 64;
+    f.ptr[2] = 0x34;
+    TEST_ASSERT_EQUAL_INT(-1, slm_prog_encode(&f, SLM_SASS_GQA_HMMA_DEC_HD64, 0xA000, &l, a));
+}
+
 /* ---- Sessions on a fake channel ---- */
 
 /* Run once from inside the next single-page allocation: a page-table page,
@@ -966,6 +1049,7 @@ static struct {
     bool no_q6k_b1s;    /* an operator library from before #1488 */
     bool no_b64;
     bool no_gqa_hmma; /* an operator library from before #1167 */
+    bool no_gqa_hd64; /* one from before #1488: the hd 128 pair only */
     bool no_gqa_w8;
     uint32_t last_sass; /* the last kernel looked up */
     bool last_launch_writes; /* a completed step's last launch stores a zero */
@@ -981,6 +1065,10 @@ static int fk_kernel_va(uint32_t sass, uint64_t *va)
 {
     g_fk.last_sass = sass;
     if (g_fk.no_gqa_hmma && (sass == SLM_SASS_GQA_HMMA_DEC || sass == SLM_SASS_GQA_HMMA_PF)) return -1;
+    if (g_fk.no_gqa_hd64 &&
+        (sass == SLM_SASS_GQA_HMMA_DEC_HD64 || sass == SLM_SASS_GQA_HMMA_PF_HD64)) {
+        return -1;
+    }
     if (g_fk.no_gqa_w8 && sass == SLM_SASS_GQA_W8) return -1;
     if (g_fk.no_q6k && sass == SLM_SASS_MM_Q6K_HMMA_B1) return -1;
     if (g_fk.no_q6k_b1s && sass == SLM_SASS_MM_Q6K_HMMA_B1S) return -1;
@@ -1994,6 +2082,26 @@ static void test_gqa_falls_back_to_w8_without_hmma_sass(void)
     g.rows = 64; /* prefill too */
     TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &g) >= 0);
     TEST_ASSERT_EQUAL_UINT32(SLM_SASS_GQA_W8, g_fk.last_sass);
+
+    /* The same for head dim 64's pair (#1488), missing on its own. */
+    g_fk.no_gqa_hmma = false;
+    struct slm_prog_op ll = g;
+    ll.dim[0] = 32;
+    ll.dim[1] = 8;
+    ll.dim[2] = 64;
+    ll.rows = 1;
+    TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &ll) >= 0);
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_GQA_HMMA_DEC_HD64, g_fk.last_sass);
+    g_fk.no_gqa_hd64 = true;
+    TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &ll) >= 0);
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_GQA_W8, g_fk.last_sass);
+    ll.rows = 64;
+    TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &ll) >= 0);
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_GQA_W8, g_fk.last_sass);
+    TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &g) >= 0);
+    TEST_ASSERT_EQUAL_UINT32(SLM_SASS_GQA_HMMA_PF, g_fk.last_sass); /* hd 128 unaffected */
+
+    g_fk.no_gqa_hmma = true;
     g_fk.no_gqa_w8 = true;
     TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_NO_KERNEL, slm_prog_add(o.handle, 0, &g));
     slm_prog_close(o.handle);
@@ -2695,6 +2803,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_elementwise_launches_few_ctas);
     RUN_TEST(test_rope_selects_pairing);
     RUN_TEST(test_gqa_selects_hmma);
+    RUN_TEST(test_gqa_selects_hmma_hd64);
     RUN_TEST(test_session_maps_and_frees);
     RUN_TEST(test_session_va_reuse_keeps_page_size);
     RUN_TEST(test_session_scattered_weights);

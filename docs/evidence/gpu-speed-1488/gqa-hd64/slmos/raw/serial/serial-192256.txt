@@ -1,0 +1,2 @@
+[Captured 1 lines in 170.0s, timeout]
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)

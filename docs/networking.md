@@ -582,7 +582,8 @@ download pauses while another task has a long file operation under way. After
 about 15 s without data from the server it ends with a timeout and leaves no
 file. The longest operation measured on pi-5-2, for a 7.9 MB file, took 5.94 s;
 a file that fills the store can take longer than the 15 s ([`filesystem.md`](filesystem.md#time-with-interrupts-off)). With a SHA-256 the file is kept only if it
-matches. `kernel/src/net_http.c`, tests in `kernel/tests/test_net_http.c`.
+matches. A reply with a malformed status line or content length is refused at
+once and leaves no file. `kernel/src/net_http.c`, tests in `kernel/tests/test_net_http.c`.
 
 ---
 

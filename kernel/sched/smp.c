@@ -335,6 +335,12 @@ int psci_cpu_on(uint64_t target_mpidr, uintptr_t entry_point,
                           entry_point, context_id);
 }
 
+int psci_affinity_info(uint64_t target_mpidr)
+{
+    /* Second argument: lowest affinity level 0, the CPU itself. */
+    return (int)psci_call(PSCI_AFFINITY_INFO_64, target_mpidr, 0, 0);
+}
+
 /*
  * Power off the calling CPU via PSCI.
  */

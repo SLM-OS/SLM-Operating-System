@@ -36,7 +36,9 @@
  *   - test_lua_heap_release_time: lua_heap_free_owner() on a heap split into
  *     the most blocks it can hold; prints how long IRQs stay masked;
  *   - test_lua_close_twice: a second lua_slm_close() right after the first
- *     does nothing (a best-effort net, not a supported use).
+ *     does nothing (a best-effort net, not a supported use);
+ *   - test_lua_oom_*: not kills: each Lua allocation of a state's set-up, of
+ *     the `lua` commands and of error printing fails in turn (#1696).
  *
  * Exactly once: every test also fails if a context was released while not in
  * use (idle_releases), which is what a second release of a finished task is
@@ -59,6 +61,10 @@
 #include "../include/uart.h"
 #include "../include/kprintf.h"
 #include "../include/lua_slm.h"
+#include "../include/shell.h"
+#include "../include/shell_io.h"
+#include "../include/shell_session.h"
+#include "../include/string.h"
 #include "shell_internal.h"
 /* As the lua library target is built (see test_s5_l6.c). */
 #define LUA_USE_C89 1
@@ -832,6 +838,342 @@ static void test_lua_heap_release_time(void)
     TEST_ASSERT_TRUE_MESSAGE(min_us < LK_TIME_MAX_US, "the release took a tick");
 }
 
+/* ---------- Out of Lua memory at every allocation (#1696) ---------- */
+
+/*
+ * A Lua error outside a protected call ends the calling task: the panic
+ * function, then abort(), which is task_exit(). So each operation runs in a
+ * child task, once for each allocation it makes, with allocation n and all later
+ * ones (or only n and the retry after Lua's emergency collection) failing.
+ * The child must live, hold no shell lock and leave no slot, count or heap
+ * block behind; the operation must work once n is past its last allocation.
+ */
+
+#define OOM_ALL     UINT32_MAX
+#define OOM_WAIT_S  60
+
+enum oom_op {
+    OOM_NEWSTATE,
+    OOM_NEWSTATE_ADMIN,
+    OOM_LUA_E,
+    OOM_LUA_REPL,
+    OOM_LUA_ADMIN_ARGS,
+    OOM_ERROR_NUMBER,
+    OOM_ERROR_IN_CLOSE,
+};
+
+/* Written by the child, read by the test once the child is done or gone. */
+static struct {
+    volatile bool armed;
+    volatile uint32_t pass;     /* allocations to let pass */
+    volatile uint32_t fails;    /* then this many fail */
+    volatile uint32_t fired;    /* failures in this round */
+    enum oom_op op;
+    uint32_t n;                 /* round: allocation n fails */
+    uint32_t failed_ops;        /* rounds in which the operation failed */
+    uint32_t leaks;             /* rounds after which something was held */
+    uint32_t locks;             /* rounds after which the shell lock was held */
+    int last_rc;                /* of the rounds without a failure */
+    volatile bool done;
+    struct task *task;
+    struct shell_session *sess;
+    size_t rx;
+    size_t out_len;
+    char out[200];              /* start of the round's shell output */
+} oom;
+
+extern shell_cmd_t external_commands[];
+extern int num_external_commands;
+
+static bool oom_fail_hook(void)
+{
+    if (!oom.armed || task_current() != oom.task) {
+        return false;
+    }
+    if (oom.pass != 0) {
+        oom.pass--;
+        return false;
+    }
+    if (oom.fails == 0) {
+        return false;
+    }
+    if (oom.fails != OOM_ALL) {
+        oom.fails--;
+    }
+    oom.fired++;
+    return true;
+}
+
+static int oom_read_char(struct shell_io *io)
+{
+    (void)io;
+    static const char in[] = "exit\n";      /* leaves the REPL */
+    return in[oom.rx++ % (sizeof(in) - 1u)];
+}
+
+static void oom_write(struct shell_io *io, const char *buf, size_t len)
+{
+    (void)io;
+    for (size_t i = 0; i < len && oom.out_len + 1u < sizeof(oom.out); i++) {
+        oom.out[oom.out_len++] = buf[i];
+        oom.out[oom.out_len] = '\0';
+    }
+}
+
+static void oom_no_op(struct shell_io *io)
+{
+    (void)io;
+}
+
+static bool oom_is_open(struct shell_io *io)
+{
+    (void)io;
+    return true;
+}
+
+/* A to-be-closed variable whose handler overflows the stack while a stack
+ * overflow is being handled. Many locals: few frames fill the stack. */
+static const char oom_close_script[] =
+    "local function r()\n"
+    "  local a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,s,t,u,v,w,x,y,z\n"
+    "  local A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z\n"
+    "  return 1 + r()\n"
+    "end\n"
+    "local x <close> = setmetatable({}, { __close = r })\n"
+    "r()";
+
+static int oom_run_op(lua_State *L)
+{
+    switch (oom.op) {
+    case OOM_NEWSTATE:
+    case OOM_NEWSTATE_ADMIN: {
+        lua_State *N = oom.op == OOM_NEWSTATE ? lua_slm_newstate()
+                                              : lua_slm_newstate_admin();
+        if (!N) {
+            return -1;
+        }
+        lua_slm_close(N);
+        return 0;
+    }
+    case OOM_LUA_E:
+        return shell_execute("lua -e \"x = 1\"");
+    case OOM_LUA_REPL:
+        return shell_execute("lua");
+    case OOM_LUA_ADMIN_ARGS:
+        /* No such file, so the first argument runs as code. */
+        return shell_execute("lua-admin \"assert(arg[1] == 'a' and arg[2] == 'b')\" a b");
+    case OOM_ERROR_NUMBER:
+        return lua_slm_dostring(L, "error(42)") != 0 ? 0 : -1;
+    case OOM_ERROR_IN_CLOSE:
+        return lua_slm_dostring(L, oom_close_script) != 0 ? 0 : -1;
+    }
+    return -1;
+}
+
+/* One round; false when allocation n was never reached. */
+static bool oom_round(uint32_t fails)
+{
+    const bool own_state = oom.op == OOM_ERROR_NUMBER ||
+                           oom.op == OOM_ERROR_IN_CLOSE;
+    struct lua_slm_usage before, after;
+    lua_slm_usage_for_test(&before);
+    lua_State *L = own_state ? lua_slm_newstate() : NULL;
+
+    oom.out_len = 0;
+    oom.out[0] = '\0';
+    oom.rx = 0;
+    oom.fired = 0;
+    oom.pass = oom.n - 1u;
+    oom.fails = fails;
+    oom.armed = true;
+    int rc = own_state && !L ? -1 : oom_run_op(L);
+    oom.armed = false;
+
+    const bool held = shell_mutation_pause();   /* and not taken back */
+    oom.locks += held ? 1u : 0u;
+    lua_slm_close(L);
+    if (oom.sess->lua) {        /* `lua` keeps the session's state */
+        lua_slm_close((lua_State *)oom.sess->lua);
+        oom.sess->lua = NULL;
+    }
+    lua_slm_usage_for_test(&after);
+    oom.leaks += lk_same(&before, &after) ? 0u : 1u;
+    if (oom.fired == 0) {
+        oom.last_rc |= rc;
+        return false;
+    }
+    oom.failed_ops += rc != 0 ? 1u : 0u;
+    return true;
+}
+
+static void oom_child(void *arg)
+{
+    (void)arg;
+    static const uint32_t modes[] = { OOM_ALL, 2u };
+    uint32_t first = 1;
+    if (oom.op == OOM_ERROR_IN_CLOSE) {
+        /* Slow rounds, and what is tested is the last allocations. */
+        oom.n = OOM_ALL;
+        (void)oom_round(OOM_ALL);
+        uint32_t allocs = OOM_ALL - 1u - oom.pass;
+        first = allocs > 32u ? allocs - 32u : 1u;
+    }
+    for (uint32_t m = 0; m < 2u; m++) {
+        for (oom.n = first; oom_round(modes[m]); oom.n++) {
+        }
+    }
+    __atomic_store_n(&oom.done, true, __ATOMIC_RELEASE);
+}
+
+static bool oom_child_over(void *ctx)
+{
+    return __atomic_load_n(&oom.done, __ATOMIC_ACQUIRE) || lk_has_ended(ctx);
+}
+
+static void oom_lock_probe(void *arg)
+{
+    shell_mutation_unlock(shell_mutation_lock());
+    __atomic_store_n((volatile bool *)arg, true, __ATOMIC_RELEASE);
+}
+
+static void oom_sweep(const char *name, enum oom_op op, uint32_t min_failed)
+{
+    static volatile bool lock_free;
+    /* A filtered run can get here before the shell task registered them. */
+    bool have_lua = false;
+    for (int i = 0; i < num_external_commands; i++) {
+        have_lua |= strcmp(external_commands[i].name, "lua-admin") == 0;
+    }
+    if (!have_lua) {
+        lua_shell_init();
+    }
+    struct lk_usage base;
+    lk_begin(&base);
+    struct shell_session *s = shell_session_alloc();
+    TEST_ASSERT_NOT_NULL(s);
+    struct shell_io io = {
+        .read_char = oom_read_char,
+        .try_read_char = oom_read_char,
+        .write = oom_write,
+        .flush = oom_no_op,
+        .close = oom_no_op,
+        .is_open = oom_is_open,
+    };
+    s->io = &io;
+    memset(&oom, 0, sizeof(oom));
+    oom.op = op;
+    oom.sess = s;
+    oom.task = task_create("lua-oom", oom_child, NULL);
+    struct lk_wait w = { 0 };
+    if (oom.task) {
+        w.id = oom.task->id;
+        shell_session_bind(oom.task, s);
+        lua_slm_alloc_fail_for_test = oom_fail_hook;
+        scheduler_add_task(oom.task);
+        (void)test_wait_until(name, oom_child_over, &w, TEST_WAIT_S(OOM_WAIT_S));
+    }
+    lua_slm_alloc_fail_for_test = NULL;
+    const bool done = __atomic_load_n(&oom.done, __ATOMIC_ACQUIRE);
+
+    lock_free = false;
+    struct task *probe = task_create("lua-oom-lock", oom_lock_probe,
+                                     (void *)&lock_free);
+    if (probe) {
+        scheduler_add_task(probe);
+        (void)test_wait_flag("shell lock free", &lock_free, TEST_WAIT_S(2));
+    }
+
+    uart_printf("  lua-oom %s: done=%d n=%u failed=%u leaks=%u locks=%u "
+                "rc=%d lock_free=%d\n", name, done, oom.n, oom.failed_ops,
+                oom.leaks, oom.locks, oom.last_rc, lock_free);
+    if (!done) {
+        uart_printf("  lua-oom %s: last output: %s\n", name, oom.out);
+    }
+    (void)test_wait_until(name, lk_has_ended, &w, TEST_WAIT_S(2));
+    s->io = NULL;
+    shell_session_free(s);
+    TEST_ASSERT_TRUE_MESSAGE(done, "a failed Lua allocation ended the task (#1696)");
+    TEST_ASSERT_TRUE_MESSAGE(lock_free, "the shell lock stayed held (#1696)");
+    TEST_ASSERT_EQUAL_UINT(0, oom.locks);
+    TEST_ASSERT_EQUAL_UINT(0, oom.leaks);
+    TEST_ASSERT_EQUAL_INT(0, oom.last_rc);
+    TEST_ASSERT_TRUE_MESSAGE(oom.failed_ops >= min_failed,
+                             "the injected failures did not reach the operation");
+    lk_end(name, 1, 0, 0, &base);
+}
+
+static void test_lua_oom_newstate(void)
+{
+    oom_sweep("oom_newstate", OOM_NEWSTATE, 100);
+}
+
+static void test_lua_oom_newstate_admin(void)
+{
+    oom_sweep("oom_newstate_admin", OOM_NEWSTATE_ADMIN, 100);
+}
+
+static void test_lua_oom_lua_command(void)
+{
+    oom_sweep("oom_lua_e", OOM_LUA_E, 100);
+}
+
+static void test_lua_oom_lua_repl(void)
+{
+    oom_sweep("oom_lua_repl", OOM_LUA_REPL, 100);
+}
+
+static void test_lua_oom_lua_admin_command(void)
+{
+    oom_sweep("oom_lua_admin", OOM_LUA_ADMIN_ARGS, 100);
+}
+
+/* The script fails in every round, so only the task's life is checked. */
+static void test_lua_oom_error_number(void)
+{
+    oom_sweep("oom_error_number", OOM_ERROR_NUMBER, 0);
+}
+
+static void test_lua_oom_error_in_close(void)
+{
+    oom_sweep("oom_error_in_close", OOM_ERROR_IN_CLOSE, 0);
+}
+
+/* A Lua task whose state cannot be set up ends and gives everything back. */
+static volatile uint32_t oom_task_pass;
+static struct task *oom_not_task;
+
+static bool oom_task_hook(void)
+{
+    if (task_current() == oom_not_task) {
+        return false;
+    }
+    if (oom_task_pass != 0) {
+        oom_task_pass--;
+        return false;
+    }
+    return true;
+}
+
+static void test_lua_oom_task_state(void)
+{
+    struct lk_usage base;
+    lk_begin(&base);
+    uint32_t bad_setup = 0;
+    oom_not_task = task_current();
+    for (uint32_t i = 0; i < 12u; i++) {
+        oom_task_pass = i * 20u;
+        lua_slm_alloc_fail_for_test = oom_task_hook;
+        struct lk_wait w = { 0 };
+        w.id = lk_spawn("tid = slm.task_create('lk_oom', function() end)");
+        if (w.id == 0 ||
+            test_wait_until("oom_task", lk_has_ended, &w, TEST_WAIT_S(5)) < 0) {
+            bad_setup++;
+        }
+        lua_slm_alloc_fail_for_test = NULL;
+    }
+    lk_end("oom_task_state", 12, bad_setup, 0, &base);
+}
+
 int test_suite_lua_task_kill(void)
 {
     UNITY_BEGIN();
@@ -847,7 +1189,24 @@ int test_suite_lua_task_kill(void)
     RUN_TEST(test_lua_close_twice);
     RUN_TEST(test_lua_kill_mid_alloc);
     RUN_TEST(test_lua_heap_release_time);
-    lk_close_all();     /* a failed TEST_ASSERT can have left them open */
+    lk_close_all();
+    RUN_TEST(test_lua_oom_newstate);
+    lk_close_all();
+    RUN_TEST(test_lua_oom_newstate_admin);
+    lk_close_all();
+    RUN_TEST(test_lua_oom_lua_command);
+    lk_close_all();
+    RUN_TEST(test_lua_oom_lua_repl);
+    lk_close_all();
+    RUN_TEST(test_lua_oom_error_number);
+    lk_close_all();
+    RUN_TEST(test_lua_oom_error_in_close);
+    lk_close_all();
+    RUN_TEST(test_lua_oom_task_state);
+    lk_close_all();
+    /* Last: a failure here can leave the shell lock held. */
+    RUN_TEST(test_lua_oom_lua_admin_command);
+    lk_close_all();    /* a failed TEST_ASSERT can have left them open */
     return UNITY_END();
 }
 
