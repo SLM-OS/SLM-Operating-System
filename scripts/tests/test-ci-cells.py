@@ -289,8 +289,13 @@ class El0PreemptHook(unittest.TestCase):
     the build job's step that runs it on every Pi 5 and Jetson kernel."""
 
     HOOK = ["mov x0, sp", "bl 300 <preempt_el0_irq_exit>"]
+    # preempt_el0_irq_exit() at 0x300, one address per instruction. The early
+    # return (nothing pending) goes to 0x307, past the mask.
+    EXIT = ["stp x29, x30, [sp, #-48]!", "cbz w1, 307 <preempt_el0_irq_exit+0x7>",
+            "mrs x21, daif", "msr daif, x19", "bl 500 <schedule>", "msr daif, x21",
+            "ldr x21, [sp, #32]", "ldp x29, x30, [sp], #48", "ret"]
 
-    def check(self, irq=HOOK, fiq=HOOK, trampoline=True, options=(), order=None):
+    def check(self, irq=HOOK, fiq=HOOK, trampoline=True, options=(), order=None, hook=EXIT):
         def vector(name, handler, hook):
             body = order or ["stp x0, x1, [sp]", f"bl 100 <{handler}>", *hook,
                              "ldr x0, [sp, #784]", "msr fpcr, x0", "ldp x0, x1, [sp]", "eret"]
@@ -298,6 +303,9 @@ class El0PreemptHook(unittest.TestCase):
         text = vector("el0_irq", "el1_irq_handler", irq) + vector("el0_fiq", "el1_fiq_handler", fiq)
         if trampoline:
             text += "0000000000000400 <resched_trampoline>:\n 400:\teret\n"
+            if hook:
+                text += "0000000000000300 <preempt_el0_irq_exit>:\n" + "".join(
+                    f" {i:x}:\t{x}\n" for i, x in enumerate(hook, 0x300))
         with tempfile.NamedTemporaryFile("w", suffix=".dis") as f:
             f.write(text)
             f.flush()
@@ -330,6 +338,36 @@ class El0PreemptHook(unittest.TestCase):
                 ([call, "mov x0, x1", self.HOOK[1], "msr fpcr, x0", "eret"], "not passed the trap frame"),
                 ([call, "cbz x0, 210 <el0_irq+0x10>", *self.HOOK, "msr fpcr, x0", "eret"], "can skip")):
             rc, out = self.check(order=body)
+            self.assertEqual(rc, 1, body)
+            self.assertIn(message, out)
+
+    def test_interrupts_masked_after_schedule(self):
+        """On every path from schedule() to the return."""
+        start, after = self.EXIT[:4], self.EXIT[6:]
+        call, mask = "bl 500 <schedule>", "msr daif, x21"
+        # Both arms of a branch after the call mask: good.
+        rc, out = self.check(hook=[*start, call, "tbz w0, #3, 307 <preempt_el0_irq_exit+0x7>",
+                                   mask, mask, "ret"])
+        self.assertEqual(rc, 0, out)
+        for body, message in (
+                (None, "no preempt_el0_irq_exit"),
+                ([*start, call, *after], "does not mask interrupts"),
+                ([*start, mask, call, *after], "does not mask interrupts"),
+                ([*start, call, mask, "msr daifclr, #0x2", *after], "does not mask interrupts"),
+                # Only one arm masks, by a conditional and by a plain branch.
+                ([*start, call, "cbz x0, 307 <preempt_el0_irq_exit+0x7>", mask, "ret"],
+                 "does not mask interrupts"),
+                ([*start, call, "b.eq 307 <preempt_el0_irq_exit+0x7> // b.none", mask, "ret"],
+                 "does not mask interrupts"),
+                ([*start, call, "b 307 <preempt_el0_irq_exit+0x7>", mask, "ret"],
+                 "does not mask interrupts"),
+                # Without the mask the compiler makes the call a branch.
+                ([*start, *after[:-1], "b 500 <schedule>"], "that returns here"),
+                ([*start, call, mask, "ret", "b 500 <schedule>"], "that returns here"),
+                ([*start, call, mask, "b 600 <other>"], "leaves the function"),
+                ([*start, call, mask, "br x3"], "leaves the function"),
+                ([*start, call, mask], "leaves the function")):
+            rc, out = self.check(hook=body)
             self.assertEqual(rc, 1, body)
             self.assertIn(message, out)
 

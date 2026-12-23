@@ -408,7 +408,8 @@ interrupts EL0, `el0_irq` / `el0_fiq` call `preempt_el0_irq_exit()`
 `SYS_YIELD` does. The differences from `schedule()` inside the ISR: the
 handler's C frames are gone, `lockdep_irq_exit()` has run, and DAIF is the
 task's. (Not the EOI: every tick path sends it before `timer_handler()`.)
-The board runs in `docs/testing.md` are the evidence that it works. The
+The evidence that it works is the runs on jetson-nano-1 and pi-5-1 in
+`docs/evidence/el0-preempt-1673/`. The
 task may return on another CPU, so nothing after that call may use a
 per-CPU value read before it. Pi 5 and Jetson
 builds without `SECONDARY_PREEMPT` (`JETSON_HW_TICK=OFF`, the

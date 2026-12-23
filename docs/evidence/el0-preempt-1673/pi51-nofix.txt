@@ -1,0 +1,91 @@
+[Captured 90 lines in 35.3s, pattern 'slmos>|PANIC|Tests? (complete|finished)|ALL TESTS|TESTS FAILED' matched]
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[INFO] pcie1: link up (status=0x3e0bf) after 0 ms
+[INFO] pcie1: RC LNKCTL 0x0000 ASPM_L0S already off
+[INFO] pcie: 01:00.0 BAR0 assigned 0x80000000 (size 0x4000)
+[INFO] pcie: 01:00.0 BAR2 assigned 0x80004000 (size 0x1000)
+[INFO] pcie: 01:00.0 BAR4 assigned 0x80008000 (size 0x4000)
+[INFO] pcie: bcm2712-pcie1 backend, 2 device(s) enumerated
+[INFO] hailo: endpoint at 01:00.0
+[INFO] hailo: endpoint LNKCTL 0x0000 ASPM_L0S already off
+[INFO] hailo: endpoint DEVCTL=0x2910 MPS=128 MRRS=512 LNKSTA=0x1012 speed=Gen2 width=x1
+[INFO] hailo: platform 'pi5-pcie1' initialized
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_registers_kept_when_preempted repeat=1 source=build index=3711
+[test_wait] both tasks had turns: TIMEOUT after 10000000 us; after the bound +1ms=0 +10ms=0 +100ms=0 +1000ms=0; first held -1 us after the bound (-1 = never)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 0 turns (count 0), EL0 loop 0 turns
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-aa8fc0b49774010bf/kernel/tests/test_el0_preempt.c:390 - an EL0 loop without system calls kept its CPU from a kernel task (#1673)
+  [ITER 1/1]  [FAIL] test_el0_loop_shares_its_cpu (11040685 us)
+[WARN] task_destroy: task 'el0-loop' (id=9) still on a CPU after 2 s; leaking the slot (#1213)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] kill: 1 kills, last rc -6, worst 2005 ms; slots 6 -> 6, asid 1 -> 1, free pages 763908 -> 763908
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-aa8fc0b49774010bf/kernel/tests/test_el0_preempt.c:469 - task_kill() could not end an EL0 loop without system calls (#1673)
+  [ITER 1/1]  [FAIL] test_el0_loop_can_be_killed (2045472 us)
+[test_wait] EL0 loops preempted each other: TIMEOUT after 10000000 us; after the bound +1ms=0 +10ms=0 +100ms=0 +1000ms=0; first held -1 us after the bound (-1 = never)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 1 times on CPU 1, 0 on CPU 2; 58068833, 0 and 58068713 comparisons
+    FAILED at ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-aa8fc0b49774010bf/kernel/tests/test_el0_preempt.c:602 - the tick did not preempt the EL0 loops (#1673)
+  [ITER 1/1]  [FAIL] test_el0_registers_kept_when_preempted (11057643 us)
+
+[FILTER] Summary
+[FILTER] [FAIL] test_el0_loop_shares_its_cpu: runs=1 passed=0 failed=1 ignored=0 us min=11040685 avg=11040685 max=11040685
+[FILTER] [FAIL] test_el0_loop_can_be_killed: runs=1 passed=0 failed=1 ignored=0 us min=2045472 avg=2045472 max=2045472
+[FILTER] [FAIL] test_el0_registers_kept_when_preempted: runs=1 passed=0 failed=1 ignored=0 us min=11057643 avg=11057643 max=11057643
+
+[PDW] end of run: checks resume=5 exit=5 first-run=10 first-exit=10 owner=12473 early-ret=108144616
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/4840 early-ret=0/108137015
+[PDW]   cpu1: resume=0/4 exit=0/4 first-run=0/6 first-exit=0/6 owner=0/85 early-ret=0/62
+[PDW]   cpu2: resume=0/1 exit=0/1 first-run=0/2 first-exit=0/2 owner=0/2674 early-ret=0/2667
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/4874 early-ret=0/4872
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[FAIL] 3 total failure(s)
+[INFO] Task 'main' (id=5) exiting
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>

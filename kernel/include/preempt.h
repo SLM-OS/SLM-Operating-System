@@ -70,6 +70,18 @@ void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
  */
 void preempt_el0_irq_exit(struct trap_frame *tf);
 
+#if defined(ENABLE_BOOT_TESTS)
+/* Test kernels only: what preempt_el0_irq_exit() did, on all CPUs. The last
+ * three stay 0; test_el0_preempt.c checks them. */
+struct preempt_el0_counts {
+    uint64_t calls;         /* schedule() calls for tasks that run unmasked */
+    uint64_t flag_set;      /* reschedule_pending still set before schedule() */
+    uint64_t masked;        /* of `calls`: made with IRQs masked */
+    uint64_t open_return;   /* returned with IRQs open */
+};
+extern struct preempt_el0_counts preempt_el0_counts;
+#endif
+
 /* Initialize per-CPU preemption state. Called from scheduler_init(). */
 void preempt_init(void);
 

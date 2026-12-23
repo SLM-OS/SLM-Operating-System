@@ -10,6 +10,10 @@ kernel cannot show that: there the tick calls schedule() inside the ISR. A QEMU
 test kernel built with SECONDARY_PREEMPT=ON can (CI job qemu-test-el0-preempt);
 this check covers the board kernels, which CI only builds.
 
+preempt_el0_irq_exit() itself must call schedule() and then mask interrupts
+again (msr daif) on every path to its return: the caller restores ELR and SPSR,
+and an interrupt between those writes and the eret would overwrite them.
+
 A kernel without resched_trampoline was built without SECONDARY_PREEMPT and has
 nothing to check; --require makes that an error, for a build that must have it.
 
@@ -30,24 +34,64 @@ OBJDUMP = "aarch64-none-elf-objdump"
 HANDLERS = {"el0_irq": "el1_irq_handler", "el0_fiq": "el1_fiq_handler"}
 HOOK = "preempt_el0_irq_exit"
 HEADER = re.compile(r"^[0-9a-f]+ <(.+)>:$")
-INSN = re.compile(r"^\s*[0-9a-f]+:\s+([a-z][\w.]*)\s*(.*)$")
+INSN = re.compile(r"^\s*([0-9a-f]+):\s+([a-z][\w.]*)\s*(.*)$")
+BRANCH = re.compile(r"^(b|b\.\w+|cbn?z|tbn?z) (?:.*, )?([0-9a-f]+) <")
 
 
 def functions(text):
-    """Map symbol -> ["mnemonic operands", ...]."""
+    """Map symbol -> [(address, "mnemonic operands"), ...]."""
     out, current = {}, None
     for line in text.splitlines():
         if m := HEADER.match(line):
             current = out.setdefault(m[1], [])
         elif current is not None and (m := INSN.match(line)):
-            current.append(" ".join(f"{m[1]} {m[2]}".split()))
+            current.append((int(m[1], 16), " ".join(f"{m[2]} {m[3]}".split())))
     return out
 
 
-def check(vector, handler, insns):
+def check_remask(code):
+    """What is wrong with the hook function's own code, or None. Follows every
+    path from the call of schedule() to a return."""
+    if not code:
+        return f"no {HOOK} in the disassembly"
+    calls = [i for i, (_, insn) in enumerate(code) if re.search(r"^bl .*<schedule>$", insn)]
+    if len(calls) != 1 or any(re.search(r"^b\S* .*<schedule>", insn) and i not in calls
+                              for i, (_, insn) in enumerate(code)):
+        return (f"{HOOK}: expected one call of schedule() that returns here "
+                f"(bl), so that interrupts can be masked after it")
+    index = {address: i for i, (address, _) in enumerate(code)}
+    todo, seen = [(calls[0] + 1, False)], set()
+    while todo:
+        i, masked = state = todo.pop()
+        if state in seen:
+            continue
+        seen.add(state)
+        if i is None or i >= len(code):
+            return f"{HOOK}: a path after schedule() leaves the function without a return"
+        insn = code[i][1]
+        if re.match(r"msr daif, x\d+$", insn):
+            masked = True
+        elif insn.startswith("msr daifclr"):
+            masked = False
+        if insn == "ret":
+            if not masked:
+                return f"{HOOK}: a path from schedule() to the return does not mask interrupts (msr daif)"
+        elif m := BRANCH.match(insn):
+            todo.append((index.get(int(m[2], 16)), masked))
+            if m[1] != "b":
+                todo.append((i + 1, masked))
+        elif insn.startswith("br "):
+            todo.append((None, masked))
+        else:
+            todo.append((i + 1, masked))
+    return None
+
+
+def check(vector, handler, code):
     """What is wrong with one vector's code, or None."""
-    if not insns:
+    if not code:
         return f"no {vector} in the disassembly"
+    insns = [insn for _, insn in code]
 
     def find(pattern):
         return [i for i, insn in enumerate(insns) if re.search(pattern, insn)]
@@ -94,10 +138,13 @@ def main():
         print(f"check-el0-preempt-hook: {args.file} is built without SECONDARY_PREEMPT, nothing to check")
         return 0
     errors = [e for v, h in HANDLERS.items() if (e := check(v, h, funcs.get(v)))]
+    if e := check_remask(funcs.get(HOOK)):
+        errors.append(e)
     for e in errors:
         print(f"check-el0-preempt-hook: FAIL: {args.file}: {e}")
     if not errors:
-        print(f"check-el0-preempt-hook: {args.file}: el0_irq and el0_fiq call {HOOK}")
+        print(f"check-el0-preempt-hook: {args.file}: el0_irq and el0_fiq call {HOOK}, "
+              "which masks interrupts after schedule()")
     return 1 if errors else 0
 
 

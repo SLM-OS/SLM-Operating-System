@@ -238,6 +238,24 @@ void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
     tf->spsr |= PSR_I;
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+struct preempt_el0_counts preempt_el0_counts;   /* preempt.h */
+
+static bool irqs_masked_now(void)
+{
+    uint64_t daif;
+    __asm__ volatile("mrs %0, daif" : "=r"(daif));
+    return (daif & PSR_I) != 0;
+}
+
+static void count_if(uint64_t *counter, bool happened)
+{
+    if (happened) {
+        __atomic_fetch_add(counter, 1, __ATOMIC_RELAXED);
+    }
+}
+#endif
+
 /*
  * Called from el0_irq and el0_fiq after the interrupt handler returned,
  * before restore_regs, with interrupts masked (#1673). Preempts the EL0
@@ -249,8 +267,9 @@ void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
  * schedule() runs with the task's DAIF, not the exception's. The EOI is no
  * difference: every tick path sends it before timer_handler(). The state is
  * that of SYS_YIELD: a call on the task's own kernel stack, with EL0's state
- * in `tf`. The evidence that this works on hardware is the board runs of
- * test_el0_preempt.c (docs/testing.md), not this argument.
+ * in `tf`. The evidence that this works on hardware is the runs of
+ * test_el0_preempt.c on jetson-nano-1 and pi-5-1
+ * (docs/evidence/el0-preempt-1673/), not this argument.
  *
  * The frame keeps EL0's ELR, SPSR, x0-x30 and FP state; switch_to keeps
  * SP_EL0 and TPIDR_EL0; schedule() installs the TTBR0 and ASID of the user
@@ -274,7 +293,17 @@ void preempt_el0_irq_exit(struct trap_frame *tf)
     __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
     uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr,
                                                task_runs_masked(task_current()));
+#if defined(ENABLE_BOOT_TESTS)
+    /* Still masked: no tick can set the flag again before this look. */
+    count_if(&preempt_el0_counts.flag_set, reschedule_pending[cpu].v != 0);
+#endif
     __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
+#if defined(ENABLE_BOOT_TESTS)
+    if (!task_runs_masked(task_current())) {
+        count_if(&preempt_el0_counts.calls, true);
+        count_if(&preempt_el0_counts.masked, irqs_masked_now());
+    }
+#endif
 
     schedule();
 
@@ -282,6 +311,9 @@ void preempt_el0_irq_exit(struct trap_frame *tf)
      * because restore_regs writes ELR and SPSR. A killed task does not
      * come back from schedule(). */
     __asm__ volatile("msr daif, %0" :: "r"(daif_entry) : "memory");
+#if defined(ENABLE_BOOT_TESTS)
+    count_if(&preempt_el0_counts.open_return, !irqs_masked_now());
+#endif
 }
 
 #endif /* SECONDARY_PREEMPT */

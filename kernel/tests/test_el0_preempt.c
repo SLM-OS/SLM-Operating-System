@@ -13,6 +13,8 @@
  *   - test_el0_registers_kept_when_preempted: the program keeps known values
  *     in x3-x30, q0-q31, FPCR, FPSR, SP_EL0 and TPIDR_EL0 and compares them
  *     all the time, across many preemptions on one CPU and then on another.
+ *     It also checks the counts preempt_el0_irq_exit() keeps in a test kernel:
+ *     pending flag cleared, schedule() called with IRQs open, return masked.
  *
  * Which kernels they fail on: builds with SECONDARY_PREEMPT (the Pi 5 and
  * Jetson defaults, on QEMU an opt-in that CI job qemu-test-el0-preempt runs)
@@ -37,6 +39,7 @@
 #include "../include/config.h"
 #include "../include/platform.h"
 #include "../include/pmm.h"
+#include "../include/preempt.h"
 #include "../include/preempt_point.h"
 #include "../include/sched.h"
 #include "../include/smp.h"
@@ -511,7 +514,9 @@ static bool ep_is_queued(void *ctx)
  *
  * The victim could be switched in between the look at its state and the kill.
  * It would then run until the next tick and count comparisons, so a kill
- * counts as `queued` only if the victim made none after that look. */
+ * counts as `queued` only if the victim made none after that look. One case
+ * escapes this: a tick already pending when the victim was switched in takes
+ * the CPU again before it completes a comparison. */
 static void test_el0_loop_killed_while_queued(void)
 {
     if (cpu_count < 2) {
@@ -662,6 +667,52 @@ static void ep_print_bad(const char *name, const struct ep_page *p)
     }
 }
 
+/* What preempt_el0_irq_exit() did wrong, or NULL. The flag and the masks there
+ * do not show in what the tasks do. The three fault counts are of the whole
+ * boot; `calls_before` is the count of calls when the test began. */
+#if defined(SECONDARY_PREEMPT)
+static uint64_t ep_exit_calls(void)
+{
+    return __atomic_load_n(&preempt_el0_counts.calls, __ATOMIC_RELAXED);
+}
+
+static const char *ep_exit_path_error(uint64_t calls_before)
+{
+    uint64_t calls = ep_exit_calls() - calls_before;
+    uint64_t flag_set = __atomic_load_n(&preempt_el0_counts.flag_set, __ATOMIC_RELAXED);
+    uint64_t masked = __atomic_load_n(&preempt_el0_counts.masked, __ATOMIC_RELAXED);
+    uint64_t open_return = __atomic_load_n(&preempt_el0_counts.open_return, __ATOMIC_RELAXED);
+    uart_printf("[el0-preempt] exit path: %lu schedule() calls, %lu with the flag still set, "
+                "%lu with IRQs masked; %lu returns with IRQs open\n",
+                (unsigned long)calls, (unsigned long)flag_set, (unsigned long)masked,
+                (unsigned long)open_return);
+    if (flag_set != 0) {
+        return "preempt_el0_irq_exit() did not clear reschedule_pending (#1673)";
+    }
+    if (masked != 0) {
+        return "preempt_el0_irq_exit() called schedule() with IRQs masked (#1673)";
+    }
+    if (open_return != 0) {
+        return "preempt_el0_irq_exit() returned with IRQs open (#1673)";
+    }
+    if (calls < EP_PREEMPTIONS) {
+        return "the EL0 loops were not preempted through preempt_el0_irq_exit() (#1673)";
+    }
+    return NULL;
+}
+#else   /* the tick calls schedule() inside the ISR */
+static uint64_t ep_exit_calls(void)
+{
+    return 0;
+}
+
+static const char *ep_exit_path_error(uint64_t calls_before)
+{
+    (void)calls_before;
+    return NULL;
+}
+#endif
+
 /* Test (#1673): an EL0 task finds all its registers as it left them after each
  * preemption, also when it goes on on another CPU. On both CPUs it shares the
  * CPU with another such task, which holds other values. */
@@ -672,6 +723,7 @@ static void test_el0_registers_kept_when_preempted(void)
     }
     struct ep_prog mover = { 0 }, first = { 0 }, second = { 0 };
     uint64_t before = 0, after = 0;
+    uint64_t exit_calls = ep_exit_calls();
     const char *err = NULL;
 
     if (!ep_create(&mover, 0, 1) || !ep_create(&first, 1, 1) || !ep_create(&second, 2, 2)) {
@@ -720,9 +772,11 @@ static void test_el0_registers_kept_when_preempted(void)
     ep_print_bad("moved loop", &ep_pages[0].p);
     ep_print_bad("loop on CPU 1", &ep_pages[1].p);
     ep_print_bad("loop on CPU 2", &ep_pages[2].p);
+    const char *exit_err = ep_exit_path_error(exit_calls);
     TEST_ASSERT_TRUE_MESSAGE(!ep_pages[0].p.bad && !ep_pages[1].p.bad && !ep_pages[2].p.bad,
         "a preempted EL0 task resumed with a wrong register (#1673)");
     TEST_ASSERT_TRUE_MESSAGE(err == NULL, err ? err : "");
+    TEST_ASSERT_TRUE_MESSAGE(exit_err == NULL, exit_err ? exit_err : "");
     TEST_ASSERT_TRUE_MESSAGE(ended, "an EL0 loop did not end");
 }
 

@@ -216,7 +216,8 @@ state, as in `SYS_YIELD`. Unlike a `schedule()` inside the ISR, this one runs
 with the handler's C frames gone, after `lockdep_irq_exit()`, and with the
 task's DAIF. (The end-of-interrupt write is no difference: the tick handlers
 send it before `timer_handler()`.) The evidence that this works on hardware is
-the board runs listed in [`testing.md`](testing.md#preemption-of-el0-code-1673).
+the runs on jetson-nano-1 and pi-5-1 in `docs/evidence/el0-preempt-1673/`
+([`testing.md`](testing.md#preemption-of-el0-code-1673)).
 Pi 5 and Jetson builds without `SECONDARY_PREEMPT` are not covered: an EL0 loop
 without system calls can keep its CPU there.
 

@@ -1106,13 +1106,23 @@ make kernel-test PLATFORM=JETSON_ORIN_NANO TEST_FILTER=$EL0_TESTS
 ```
 
 QEMU does not show what a `schedule()` in the wrong place does to a real CPU,
-so the evidence for the boards is board runs. On jetson-nano-1 (2026-12-23,
-`0d527738a`, the three tests of that commit) all three passed at boot and 30 of
-30 runs passed in `ktest`; with only the call removed all three failed.
+so the evidence for the boards is board runs. On jetson-nano-1 and on pi-5-1
+(2026-12-23, `0d527738a`, the three tests of that commit) all three passed at
+boot and 30 of 30 runs passed in `ktest`; with only the call removed all three
+failed. The captures are in `docs/evidence/el0-preempt-1673/`.
+
+The tests cannot see from the outside what `preempt_el0_irq_exit()` does with
+the pending flag and the interrupt mask. A test kernel therefore counts, inside
+that function (`struct preempt_el0_counts`), the calls of `schedule()` with the
+flag still set, the calls with interrupts still masked, and the returns with
+interrupts open. `test_el0_registers_kept_when_preempted` requires all three to
+be 0. It prints them in an `[el0-preempt] exit path` line.
 
 `scripts/check-el0-preempt-hook.py <slmos.elf>` checks in the disassembly that
 the call is in `el0_irq` and `el0_fiq`, as the last one before the registers
-are restored; CI runs it on every Pi 5 and Jetson kernel it builds.
+are restored, and that `preempt_el0_irq_exit()` masks interrupts again on every
+path from `schedule()` to its return. CI runs it on every Pi 5 and Jetson kernel
+it builds and on the kernel of `qemu-test-el0-preempt`.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 
@@ -1277,7 +1287,8 @@ nonzero read at all. `test_pdmf_unpinned_read_gap` and
 `test_pdmf_steal_unpinned` use the read of the test as it was when #1284
 was seen (IRQs open between the two reads) and read moved flags by design;
 those counts are printed, not asserted. The trampoline points are hit only
-on Pi 5 and Jetson (`SECONDARY_PREEMPT` is not built for QEMU).
+in a kernel with `SECONDARY_PREEMPT`: the default on Pi 5 and Jetson, off by
+default on QEMU ARM64 (`SECONDARY_PREEMPT=ON` turns it on there).
 
 ```bash
 make test RACE_INJECT=ON WORK_STEALING=ON \
