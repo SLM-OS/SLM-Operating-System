@@ -905,7 +905,12 @@ real_start:
 
     /*
      * Save DTB address (x0) to callee-saved register.
-     * QEMU passes DTB pointer in x0, which we preserve for kernel_main.
+     * x0 holds the DTB pointer when the loader passes one (the Pi 5
+     * firmware; on a UEFI-direct boot, the EFI stub's return value, the
+     * firmware's FDT configuration table or NULL). QEMU enters an ELF
+     * loaded with -kernel with x0 = 0; kernel_main then finds QEMU's
+     * blob in memory (dtb_qemu_find_boot_blob, #1788). Preserved for
+     * kernel_main either way.
      */
     mov     x19, x0
 
