@@ -443,7 +443,9 @@ void rng_get_stats(struct rng_stats *out)
 
 void rng_boot_seeds(struct rng_boot_seeds *out)
 {
-    if (out == NULL) return;
+    if (out == NULL) {
+        return;
+    }
     *out = g_boot_seeds;   /* written once, by rng_init, before g_inited */
 }
 
