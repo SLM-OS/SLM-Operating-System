@@ -151,7 +151,7 @@ static void mhz_task(void *arg)
 
 uint32_t bench_cpu_mhz(uint32_t cpu)
 {
-    if (cpu >= cpu_count || __atomic_exchange_n(&mhz_run.active, 1, __ATOMIC_ACQ_REL)) {
+    if (!cpu_is_online(cpu) || __atomic_exchange_n(&mhz_run.active, 1, __ATOMIC_ACQ_REL)) {
         return 0;
     }
     uint32_t mhz = 0;

@@ -115,11 +115,13 @@ static void test_benches_refuse_cpu_that_is_not_running(void)
     int ctx = bench_ctx_run(cpu, 10, 100, &c);
     int ipc_a = bench_ipc_run(cpu, 0, 10, 100, &p);
     int ipc_b = bench_ipc_run(0, cpu, 10, 100, &p);
+    uint32_t mhz = bench_cpu_mhz(cpu);
     smp_set_cpu_online(cpu, true);
     int again = bench_ctx_run(cpu, 10, 2000, &c);
     TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, ctx);
     TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, ipc_a);
     TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, ipc_b);
+    TEST_ASSERT_EQUAL_UINT32(0, mhz);
     TEST_ASSERT_EQUAL_INT(BENCH_OK, again);
 }
 
