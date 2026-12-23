@@ -1771,11 +1771,29 @@ int cmd_cp(int argc, char *argv[])
         return -1;
     }
 
-    /* Open destination for writing */
-    int dst_fd = littlefs_file_open(dst_mnt, dst_subpath,
+    /* The copy goes to <dest>.cp-tmp, which replaces the destination by a
+     * rename only once all of it is written: a source that cannot be read
+     * to its end, or a write that fails, leaves the destination as it was
+     * (#1609). A power cut can leave the .cp-tmp file; the next cp to the
+     * same destination overwrites it. */
+    static const char k_tmp_suffix[] = ".cp-tmp";
+    char tmp_subpath[VFS_MAX_PATH];
+    size_t dst_len = strlen(dst_subpath);
+    if (dst_len + sizeof(k_tmp_suffix) > sizeof(tmp_subpath)) {
+        littlefs_file_close(src_mnt, src_fd);
+        shell_puts("cp: destination path too long\r\n");
+        return -1;
+    }
+    memcpy(tmp_subpath, dst_subpath, dst_len);
+    memcpy(tmp_subpath + dst_len, k_tmp_suffix, sizeof(k_tmp_suffix));
+
+    int dst_fd = littlefs_file_open(dst_mnt, tmp_subpath,
                                      LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
     if (dst_fd < 0) {
         littlefs_file_close(src_mnt, src_fd);
+        /* An open that fails after its create was committed leaves the
+         * empty file behind. */
+        (void)littlefs_remove(dst_mnt, tmp_subpath);
         shell_printf("cp: %s: Cannot create destination file\r\n", dst_resolved);
         return -1;
     }
@@ -1790,16 +1808,36 @@ int cmd_cp(int argc, char *argv[])
         if (written != bytes_read) {
             littlefs_file_close(src_mnt, src_fd);
             littlefs_file_close(dst_mnt, dst_fd);
-            shell_printf("cp: Write error after %d bytes\r\n", total_copied);
+            (void)littlefs_remove(dst_mnt, tmp_subpath);
+            shell_printf("cp: Write error after %d bytes; %s not changed\r\n",
+                         total_copied, dst_resolved);
             return -1;
         }
         total_copied += written;
     }
 
     littlefs_file_close(src_mnt, src_fd);
+    /* A read error is not the end of the file: before #1609 it ended the
+     * loop the same way, and cp reported a short copy as done. */
+    if (bytes_read < 0 || total_copied != src_size) {
+        littlefs_file_close(dst_mnt, dst_fd);
+        (void)littlefs_remove(dst_mnt, tmp_subpath);
+        shell_printf("cp: %s: Read error after %d of %d bytes (%d); %s not changed\r\n",
+                     src_resolved, total_copied, src_size,
+                     bytes_read < 0 ? bytes_read : 0, dst_resolved);
+        return -1;
+    }
     int closed = littlefs_file_close(dst_mnt, dst_fd);
     if (closed < 0) {
+        (void)littlefs_remove(dst_mnt, tmp_subpath);
         return report_close_error("cp", dst_resolved, closed);
+    }
+    int renamed = littlefs_rename(dst_mnt, tmp_subpath, dst_subpath);
+    if (renamed < 0) {
+        (void)littlefs_remove(dst_mnt, tmp_subpath);
+        shell_printf("cp: %s: Cannot replace the destination (%d)\r\n",
+                     dst_resolved, renamed);
+        return -1;
     }
 
     shell_printf("Copied %d bytes: %s -> %s\r\n", total_copied, src_resolved, dst_resolved);
