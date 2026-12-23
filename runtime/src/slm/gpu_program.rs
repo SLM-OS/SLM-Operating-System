@@ -781,6 +781,53 @@ pub fn build_plan(d: &ModelDesc, a: &Arena, batched: bool, simt: bool) -> Plan {
     pb.plan
 }
 
+/// GPU time of a plan's launches that run the same kernel on the same kind
+/// of tensor, summed over the layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KernelTime {
+    pub kernel: Kernel,
+    /// Which weights a matmul uses; none for the other kernels.
+    pub tensor: Option<&'static str>,
+    /// A matmul's input and output width; 0 for the other kernels.
+    pub k: u32,
+    pub n: u32,
+    pub launches: u32,
+    pub ns: u64,
+}
+
+/// Group `ns` (launch i is op i) in the order the groups first run. Matmuls
+/// are kept apart by tensor: `attn_q` and `attn_output` often have the same
+/// shape, but not the same place in the graph (#1744).
+fn kernel_times(plan: &Plan, ns: &[u64]) -> Vec<KernelTime> {
+    let mut rows: Vec<KernelTime> = Vec::new();
+    for (op, &ns) in plan.ops.iter().zip(ns) {
+        let tensor = match (op.kernel, op.writes.first()) {
+            (Kernel::MmQ4k | Kernel::MmQ6k, Some(out)) => match out {
+                Buf::Q => Some("attn_q"),
+                Buf::KvK(_) => Some("attn_k"),
+                Buf::KvV(_) => Some("attn_v"),
+                Buf::O => Some("attn_output"),
+                Buf::Gate => Some("ffn_gate"),
+                Buf::Up => Some("ffn_up"),
+                Buf::M => Some("ffn_down"),
+                Buf::Logits => Some("lm_head"),
+                _ => Some("matmul"),
+            },
+            _ => None,
+        };
+        let (k, n) = if tensor.is_some() { (op.dim[0], op.dim[1]) } else { (0, 0) };
+        let new = KernelTime { kernel: op.kernel, tensor, k, n, launches: 0, ns: 0 };
+        let at = rows.iter().position(|r| KernelTime { launches: 0, ns: 0, ..*r } == new);
+        let at = at.unwrap_or_else(|| {
+            rows.push(new);
+            rows.len() - 1
+        });
+        rows[at].launches += 1;
+        rows[at].ns += ns;
+    }
+    rows
+}
+
 // ---------------------------------------------------------------------------
 // Options
 // ---------------------------------------------------------------------------
@@ -1469,7 +1516,8 @@ impl GpuProgram {
     }
 
     /// Time per decode step, and with `slm gpu opts ... profile` what each
-    /// kernel took in the last one, to the console.
+    /// kernel took in the last decode step and the last prompt step, to the
+    /// console.
     pub fn print_profile(&self) {
         let n = self.decode_steps.max(1);
         let mut line = String::new();
@@ -1487,29 +1535,28 @@ impl GpuProgram {
             self.prefill_last_cut.1 / 1000
         );
         crate::kernel_ffi::print(line.as_bytes());
-        // One line per (kernel, output width), summed over the layers.
-        // Launch i is decode op i. Zeros unless opened with profile.
-        let n = self.decode.ops.len();
-        let mut times = alloc::vec![0u64; n];
-        let cap = u32::try_from(n).unwrap_or(u32::MAX);
+        self.print_kernel_times("decode", SHAPE_DECODE, &self.decode);
+        if let Some(p) = self.prefill.as_ref() {
+            self.print_kernel_times("prefill", SHAPE_PREFILL, p);
+        }
+    }
+
+    /// One line per group of [`kernel_times`] for the last step of `shape`.
+    /// Zeros unless opened with profile.
+    fn print_kernel_times(&self, step: &str, shape: u32, plan: &Plan) {
+        let mut times = alloc::vec![0u64; plan.ops.len()];
+        let cap = u32::try_from(times.len()).unwrap_or(u32::MAX);
         // SAFETY: the handle is open and `times` holds `cap` values. The
         // caller owns the session (it holds a lease, see
         // rust_slm_session_gpu_profile), so no step of it is running.
-        unsafe { slm_prog_profile(self.h, SHAPE_DECODE, times.as_mut_ptr(), cap) };
-        let mut rows: Vec<(Kernel, u32, u32, u64)> = Vec::new();
-        for (op, &ns) in self.decode.ops.iter().zip(times.iter()) {
-            let w = if matches!(op.kernel, Kernel::MmQ4k | Kernel::MmQ6k) { op.dim[1] } else { 0 };
-            match rows.iter_mut().find(|r| r.0 == op.kernel && r.1 == w) {
-                Some(r) => {
-                    r.2 += 1;
-                    r.3 += ns;
-                }
-                None => rows.push((op.kernel, w, 1, ns)),
-            }
-        }
-        for (k, w, count, ns) in rows {
+        unsafe { slm_prog_profile(self.h, shape, times.as_mut_ptr(), cap) };
+        for t in kernel_times(plan, &times) {
             let mut l = String::new();
-            let _ = write!(l, "[slm]   {k:?} N={w}: {count} launches, {} us\n\0", ns / 1000);
+            let _ = write!(l, "[slm]   {step} {:?}", t.kernel);
+            if let Some(name) = t.tensor {
+                let _ = write!(l, " {name} K={} N={}", t.k, t.n);
+            }
+            let _ = write!(l, ": {} launches, {} us\n\0", t.launches, t.ns / 1000);
             crate::kernel_ffi::print(l.as_bytes());
         }
     }
@@ -3645,6 +3692,35 @@ pub(crate) mod tests {
                 assert!(w < r, "{b:?} is read before it is written");
             }
         }
+    }
+
+    /// #1744: `slm gpu profile` groups by kernel and tensor. Every launch is
+    /// in one group, and tensors of one shape or two quant types stay apart.
+    #[test]
+    fn kernel_times_keeps_the_tensors_apart() {
+        let mut d = fake_desc(QWEN_1_5B);
+        for l in d.layers.iter_mut().take(14) {
+            l.down.kernel = Kernel::MmQ6k;
+        }
+        let a = Arena::compute(&d.dims, 4096, 64).unwrap();
+        let p = build_plan(&d, &a, true, false);
+        let ns: Vec<u64> = (0..p.ops.len() as u64).map(|i| 1000 + i).collect();
+        let t = kernel_times(&p, &ns);
+        assert_eq!(t.iter().map(|r| r.launches as usize).sum::<usize>(), p.ops.len());
+        assert_eq!(t.iter().map(|r| r.ns).sum::<u64>(), ns.iter().sum::<u64>());
+        let find = |kernel, tensor| *t.iter().find(|r| r.kernel == kernel && r.tensor == tensor).unwrap();
+        let (q, o) = (find(Kernel::MmQ4k, Some("attn_q")), find(Kernel::MmQ4k, Some("attn_output")));
+        assert_eq!((q.k, q.n, q.launches), (1536, 1536, 28));
+        assert_eq!((o.k, o.n, o.launches), (1536, 1536, 28));
+        assert_ne!(q.ns, o.ns);
+        for kernel in [Kernel::MmQ4k, Kernel::MmQ6k] {
+            let r = find(kernel, Some("ffn_down"));
+            assert_eq!((r.k, r.n, r.launches), (8960, 1536, 14));
+        }
+        assert_eq!(find(Kernel::MmQ4k, Some("lm_head")).launches, 1);
+        assert_eq!(find(Kernel::RmsNorm, None).launches, 57);
+        // A profile that holds fewer launches gives fewer, not a panic.
+        assert_eq!(kernel_times(&p, &ns[..1]).len(), 1);
     }
 
     /// The fixture's prompt is three tokens; with its greedy reply there are
