@@ -17,20 +17,20 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "qwen/bench-cpu-t1.jsonl": {
-   "bytes": 2165,
-   "sha256": "a3565b4e75a9218a0bbae001002d943eb6e067c69dfcf5f62743c622102a4f29"
+   "bytes": 2151,
+   "sha256": "457e32cd8b363f82b742a061e7789e5b572ad9cdeb1ccdae278199718210f63c"
   },
   "qwen/bench-cpu-t4.err": {
    "bytes": 0,
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "qwen/bench-cpu-t4.jsonl": {
-   "bytes": 2166,
-   "sha256": "abe00241ac231f4aaaae78f956eeec16fb1c59e34e5c7533850b172914e0a844"
+   "bytes": 2152,
+   "sha256": "ea6191d3f547d5acedcf498ddeb72d0aa5f3a901617ecf7d1d14942ada1e6547"
   },
   "qwen/env.txt": {
-   "bytes": 1931,
-   "sha256": "2a0784b059b328b7b368f0db98a0536bb3384d5cb5fed92bd22eb0b06f7d361d"
+   "bytes": 1924,
+   "sha256": "62ebf74a9649e66b266fcdfc10be1bb8f61d46fa85e390b15862bed21374d2ff"
   },
   "qwen/server-mem.txt": {
    "bytes": 38,
@@ -45,8 +45,8 @@
    "sha256": "f52928001406ab0ba1b1f007665c6bd998f7ba33630b18e323d077ca5bfd7ec1"
   },
   "qwen/server.log": {
-   "bytes": 34026,
-   "sha256": "73c394cdf056eaa5b82c4a6c8b602cd981e09cb9381bbbd5515aa9716ef403a0"
+   "bytes": 34019,
+   "sha256": "28d518b2243f1c88e636dddd8aa71c004ff060dbfa08758b2286f1ad97d130a2"
   },
   "qwen/server.out": {
    "bytes": 1195,
@@ -57,20 +57,20 @@
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "smol/bench-cpu-t1.jsonl": {
-   "bytes": 2148,
-   "sha256": "d29120f3948a5bb2564d5bf6f3fd1047aee6222c64ab560519ad542fb09eef05"
+   "bytes": 2134,
+   "sha256": "bcd6fb4ac0b21b92887afa9f57f25c4c48fa5672b582af5e1f0b38b0a88d2cb1"
   },
   "smol/bench-cpu-t4.err": {
    "bytes": 0,
    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "smol/bench-cpu-t4.jsonl": {
-   "bytes": 2153,
-   "sha256": "efb870ae08b3df7e5a7a68605fea12de80c03953efcdbed1eb3b61942f0b493d"
+   "bytes": 2139,
+   "sha256": "0d2f7408a2b32ebf89494f00226829d1408e38248c4a53fdae0363e91b0ca1aa"
   },
   "smol/env.txt": {
-   "bytes": 1939,
-   "sha256": "032450263c8c8dbef40f8ddb3567f511e4ff85fa760a087fef4988ea7aa985b9"
+   "bytes": 1932,
+   "sha256": "42bb0b9d7b6c2eb3e9e7e296024ce6144bc11d6bd42172cf3b64e4566ad01279"
   },
   "smol/server-mem.txt": {
    "bytes": 38,
@@ -85,8 +85,8 @@
    "sha256": "54898d86b45a36353fee228c138e59bbc1890a669d93da73bc2033586e0456a5"
   },
   "smol/server.log": {
-   "bytes": 22768,
-   "sha256": "db31cec7682043c75f2376709f949eb2c6d16acae9ea189211452943fbd6e4e5"
+   "bytes": 22761,
+   "sha256": "7111e477da52338aff30bb8b37ab3a38055c3803cf730faaa4bd36e5a5b41f41"
   },
   "smol/server.out": {
    "bytes": 1177,

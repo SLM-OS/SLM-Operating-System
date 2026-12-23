@@ -405,8 +405,8 @@ host-key fingerprint.
 
 77 cases. They are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
-CMake and raises the QEMU timeout to 400 s, since real scrypt is slow under
-TCG). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and
+CMake; the suite takes longer than the default one, since real scrypt is slow under
+TCG, and has the same 600 s limit). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and
 gates the merge ([`testing.md`](testing.md#ci)); the shell-command table
 overflow that once failed two shell tests in this build was fixed in #1375.
 `test_net_restart_each_service_accepts` and

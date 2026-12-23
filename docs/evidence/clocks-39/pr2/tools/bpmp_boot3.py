@@ -3,7 +3,7 @@ import sys, re, json, glob, os, time
 sys.path.insert(0, 'docs/evidence/d1-power/tools')
 import power_run as pr
 ip, n, sha = sys.argv[1:4]; S = '/tmp/claude-1000/s/066640420220/scratchpad/bpmp-series3'
-D = '~/.claude/projects/-home-john-projects-CS-496-Capstone-SLM-Operating-System--claude-worktrees-39/13100939-6fbb-479f-8aeb-a3c1e54bce39/tool-results'
+D = '~/.claude/projects/<project>/13100939-6fbb-479f-8aeb-a3c1e54bce39/tool-results'
 p = max(glob.glob(D + '/toolu_*.txt'), key=os.path.getmtime); age = time.time() - os.path.getmtime(p)
 t = json.loads(open(p).read())['result']; open(f'{S}/boot-{n}.txt', 'w').write(t)
 bad = [l for l in t.splitlines() if re.search(r'\[ERROR\]|PANIC|Unhandled|BPMP: (timeout|dropped|doorbell)', l)]
