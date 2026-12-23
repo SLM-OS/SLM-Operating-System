@@ -15,6 +15,7 @@ runtime/
     ├── lib.rs           # Entry points (rust_init, rust_hello, etc.)
     ├── kernel_ffi.rs    # FFI declarations and safe wrappers
     ├── sync.rs          # RtLock: the one lock type (IRQ-saving / try / yielding, lockdep)
+    ├── try_vec.rs       # Vecs that return None on a full heap instead of panicking
     ├── log.rs           # Logging infrastructure (via UART FFI)
     ├── msg_router.rs    # Topic-based pub/sub message router (FFI)
     ├── component/       # Component manifests, registry, lifecycle state
@@ -725,6 +726,14 @@ The Rust heap is initialized by C during boot. Size is per-platform via
 QEMU/x86-64 4 MB). The KV cache and `ForwardScratch` from the SLM
 forward path are the dominant consumers — see the comment block in
 `config.h` for the per-platform sizing rationale.
+
+A failed allocation in `vec![..]`, `resize`, `push`, `Box::new` and the like
+panics, which halts the kernel. New code allocates a buffer whose size follows a
+model, `--ctx` or other input with `try_vec::zeroed` / `try_vec::grow` (or
+`try_reserve_exact`) and returns the failure to its caller. So far the SLM
+session path does this: opening and configuring a session, and a prompt's
+buffers (#1698, tested by `slm/oom_tests.rs`). Model load, the tokenizer and the
+ONNX engine, among others, still panic (#1781).
 
 ```c
 // In kernel/src/main.c

@@ -1362,6 +1362,8 @@ set(TEST_SOURCES
     # + out-of-range safety which holds on both paths. No Rust deps.
     kernel/tests/test_slm_dispatch_stats.c
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_model_loader.c>
+    # Files for the refusal tests in test_shell.c and test_lua.c (#1726).
+    kernel/tests/test_onnx_files.c
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_model_swap.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_syscall.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_component.c>

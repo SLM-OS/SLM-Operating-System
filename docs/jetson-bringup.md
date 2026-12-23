@@ -144,8 +144,10 @@ Design decisions:
   console says `[slmos] rng: EFI_RNG_PROTOCOL seed, 32 bytes` or `rng: no
   EFI_RNG_PROTOCOL, jitter-only entropy`; the kernel's `[RNG] init:` line
   ends in `efi_rng=32B` or `efi_rng=absent`. Without the protocol the
-  boot keeps the jitter-only entropy (and the `RNG firmware seed absent`
-  WARN) it had before.
+  boot keeps the jitter-only entropy it had before, unless the CPU's RNDR
+  passed its probe; a jitter-only boot prints the `boot entropy is
+  jitter-only` WARN and refuses sshd and host-key generation (#1648,
+  `docs/security.md` "Jitter-only boots").
 
 ### What the stub prints
 

@@ -20,6 +20,8 @@ pub mod access_trace;
 pub mod kv_cache;
 #[cfg(test)]
 pub mod numerics_probe;
+#[cfg(test)]
+mod oom_tests;
 pub mod output_check;
 pub mod registry;
 pub mod sampler;

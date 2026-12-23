@@ -23,6 +23,7 @@
 #include "sshd.h"
 
 #include "net.h"
+#include "rng.h"
 #include "string.h"
 #include "uart.h"
 #include "vfs.h"
@@ -135,6 +136,15 @@ void sshd_autostart(void)
 
     if (!cfg.enabled) {
         /* Silent no-op — the default. */
+        return;
+    }
+
+    /* #1648: a jitter-only boot gets no sshd. Checked before net_init so
+     * a refused autostart brings nothing up; sshd_start checks again for
+     * every other caller. */
+    if (!rng_require_seeded_boot("sshd autostart")) {
+        uart_printf("[SSHD] autostart: not started (jitter-only boot "
+                    "entropy)\r\n");
         return;
     }
 

@@ -156,12 +156,12 @@ impl RopeTable {
     /// Precompute cos and sin for every (position, pair) combination.
     ///
     /// `head_dim` must be even (RoPE rotates pairs); odd head_dim is
-    /// rejected via an empty table to keep the API infallible.
+    /// rejected via an empty table.
     ///
-    /// `head_dim * max_pos` is checked for `usize` overflow before
-    /// allocation.
+    /// For the self-checks' small fixed tables: panics if the heap can't
+    /// hold it. A table for a session's context is [`Self::with_factors`].
     pub fn new(head_dim: usize, max_pos: usize, theta_base: f32, pairing: RopePairing) -> Self {
-        Self::with_factors(head_dim, max_pos, theta_base, pairing, None)
+        Self::with_factors(head_dim, max_pos, theta_base, pairing, None).expect("no memory for a RoPE table")
     }
 
     /// As [`Self::new`], with Llama 3's per-pair frequency factors (the
@@ -170,13 +170,17 @@ impl RopeTable {
     /// `freq_factors[i0/2]`. Factors of the wrong length give an empty table
     /// (no rotation is better than a wrong one only if nobody uses it, so
     /// callers validate the length first: `registry::rope_freq_factors_of`).
+    ///
+    /// `None` if `head_dim * max_pos` overflows or the heap can't hold the
+    /// table (#1698). Not an empty table: that one rotates nothing, and the
+    /// model would answer nonsense.
     pub fn with_factors(
         head_dim: usize,
         max_pos: usize,
         theta_base: f32,
         pairing: RopePairing,
         freq_factors: Option<&[f32]>,
-    ) -> Self {
+    ) -> Option<Self> {
         // Reject odd head_dim or zero dims by returning an empty table
         // — `apply` will then fall through with no-op behaviour.
         if head_dim == 0
@@ -184,27 +188,15 @@ impl RopeTable {
             || head_dim % 2 != 0
             || freq_factors.is_some_and(|f| f.len() != head_dim / 2)
         {
-            return Self {
+            return Some(Self {
                 cos_sin: Vec::new(),
                 head_dim,
                 max_pos,
                 pairing,
-            };
+            });
         }
 
-        let total = match head_dim.checked_mul(max_pos) {
-            Some(v) => v,
-            None => {
-                return Self {
-                    cos_sin: Vec::new(),
-                    head_dim,
-                    max_pos,
-                    pairing,
-                };
-            }
-        };
-
-        let mut cos_sin = vec![0.0f32; total];
+        let mut cos_sin: Vec<f32> = crate::try_vec::zeroed(head_dim.checked_mul(max_pos)?)?;
         let half = head_dim / 2;
         // Each pair's angle is the previous one times a fixed scale, the same
         // float sequence as ggml_rope_cache_init. libm::powf is allowed (mathf
@@ -225,12 +217,12 @@ impl RopeTable {
             }
         }
 
-        Self {
+        Some(Self {
             cos_sin,
             head_dim,
             max_pos,
             pairing,
-        }
+        })
     }
 
     /// Apply rotary embedding to `vec` in-place.
@@ -1210,10 +1202,10 @@ mod tests {
     #[test]
     fn rope_freq_factors_divide_the_angle() {
         let plain = RopeTable::new(8, 4, 10000.0, RopePairing::Interleaved);
-        let ones = RopeTable::with_factors(8, 4, 10000.0, RopePairing::Interleaved, Some(&[1.0; 4]));
+        let ones = RopeTable::with_factors(8, 4, 10000.0, RopePairing::Interleaved, Some(&[1.0; 4])).unwrap();
         assert_eq!(plain.cos_sin, ones.cos_sin);
         let f = [1.0f32, 2.0, 4.0, 8.0];
-        let t = RopeTable::with_factors(8, 4, 10000.0, RopePairing::Interleaved, Some(&f));
+        let t = RopeTable::with_factors(8, 4, 10000.0, RopePairing::Interleaved, Some(&f)).unwrap();
         let scale = libm::powf(10000.0, -2.0 / 8.0);
         for pos in 0..4usize {
             let mut angle = pos as f32;
@@ -1225,8 +1217,18 @@ mod tests {
             }
         }
         assert!(RopeTable::with_factors(8, 4, 10000.0, RopePairing::Interleaved, Some(&[1.0; 3]))
+            .unwrap()
             .cos_sin
             .is_empty());
+    }
+
+    /// A table that can't be allocated is no table, not an empty one that
+    /// rotates nothing (#1698).
+    #[test]
+    fn rope_table_too_large_is_none() {
+        for max_pos in [usize::MAX / 8, usize::MAX] {
+            assert!(RopeTable::with_factors(8, max_pos, 10000.0, RopePairing::HalfSplit, None).is_none());
+        }
     }
 
     /// Qwen2's Q and K are not permuted at conversion; the `llama` arch's are.

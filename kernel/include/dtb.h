@@ -89,6 +89,8 @@ typedef struct {
 #define FDT_ERR_BADSTRUCT   -3  /* Malformed structure block */
 #define FDT_ERR_NOTFOUND    -4  /* Node/property not found */
 #define FDT_ERR_BADPTR      -5  /* NULL pointer */
+#define FDT_ERR_BADRANGE    -6  /* Blob outside its region, or over the kernel */
+#define FDT_ERR_TOOBIG      -7  /* Blob does not fit the copy buffer */
 
 /* ============================================================================
  * Firmware-supplied side-band info (parsed at dtb_parse time)
@@ -229,5 +231,97 @@ bool dtb_get_blob_range(uint64_t *addr, uint64_t *size);
  * are zero when the corresponding DTB property is absent.
  */
 const dtb_chosen_t *dtb_get_chosen(void);
+
+/* ============================================================================
+ * Finding a DTB that was not handed over in x0 (QEMU virt, #1788)
+ * ============================================================================ */
+
+/*
+ * Check a candidate DTB header found at physical address `pa` without
+ * trusting it. `hdr` is a copy of the 40-byte header (the caller reads it
+ * from `pa`). The blob must:
+ *   - have FDT_MAGIC and version >= FDT_VERSION;
+ *   - have a totalsize of at least the header and at most
+ *     DTB_MAX_BLOB_SIZE, lying wholly inside [region_lo, region_hi);
+ *   - not overlap [excl_lo, excl_hi) (the kernel image; pass excl_lo ==
+ *     excl_hi for none);
+ *   - have the reserve map, structure and strings blocks after the
+ *     header, aligned, inside totalsize, with the reserve map (room for
+ *     its terminator at least) before the structure block, and the
+ *     strings block overlapping neither the structure block nor that
+ *     terminator slot (dtb_check_struct checks it against the whole map).
+ * On FDT_OK, *out_used is the number of bytes from the start of the blob
+ * to the end of its last block, rounded up to 8: what a packed copy needs
+ * (QEMU's virt blob has a totalsize of 1 MB and uses about 8 KB).
+ * Returns FDT_OK, FDT_ERR_BADMAGIC, FDT_ERR_BADVERSION, FDT_ERR_BADSTRUCT
+ * or FDT_ERR_BADRANGE.
+ */
+int dtb_check_header(const struct fdt_header *hdr, uint64_t pa,
+                     uint64_t region_lo, uint64_t region_hi,
+                     uint64_t excl_lo, uint64_t excl_hi,
+                     uint32_t *out_used);
+
+/*
+ * Walk a blob's structure block with every read bounds-checked: tokens
+ * inside the block, node names NUL-terminated inside it, property values
+ * inside it, property names inside the strings block, nodes balanced,
+ * one root node, and an FDT_END at depth 0. The reserve map must be
+ * (0, 0)-terminated before the structure block and must not overlap the
+ * strings block. The header must already have
+ * passed dtb_check_header (or dtb_validate plus a strings-block check).
+ * Returns FDT_OK or FDT_ERR_BADSTRUCT.
+ */
+int dtb_check_struct(const void *blob);
+
+/* A place a loader may have left a DTB: its physical address and the
+ * region the whole blob must lie in. */
+struct dtb_candidate {
+    uint64_t    pa;
+    uint64_t    region_lo;
+    uint64_t    region_hi;
+    const char *where;          /* for the boot line */
+};
+
+/*
+ * Try each candidate in order: read its header from physical memory,
+ * check it (dtb_check_header, with [excl_lo, excl_hi) excluded), copy its
+ * used bytes into `dst` (8-byte aligned, `cap` bytes), set the copy's
+ * totalsize to that size and check the copy (dtb_check_struct). Returns
+ * `dst` for the first candidate that passes, and prints
+ * `[BOOT] DTB found at ...`; returns NULL and prints `[BOOT] DTB not
+ * found: ...` with each candidate's code otherwise. A blob larger than
+ * `cap` gives FDT_ERR_TOOBIG and is not copied; a copy that fails the
+ * structure check is cleared (all `cap` bytes zeroed). `out_rc`, when not
+ * NULL, receives each candidate's code (n entries; an entry is written
+ * only for candidates that were tried). Reads physical addresses
+ * directly: call it with the MMU off or on addresses mapped one-to-one.
+ */
+const void *dtb_find_blob(const struct dtb_candidate *cand, int n,
+                          uint64_t excl_lo, uint64_t excl_hi,
+                          void *dst, uint32_t cap, int *out_rc);
+
+#if defined(PLATFORM_QEMU_VIRT)
+/*
+ * QEMU virt, loaded as an ELF with -kernel, enters with x0 = 0: QEMU
+ * passes a DTB only to images it treats as Linux. It still writes its
+ * DTB (with fresh /chosen rng-seed and kaslr-seed on every reset) at the
+ * start of RAM when the image leaves room there, and otherwise at
+ * address 0, the start of the flash region (QEMU 8.2 hw/arm/boot.c,
+ * arm_setup_direct_kernel_boot). SLM-OS is linked at the start of RAM,
+ * so the blob is at address 0. That placement is QEMU 8.2's behaviour,
+ * not a documented interface: if a later QEMU moves the blob elsewhere,
+ * this returns NULL and the test kernel's
+ * test_qemu_boot_blob_found_and_seeds_absorbed fails.
+ *
+ * Runs dtb_find_blob over both places with the kernel image excluded and
+ * a 64 KB buffer in the kernel's BSS as the copy, and returns that copy
+ * or NULL. The copy
+ * stays readable once the MMU is on (address 0 is left unmapped so a NULL
+ * dereference still faults) and lies inside the kernel image, so the PMM
+ * never hands it out. Must run before the MMU is enabled. Not called on
+ * a UEFI-direct boot.
+ */
+const void *dtb_qemu_find_boot_blob(void);
+#endif
 
 #endif /* DTB_H */

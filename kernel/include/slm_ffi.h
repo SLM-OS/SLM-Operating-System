@@ -777,9 +777,24 @@ extern int msg_router_publish_large(const char *topic_name, const char *data,
 
 /*
  * Load an ONNX model from a buffer.
- * Returns: Registry index (>= 0) on success, -1 on error.
+ * Returns: Registry index (>= 0) on success, -2 if the model keeps weights in
+ * a separate file (ONNX external data, not supported), -1 on any other error.
+ * More than 2 MB of weights, and integer weights in arithmetic operators, are
+ * refused (#1790); rust_model_load_failure() gives the reason.
  */
 extern int rust_model_load(const char *name, const uint8_t *data, size_t data_len);
+
+/* Holds every text of rust_model_load_failure(). */
+#define MODEL_LOAD_FAILURE_LEN 96
+
+/*
+ * Write into `text` why the ONNX model in `data` can't be loaded, for example
+ * "weights take 3.1 MB, the limit is 2 MB per model". To be called after
+ * rust_model_load() or rust_model_swap() failed on the same `data`. The text is
+ * NUL-terminated and cut to `text_len` bytes with the NUL.
+ */
+extern void rust_model_load_failure(const uint8_t *data, size_t data_len,
+                                    char *text, size_t text_len);
 
 /*
  * Unload a model by registry index.
@@ -835,6 +850,7 @@ extern int rust_model_share_weights(uint32_t index);
  *  -3  backend at this slot does not support swap (Hailo, GPU);
  *      Hailo CCW re-upload swap is tracked in #532
  *  -4  ONNX parse failure / allocation failure / shape error
+ *  -5  the new model keeps weights in a separate file (not supported)
  */
 extern int rust_model_swap(uint32_t index, const char *name,
                            const uint8_t *data, size_t data_len);
@@ -2434,6 +2450,9 @@ extern int32_t rust_slm_gpu_golden(uint32_t model, const uint8_t *rec, size_t re
 /* Barrier kind and flags for the next launch (see kernel/include/slm_prog.h). */
 extern void rust_slm_gpu_set_options(uint32_t barrier, uint32_t flags);
 
+/* Apply --gpu and --threads. 0, SLM_ERR_GPU_PROGRAM (above), SLM_ERR_BUSY
+ * while a prompt runs on the session, or -1: a bad argument, no such session,
+ * or no memory for the KV cache of a session that leaves the GPU program. */
 extern int32_t rust_slm_session_configure(uint32_t session_id,
                                           uint32_t gpu_mode,
                                           uint32_t threads);
@@ -2477,7 +2496,8 @@ typedef int32_t (*RustSlmPollCb)(void *user);
  *
  * Returns 0 when the prompt ran, including when it stopped early or
  * didn't fit in the context (SLM_STOP_CONTEXT_FULL). -1 on error (NULL
- * pointer when length is non-zero, invalid UTF-8, no such session).
+ * pointer when length is non-zero, invalid UTF-8, no such session, its
+ * model was unloaded, or the Rust heap can't hold the prompt's buffers).
  * SLM_ERR_BUSY when a prompt is already running on any session.
  * SLM_ERR_NEEDS_RELOAD when the session was lost with a killed task.
  */

@@ -33,8 +33,10 @@
  * Grading (xwake_grade). Strict, no slow attempt allowed: on Pi 5 and
  * Jetson hardware, and in a test kernel built with XWAKE_STRICT=ON for
  * runs under deterministic virtual time (QEMU -icount shift=0,sleep=off;
- * `make test-sched-wake` builds and runs it). QEMU hands SLM-OS no DTB, so a
- * kernel command line cannot select it. The SGI wake measures about 2 us on hardware and 4 us
+ * `make test-sched-wake` builds and runs it). It is a build option, not a
+ * kernel command-line switch: `make test-sched-wake` passes QEMU no
+ * -append (since #1788 the kernel does read QEMU's DTB, so /chosen/bootargs
+ * would reach it). The SGI wake measures about 2 us on hardware and 4 us
  * under icount, the SEV-only notify was slow on about 90% of attempts.
  * Under the normal `make test` QEMU (MTTCG, real time) wake latency
  * measures the host as much as the kernel: a vCPU thread is kept off a
