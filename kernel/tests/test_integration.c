@@ -420,16 +420,16 @@ static void test_task_migration(void)
                                               TEST_WAIT_S(15)) >= 0;
 
     TEST_ASSERT_MESSAGE(reaped, "a CPU did not leave the fence");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(1, queued_before, "Task not queued on CPU 1");
+    TEST_ASSERT_MESSAGE(queued_before == 1, "Task not queued on CPU 1");
     TEST_ASSERT_MESSAGE(ret == 0, "sched_migrate_task failed");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(3, queued_after,
-                                  "Task not on CPU 3's queue after migration");
+    TEST_ASSERT_MESSAGE(queued_after == 3,
+                        "Task not on CPU 3's queue after migration");
     TEST_ASSERT_MESSAGE(ready, "Timeout waiting for migration_ready");
     TEST_ASSERT_MESSAGE(migration_cpu_before == 3, "Task should run on CPU 3 after migration");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(-1, ret_running,
-                                  "a running task was accepted for migration");
-    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3, assigned_running,
-                                     "a refused migration changed assigned_cpu");
+    TEST_ASSERT_MESSAGE(ret_running == -1,
+                        "a running task was accepted for migration");
+    TEST_ASSERT_MESSAGE(assigned_running == 3,
+                        "a refused migration changed assigned_cpu");
     TEST_ASSERT_MESSAGE(finished, "Migration task did not complete");
 }
 
