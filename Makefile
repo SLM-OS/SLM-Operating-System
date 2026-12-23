@@ -1127,6 +1127,23 @@ test-qemu-uefi:
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery)"
 
+# Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
+# boots"): builds a NET_SSHD=ON NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel in its
+# own build directory and boots it twice (scripts/test-sshd-jitter-only.sh):
+# with -machine virt,dtb-randomness=off (no seed source: sshd autostart,
+# `sshd start` and host-key generation must be refused, with the [RNG] line),
+# and with QEMU's DTB seeds (sshd must start). The seeded boot needs the
+# kernel to find QEMU's DTB on a direct boot. QEMU ARM64 only; CI runs it in
+# the qemu-test-NET_SSHD=ON job.
+SSHD_JITTER_BUILD_DIR := $(BUILD_DIR)/kernel-sshd-jitter-only
+.PHONY: test-sshd-jitter-only
+test-sshd-jitter-only:
+	@test "$(PLATFORM)" = QEMU_VIRT || { echo "test-sshd-jitter-only: QEMU_VIRT only"; exit 2; }
+	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(SSHD_JITTER_BUILD_DIR) \
+	    NET_SSHD=ON NET_SSHD_AUTOSTART=ON
+	@bash scripts/test-sshd-jitter-only.sh $(SSHD_JITTER_BUILD_DIR)/slmos.elf \
+	    $(TEST_TIMEOUT) $(BUILD_DIR)/sshd-jitter-only
+
 # Host C unit tests: each source is compiled to its own object under
 # <dir>/obj/<binary>/ with -MMD -MP, so a rerun recompiles only what changed
 # (the source or any header it includes, read from the .d files), and links

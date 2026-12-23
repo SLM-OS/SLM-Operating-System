@@ -1,0 +1,8 @@
+M (5bdb352b + masked.patch, sha256 1a9cc581ab5cf93d), pi-5-2, 1500 MHz, three rounds of 1000 wakes. before = masking as on main, after = with the fix. ns, mean per round / longest of all
+heuristic  sleeper pinned   before 270 252 267 / 296   after 558 540 555 / 740
+heuristic  sleeper any CPU  before 268 269 268 / 314   after 902 900 901 / 1851
+heuristic  mutex            before 299 299 308 / 407   after 709 708 704 / 1203
+ai_mlp     sleeper pinned   before 261 265 263 / 296   after 550 553 551 / 592
+ai_mlp     sleeper any CPU  before 264 272 268 / 296   after 40780 40758 40788 / 50444   (10 us or longer: all)
+ai_mlp     mutex            before 319 312 318 / 370   after 711 702 710 / 962
+ai_mlp decision itself: avg 39.6 to 39.7 us
