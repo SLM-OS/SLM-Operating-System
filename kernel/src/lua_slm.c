@@ -4018,7 +4018,7 @@ static int l_telemetryd_kick(lua_State *L) {
 /**
  * slm.http_get(url, dest) — fetch one HTTP resource into the VFS.
  * Requires networking to already be initialized and usable.
- * Returns a result table on success, nil on any error.
+ * Returns a result table on success, nil and a message on any error.
  */
 static int l_http_get(lua_State *L) {
     if (!L) return 0;
@@ -4031,16 +4031,26 @@ static int l_http_get(lua_State *L) {
 
     if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
         lua_pushnil(L);
-        return 1;
+        lua_pushliteral(L, "destination path too long");
+        return 2;
     }
     if (!net_is_up() || net_get_info(&info) != 0 || !info.link_up ||
         (info.dhcp_enabled && info.dhcp_status == NET_DHCP_PENDING)) {
         lua_pushnil(L);
-        return 1;
+        lua_pushliteral(L, "network not ready");
+        return 2;
     }
-    if (net_http_get_file(url, resolved, expected_sha256, &result) != 0) {
+    const int rc = net_http_get_file(url, resolved, expected_sha256, &result);
+    if (rc != 0) {
+        const char *reason = net_http_failure_reason(&result);
         lua_pushnil(L);
-        return 1;
+        if (reason) {
+            lua_pushstring(L, reason);
+        } else {
+            lua_pushfstring(L, "fetch failed (rc=%d status=%d result=%d lwip=%d)", rc,
+                            (int)result.http_status, result.httpc_result, result.lwip_err);
+        }
+        return 2;
     }
 
     lua_createtable(L, 0, 8);
