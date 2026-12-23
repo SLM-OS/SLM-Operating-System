@@ -48,17 +48,38 @@ The writable directories under `/mnt/files` are listed in
 | `--timeout S` | 60 | Seconds to wait for each prompt. Shorter values make large uploads slower, not faster: a timeout forces a reconnect. |
 | `--connect-retries N` / `--retry-delay S` | 1 / 1.0 | Connection attempts (telnet or serial) and the delay between them. |
 | `--chunk-retries N` | 3 | Recovery attempts after a chunk loses its connection. |
-| `--no-resume` | | `framed` and `legacy`: start from byte 0 instead of resuming. `binary` ignores it and always continues from the offset the kernel reports. |
+| `--no-resume` | | Send the whole file instead of going on from an interrupted upload. |
 | `--no-verify-size` | | Skip the final `stat` size check. |
 | `--debug` | | Print raw shell responses to stderr. |
 
-**Resume.** An interrupted upload resumes on the next run with the same
-arguments for `binary` (from the offset the kernel reports, the size already on
-disk) and `framed` (from the offset `xput status` reports for the session, same
-path and total size). `legacy` cannot check an existing prefix, so a new run
-truncates the remote file and starts from 0. Within one run, a chunk that loses
-its connection is retried from the last confirmed offset (for `legacy`, the
-remote file's `stat` size).
+**Existing files (`binary`).** The board writes the upload to
+`<remote_path>.xput-tmp` and renames it over `<remote_path>` when all bytes have
+arrived. An existing file of any size is replaced, and a failed upload leaves it
+as it was. The filesystem needs room for both files at once; if it has none, the
+upload fails with `reason=write` and the partial copy is removed. Deleting the
+old file first (`rm`) makes the room. The name `<remote_path>.xput-tmp` is
+reserved for uploads: any file there is replaced without a question, and a
+directory there makes the upload fail. `framed` and `legacy` write into the file
+itself, so a failed upload leaves a partial file there.
+
+**Resume.** An interrupted `binary` or `framed` upload goes on where it stopped
+when the same command is run again, but only if a checksum shows that the bytes
+on the board are the start of the local file; otherwise it starts over (#1706).
+For `binary` these are the bytes in `<remote_path>.xput-tmp`, which stay on the
+board until the next upload to that path or an `rm`. Checking them takes a while
+for a large partial copy, because the tool computes the checksum at a few MB/s.
+If the path with `.xput-tmp` added is longer than the 127 characters the shell
+allows, the tool cannot check and sends everything. `legacy` cannot check an
+existing prefix, so a new run truncates the remote file and starts from 0. Within
+one run, `framed` and `legacy` retry a chunk that loses its connection from the
+last confirmed offset (for `legacy`, the remote file's `stat` size); `binary`
+ends with an error.
+
+**Older kernels and older copies of this tool.** A kernel from before #1706
+resumes on the size alone, so against one `binary` and `auto` use `framed`, with
+a message. An older `slm-put.py` works with a newer kernel, which makes it send
+every file whole. The older tool with an older kernel has the defect: a changed
+file that is not smaller keeps old bytes and is reported as uploaded.
 
 ## Device-side prerequisites
 
@@ -91,11 +112,10 @@ allowed; over the network, give the board's address directly.
 Host-side tests: `python3 scripts/tools/test_slm_tooling.py`.
 
 Hardware validation, on pi-5-2, was recorded in April 2026, before `binary`
-existed (the script last changed on 2026-05-04, 8588bd07, fixing `xput-bin`
-tail loss): direct telnet,
-telnet with `--labctl`, serial, `framed` probing and resume over telnet and
-serial, `legacy` resume over telnet. `binary` was not part of that list; the
-QEMU run above used it. No later board run of this tool is recorded.
+existed: direct telnet, telnet with `--labctl`, serial, `framed` probing and
+resume over telnet and serial, `legacy` resume over telnet. `binary` was not part
+of that list; the QEMU run above used it, and so did the QEMU checks of #1706
+(replacing, resuming and a full filesystem, 2026-12-22).
 
 ## Notes
 
@@ -106,4 +126,4 @@ QEMU run above used it. No later board run of this tool is recorded.
 - The uploader waits for the prompt after each chunk and expects a clean
   shell session on the remote end.
 
-*Last updated: 8 December 2026*
+*Last updated: 22 December 2026*

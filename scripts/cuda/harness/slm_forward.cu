@@ -29,6 +29,7 @@
 #include "../slm/slm_mm_b1.cu"
 #include "../slm/slm_mm_b1s.cu"
 #include "../slm/slm_mm_bs.cu"
+#include "../slm/slm_mm_bs16.cu"
 #include "../slm/slm_ops.cu"
 #include "gguf_lite.h"
 #include "slm_cpu_ref.h"
@@ -174,6 +175,9 @@ static int mm_nw(int K, int N)
     return std::max(1, std::min(std::min(8, K / 256), want));
 }
 
+/* Warps per CTA of slm_mm_q6k_hmma_bs16, as mm_bs16_nw in kernel/gpu/slm_prog.c. */
+static int mm_bs16_nw(int N) { return std::min(8, std::max(4, (N + 255) / 256)); }
+
 /* One-row Q6_K with weights staged through shared memory (#1488): the rule of
  * slm_prog.c, MM_B1S_MIN_N. */
 static bool mm_staged(bool q6, int N) { return q6 && N >= 1024; }
@@ -209,14 +213,21 @@ static void add_mm(Program &P, const Model &M, const Arena &A, const std::string
     /* Prefill path. Big matmuls share x through shared memory; small ones have too
      * few CTAs to fill the SMs that way and split per x tile instead. */
     if (ranged && N > 256 && !g_b64) {
-        const dim3 g2((N + 119) / 120);
-        void *fbs = (flags & SLM_MM_XQ)
-                        ? (q6 ? (void *)slm_mm_q6k_hmma_bsq : (void *)slm_mm_q4k_hmma_bsq)
-                        : (q6 ? (void *)slm_mm_q6k_hmma_bs : (void *)slm_mm_q4k_hmma_bs);
+        /* x in q8_1 rows has the 15-row kernels only. As slm_prog_op_sass: the
+         * Q4_K kernel that loads ahead needs its weights 16-byte aligned. */
+        const bool xq = flags & SLM_MM_XQ;
+        const bool r16 = !xq && (q6 || ((uintptr_t)(A.w + t.offset) & 15) == 0);
+        const bool has_nw = r16 && q6;
+        const int bnw = has_nw ? mm_bs16_nw(N) : 8, per_cta = r16 ? 16 * bnw : 120;
+        const dim3 g2((N + per_cta - 1) / per_cta);
+        void *fbs = xq ? (q6 ? (void *)slm_mm_q6k_hmma_bsq : (void *)slm_mm_q4k_hmma_bsq)
+                 : r16 ? (q6 ? (void *)slm_mm_q6k_hmma_bs16 : (void *)slm_mm_q4k_hmma_ahead)
+                       : (void *)slm_mm_q4k_hmma_bs;
         P.add_op(name, cls, fbs, g2);
         Op &o = P.ops.back();
-        o.block = dim3(32, 8, 1);
-        o.mma = (double)mm_grid(N) * (K / 256) * 16.0 * 8;
+        o.block = dim3(32, bnw, 1);
+        /* The product's mma; 16 rows per tile adds a few for the block sums. */
+        o.mma = (r16 ? ceil(N / 16.0) : (double)mm_grid(N)) * (K / 256) * 16.0 * 8;
         o.macs = (double)N * K * B;
         o.bytes = (double)gg_row_bytes(t) * N;
         o.tc = true;
@@ -227,7 +238,7 @@ static void add_mm(Program &P, const Model &M, const Arena &A, const std::string
         P.arg(K);
         P.arg(N);
         P.arg(B);
-        P.arg(flags);
+        P.arg(has_nw ? flags | bnw << 8 : flags);
         return;
     }
     /* Small N: low-register per-tile warps. */

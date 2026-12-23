@@ -1,0 +1,25 @@
+0.00.199.380 I llama_completion: llama backend init
+0.00.199.401 I llama_completion: load the model and apply lora adapter, if any
+0.00.850.615 W load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
+0.01.847.909 I cmn          init: llama threadpool init, n_threads = 4
+0.01.938.707 I 
+0.01.938.892 I system_info: n_threads = 4 (n_threads_batch = 4) / 6 | CUDA : ARCHS = 870 | USE_GRAPHS = 1 | FA_QUANTS = q4_0-q4_0,q8_0-q8_0,f16-f16,bf16-bf16,f8_e4m3-f8_e4m3 | CPU : NEON = 1 | ARM_FMA = 1 | FP16_VA = 1 | DOTPROD = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.01.938.896 I 
+0.01.939.462 I sampler seed: 4294967295
+0.01.939.486 I sampler params: 
+	repeat_last_n = 64, repeat_penalty = 1.000, frequency_penalty = 0.000, presence_penalty = 0.000
+	dry_multiplier = 0.000, dry_base = 1.750, dry_allowed_length = 2, dry_penalty_last_n = 64
+	top_k = 40, top_p = 0.950, min_p = 0.050, xtc_probability = 0.000, xtc_threshold = 0.100, typical_p = 1.000, top_n_sigma = -1.000, temp = 0.000
+	mirostat = 0, mirostat_lr = 0.100, mirostat_ent = 5.000, adaptive_target = -1.000, adaptive_decay = 0.900
+0.01.939.500 I sampler chain: logits -> logit-bias -> ?penalties -> ?dry -> ?top-n-sigma -> top-k -> ?typical -> top-p -> min-p -> ?xtc -> temp-ext -> greedy 
+0.01.939.502 I generate: n_ctx = 4096, n_batch = 2048, n_predict = 32, n_keep = 0
+0.01.939.504 I 
+0.02.721.253 I common_perf_print:    sampling time =      10.48 ms
+0.02.721.259 I common_perf_print:    samplers time =       4.42 ms /    95 tokens
+0.02.721.266 I common_perf_print:        load time =    1220.19 ms
+0.02.721.269 I common_perf_print: prompt eval time =      54.12 ms /    63 tokens (    0.86 ms per token,  1163.99 tokens per second)
+0.02.721.271 I common_perf_print:        eval time =     715.84 ms /    31 runs   (   23.09 ms per token,    43.31 tokens per second)
+0.02.721.272 I common_perf_print:       total time =     782.57 ms /    94 tokens
+0.02.721.273 I common_perf_print: unaccounted time =       2.12 ms /   0.3 %      (total - sampling - prompt eval - eval) / (total)
+0.02.721.273 I common_perf_print:    graphs reused =         30
+0.02.721.274 I common_perf_print:   graph reallocs =          0    /     0        (same size) / (changed size)

@@ -243,6 +243,10 @@ impl BufferHandle {
 // =============================================================================
 
 extern "C" {
+    /// `SLM_DEFAULT_THREADS` of this platform (`kernel/include/config.h`).
+    #[cfg(feature = "slm")]
+    pub fn slm_default_threads() -> u32;
+
     // -------------------------------------------------------------------------
     // Memory Management
     // -------------------------------------------------------------------------

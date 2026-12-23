@@ -1,0 +1,5 @@
+[Captured 4 lines in 105.5s, pattern 'closed: reason' matched]
+[slm-prog] smcfg-all: shared memory config set on every launch
+[slm-prog] smcfg-all: shared memory config set on every launch
+[INFO] Task 'shell-tcp1' (id=18) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-

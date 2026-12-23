@@ -404,6 +404,9 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_prompt_kill);
     /* A shell reader with no input lets its CPU idle (#1543). */
     RUN_SUITE(test_suite_input_wait);
+    /* The loops of a decode step on several CPUs (#1170). Leaves the worker
+     * tasks behind, asleep. */
+    RUN_SUITE(test_suite_cpu_par);
 #endif
     /* SLM GPU dispatch counter FFI tests — outside the !X86_64 gate
      * because the suite calls only `slm_runtime_dispatch_stats` /

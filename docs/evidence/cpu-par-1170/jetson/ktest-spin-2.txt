@@ -1,0 +1,609 @@
+[Captured 606 lines in 90.3s, pattern 'None' matched]
+ku�/�~e{t_kxu}��ts_wmtm�~jo_wozkezUݕ���Օյu�����}ٕ͵���ݕ�}������tesv_egqf_kill���oop_svoqsU�ɵ�tu?�������}ѕ��������}��}z��n_inf_eoe=��su_wosk������}�����quew-ue����}���}����}��饹����X��˕������}����}��{�K}ݥա}u_w�}��u�ɭo��o{v_woze�_kmmmee}�������vuw}_uomomw_w���foz_a_oeit_ciolezs�����ֱves~_����}�ŵ����}{_fo{_i�}_u|ruuts,�k�}������}���e_cmus_w}����+}ɽ���ŕ�}͵ս����彝���}����}핍������gng_vwoe���͹uusu_x����}�ѽ�}���}�ݽ}�����o�{.ve{v_u��ueee_us���}�������test_forced_kill_with_workers_in_the_model,test_logits_with_workers_killed 10
+[FILTER] tests=test_cpu_stops_with_the_worker_preempted,test_caller_terminated_in_a_loop,test_dead_callers_loop_stops_early,test_caller_terminated_in_begin_and_end,test_worker_cannot_be_created,test_stop_dead_loop_during_a_takeover,test_next_caller_with_a_stuck_worker,test_workers_killed_at_random,test_unload_waits_for_a_dead_callers_worker,test_logits_same_bits_for_any_threads,test_logits_same_bits_with_many_rows_per_chunk,test_logits_from_secondary_and_two_tasks,test_prompts_stop_and_two_sessions,test_threaded_prompt_killed,test_forced_kill_with_workers_in_the_model,test_logits_with_workers_killed repeat=10 source=shell index=3580
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 1/10]  [PASS] test_cpu_stops_with_the_worker_preempted (8086 us)
+  [ITER 1/10]  [PASS] test_caller_terminated_in_a_loop (100717 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 1/10]  [PASS] test_dead_callers_loop_stops_early (3787 us)
+  [ITER 1/10]  [PASS] test_caller_terminated_in_begin_and_end (56028 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 1/10]  [PASS] test_worker_cannot_be_created (2026751 us)
+  [ITER 1/10]  [PASS] test_stop_dead_loop_during_a_takeover (173383 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 1/10]  [PASS] test_next_caller_with_a_stuck_worker (1010447 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 179 kills in 34784 loops, 6 loops redone, 177 workers created
+  [ITER 1/10]  [PASS] test_workers_killed_at_random (768041 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=480) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=482) exiting
+[test_wait] unload gave up: met after 1911040 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=484) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 1/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2176981 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 1/10]  [PASS] test_logits_same_bits_for_any_threads (38395 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 1/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15552 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 1/10]  [PASS] test_logits_from_secondary_and_two_tasks (24064 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 1/10]  [PASS] test_prompts_stop_and_two_sessions (23939 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 1/10]  [PASS] test_threaded_prompt_killed (76892 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=494) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=495) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1008 ms, unload 0: kept while the workers ran, then freed
+  [ITER 1/10]  [PASS] test_forced_kill_with_workers_in_the_model (1256059 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 86 kills, 2 loops redone
+  [ITER 1/10]  [PASS] test_logits_with_workers_killed (411520 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 2/10]  [PASS] test_cpu_stops_with_the_worker_preempted (17174 us)
+  [ITER 2/10]  [PASS] test_caller_terminated_in_a_loop (100715 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 2/10]  [PASS] test_dead_callers_loop_stops_early (11567 us)
+  [ITER 2/10]  [PASS] test_caller_terminated_in_begin_and_end (58914 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 2/10]  [PASS] test_worker_cannot_be_created (2026751 us)
+  [ITER 2/10]  [PASS] test_stop_dead_loop_during_a_takeover (177121 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 2/10]  [PASS] test_next_caller_with_a_stuck_worker (1012128 us)
+  cpu_par random kills: 657 kills in 140736 loops, 0 loops redone, 657 workers created
+  [ITER 2/10]  [PASS] test_workers_killed_at_random (3006807 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=1267) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=1269) exiting
+[test_wait] unload gave up: met after 1911132 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=1271) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 2/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2177063 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 2/10]  [PASS] test_logits_same_bits_for_any_threads (38280 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 2/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15553 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 2/10]  [PASS] test_logits_from_secondary_and_two_tasks (23105 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 2/10]  [PASS] test_prompts_stop_and_two_sessions (23880 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 2/10]  [PASS] test_threaded_prompt_killed (83074 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=1281) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=1282) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1008 ms, unload 0: kept while the workers ran, then freed
+  [ITER 2/10]  [PASS] test_forced_kill_with_workers_in_the_model (1253780 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 331 kills, 2 loops redone
+  [ITER 2/10]  [PASS] test_logits_with_workers_killed (1598661 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 3/10]  [PASS] test_cpu_stops_with_the_worker_preempted (12880 us)
+  [ITER 3/10]  [PASS] test_caller_terminated_in_a_loop (109783 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 3/10]  [PASS] test_dead_callers_loop_stops_early (3787 us)
+  [ITER 3/10]  [PASS] test_caller_terminated_in_begin_and_end (61808 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 3/10]  [PASS] test_worker_cannot_be_created (2026922 us)
+  [ITER 3/10]  [PASS] test_stop_dead_loop_during_a_takeover (172591 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 3/10]  [PASS] test_next_caller_with_a_stuck_worker (1011067 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 210 kills in 48312 loops, 6 loops redone, 208 workers created
+  [ITER 3/10]  [PASS] test_workers_killed_at_random (1061293 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=1852) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=1854) exiting
+[test_wait] unload gave up: met after 1911132 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=1856) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 3/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2178144 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 3/10]  [PASS] test_logits_same_bits_for_any_threads (38248 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 3/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15558 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 3/10]  [PASS] test_logits_from_secondary_and_two_tasks (23945 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 3/10]  [PASS] test_prompts_stop_and_two_sessions (23900 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 3/10]  [PASS] test_threaded_prompt_killed (76927 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=1866) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=1867) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1008 ms, unload 0: kept while the workers ran, then freed
+  [ITER 3/10]  [PASS] test_forced_kill_with_workers_in_the_model (1253789 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 429 kills, 1 loops redone
+  [ITER 3/10]  [PASS] test_logits_with_workers_killed (2018694 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 4/10]  [PASS] test_cpu_stops_with_the_worker_preempted (13006 us)
+  [ITER 4/10]  [PASS] test_caller_terminated_in_a_loop (104367 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 4/10]  [PASS] test_dead_callers_loop_stops_early (8516 us)
+  [ITER 4/10]  [PASS] test_caller_terminated_in_begin_and_end (58109 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 4/10]  [PASS] test_worker_cannot_be_created (2031224 us)
+  [ITER 4/10]  [PASS] test_stop_dead_loop_during_a_takeover (172663 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 4/10]  [PASS] test_next_caller_with_a_stuck_worker (1010194 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 97 kills in 28216 loops, 6 loops redone, 96 workers created
+  [ITER 4/10]  [PASS] test_workers_killed_at_random (627602 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=2422) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=2424) exiting
+[test_wait] unload gave up: met after 1911134 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=2426) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 4/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2177311 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 4/10]  [PASS] test_logits_same_bits_for_any_threads (38369 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 4/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15558 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 4/10]  [PASS] test_logits_from_secondary_and_two_tasks (27586 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 4/10]  [PASS] test_prompts_stop_and_two_sessions (23915 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 4/10]  [PASS] test_threaded_prompt_killed (68546 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=2436) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=2437) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1008 ms, unload 0: kept while the workers ran, then freed
+  [ITER 4/10]  [PASS] test_forced_kill_with_workers_in_the_model (1253775 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 54 kills, 2 loops redone
+  [ITER 4/10]  [PASS] test_logits_with_workers_killed (308497 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 5/10]  [PASS] test_cpu_stops_with_the_worker_preempted (13057 us)
+  [ITER 5/10]  [PASS] test_caller_terminated_in_a_loop (104165 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 5/10]  [PASS] test_dead_callers_loop_stops_early (4433 us)
+  [ITER 5/10]  [PASS] test_caller_terminated_in_begin_and_end (56985 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 5/10]  [PASS] test_worker_cannot_be_created (2032155 us)
+  [ITER 5/10]  [PASS] test_stop_dead_loop_during_a_takeover (167238 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 5/10]  [PASS] test_next_caller_with_a_stuck_worker (1011192 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 120 kills in 28416 loops, 6 loops redone, 119 workers created
+  [ITER 5/10]  [PASS] test_workers_killed_at_random (631265 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=2640) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=2642) exiting
+[test_wait] unload gave up: met after 1911136 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=2644) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 5/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2178108 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 5/10]  [PASS] test_logits_same_bits_for_any_threads (38286 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 5/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15559 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 5/10]  [PASS] test_logits_from_secondary_and_two_tasks (23918 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 5/10]  [PASS] test_prompts_stop_and_two_sessions (23875 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 5/10]  [PASS] test_threaded_prompt_killed (76943 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=2654) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=2655) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1008 ms, unload 0: kept while the workers ran, then freed
+  [ITER 5/10]  [PASS] test_forced_kill_with_workers_in_the_model (1253787 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 29 kills, 2 loops redone
+  [ITER 5/10]  [PASS] test_logits_with_workers_killed (149679 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 6/10]  [PASS] test_cpu_stops_with_the_worker_preempted (12622 us)
+  [ITER 6/10]  [PASS] test_caller_terminated_in_a_loop (103325 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 6/10]  [PASS] test_dead_callers_loop_stops_early (9673 us)
+  [ITER 6/10]  [PASS] test_caller_terminated_in_begin_and_end (61543 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 6/10]  [PASS] test_worker_cannot_be_created (2026753 us)
+  [ITER 6/10]  [PASS] test_stop_dead_loop_during_a_takeover (173600 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 6/10]  [PASS] test_next_caller_with_a_stuck_worker (1010227 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 178 kills in 38624 loops, 6 loops redone, 176 workers created
+  [ITER 6/10]  [PASS] test_workers_killed_at_random (848050 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=2891) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=2893) exiting
+[test_wait] unload gave up: met after 1911113 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=2895) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 6/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2175301 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 6/10]  [PASS] test_logits_same_bits_for_any_threads (38290 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 6/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15561 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 6/10]  [PASS] test_logits_from_secondary_and_two_tasks (23911 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 6/10]  [PASS] test_prompts_stop_and_two_sessions (23855 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 6/10]  [PASS] test_threaded_prompt_killed (77440 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=2905) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=2906) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1012 ms, unload 0: kept while the workers ran, then freed
+  [ITER 6/10]  [PASS] test_forced_kill_with_workers_in_the_model (1257645 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 25 kills, 2 loops redone
+  [ITER 6/10]  [PASS] test_logits_with_workers_killed (141470 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 7/10]  [PASS] test_cpu_stops_with_the_worker_preempted (12618 us)
+  [ITER 7/10]  [PASS] test_caller_terminated_in_a_loop (102436 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 7/10]  [PASS] test_dead_callers_loop_stops_early (9847 us)
+  [ITER 7/10]  [PASS] test_caller_terminated_in_begin_and_end (48709 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 7/10]  [PASS] test_worker_cannot_be_created (2030978 us)
+  [ITER 7/10]  [PASS] test_stop_dead_loop_during_a_takeover (167237 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 7/10]  [PASS] test_next_caller_with_a_stuck_worker (1012412 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 71 kills in 20080 loops, 6 loops redone, 69 workers created
+  [ITER 7/10]  [PASS] test_workers_killed_at_random (451076 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=3031) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=3033) exiting
+[test_wait] unload gave up: met after 1911133 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=3035) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 7/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2177033 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 7/10]  [PASS] test_logits_same_bits_for_any_threads (38312 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 7/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15563 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 7/10]  [PASS] test_logits_from_secondary_and_two_tasks (23369 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 7/10]  [PASS] test_prompts_stop_and_two_sessions (23878 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 7/10]  [PASS] test_threaded_prompt_killed (83150 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=3045) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=3046) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1008 ms, unload 0: kept while the workers ran, then freed
+  [ITER 7/10]  [PASS] test_forced_kill_with_workers_in_the_model (1253779 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 25 kills, 2 loops redone
+  [ITER 7/10]  [PASS] test_logits_with_workers_killed (178487 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 8/10]  [PASS] test_cpu_stops_with_the_worker_preempted (12987 us)
+  [ITER 8/10]  [PASS] test_caller_terminated_in_a_loop (104090 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 8/10]  [PASS] test_dead_callers_loop_stops_early (4504 us)
+  [ITER 8/10]  [PASS] test_caller_terminated_in_begin_and_end (56708 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 8/10]  [PASS] test_worker_cannot_be_created (2032412 us)
+  [ITER 8/10]  [PASS] test_stop_dead_loop_during_a_takeover (171452 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 8/10]  [PASS] test_next_caller_with_a_stuck_worker (1012514 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 360 kills in 77208 loops, 6 loops redone, 359 workers created
+  [ITER 8/10]  [PASS] test_workers_killed_at_random (1674134 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=3460) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=3462) exiting
+[test_wait] unload gave up: met after 1911130 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=3464) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 8/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2175708 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 8/10]  [PASS] test_logits_same_bits_for_any_threads (38321 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 8/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15560 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 8/10]  [PASS] test_logits_from_secondary_and_two_tasks (23940 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 8/10]  [PASS] test_prompts_stop_and_two_sessions (23917 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 8/10]  [PASS] test_threaded_prompt_killed (70826 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=3474) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=3475) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1010 ms, unload 0: kept while the workers ran, then freed
+  [ITER 8/10]  [PASS] test_forced_kill_with_workers_in_the_model (1253638 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 252 kills, 2 loops redone
+  [ITER 8/10]  [PASS] test_logits_with_workers_killed (1071527 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 9/10]  [PASS] test_cpu_stops_with_the_worker_preempted (18172 us)
+  [ITER 9/10]  [PASS] test_caller_terminated_in_a_loop (103941 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 9/10]  [PASS] test_dead_callers_loop_stops_early (10605 us)
+  [ITER 9/10]  [PASS] test_caller_terminated_in_begin_and_end (56356 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 9/10]  [PASS] test_worker_cannot_be_created (2036644 us)
+  [ITER 9/10]  [PASS] test_stop_dead_loop_during_a_takeover (171388 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 9/10]  [PASS] test_next_caller_with_a_stuck_worker (1012561 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 67 kills in 19008 loops, 6 loops redone, 66 workers created
+  [ITER 9/10]  [PASS] test_workers_killed_at_random (427878 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=3823) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=3825) exiting
+[test_wait] unload gave up: met after 1911135 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=3827) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 9/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2180091 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 9/10]  [PASS] test_logits_same_bits_for_any_threads (38356 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 9/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15563 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 9/10]  [PASS] test_logits_from_secondary_and_two_tasks (23479 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 9/10]  [PASS] test_prompts_stop_and_two_sessions (23942 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 9/10]  [PASS] test_threaded_prompt_killed (83079 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=3837) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=3838) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1008 ms, unload 0: kept while the workers ran, then freed
+  [ITER 9/10]  [PASS] test_forced_kill_with_workers_in_the_model (1253781 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 40 kills, 2 loops redone
+  [ITER 9/10]  [PASS] test_logits_with_workers_killed (272282 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 10/10]  [PASS] test_cpu_stops_with_the_worker_preempted (18723 us)
+  [ITER 10/10]  [PASS] test_caller_terminated_in_a_loop (103849 us)
+  cpu_par dead caller: 4 of 96 items done
+  [ITER 10/10]  [PASS] test_dead_callers_loop_stops_early (4574 us)
+  [ITER 10/10]  [PASS] test_caller_terminated_in_begin_and_end (56461 us)
+[WARN] cpu_par: cannot create the worker of CPU 2; loops run on fewer CPUs
+  [ITER 10/10]  [PASS] test_worker_cannot_be_created (2032510 us)
+  [ITER 10/10]  [PASS] test_stop_dead_loop_during_a_takeover (167150 us)
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+  [ITER 10/10]  [PASS] test_next_caller_with_a_stuck_worker (1010662 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par random kills: 60 kills in 14328 loops, 6 loops redone, 60 workers created
+  [ITER 10/10]  [PASS] test_workers_killed_at_random (330984 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=3967) exiting
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] slm unload: a worker of a terminated prompt still reads the model; its memory is kept until a reboot (#1170)
+[INFO] Task 'par_unload' (id=3969) exiting
+[test_wait] unload gave up: met after 1911138 us, over a quarter of the 5000000 us bound
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'par_unload' (id=3971) exiting
+  cpu_par unload, live caller: freed while the worker ran, then freed
+  [ITER 10/10]  [PASS] test_unload_waits_for_a_dead_callers_worker (2178637 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, spin: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  cpu_par logits, wfe: rc 0, 16 threaded steps, 272 loops shared, 0 posts taken back
+  [ITER 10/10]  [PASS] test_logits_same_bits_for_any_threads (38345 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par logits, real grain: rc 0, 74 later chunks of several rows
+  [ITER 10/10]  [PASS] test_logits_same_bits_with_many_rows_per_chunk (15561 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 10/10]  [PASS] test_logits_from_secondary_and_two_tasks (23920 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  [ITER 10/10]  [PASS] test_prompts_stop_and_two_sessions (23879 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  cpu_par killed prompts: 5 of 6 in the decode (2 by time), a whole one 2 ms, 0 pools reclaimed
+  [ITER 10/10]  [PASS] test_threaded_prompt_killed (67451 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] kill: task 'par_prompt' (id=3981) did not stop within 100 ms; killed without its cleanup (#1641)
+[slm] session 0 was lost with the killed task that used it and needs a reload: slm close 0, then slm launch
+[WARN] cpu_par: a worker does not finish the loop of an ended task; loops run on one CPU until it does
+[INFO] Task 'par_unload' (id=3982) exiting
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1008 ms, unload 0: kept while the workers ran, then freed
+  [ITER 10/10]  [PASS] test_forced_kill_with_workers_in_the_model (1252684 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  cpu_par logits under kills: rc 0, 335 kills, 1 loops redone
+  [ITER 10/10]  [PASS] test_logits_with_workers_killed (2018601 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_cpu_stops_with_the_worker_preempted: runs=10 passed=10 failed=0 ignored=0 us min=8086 avg=13933 max=18723
+[FILTER] [PASS] test_caller_terminated_in_a_loop: runs=10 passed=10 failed=0 ignored=0 us min=100715 avg=103739 max=109783
+[FILTER] [PASS] test_dead_callers_loop_stops_early: runs=10 passed=10 failed=0 ignored=0 us min=3787 avg=7129 max=11567
+[FILTER] [PASS] test_caller_terminated_in_begin_and_end: runs=10 passed=10 failed=0 ignored=0 us min=48709 avg=57162 max=61808
+[FILTER] [PASS] test_worker_cannot_be_created: runs=10 passed=10 failed=0 ignored=0 us min=2026751 avg=2030310 max=2036644
+[FILTER] [PASS] test_stop_dead_loop_during_a_takeover: runs=10 passed=10 failed=0 ignored=0 us min=167150 avg=171382 max=177121
+[FILTER] [PASS] test_next_caller_with_a_stuck_worker: runs=10 passed=10 failed=0 ignored=0 us min=1010194 avg=1011340 max=1012561
+[FILTER] [PASS] test_workers_killed_at_random: runs=10 passed=10 failed=0 ignored=0 us min=330984 avg=982713 max=3006807
+[FILTER] [PASS] test_unload_waits_for_a_dead_callers_worker: runs=10 passed=10 failed=0 ignored=0 us min=2175301 avg=2177438 max=2180091
+[FILTER] [PASS] test_logits_same_bits_for_any_threads: runs=10 passed=10 failed=0 ignored=0 us min=38248 avg=38320 max=38395
+[FILTER] [PASS] test_logits_same_bits_with_many_rows_per_chunk: runs=10 passed=10 failed=0 ignored=0 us min=15552 avg=15559 max=15563
+[FILTER] [PASS] test_logits_from_secondary_and_two_tasks: runs=10 passed=10 failed=0 ignored=0 us min=23105 avg=24124 max=27586
+[FILTER] [PASS] test_prompts_stop_and_two_sessions: runs=10 passed=10 failed=0 ignored=0 us min=23855 avg=23898 max=23942
+[FILTER] [PASS] test_threaded_prompt_killed: runs=10 passed=10 failed=0 ignored=0 us min=67451 avg=76433 max=83150
+[FILTER] [PASS] test_forced_kill_with_workers_in_the_model: runs=10 passed=10 failed=0 ignored=0 us min=1252684 avg=1254272 max=1257645
+[FILTER] [PASS] test_logits_with_workers_killed: runs=10 passed=10 failed=0 ignored=0 us min=141470 avg=816942 max=2018694
+
+[PDW] end of ktest: checks resume=752735 exit=752735 first-run=4317 first-exit=4317 owner=1760250 early-ret=51933344
+[PDW] end of ktest: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of ktest: owner violations by site: none
+[PDW]   cpu0: resume=0/43078 exit=0/43078 first-run=0/73 first-exit=0/73 owner=0/127214 early-ret=0/49611454
+[PDW]   cpu1: resume=0/160192 exit=0/160192 first-run=0/1195 first-exit=0/1195 owner=0/363717 early-ret=0/576254
+[PDW]   cpu2: resume=0/137140 exit=0/137140 first-run=0/819 first-exit=0/819 owner=0/316966 early-ret=0/433881
+[PDW]   cpu3: resume=0/138791 exit=0/138791 first-run=0/741 first-exit=0/741 owner=0/320161 early-ret=0/439835
+[PDW]   cpu4: resume=0/136607 exit=0/136607 first-run=0/733 first-exit=0/733 owner=0/315751 early-ret=0/436864
+[PDW]   cpu5: resume=0/136927 exit=0/136927 first-run=0/756 first-exit=0/756 owner=0/316441 early-ret=0/435056
+[PDW] [PASS] no unexpected witness report
+
+[FILTER] [PASS] ktest
+slmos> 
+
+slmos>

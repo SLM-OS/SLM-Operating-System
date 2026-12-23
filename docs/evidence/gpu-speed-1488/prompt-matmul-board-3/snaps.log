@@ -1,0 +1,21 @@
+### start 2026-12-22T20:46:46Z up 122.75 s load 0.54 0.42 0.17
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 48562; gpu-thermal 49875; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 48218; soc1-thermal 48656; soc2-thermal 48031; tj-thermal 50093; 
+matched clocks: yes
+### before-ahead2 2026-12-22T20:46:47Z up 123.49 s load 0.54 0.42 0.17
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 48656; gpu-thermal 49750; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 48125; soc1-thermal 48687; soc2-thermal 48156; tj-thermal 49968; 
+matched clocks: yes
+### after-ahead2 2026-12-22T20:47:30Z up 166.20 s load 0.96 0.56 0.23
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 53312; gpu-thermal 55312; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 52562; soc1-thermal 53343; soc2-thermal 52687; tj-thermal 55000; 
+matched clocks: yes

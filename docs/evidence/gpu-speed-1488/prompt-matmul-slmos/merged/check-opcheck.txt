@@ -1,0 +1,41 @@
+qwen  mm_q    Q4_K rows=9  ok    75 us, before   102: PASS
+qwen  mm_q    Q4_K rows=63 ok    80 us, before   107: PASS
+qwen  mm_q    Q4_K rows=64 ok    80 us, before   107: PASS
+      64 rows: predicted 80, limit 88: as under JetPack: two CTAs per SM
+qwen  mm_o    Q4_K rows=9  ok    73 us, before   101: PASS
+qwen  mm_o    Q4_K rows=63 ok    80 us, before   107: PASS
+qwen  mm_o    Q4_K rows=64 ok    80 us, before   107: PASS
+      64 rows: predicted 80, limit 88: as under JetPack: two CTAs per SM
+qwen  mm_gate Q4_K rows=9  ok   304 us, before   474: PASS
+qwen  mm_gate Q4_K rows=63 ok   330 us, before   500: PASS
+qwen  mm_gate Q4_K rows=64 ok   330 us, before   501: PASS
+      64 rows: predicted 338, limit 372: as under JetPack: two CTAs per SM
+qwen  mm_down Q6_K rows=9  ok   584 us, before   800: PASS
+qwen  mm_down Q6_K rows=63 ok   694 us, before   860: PASS
+qwen  mm_down Q6_K rows=64 ok   699 us, before   864: PASS
+      64 rows: predicted 708, limit 778: as under JetPack: two CTAs per SM
+llama mm_q    Q4_K rows=9  ok    96 us, before   228: PASS
+llama mm_q    Q4_K rows=63 ok   102 us, before   240: PASS
+llama mm_q    Q4_K rows=64 ok   102 us, before   240: PASS
+      64 rows: predicted 104, limit 115: as under JetPack: two CTAs per SM
+llama mm_o    Q4_K rows=9  ok    95 us, before   228: PASS
+llama mm_o    Q4_K rows=63 ok   104 us, before   239: PASS
+llama mm_o    Q4_K rows=64 ok   104 us, before   240: PASS
+      64 rows: predicted 104, limit 115: as under JetPack: two CTAs per SM
+llama mm_gate Q4_K rows=9  ok   353 us, before   616: PASS
+llama mm_gate Q4_K rows=63 ok   381 us, before   652: PASS
+llama mm_gate Q4_K rows=64 ok   381 us, before   631: PASS
+      64 rows: predicted 388, limit 426: as under JetPack: two CTAs per SM
+llama mm_down Q6_K rows=9  ok   559 us, before  1261: PASS
+llama mm_down Q6_K rows=63 ok   608 us, before  1344: PASS
+llama mm_down Q6_K rows=64 ok   607 us, before  1349: PASS
+      64 rows: predicted 624, limit 687: as under JetPack: two CTAs per SM
+llama mm_k    Q4_K rows=9  ok    69 us, before   101: PASS
+llama mm_k    Q4_K rows=63 ok    72 us, before   109: PASS
+llama mm_k    Q4_K rows=64 ok    73 us, before   108: PASS
+      64 rows: predicted 67, limit 74: as under JetPack
+check_1715 opcheck: PASS
+rc=0
+27 lines with 17/34/42 expected, 0 wrong in all
+check_merged smcfg: PASS
+rc=0

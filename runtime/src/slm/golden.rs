@@ -612,6 +612,52 @@ pub fn check_greedy(model: u32, r: &Records<'_>) -> Result<(), Mismatch> {
     )
 }
 
+/// The first `steps` steps of the greedy run (all it has, if fewer), on each of
+/// `threads` CPUs and on one, step by step (#1170). Every logit must have the
+/// same bits: a wrong split that leaves the argmax alone would pass a
+/// comparison of tokens.
+pub fn check_threads(
+    model: u32,
+    r: &Records<'_>,
+    threads: &[u32],
+    steps: usize,
+) -> Result<(), Mismatch> {
+    let mut ids = r.u32s("prompt.ids")?;
+    ids.extend(r.u32s("greedy.tokens")?);
+    ids.truncate(steps);
+    let mut runs = Vec::new();
+    for &threads in [1].iter().chain(threads) {
+        let mut s = Session::open_with(model, 64, Sampler::Greedy, 0, OpenPath::PerOp)
+            .ok_or_else(|| malformed("session open"))?;
+        // Every op on the CPU, on a board with a GPU too.
+        s.path = crate::slm::session::ForwardPath::Cpu;
+        s.threads = threads;
+        let scratch =
+            ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref());
+        runs.push((s, scratch));
+    }
+    for (step, &token) in ids.iter().enumerate() {
+        for (session, scratch) in runs.iter_mut() {
+            registry::with_loaded_slm(model as usize, |slm| forward_one(session, slm, token, scratch))
+                .flatten()
+                .ok_or_else(|| malformed("forward_one"))?;
+        }
+        let want = &runs[0].1.logits;
+        for (&(_, ref scratch), threads) in runs[1..].iter().zip(threads) {
+            let got = &scratch.logits;
+            for i in 0..want.len().max(got.len()) {
+                let (w, g) = (want.get(i).copied(), got.get(i).copied());
+                if w.map(f32::to_bits) != g.map(f32::to_bits) {
+                    let (w, g) = (w.unwrap_or(f32::NAN), g.unwrap_or(f32::NAN));
+                    let what = format!("{threads} threads, step {step}, logit");
+                    return Err(mismatch(&what, i, g, w, 0.0));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // The real model on hardware (`slm golden`, #1165)
 // ---------------------------------------------------------------------------
@@ -1112,6 +1158,32 @@ pub unsafe extern "C" fn rust_slm_golden_check(
         GOLDEN_ROPE => ffi_result(check_rope(&r)),
         GOLDEN_QKV_BIAS => ffi_result(check_qkv_bias(&r)),
         _ => -1,
+    }
+}
+
+/// [`check_threads`] for `kernel/tests/test_cpu_par.c`: 0 if every logit has
+/// the same bits, 1 with the first difference printed, -1 on bad arguments.
+///
+/// # Safety
+/// As [`rust_slm_golden_check`], and `threads` must point to `n` readable `u32`s.
+#[no_mangle]
+pub unsafe extern "C" fn rust_slm_golden_threads(
+    model: u32,
+    rec: *const u8,
+    rec_len: usize,
+    threads: *const u32,
+    n: usize,
+    steps: usize,
+) -> i32 {
+    if threads.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller's contract, for both.
+    let (r, threads) =
+        unsafe { (records_from_raw(rec, rec_len), core::slice::from_raw_parts(threads, n)) };
+    match r {
+        Some(r) => ffi_result(check_threads(model, &r, threads, steps)),
+        None => -1,
     }
 }
 
@@ -1632,6 +1704,28 @@ mod tests {
     fn golden_e2e_greedy_matches_llama_cpp() {
         let model = load_tiny();
         pass(check_greedy(model, &greedy_rec()));
+        reset_for_tests();
+    }
+
+    /// With every op split down to one row or head per chunk, and with the real
+    /// grain. That splits only the larger matrices of this model, into chunks
+    /// of 56 to 113 rows and a last one of 30 to 60.
+    #[test]
+    fn golden_e2e_logits_do_not_depend_on_the_threads() {
+        use crate::inference::par;
+        let model = load_tiny();
+        for threads in [1, 2, 3, 4, 9] {
+            for grain in [1, par::GRAIN_BYTES] {
+                let (r, split, uneven) = par::with_grain_for_test(grain, || {
+                    check_threads(model, &greedy_rec(), &[threads], usize::MAX)
+                });
+                pass(r);
+                assert_eq!(split > 0, threads > 1, "{threads} threads split {split} ops");
+                if grain > 1 {
+                    assert_eq!(uneven > 0, threads > 1, "{threads} threads: {uneven} of {split}");
+                }
+            }
+        }
         reset_for_tests();
     }
 

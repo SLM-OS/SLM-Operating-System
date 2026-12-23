@@ -55,10 +55,7 @@ static int report_close_error(const char *cmd, const char *path, int err)
 /* Close a held xput fd if any, then zero the session-specific
  * upload state. Safe to call when no fd is open (the close path
  * is gated on `mnt` being non-NULL — which is the authoritative
- * "fd is held" signal; do NOT use `fd < 0` as a sentinel because
- * encode_file_handle in littlefs_slm.c packs the generation into
- * bits 16-31, so any handle with `gen & 0x8000` is negative when
- * interpreted as a signed int even though it's perfectly valid).
+ * "fd is held" signal; test that one everywhere, not `fd`).
  * Used by `xput begin` (reset before re-init), `xput abort`
  * (explicit teardown), `xput finish` (post-validation cleanup),
  * and `shell_xput_session_close_for` (session-free defensive
@@ -1023,102 +1020,122 @@ int cmd_xput(int argc, char *argv[])
  * before bytes reach the shell ring, so cmd_xput_bin sees the
  * original payload.
  *
- * Resume: if the file already exists with size <= total, the new
- * data is appended starting at the existing-file offset. The kernel
- * reports `XPUT-BIN ready offset=N` and the client streams from N
- * onwards. On size > total, the command rejects with an error so
- * the client can `xput begin` (truncate) explicitly.
+ * The bytes go to <path>.xput-tmp, which replaces <path> by a rename
+ * once all of them are stored, so <path> never holds part of an upload.
+ * That name is reserved: a file there is taken for a partial copy and
+ * replaced; a directory there makes the upload fail.
+ *
+ * Resume: a cut upload leaves <path>.xput-tmp. A client that wants to go
+ * on from it passes the size of that partial copy and the FNV-1a checksum
+ * of as many bytes of its own file. Only if both match what the board
+ * holds is the new data appended; in every other case, and always without
+ * the two arguments, the upload starts over with offset=0. The size alone
+ * proves nothing: before #1706 it was taken as proof, and a changed file
+ * kept its old bytes.
  *
  * Protocol:
- *   client:  xput-bin <path> <total>\n
- *   kernel:  XPUT-BIN ready offset=<resume_offset>\r\n
- *   client:  <total - resume_offset> raw bytes (with 0xFF doubled)
+ *   client:  xput-bin <path> <total> [<have> <checksum>]\n
+ *   kernel:  XPUT-BIN ready offset=<have or 0>\r\n
+ *   client:  <total - offset> raw bytes (with 0xFF doubled)
  *   kernel:  XPUT-BIN done size=<total>\r\n
  *   kernel:  slmos>     (normal prompt resumes)
+ *
+ * slm-put.py tells from the usage line whether the kernel knows the two
+ * optional arguments, and knows the suffix: keep both in step with it.
  */
-int cmd_xput_bin(int argc, char *argv[])
+#define XPUT_BIN_TMP_SUFFIX ".xput-tmp"
+
+/* 128 KB staging buffer, half the 256 KB shell rx ring so each LFS write
+ * fits comfortably without contending against still-arriving bytes.
+ * Reduces the total number of LFS write+metadata-commit cycles per upload,
+ * the dominant cost on 5+ MB transfers (#597). Shared by all shell
+ * sessions: cmd_xput_bin lets one upload run at a time. */
+static uint8_t xput_bin_buf[131072];
+
+/* Open the partial copy `tmp` positioned at its end, if it is `have` bytes
+ * long and they have this checksum. Otherwise, or if it cannot be read,
+ * returns false with nothing open. */
+static bool xput_bin_open_partial(struct lfs_mount *mnt, const char *tmp,
+                                  uint32_t have, uint32_t checksum, int *fd_out)
 {
-    if (argc < 3) {
-        shell_puts("Usage: xput-bin <path> <total>\r\n");
-        return -1;
+    struct lfs_entry_info info;
+    if (littlefs_stat_path(mnt, tmp, &info) != LFS_ERR_OK || info.size != have) {
+        return false;
     }
-    char resolved[VFS_MAX_PATH];
-    if (shell_resolve_path(argv[1], resolved, sizeof(resolved)) < 0) {
-        shell_puts("xput-bin: path too long\r\n");
-        return -1;
+    const int fd = littlefs_file_open(mnt, tmp, LFS_O_RDWR);
+    if (fd < 0) {
+        return false;
     }
-    uint32_t total;
-    if (shell_parse_uint(argv[2], &total) != 0) {
-        shell_printf("xput-bin: invalid total: %s\r\n", argv[2]);
-        return -1;
+    uint32_t sum = 0x811C9DC5u;
+    uint32_t left = have;
+    while (left > 0) {
+        const uint32_t want = left > sizeof(xput_bin_buf)
+            ? (uint32_t)sizeof(xput_bin_buf) : left;
+        if (littlefs_file_read(mnt, fd, xput_bin_buf, want) != (int)want) {
+            break;
+        }
+        sum = shell_checksum32_update(sum, xput_bin_buf, want);
+        left -= want;
     }
+    if (left > 0 || sum != checksum) {
+        (void)littlefs_file_close(mnt, fd);
+        return false;
+    }
+    *fd_out = fd;
+    return true;
+}
 
-    /* 128 KB staging buffer in BSS, half the 256 KB shell rx ring so
-     * each LFS write fits comfortably without contending against
-     * still-arriving bytes. Reduces the total number of LFS
-     * write+metadata-commit cycles per upload — the dominant cost
-     * on 5+ MB transfers (#597).
-     *
-     * Single-flight guard: the buffer is shared across all shell
-     * sessions. Two concurrent xput-bin callers would interleave
-     * writes into bin_buf and corrupt both files silently. The
-     * `xput_bin_active` flag makes a second concurrent caller fail
-     * fast with `XPUT-BIN err reason=busy` rather than racing.
-     * Atomic test-and-set so the guard holds even if shell tasks
-     * ever migrate off CPU 0 or move to a preemptive policy.
-     * Checked before any LFS work so a busy reject is cheap and
-     * doesn't disturb the in-flight uploader's state. Cleared on
-     * every return path below. */
-    static uint8_t bin_buf[131072];
-    static bool xput_bin_active = false;
-
-    if (__atomic_exchange_n(&xput_bin_active, true, __ATOMIC_ACQ_REL)) {
-        shell_puts("XPUT-BIN err received=0 reason=busy\r\n");
-        return -1;
-    }
-
+/* The body of cmd_xput_bin, which holds the single-flight guard. `have` is 0
+ * if the client offers nothing to resume from. */
+static int xput_bin_receive(const char *resolved, uint32_t total,
+                            uint32_t have, uint32_t checksum)
+{
     const char *subpath = NULL;
     struct lfs_mount *mnt = vfs_get_mount_ctx(resolved, &subpath);
     if (!mnt) {
-        __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
         shell_printf("xput-bin: %s: Not a mounted filesystem\r\n", resolved);
         return -1;
     }
 
-    /* Resume detection: stat the path. If it exists with size <=
-     * total, the client's bytes get appended past `existing_size`.
-     * size > total means a stale/wrong file is in the way; the client
-     * must `rm` or `xput begin` to clear it explicitly. */
-    struct lfs_entry_info info;
-    uint32_t resume_offset = 0;
-    bool resume = false;
-    if (littlefs_stat_path(mnt, subpath, &info) == LFS_ERR_OK) {
-        if (info.size > total) {
-            __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
-            shell_printf("xput-bin: %s: existing %lu > requested %lu\r\n",
-                         resolved,
-                         (unsigned long)info.size,
-                         (unsigned long)total);
-            return -1;
-        }
-        resume_offset = info.size;
-        resume = (info.size > 0);
-    }
-
-    int fd = littlefs_file_open(mnt, subpath,
-                                resume
-                                  ? (LFS_O_RDWR)
-                                  : (LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC));
-    if (fd < 0) {
-        __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
-        shell_printf("xput-bin: %s: failed to open\r\n", resolved);
+    char tmp[VFS_MAX_PATH];
+    const size_t path_len = strlen(subpath);
+    if (path_len + sizeof(XPUT_BIN_TMP_SUFFIX) > sizeof(tmp)) {
+        shell_puts("xput-bin: path too long\r\n");
         return -1;
     }
-    if (resume) {
-        if (littlefs_file_seek(mnt, fd, 0, LFS_SEEK_END) < 0) {
-            littlefs_file_close(mnt, fd);
-            __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
-            shell_printf("xput-bin: %s: seek failed\r\n", resolved);
+    memcpy(tmp, subpath, path_len);
+    memcpy(tmp + path_len, XPUT_BIN_TMP_SUFFIX, sizeof(XPUT_BIN_TMP_SUFFIX));
+
+    /* The rename would refuse a directory only after the whole upload. */
+    struct lfs_entry_info info;
+    if (littlefs_stat_path(mnt, subpath, &info) == LFS_ERR_OK &&
+        info.type == LFS_TYPE_DIR) {
+        shell_printf("xput-bin: %s: Is a directory\r\n", resolved);
+        return -1;
+    }
+    /* The remove below would delete an empty one. */
+    if (littlefs_stat_path(mnt, tmp, &info) == LFS_ERR_OK &&
+        info.type == LFS_TYPE_DIR) {
+        shell_printf("xput-bin: %s" XPUT_BIN_TMP_SUFFIX ": Is a directory\r\n",
+                     resolved);
+        return -1;
+    }
+
+    int fd = -1;
+    uint32_t resume_offset = 0;
+    if (have > 0 && have <= total &&
+        xput_bin_open_partial(mnt, tmp, have, checksum, &fd)) {
+        resume_offset = have;
+    } else {
+        /* Removed, not truncated: LittleFS gives the blocks of a truncated
+         * file back only when it is closed. */
+        (void)littlefs_remove(mnt, tmp);
+        fd = littlefs_file_open(mnt, tmp, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+        if (fd < 0) {
+            /* An open that fails after its create was committed leaves the
+             * empty file behind. */
+            (void)littlefs_remove(mnt, tmp);
+            shell_printf("xput-bin: %s: failed to open\r\n", resolved);
             return -1;
         }
     }
@@ -1131,7 +1148,7 @@ int cmd_xput_bin(int argc, char *argv[])
      * the file (~14 KB of drops on a typical 100 MB GGUF). The
      * script doesn't send binary data until it sees "ready", so
      * setting the flag here covers every byte of the upload.
-     * Cleared on every return path below alongside xput_bin_active. */
+     * Cleared below, before the result line. */
     shell_session_set_binary_mode(true);
 
     /* Tell the client we're ready and what offset to start streaming
@@ -1148,9 +1165,9 @@ int cmd_xput_bin(int argc, char *argv[])
      * and gives Linux's TCP retransmit time to get unstuck.
      *
      * On timeout we commit whatever partial bytes we have to LFS,
-     * so the file ends with the last successfully-received bytes
-     * intact. The script can then `xput-bin` again to resume from
-     * the new offset. */
+     * so the partial copy ends with the last successfully-received
+     * bytes intact. The script can then `xput-bin` again to resume
+     * from there. */
     const uint64_t freq_for_read_to = timer_get_frequency();
     const uint64_t read_to_ticks = freq_for_read_to
         ? (freq_for_read_to * 5ULL)        /* 5 seconds */
@@ -1159,13 +1176,16 @@ int cmd_xput_bin(int argc, char *argv[])
     uint32_t received = resume_offset;
     const char *reason = NULL;      /* why the upload ended early */
     bool write_failed = false;
+    /* A refused write (a full card) does not end the loop: the client sends
+     * all of the payload before it reads the result, and what is not read
+     * here the shell would run as commands. */
     while (received < total && !reason) {
         uint32_t want = total - received;
-        if (want > sizeof(bin_buf)) {
-            want = sizeof(bin_buf);
+        if (want > sizeof(xput_bin_buf)) {
+            want = sizeof(xput_bin_buf);
         }
 
-        /* Drain `want` bytes into bin_buf. shell_session_read_raw
+        /* Drain `want` bytes into the buffer. shell_session_read_raw
          * blocks waiting for the first byte and returns whatever is
          * available; loop until we've assembled the full block, or
          * we've been waiting too long without any new bytes (last-
@@ -1173,7 +1193,7 @@ int cmd_xput_bin(int argc, char *argv[])
         uint32_t got = 0;
         uint64_t last_progress_ticks = timer_get_count();
         while (got < want && !reason) {
-            int n = shell_session_read_raw((char *)(bin_buf + got),
+            int n = shell_session_read_raw((char *)(xput_bin_buf + got),
                                            (int)(want - got));
             if (n < 0) {
                 reason = "closed";      /* or a backend error */
@@ -1198,29 +1218,32 @@ int cmd_xput_bin(int argc, char *argv[])
 
         /* After a drop or a stall this stores the part of the block that did
          * arrive, so that a resume goes on from there. */
-        if (got > 0) {
-            if (littlefs_file_write(mnt, fd, bin_buf, (size_t)got) == (int)got) {
-                received += got;
-            } else {
-                write_failed = true;
-                if (!reason) {
-                    reason = "write";
-                }
-            }
+        if (got > 0 && !write_failed &&
+            littlefs_file_write(mnt, fd, xput_bin_buf, (size_t)got) != (int)got) {
+            write_failed = true;
         }
+        received += got;
     }
 
     const int closed = littlefs_file_close(mnt, fd);
-    if (closed < 0 && !reason) {
+    if (!reason && write_failed) {
+        reason = "write";
+    }
+    if (!reason && closed < 0) {
         reason = "close";
     }
-    if (closed < 0 || write_failed) {
-        /* LittleFS stores nothing of a file whose write or close failed: count
-         * only what was there before this upload (#1579). */
-        received = resume_offset;
+    if (!reason && littlefs_rename(mnt, tmp, subpath) < 0) {
+        reason = "rename";
+    }
+    if (reason && (closed < 0 || write_failed || received == total)) {
+        /* LittleFS stores nothing of a file whose write or close failed
+         * (#1579), and a partial copy must not keep a full card full. */
+        received = 0;
+    }
+    if (reason && received == 0) {
+        (void)littlefs_remove(mnt, tmp);
     }
     shell_session_set_binary_mode(false);
-    __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
     if (reason) {
         shell_printf("XPUT-BIN err received=%lu reason=%s\r\n",
                      (unsigned long)received, reason);
@@ -1228,6 +1251,49 @@ int cmd_xput_bin(int argc, char *argv[])
     }
     shell_printf("XPUT-BIN done size=%lu\r\n", (unsigned long)received);
     return 0;
+}
+
+int cmd_xput_bin(int argc, char *argv[])
+{
+    if (argc != 3 && argc != 5) {
+        shell_puts("Usage: xput-bin <path> <total> [<have> <checksum>]\r\n");
+        return -1;
+    }
+    char resolved[VFS_MAX_PATH];
+    if (shell_resolve_path(argv[1], resolved, sizeof(resolved)) < 0) {
+        shell_puts("xput-bin: path too long\r\n");
+        return -1;
+    }
+    uint32_t total;
+    if (shell_parse_uint(argv[2], &total) != 0) {
+        shell_printf("xput-bin: invalid total: %s\r\n", argv[2]);
+        return -1;
+    }
+    uint32_t have = 0;
+    uint32_t checksum = 0;
+    if (argc == 5 && (shell_parse_uint(argv[3], &have) != 0 ||
+                      shell_parse_uint(argv[4], &checksum) != 0)) {
+        shell_printf("xput-bin: invalid size or checksum: %s %s\r\n",
+                     argv[3], argv[4]);
+        return -1;
+    }
+
+    /* Single-flight guard: two concurrent uploads would interleave their
+     * bytes in xput_bin_buf and corrupt both files silently, and two of the
+     * same path would share the partial copy. A second caller fails fast
+     * with `reason=busy`. Atomic test-and-set so the guard holds even if
+     * shell tasks ever migrate off CPU 0 or move to a preemptive policy.
+     * Taken before any LFS work so a busy reject is cheap and doesn't
+     * disturb the in-flight uploader's state. */
+    static bool xput_bin_active = false;
+
+    if (__atomic_exchange_n(&xput_bin_active, true, __ATOMIC_ACQ_REL)) {
+        shell_puts("XPUT-BIN err received=0 reason=busy\r\n");
+        return -1;
+    }
+    const int rc = xput_bin_receive(resolved, total, have, checksum);
+    __atomic_store_n(&xput_bin_active, false, __ATOMIC_RELEASE);
+    return rc;
 }
 
 /*
@@ -1502,8 +1568,18 @@ int cmd_mv(int argc, char *argv[])
 
     int err = littlefs_rename(src_mnt, src_subpath, dst_subpath);
     if (err < 0) {
+        /* LFS_ERR_INVAL has more than one cause; an unmount is another. */
+        const size_t src_len = strlen(src_subpath);
         if (err == LFS_ERR_NOENT) {
             shell_printf("mv: %s: No such file or directory\r\n", src_resolved);
+        } else if (err == LFS_ERR_INVAL && strcmp(src_subpath, "/") == 0) {
+            shell_printf("mv: %s: Cannot move the root of a mount\r\n", src_resolved);
+        } else if (err == LFS_ERR_INVAL && strcmp(dst_subpath, "/") == 0) {
+            shell_printf("mv: %s: Cannot replace the root of a mount\r\n", dst_resolved);
+        } else if (err == LFS_ERR_INVAL &&
+                   strncmp(dst_subpath, src_subpath, src_len) == 0 &&
+                   dst_subpath[src_len] == '/') {
+            shell_printf("mv: %s: Cannot move a directory into itself\r\n", src_resolved);
         } else {
             shell_printf("mv: Failed (error %d)\r\n", err);
         }
