@@ -2259,16 +2259,27 @@ static void start_busy_task(bool yields)
 
 /* CPU and EMC rise, the GPU does not, the EMC last; they come down after the
  * hold, whether the task ended or was killed in the middle of a look. `round`:
- * how many busy periods came right before this one. Each doubles the hold. */
+ * how many busy periods came right before this one. Each doubles the hold.
+ *
+ * Judges nothing and sets `disturbed` if a CPU with nothing to do was found busy
+ * (#1759), and does nothing once that is set. Only the wait instruction counts
+ * as idle, so a virtual CPU that the host takes away outside of it has a load.
+ * The same can shorten the time to the rise, which is not checked here:
+ * test_busy_window() has the length of a window, on counts of its own. */
+static bool disturbed;
+
 static void check_busy(uint32_t round, bool yields, bool kill, const char *what)
 {
+    if (disturbed) {
+        return;
+    }
     const uint32_t hold_ms = BUSY_HOLD_MS << round;
     jet_sets = 0;
     const uint64_t t0 = timer_get_count();
     start_busy_task(yields);
     const bool rose = wait_rates(CPU_EMC_HIGH);
     const struct cpu_boost_status s = status();
-    const uint32_t rose_ms = ms_between(t0, jet[CPUS].set_at);
+    const bool too_soon = jet[CPUS].set_at < t0;
     quiet_sleep_ms(round == 0 ? hold_ms + 2u * BUSY_PERIOD_MS : 20u);
     const bool stayed = rates_are(CPU_EMC_HIGH);
     const uint32_t sets = jet_sets;
@@ -2279,8 +2290,12 @@ static void check_busy(uint32_t round, bool yields, bool kill, const char *what)
         spin.run = false;
     }
     TEST_ASSERT_TRUE_MESSAGE(rose, what);
-    /* A window that began before the task did can be up to 10 % of it. */
-    TEST_ASSERT_TRUE_MESSAGE(rose_ms >= BUSY_PERIOD_MS * 8u / 10u, what);
+    if (too_soon || (s.busy_cpus & ~(1u << BUSY_CPU)) != 0) {
+        uart_printf("  %s: disturbed, busy CPUs 0x%x%s\n", what, s.busy_cpus,
+                    too_soon ? ", up before the task" : "");
+        disturbed = true;
+        return;
+    }
     TEST_ASSERT_EQUAL_HEX32(1u << BUSY_CPU, s.busy_cpus);
     TEST_ASSERT_EQUAL_UINT32(0u, s.holders);
     TEST_ASSERT_TRUE_MESSAGE(stayed, what);
@@ -2302,17 +2317,23 @@ static void check_busy(uint32_t round, bool yields, bool kill, const char *what)
 }
 
 /* With the governor task and real time; the rest of the rule is simulated
- * below. */
+ * below. Disturbed rounds start again from the first, which has the short hold.
+ * A governor that takes the wrong CPU for busy is disturbed every time. */
 static void test_busy_cpu_raises_cpu_and_emc(void)
 {
     if (cpu_count <= BUSY_CPU) {
         TEST_IGNORE_MESSAGE("needs 3 CPUs");
     }
-    setup_busy();
-    check_busy(0, false, false, "a task that computes");
-    check_busy(1u, true, false, "a task that yields");
-    check_busy(2u, false, true, "a computing task that is killed");
-    teardown_busy();
+    uint32_t tries = 0;
+    do {
+        disturbed = false;
+        setup_busy();
+        check_busy(0, false, false, "a task that computes");
+        check_busy(1u, true, false, "a task that yields");
+        check_busy(2u, false, true, "a computing task that is killed");
+        teardown_busy();
+    } while (disturbed && ++tries < 5u);
+    TEST_ASSERT_FALSE_MESSAGE(disturbed, "disturbed five times");
 }
 
 /* Real tasks and the idle loop's own count. A load of 60 % does not raise the
