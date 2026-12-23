@@ -52,7 +52,7 @@
 #include <wolfssl/wolfcrypt/settings.h>
 
 #if defined(WC_NO_HARDEN)
-#error "#1559: WC_NO_HARDEN is defined; wolfCrypt must be built hardened (see kernel/lib/wolfcrypt/slmos_harden.h)"
+#error "#1559: WC_NO_HARDEN is defined; it selects variable-time code (see kernel/lib/wolfcrypt/slmos_harden.h)"
 #endif
 
 #if defined(WC_NO_CACHE_RESISTANT)
@@ -65,6 +65,10 @@
 
 #if !defined(WC_CACHE_LINE_SZ) || (WC_CACHE_LINE_SZ != 64)
 #error "#1559: WC_CACHE_LINE_SZ must be 64 (the A76/A78AE line and aes.c's table alignment)"
+#endif
+
+#if defined(SLMOS_AES_TABLE_ALIGN)
+#error "#1559: SLMOS_AES_TABLE_ALIGN must not be set from settings or flags; aes.c fixes it at 64"
 #endif
 
 #if !defined(TFM_TIMING_RESISTANT)

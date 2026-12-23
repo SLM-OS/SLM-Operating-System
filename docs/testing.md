@@ -429,14 +429,17 @@ build does, and fails on any `#error` in it: `WC_NO_HARDEN`,
 `WC_NO_CACHE_RESISTANT`, `WC_NO_RNG` or `CUSTOM_RAND_GENERATE_BLOCK` defined;
 `WOLFSSL_AES_TOUCH_LINES`, `TFM_TIMING_RESISTANT`, `ECC_TIMING_RESISTANT`,
 `WC_RSA_BLINDING`, `HAVE_HASHDRBG` or the seed hook missing; `WC_CACHE_LINE_SZ`
-not 64 ([`security.md`](security.md#timing-and-side-channel-hardening)). A
+not 64; `SLMOS_AES_TABLE_ALIGN` set from outside `aes.c`
+([`security.md`](security.md#timing-and-side-channel-hardening)). A
 missing or broken compiler exits 2 with "the check did not run". Its
 self-test feeds it the settings from before #1559 and one mutated
 `user_settings.h` per requirement, and checks the script's `--elf` mode
 (which every NET_SSHD=ON link runs on `slmos.elf`: the AES tables must start
-on 64-byte lines) on aligned and misaligned fixtures. In NET_SSHD=ON test
+on 64-byte lines) on fixtures: aligned, `Te` misaligned, `Te` aligned with
+`Td` misaligned, and no `Te`. In NET_SSHD=ON test
 kernels, the `wolf_aes_gcm` suite (`kernel/tests/test_wolf_aes_gcm.c`) runs
-NIST GCM known answers through the hardened AES and prints an
+NIST GCM known answers and an SP 800-38A CBC decrypt known answer (the
+decrypt tables) through the hardened AES and prints an
 `[AES-GCM bench]` encrypt rate. `test-ssh-handshake-time` runs
 `scripts/ssh-handshake-time.sh` (the SSH login timer for the boards) against
 stub `ssh` and `sshpass`: phase times and median, a non-ed25519 host key, a

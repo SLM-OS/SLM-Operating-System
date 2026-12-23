@@ -8,8 +8,10 @@
  *
  *   - Curve25519 KEX
  *   - Ed25519 host keys
- *   - AES-GCM AEAD (aes256-gcm@openssh.com, aes128-gcm@openssh.com) and
- *     AES-CTR, the ciphers wolfSSH 1.4.18 offers (see the HAVE_AES block)
+ *   - AES, for the ciphers wolfSSH 1.4.18 offers (internal.c
+ *     cannedEncAlgoNames): aes{256,192,128}-gcm@openssh.com,
+ *     aes{256,192,128}-ctr and aes{256,192,128}-cbc (HAVE_AES_CBC comes
+ *     from settings.h unless NO_AES_CBC; see the HAVE_AES block)
  *   - SHA-256 + HMAC-SHA-256
  *   - HKDF (used by SSH for key derivation)
  *   - scrypt (for #199d password hashing)
@@ -99,8 +101,10 @@ extern "C" {
  *   - WOLFSSL_AES_TOUCH_LINES, WC_CACHE_LINE_SZ 64: the one secret-indexed
  *     code an option governs that SSH runs. libwolfcrypt is built with
  *     -mgeneral-regs-only, so AES is wolfSSL's software T-table code on
- *     every packet (GCM's counter blocks, CTR, the GCM key H). Plain table
- *     code reads Te[i][secret byte]; TOUCH_LINES replaces each lookup
+ *     every packet: GCM's counter blocks and key H and CTR use the
+ *     encrypt tables (Te), and CBC decryption, offered when a client picks
+ *     aes*-cbc, uses the decrypt tables (Td, Td4). Plain table code
+ *     reads T[i][secret byte]; TOUCH_LINES replaces each lookup
  *     with a masked read of one word from every 64-byte line of the table
  *     (aes.c GetTable / GetTable_Multi / XorTable_Multi), in the rounds
  *     and the key schedule, so the lines touched do not depend on key or

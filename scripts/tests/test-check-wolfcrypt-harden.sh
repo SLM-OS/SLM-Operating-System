@@ -46,6 +46,8 @@ mutant no-touch-lines '/^#define WOLFSSL_AES_TOUCH_LINES$/d' \
 mutant line-32 's|^#define WC_CACHE_LINE_SZ 64$|#define WC_CACHE_LINE_SZ 32|' \
     "WC_CACHE_LINE_SZ must be 64"
 mutant no-line-size '/^#define WC_CACHE_LINE_SZ 64$/d' "WC_CACHE_LINE_SZ must be 64"
+mutant align-override 's|^#define WC_CACHE_LINE_SZ 64$|&\n#define SLMOS_AES_TABLE_ALIGN 16|' \
+    "SLMOS_AES_TABLE_ALIGN must not be set"
 mutant no-rng 's|^#define HAVE_HASHDRBG$|&\n#define WC_NO_RNG|' "WC_NO_RNG is defined"
 mutant no-hashdrbg '/^#define HAVE_HASHDRBG$/d' "HAVE_HASHDRBG is not defined"
 mutant no-seed '/^#define CUSTOM_RAND_GENERATE_SEED/d' "CUSTOM_RAND_GENERATE_SEED is not defined"
@@ -57,12 +59,12 @@ if bash "$chk" "" -DWC_NO_HARDEN > "$tmp/out" 2>&1 || ! grep -qF "WC_NO_HARDEN i
 fi
 
 # A missing or broken compiler is reported as such (exit 2), never as a pass
-# and never as "not built hardened".
+# and never as "hardening options missing".
 for cc in no-such-compiler-1559 false; do
     CC_ARM64="$cc" bash "$chk" > "$tmp/out" 2>&1
     rc=$?
     if [ "$rc" -ne 2 ] || ! grep -qF "the check did not run" "$tmp/out" ||
-            grep -qF "not built hardened" "$tmp/out"; then
+            grep -qF "hardening options missing" "$tmp/out"; then
         echo "FAIL: compiler '$cc' gave rc=$rc"; cat "$tmp/out"; exit 1
     fi
 done
@@ -83,6 +85,18 @@ fi
 if bash "$chk" --elf "$tmp/t4.o" > "$tmp/out" 2>&1 || ! grep -qF "Te at 0x" "$tmp/out" ||
         ! grep -qF "not 64-byte aligned" "$tmp/out"; then
     echo "FAIL: --elf accepted a misaligned Te"; cat "$tmp/out"; exit 1
+fi
+# Te aligned but Td misaligned: every linked table is checked, not only Te.
+printf '%s\n' 'static const unsigned int Te[4][256] __attribute__((aligned(64))) = { { 1 } };' \
+    'static const char pad[8] = { 1 };' \
+    'static const unsigned int Td[4][256] __attribute__((aligned(4))) = { { 1 } };' \
+    'const void *keep[] = { Te, pad, Td };' > "$tmp/td.c"
+"$cc" -c -O0 -fno-toplevel-reorder -fno-common -o "$tmp/td.o" "$tmp/td.c" ||
+    { echo "FAIL: could not build the --elf fixture"; exit 1; }
+if bash "$chk" --elf "$tmp/td.o" > "$tmp/out" 2>&1 || ! grep -qF "Te at 0x" "$tmp/out" ||
+        ! grep -qE "Td at 0x[0-9a-f]+ is not 64-byte aligned" "$tmp/out" ||
+        grep -qE "Te at 0x[0-9a-f]+ is not" "$tmp/out"; then
+    echo "FAIL: --elf accepted an aligned Te with a misaligned Td"; cat "$tmp/out"; exit 1
 fi
 printf 'static const char pad[8] = { 1 };\nconst void *keep[] = { pad };\n' > "$tmp/none.c"
 "$cc" -c -o "$tmp/none.o" "$tmp/none.c" || { echo "FAIL: could not build the --elf fixture"; exit 1; }

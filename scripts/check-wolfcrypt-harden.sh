@@ -82,10 +82,12 @@ if ! out="$("$CC" "${flags[@]}" -DWOLFSSL_USER_SETTINGS=1 \
         -I"$here/kernel/include" "$@" \
         "$here/kernel/lib/wolfcrypt/src/slmos_harden_check.c" 2>&1)"; then
     printf '%s\n' "$out" | grep -E 'error' || printf '%s\n' "$out"
-    echo "check-wolfcrypt-harden: FAIL: wolfCrypt is not built hardened (#1559)"
+    echo "check-wolfcrypt-harden: FAIL: required wolfCrypt hardening options missing (#1559)"
     exit 1
 fi
-echo "check-wolfcrypt-harden: OK (no WC_NO_HARDEN or WC_NO_CACHE_RESISTANT;" \
-    "WOLFSSL_AES_TOUCH_LINES with $LINE-byte lines and aligned tables;" \
+echo "check-wolfcrypt-harden: OK: required hardening options present (no WC_NO_HARDEN or" \
+    "WC_NO_CACHE_RESISTANT; WOLFSSL_AES_TOUCH_LINES, WC_CACHE_LINE_SZ $LINE;" \
     "TFM_TIMING_RESISTANT, ECC_TIMING_RESISTANT, WC_RSA_BLINDING;" \
-    "Hash-DRBG seeded by CUSTOM_RAND_GENERATE_SEED, no CUSTOM_RAND_GENERATE_BLOCK)"
+    "Hash-DRBG seeded by CUSTOM_RAND_GENERATE_SEED, no CUSTOM_RAND_GENERATE_BLOCK)." \
+    "Table alignment is checked by --elf on the linked image." \
+    "See docs/security.md; open: #1644 (GCM_SMALL GHASH branches on H)"

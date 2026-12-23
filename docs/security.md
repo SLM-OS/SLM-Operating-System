@@ -344,7 +344,7 @@ only what that file defines. Since #1559 it defines:
 
 | Option | What it covers | Code it guards in this build |
 |---|---|---|
-| `WOLFSSL_AES_TOUCH_LINES`, `WC_CACHE_LINE_SZ 64` | Every AES table lookup reads one word from each 64-byte line of the table and keeps the wanted one by mask | AES: every SSH packet (GCM counter blocks, CTR, the GCM key H) and the key schedule |
+| `WOLFSSL_AES_TOUCH_LINES`, `WC_CACHE_LINE_SZ 64` | Every AES table lookup reads one word from each 64-byte line of the table and keeps the wanted one by mask | AES: every SSH packet (GCM counter blocks and key H, CTR: `Te`; CBC decryption when a client picks `aes*-cbc`: `Td`, `Td4`) and the key schedule |
 | `WC_NO_HARDEN` and `WC_NO_CACHE_RESISTANT` left undefined | On `sp_int` (`WOLFSSL_SP_MATH_ALL`), the pair selects the constant-time, constant-address modular exponentiation; `WC_NO_CACHE_RESISTANT` undefined also compiles `aes.c`'s masked lookups at all | Exponentiation: none reachable (see below); AES: as above |
 | `TFM_TIMING_RESISTANT` | Constant-time fast-math (`USE_FAST_MATH`) and RSA non-blocking mode; `sp_int.c` never tests it | None: no fast-math, `NO_RSA` |
 | `ECC_TIMING_RESISTANT` | Constant-time NIST-curve scalar multiplication | None: `NO_ECC` |
@@ -434,14 +434,20 @@ outside its view. `make check-wolfcrypt-harden` runs the same check in
 every `make test`, with a self-test that feeds it the settings from before
 #1559 and one mutation per requirement. Every NET_SSHD=ON link also runs
 `scripts/check-wolfcrypt-harden.sh --elf` on `slmos.elf`, which fails (and
-deletes the image) unless the AES tables sit on 64-byte boundaries.
+deletes `slmos.elf` and any `slmos.bin`) unless every linked AES table sits
+on a 64-byte boundary. The `aes.c` patch and the SLM-OS files inside the
+vendored tree are recorded in `kernel/lib/wolfcrypt/VENDOR.md`, with what
+to re-apply on a version bump.
 NET_SSHD=OFF builds and x86-64 compile no wolfCrypt, so none of this
 applies to them.
 
 `kernel/tests/test_wolf_aes_gcm.c` (NET_SSHD=ON test kernels) runs NIST
 GCM test cases 2, 4, 14 and 16 (AES-128 and AES-256, with and without
 AAD) through `wc_AesGcmEncrypt` and `wc_AesGcmDecrypt`, a tampered-tag
-rejection, and the throughput figure above.
+rejection, NIST SP 800-38A F.2.6 (CBC-AES256 decrypt) through
+`wc_AesCbcDecrypt`, which exercises the decrypt tables (`Td`, `Td4`) that
+the `aes*-cbc` ciphers in wolfSSH's list use, and the throughput figure
+above.
 
 Open, and not covered by these options: AES-GCM is built with
 `GCM_SMALL`, whose GHASH multiply branches on the bits of the key H, a

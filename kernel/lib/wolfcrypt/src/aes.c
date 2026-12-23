@@ -1017,10 +1017,12 @@ static const FLASH_QUALIFIER word32 rcon[] = {
  * starts on a line boundary; otherwise it spans one more line and the
  * lines touched depend on the index's low bits. Align the lookup tables
  * to SLMOS_AES_TABLE_ALIGN (64, the Cortex-A76/A78AE line).
- * scripts/check-wolfcrypt-harden.sh --elf checks the linked image. */
-#ifndef SLMOS_AES_TABLE_ALIGN
-    #define SLMOS_AES_TABLE_ALIGN 64
+ * scripts/check-wolfcrypt-harden.sh --elf checks the linked image.
+ * Not overridable: kernel/lib/wolfcrypt/VENDOR.md. */
+#ifdef SLMOS_AES_TABLE_ALIGN
+    #error "#1559: SLMOS_AES_TABLE_ALIGN is fixed at 64 in aes.c; do not define it elsewhere"
 #endif
+#define SLMOS_AES_TABLE_ALIGN 64
 
 #ifndef WOLFSSL_AES_SMALL_TABLES
 static const FLASH_QUALIFIER word32 Te[4][256] XALIGNED(SLMOS_AES_TABLE_ALIGN) = {

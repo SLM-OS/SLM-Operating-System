@@ -2973,13 +2973,14 @@ target_link_libraries(slmos.elf PRIVATE gcc)
 
 # #1559: WOLFSSL_AES_TOUCH_LINES hides AES table indices only if the tables
 # start on 64-byte lines (aes.c aligns them). Check the linked image; on a
-# failure delete it so the next build relinks instead of keeping it.
+# failure delete it, and any slmos.bin from an earlier build, so the next
+# build relinks and no deployable image survives the failed build.
 if(ENABLE_NETWORKING AND NET_SSHD AND NOT PLATFORM STREQUAL "X86_64")
     add_custom_command(
         TARGET slmos.elf POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E env NM_ARM64=${CMAKE_NM}
                 bash ${CMAKE_SOURCE_DIR}/scripts/check-wolfcrypt-harden.sh --elf slmos.elf
-                || (${CMAKE_COMMAND} -E rm -f slmos.elf && false)
+                || (${CMAKE_COMMAND} -E rm -f slmos.elf slmos.bin && false)
         COMMENT "Checking wolfCrypt AES table alignment (#1559)"
     )
 endif()
