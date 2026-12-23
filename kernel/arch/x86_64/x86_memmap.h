@@ -45,4 +45,15 @@ size_t x86_ram_regions(uintptr_t lo, uintptr_t hi,
 /* End of RAM, capped at what vmm_init mapped. Set by vmm_init. */
 extern uintptr_t x86_detected_ram_end;
 
+/*
+ * Identity-map the first `gb` GB (4 to 20) in the kernel's own page tables,
+ * executable only inside the kernel image, and switch this CPU to them
+ * (#1693, vmm_x86.c). Called once by vmm_init, before any AP starts.
+ */
+void x86_kernel_map_init(uint64_t gb);
+
+/* The page tables an AP needs while it leaves real mode: 4 GB, all of it
+ * executable (entry64.S). */
+extern uint64_t boot_pml4[];
+
 #endif /* SLMOS_ARCH_X86_64_MEMMAP_H */
