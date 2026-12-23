@@ -10,6 +10,7 @@
 #include "unity.h"
 #include "../include/bench_kernel.h"
 #include "../include/config.h"
+#include "../include/sched_diag.h"
 #include "../include/smp.h"
 #include <stdint.h>
 
@@ -187,6 +188,27 @@ static void test_ipc_cross_cpu_round_trips(void)
     TEST_ASSERT_EQUAL_UINT32(11, r.b_received);
 }
 
+/* ---- CPU clock ---- */
+
+/* On the CPU asked for, against QEMU's cycle counter, which counts 1 GHz. */
+static void test_cpu_mhz_is_measured_on_each_cpu(void)
+{
+#if defined(PLATFORM_X86_64)
+    TEST_ASSERT_EQUAL_UINT32(0u, bench_cpu_mhz(0));
+#else
+    for (uint32_t c = 0; c < cpu_count; c++) {
+        const uint32_t switches = sched_diag[c].switches;
+        const uint32_t mhz = bench_cpu_mhz(c);
+        TEST_ASSERT_TRUE_MESSAGE(mhz != 0u, "not measured");
+        TEST_ASSERT_TRUE(sched_diag[c].switches != switches);
+#if defined(PLATFORM_QEMU_VIRT)
+        TEST_ASSERT_TRUE_MESSAGE(mhz >= 900u && mhz <= 1100u, "not 1 GHz");
+#endif
+    }
+#endif
+    TEST_ASSERT_EQUAL_UINT32(0u, bench_cpu_mhz(cpu_count));
+}
+
 /* ---- shared ---- */
 
 static void test_shared_counts_every_byte_touched(void)
@@ -234,6 +256,8 @@ int test_suite_bench_kernel(void)
 
     RUN_TEST(test_ipc_same_cpu_round_trips);
     RUN_TEST(test_ipc_cross_cpu_round_trips);
+
+    RUN_TEST(test_cpu_mhz_is_measured_on_each_cpu);
 
     RUN_TEST(test_shared_counts_every_byte_touched);
     RUN_TEST(test_shared_rejects_bad_sizes);

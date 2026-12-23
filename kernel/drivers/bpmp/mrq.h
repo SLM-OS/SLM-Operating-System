@@ -115,7 +115,8 @@ int mrq_send(uint32_t mrq,
              int32_t *err_out);
 
 /* mrq_send() with its own time limit in place of 100 ms. IRQs are off on this
- * CPU for as long as it waits, so only for requests BPMP answers slowly. */
+ * CPU for as long as it waits, so only for requests BPMP answers slowly. No
+ * caller in the kernel yet: it is here for the GPU work on another branch. */
 int mrq_send_timeout(uint32_t mrq,
                      const void *tx_data, uint32_t tx_len,
                      void *rx_data, uint32_t rx_len,

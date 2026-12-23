@@ -56,6 +56,14 @@ struct bench_lat_stats {
 void bench_lat_stats_compute(uint64_t *samples, uint32_t n,
                              struct bench_lat_stats *out);
 
+/* ---- CPU clock ---- */
+
+/* The speed `cpu` runs at, in MHz: its cycle counter against the timer over
+ * 2 ms, in a TASK_PRIORITY_HIGH task pinned there. 0 if it could not be
+ * measured: no cycle counter (x86-64), the task did not get to run, or another
+ * caller is measuring. Task context; sleeps until the task is done. */
+uint32_t bench_cpu_mhz(uint32_t cpu);
+
 /* ---- context ---- */
 
 struct bench_ctx_result {

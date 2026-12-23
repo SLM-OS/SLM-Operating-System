@@ -407,10 +407,10 @@ extern "C" {
     /// Task ID of the currently running task, or 0 if no task is running.
     pub fn slm_task_current() -> TaskId;
 
-    /// Register the calling task as one that wants the CPU at full clock
-    /// (`kernel/include/cpu_boost.h`, #1544). Returns a token for
-    /// `cpu_boost_end`, 0 when the platform has no clock control.
-    fn cpu_boost_begin() -> u32;
+    /// Register the calling task as one that wants the clocks up for `use_`,
+    /// a [`BoostUse`] (`kernel/include/cpu_boost.h`, #1544, #39). Returns a
+    /// token for `cpu_boost_end`, 0 when the platform raises none for it.
+    fn cpu_boost_begin_for(use_: u32) -> u32;
     /// Drop the registration `token` names; 0 is ignored.
     fn cpu_boost_end(token: u32);
 
@@ -722,16 +722,30 @@ pub fn task_set_deadline(task_id: TaskId, deadline_ns: u64) -> KernelResult<()> 
     }
 }
 
-/// The CPU at full clock for as long as this lives (#1544). Dropping it lets
-/// the kernel put the old clock back; so does the end of the task that made
-/// it, which never runs `drop` when it is killed. Making and dropping one is
-/// a table entry under a short spinlock, no clock call. Task context.
+/// What a [`CpuBoost`] is for: `enum cpu_boost_use` in
+/// `kernel/include/cpu_boost.h`, same values. The platform picks the ones it
+/// raises its clocks for.
+#[repr(u32)]
+#[derive(Clone, Copy)]
+pub enum BoostUse {
+    PromptCpu = 0,
+    PromptGpu = 1,
+    Onnx = 2,
+    /// Loading or launching a model: the CPU and memory clocks only. 3 is
+    /// the kernel's own (`CPU_BOOST_CHECK`).
+    Load = 4,
+}
+
+/// The clocks up for as long as this lives (#1544, #39). Dropping it lets
+/// the kernel put them back; so does the end of the task that made it, which
+/// never runs `drop` when it is killed. Making and dropping one is a table
+/// entry under a short spinlock, no clock call. Task context.
 pub struct CpuBoost(u32);
 
 impl CpuBoost {
-    pub fn new() -> Self {
-        // SAFETY: no arguments; the kernel records the calling task.
-        CpuBoost(unsafe { cpu_boost_begin() })
+    pub fn new(what: BoostUse) -> Self {
+        // SAFETY: any value is accepted; the kernel records the calling task.
+        CpuBoost(unsafe { cpu_boost_begin_for(what as u32) })
     }
 }
 
