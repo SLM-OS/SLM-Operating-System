@@ -65,11 +65,24 @@ matches the CPU path (`slm outcheck`, 16 of 16 tokens on three boots). SmolLM2-1
 A prompt goes in as steps of up to 256 rows (64 before #1744), and only the last
 step's logits are sampled from. The final RMSNorm and the LM head took 3.6 ms of a step on
 Qwen2.5-1.5B and 4.6 ms on Llama-3.2-1B, so the other steps leave them out.
+Since #1744 they also leave out nearly all of the last layer: nothing but the final
+norm reads its output, and later tokens only need its K and V.
 
 - The prefill program has two pushbuffers over the same QMDs and cbufs: the
-  whole one, and one cut before the final norm (`Plan::logits_from`,
+  whole one, and one cut right after the last launch that writes the KV cache
+  (`Plan::logits_from`, found from the plan's writes by `after_last_cache_write`;
   `slm_prog_cut`, `ga10b_prog_cut`). A step picks one by its GPFIFO entry. The
   whole pushbuffer holds the same commands as without a cut.
+- **The last layer of a prefill plan** runs its norm, K, V and RoPE on K for every
+  row, then the cut, then Q, attention and the feed-forward part for the last row
+  alone. Only that row's logits are read, so the other rows' output of the layer has
+  no reader. The one-row launches use the kernels of a decode step. They read x, its
+  norm and the token's position at the batch's last row (`Ref::DataLastRow`,
+  `Ref::StepLastRow`) and write row 0 of the other buffers. Q moves behind the cache
+  writes, which it shares nothing with but its input. This costs the prefill plan one
+  barrier more than the decode plan, whose order did not change.
+- The last row's result can differ in rounding from a step that runs the layer on
+  all rows, because the one-row matmuls add up in another order.
 - The decoder asks for logits on the prompt's last step and on every decode
   step. `slm golden`, `slm gpu golden` and `slm outcheck` ask for them wherever
   they compare. The replay after a channel recovery only fills the KV cache, so
@@ -89,7 +102,10 @@ Three checks keep an older step's logits from being used:
    into `logits[0]`. If it is still there afterwards, the step fails with "GPU
    step wrote no logits" and the session replays on the CPU.
 
-Host tests: `only_the_last_prompt_batch_makes_logits`,
+Host tests: `the_cut_is_right_after_the_last_cache_write` (a cut one launch earlier or
+later fails it, for 1 to 28 layers), `the_last_layer_runs_on_the_last_row`,
+`split_prompts_give_the_same_logits` (bit for bit in the software GPU, also with one
+layer), `only_the_last_prompt_batch_makes_logits`,
 `run_no_logits_fills_the_cache_as_run_does`, `stale_logits_are_refused`,
 `a_step_without_logits_empties_the_buffer`,
 `a_failed_step_without_logits_changes_nothing` and
@@ -1040,9 +1056,9 @@ gives the same reason.
 |---|---|
 | `slm gpu smoke [n]` | `PASS`, n launches, ns per launch. Needs only `rmsnorm_f16_shader.sass`; no model |
 | `slm gpu opts <wfi-flush\|flush\|wfi> [lean] [profile] [simt]` | Barrier and QMD options for the next launch, to measure them. The default is `wfi lean` |
-| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size. `mm_down_alt` is the first `ffn_down` of the other quant type than layer 0's. `smcfg min/target/max` at the end of a line is the shared memory configuration read back from the launch's QMD, each KB / 4 + 1: `17/34/42` for the `_pf8` matmuls, `26/42/42` for `_pf16`, `0/0/0` (unset) for every other launch (#1166, #1744). Batch sizes 1, 2, 9, 63, 64, 65, 129 and 256, up to the longest step of the operator library; about 3 to 4 minutes a model |
+| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size. `mm_down_alt` is the first `ffn_down` of the other quant type than layer 0's. `max E (at V)` is the largest error and the reference value it is at, in thousandths: FP16 numbers are 0.25 apart from 256 to 512, 0.5 from 512 to 1024. `smcfg min/target/max` at the end of a line is the shared memory configuration read back from the launch's QMD, each KB / 4 + 1: `17/34/42` for the `_pf8` matmuls, `26/42/42` for `_pf16`, `0/0/0` (unset) for every other launch (#1166, #1744). Batch sizes 1, 2, 9, 63, 64, 65, 129 and 256, up to the longest step of the operator library; about 3 to 4 minutes a model |
 | `slm gpu actdiff <handle> [layer]` | One layer's ops, GPU program against the CPU path at the last prompt position of the outcheck prompt: one line per op with max and RMS difference and cosine, `<-- DIVERGES` under cosine 0.99, and for each RoPE op which pairing the GPU applied. Ends with the first diverging op, or `no divergence` (#1431) |
-| `slm gpu profile <session>` | Time per decode step. With `opts ... profile`, also the GPU time per kernel of the last decode step and the last prompt step, matmuls by tensor (`prefill MmQ4k attn_q K=1536 N=1536: 28 launches, ... us`). Launch i's time runs from the end of launch i-1 to its own end, so the launch and the wait for it count in; a profiled step is slower than a normal one, because launches that would overlap run one by one. Refused while a prompt runs on that session |
+| `slm gpu profile <session>` | Time per decode step. With `opts ... profile`, also the GPU time per kernel of the last decode step and the last prompt step, matmuls by tensor (`prefill MmQ4k attn_q K=1536 N=1536: 27 launches, ... us`, and with `last row` before the colon for launches that do one row of the batch). After a step that stopped at the cut, launches past it show 0. Launch i's time runs from the end of launch i-1 to its own end, so the launch and the wait for it count in; a profiled step is slower than a normal one, because launches that would overlap run one by one. Refused while a prompt runs on that session |
 | `slm gpu inject <hang\|fault\|off>` | Make the next launch's decode program fail, to test the timeout path and the channel recovery (#1171). One launch only: the build that uses it clears it |
 | `nvgpu cold race <n>` | A task runs every GPU consumer on the channel (sched, eviction, MNIST, the operator library's per-op RMSNorm) n times and checks each result against its reference, to run during prompts and step timeouts. One run at a time. `nvgpu cold race status` prints the counts and, per recovery, how many ms after the failure each consumer was correct again (`race: PASS` when all within 5000 ms); `... stop` ends it |
 | `nvgpu cold recover [l1\|l2\|status\|opts <n>]` | Recover the channel by hand (`l1`: channel reset only; `l2`: straight to the GR engine reset), or list the recoveries so far with the level, time and the state each one found. `opts` sets the channel-reset options for experiments (default 0x2, no forced context reload; `ga10b_cold.h`) |

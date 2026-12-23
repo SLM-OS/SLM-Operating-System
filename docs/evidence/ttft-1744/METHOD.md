@@ -18,6 +18,12 @@ profile` print the last prompt step per kernel and tensor (printing only).
 options for the shared memory fields of the QMD (the per-launch descriptor).
 Without an option the QMDs are main's.
 
+*Added later:* the image that ran was built from `f9b2a390a`, which is `7083c76e8` plus
+this file and the tools (`LOG.md`). These hashes are those of the branch
+`evidence/1744-prefill-profile`. On main the printing change and this evidence have
+other hashes, and the diagnostic commit is left out, so `tools/slmos_profile.py`'s
+`smcfg-*` phases and the step log need that branch.
+
 **llama.cpp.** `1579b025`, the build of #1488 (`tools/install_linux.sh`).
 `llama-server` is profiled, because it is what the first-token figures are
 measured on; `llama-completion`, profiled in #1488, evaluates the prompt's last
