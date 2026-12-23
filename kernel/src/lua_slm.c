@@ -53,6 +53,7 @@
 #include "../lib/lua/src/lauxlib.h"
 #include "../lib/lua/src/lualib.h"
 #include "../lib/lua/src/lstate.h"   /* hook fields: lua_session_mark (#1695) */
+#include "../lib/lua/src/ldo.h"      /* luaD_pcall */
 
 /* Router-side component slots reserved for Lua states. Native components use
  * 0..COMPONENT_MAX_COUNT-1; Lua states get a disjoint fixed pool above that.
@@ -936,6 +937,7 @@ struct lua_state_slot {
     uint8_t warn_on;                    /* lua_slm_warn: warn("@on") */
     uint8_t warn_cont;                  /* lua_slm_warn: inside a message */
     uint8_t draining;                   /* lua_msg_drain is running (#1697) */
+    uint8_t closing;                    /* lua_slm_close is running (#1695) */
     struct lua_task_ctx *ctx;           /* Lua task owning the state, or NULL */
     /* The task that runs this state for a remote session, or NULL (#1695),
      * and that session's io, or NULL once the session is over. Written under
@@ -1004,6 +1006,7 @@ static struct lua_state_slot *lua_state_slot_alloc(struct lua_task_ctx *ctx)
             slot->warn_on = 0;
             slot->warn_cont = 0;
             slot->draining = 0;         /* set if killed in a callback */
+            slot->closing = 0;
             slot->ctx = ctx;
             slot->session_task = NULL;
             slot->session_io = NULL;
@@ -1064,6 +1067,13 @@ static void lua_state_slot_release(struct lua_state_slot *slot)
  * Lua keeps hooks per coroutine. Scripts have no coroutine library; with one,
  * the coroutine that runs would need the hook too.
  *
+ * Finalizers: those that lua_close() runs get until LUA_CLOSE_LIMIT_MS after
+ * the close. Then the running one is ended like a script, and those that have
+ * not started are dropped. Lua runs finalizers with hooks off, but each in a
+ * protected call, so __wrap_luaD_pcall() does both: it turns hooks on for it
+ * and empties the list. A dropped object is on no list of Lua's any more; its
+ * memory goes with lua_heap_free_owner() in lua_slm_close().
+ *
  * Lifetime: net_poll() touches a state only while its slot has session_task
  * set, and under lua_state_slots_lock. The memory of a lua_State is freed in
  * one place, lua_slm_alloc(), which clears session_task under that lock
@@ -1073,12 +1083,17 @@ static void lua_state_slot_release(struct lua_state_slot *slot)
  * ============================================================================ */
 
 #define LUA_CLOSE_GRACE_MS  1000u       /* for a script's own clean-up */
+#define LUA_CLOSE_LIMIT_MS  2000u       /* for the finalizers at its end */
 
 #if defined(ENABLE_BOOT_TESTS)
 volatile uint32_t lua_slm_close_grace_ms_for_test = LUA_CLOSE_GRACE_MS;
+volatile uint32_t lua_slm_close_limit_ms_for_test = LUA_CLOSE_LIMIT_MS;
+void (*volatile lua_slm_pcall_hook_for_test)(void);
 #define LUA_CLOSE_GRACE  lua_slm_close_grace_ms_for_test
+#define LUA_CLOSE_LIMIT  lua_slm_close_limit_ms_for_test
 #else
 #define LUA_CLOSE_GRACE  LUA_CLOSE_GRACE_MS
+#define LUA_CLOSE_LIMIT  LUA_CLOSE_LIMIT_MS
 #endif
 
 /* By the heap tag, which stays while lua_close() runs finalizers;
@@ -1090,24 +1105,61 @@ static struct lua_state_slot *lua_state_slot_by_tag(lua_State *L)
     return &lua_state_slots[(uintptr_t)tag - 1u];
 }
 
+/* Whether the session is seen closed, `ms` ago or longer. */
+static bool lua_session_closed_for(const struct lua_state_slot *slot, uint32_t ms)
+{
+    const uint64_t closed_at = __atomic_load_n(&slot->closed_at, __ATOMIC_RELAXED);
+    return closed_at != 0 &&
+           timer_get_count() - closed_at >= timer_get_frequency() / 1000u * ms;
+}
+
 static void lua_closed_hook(lua_State *L, lua_Debug *ar)
 {
-    const uint64_t closed_at = __atomic_load_n(
-        &lua_state_slot_by_tag(L)->closed_at, __ATOMIC_RELAXED);
-    if (closed_at == 0) {
+    const struct lua_state_slot *slot = lua_state_slot_by_tag(L);
+    if (!lua_session_closed_for(slot, 0)) {
         return;     /* another CPU just set the hook, and this not visible yet */
     }
     if (ar->event != LUA_HOOKCOUNT) {
         lua_sethook(L, lua_closed_hook, LUA_MASKCOUNT, 1);
         return;
     }
-    if (timer_get_count() - closed_at >=
-        timer_get_frequency() / 1000u * LUA_CLOSE_GRACE) {
+    if (lua_session_closed_for(slot, slot->closing ? LUA_CLOSE_LIMIT
+                                                   : LUA_CLOSE_GRACE)) {
         /* Past the message handler of an xpcall, which could go on for ever:
          * Lua would run it with hooks off. The xpcall restores errfunc. */
         L->errfunc = 0;
         luaL_error(L, "session closed");
     }
+}
+
+/* The linker sends the luaD_pcall() calls of Lua's other files here (--wrap):
+ * pcall and xpcall, and GCTM() for each finalizer. After an error luaD_pcall()
+ * puts allowhook back to what it was on entry, so it has to be on by then, or
+ * a loop around a pcall in a finalizer would go on with hooks off. */
+int __real_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
+                      ptrdiff_t ef);
+int __wrap_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
+                      ptrdiff_t ef);
+
+static void *lua_slm_alloc(void *ud, void *ptr, size_t osize, size_t nsize);
+
+int __wrap_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
+                      ptrdiff_t ef)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    void (*hook)(void) = lua_slm_pcall_hook_for_test;
+    if (hook) hook();
+#endif
+    if (lua_session_runs != 0 && lua_getallocf(L, NULL) == lua_slm_alloc) {
+        const struct lua_state_slot *slot = lua_state_slot_by_tag(L);
+        if (lua_session_closed_for(slot, 0)) {
+            L->allowhook = 1;
+        }
+        if (lua_session_closed_for(slot, LUA_CLOSE_LIMIT)) {
+            G(L)->tobefnz = NULL;
+        }
+    }
+    return __real_luaD_pcall(L, func, u, oldtop, ef);
 }
 
 /* `task` runs the state for the session of `io` (NULL: a session that is
@@ -1351,12 +1403,19 @@ static void lua_msg_drain(lua_State *L)
  * messages. Topics ending in "/*" match any topic with that prefix.
  *
  * Returns a subscription handle (integer >= 1) on success, nil if the
- * Lua subscription pool is full (LUA_MSG_MAX_SUBS).
+ * Lua subscription pool is full (LUA_MSG_MAX_SUBS), or in a finalizer that
+ * runs while the state is closed.
  */
 static int l_msg_subscribe(lua_State *L) {
     if (!L) return 0;
     const char *topic = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
+    if (lua_state_component_idx(L) < 0) {
+        /* lua_slm_close() has given the state's subscriptions back already:
+         * one made now would stay for ever (#1695). */
+        lua_pushnil(L);
+        return 1;
+    }
 
     /* Copy pattern into fixed buffer, compute wildcard metadata */
     char buf[LUA_MSG_TOPIC_LEN];
@@ -4425,6 +4484,14 @@ static int l_hailo_load(lua_State *L)
     return 1;
 }
 
+/* lua_pcall body: an output tensor's bytes as a string. */
+static int lua_hailo_push_output(lua_State *L)
+{
+    const inference_tensor_t *out = lua_touserdata(L, 1);
+    lua_pushlstring(L, out->data, out->n_elems);
+    return 1;
+}
+
 /* slm.hailo.infer(handle, input_string) — see the block comment above. */
 static int l_hailo_infer(lua_State *L)
 {
@@ -4487,8 +4554,15 @@ static int l_hailo_infer(lua_State *L)
         lua_pushnil(L); return 1;
     }
 
-    lua_pushlstring(L, (const char *)out_buf, expected_out);
+    /* Protected: the copy can be larger than what is free in the Lua heap,
+     * and the pages have to be freed then too. */
+    lua_pushcfunction(L, lua_hailo_push_output);
+    lua_pushlightuserdata(L, &out_t);
+    rc = lua_pcall(L, 1, 1, 0);
     pmm_free_pages(out_buf, out_pages);
+    if (rc != LUA_OK) {
+        return lua_error(L);
+    }
     return 1;
 }
 
@@ -5575,7 +5649,11 @@ void lua_slm_close(lua_State *L) {
          * before the state is closed — luaL_unref needs a live state. */
         lua_msg_subs_cleanup(L);
         *(struct lua_state_slot **)lua_getextraspace(L) = NULL;
+        slot->closing = 1;
         lua_close(L);
+        if (slot->closed_at != 0) {     /* objects of dropped finalizers */
+            (void)lua_heap_free_owner(lua_state_slot_owner(slot));
+        }
         /* Last: the slot is what a kill in lua_close() releases by, and
          * giving it back uncounts the state. The shared heap is reset only
          * with the last state: with Lua-defined tasks (#208) several are

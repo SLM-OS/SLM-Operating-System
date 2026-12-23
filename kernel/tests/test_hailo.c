@@ -41,6 +41,10 @@
 #define HAILO_TEST_HELPERS_PERMITTED 1
 #include "inference_device_hailo_test_helpers.h"
 extern int inference_device_hailo_register(void);
+#include "lua_slm.h"
+#include "pmm.h"
+#include "../lib/lua/src/lua.h"
+#include "../lib/lua/src/lauxlib.h"
 #include "test_harness.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -7800,6 +7804,48 @@ static void test_inf_hailo_run_happy_path_via_auto_advance(void)
     TEST_ASSERT_EQUAL_INT(INF_OK, inference_run(dev, h, &in, &out));
 }
 
+static bool lua_infer_no_memory(void)
+{
+    return true;
+}
+
+/* slm.hailo.infer without Lua memory for the result: the script gets the
+ * error, and the output buffer's pages are free again. */
+static void test_inf_hailo_lua_infer_frees_output_on_oom(void)
+{
+    struct inference_device *dev = hailo_backend_ready();
+    TEST_ASSERT_NOT_NULL(dev);
+
+    uint8_t blob[512];
+    size_t  n = build_test_hef(blob, sizeof(blob));
+    inference_model_handle_t h;
+    TEST_ASSERT_EQUAL_INT(INF_OK, inference_load_model(dev, blob, n, &h));
+    mock_vdma_auto_advance = true;
+
+    lua_State *L = lua_slm_newstate_admin();
+    TEST_ASSERT_NOT_NULL(L);
+    lua_pushinteger(L, (lua_Integer)h);
+    lua_setglobal(L, "H");
+    const bool ok = luaL_dostring(L,
+        "IN = string.rep('a', 128) "
+        "assert(#slm.hailo.infer(H, IN) == 32) "
+        "collectgarbage()") == LUA_OK;     /* or Lua finds the same string */
+    const bool ready = luaL_loadstring(L, "return slm.hailo.infer(H, IN)") == LUA_OK;
+
+    const size_t before = pmm_get_free_pages();
+    lua_slm_alloc_fail_for_test = lua_infer_no_memory;
+    const int rc = lua_pcall(L, 0, 0, 0);
+    lua_slm_alloc_fail_for_test = NULL;
+    const size_t after = pmm_get_free_pages();
+    lua_slm_close(L);
+
+    uart_printf("  hailo lua infer: rc=%d leaked_pages=%d\n", rc,
+                (int)((long)before - (long)after));
+    TEST_ASSERT_TRUE_MESSAGE(ok && ready, "slm.hailo.infer failed with memory");
+    TEST_ASSERT_TRUE_MESSAGE(rc == LUA_ERRMEM, "no memory error");
+    TEST_ASSERT_TRUE_MESSAGE(before == after, "the output buffer leaked");
+}
+
 /* #338 regression: when the HEF has boundary pads (has_stream_info=true
  * on input + output), load_model allocates slot-lifetime boundary
  * tensors + desc lists and binds their IOVAs to firmware via the
@@ -8706,6 +8752,7 @@ int test_suite_hailo(void)
     RUN_TEST(test_inf_hailo_run_rejects_wrong_dtype);
     RUN_TEST(test_inf_hailo_run_rejects_size_mismatch);
     RUN_TEST(test_inf_hailo_run_happy_path_via_auto_advance);
+    RUN_TEST(test_inf_hailo_lua_infer_frees_output_on_oom);
     RUN_TEST(test_inf_hailo_run_reuses_load_boundary_iovas);
     RUN_TEST(test_inf_hailo_free_releases_slot);
     RUN_TEST(test_inf_hailo_load_refuses_no_output_pad);

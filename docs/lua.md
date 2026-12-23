@@ -63,9 +63,21 @@ A script started from a telnet or SSH session ends when the client disconnects
 `slm.try_getc()` and `slm.sleep()` raise `session closed`, and
 `slm.read_line()` returns `nil`. After that second every Lua instruction raises
 `session closed`, so a script that catches the error, or never reads input,
-ends too. That holds for `__gc` and `__close` functions as well. An `xpcall`
-message handler gets the error that `slm.try_getc()` or `slm.sleep()` raises in
-the first second, but not the later one.
+ends too. That holds for `__close` functions as well.
+
+An `xpcall` message handler gets the error that `slm.try_getc()` or
+`slm.sleep()` raises in the first second. It is not called for the later one,
+which stops the script for good.
+
+`__gc` functions (finalizers) that run when the script has ended may go on
+until two seconds after the disconnect. Then the running one is stopped, and
+those that have not started are dropped: Lua never calls them. SLM-OS frees
+what the script and its session hold in any case: its memory, its
+subscriptions, the file of an unfinished `xput`. What belongs to the whole
+system stays as the script left it, as after any other script: loaded and
+pinned models, model sessions, Hailo slots, tasks, servers and settings. A
+script that must undo such a change should do it in the first second, not in a
+finalizer.
 
 Two limits remain:
 
@@ -219,7 +231,7 @@ moved (`SCHED_AFFINITY_TRANSIT_US`).
 |----------|---------|-------------|
 | `slm.msg_publish(topic, data)` | safe | Publish; returns the number of subscribers that took the message |
 | `slm.msg_publish_priority(topic, data, prio)` | safe | The same with a priority, 0 (normal) to 255 |
-| `slm.msg_subscribe(topic, fn)` | safe | Call `fn(topic, data)` for each message; returns a handle (≥ 1) or `nil` |
+| `slm.msg_subscribe(topic, fn)` | safe | Call `fn(topic, data)` for each message; returns a handle (≥ 1), or `nil` if none is free or in a finalizer that runs when the script has ended |
 | `slm.msg_unsubscribe(handle)` | safe | `true`, or `false` for an unknown handle |
 | `slm.msg_drain()` | safe | Dispatch pending callbacks now |
 | `slm.telemetry_publish(topic, data)` | safe | Alias of `msg_publish` |

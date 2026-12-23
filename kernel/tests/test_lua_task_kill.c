@@ -1600,6 +1600,7 @@ static void test_lua_callback_oom(void)
  */
 #define SC_WAIT_S     10u
 #define SC_MAX_TASKS  5u
+#define SC_LIMIT_MS   4000u             /* finalizers may take 2000 */
 
 struct sc_run {
     const char *cmd;
@@ -1649,7 +1650,8 @@ static void sc_write(struct shell_io *io, const char *buf, size_t len)
         r->out[r->out_len + 1u] = '\0';
         r->out[r->out_len++] = buf[i];
     }
-    if (len > 0 && buf[0] == 'z') {     /* print('z'): a C call that sleeps */
+    /* print('z') and print({}): C calls that sleep. */
+    if (len > 0 && (buf[0] == 'z' || (len > 5 && strncmp(buf, "table", 5) == 0))) {
         task_sleep_ms(300);
     }
 }
@@ -1887,6 +1889,30 @@ static void test_session_closed_scripts(void)
                       "{ __gc = function() while true do end end }) "
                       "print('go')\n" },
 
+        /* Finalizers whose number, or whose error handling, must not make the
+         * end take longer than SC_LIMIT_MS (group 'D'). */
+        { 'D', "gc_400", "lua -e \"X = {} for i = 1, 400 do "
+                      "X[i] = setmetatable({}, { __gc = function() "
+                      "while true do end end }) end print('go')\"", NULL },
+        { 'D', "gc_pcall_loop", "lua -e \"X = setmetatable({}, "
+                      "{ __gc = function() print('go') while true do "
+                      "pcall(function() while true do end end) end end })\"",
+                      NULL },
+        { 'D', "gc_pcall_nested", "lua -e \"local function f(n) while true do "
+                      "if n > 0 then pcall(f, n - 1) else print('go') "
+                      "while true do end end end end "
+                      "X = setmetatable({}, { __gc = function() f(40) end })\"",
+                      NULL },
+        /* print() of a table sleeps for 300 ms, and runs no Lua code where the
+         * hook could raise. */
+        { 'E', "gc_c_40", "lua -e \"X = {} for i = 1, 40 do "
+                      "X[i] = setmetatable({}, { __gc = print }) "
+                      "end print('go')\"", NULL },
+        { 'F', "gc_makes_new", "lua -e \"T = {} function F() while true do "
+                      "T[#T + 1] = setmetatable({}, { __gc = F }) end end "
+                      "setmetatable({}, { __gc = F }) print('go') "
+                      "collectgarbage()\"", NULL },
+
         /* Time spent in C calls that sleep and don't look at the session, and
          * in commands. */
         { 'S', "c_sleep", "lua -e \"print('go') while true do pcall(print, 'z') "
@@ -1915,6 +1941,7 @@ static void test_session_closed_scripts(void)
     uint32_t bad_start = 0;
     uint32_t stuck = 0;
     uint32_t handlers = 0;
+    uint32_t late = 0;
     uint32_t n;                         /* cases in this group */
     for (uint32_t first = 0; first < count; first += n) {
         const char group = cases[first].group;
@@ -1938,13 +1965,15 @@ static void test_session_closed_scripts(void)
             const char *name = cases[first + i].name;
             const bool ended = sc_finish(r);
             const uint64_t end = ended ? r->end_count : timer_get_count();
+            const uint32_t ms =
+                (uint32_t)((end - t0) * 1000u / timer_get_frequency());
+            late += group >= 'D' && group <= 'F' && ms > SC_LIMIT_MS ? 1u : 0u;
             bad_start += started[i] ? 0u : 1u;
             stuck += ended ? 0u : 1u;
             const bool handler_ran = strstr(r->out, "BAD") != NULL;
             handlers += handler_ran ? 1u : 0u;
             uart_printf("  session-closed %s: started=%d ended=%d after %u ms%s\n",
-                        name, started[i], ended,
-                        (uint32_t)((end - t0) * 1000u / timer_get_frequency()),
+                        name, started[i], ended, ms,
                         handler_ran ? " handler ran" : "");
             if (!started[i]) {
                 uart_printf("  session-closed %s: output: %s\n", name, r->out);
@@ -1955,6 +1984,8 @@ static void test_session_closed_scripts(void)
     TEST_ASSERT_TRUE_MESSAGE(bad_start == 0, "a script did not start");
     TEST_ASSERT_TRUE_MESSAGE(stuck == 0, "a session task went on running after "
                                          "its client was gone (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(late == 0, "finalizers went on for longer than "
+                                        "they may (#1695)");
     TEST_ASSERT_TRUE_MESSAGE(handlers == 0, "the hook's error went to a message "
                                             "handler (#1695)");
     /* Also that lua-admin gave the shell lock back. */
@@ -1968,6 +1999,88 @@ static void test_session_closed_scripts(void)
                                             TEST_WAIT_S(2)) >= 0,
                              "the shell lock stayed held");
     lk_end("session_closed", 0, 0, 0, &base);
+}
+
+/*
+ * A script holds one of each thing that it or its session owns (Lua memory,
+ * subscriptions, the file of an `xput`, the shell lock), and has finalizers
+ * that would give them back. The first one that runs does not end, so the
+ * others are dropped. Everything must be free all the same: the next session
+ * takes the same again, for more rounds than there are wildcard places (8) or
+ * file handles (4).
+ */
+#define SH_ROUNDS  5u
+
+static void sh_end(void)
+{
+    lua_slm_close_grace_ms_for_test = 1000;
+    lua_slm_close_limit_ms_for_test = 2000;
+    (void)shell_execute("rm /mnt/files/sc_held");
+}
+
+static void test_session_closed_frees_all(void)
+{
+    static const char script[] =
+        "lua-admin -e \"M = string.rep('m', 200000) "
+        "local h = { slm.msg_subscribe('/sh/a', print), "
+        "slm.msg_subscribe('/sh/b/*', print), slm.msg_subscribe('/sh/c/*', print) } "
+        "assert(#h == 3) "
+        "assert(slm.shell_exec('xput begin /mnt/files/sc_held 4') == 0) "
+        "X = setmetatable({}, { __gc = function() print('RAN') "
+        "slm.shell_exec('xput abort') M = nil "
+        "for i = 1, 3 do slm.msg_unsubscribe(h[i]) end end }) "
+        "Y = setmetatable({}, { __gc = function() while true do end end }) "
+        "print('go')\"";
+    sc_setup();
+    struct lk_usage base;
+    (void)shell_execute("touch /mnt/files/sc_held");
+    lk_begin(&base);
+    lua_slm_close_grace_ms_for_test = 100;
+    lua_slm_close_limit_ms_for_test = 200;
+    uint32_t started = 0, ended = 0, ran = 0;
+    for (uint32_t i = 0; i < SH_ROUNDS; i++) {
+        struct sc_run *r = &sc_runs[0];
+        const bool ok = sc_start(r, script, NULL);
+        if (!ok) {
+            uart_printf("  session-closed frees all: round %u: %s\n", i, r->out);
+        }
+        r->closed = true;
+        started += ok ? 1u : 0u;
+        ended += sc_finish(r) ? 1u : 0u;
+        ran += strstr(r->out, "RAN") != NULL ? 1u : 0u;
+    }
+    sh_end();
+    uart_printf("  session-closed frees all: started=%u ended=%u ran=%u of %u\n",
+                started, ended, ran, SH_ROUNDS);
+    lk_end("session_closed_frees_all", SH_ROUNDS, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(started == SH_ROUNDS,
+                             "a new session could not take the same (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(ended == SH_ROUNDS, "the script went on (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "no finalizer was dropped");
+}
+
+/* A subscription made by a finalizer while its state is closed has no state
+ * to belong to: refused, or it would stay for ever. */
+static void test_lua_subscribe_in_close(void)
+{
+    struct lk_usage base;
+    lk_begin(&base);
+    bool ok = true;
+    for (uint32_t i = 0; i < 40u && ok; i++) {      /* there are 32 entries */
+        lua_State *L = lua_slm_newstate();
+        ok = L && luaL_dostring(L,
+            "local function f() slm.msg_subscribe('/sh/d', print) "
+            "slm.msg_subscribe('/sh/e/*', print) end "
+            "X = setmetatable({}, { __gc = f })") == LUA_OK;
+        lua_slm_close(L);
+    }
+    TEST_ASSERT_TRUE(ok);
+    const bool usable = luaL_dostring(lk_L,
+        "assert(slm.msg_subscribe('/sh/d', print)) "
+        "assert(slm.msg_subscribe('/sh/e/*', print))") == LUA_OK;
+    uart_printf("  subscribe in close: usable=%d\n", usable);
+    lk_end("subscribe_in_close", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(usable, "no subscription left for a new state");
 }
 
 /* What the script sees: the bytes that arrived before the close, then the
@@ -2292,17 +2405,11 @@ static void cp_free_hook(bool state_freed)
     cp_poll();
 }
 
-int __real_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
-                      ptrdiff_t ef);
-int __wrap_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
-                      ptrdiff_t ef);
-int __wrap_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
-                      ptrdiff_t ef)
+static void cp_pcall_hook(void)
 {
     if (cp_task && cp_task == task_current()) {
         cp_poll();
     }
-    return __real_luaD_pcall(L, func, u, oldtop, ef);
 }
 
 static int cp_c_finalizer(lua_State *L)
@@ -2326,8 +2433,10 @@ static int cp_loop_done(lua_State *L)
     return 0;
 }
 
-/* A state with a C finalizer, two in Lua, and with `loop` one that takes
- * seconds. Closed like the REPL's state when its session is over. */
+/* A state with two finalizers in Lua, with `loop` one that takes seconds, and
+ * one in C. The last one made runs first: a poll at its call hooks the call,
+ * and drops the others. Closed like the REPL's state when its session is
+ * over. */
 static bool cp_close_one(bool loop, uint32_t at)
 {
     lua_State *L = lua_slm_newstate();
@@ -2338,12 +2447,13 @@ static bool cp_close_one(bool loop, uint32_t at)
     lua_register(L, "lua_finalizer", cp_lua_finalizer);
     lua_register(L, "loop_done", cp_loop_done);
     const bool ok = luaL_dostring(L,
-        "A = setmetatable({}, { __gc = c_finalizer }) "
         "B = setmetatable({}, { __gc = function() lua_finalizer() end }) "
         "C = setmetatable({}, { __gc = function() pcall(lua_finalizer) end })")
         == LUA_OK && (!loop || luaL_dostring(L,
         "D = setmetatable({}, { __gc = function() "
-        "for i = 1, 100000000 do end loop_done() end })") == LUA_OK);
+        "for i = 1, 100000000 do end loop_done() end })") == LUA_OK) &&
+        luaL_dostring(L,
+        "A = setmetatable({}, { __gc = c_finalizer })") == LUA_OK;
     cp_step = 0;
     cp_at = at;
     cp_task = at == CP_NO_STEP ? NULL : task_current();
@@ -2356,7 +2466,9 @@ static void cp_begin(void)
 {
     cp_c_finalizers = cp_lua_finalizers = cp_loops_done = cp_outlived = 0;
     lua_slm_free_hook_for_test = cp_free_hook;
+    lua_slm_pcall_hook_for_test = cp_pcall_hook;
     lua_slm_close_grace_ms_for_test = 0;    /* the hook raises at once */
+    lua_slm_close_limit_ms_for_test = 0;
 }
 
 static void cp_end(void)
@@ -2364,7 +2476,9 @@ static void cp_end(void)
     cp_task = NULL;
     cp_remote = false;
     lua_slm_free_hook_for_test = NULL;
+    lua_slm_pcall_hook_for_test = NULL;
     lua_slm_close_grace_ms_for_test = 1000;
+    lua_slm_close_limit_ms_for_test = 2000;
 }
 
 static void test_session_closed_poll_in_close(void)
@@ -2497,6 +2611,11 @@ int test_suite_lua_task_kill(void)
     lk_close_all();
     RUN_TEST(test_session_closed_poll_stress);
     cp_end();
+    lk_close_all();
+    RUN_TEST(test_lua_subscribe_in_close);
+    lk_close_all();
+    RUN_TEST(test_session_closed_frees_all);
+    sh_end();
     lk_close_all();
     RUN_TEST(test_session_closed_error);
     RUN_TEST(test_session_closed_only_that_one);
