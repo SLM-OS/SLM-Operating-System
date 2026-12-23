@@ -95,8 +95,7 @@ static void cpu_sample(uint64_t *run0, uint64_t *runall, uint64_t *wall)
 {
     *run0 = *runall = *wall = 0;
 #ifdef CONFIG_AI_SCHEDULER
-    uint32_t n = cpus_online;
-    for (uint32_t c = 0; c < n && c < MAX_CPUS; c++) {
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
         struct cpu_runqueue *rq = sched_cpu_rq(c);
         if (rq == NULL) {
             continue;
@@ -275,9 +274,12 @@ static void hasher_ensure(void)
         WARN("bulk: hash task not created; hashing inline on CPU 0");
         return;
     }
-    uint32_t ncpu = cpus_online;
-    t->cpu_affinity = ncpu > 1 ? (int)(ncpu - 1) : 0;
-    scheduler_add_task(t);
+    t->cpu_affinity = cpu_last_online();
+    if (scheduler_add_task(t) != 0) {       /* that CPU stopped just now */
+        scheduler_terminate_task(t);
+        task_destroy(t);
+        return;                             /* hash inline, as above */
+    }
     hasher_task = t;
 }
 

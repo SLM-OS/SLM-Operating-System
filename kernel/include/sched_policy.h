@@ -53,15 +53,16 @@ struct sched_policy_ops {
     void (*shutdown)(void);
 
     /*
-     * Select a CPU for a new task.
+     * Select a CPU for a new or woken task.
      *
-     * Called from scheduler_add_task() when task->cpu_affinity is
-     * CPU_AFFINITY_ANY. Tasks with explicit affinity bypass this callback.
+     * Called when task->cpu_affinity is CPU_AFFINITY_ANY. Tasks with
+     * explicit affinity bypass this callback.
      *
      * @task: The task being added (read-only except effective_priority)
      *
-     * Returns: Target CPU ID (must be < cpu_count and not isolated,
-     *          unless the task has explicit affinity)
+     * Returns: Target CPU ID, not isolated. A policy need not know which
+     *          CPUs run: for one that does not, or an ID >= cpu_count, the
+     *          scheduler asks the heuristic policy instead (#1692).
      */
     uint32_t (*assign_cpu)(struct task *task);
 

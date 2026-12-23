@@ -24,6 +24,7 @@
 #include "sched.h"
 #include "gic.h"
 #include "timer.h"
+#include "debug.h"
 
 /* ---- Boot entry bridge ---- */
 
@@ -339,9 +340,9 @@ static void ap_entry_64(uint32_t logical_cpu_id)
     timer_percpu_init();
 #endif
 
-    /* Mark CPU online (atomic increment — multiple APs may boot concurrently) */
-    cpu_data[logical_cpu_id].online = true;
-    __atomic_add_fetch(&cpus_online, 1, __ATOMIC_SEQ_CST);
+    /* From here on tasks may be queued to this CPU; scheduler_start() below
+     * finds them. */
+    smp_set_cpu_online(logical_cpu_id, true);
 
     uart_printf("[SMP] CPU %u: online (APIC ID %u)\n",
                 logical_cpu_id, (uint32_t)cpu_data[logical_cpu_id].mpidr);
@@ -517,7 +518,15 @@ void smp_init(void)
     for (uint32_t i = 1; i < cpu_count; i++) {
         uint8_t apic_id = acpi_get_cpu_apic_id(i);
         uart_printf("[SMP] Booting CPU %u (APIC ID %u)...\n", i, apic_id);
-        boot_ap(i, apic_id);
+        int rc = boot_ap(i, apic_id);
+        /* The trampoline's flag comes before ap_entry_64() marks the CPU
+         * online: wait for that, up to about 1 s. */
+        for (uint32_t ms = 0; rc == 0 && ms < 1000 && !cpu_is_online(i); ms++) {
+            delay_ms(1);
+        }
+        if (!cpu_is_online(i)) {
+            WARN("CPU %u did not start; it gets no tasks", i);
+        }
     }
 
     uart_printf("[SMP] %u/%u CPUs online\n", cpus_online, cpu_count);
@@ -572,6 +581,7 @@ uint64_t cpu_get_current_el(uint32_t cpu)
 
 void psci_cpu_off(void)
 {
+    smp_set_cpu_online(cpu_id(), false);    /* as on ARM64 (#1692) */
     __asm__ volatile("cli; hlt");
     while (1);
 }

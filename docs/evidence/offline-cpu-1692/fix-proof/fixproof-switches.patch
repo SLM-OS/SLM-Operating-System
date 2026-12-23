@@ -1,0 +1,177 @@
+diff --git a/kernel/include/smp.h b/kernel/include/smp.h
+index 0b91555c..8a2ea034 100644
+--- a/kernel/include/smp.h
++++ b/kernel/include/smp.h
+@@ -89,6 +89,9 @@ static inline bool cpu_is_online(uint32_t cpu)
+     return cpu < cpu_count && cpu_data[cpu].online;
+ }
+ 
++extern volatile uint32_t fp1692;    /* TEMPORARY: fix-proof, never committed */
++#define FP_ON(bit, cpu) ((fp1692 & (bit)) ? (cpu) < cpu_count : cpu_is_online(cpu))
++
+ /* The highest running CPU: for a task that should stay off CPU 0 if it can. */
+ static inline uint32_t cpu_last_online(void)
+ {
+diff --git a/kernel/sched/sched.c b/kernel/sched/sched.c
+index d1e6f2e4..a93432a8 100644
+--- a/kernel/sched/sched.c
++++ b/kernel/sched/sched.c
+@@ -1354,8 +1354,10 @@ static void enqueue_task(struct task *task, uint32_t cpu)
+ /* `cpu` if it is running, else one the heuristic picks, which looks at
+  * running CPUs only. For unpinned tasks: a policy may name a CPU that is not
+  * running (the AI models do not know which are) or one out of range. */
++volatile uint32_t fp1692 __attribute__((used, section(".data"))) = 0xA5A50000u;
+ static uint32_t running_cpu_for(struct task *task, uint32_t cpu)
+ {
++    if (fp1692 & 1u) { return cpu; }
+     return cpu_is_online(cpu) ? cpu : sched_policy_heuristic.assign_cpu(task);
+ }
+ 
+@@ -1364,7 +1366,7 @@ int scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
+     if (!task || task->state != TASK_READY) {
+         return -1;
+     }
+-    if (!cpu_is_online(cpu)) {
++    if (!FP_ON(16u, cpu)) {
+         WARN("sched: task '%s' (id %u) not started: CPU %u is not running",
+              task->name, task->id, cpu);
+         return -1;
+@@ -1378,7 +1380,7 @@ void scheduler_wake_task_on(struct task *task, uint32_t cpu)
+     if (!task || task->state != TASK_READY || cpu >= cpu_count) {
+         return;
+     }
+-    if (task->cpu_affinity == CPU_AFFINITY_ANY) {
++    if (task->cpu_affinity == CPU_AFFINITY_ANY && !(fp1692 & 1024u)) {
+         cpu = running_cpu_for(task, cpu);
+     }
+     enqueue_task(task, cpu);
+@@ -1411,7 +1413,7 @@ static uint32_t least_loaded_cpu(uint32_t fallback, uint32_t *out_sum,
+     uint32_t sum = 0;
+     uint32_t n = 0;
+     for (uint32_t c = 0; c < cpu_count; c++) {
+-        if ((sched.isolated_cores & (1U << c)) || !cpu_is_online(c)) {
++        if ((sched.isolated_cores & (1U << c)) || !FP_ON(2u, c)) {
+             continue;
+         }
+         uint32_t r = cpu_rq(c)->ready_count;
+@@ -1553,6 +1555,7 @@ void scheduler_wake_task(struct task *task)
+     if (!task || task->state != TASK_READY) {
+         return;
+     }
++    if (fp1692 & 256u) { (void)scheduler_add_task(task); return; }
+     scheduler_wake_task_on(task, place_task(task));
+ }
+ 
+@@ -1872,7 +1875,7 @@ static void swo_diag_migrate_running(struct task *task, uint32_t target_cpu);
+  * need not wait for it. */
+ static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
+ {
+-    if (!task || !cpu_is_online(target_cpu)) {
++    if (!task || !FP_ON(32u, target_cpu)) {
+         return -1;
+     }
+ 
+@@ -3019,7 +3022,7 @@ void sched_rebalance_tick(uint32_t cpu)
+         }
+         /* Only a running CPU receives. One that stopped may still give: what
+          * waits on its queue is taken off it, as a thief would. */
+-        if (ready < min_ready && cpu_is_online(i)) {
++        if (ready < min_ready && FP_ON(128u, i)) {
+             min_ready = ready;
+             idle_cpu = i;
+         }
+@@ -3926,7 +3929,7 @@ int sched_set_task_affinity(struct task *task, uint32_t cpu)
+     }
+ 
+     /* Validate CPU (CPU_AFFINITY_ANY is a special value) */
+-    if (cpu != CPU_AFFINITY_ANY && !cpu_is_online(cpu)) {
++    if (cpu != CPU_AFFINITY_ANY && !FP_ON(64u, cpu)) {
+         return -1;
+     }
+ 
+diff --git a/kernel/sched/sched_heuristic.c b/kernel/sched/sched_heuristic.c
+index 55058b2d..d8a1d7c9 100644
+--- a/kernel/sched/sched_heuristic.c
++++ b/kernel/sched/sched_heuristic.c
+@@ -86,7 +86,7 @@ static uint32_t find_target_cpu(void)
+     for (uint32_t i = 0; i < cpu_count; i++) {
+         uint32_t cpu = (start + i) % cpu_count;
+ 
+-        if ((isolated & (1U << cpu)) || !cpu_is_online(cpu)) {
++        if ((isolated & (1U << cpu)) || !FP_ON(4u, cpu)) {
+             continue;
+         }
+ 
+@@ -122,7 +122,7 @@ static uint32_t find_performance_cpu(void)
+     int found_perf_core = 0;
+ 
+     for (uint32_t cpu = 1; cpu < cpu_count; cpu++) {
+-        if ((isolated & (1U << cpu)) || !cpu_is_online(cpu)) {
++        if ((isolated & (1U << cpu)) || !FP_ON(8u, cpu)) {
+             continue;
+         }
+ 
+diff --git a/kernel/sched/smp.c b/kernel/sched/smp.c
+index 2e8dddb4..b31dd2f1 100644
+--- a/kernel/sched/smp.c
++++ b/kernel/sched/smp.c
+@@ -347,7 +347,7 @@ int psci_affinity_info(uint64_t target_mpidr)
+ void psci_cpu_off(void)
+ {
+     /* No task may be placed here from now on (#1692). */
+-    smp_set_cpu_online(cpu_id(), false);
++    if (!(fp1692 & 512u)) { smp_set_cpu_online(cpu_id(), false); }
+     psci_call(PSCI_CPU_OFF, 0, 0, 0);
+ 
+     /* Should not return, but loop if it does */
+@@ -539,6 +539,8 @@ void secondary_init(uint32_t logical_cpu_id)
+      * (STLR) orders cpu_data[].online and everything before it ahead of
+      * the flag that boot_secondary polls with a load-acquire. From here on
+      * tasks may be queued to this CPU; scheduler_start() below finds them. */
++    if ((fp1692 & 2048u) && logical_cpu_id == cpu_count - 1u) { for (int i = 0; i < 25; i++) { timer_busy_wait_us(100000u); } }
++    if ((fp1692 & 4096u) && logical_cpu_id == cpu_count - 1u) { for (;;) { __asm__ volatile("wfi"); } }
+     smp_set_cpu_online(logical_cpu_id, true);
+     __atomic_store_n(&cpu_boot_flag[logical_cpu_id], 1, __ATOMIC_RELEASE);
+     __asm__ volatile("dsb sy" ::: "memory");
+diff --git a/kernel/src/bench_kernel.c b/kernel/src/bench_kernel.c
+index 5a549c5a..0f14c045 100644
+--- a/kernel/src/bench_kernel.c
++++ b/kernel/src/bench_kernel.c
+@@ -178,7 +178,7 @@ int bench_ctx_run(uint32_t cpu, uint32_t iters, uint32_t timeout_ms,
+         return BENCH_ERR_BUSY;
+     }
+     *out = (struct bench_ctx_result){ .cpu = cpu };
+-    if (!cpu_is_online(cpu)) {
++    if (!(fp1692 & 16384u) && !cpu_is_online(cpu)) {
+         ctx.active = 0;
+         return BENCH_ERR_OFFLINE;
+     }
+diff --git a/kernel/tests/test_sched_lifecycle.c b/kernel/tests/test_sched_lifecycle.c
+index a77bcde8..f25a3f25 100644
+--- a/kernel/tests/test_sched_lifecycle.c
++++ b/kernel/tests/test_sched_lifecycle.c
+@@ -2853,9 +2853,24 @@ static void nr_nop(void *arg)
+     (void)arg;
+ }
+ 
++static void nr_fault(void *arg)
++{
++    (void)arg;
++    *(volatile uint32_t *)0xdead00000000ull = 1;
++}
++
+ /* The highest running CPU other than CPU 0, where the test task runs. */
+ static bool nr_pick_cpu(void)
+ {
++    static bool faulted;
++    if ((fp1692 & 8192u) && !faulted) {
++        faulted = true;
++        struct task *t = task_create("nr_fault", nr_fault, NULL);
++        uint32_t c = cpu_last_online();
++        (void)scheduler_add_task_to_cpu(t, c);
++        sleep_ms(300);
++        uart_printf("  not-running fault: cpu%u online=%u cpus_online=%u\n", c, cpu_is_online(c), cpus_online);
++    }
+     nr_off = cpu_last_online();
+     return nr_off != 0 && cpu_id() == 0;
+ }

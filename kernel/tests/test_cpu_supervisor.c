@@ -98,7 +98,7 @@ static void test_get_stats_null_safe(void)
 
 #if defined(CPU_SUPERVISOR_TEST_HOOKS)
 
-#define SV_CPU          (cpu_count - 1u)    /* the CPU these tests keep busy or turn off */
+#define SV_CPU          cpu_last_online()   /* the CPU these tests keep busy or turn off */
 #define SV_TASKS        2u
 #define SV_TICKS        (3u * SUPERVISOR_TEST_THRESHOLD)
 #define SV_WAIT_MS      2000u
@@ -427,11 +427,37 @@ static void test_resurrect_already_on_keeps_queue(void)
     TEST_ASSERT_EQUAL_INT(1, attempts);
 }
 
+/* Takes its CPU down once sv_release is set, and what is queued with it. */
 static void sv_off_task(void *arg)
 {
     (void)arg;
     (void)irq_save();
+    sv_holding = 1;
+    while (!sv_release) {
+        timer_busy_wait_us(10);
+    }
+    sv_holding = 0;
     psci_cpu_off();
+}
+
+static struct task *sv_spawn_off_task(uint32_t cpu)
+{
+    sv_holding = 0;
+    sv_release = 0;
+    struct task *t = sv_spawn(sv_off_task, 0, cpu);
+    return t && sv_wait_set(&sv_holding) ? t : NULL;
+}
+
+/* Let it go; the PSCI state after that. */
+static int sv_turn_off(uint32_t cpu)
+{
+    int state = PSCI_AFF_ON;
+    sv_release = 1;
+    for (uint32_t ms = 0; ms < SV_WAIT_MS && state != PSCI_AFF_OFF; ms++) {
+        sleep_ms(1);
+        state = psci_affinity_info(cpu_logical_map[cpu]);
+    }
+    return state;
 }
 
 /* Free the slot of a task that went down with its CPU. */
@@ -456,18 +482,14 @@ static void test_supervisor_restarts_cpu_that_is_off(void)
     struct cpu_supervisor_stats s0, s1;
 
     int state0 = psci_affinity_info(mpidr);
-    struct task *off = sv_spawn(sv_off_task, 0, cpu);
+    struct task *off = sv_spawn_off_task(cpu);
     TEST_ASSERT_NOT_NULL(off);
-    int state1 = PSCI_AFF_ON;
-    for (uint32_t ms = 0; ms < SV_WAIT_MS && state1 != PSCI_AFF_OFF; ms++) {
-        sleep_ms(1);
-        state1 = psci_affinity_info(mpidr);
-    }
+    /* Tasks waiting on the CPU when it dies: lost, as before #1686. */
+    bool spawned = sv_spawn_busy(cpu);
+    int state1 = sv_turn_off(cpu);
     TEST_ASSERT_EQUAL_INT(PSCI_AFF_ON, state0);
     TEST_ASSERT_EQUAL_INT(PSCI_AFF_OFF, state1);
 
-    /* Tasks queued to the dead CPU: lost, as before #1686. */
-    bool spawned = sv_spawn_busy(cpu);
     cpu_supervisor_get_stats(&s0);
     cpu_supervisor_seed_for_test();
     uint32_t ticks = 0;
@@ -514,6 +536,85 @@ static void test_supervisor_restarts_cpu_that_is_off(void)
     TEST_ASSERT_EQUAL_INT(online0, cpus_online);
 }
 
+/* #1692: while a CPU is off no task goes there, and one queued between its
+ * restart and its first schedule() runs. */
+#define SV_UNPINNED  16u
+#define SV_NOWHERE   0xFFu
+static volatile uint32_t sv_ran_on[SV_UNPINNED];
+
+static void sv_where_task(void *arg)
+{
+    sv_ran_on[(uintptr_t)arg] = cpu_id();
+}
+
+static void test_cpu_that_is_off_gets_no_tasks(void)
+{
+    const uint32_t cpu = cpu_last_online();
+    if (cpu == 0) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU");
+    }
+    const uint32_t online0 = cpus_online;
+    struct task *old_idle = sched_cpu_rq(cpu)->idle_task;
+    struct task *off = sv_spawn_off_task(cpu);
+    TEST_ASSERT_NOT_NULL(off);
+    int state = sv_turn_off(cpu);
+    TEST_ASSERT_EQUAL_INT(PSCI_AFF_OFF, state);
+
+    bool online1 = cpu_is_online(cpu);
+    uint32_t count1 = cpus_online;
+    for (uint32_t i = 0; i < SV_UNPINNED; i++) {
+        sv_ran_on[i] = SV_NOWHERE;
+        struct task *t = task_create("sv_any", sv_where_task, (void *)(uintptr_t)i);
+        if (t) {
+            (void)scheduler_add_task(t);
+        }
+    }
+    uint32_t ran = 0;
+    for (uint32_t ms = 0; ms < SV_WAIT_MS && ran < SV_UNPINNED; ms++) {
+        sleep_ms(1);
+        ran = 0;
+        for (uint32_t i = 0; i < SV_UNPINNED; i++) {
+            ran += sv_ran_on[i] != SV_NOWHERE ? 1u : 0u;
+        }
+    }
+    struct task *pin = task_create("sv_pin", sv_where_task, NULL);
+    TEST_ASSERT_NOT_NULL(pin);
+    task_set_affinity(pin, cpu);
+    int refused = scheduler_add_task(pin);
+    int pin_queued = sched_test_find_queued(pin);
+    if (refused != 0) {
+        scheduler_terminate_task(pin);
+        task_destroy(pin);
+    }
+
+    /* The boot flag is set before the CPU's first schedule(). */
+    int rc = cpu_supervisor_resurrect(cpu);
+    bool online2 = cpu_is_online(cpu);
+    bool spawned = sv_spawn_busy(cpu);
+    uint32_t alive = sv_count_progressing();
+    sv_finish_busy(cpu);
+    sv_bury(off);
+    if (sched_cpu_rq(cpu)->idle_task != old_idle) {
+        sv_bury(old_idle);
+    }
+
+    uart_printf("[SV] no tasks while off: cpu%u online=%u cpus_online %u->%u->%u, "
+                "unpinned ran=%u of %u, pinned add=%d queued=%d; restart=%d "
+                "online=%u progressing=%u of %u\n", cpu, online1 ? 1u : 0u,
+                online0, count1, cpus_online, ran, SV_UNPINNED, refused,
+                pin_queued, rc, online2 ? 1u : 0u, alive, SV_TASKS);
+    TEST_ASSERT_FALSE(online1);
+    TEST_ASSERT_EQUAL_INT(online0 - 1u, count1);
+    TEST_ASSERT_EQUAL_INT(SV_UNPINNED, ran);
+    TEST_ASSERT_EQUAL_INT(-1, refused);
+    TEST_ASSERT_EQUAL_INT(-1, pin_queued);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_TRUE(online2);
+    TEST_ASSERT_TRUE(spawned);
+    TEST_ASSERT_EQUAL_INT(SV_TASKS, alive);
+    TEST_ASSERT_EQUAL_INT(online0, cpus_online);
+}
+
 #endif /* CPU_SUPERVISOR_TEST_HOOKS */
 
 int test_suite_cpu_supervisor(void)
@@ -527,6 +628,7 @@ int test_suite_cpu_supervisor(void)
     RUN_TEST(test_resurrect_rechecks_under_queue_lock);
     RUN_TEST(test_resurrect_already_on_keeps_queue);
     RUN_TEST(test_supervisor_restarts_cpu_that_is_off);
+    RUN_TEST(test_cpu_that_is_off_gets_no_tasks);
 #endif
     RUN_TEST(test_resurrect_rejects_cpu_zero);
     RUN_TEST(test_resurrect_rejects_out_of_range);

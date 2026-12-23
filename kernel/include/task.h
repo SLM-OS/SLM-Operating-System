@@ -1061,7 +1061,7 @@ bool task_block_begin(struct task *self, uint8_t kind, void *obj);
  * Leave a wait (#1147). Called by the waker with the wait's lock held, after
  * unlinking `t`: stores TASK_READY, waits out any inspector
  * (task_wait_quiesce) and clears wait_kind / wait_obj; the caller then
- * queues `t` (scheduler_add_task*). Must be called before the wait's lock
+ * queues `t` (scheduler_wake_task*). Must be called before the wait's lock
  * is released.
  */
 void task_wake_locked(struct task *t);
