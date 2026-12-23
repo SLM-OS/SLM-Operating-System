@@ -18,6 +18,7 @@
 #include "../include/task.h"   /* struct task, task_create_with_priority, task_destroy */
 #include "../include/sched.h"  /* yield() */
 #include "test_wait.h"
+#include "test_onnx_files.h"
 #include "../include/timer.h"  /* timer_get_count (#1491 test) */
 #include "../lib/lua/src/lua.h"  /* lua_gettop, lua_settop — CORE-H2 test */
 #include "../include/string.h"      /* memcpy (#1199 arena) */
@@ -2645,6 +2646,48 @@ static void test_slm_model_load_non_onnx(void)
 }
 
 /*
+ * #1726, #1395: slm.model_load and slm.model_swap return the reason of a refusal
+ * as a second value, and nothing beside another result. A model whose weights
+ * are in another file has its own code.
+ */
+static void test_slm_model_refusals(void)
+{
+    lua_State *L = test_lua_open_admin();
+    bool written = L != NULL && onnx_refused_write();
+    int mnist = rust_model_load_builtin_mnist();
+    int failed = 0;
+
+    for (size_t i = 0; written && i < ONNX_REFUSED_COUNT; i++) {
+        char code[512];
+        uart_snprintf(code, sizeof(code),
+            "local want, path = '%s', '/mnt/files/%s.onnx'\n"
+            "local r, why = slm.model_load(path)\n"
+            "assert(r == %d and why == want, 'load: ' .. tostring(r) .. ' ' .. tostring(why))\n"
+            "r, why = slm.model_swap(%d, path)\n"
+            "assert(r == %d and why == want, 'swap: ' .. tostring(r) .. ' ' .. tostring(why))",
+            onnx_refused[i].why, onnx_refused[i].name, onnx_refused[i].load_code, mnist,
+            onnx_refused[i].swap_code);
+        failed += lua_slm_dostring(L, code) != 0;
+    }
+    if (L != NULL) {
+        failed += lua_slm_dostring(L,
+            "local r, why = slm.model_load('/mnt/files/missing.onnx')\n"
+            "assert(r == -1 and why == nil)\n"
+            "r, why = slm.model_swap(0, '/mnt/files/missing.onnx')\n"
+            "assert(r == -1 and why == nil)") != 0;
+        test_lua_close(L);
+    }
+
+    /* Assert after cleanup, so a failure can't leak the model or the files. */
+    int unload_rc = rust_model_unload((uint32_t)mnist);
+    onnx_refused_remove();
+    TEST_ASSERT_TRUE(written);
+    TEST_ASSERT_TRUE(mnist >= 0);
+    TEST_ASSERT_EQUAL_INT(0, failed);
+    TEST_ASSERT_EQUAL_INT(0, unload_rc);
+}
+
+/*
  * Test: slm.ipc_stats counters are non-decreasing across messages.
  * Publishing bumps msgs_sent regardless of subscriber count.
  */
@@ -4678,6 +4721,7 @@ int test_suite_lua(void)
     /* #209 model_load */
     RUN_TEST(test_slm_model_load_bad_paths);
     RUN_TEST(test_slm_model_load_non_onnx);
+    RUN_TEST(test_slm_model_refusals);
     RUN_TEST(test_slm_infer_stats);
     /* #55 / PR #917 dynamic-batching Lua bindings */
     RUN_TEST(test_slm_infer_batch_status_shape);
