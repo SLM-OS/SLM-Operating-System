@@ -375,6 +375,11 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
         // this check the copy_nonoverlapping below would write past
         // the budget.
         match offset.checked_add(stored_size) {
+            // The pool hands out one block whatever the request (#1395).
+            Some(end) if end > mm::BLOCK_SIZE => {
+                let _ = mm::free(weights);
+                return Err(LoadError::ModelTooLarge);
+            }
             Some(end) if end <= total_weight_size => {}
             _ => {
                 let _ = mm::free(weights);
@@ -382,7 +387,7 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
             }
         }
 
-        // SAFETY: weight_ptr is valid for total_weight_size bytes from
+        // SAFETY: weight_ptr is valid for BLOCK_SIZE bytes from
         // alloc_weights, and the bounds check above confirms
         // [offset, offset + stored_size) fits inside that block.
         unsafe {
@@ -1248,6 +1253,48 @@ pub(crate) mod shape_tests {
                 unload_model(idx).expect("unload");
             }
         }
+    }
+
+    /// #1395: weights that fill one block load; more than that is refused and
+    /// the block after it is untouched. FP16 weights count at their FP32 size,
+    /// and tensors that are not copied do not count.
+    #[test]
+    fn weights_beyond_one_block_are_refused() {
+        crate::mm::model_mem::ensure_pools_for_tests();
+        // The model gets the lower one of two adjacent blocks.
+        let mut blocks: Vec<_> = (0..2).map(|_| mm::alloc_weights(1).expect("alloc")).collect();
+        blocks.sort_by_key(|&h| mm::get_ptr(h).expect("ptr") as usize);
+        let (low, next) = (mm::get_ptr(blocks[0]).unwrap(), mm::get_ptr(blocks[1]).unwrap());
+        assert_eq!(next as usize - low as usize, mm::BLOCK_SIZE);
+        // SAFETY: this test holds the block.
+        unsafe { core::ptr::write_bytes(next, 0x55, mm::BLOCK_SIZE) };
+        mm::free(blocks[0]).expect("free");
+        let free = mm::weight_pool_stats().free_blocks;
+
+        let raw = vec![0xAAu8; mm::BLOCK_SIZE + 8];
+        let mut results = Vec::new();
+        for (ty, size, stored) in [(FLOAT, 4, 4), (FLOAT16, 2, 4), (INT64, 8, 8), (UINT8, 1, 0)] {
+            // `load_with` adds a tensor of four bytes before this one.
+            let fits = (mm::BLOCK_SIZE - 4) / if stored == 0 { size } else { stored };
+            for (n, ok) in [(fits, true), (fits + 1, stored == 0)] {
+                let t = init("t", ty, &[n as i64], Some((RAW_DATA, &raw[..n * size])));
+                results.push((ty, n, ok, load_with(t)));
+            }
+        }
+        let first = init("a", FLOAT, &[1 << 18], Some((RAW_DATA, &raw[..1 << 20])));
+        let second = init("b", FLOAT, &[1 << 18], Some((RAW_DATA, &raw[..1 << 20])));
+        results.push((FLOAT, 2 << 18, false, load_with([first, second].concat())));
+        // SAFETY: as above.
+        let intact = unsafe { core::slice::from_raw_parts(next, mm::BLOCK_SIZE) }
+            .iter().all(|&b| b == 0x55);
+        let free_after = mm::weight_pool_stats().free_blocks;
+        mm::free(blocks[1]).expect("free");
+
+        for (ty, n, ok, r) in results {
+            assert_eq!(r, if ok { Ok(()) } else { Err(LoadError::ModelTooLarge) }, "type {} x {}", ty, n);
+        }
+        assert!(intact);
+        assert_eq!(free_after, free, "a refused model keeps no block");
     }
 
     /// FP16 values of every exponent; those below 0.5 used to overflow a

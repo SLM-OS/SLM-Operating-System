@@ -149,7 +149,7 @@ pub enum LoadError {
     AllocInvalidHandle,   // handle no longer names a live block
     AllocInternal,        // allocator precondition violated
     InvalidFormat,
-    ModelTooLarge,        // also: registry full and every model pinned
+    ModelTooLarge,        // weights over one block; registry full, all pinned
     CorruptedData,        // e.g. an initializer whose shape and data disagree
     ExternalData,         // the model keeps weights in a separate file
     InvalidIndex,         // slot not active

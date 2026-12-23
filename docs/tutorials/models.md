@@ -89,9 +89,8 @@ a second file is refused with a message that says so;
 [`../onnx-support.md`](../onnx-support.md) lists what runs. One exception: a
 model with more than 12 nodes or 16 weight tensors loads **truncated, with no
 error** ([#1478](https://github.com/SLM-OS/SLM-Operating-System/issues/1478)),
-so check those counts first. **Keep models
-under 2 MB of weights**: larger ones overrun their memory block
-([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395)).
+so check those counts first. A model with more than 2 MB of weights is
+refused.
 
 ## Step 3: Give it an input
 

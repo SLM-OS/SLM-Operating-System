@@ -160,15 +160,15 @@ a graph input or output counts as 1.
 | Tensor and node name length | 40 bytes, truncated beyond | `NAME_LEN`, `TENSOR_NAME_LEN` |
 | Tensor dimensions | 8 | `MAX_DIMS` |
 | Shapes | static only | dynamic dimensions are not supported |
-| Loaded ONNX models | 8 | `MAX_MODELS` (`loader/registry.rs`); a full registry evicts the least recently used unpinned model, and `ModelTooLarge` means every slot is pinned |
+| Loaded ONNX models | 8 | `MAX_MODELS` (`loader/registry.rs`); a full registry evicts the least recently used unpinned model, and `ModelTooLarge` can mean that every slot is pinned |
 | Weights per model | one 2 MB weight-pool block | `alloc_weights` returns one block whatever the request ([`model-memory.md`](model-memory.md)) |
 | Workspace per model | one 2 MB workspace-pool block | sized at 25 % of the weights, at least 64 KB, within that block |
 
-**Do not load an ONNX model with more than 2 MB of weights.** The loader copies
-every initializer into the single 2 MB block, checking only against the
-model's own total, so a larger model writes past its block
-([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395), open).
-MNIST needs 24 KB.
+**A model whose weights exceed one 2 MB block is refused** (`ModelTooLarge`; the
+shell prints the parse-error message) since #1726. FP16 weights count at their
+FP32 size. Before, the weights were written past the end of the block
+([#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395)). MNIST
+needs 24 KB.
 
 **A model over the node or initializer limit loads truncated, with no error.**
 The parser skips nodes past 16 and initializers past 16, and the graph keeps
