@@ -190,13 +190,14 @@ impl LoadedSlm {
     pub fn rope_table(&self, max_pos: usize) -> Result<crate::inference::ops_transformer::RopeTable, &'static str> {
         use crate::inference::ops_transformer::{RopePairing, RopeTable};
         let f = self.rope_freq_factors()?;
-        Ok(RopeTable::with_factors(
+        RopeTable::with_factors(
             self.info.head_dim as usize,
             max_pos,
             self.info.rope_freq_base,
             RopePairing::for_arch(self.info.architecture),
             f.as_deref(),
-        ))
+        )
+        .ok_or(crate::slm::session::NO_ROPE_MEMORY)
     }
 
     /// Look up a tensor descriptor by name. Linear scan over the

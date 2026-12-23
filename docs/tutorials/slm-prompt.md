@@ -240,6 +240,14 @@ on the 128-token test model):
 [slm] context full: `slm reset` for a fresh conversation, or `slm launch --ctx` larger
 ```
 
+The KV cache for `--ctx` must also fit the free Rust heap. If it doesn't,
+`slm launch` prints `slm launch: session_open failed (model not loaded,
+session table full, or KV cache OOM)` and opens nothing. A prompt that finds
+no memory for its buffers prints `[slm] not enough memory for the prompt's
+buffers` and fails with `rc=-1`; the session stays open. In both cases lower
+`--ctx` or `slm close` another session. Sizes:
+[`../troubleshooting.md`](../troubleshooting.md).
+
 ## Telemetry
 
 `slm stats` reads a block the decode writes once per step and never waits on, so
@@ -371,7 +379,7 @@ The `stop=` field of the summary line gives the reason:
 | `max` | Reached `--max`. |
 | `stopped` | `slm stop` or Ctrl-C. |
 | `ctx-full` | The context is full, or the prompt didn't fit and nothing ran. |
-| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. |
+| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. Also after a failed GPU step when the CPU's KV cache doesn't fit the Rust heap: a console line says so, and the next prompt starts a new conversation on the CPU. |
 | `empty` | The prompt text was empty; nothing ran. |
 
 `callback` (the token consumer asked to stop, which the runner's bus path can
