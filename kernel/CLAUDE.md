@@ -929,7 +929,10 @@ above the RAM identity map). `pmm_collect_reserves`
 appends the blob's page-aligned range (`dtb_get_blob_range()`: address
 and `totalsize`, rejected above `DTB_MAX_BLOB_SIZE`, 2 MB) to the carve
 list on every boot path that passes the blob to `dtb_parse` (Pi 5's
-`x0`-NULL scan fallback does not, #1277; QEMU hands over no DTB), and
+`x0`-NULL scan fallback does not, #1277). QEMU enters the ELF with x0 =
+0; `dtb_qemu_find_boot_blob()` copies QEMU's blob from address 0 into the
+kernel's BSS and that copy is what gets parsed (#1788), so its range is
+inside the image and the carve is a no-op there. And
 `pmm_init` ends with a free-list walk that prints `PMM: DTB at ... is
 clear of every free block` or a `[WARN]` with the first overlapping
 block (or, for a rejected header, `PMM: DTB at ... has no usable

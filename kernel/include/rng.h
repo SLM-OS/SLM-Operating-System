@@ -121,6 +121,21 @@ struct rng_stats {
 void rng_get_stats(struct rng_stats *out);
 
 /*
+ * Bytes rng_init absorbed from each firmware seed source: the DTB's
+ * /chosen rng-seed and kaslr-seed and the UEFI stub's EFI_RNG_PROTOCOL
+ * seed, the counts the `[RNG] init:` boot line prints. All zero before
+ * rng_init. The test kernel checks that a QEMU boot got both DTB seeds
+ * (#1788).
+ */
+struct rng_boot_seeds {
+    size_t rng_seed_bytes;
+    size_t kaslr_seed_bytes;
+    size_t efi_seed_bytes;
+};
+
+void rng_boot_seeds(struct rng_boot_seeds *out);
+
+/*
  * Per-architecture hook surface. Implementations live under
  * kernel/arch/{arm64,x86_64}/rng.c. The common path in
  * kernel/src/rng.c never calls these directly outside of rng_init's
