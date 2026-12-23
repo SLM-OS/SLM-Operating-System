@@ -1854,6 +1854,37 @@ static void test_net_driver_has_tx_reap(void)
     }
 }
 
+/* Wait until the device has completed every frame sent so far, so that a
+ * test starts with an empty TX pool. QEMU completes frames when the host
+ * runs its device thread, which no number of polls guarantees (#1163).
+ * The board drivers have no such getter: there it only polls. */
+#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
+static bool net_tx_drained(void *ctx)
+{
+    (void)ctx;
+    net_poll();     /* reaps */
+#if defined(PLATFORM_X86_64)
+    return virtio_net_pci_tx_idle();
+#else
+    return virtio_net_tx_idle();
+#endif
+}
+
+static bool net_wait_tx_drained(void)
+{
+    return test_wait_until("TX pool drained", net_tx_drained, NULL,
+                           TEST_WAIT_S(30)) >= 0;
+}
+#else
+static bool net_wait_tx_drained(void)
+{
+    for (int i = 0; i < 32; i++) {
+        net_poll();
+    }
+    return true;
+}
+#endif
+
 /*
  * Test: send() returns promptly without spinning for completion (#204).
  *
@@ -1873,6 +1904,8 @@ static void test_net_send_returns_quickly(void)
     }
 
     const struct net_driver *drv = net_get_driver();
+    TEST_ASSERT_MESSAGE(net_wait_tx_drained(),
+                        "the device did not complete the frames already sent");
     uint8_t frame[64];
     test_net_build_loopback_frame(frame);
 
@@ -1993,20 +2026,6 @@ static void test_net_send_pool_exhaustion(void)
  * slm_netif_output) doesn't advance here. The pool behavior is what
  * we're validating, not lwIP accounting.
  */
-#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
-/* Reap, then: has the device completed every frame sent so far? */
-static bool net_tx_drained(void *ctx)
-{
-    (void)ctx;
-    net_poll();
-#if defined(PLATFORM_X86_64)
-    return virtio_net_pci_tx_idle();
-#else
-    return virtio_net_tx_idle();
-#endif
-}
-#endif
-
 static void test_net_burst_8_sends_async(void)
 {
     if (!net_is_up()) {
@@ -2020,17 +2039,8 @@ static void test_net_burst_8_sends_async(void)
      * first so frames from earlier tests do not hold slots. */
     TEST_ASSERT_MESSAGE(drv->tx_depth > 0, "driver must state its TX depth");
     int burst = drv->tx_depth < 8 ? (int)drv->tx_depth : 8;
-#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
-    /* QEMU completes frames when the host runs its device thread, so wait
-     * for the empty pool, not for a number of polls (#1163). */
-    TEST_ASSERT_MESSAGE(test_wait_until("TX pool drained", net_tx_drained,
-                                        NULL, TEST_WAIT_S(30)) >= 0,
+    TEST_ASSERT_MESSAGE(net_wait_tx_drained(),
                         "the device did not complete the frames already sent");
-#else
-    for (int i = 0; i < 32; i++) {
-        net_poll();
-    }
-#endif
     uint8_t frame[64];
     test_net_build_loopback_frame(frame);
 
