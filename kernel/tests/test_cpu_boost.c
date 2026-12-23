@@ -2185,13 +2185,20 @@ static void set_busy_cfg(uint32_t period_ms, uint32_t hold_ms)
     };
 }
 
-static void setup_clocks(uint32_t period_ms, uint32_t hold_ms)
+/* `only_cpu`: the governor looks at no other CPU; MAX_CPUS: at all of them. */
+static void setup_clocks_on(uint32_t period_ms, uint32_t hold_ms, uint32_t only_cpu)
 {
     set_busy_cfg(period_ms, hold_ms);
+    cpu_boost_simulate_for_test(&busy_cfg, only_cpu, 0);    /* 0: real time */
     TEST_ASSERT_EQUAL_INT(0, cpu_boost_start(&busy_cfg));
     TEST_ASSERT_TRUE(wait_rates(ALL_LOW));
     quiet_sleep_ms(20);         /* the last one is read back */
     jet_sets = 0;
+}
+
+static void setup_clocks(uint32_t period_ms, uint32_t hold_ms)
+{
+    setup_clocks_on(period_ms, hold_ms, MAX_CPUS);
 }
 
 static void setup_busy(void)
@@ -3112,13 +3119,43 @@ static void test_busy_cpu_clock_modes(void)
     teardown_busy();
 }
 
-/* `clocks` says what keeps the clocks up. */
+/* `clocks` while CPU 2 is busy; returns the load it printed for that CPU. A CPU
+ * that took fewer than two ticks in a window is not measured (`-`) and so not
+ * busy, and a loaded host does that to a virtual CPU: then look again. */
+static uint32_t run_clocks_busy(const uint32_t rates[3])
+{
+    uint32_t load2 = 0;
+    bool measured = false;
+    for (uint32_t i = 0; i < 100u && !measured && wait_rates(rates); i++) {
+        quiet_sleep_ms(20);
+        (void)run_clocks(NULL, NULL);
+        /* The third number; the first is CPU 0, this test's own. */
+        const char *load_line = strstr(clocks_out, "  cpu load   ");
+        uint32_t spaces = 0;
+        measured = true;
+        for (const char *p = load_line; p != NULL && *p != '\0' && *p != '%'; p++) {
+            spaces += *p == ' ' ? 1u : 0u;      /* it follows the 8th */
+            if (spaces == 8u && *p == '-') {
+                measured = false;
+            } else if (spaces == 8u && *p >= '0' && *p <= '9') {
+                load2 = load2 * 10u + (uint32_t)(*p - '0');
+            }
+        }
+    }
+    return load2;
+}
+
+/* `clocks` says what keeps the clocks up. On a loaded host an idle virtual CPU
+ * has a load too, 20 to 36 % seen, and is then named as well (#1773). So the
+ * governor looks at one CPU only: first at one that does not exist and is never
+ * busy, then at the busy one. test_busy_cpu_raises_cpu_and_emc() has it look at
+ * every CPU. */
 static void test_busy_clocks_command_says_why(void)
 {
-    if (cpu_count <= BUSY_CPU) {
-        TEST_IGNORE_MESSAGE("needs 3 CPUs");
+    if (cpu_count <= BUSY_CPU || cpu_count > SIM_CPU) {
+        TEST_IGNORE_MESSAGE("needs 3 CPUs and a free slot");
     }
-    setup_busy();
+    setup_clocks_on(BUSY_PERIOD_MS, BUSY_HOLD_MS, SIM_CPU);
     TEST_ASSERT_EQUAL_INT(0, run_clocks(NULL, NULL));
     TEST_ASSERT_NOT_NULL(strstr(clocks_out, "no inference, no model load and no busy CPU"));
 
@@ -3135,24 +3172,19 @@ static void test_busy_clocks_command_says_why(void)
 
     /* A window in which this test's own work is under 20 %. */
     const uint32_t window_ms = 3u * BUSY_PERIOD_MS;
-    cpu_boost_set_period_for_test(window_ms);
+    setup_clocks_on(window_ms, BUSY_HOLD_MS, BUSY_CPU);
     start_busy_task(false);
-    const bool rose = wait_rates(CPU_EMC_HIGH);
-    quiet_sleep_ms(20);
-    (void)run_clocks(NULL, NULL);
-    /* The load of CPU 2 is the third number; CPU 0 is this test's own. */
-    const char *load_line = strstr(clocks_out, "  cpu load   ");
-    uint32_t spaces = 0, load2 = 0;
-    for (const char *p = load_line; p != NULL && *p != '\0' && *p != '%'; p++) {
-        spaces += *p == ' ' ? 1u : 0u;      /* the third number follows the 8th */
-        load2 = spaces == 8u && *p >= '0' && *p <= '9' ? load2 * 10u + (uint32_t)(*p - '0') : load2;
+    bool rose = false;
+    for (uint32_t i = 0; i < 10u && !rose; i++) {   /* until CPU 2 gets host time */
+        rose = wait_rates(CPU_EMC_HIGH);
     }
+    const uint32_t load2 = run_clocks_busy(CPU_EMC_HIGH);
     const bool busy = strstr(clocks_out, "busy CPU: 2 (CPU and EMC only)") != NULL &&
                       strstr(clocks_out, "governor   clocks high;") != NULL;
     const uint32_t token = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
     const bool all_rose = wait_rates(ALL_HIGH);
     quiet_sleep_ms(2u * window_ms);
-    (void)run_clocks(NULL, NULL);
+    (void)run_clocks_busy(ALL_HIGH);
     const bool both = strstr(clocks_out, "1 inference(s) running; busy CPU: 2\r\n") != NULL;
     if (!both) {
         uart_puts(clocks_out);
@@ -3160,9 +3192,20 @@ static void test_busy_clocks_command_says_why(void)
     spin.run = false;
     quiet_sleep_ms(3u * window_ms);
     cpu_boost_end(token);
-    (void)run_clocks(NULL, NULL);
-    const bool held = strstr(clocks_out, "hold after an inference, a model load or a busy "
-                                         "CPU") != NULL;
+    /* A loaded host can let the hold pass before the command looks, or give the
+     * idle CPU 2 a load. Then once more, after another inference. */
+    bool held = false;
+    for (uint32_t i = 0; i < 20u && !held; i++) {
+        if (i != 0) {
+            const uint32_t again = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
+            (void)wait_rates(ALL_HIGH);
+            quiet_sleep_ms(window_ms);
+            cpu_boost_end(again);
+        }
+        (void)run_clocks(NULL, NULL);
+        held = strstr(clocks_out, "hold after an inference, a model load or a busy "
+                                  "CPU") != NULL;
+    }
     TEST_ASSERT_TRUE(rose && all_rose);
     TEST_ASSERT_TRUE_MESSAGE(load2 >= 90u && load2 <= 100u, "load of CPU 2 not printed");
     TEST_ASSERT_TRUE_MESSAGE(busy, "busy CPU not named");
