@@ -590,7 +590,8 @@ server answers with a `Content-Length` or with a body that ends when it closes
 the connection. The client has no chunked decoder: a reply with a
 `Transfer-Encoding` other than `identity` is refused with a message, leaves no
 file, and does not touch an existing one. Redirects are not followed; any
-status outside 200 to 299 is a failure.
+status outside 200 to 299 is a failure. A server or proxy that refuses
+HTTP/1.0 (some answer 426) therefore fails with that status.
 
 With a `Content-Length`, a body of another length is a failure. Without one, a
 reset connection or a timeout is a failure, but an orderly close halfway

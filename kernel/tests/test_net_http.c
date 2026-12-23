@@ -459,6 +459,9 @@ static void test_http_chunked_reply_is_refused(void)
         CHUNKED_REPLY("Transfer-Encoding: gzip"),
         CHUNKED_REPLY("Content-Length: 12\r\nTransfer-Encoding: chunked"),
         CHUNKED_REPLY("Transfer-Encoding: chunked\r\nContent-Length: 12"),
+        /* The coding is the reason, also next to a malformed length. */
+        CHUNKED_REPLY("Content-Length: 12x\r\nTransfer-Encoding: chunked"),
+        CHUNKED_REPLY("Transfer-Encoding: chunked\r\nContent-Length: 0000000000000012"),
     };
     struct vfs_entry_info info;
 
@@ -566,8 +569,12 @@ static bool cap_is_open(struct shell_io *io)
     return true;
 }
 
-/* `http get` of a reply, with the command's output in cap_buf. */
-static int shell_fetch(const char *reply, enum after_reply after)
+#define HTTP_GET_REPLY  "http get " HTTP_REPLY_URL " " HTTP_REPLY_DEST
+#define HTTP_BODY_SHA256 \
+    "4b8854054b4ca5b4f0ba9f8258872703c851f7cc4497f1d8f7e534f95a02cd10"
+
+/* `command` against one reply, with its output in cap_buf. */
+static int shell_fetch(const char *command, const char *reply, enum after_reply after)
 {
     struct shell_io io;
     struct shell_session *s;
@@ -587,7 +594,7 @@ static int shell_fetch(const char *reply, enum after_reply after)
     s->io = &io;
     if (reply_srv_start(reply, after)) {
         shell_session_bind(task_current(), s);
-        rc = shell_execute("http get " HTTP_REPLY_URL " " HTTP_REPLY_DEST);
+        rc = shell_execute(command);
         shell_session_unbind(task_current());
         reply_srv_stop();
     }
@@ -599,25 +606,36 @@ static int shell_fetch(const char *reply, enum after_reply after)
 static void test_http_shell_names_the_reason(void)
 {
     SKIP_IF_NET_DOWN();
-    TEST_ASSERT_EQUAL_INT(-1, shell_fetch(CHUNKED_REPLY("Transfer-Encoding: chunked"),
+    TEST_ASSERT_EQUAL_INT(-1, shell_fetch(HTTP_GET_REPLY,
+                                          CHUNKED_REPLY("Transfer-Encoding: chunked"),
                                           REPLY_HOLD_OPEN));
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap_buf, "http: fetch failed"), cap_buf);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap_buf, "chunked"), cap_buf);
     check_no_file_left();
 
     /* An error status is the reason, however its page is sent. */
-    TEST_ASSERT_EQUAL_INT(-1, shell_fetch("HTTP/1.1 404 Not Found\r\n"
+    TEST_ASSERT_EQUAL_INT(-1, shell_fetch(HTTP_GET_REPLY,
+                                          "HTTP/1.1 404 Not Found\r\n"
                                           "Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
                                           REPLY_CLOSE));
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap_buf, "status=404"), cap_buf);
     TEST_ASSERT_TRUE_MESSAGE(strstr(cap_buf, "chunked") == NULL, cap_buf);
 
-    TEST_ASSERT_EQUAL_INT(0, shell_fetch("HTTP/1.0 200 OK\r\n\r\n" HTTP_BODY, REPLY_CLOSE));
+    TEST_ASSERT_EQUAL_INT(0, shell_fetch(HTTP_GET_REPLY,
+                                         "HTTP/1.0 200 OK\r\n\r\n" HTTP_BODY, REPLY_CLOSE));
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap_buf, "http: downloaded 12 bytes"), cap_buf);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap_buf, "gave no length"), cap_buf);
     check_body_stored();
 
-    TEST_ASSERT_EQUAL_INT(0, shell_fetch("HTTP/1.0 200 OK\r\nContent-Length: 12\r\n\r\n"
+    /* A matching SHA-256 shows that the file is whole. */
+    TEST_ASSERT_EQUAL_INT(0, shell_fetch(HTTP_GET_REPLY " " HTTP_BODY_SHA256,
+                                         "HTTP/1.0 200 OK\r\n\r\n" HTTP_BODY, REPLY_CLOSE));
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cap_buf, "http: downloaded 12 bytes"), cap_buf);
+    TEST_ASSERT_TRUE_MESSAGE(strstr(cap_buf, "gave no length") == NULL, cap_buf);
+    check_body_stored();
+
+    TEST_ASSERT_EQUAL_INT(0, shell_fetch(HTTP_GET_REPLY,
+                                         "HTTP/1.0 200 OK\r\nContent-Length: 12\r\n\r\n"
                                          HTTP_BODY, REPLY_CLOSE));
     TEST_ASSERT_TRUE_MESSAGE(strstr(cap_buf, "gave no length") == NULL, cap_buf);
     check_body_stored();
