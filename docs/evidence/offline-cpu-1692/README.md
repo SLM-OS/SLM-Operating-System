@@ -9,7 +9,8 @@ read from built images on 2026-12-22. Nothing here was measured on a board.
 `compare.py` from [`supervisor-1686`](../supervisor-1686/README.md) compared the
 production images of `main` bf4ad37a (before) and of the branch at 29610197 (after),
 both built from `git archive` exports with the same options, compiler and GPU operator
-library. The method and its limits are described there.
+library. The method and its limits are described there. The branch's later commits
+change nothing in `kernel/sched/` or `kernel/arch/`.
 
 | | Board | `slmos.bin` sha256 |
 |---|---|---|
@@ -59,6 +60,7 @@ b47721fd and 29610197), not on its final head.
 | `cpu-off-flag` | the mark in `psci_cpu_off()` | `test_cpu_that_is_off_gets_no_tasks` |
 | `bench` | the check in `bench context` | `test_benches_refuse_cpu_that_is_not_running` |
 | `governor` | the handling of a refused governor task | `test_jet_respawn_waits_for_its_cpu` |
+| [`worker`](fix-proof/worker.txt) (0bd50452) | the handling of a refused `cpu_par` worker | `test_worker_refused_by_its_cpu` |
 
 CPUs that really do not run:
 
