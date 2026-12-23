@@ -206,7 +206,9 @@ states together can hold 32 subscriptions (`LUA_MSG_MAX_SUBS`).
 A callback may call any of these functions, `yield` and `sleep` included. They
 do their own work, but deliver nothing: no other callback of the same script
 runs until the current one has returned (#1697). Messages that arrive meanwhile
-wait and are delivered next. It follows that:
+wait and are delivered next, unless the callback runs longer than the 5 s that a
+publisher waits for room in the mailbox: then its message is dropped and not
+counted. It follows that:
 
 - a callback must not wait for a message that another callback receives; that
   wait never ends;

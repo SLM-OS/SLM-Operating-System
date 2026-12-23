@@ -216,7 +216,8 @@ static void lua_msg_drain(lua_State *L);
  * the sleep so any pending subscriber fires. A message published
  * mid-sleep will fire when sleep() returns (worst-case latency:
  * `ms`). Scripts that need tighter subscriber responsiveness should
- * yield more often instead of a single long sleep.
+ * yield more often instead of a single long sleep. Called from a
+ * callback, slm.sleep only sleeps and drains nothing (#1697).
  */
 static int l_sleep(lua_State *L) {
     if (!L) return 0;
