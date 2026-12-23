@@ -1,0 +1,17 @@
+diff --git a/kernel/sched/task_sleep.c b/kernel/sched/task_sleep.c
+index ec71573a..8441bca8 100644
+--- a/kernel/sched/task_sleep.c
++++ b/kernel/sched/task_sleep.c
+@@ -377,11 +377,10 @@ void task_sleep_wake(struct task *t)
+ 
+     /* Interrupts stay masked until `t` is queued (#1772): it is READY on no
+      * queue, and a waker killed and preempted here would never queue it. */
+-    spin_unlock(&sleep_queue_lock);
++    spin_unlock_irqrestore(&sleep_queue_lock, flags);
+     if (removed) {
+         scheduler_wake_task(t);
+     }
+-    irq_restore(flags);
+ }
+ 
+ int task_sleep_kill_detach(struct task *t)
