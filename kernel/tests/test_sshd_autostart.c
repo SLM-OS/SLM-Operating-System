@@ -239,12 +239,16 @@ static void test_sshd_start_refused_on_jitter_only_boot(void)
     int rc = sshd_start(T1648_PORT);
     (void)rng_test_force_jitter_only(false);
     sshd_get_stats(&after);
+    /* Clean up first: an sshd this call wrongly started would leave the
+     * listener up for every later suite. */
+    const bool wrongly_started = !before.running && after.running;
+    if (wrongly_started) {
+        (void)sshd_stop();
+    }
 
     TEST_ASSERT_EQUAL_INT(SSHD_E_ENTROPY, rc);
+    TEST_ASSERT_FALSE_MESSAGE(wrongly_started, "sshd_start started sshd on a jitter-only boot");
     TEST_ASSERT_EQUAL(before.running, after.running);
-    if (!before.running) {
-        TEST_ASSERT_FALSE(after.running);
-    }
 }
 
 /* An autostart that the config enables does not start sshd on a

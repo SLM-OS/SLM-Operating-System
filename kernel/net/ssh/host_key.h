@@ -111,4 +111,14 @@ int host_key_regenerate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN]);
 int host_key_fingerprint(const uint8_t pub[HOST_KEY_PUB_LEN],
                          char *out, size_t cap);
 
+#if defined(ENABLE_BOOT_TESTS)
+/*
+ * Test hook (test kernels only, #1648): `fn` runs after a new key is
+ * generated and before the entropy class is checked again and the key
+ * is saved, so a test can demote the class in that window (as a TRNG
+ * read failure during key generation does). NULL clears it.
+ */
+void host_key_test_set_after_generate_hook(void (*fn)(void));
+#endif
+
 #endif /* SLMOS_HOST_KEY_H */

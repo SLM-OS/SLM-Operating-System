@@ -67,8 +67,14 @@ static enum rng_source       g_active   = RNG_SOURCE_NONE;
 static enum rng_source       g_forced   = RNG_SOURCE_NONE;
 static bool                  g_inited;
 
-/* What rng_init found (#1648). Written once under g_rng_lock before
- * g_inited is set, read-only after. */
+/* What rng_init found (#1648). Set under g_rng_lock by rng_init, and
+ * changed after that only by the TRNG demotion in rng_get_bytes (also
+ * under g_rng_lock), which clears trng, sets trng_failed and lowers
+ * g_boot_entropy. Readers (rng_boot_entropy, rng_boot_seeds) take no
+ * lock: g_boot_entropy is one aligned word, read as the old or the new
+ * class, and a torn copy of g_boot_seeds can only mix the before and
+ * after values of the two TRNG flags, which feed diagnostics only (the
+ * gate reads g_boot_entropy). */
 static struct rng_boot_seeds g_boot_seeds;
 static enum rng_boot_entropy g_boot_entropy = RNG_BOOT_ENTROPY_UNKNOWN;
 #if defined(ENABLE_BOOT_TESTS)
@@ -291,7 +297,7 @@ int rng_init(void)
 
     if (g_inited) {
         spin_unlock_irqrestore(&g_rng_lock, flags);
-        return 0;
+        return rng_boot_entropy_ok() ? 0 : -1;
     }
 
     /* Bootstrap the jitter pool unconditionally — it's the floor source
@@ -339,14 +345,9 @@ int rng_init(void)
                            g_boot_seeds.kaslr_seed_credit +
                            g_boot_seeds.efi_seed_credit),
                 (unsigned)RNG_BOOT_SEED_MIN_BYTES);
-    /* rng_init's documented contract: 0 on success; negative when
-     * boot-time mixing produced insufficient entropy (no firmware seed
-     * AND no jitter — but jitter is always available, so the only
-     * remaining signal is the firmware-seed presence). Return 0 if at
-     * least one firmware seed contributed; -1 otherwise so the operator
-     * can see a "low-entropy boot" signal in the banner. */
-    return (rng_seed_bytes > 0u || kaslr_seed_bytes > 0u ||
-            efi_seed_bytes > 0u) ? 0 : -1;
+    /* rng_init's contract (rng.h): 0 when the boot's class is seeded
+     * (TRNG or FIRMWARE_SEED), -1 when it is jitter-only. */
+    return rng_boot_entropy_ok() ? 0 : -1;
 }
 
 /* ---------------------------------------------------------------- */
@@ -556,10 +557,17 @@ size_t rng_format_entropy_refusal(char *buf, size_t cap, const char *what,
                           "(rng_init has not run); see docs/security.md "
                           "\"Jitter-only boots\" (#1648)\r\n", what);
     } else {
+        /* When the expected source is the TRNG itself (x86-64 RDRAND),
+         * "there is no hardware TRNG" would only repeat it. */
+        const bool expected_is_trng =
+            (expected != NULL && strcmp(expected, "RDRAND") == 0);
+        const char *trng_note =
+            s->trng_failed   ? " and the hardware TRNG failed a read" :
+            expected_is_trng ? "" : " and there is no hardware TRNG";
         n = uart_snprintf(buf, cap,
                           "[RNG] refusing %s: boot entropy is jitter-only: %s is "
                           "missing or unusable (credited seed bytes: rng-seed %u, "
-                          "kaslr-seed %u, EFI_RNG %u [efi_rng=%s]; %u needed) and %s; "
+                          "kaslr-seed %u, EFI_RNG %u [efi_rng=%s]; %u needed)%s; "
                           "see docs/security.md \"Jitter-only boots\" (#1648)\r\n",
                           what, (expected != NULL) ? expected : "a firmware seed",
                           (unsigned)s->rng_seed_credit,
@@ -567,8 +575,7 @@ size_t rng_format_entropy_refusal(char *buf, size_t cap, const char *what,
                           (unsigned)s->efi_seed_credit,
                           (s->efi_status != NULL) ? s->efi_status : "n/a",
                           (unsigned)RNG_BOOT_SEED_MIN_BYTES,
-                          s->trng_failed ? "the hardware TRNG failed a read"
-                                         : "there is no hardware TRNG");
+                          trng_note);
     }
     if (n < 0) {
         buf[0] = '\0';

@@ -625,6 +625,23 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
 
     tcp_backlog_accepted(newpcb);
 
+    /* #1648: a TRNG read failure after sshd started can demote the boot
+     * to jitter-only; every new session's KEX would then draw from the
+     * jitter pool, so new connections are refused (sessions already up
+     * keep running). Logged once per boot; the abort is lwIP's
+     * documented way to drop a pcb from the accept callback. */
+    if (!rng_boot_entropy_ok()) {
+        static bool logged;
+        if (!logged) {
+            logged = true;
+            uart_printf("[SSHD] refusing new sessions: boot entropy is no "
+                        "longer seeded (`rng status`; docs/security.md "
+                        "\"Jitter-only boots\", #1648)\r\n");
+        }
+        tcp_abort(newpcb);
+        return ERR_ABRT;
+    }
+
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     struct sshd_conn *c = alloc_conn_locked();
     if (!c) {

@@ -207,15 +207,26 @@ Hash_DRBG; each seeded platform clears it on its main source alone (Pi 5
 `kaslr-seed` or a 1-byte `rng-seed` never does. The `[RNG] boot entropy:`
 line after `[RNG] init:` prints the class and the credited total, for
 example `firmware seed (credited seed bytes 40 of 32 needed)` on QEMU.
-All-zero is the only content check: firmware that hands over a constant
-non-zero seed is not detectable from one boot and would still be credited.
+**The class trusts the firmware to hand over fresh bytes.** All-zero is
+the only content check. A constant or replayed seed is not detectable
+from one boot and counts as seeded: for example a `rng-seed` baked into a
+static DTB passed with QEMU's `-dtb` (QEMU fills `/chosen/rng-seed` only
+in the DTB it generates itself), or a firmware that writes the same
+bytes on every boot. On such a boot every key and session is as
+predictable as on a jitter-only one, and nothing refuses it.
 
 **A TRNG that fails.** RNDR and RDRAND can fail a read; `rng_get_bytes`
 then serves that call from the jitter pool. The first such failure of the
 probed TRNG demotes the class at once: to `firmware seed` when the
 credited seeds reach 32 B, else to `jitter-only`, so a later sshd start or
 key generation is refused (`rng status` shows `hardware TRNG failed a
-read`). A refusal does not stop an sshd that is already running.
+read`). Host-key generation checks the class again after
+`wc_ed25519_make_key` and before the key is saved, so a key made while
+the TRNG failed is zeroed and not persisted (`HOST_KEY_E_ENTROPY`). An
+sshd that is already running keeps its open sessions but refuses new
+connections (it aborts them at accept and logs `[SSHD] refusing new
+sessions: ...` once). The wolfCrypt seed callback stays ungated:
+`passwd` and `adduser` salts need to be unique, not secret.
 
 On a jitter-only boot SLM-OS refuses the work whose secrecy rests on the
 pool:

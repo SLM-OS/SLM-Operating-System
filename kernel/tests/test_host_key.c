@@ -215,6 +215,43 @@ static void test_jitter_only_refuses_generation(void)
     TEST_ASSERT_EQUAL_MEMORY(zero, buf, sizeof(buf));
 }
 
+/* A class demoted between the generation gate and the save (a TRNG read
+ * failure inside wc_ed25519_make_key) means the new key is thrown away:
+ * HOST_KEY_E_ENTROPY, buffer zeroed, nothing on disk. */
+static void hk_demote_after_generate(void)
+{
+    (void)rng_test_force_jitter_only(true);
+}
+
+static void test_demoted_during_generation_persists_nothing(void)
+{
+    struct lfs_mount *m = hk_mount();
+    if (!m) return;
+    struct hk_saved saved;
+    hk_save(m, &saved);
+    (void)littlefs_remove(m, HK_FILE);
+
+    uint8_t buf[HOST_KEY_RAW_BUF_LEN];
+    uint8_t zero[HOST_KEY_RAW_BUF_LEN];
+    memset(buf, 0xA5, sizeof(buf));
+    memset(zero, 0, sizeof(zero));
+    (void)rng_test_force_jitter_only(false);
+    const bool seeded = rng_boot_entropy_ok();
+    host_key_test_set_after_generate_hook(hk_demote_after_generate);
+    int rc = host_key_load_or_generate(buf);
+    host_key_test_set_after_generate_hook(NULL);
+    (void)rng_test_force_jitter_only(false);
+    uint8_t probe[HOST_KEY_RAW_BUF_LEN];
+    int on_disk = hk_read(m, probe, sizeof(probe));
+    hk_restore(m, &saved);
+
+    /* Needs a seeded boot to get past the first gate at all. */
+    TEST_ASSERT_TRUE_MESSAGE(seeded, "boot is not seeded; the first gate refuses");
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_E_ENTROPY, rc);
+    TEST_ASSERT_EQUAL_INT(-1, on_disk);
+    TEST_ASSERT_EQUAL_MEMORY(zero, buf, sizeof(buf));
+}
+
 /* An existing key loads on a jitter-only boot (no random bytes needed),
  * but `sshd regenerate-host-key` is refused and leaves it in place. */
 static void test_jitter_only_loads_but_refuses_regenerate(void)
@@ -258,6 +295,7 @@ int test_suite_host_key(void)
     RUN_TEST(test_regenerate_produces_new_key);
     RUN_TEST(test_fingerprint_buf_too_small);
     RUN_TEST(test_jitter_only_refuses_generation);
+    RUN_TEST(test_demoted_during_generation_persists_nothing);
     RUN_TEST(test_jitter_only_loads_but_refuses_regenerate);
 
     return UnityEnd();

@@ -53,12 +53,12 @@ enum rng_source {
  * pre-seeded with bytes the bootloader provided.
  *
  * Safe to call multiple times; only the first call has effect.
- * Returns 0 on success. The jitter path is always available as the
- * floor; a non-zero return indicates the boot-time mixing produced
- * insufficient entropy (DTB seed missing AND CNTPCT delta below
- * sanity threshold). The pool is still seeded with something — the
- * call signals "operator should treat this boot as low-entropy" and
- * the boot banner will reflect it.
+ * Returns 0 when the boot's entropy class (rng_boot_entropy() below) is
+ * seeded, TRNG or FIRMWARE_SEED, and -1 when it is not (jitter-only,
+ * #1648); a later call returns the class's current answer. The jitter
+ * pool is always seeded with something and rng_get_bytes works either
+ * way: -1 tells the caller to treat the boot as low-entropy, and
+ * host-key generation and sshd refuse it.
  */
 int rng_init(void);
 
@@ -194,7 +194,9 @@ void rng_boot_seeds(struct rng_boot_seeds *out);
  *   EFI_RNG E [efi_rng=<status>]; 32 needed) and there is no hardware
  *   TRNG; see docs/security.md "Jitter-only boots" (#1648)
  *
- * ("the hardware TRNG failed a read" when s->trng_failed). For UNKNOWN:
+ * ("the hardware TRNG failed a read" when s->trng_failed; the "and ...
+ * TRNG" clause is left out when `expected` is "RDRAND", the TRNG
+ * itself). For UNKNOWN:
  *
  *   [RNG] refusing <what>: the RNG is not initialised (rng_init has not
  *   run); see docs/security.md "Jitter-only boots" (#1648)

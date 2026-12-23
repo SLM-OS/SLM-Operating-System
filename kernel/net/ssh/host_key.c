@@ -232,13 +232,39 @@ out:
  * refusal line naming the missing seed sources. Returns HOST_KEY_OK,
  * HOST_KEY_E_ENTROPY or HOST_KEY_E_GENERATE.
  */
+#if defined(ENABLE_BOOT_TESTS)
+static void (*g_after_generate_hook)(void);
+
+void host_key_test_set_after_generate_hook(void (*fn)(void))
+{
+    g_after_generate_hook = fn;
+}
+#endif
+
 static int new_keypair(uint8_t out[HOST_KEY_RAW_BUF_LEN])
 {
     if (!rng_require_seeded_boot("host-key generation")) {
         secure_zero(out, HOST_KEY_RAW_BUF_LEN);
         return HOST_KEY_E_ENTROPY;
     }
-    return (generate_keypair(out) == 0) ? HOST_KEY_OK : HOST_KEY_E_GENERATE;
+    if (generate_keypair(out) != 0) {
+        return HOST_KEY_E_GENERATE;
+    }
+#if defined(ENABLE_BOOT_TESTS)
+    if (g_after_generate_hook != NULL) {
+        g_after_generate_hook();
+    }
+#endif
+    /* Check again before the key is used or saved: a TRNG read failure
+     * during wc_ed25519_make_key demotes the class (rng_get_bytes then
+     * served those bytes from the jitter pool), and a key drawn from
+     * that must not be persisted. Every caller persists or uses the
+     * key straight after this returns. */
+    if (!rng_require_seeded_boot("host-key persist")) {
+        secure_zero(out, HOST_KEY_RAW_BUF_LEN);
+        return HOST_KEY_E_ENTROPY;
+    }
+    return HOST_KEY_OK;
 }
 
 /* ---------------------------------------------------------------- */

@@ -338,6 +338,14 @@ static void test_refusal_message_names_expected_source(void)
     TEST_ASSERT_NOT_NULL(strstr(line, "UEFI EFI_RNG_PROTOCOL is missing or unusable"));
     TEST_ASSERT_NOT_NULL(strstr(line, "the hardware TRNG failed a read"));
 
+    /* x86-64: the expected source is the TRNG, so no "no hardware TRNG". */
+    s.trng_failed = false;
+    (void)rng_format_entropy_refusal(line, sizeof(line), "x",
+                                     RNG_BOOT_ENTROPY_JITTER_ONLY, &s, "RDRAND");
+    TEST_ASSERT_NOT_NULL(strstr(line, "RDRAND is missing or unusable"));
+    TEST_ASSERT_NULL(strstr(line, "hardware TRNG"));
+    TEST_ASSERT_NOT_NULL(strstr(line, "32 needed); see docs/security.md"));
+
     /* This build's platform names its own source. */
     const char *exp = rng_expected_seed_source();
     TEST_ASSERT_NOT_NULL(exp);
