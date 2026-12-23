@@ -30,6 +30,7 @@ enum sshd_status_code {
     SSHD_E_NO_HOSTKEY   = -3,
     SSHD_E_LISTEN_FAIL  = -4,
     SSHD_E_WOLF_INIT    = -5,
+    SSHD_E_ENTROPY      = -6,   /* jitter-only boot entropy: refused (#1648) */
 };
 
 struct sshd_stats {
@@ -50,7 +51,9 @@ struct sshd_stats {
 
 /* Start the daemon listening on `port`. Returns SSHD_OK on success.
  * Idempotent if called twice with the same port; returns
- * SSHD_E_ALREADY_UP if a different port is requested while running. */
+ * SSHD_E_ALREADY_UP if a different port is requested while running.
+ * SSHD_E_ENTROPY on a jitter-only boot (#1648, rng_boot_entropy_ok() false),
+ * after the [RNG] refusal line; checked before anything else. */
 int sshd_start(uint16_t port);
 
 /* Stop accepting new connections + tear down any open sessions. */
