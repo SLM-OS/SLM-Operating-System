@@ -77,12 +77,19 @@ stub udevadm 'echo "udevadm $*" >> "$T_LOG"'
 printf '#!/usr/bin/env bash\necho "ssh-call" >> "$T_LOG"\nexec bash -c "$*"\n' > "$T/sshshim"
 printf '#!/usr/bin/env bash\necho "scp-call" >> "$T_LOG"\ncp "$1" "${2#root@*:}"\n' > "$T/scpshim"
 
-# drop_caches is a FIFO whose reader logs each write in order.
+# drop_caches is a FIFO. Every stub logs through it as well, so the log has
+# the order of the writes, however late its reader runs (#1735). The script
+# writes a bare number. `<>`: with a reader that opens it again after each
+# writer, a write just before the close would be lost.
 mkfifo "$T/drop"
-( while true; do while read -r l; do echo "drop_caches $l" >> "$LOG"; done < "$T/drop"; done ) &
+( while read -r l; do
+      [ -z "${READER_DELAY:-}" ] || sleep "$READER_DELAY"    # for checking this test
+      case "$l" in [0-9]*) l="drop_caches $l" ;; esac
+      echo "$l" >> "$LOG"
+  done <> "$T/drop" ) &
 READER=$!
 
-export T_LOG="$LOG" T_DIR="$T" PATH="$T/bin:$PATH"
+export T_LOG="$T/drop" T_DIR="$T" PATH="$T/bin:$PATH"
 export JUD_SSH="bash $T/sshshim" JUD_SCP="bash $T/scpshim" JUD_RTMP="$T/rtmp" JUD_DROP_CACHES="$T/drop"
 export WAIT_SECS=5 ESP_DEV="$T/nvme0n1p2"
 # The board's waits, near zero here: the reboot delay after "rebooting"
@@ -109,22 +116,25 @@ reset() {
     printf '0001 UEFI SD Device\n000E SLM-OS NVMe\n' > "$T/entries"; rm -f "$T/bootnext"
 }
 # The script starts `(sleep $JUD_REBOOT_DELAY; systemctl reboot) &` last
-# and returns at once: when it said "rebooting", wait (up to 10 s) for the
-# stub to log the reboot instead of sleeping a fixed time, which raced
-# under load. The drop_caches FIFO reader appends asynchronously, so a
-# marker goes through the FIFO after the run: once the reader has logged
-# it, every earlier write is in the log too (no fixed sleep).
+# and returns at once: when it said "rebooting", wait for the stub to log
+# the reboot instead of sleeping a fixed time, which raced under load. The
+# FIFO reader appends asynchronously, so a marker goes through the FIFO
+# after the run: once the reader has logged it, every earlier write is in
+# the log too (no fixed sleep).
+logged() {  # <regex>: wait for the line; 60 s is a hang guard
+    local end=$((SECONDS + 60))
+    until grep -q "$1" "$LOG"; do
+        [ "$SECONDS" -lt "$end" ] || { fail "not logged within 60 s: $1"; return; }
+        sleep 0.01
+    done
+}
 run() {
     "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?
-    if grep -q "rebooting" "$T/out"; then
-        for _ in $(seq 1000); do grep -q '^systemctl reboot' "$LOG" && break; sleep 0.01; done
-    fi
-    if grep -q "powering off" "$T/out"; then   # --no-reboot (#1539)
-        for _ in $(seq 1000); do grep -q '^systemctl poweroff' "$LOG" && break; sleep 0.01; done
-    fi
+    ! grep -q "rebooting" "$T/out" || logged '^systemctl reboot'
+    ! grep -q "powering off" "$T/out" || logged '^systemctl poweroff'   # --no-reboot (#1539)
     echo SYNC > "$T/drop"
-    for _ in $(seq 1000); do grep -q '^drop_caches SYNC$' "$LOG" && break; sleep 0.005; done
-    sed -i '/^drop_caches SYNC$/d' "$LOG"
+    logged '^SYNC$'
+    sed -i '/^SYNC$/d' "$LOG"
     return $rc
 }
 # Line number of the first log line matching $1 after line $2 (0 = none).
