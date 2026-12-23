@@ -1100,9 +1100,7 @@ impl InferenceEngine {
         let a = self.resolve(&node.inputs[0])?;
         let b = self.resolve(&node.inputs[1])?;
 
-        let m = a.rows() as usize;
-        let k = a.cols() as usize;
-        let n = b.cols() as usize;
+        let (m, k, n) = ops::matmul_dims(&a, &b)?;
 
         let out = self.workspace.alloc_tensor(&[m as u32, n as u32])?;
 
@@ -1686,6 +1684,27 @@ mod tests {
                 let u = init("u", INT64, &[2], Some((RAW_DATA, &int64s(dims))));
                 let nodes = [node("Reshape", &["s", "t"], "z"), node("Reshape", &["z", "u"], "y")];
                 assert_eq!(y(&nodes, &[s(), target(&[-1, 5]), u]), want, "{:?}", dims);
+            }
+        }
+
+        /// The GPU MatMul gets bare pointers and sizes, so the shapes are
+        /// checked before it. UnsupportedOp is the stub's answer.
+        #[test]
+        fn gpu_matmul_checks_its_inputs() {
+            let v = [1.0f32; 16];
+            let mut ws = [0u64; 64];
+            let mut e = Box::new(InferenceEngine::empty());
+            e.workspace = BumpAllocator::new(ws.as_mut_ptr() as *mut u8, 512);
+            let mut n = GraphNode::EMPTY;
+            n.op_type = OpType::MatMul;
+            (n.inputs[0], n.inputs[1]) = (TensorName::from_bytes(b"a"), TensorName::from_bytes(b"b"));
+            for (a, b, want) in [(&[2u32, 4][..], &[4u32, 1][..], EngineError::UnsupportedOp),
+                                 (&[0, 2, 4], &[4, 1], EngineError::ShapeMismatch),
+                                 (&[2, 4], &[0, 4, 1], EngineError::ShapeMismatch),
+                                 (&[2, 4], &[3, 1], EngineError::ShapeMismatch)] {
+                e.bind(n.inputs[0], Tensor::new(v.as_ptr(), a));
+                e.bind(n.inputs[1], Tensor::new(v.as_ptr(), b));
+                assert_eq!(e.exec_matmul_gpu(&n), Err(want), "{:?} {:?}", a, b);
             }
         }
 

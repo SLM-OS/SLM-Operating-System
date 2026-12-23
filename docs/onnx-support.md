@@ -103,7 +103,9 @@ The engine counts no elements in a tensor without dimensions, so a scalar
 reshaped or flattened gives a tensor without elements, not one value as in ONNX.
 Flatten refuses a tensor whose first dimension is 0 (`ShapeMismatch`). Before
 #1727 a scalar reshaped to `[-1, 5]` became `[0, 5]`, and Flatten divided by that
-0 and halted the kernel.
+0 and halted the kernel. MatMul, Gemm and MaxPool refuse an input that has fewer
+elements than the dimensions they use (`ShapeMismatch`). Conv does not check this
+yet ([#1098](https://github.com/SLM-OS/SLM-Operating-System/issues/1098), open).
 
 ---
 
