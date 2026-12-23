@@ -327,12 +327,24 @@ static bool ep_has_run(void *ctx)
     return r->e->p->rounds > r->rounds || !ep_alive(r->e);
 }
 
+/* Queue the program's task. If its CPU has stopped meanwhile the scheduler
+ * refuses the task (#1692): it is freed then, and counts as gone. */
+static bool ep_queue(struct ep_prog *e)
+{
+    if (scheduler_add_task(e->t) == 0) {
+        return true;
+    }
+    scheduler_terminate_task(e->t);
+    task_destroy(e->t);
+    return false;
+}
+
 /* Queue the program and wait until it runs its loop. */
 static bool ep_start(struct ep_prog *e)
 {
     struct ep_ran r = { e, 0 };
-    scheduler_add_task(e->t);
-    return test_wait_until("EL0 loop started", ep_has_run, &r, EP_WAIT) >= 0 && ep_alive(e);
+    return ep_queue(e) &&
+           test_wait_until("EL0 loop started", ep_has_run, &r, EP_WAIT) >= 0 && ep_alive(e);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -366,8 +378,8 @@ static bool ep_both_had_turns(void *ctx)
  * same priority loops without a system call. */
 static void test_el0_loop_shares_its_cpu(void)
 {
-    if (cpu_count < 2) {
-        TEST_IGNORE_MESSAGE("needs two CPUs");
+    if (!cpu_is_online(1)) {
+        TEST_IGNORE_MESSAGE("needs CPU 1 running");
     }
     struct ep_prog e;
     TEST_ASSERT_TRUE_MESSAGE(ep_create(&e, 0, 1), "could not create the EL0 task");
@@ -387,8 +399,7 @@ static void test_el0_loop_shares_its_cpu(void)
     if (peer) {
         /* Queued only now: the loop has the CPU. */
         struct ep_turns w = { &e, &peer_prog, ep_switches(&e) };
-        scheduler_add_task(peer);
-        if (started) {
+        if (ep_queue(&peer_prog) && started) {
             shared = test_wait_until("both tasks had turns", ep_both_had_turns, &w,
                                      EP_WAIT) >= 0;
             alive = ep_alive(&e);
@@ -449,8 +460,8 @@ static bool ep_all_back(void *ctx)
  * ends it at the next tick and leaks nothing. */
 static void test_el0_loop_can_be_killed(void)
 {
-    if (cpu_count < 2) {
-        TEST_IGNORE_MESSAGE("needs two CPUs");
+    if (!cpu_is_online(1)) {
+        TEST_IGNORE_MESSAGE("needs CPU 1 running");
     }
     struct ep_usage base, after;
     const char *err = NULL;
@@ -519,8 +530,8 @@ static bool ep_is_queued(void *ctx)
  * the CPU again before it completes a comparison. */
 static void test_el0_loop_killed_while_queued(void)
 {
-    if (cpu_count < 2) {
-        TEST_IGNORE_MESSAGE("needs two CPUs");
+    if (!cpu_is_online(1)) {
+        TEST_IGNORE_MESSAGE("needs CPU 1 running");
     }
     struct ep_usage base, with_keeper, after;
     struct ep_prog keeper = { 0 }, victim = { 0 };
@@ -718,8 +729,8 @@ static const char *ep_exit_path_error(uint64_t calls_before)
  * CPU with another such task, which holds other values. */
 static void test_el0_registers_kept_when_preempted(void)
 {
-    if (cpu_count < 3) {
-        TEST_IGNORE_MESSAGE("needs three CPUs");
+    if (!cpu_is_online(1) || !cpu_is_online(2)) {
+        TEST_IGNORE_MESSAGE("needs CPUs 1 and 2 running");
     }
     struct ep_prog mover = { 0 }, first = { 0 }, second = { 0 };
     uint64_t before = 0, after = 0;
@@ -731,10 +742,11 @@ static void test_el0_registers_kept_when_preempted(void)
     } else {
         /* `first` shares CPU 1 with `mover`: it starts only if that is
          * preempted, which ep_interleave() checks. */
-        scheduler_add_task(mover.t);
-        scheduler_add_task(first.t);
-        scheduler_add_task(second.t);
-        err = ep_interleave(&mover, &first, &before);
+        bool all_queued = ep_queue(&mover);
+        all_queued = ep_queue(&first) && all_queued;
+        all_queued = ep_queue(&second) && all_queued;
+        err = all_queued ? ep_interleave(&mover, &first, &before)
+                         : "a CPU of the test stopped";
     }
     if (!err) {
         struct ep_move m = { &mover, 1, 2 };
