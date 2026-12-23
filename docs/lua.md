@@ -387,11 +387,13 @@ These functions exist only in builds with networking.
 | `slm.telemetryd_start([port])` | admin | Start the telemetry feed (default port 2325); status code |
 | `slm.telemetryd_stop()` | admin | `true` if it was running |
 | `slm.telemetryd_kick(id)` | admin | Close a session; `true` if found |
-| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table or `nil` |
+| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table, or `nil` and a message |
 
 `peer_ip` is an integer in network byte order. The `http_get` table has
 `{status, bytes_received, content_length, httpc_result, lwip_err,
-hash_checked, hash_verified, sha256, dest}`.
+hash_checked, hash_verified, sha256, dest}`. A `content_length` of
+`0xFFFFFFFF` means that the server gave none; only the hash then shows that
+the file is complete ([`networking.md`](networking.md#http)).
 
 ### Hailo NPU
 
