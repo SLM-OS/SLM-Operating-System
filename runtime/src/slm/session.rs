@@ -48,6 +48,10 @@ use crate::slm::{
 /// (≈100 MiB for Qwen2.5-1.5B at 4096 context) so the cap stays small.
 pub const SLM_MAX_SESSIONS: usize = 4;
 
+/// Why there is no RoPE table; the `gpu_note` of a session whose GPU
+/// program could not be built for it.
+pub const NO_ROPE_MEMORY: &str = "out of memory for the RoPE table";
+
 /// Lifecycle state of a [`Session`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionState {
@@ -276,8 +280,8 @@ impl Session {
     ///
     /// Returns `None` if:
     /// - `model_handle` doesn't index a loaded model
-    /// - `max_ctx` is 0 or KV-cache allocation fails (e.g. dimension
-    ///   overflow per [`KvCache::new`])
+    /// - `max_ctx` is 0 or KV-cache allocation fails (dimension overflow
+    ///   or a full heap, per [`KvCache::new`])
     pub fn open(
         model_handle: u32,
         max_ctx: usize,
@@ -413,7 +417,8 @@ impl Session {
     }
 
     /// Apply `--gpu`: build the program if the mode wants one. `Err` is for
-    /// `--gpu on` with no program, and leaves the session as it was.
+    /// `--gpu on` with no program, or `--gpu cpu` with no memory for the
+    /// cache a program had replaced, and leaves the session as it was.
     pub fn choose_path(&mut self, mode: GpuMode) -> Result<(), &'static str> {
         let r = self.choose_path_inner(mode);
         self.telemetry.set_path(self.path.code());
@@ -426,8 +431,10 @@ impl Session {
         if mode == GpuMode::Cpu {
             // Program's KV cache goes with it, so a session with history
             // starts over: `slm launch` configures before any prompt.
-            if self.gpu.take().is_some() {
-                self.kv.ensure_storage();
+            // Without memory for the CPU's cache it keeps the program.
+            if self.gpu.is_some() {
+                self.kv.ensure_storage().ok_or("out of memory for the KV cache")?;
+                self.gpu = None;
                 self.kv.clear();
             }
             self.gpu_note = None;
@@ -489,13 +496,15 @@ impl Session {
         let vocab = self.vocab_size;
         let ctx = self.max_ctx;
         let head_dim = self.arch.head_dim as usize;
-        let rope = RopeTable::with_factors(
+        let Some(rope) = RopeTable::with_factors(
             head_dim,
             ctx,
             self.arch.rope_freq_base,
             RopePairing::for_arch(self.arch.architecture),
             self.rope_factors.as_deref(),
-        );
+        ) else {
+            return Some(Err(BuildError::Failed(NO_ROPE_MEMORY)));
+        };
         // Read and pin the model under the registry lock, build without it:
         // the build may wait for another session's GPU step (#475 W-B).
         registry::with_loaded_slm(self.model_handle as usize, |slm| GpuProgram::prepare(slm, vocab))

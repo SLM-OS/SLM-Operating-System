@@ -3849,7 +3849,8 @@ pub(crate) mod tests {
         let n_vocab = r.u32s("greedy.n_vocab").unwrap()[0] as usize;
         let mut cpu = Session::open_with(model, 64, Sampler::Greedy, 0, session::OpenPath::Cpu).unwrap();
         assert_eq!(cpu.path, ForwardPath::Cpu);
-        let mut sc = ForwardScratch::new(&cpu.arch, cpu.max_ctx, cpu.vocab_size as usize, cpu.rope_factors.as_deref());
+        let mut sc =
+            ForwardScratch::new(&cpu.arch, cpu.max_ctx, cpu.vocab_size as usize, cpu.rope_factors.as_deref()).unwrap();
         let mut p = build_tiny(model, 64);
         let mut out = Vec::new();
         let (mut d_cpu, mut d_prog, mut d_both) = (0.0f32, 0.0f32, 0.0f32);

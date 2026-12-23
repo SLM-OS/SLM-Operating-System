@@ -61,6 +61,8 @@ extern crate alloc;
 use alloc::vec::Vec;
 use core::cmp::Ordering;
 
+use crate::try_vec;
+
 /// Sampling strategy for next-token selection.
 ///
 /// `temperature`, `k`, and `p` are caller-supplied hyperparameters; this
@@ -86,7 +88,7 @@ pub enum Sampler {
 }
 
 /// Scratch buffers for the top-k / top-p filters, sized to the vocabulary
-/// on the first filtered token and reused for the rest of the session
+/// by the first prompt that filters and reused for the rest of the session
 /// (`20 * vocab` bytes: about 3 MB at vocab 151,936).
 ///
 /// Every buffer is reserved at once, even those only a tie or the
@@ -116,14 +118,20 @@ pub struct SamplerWorkspace {
 }
 
 impl SamplerWorkspace {
-    /// Grow the buffers to cover a vocabulary of `n`. No-op once sized.
-    fn reserve_for(&mut self, n: usize) {
+    /// Size the buffers for a vocabulary of `n`. No-op once sized. `None`
+    /// if the heap can't hold all four; they are then as they were.
+    fn reserve_for(&mut self, n: usize) -> Option<()> {
         if self.idx.len() < n {
-            self.exps.resize(n, 0.0);
-            self.scratch.resize(n, 0.0);
-            self.idx.resize(n, 0);
-            self.cand.resize(n, 0);
+            let exps = try_vec::zeroed(n)?;
+            let scratch = try_vec::zeroed(n)?;
+            let idx = try_vec::zeroed(n)?;
+            let cand = try_vec::zeroed(n)?;
+            self.exps = exps;
+            self.scratch = scratch;
+            self.idx = idx;
+            self.cand = cand;
         }
+        Some(())
     }
 
     /// Record an exact sort and return `idx[..n]` filled with `0..n`.
@@ -170,13 +178,34 @@ impl SamplerState {
         }
     }
 
+    /// Allocate what [`SamplerState::sample`] needs for `n` logits: nothing
+    /// if no filter of `sampler` can remove a token. `None` if the heap
+    /// can't hold it (#1698).
+    #[must_use]
+    pub fn prepare(&mut self, sampler: &Sampler, n: usize) -> Option<()> {
+        // The conditions `sample` takes its shortcuts on.
+        let cuts_k = |k: usize| k < n;
+        let cuts_p = |p: f32| !(p >= 1.0);
+        let filters = match *sampler {
+            Sampler::Greedy | Sampler::Temperature { .. } => false,
+            Sampler::TopK { k, .. } => k != 0 && cuts_k(k),
+            Sampler::TopP { p, .. } => !(p <= 0.0) && cuts_p(p),
+            Sampler::TopKTopP { k, p, .. } => k != 0 && !(p <= 0.0) && (cuts_k(k) || cuts_p(p)),
+        };
+        if filters {
+            self.workspace.reserve_for(n)?;
+        }
+        Some(())
+    }
+
     /// Sample one token id from `logits`, returning the chosen index.
     ///
     /// `logits` is scratch: its contents after the call are unspecified,
     /// so it needs a fresh forward pass before it is sampled again.
     ///
-    /// Allocates only on the first call that reaches a top-k or top-p
-    /// filter at a given vocabulary size.
+    /// Allocates nothing after a [`SamplerState::prepare`] for this many
+    /// logits. Without one, the first call that reaches a top-k or top-p
+    /// filter allocates, and panics if the heap is full.
     ///
     /// An empty `logits` slice returns `0` (the only safe fallback in a
     /// `no_std` non-fallible signature). The decoder is expected to
@@ -231,7 +260,7 @@ impl SamplerState {
             return reference::sample(&mut self.workspace, &mut self.seed, sampler, logits);
         }
 
-        self.workspace.reserve_for(n);
+        self.workspace.reserve_for(n).expect("no memory for the sampler");
         if modelled {
             if let Some(id) = self.filtered(logits, temperature, k, p) {
                 return id;
@@ -2085,8 +2114,20 @@ pub(crate) mod tests {
         pub struct Counting;
         pub static EVENTS: AtomicUsize = AtomicUsize::new(0);
 
+        /// A heap with no room for some allocations: see [`with_heap_full`].
+        #[derive(Clone, Copy)]
+        struct Full {
+            min: usize,
+            max: usize,
+            /// Allocations in the range that still succeed.
+            left: usize,
+            failed: usize,
+        }
+
         std::thread_local! {
             static ARMED: Cell<bool> = const { Cell::new(false) };
+            static LIVE: Cell<isize> = const { Cell::new(0) };
+            static FULL: Cell<Option<Full>> = const { Cell::new(None) };
         }
 
         fn note() {
@@ -2095,26 +2136,84 @@ pub(crate) mod tests {
             }
         }
 
+        fn note_live(delta: isize) {
+            let _ = LIVE.try_with(|l| l.set(l.get() + delta));
+        }
+
+        /// Whether an allocation of `size` bytes has to fail. None does once
+        /// the thread panics: the report of the panic needs the heap.
+        fn refuse(size: usize) -> bool {
+            if std::thread::panicking() {
+                return false;
+            }
+            FULL.try_with(|f| {
+                let Some(mut full) = f.get().filter(|f| (f.min..=f.max).contains(&size)) else {
+                    return false;
+                };
+                let refused = full.left == 0;
+                if refused {
+                    full.failed += 1;
+                } else {
+                    full.left -= 1;
+                }
+                f.set(Some(full));
+                refused
+            })
+            .unwrap_or(false)
+        }
+
         // SAFETY: every call forwards to `System` with the caller's
-        // arguments. `note` touches a const thread-local and an atomic,
-        // and does not allocate.
+        // arguments, or returns null, which is how an allocation fails. The
+        // helpers touch const thread-locals and an atomic, and do not
+        // allocate.
         unsafe impl GlobalAlloc for Counting {
             unsafe fn alloc(&self, l: Layout) -> *mut u8 {
                 note();
+                if refuse(l.size()) {
+                    return core::ptr::null_mut();
+                }
+                note_live(l.size() as isize);
                 System.alloc(l)
             }
             unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
                 note();
+                if refuse(l.size()) {
+                    return core::ptr::null_mut();
+                }
+                note_live(l.size() as isize);
                 System.alloc_zeroed(l)
             }
             unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
                 note();
+                if refuse(n) {
+                    return core::ptr::null_mut();
+                }
+                note_live(n as isize - l.size() as isize);
                 System.realloc(p, l, n)
             }
             unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
                 note();
+                note_live(-(l.size() as isize));
                 System.dealloc(p, l)
             }
+        }
+
+        /// Bytes this thread allocated minus the bytes it freed.
+        pub fn live_bytes() -> isize {
+            LIVE.with(Cell::get)
+        }
+
+        /// Run `f` with a heap that serves the first `nth` allocations of a
+        /// size in `sizes` on this thread and refuses the later ones. Returns
+        /// how many it refused.
+        pub fn with_heap_full<R>(
+            sizes: core::ops::RangeInclusive<usize>,
+            nth: usize,
+            f: impl FnOnce() -> R,
+        ) -> (usize, R) {
+            FULL.with(|c| c.set(Some(Full { min: *sizes.start(), max: *sizes.end(), left: nth, failed: 0 })));
+            let out = f();
+            (FULL.with(Cell::take).map_or(0, |f| f.failed), out)
         }
 
         /// Heap events on this thread while `f` runs.
