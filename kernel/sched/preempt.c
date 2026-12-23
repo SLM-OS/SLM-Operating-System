@@ -243,11 +243,18 @@ void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
  * before restore_regs, with interrupts masked (#1673). Preempts the EL0
  * task if the tick asked for it.
  *
- * schedule() is safe to call from here, unlike from the tick's ISR: the
- * interrupt has been ended, and `tf` is at the top of this task's own
- * kernel stack, as in SYS_YIELD. The frame keeps EL0's ELR, SPSR, x0-x30
- * and FP state; switch_to keeps SP_EL0 and TPIDR_EL0; schedule() installs
- * the TTBR0 and ASID of the user task it switches to.
+ * What differs from calling schedule() inside the tick's ISR, which these
+ * builds avoid (scheduler_tick): the handler has returned, so none of its C
+ * frames are left on the stack; lockdep_irq_exit() has run (LOCKDEP=ON); and
+ * schedule() runs with the task's DAIF, not the exception's. The EOI is no
+ * difference: every tick path sends it before timer_handler(). The state is
+ * that of SYS_YIELD: a call on the task's own kernel stack, with EL0's state
+ * in `tf`. The evidence that this works on hardware is the board runs of
+ * test_el0_preempt.c (docs/testing.md), not this argument.
+ *
+ * The frame keeps EL0's ELR, SPSR, x0-x30 and FP state; switch_to keeps
+ * SP_EL0 and TPIDR_EL0; schedule() installs the TTBR0 and ASID of the user
+ * task it switches to.
  */
 void preempt_el0_irq_exit(struct trap_frame *tf)
 {

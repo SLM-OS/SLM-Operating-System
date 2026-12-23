@@ -503,6 +503,7 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 | `qemu-test-NET_SSHD=ON` | the same with `NET_SSHD=ON` and `RUNTIME_TEST=OFF` (the SSH suites) | **Yes** |
 | `qemu-test-steal-races` | the same with `STEAL_RACES=ON` (the forced-window race tests, "Forced-window race tests" below) | **Yes** |
 | `qemu-test-board-config` | the same with `AI_SCHED=ON WORK_STEALING=ON` and `RUNTIME_TEST=OFF` (the scheduler options both boards ship, #1702) | **Yes** |
+| `qemu-test-el0-preempt` | only the EL0 preemption tests, with `SECONDARY_PREEMPT=ON`, the boards' preemption path ("Preemption of EL0 code" below, #1673) | **Yes** |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (GRUB ISO, `isa-debug-exit`) with `TEST_TIMEOUT=600`, `make test-x86-memmap` included (#1616) | **Yes** |
 | `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` ("Cross-CPU Wake Tests" below); the X86_64 job also `make test-x86-memmap` | **Yes** |
 | `host-test` | `make -k host-unit-tests` | **Yes** |
@@ -511,10 +512,10 @@ Every `qemu-test` job goes through `scripts/ci/make_test_quarantine.sh`,
 whose quarantine list is empty, so any failing test fails the job. Each
 job's check name is the `id` written in the workflow's matrix, so it stays
 the same when other entries change and can be made a required check
-(making `qemu-test-board-config` required is the owner's step, once it has run
-stably). CI does not run any hardware; a pull request into a branch
-other than `main` gets no CI run unless one is dispatched by hand. The
-local sweep of every target and both QEMU suites is the `/ci` command
+(making `qemu-test-board-config` and `qemu-test-el0-preempt` required is the
+owner's step, once they have run stably). CI does not run any hardware; a pull
+request into a branch other than `main` gets no CI run unless one is
+dispatched by hand. The local sweep of every target and both QEMU suites is the `/ci` command
 (`.claude/commands/ci.md`).
 
 ### Hardware suite runs
@@ -1083,18 +1084,27 @@ ignored, because no timer interrupt reaches the kernel there.
 system call: a kernel task on the same CPU must get its turns, `task_kill()`
 must end the loop and leak nothing, and the program must find its registers
 unchanged after each preemption, also on another CPU. On QEMU the tick calls
-`schedule()` inside the ISR, so the tests pass there even without
-`preempt_el0_irq_exit()`; only a board shows whether that call works. To run
-only them on a board (`PLATFORM=RASPI5` likewise):
+`schedule()` inside the ISR by default, so the tests pass there even without
+`preempt_el0_irq_exit()`. `SECONDARY_PREEMPT=ON` builds the boards' path into
+the QEMU kernel, and then they fail without that call. A fourth test kills a
+loop that waits preempted in a run queue. All of them, on QEMU the way the CI
+job `qemu-test-el0-preempt` runs them, and as a board image
+(`PLATFORM=RASPI5` likewise):
 
 ```bash
-make kernel-test PLATFORM=JETSON_ORIN_NANO \
-    TEST_FILTER=test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_registers_kept_when_preempted
+EL0_TESTS=test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_loop_killed_while_queued,test_el0_registers_kept_when_preempted
+make test SECONDARY_PREEMPT=ON TEST_FILTER=$EL0_TESTS
+make kernel-test PLATFORM=JETSON_ORIN_NANO TEST_FILTER=$EL0_TESTS
 ```
 
+QEMU does not show what a `schedule()` in the wrong place does to a real CPU,
+so the evidence for the boards is board runs. On jetson-nano-1 (2026-12-23,
+`0d527738a`, the three tests of that commit) all three passed at boot and 30 of
+30 runs passed in `ktest`; with only the call removed all three failed.
+
 `scripts/check-el0-preempt-hook.py <slmos.elf>` checks in the disassembly that
-the call is in `el0_irq` and `el0_fiq`; CI runs it on every Pi 5 and Jetson
-kernel it builds.
+the call is in `el0_irq` and `el0_fiq`, as the last one before the registers
+are restored; CI runs it on every Pi 5 and Jetson kernel it builds.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 

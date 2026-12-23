@@ -3,15 +3,19 @@
 
 With SECONDARY_PREEMPT the tick only marks a reschedule as pending. el0_irq and
 el0_fiq (kernel/arch/arm64/vectors.S) must then call preempt_el0_irq_exit(),
-with the trap frame as its argument, after the interrupt handler and before the
-registers are restored. Without the call an EL0 loop keeps its CPU, and no QEMU
-test can see it: there the tick calls schedule() inside the ISR.
+with the trap frame as its argument, after the interrupt handler and as the
+last call before the registers are restored (so after lockdep_irq_exit(), if
+there is one). Without the call an EL0 loop keeps its CPU. The default QEMU
+kernel cannot show that: there the tick calls schedule() inside the ISR. A QEMU
+test kernel built with SECONDARY_PREEMPT=ON can (CI job qemu-test-el0-preempt);
+this check covers the board kernels, which CI only builds.
 
 A kernel without resched_trampoline was built without SECONDARY_PREEMPT and has
 nothing to check; --require makes that an error, for a build that must have it.
 
-CI runs this on every Pi 5 and Jetson kernel it builds (build-matrix.yml);
-scripts/tests/test-ci-cells.py has its self-test.
+CI runs this on every Pi 5 and Jetson kernel it builds and on the
+qemu-test-el0-preempt kernel (build-matrix.yml); scripts/tests/test-ci-cells.py
+has its self-test.
 
 usage: check-el0-preempt-hook.py [--require] ELF
        check-el0-preempt-hook.py [--require] --disassembly FILE   (objdump -d text)
@@ -60,6 +64,8 @@ def check(vector, handler, insns):
         return f"{vector}: {HOOK} is not called between {handler} and the register restore"
     if insns[hook_at[0] - 1] != "mov x0, sp":
         return f"{vector}: {HOOK} is not passed the trap frame (mov x0, sp)"
+    if any(re.match(r"blr? ", insn) for insn in insns[hook_at[0] + 1:restore_at[0]]):
+        return f"{vector}: {HOOK} is not the last call before the register restore"
     if any(re.match(r"(b|b\.\w+|cbn?z|tbn?z|ret|br)( |$)", insn)
            for insn in insns[handler_at[0]:restore_at[0]]):
         return f"{vector}: a branch between {handler} and the register restore can skip {HOOK}"

@@ -84,10 +84,9 @@ check_build "Jetson default (OFF)"                no  PLATFORM=JETSON_ORIN_NANO
 check_build "Pi 5 SECONDARY_PREEMPT=ON"           yes PLATFORM=RASPI5 SECONDARY_PREEMPT=ON
 check_build "Jetson SECONDARY_PREEMPT=ON"         yes PLATFORM=JETSON_ORIN_NANO SECONDARY_PREEMPT=ON
 
-# QEMU doesn't use the trampoline — it has no NC memory backing and
-# QEMU's emulated timer IRQ allows schedule-from-ISR. CMakeLists.txt
-# silently ignores SECONDARY_PREEMPT=ON here (with a STATUS message).
-check_build "QEMU SECONDARY_PREEMPT=ON (ignored)" no  PLATFORM=QEMU_VIRT SECONDARY_PREEMPT=ON
+# QEMU doesn't need the trampoline (its emulated timer IRQ allows
+# schedule-from-ISR); ON is an opt-in for tests (#1673).
+check_build "QEMU SECONDARY_PREEMPT=ON (opt-in)"  yes PLATFORM=QEMU_VIRT SECONDARY_PREEMPT=ON
 
 # Legacy alias — should behave identically to SECONDARY_PREEMPT=ON.
 check_build "Pi 5 PI5_SECONDARY_PREEMPT=ON"       yes PLATFORM=RASPI5 PI5_SECONDARY_PREEMPT=ON

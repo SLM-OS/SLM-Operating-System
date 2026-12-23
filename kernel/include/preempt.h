@@ -10,7 +10,8 @@
  * Only active when SECONDARY_PREEMPT is defined (ARM64 hardware where
  * schedule-from-ISR corrupts the exception frame — Pi 5 today, Jetson
  * once P1.0 / P3 enable it). On QEMU the old direct-schedule-from-ISR
- * path still works and no trampoline is needed.
+ * path still works and no trampoline is needed; SECONDARY_PREEMPT=ON
+ * builds this path there too, so that a test can run it (#1673).
  */
 
 #ifndef PREEMPT_H

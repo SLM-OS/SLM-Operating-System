@@ -149,18 +149,23 @@ class Workflow(unittest.TestCase):
         ids = [i for i, _ in entries]
         self.assertEqual(ids, ["qemu-test-default", "qemu-test-NET_SSHD=ON",
                                "qemu-test-steal-races", "qemu-test-board-config",
-                               "qemu-test-X86_64"])
+                               "qemu-test-el0-preempt", "qemu-test-X86_64"])
         for i, body in entries:
             for key in ("make_args", "qemu", "packages"):
                 self.assertRegex(body, rf"(?m)^            {key}: ", f"{i} has no {key}")
         # Every entry's whole make_args (#1630): a TEST_FILTER added to one
-        # would pass with most of the suite not run.
+        # would pass with most of the suite not run. Only el0-preempt has one
+        # (#1673); El0PreemptHook checks that it names its whole suite.
         self.assertEqual({i: re.findall(r"(?m)^            make_args: (.*)$", body) for i, body in entries}, {
             "qemu-test-default": ['""'],
             "qemu-test-NET_SSHD=ON": ['"NET_SSHD=ON RUNTIME_TEST=OFF"'],
             "qemu-test-steal-races": ['"STEAL_RACES=ON"'],
             # The scheduler options Pi 5 and Jetson ship (#1702).
             "qemu-test-board-config": ['"AI_SCHED=ON WORK_STEALING=ON RUNTIME_TEST=OFF"'],
+            "qemu-test-el0-preempt": ['"SECONDARY_PREEMPT=ON RUNTIME_TEST=OFF TEST_FILTER='
+                                      'test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,'
+                                      'test_el0_loop_killed_while_queued,'
+                                      'test_el0_registers_kept_when_preempted"'],
             "qemu-test-X86_64": ['"PLATFORM=X86_64"']})
         x86 = dict(entries)["qemu-test-X86_64"]
         self.assertIn("qemu: qemu-system-x86_64\n", x86)
@@ -305,7 +310,13 @@ class El0PreemptHook(unittest.TestCase):
 
     def test_misplaced_or_skipped_hook_fails(self):
         call = "bl 100 <el1_irq_handler>"
+        lockdep = "bl 180 <lockdep_irq_exit>"
+        # A test kernel's order is good; the swapped one is not.
+        rc, out = self.check(irq=[lockdep, *self.HOOK], fiq=[lockdep, *self.HOOK])
+        self.assertEqual(rc, 0, out)
         for body, message in (
+                ([call, *self.HOOK, lockdep, "msr fpcr, x0", "eret"], "not the last call"),
+                ([call, *self.HOOK, "blr x1", "msr fpcr, x0", "eret"], "not the last call"),
                 ([*self.HOOK, call, "msr fpcr, x0", "eret"], "not called between"),
                 ([call, "msr fpcr, x0", *self.HOOK, "eret"], "not called between"),
                 ([call, "mov x0, x1", self.HOOK[1], "msr fpcr, x0", "eret"], "not passed the trap frame"),
@@ -326,9 +337,35 @@ class El0PreemptHook(unittest.TestCase):
       - name: EL0 preemption hook \(Pi 5, Jetson\)
         if: matrix\.platform == 'RASPI5' \|\| matrix\.platform == 'JETSON_ORIN_NANO'
         run: \|
-          python3 scripts/check-el0-preempt-hook\.py \$\{\{ endsWith\(matrix\.id, '-default'\) && '--require' \|\| '' \}\} \\
+          python3 scripts/check-el0-preempt-hook\.py \$\{\{ \(endsWith\(matrix\.id, '-default'\) \|\| matrix\.target == 'kernel-test'\) && '--require' \|\| '' \}\} \\
             build/\$\{\{ matrix\.target == 'kernel-test' && 'kernel-test' \|\| 'kernel' \}\}/slmos\.elf
 """)
+        # The board cells that must have the hook, as that expression picks
+        # them: none of them turns SECONDARY_PREEMPT off.
+        r = run([sys.executable, os.path.join(CI, "build_matrix.py")])
+        required = {c["id"]: c for c in json.loads(r.stdout)["cells"]
+                    if c["platform"] in ("RASPI5", "JETSON_ORIN_NANO")
+                    and (c["id"].endswith("-default") or c["target"] == "kernel-test")}
+        self.assertEqual(set(required), {f"{b}-{c}" for b in ("pi5", "jetson")
+                                         for c in ("default", "test-kernel", "BOOT_TESTS_HW_SET=ON")})
+        for c in required.values():
+            self.assertNotRegex(c["make_args"] + c["extra_cmake"], "PREEMPT|HW_TICK")
+        # The QEMU job that runs the hook: its tests also pass on a kernel
+        # without SECONDARY_PREEMPT, so its image is checked too.
+        self.assertIn("""
+      - name: EL0 preemption hook in the test kernel
+        if: matrix.id == 'qemu-test-el0-preempt'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          python3 scripts/check-el0-preempt-hook.py --require build/kernel-test/slmos.elf
+""", workflow())
+
+    def test_qemu_job_names_every_test(self):
+        """qemu-test-el0-preempt's TEST_FILTER is the whole suite."""
+        with open(os.path.join(ROOT, "kernel", "tests", "test_el0_preempt.c"), encoding="utf-8") as f:
+            tests = re.findall(r"RUN_TEST\((\w+)\)", f.read())
+        self.assertGreater(len(tests), 2)
+        self.assertEqual(re.findall(r"TEST_FILTER=([\w,]+)", workflow()), [",".join(tests)])
 
 
 class Summary(unittest.TestCase):

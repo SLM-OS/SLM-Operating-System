@@ -517,9 +517,9 @@ el0_irq:
     LOCKDEP_IRQ_EXIT
 #if defined(SECONDARY_PREEMPT)
     /* A tick at EL0 only marks a reschedule as pending (#1673). Act on it
-     * here, on the task's own kernel stack: the interrupt has ended and the
-     * frame holds all of EL0's state, as in SYS_YIELD, so the trampoline is
-     * not needed. May return on another CPU. */
+     * here: the handler's C frames are gone and the frame on the task's own
+     * kernel stack holds all of EL0's state, as in SYS_YIELD, so the
+     * trampoline is not needed. May return on another CPU. */
     mov     x0, sp
     bl      preempt_el0_irq_exit
 #endif

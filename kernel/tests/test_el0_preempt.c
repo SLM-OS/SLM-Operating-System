@@ -8,13 +8,16 @@
  *     same CPU gets its turns;
  *   - test_el0_loop_can_be_killed: task_kill() ends the loop within a bounded
  *     time and gives back its task slot, pages and address-space id;
+ *   - test_el0_loop_killed_while_queued: the same for a loop that waits
+ *     preempted in a run queue, its trap frame on its kernel stack;
  *   - test_el0_registers_kept_when_preempted: the program keeps known values
  *     in x3-x30, q0-q31, FPCR, FPSR, SP_EL0 and TPIDR_EL0 and compares them
  *     all the time, across many preemptions on one CPU and then on another.
  *
- * Which kernels they fail on: Pi 5 and Jetson builds with SECONDARY_PREEMPT
- * (the defaults), without the call of preempt_el0_irq_exit() in el0_irq
- * (vectors.S). On QEMU the tick calls schedule() inside the ISR, so there
+ * Which kernels they fail on: builds with SECONDARY_PREEMPT (the Pi 5 and
+ * Jetson defaults, on QEMU an opt-in that CI job qemu-test-el0-preempt runs)
+ * without the call of preempt_el0_irq_exit() in el0_irq (vectors.S). On a
+ * default QEMU kernel the tick calls schedule() inside the ISR, so there
  * they pass with and without that call; scripts/check-el0-preempt-hook.py
  * checks the call in the board images. They are ignored where no hardware
  * tick preempts tasks (Jetson JETSON_HW_TICK=OFF, the cooperative Pi 5
@@ -60,6 +63,8 @@
 /* A killed loop leaves its CPU at the next tick (10 ms). Without preemption
  * task_kill() gives up after 2 s, so 1 s separates the two. */
 #define EP_KILL_MS      1000u
+#define EP_QUEUED_KILLS 10u     /* kills that must meet the loop queued */
+#define EP_QUEUED_TRIES 40u     /* some may meet it just switched in */
 
 /* The page shared by one program and its test. The assembly below uses the
  * offsets; the asserts pin them. */
@@ -212,6 +217,7 @@ struct ep_prog {
     struct ep_page *p;
     struct task *t;         /* NULL: not created */
     uint32_t generation;    /* of t's slot while it is this task */
+    uint64_t switches;      /* last count seen, ep_switches() */
 };
 
 /* Create program `slot` (0-2), pinned to `cpu`, not queued yet. Each slot has
@@ -222,6 +228,7 @@ static bool ep_create(struct ep_prog *e, uint32_t slot, uint32_t cpu)
 
     e->p = &ep_pages[slot].p;
     e->t = NULL;
+    e->switches = 0;
     if (ep_stuck) {
         return false;
     }
@@ -272,9 +279,23 @@ static bool ep_alive(struct ep_prog *e)
            __atomic_load_n(&e->t->state, __ATOMIC_ACQUIRE) != TASK_TERMINATED;
 }
 
-static uint64_t ep_switches(const struct task *t)
+/* How often the program's task was switched in. Once the task is reclaimed its
+ * slot counts for another task, so this stays at the last count seen. */
+static uint64_t ep_switches(struct ep_prog *e)
 {
-    return __atomic_load_n(&t->switches, __ATOMIC_RELAXED);
+    uint64_t n = __atomic_load_n(&e->t->switches, __ATOMIC_ACQUIRE);
+    if (!ep_gone(e)) {
+        e->switches = n;
+    }
+    return e->switches;
+}
+
+/* How often the loop was preempted and went on: its first switch-in is the
+ * start, each later one follows a preemption. */
+static uint64_t ep_preempted(struct ep_prog *e)
+{
+    uint64_t n = ep_switches(e);
+    return n > 0 ? n - 1 : 0;
 }
 
 /* End the program and wait until its task is reclaimed. */
@@ -326,16 +347,16 @@ static void ep_peer_main(void *arg)
 }
 
 struct ep_turns {
-    struct ep_prog *e;
-    struct task *peer;
+    struct ep_prog *e, *peer;
     uint64_t e_from;
 };
 
 static bool ep_both_had_turns(void *ctx)
 {
     struct ep_turns *w = ctx;
-    return !ep_alive(w->e) ||
-           (ep_switches(w->peer) >= EP_TURNS && ep_switches(w->e->t) - w->e_from >= EP_TURNS);
+    uint64_t loop = ep_switches(w->e) - w->e_from;
+    uint64_t peer = ep_switches(w->peer);
+    return !ep_alive(w->e) || (peer >= EP_TURNS && loop >= EP_TURNS);
 }
 
 /* Test (#1673): a kernel task gets its turns on a CPU where an EL0 task of the
@@ -353,23 +374,23 @@ static void test_el0_loop_shares_its_cpu(void)
                                                   TASK_PRIORITY_NORMAL);
     bool started = false, shared = false, alive = false;
     uint64_t peer_turns = 0, loop_turns = 0, peer_count = 0;
-    uint32_t peer_gen = 0;
+    struct ep_prog peer_prog = { .t = peer };   /* only t, generation, switches */
 
     if (peer) {
-        peer_gen = peer->generation;
+        peer_prog.generation = peer->generation;
         task_set_affinity(peer, 1);
     }
     started = ep_start(&e);
     if (peer) {
         /* Queued only now: the loop has the CPU. */
-        struct ep_turns w = { &e, peer, started ? ep_switches(e.t) : 0 };
+        struct ep_turns w = { &e, &peer_prog, ep_switches(&e) };
         scheduler_add_task(peer);
         if (started) {
             shared = test_wait_until("both tasks had turns", ep_both_had_turns, &w,
                                      EP_WAIT) >= 0;
             alive = ep_alive(&e);
-            peer_turns = ep_switches(peer);
-            loop_turns = ep_switches(e.t) - w.e_from;
+            peer_turns = ep_switches(&peer_prog);
+            loop_turns = ep_switches(&e) - w.e_from;
             peer_count = ep_peer_count;
         }
     }
@@ -377,8 +398,7 @@ static void test_el0_loop_shares_its_cpu(void)
     bool loop_gone = ep_stop(&e);
     bool peer_gone = true;
     if (peer) {
-        struct ep_prog as_prog = { NULL, peer, peer_gen };
-        peer_gone = test_wait_until("kernel task reclaimed", ep_gone, &as_prog, EP_WAIT) >= 0;
+        peer_gone = test_wait_until("kernel task reclaimed", ep_gone, &peer_prog, EP_WAIT) >= 0;
     }
     uart_printf("[el0-preempt] share: kernel task %lu turns (count %lu), EL0 loop %lu turns\n",
                 (unsigned long)peer_turns, (unsigned long)peer_count, (unsigned long)loop_turns);
@@ -473,6 +493,105 @@ static void test_el0_loop_can_be_killed(void)
 
 /* ------------------------------------------------------------------------ */
 
+/* The program waits in CPU 1's run queue. It makes no system call, so once it
+ * has run its loop only an interrupt taken at EL0 can have put it there: its
+ * trap frame is on its kernel stack. */
+static bool ep_is_queued(void *ctx)
+{
+    struct ep_prog *e = ctx;
+    return !ep_alive(e) ||
+           (__atomic_load_n(&e->t->state, __ATOMIC_ACQUIRE) == TASK_READY &&
+            __atomic_load_n(&e->t->on_cpu, __ATOMIC_ACQUIRE) == 0 &&
+            sched_test_find_queued(e->t) == 1);
+}
+
+/* Test (#1673): task_kill() of an EL0 loop that was preempted and waits READY
+ * in a run queue. Another loop, `keeper`, has the CPU meanwhile. task_kill()
+ * also destroys the task, so its kernel stack goes with the trap frame on it.
+ *
+ * The victim could be switched in between the look at its state and the kill.
+ * It would then run until the next tick and count comparisons, so a kill
+ * counts as `queued` only if the victim made none after that look. */
+static void test_el0_loop_killed_while_queued(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs two CPUs");
+    }
+    struct ep_usage base, with_keeper, after;
+    struct ep_prog keeper = { 0 }, victim = { 0 };
+    const char *err = NULL;
+    int rc = TASK_KILL_OK;
+    uint32_t kills = 0, queued = 0, worst_us = 0;
+    uint64_t keeper_rounds = 0;
+
+    ep_measure(&base);
+    if (!ep_create(&keeper, 1, 1)) {
+        TEST_FAIL_MESSAGE("could not create the EL0 task");
+    }
+    if (!ep_start(&keeper)) {
+        err = "the EL0 loop did not run";
+    }
+    ep_measure(&with_keeper);
+    while (!err && queued < EP_QUEUED_KILLS && kills < EP_QUEUED_TRIES) {
+        if (!ep_create(&victim, 0, 1)) {
+            err = "could not create the EL0 task";
+            break;
+        }
+        if (!ep_start(&victim)) {
+            err = "the second EL0 loop did not run: the first kept the CPU (#1673)";
+            break;
+        }
+        if (test_wait_until("EL0 loop preempted and queued", ep_is_queued, &victim,
+                            EP_WAIT) < 0 || !ep_alive(&victim)) {
+            err = "the EL0 loop was not preempted (#1673), or ended early";
+            break;
+        }
+        uint64_t rounds = victim.p->rounds;
+        bool was_queued = ep_is_queued(&victim);
+        uint64_t t0 = timer_get_count();
+        rc = task_kill(victim.t, victim.generation);
+        uint32_t us = (uint32_t)test_wait_us_between(t0, timer_get_count());
+        worst_us = us > worst_us ? us : worst_us;
+        kills++;
+        queued += (was_queued && victim.p->rounds == rounds) ? 1u : 0u;
+        if (rc != TASK_KILL_OK) {
+            err = "task_kill() could not end a preempted EL0 loop (#1673)";
+        } else if (us >= EP_KILL_MS * 1000u) {
+            err = "task_kill() of a preempted EL0 loop took too long (#1673)";
+        } else if (test_wait_until("resources back", ep_all_back, &with_keeper, EP_WAIT) < 0) {
+            err = "a killed EL0 loop did not give back its slot, pages or address-space id";
+        }
+    }
+    /* The keeper went on with its registers intact through all of it. */
+    keeper_rounds = keeper.p->rounds;
+    struct ep_ran on = { &keeper, keeper_rounds + 1 };
+    if (!err && (test_wait_until("first EL0 loop runs on", ep_has_run, &on, EP_WAIT) < 0 ||
+                 !ep_alive(&keeper))) {
+        err = "the other EL0 loop did not survive the kills";
+    }
+    /* Both flags first: without preemption only the keeper's end lets the
+     * victim run. */
+    keeper.p->stop = 1;
+    if (victim.t) {
+        victim.p->stop = 1;
+    }
+    bool ended = ep_stop(&keeper);
+    ended = ep_stop(&victim) && ended;
+    bool back = test_wait_until("resources back", ep_all_back, &base, EP_WAIT) >= 0;
+    ep_measure(&after);
+    uart_printf("[el0-preempt] queued kill: %u kills, %u of them READY in the run queue, "
+                "last rc %d, worst %u us; slots %u -> %u, asid %u -> %u, free pages %lu -> %lu\n",
+                kills, queued, rc, worst_us, base.slots, after.slots, base.asid, after.asid,
+                (unsigned long)base.free_pages, (unsigned long)after.free_pages);
+    TEST_ASSERT_TRUE_MESSAGE(err == NULL, err ? err : "");
+    TEST_ASSERT_TRUE_MESSAGE(queued >= EP_QUEUED_KILLS,
+        "too few kills met the EL0 loop in the run queue");
+    TEST_ASSERT_TRUE_MESSAGE(ended, "an EL0 loop did not end");
+    TEST_ASSERT_TRUE_MESSAGE(back, "the EL0 loops did not give everything back");
+}
+
+/* ------------------------------------------------------------------------ */
+
 /* Two programs on one CPU, until each was preempted often enough. */
 struct ep_pair {
     struct ep_prog *a, *b;
@@ -482,31 +601,35 @@ struct ep_pair {
 static bool ep_pair_done(void *ctx)
 {
     struct ep_pair *w = ctx;
-    return !ep_alive(w->a) || !ep_alive(w->b) ||
-           (ep_switches(w->a->t) - w->a_from >= EP_PREEMPTIONS &&
-            ep_switches(w->b->t) - w->b_from >= EP_PREEMPTIONS);
+    uint64_t a = ep_preempted(w->a) - w->a_from;    /* both, for the printed counts */
+    uint64_t b = ep_preempted(w->b) - w->b_from;
+    return !ep_alive(w->a) || !ep_alive(w->b) || (a >= EP_PREEMPTIONS && b >= EP_PREEMPTIONS);
 }
 
-/* Both run, take the CPU from each other EP_PREEMPTIONS times and then finish
- * another comparison. Returns NULL, or what went wrong. */
+/* Both run, take the CPU from each other EP_PREEMPTIONS times and then make
+ * another whole comparison. Returns NULL, or what went wrong. */
 static const char *ep_interleave(struct ep_prog *a, struct ep_prog *b, uint64_t *preemptions)
 {
-    struct ep_pair w = { a, b, ep_switches(a->t), ep_switches(b->t) };
+    static const char ended_early[] =
+        "an EL0 loop ended early: a register was wrong, or it faulted";
+    struct ep_pair w = { a, b, ep_preempted(a), ep_preempted(b) };
     bool done = test_wait_until("EL0 loops preempted each other", ep_pair_done, &w,
                                 EP_WAIT) >= 0;
+    *preemptions = ep_preempted(a) - w.a_from;
     if (!ep_alive(a) || !ep_alive(b)) {
-        return "an EL0 loop ended early: a register was wrong, or it faulted";
+        return ended_early;
     }
-    *preemptions = ep_switches(a->t) - w.a_from;
     if (!done) {
         return "the tick did not preempt the EL0 loops (#1673)";
     }
-    struct ep_ran ra = { a, a->p->rounds }, rb = { b, b->p->rounds };
+    /* Two increments: the first may end a comparison that was half done at the
+     * last preemption, the second is a whole one after it. */
+    struct ep_ran ra = { a, a->p->rounds + 1 }, rb = { b, b->p->rounds + 1 };
     if (test_wait_until("comparison after the last preemption", ep_has_run, &ra, EP_WAIT) < 0 ||
         test_wait_until("comparison after the last preemption", ep_has_run, &rb, EP_WAIT) < 0) {
         return "an EL0 loop did not run on";
     }
-    return NULL;
+    return ep_alive(a) && ep_alive(b) ? NULL : ended_early;
 }
 
 struct ep_move {
@@ -621,6 +744,11 @@ static void test_el0_loop_can_be_killed(void)
     TEST_IGNORE_MESSAGE(EP_WHY_NOT);
 }
 
+static void test_el0_loop_killed_while_queued(void)
+{
+    TEST_IGNORE_MESSAGE(EP_WHY_NOT);
+}
+
 static void test_el0_registers_kept_when_preempted(void)
 {
     TEST_IGNORE_MESSAGE(EP_WHY_NOT);
@@ -633,6 +761,7 @@ int test_suite_el0_preempt(void)
     UNITY_BEGIN();
     RUN_TEST(test_el0_loop_shares_its_cpu);
     RUN_TEST(test_el0_loop_can_be_killed);
+    RUN_TEST(test_el0_loop_killed_while_queued);
     RUN_TEST(test_el0_registers_kept_when_preempted);
     return UNITY_END();
 }
