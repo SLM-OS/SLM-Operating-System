@@ -58,6 +58,15 @@ unauthenticated telnet session, can run `lua-admin`
 A Lua state lives for one command. The exception is the plain `lua` REPL in a
 remote session, which keeps its globals until the session closes.
 
+A script started from a telnet session ends when the client disconnects or is
+kicked. For one second it can still clean up: `slm.try_getc()` and `slm.sleep()`
+raise `session closed`, and `slm.read_line()` returns `nil`. After that second
+every Lua instruction raises `session closed`, so a script that catches the
+error, or never reads input, ends too. Two things are not interrupted: a call
+that is running in C code (a model prompt ends by itself on a disconnect), and
+a `__gc` finalizer. Lua tasks started with `slm.task_create()` belong to no
+session and go on. To outlive the client, work has to run in such a task.
+
 ## Language environment
 
 - **Libraries:** base, `table`, `string` and `math`. `coroutine`, `utf8`,
@@ -107,7 +116,7 @@ are in both `lua` and `lua-admin`, "admin" ones only in `lua-admin`.
 | `slm.cpu_id()` | safe | CPU the script is running on |
 | `slm.cpu_info()` | safe | `{online_count, total_count, current_cpu, cpus = {{id, isolated, ticks, schedules}, ...}}` |
 | `slm.ipc_stats()` | safe | `{queue_count, buffer_count, msgs_sent, msgs_recv}` |
-| `slm.sleep(ms)` | safe | Sleep; dispatches pending message callbacks before and after |
+| `slm.sleep(ms)` | safe | Sleep; dispatches pending message callbacks before and after. Raises `session closed` when the client is gone |
 | `slm.yield()` | safe | Yield the CPU; dispatches pending message callbacks |
 | `slm.shell_exec(cmd)` | admin | Run a shell command line; returns its status |
 
@@ -124,7 +133,7 @@ Constants, generated from `version.txt` and git at build time:
 | Function | Surface | Description |
 |----------|---------|-------------|
 | `slm.read_line()` | safe | Read one line from the session; `nil` when the session closed |
-| `slm.try_getc()` | safe | One character without waiting, or `nil`; for live dashboards |
+| `slm.try_getc()` | safe | One character without waiting, or `nil`; for live dashboards. Raises `session closed` when the client is gone and its input is read |
 | `slm.term_size()` | safe | `{cols, rows, term}`; 80x24 when the client sent no window size |
 
 ### Tasks
