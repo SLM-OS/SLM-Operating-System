@@ -338,7 +338,8 @@ int littlefs_stat_path(struct lfs_mount *mnt, const char *path,
  * @oldpath: Current path
  * @newpath: New path
  *
- * Returns: LFS_OK on success, negative error code on failure
+ * Returns: LFS_OK on success, negative error code on failure;
+ * LFS_ERR_INVAL, with nothing changed, for a directory into itself.
  */
 int littlefs_rename(struct lfs_mount *mnt,
                     const char *oldpath, const char *newpath);
