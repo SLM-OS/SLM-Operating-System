@@ -2062,7 +2062,13 @@ static void test_sm_config_of_the_44kb_matmul(void)
     TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
     TEST_ASSERT_EQUAL_HEX32(17u | (34u << 8) | (42u << 16), slm_prog_sm_config(o.handle, 0, 0));
     TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 1));
-    op.kernel = SLM_PROG_K_MM_Q6K;      /* 24 KB */
+    op.kernel = SLM_PROG_K_MM_Q6K;      /* pf8, 64 KB */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
+    TEST_ASSERT_EQUAL_HEX32(17u | (34u << 8) | (42u << 16), slm_prog_sm_config(o.handle, 0, 0));
+    op.rows = 128;                      /* pf16, 78 KB: one CTA per SM */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
+    TEST_ASSERT_EQUAL_HEX32(26u | (42u << 8) | (42u << 16), slm_prog_sm_config(o.handle, 0, 0));
+    op.rows = 1;                        /* b1s, under 32 KB: unset again */
     TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
     TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 0));
 
