@@ -1,0 +1,35 @@
+NV Power Mode: 25W
+1
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |  99 |       4 |           tg256 |         46.23 ± 0.03 |
+2026-12-22T16:04:18Z
+2026-12-22T16:04:18Z
+ 08:04:18 up 1 min,  0 users,  load average: 1.88, 0.98, 0.37
+ 08:04:18 up 1 min,  0 users,  load average: 1.88, 0.98, 0.37
+NV Power Mode: MAXN_SUPER
+2
+NV Power Mode: MAXN_SUPER
+2
+inactive
+inactive
+clk/gpc0clk/rate = 1020000000
+clk/gpc0clk/rate = 1020000000
+clk/gpc0clk/pto_counter = 1016555520
+clk/gpc0clk/pto_counter = 1016555520
+clk/gpc0clk/state = 1
+clk/gpc0clk/state = 1
+clk/gpusysclk/rate = 1020000000
+clk/gpusysclk/rate = 1020000000
+clk/emc/rate = 3199000000
+clk/emc/rate = 3199000000
+clk/emc/pto_counter = 3191887872
+adc/gpu_adc/uv = logic: 768750
+powergate/gpu/state = 1
+clk/emc/pto_counter = 3191887872
+adc/gpu_adc/uv = logic: 768750
+powergate/gpu/state = 1
+gpu devfreq nvhost_podgov min 1020000000 max 1020000000 cur 1020000000; runtime active
+gpu devfreq nvhost_podgov min 1020000000 max 1020000000 cur 1020000000; runtime active
+emc cap/lock 1
+emc cap/lock 1
+gpu temp 55593
+gpu temp 55593
