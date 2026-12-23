@@ -973,6 +973,7 @@ static void test_virtqueue_add_two_distinct_buffers(void)
  * ============================================================================ */
 
 #include "net_driver.h"
+#include "test_wait.h"
 #include "arch/sys_arch.h"  /* sys_now() for DHCP timeout polling */
 #include "lwip/stats.h"     /* MEMP_PBUF_POOL peak tracking for #581 regression test */
 #include "lwip/tcp.h"       /* #1415 loopback probes */
@@ -1992,6 +1993,20 @@ static void test_net_send_pool_exhaustion(void)
  * slm_netif_output) doesn't advance here. The pool behavior is what
  * we're validating, not lwIP accounting.
  */
+#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
+/* Reap, then: has the device completed every frame sent so far? */
+static bool net_tx_drained(void *ctx)
+{
+    (void)ctx;
+    net_poll();
+#if defined(PLATFORM_X86_64)
+    return virtio_net_pci_tx_idle();
+#else
+    return virtio_net_tx_idle();
+#endif
+}
+#endif
+
 static void test_net_burst_8_sends_async(void)
 {
     if (!net_is_up()) {
@@ -2005,9 +2020,17 @@ static void test_net_burst_8_sends_async(void)
      * first so frames from earlier tests do not hold slots. */
     TEST_ASSERT_MESSAGE(drv->tx_depth > 0, "driver must state its TX depth");
     int burst = drv->tx_depth < 8 ? (int)drv->tx_depth : 8;
+#if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_X86_64)
+    /* QEMU completes frames when the host runs its device thread, so wait
+     * for the empty pool, not for a number of polls (#1163). */
+    TEST_ASSERT_MESSAGE(test_wait_until("TX pool drained", net_tx_drained,
+                                        NULL, TEST_WAIT_S(30)) >= 0,
+                        "the device did not complete the frames already sent");
+#else
     for (int i = 0; i < 32; i++) {
         net_poll();
     }
+#endif
     uint8_t frame[64];
     test_net_build_loopback_frame(frame);
 
