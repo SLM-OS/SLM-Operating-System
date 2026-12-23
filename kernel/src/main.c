@@ -276,6 +276,15 @@ void kernel_main(void *dtb)
     jetson_refuse_unsupported_entry();
 #endif
 
+#if defined(PLATFORM_QEMU_VIRT)
+    /* #1788: QEMU enters an ELF loaded with -kernel with x0 = 0, but its
+     * DTB, with fresh /chosen rng-seed and kaslr-seed, is still in
+     * memory. Find, check and copy it so rng_init can absorb the seeds. */
+    if (!dtb && !boot_source_is_uefi()) {
+        dtb = (void *)dtb_qemu_find_boot_blob();
+    }
+#endif
+
     /* Parse Device Tree (must be done early, before using platform values) */
     fdt_info_t fdt_info = {0};
     int dtb_ret = dtb_parse(dtb, &fdt_info);

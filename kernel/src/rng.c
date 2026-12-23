@@ -238,9 +238,11 @@ static size_t absorb_boot_record_locked(volatile struct boot_entropy_record *rec
 /*
  * Boot-time entropy mix:
  *
- *   - DTB /chosen rng-seed (firmware-supplied, up to 64 B on Pi 5
- *     and Jetson; QEMU passes through 64 B by default).
- *   - DTB /chosen kaslr-seed (16 B).
+ *   - DTB /chosen rng-seed (at most 64 B kept: the Pi 5 firmware
+ *     supplies 64 B, QEMU 8.2 virt 32 B; the Jetson's UEFI DTB has
+ *     none). On QEMU the blob comes from dtb_qemu_find_boot_blob, since
+ *     QEMU enters an ELF with x0 = 0 (#1788).
+ *   - DTB /chosen kaslr-seed (at most 16 B kept; Pi 5 and QEMU 8 B).
  *   - The UEFI stub's EFI_RNG_PROTOCOL seed (32 B, boot_entropy.h), on a
  *     UEFI-direct boot whose firmware offers the protocol (#1308); that
  *     boot's firmware DTB carries neither /chosen seed. Wiped once read.
