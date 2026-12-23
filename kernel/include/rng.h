@@ -98,6 +98,89 @@ const char *rng_source_name(enum rng_source s);
 bool rng_has_trng(void);
 
 /*
+ * Boot entropy quality (#1648), fixed once by rng_init:
+ *
+ *   TRNG           a hardware TRNG (RNDR/RDRAND) passed its probe; it
+ *                  counts as seeded whatever the firmware supplied.
+ *   FIRMWARE_SEED  no TRNG, but at least one firmware seed reached the
+ *                  pool: DTB /chosen rng-seed or kaslr-seed, or the UEFI
+ *                  stub's EFI_RNG_PROTOCOL seed (#1308).
+ *   JITTER_ONLY    neither: the pool holds CNTPCT samples and a fixed
+ *                  tag only. Host-key generation and sshd refuse to run
+ *                  on such a boot (docs/security.md "Jitter-only boots").
+ *   UNKNOWN        rng_init has not run. Treated like JITTER_ONLY.
+ */
+enum rng_boot_entropy {
+    RNG_BOOT_ENTROPY_UNKNOWN       = 0,
+    RNG_BOOT_ENTROPY_TRNG          = 1,
+    RNG_BOOT_ENTROPY_FIRMWARE_SEED = 2,
+    RNG_BOOT_ENTROPY_JITTER_ONLY   = 3,
+};
+
+/* What rng_init found: the bytes each firmware seed gave the pool, the
+ * EFI_RNG record's state as the [RNG] init line prints it
+ * (boot_entropy_status_name: "n/a" not a UEFI boot, "absent" no
+ * protocol, "failed" GetRNG error, "consumed" seed absorbed), and
+ * whether a hardware TRNG passed its probe. */
+struct rng_boot_seeds {
+    size_t      rng_seed_bytes;
+    size_t      kaslr_seed_bytes;
+    size_t      efi_seed_bytes;
+    const char *efi_status;
+    bool        trng;
+};
+
+/* Pure classification, exported for the unit tests: TRNG first, then
+ * any firmware seed byte, else JITTER_ONLY. */
+enum rng_boot_entropy rng_classify_boot_entropy(const struct rng_boot_seeds *s);
+
+/* This boot's class (UNKNOWN before rng_init). */
+enum rng_boot_entropy rng_boot_entropy(void);
+
+/* True for TRNG and FIRMWARE_SEED. False for JITTER_ONLY and UNKNOWN:
+ * callers that need unpredictable keys fail closed. */
+bool rng_boot_entropy_ok(void);
+
+/* Stable string for a class. Never NULL. */
+const char *rng_boot_entropy_name(enum rng_boot_entropy e);
+
+/* Copy what rng_init recorded. `out` may not be NULL. */
+void rng_get_boot_seeds(struct rng_boot_seeds *out);
+
+/*
+ * Format the refusal line for `what` (e.g. "sshd start") from `s`:
+ *
+ *   [RNG] refusing <what>: boot entropy is jitter-only (no rng-seed,
+ *   no kaslr-seed, no EFI_RNG seed [efi_rng=<status>], no hardware
+ *   TRNG); see docs/security.md "Jitter-only boots" (#1648)
+ *
+ * (one line, ending in \r\n). The list names the sources `s` lacks.
+ * Returns the length written, without the NUL; the output is
+ * truncated to fit `cap`.
+ */
+size_t rng_format_entropy_refusal(char *buf, size_t cap, const char *what,
+                                  const struct rng_boot_seeds *s);
+
+/*
+ * The gate callers use before work that needs unpredictable bytes
+ * (host-key generation, sshd start). Returns true when the boot is
+ * seeded. Otherwise prints the refusal line for `what` on the console
+ * and returns false.
+ */
+bool rng_require_seeded_boot(const char *what);
+
+#if defined(ENABLE_BOOT_TESTS)
+/*
+ * Test hook (test kernels only): make rng_boot_entropy() report
+ * JITTER_ONLY, as on a boot without any seed source, so the refusals
+ * can be checked on a seeded QEMU. It can only make a boot look worse:
+ * there is no hook that makes a jitter-only boot look seeded. `false`
+ * restores the real class. Returns the previous setting.
+ */
+bool rng_test_force_jitter_only(bool on);
+#endif
+
+/*
  * Statistics surfaced to the `rng` shell command + diagnostics. Each
  * counter is a `volatile uint64_t` updated under `g_rng_lock`; reads
  * are atomic per-field but the struct as a whole is a best-effort

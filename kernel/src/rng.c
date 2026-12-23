@@ -67,6 +67,14 @@ static enum rng_source       g_active   = RNG_SOURCE_NONE;
 static enum rng_source       g_forced   = RNG_SOURCE_NONE;
 static bool                  g_inited;
 
+/* What rng_init found (#1648). Written once under g_rng_lock before
+ * g_inited is set, read-only after. */
+static struct rng_boot_seeds g_boot_seeds;
+static enum rng_boot_entropy g_boot_entropy = RNG_BOOT_ENTROPY_UNKNOWN;
+#if defined(ENABLE_BOOT_TESTS)
+static volatile bool         g_force_jitter_only;
+#endif
+
 /* Jitter pool. Updated under g_rng_lock. */
 static uint8_t               g_pool[SHA256_DIGEST_LEN];
 static uint64_t              g_counter;
@@ -299,6 +307,14 @@ int rng_init(void)
     /* Probe for hardware TRNG. */
     enum rng_source probed = rng_arch_probe();
     g_active = (probed == RNG_SOURCE_NONE) ? RNG_SOURCE_JITTER : probed;
+
+    g_boot_seeds.rng_seed_bytes   = rng_seed_bytes;
+    g_boot_seeds.kaslr_seed_bytes = kaslr_seed_bytes;
+    g_boot_seeds.efi_seed_bytes   = efi_seed_bytes;
+    g_boot_seeds.efi_status = boot_entropy_status_name(slmos_boot_entropy.status);
+    g_boot_seeds.trng = (g_active == RNG_SOURCE_RNDR ||
+                         g_active == RNG_SOURCE_RDRAND);
+    g_boot_entropy = rng_classify_boot_entropy(&g_boot_seeds);
 
     g_inited = true;
     spin_unlock_irqrestore(&g_rng_lock, flags);
