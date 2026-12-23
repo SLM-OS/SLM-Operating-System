@@ -488,7 +488,13 @@ static void spawn_worker(uint32_t cpu)
         task_set_affinity(t, cpu);
         w->id = id_of(t);       /* before the add: the task may run at once */
         HOLD_AT(CPU_PAR_HOLD_SPAWN);
-        scheduler_add_task(t);
+        if (scheduler_add_task(t) != 0) {
+            /* The CPU stopped after this step chose it (#1692). */
+            w->id = 0;
+            scheduler_terminate_task(t);
+            task_destroy(t);
+            t = NULL;
+        }
     }
     irq_restore(flags);
     if (t == NULL) {

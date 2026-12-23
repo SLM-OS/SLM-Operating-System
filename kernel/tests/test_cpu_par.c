@@ -1091,6 +1091,29 @@ static void test_worker_cannot_be_created(void)
     expect_pool_works(WORKER_CPU);
 }
 
+/* The CPU stops after the step chose it and before its worker exists: the
+ * refused worker is freed, and the loop runs on the others (#1692). */
+static void test_worker_refused_by_its_cpu(void)
+{
+    NEED_CPUS(3u);
+    expect_pool_works(WORKER_CPU);
+    struct task *w = cpu_par_worker_for_test(WORKER_CPU);
+    TEST_ASSERT_NOT_NULL(w);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill(w, w->generation));
+    cpu_par_reset_stats();
+    (void)cpu_par_begin(MAX_CPUS);
+    smp_set_cpu_online(WORKER_CPU, false);
+    const bool ok = run_loop(&board, 7u, ITEMS, 1u) && board_ok(&board, 7u, ITEMS, true) &&
+                    !ran_on(&board, WORKER_CPU);
+    smp_set_cpu_online(WORKER_CPU, true);
+    cpu_par_end();
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_EQUAL_UINT32(1u, stats_now().spawn_failures);
+    TEST_ASSERT_NULL(cpu_par_worker_for_test(WORKER_CPU));
+    task_sleep_ms(2100);        /* the next try comes 2 s after the failure */
+    expect_pool_works(WORKER_CPU);
+}
+
 /* A live task that waits for a dead caller's worker, to take the pool over,
  * does not make the pool look clean. */
 static void test_stop_dead_loop_during_a_takeover(void)
@@ -1662,6 +1685,7 @@ int test_suite_cpu_par(void)
     RUN_TEST(test_dead_callers_loop_stops_early);
     RUN_TEST(test_caller_terminated_in_begin_and_end);
     RUN_TEST(test_worker_cannot_be_created);
+    RUN_TEST(test_worker_refused_by_its_cpu);
     RUN_TEST(test_stop_dead_loop_during_a_takeover);
     RUN_TEST(test_next_caller_with_a_stuck_worker);
     RUN_TEST(test_workers_killed_at_random);
