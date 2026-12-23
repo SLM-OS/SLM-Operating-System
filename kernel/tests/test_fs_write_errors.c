@@ -548,7 +548,7 @@ static void test_xput_bin_replaces_other_contents(void)
 static void fill_blob(void)
 {
     for (size_t i = 0; i < sizeof(blob); i++) {
-        blob[i] =(char)(i * 7u + i / 251u);
+        blob[i] = (char)(i * 7u + i / 251u);
     }
 }
 
@@ -569,7 +569,7 @@ static void test_xput_bin_resumes_a_proven_prefix(void)
     } tries[] = {
         { cut, sum, cut },
         { cut, sum ^ 1u, 0 },                       /* other contents */
-        { cut - 1, fnv1a32(blob, cut - 1), 0 },      /* not the size it has */
+        { cut - 1, fnv1a32(blob, cut - 1), 0 },     /* not the size it has */
         { 0, 0x811C9DC5u, 0 },
     };
 
