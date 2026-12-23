@@ -517,17 +517,21 @@ pub fn maxpool2d(
 
 /// Reshape: reinterpret tensor with new shape.
 ///
-/// Zero-copy — the output shares the input's data pointer.
+/// Zero-copy — the output shares the input's data pointer and element type.
 /// Validates that element count is preserved.
 pub fn reshape(input: &Tensor, new_shape: &[u32]) -> Result<Tensor, EngineError> {
     let mut new_count: usize = 1;
     for &d in new_shape {
-        new_count *= d as usize;
+        // A product that wraps could equal the input's count (#1727).
+        new_count = new_count.checked_mul(d as usize).ok_or(EngineError::ShapeOverflow)?;
     }
     if new_count != input.num_elements() {
         return Err(EngineError::ShapeMismatch);
     }
-    Ok(Tensor::new(input.data, new_shape))
+    let mut out = Tensor::new(input.data, new_shape);
+    out.elem_type = input.elem_type;
+    out.quant = input.quant;
+    Ok(out)
 }
 
 // =============================================================================
@@ -1557,6 +1561,19 @@ mod tests {
         let qp = quantize_fp32_to_int8(core::ptr::null(), 16, core::ptr::null_mut());
         assert_eq!(qp.scale, 1.0);
         assert_eq!(qp.zero_point, 0);
+    }
+
+    /// #1727: the last two products are 2^64 (0 when wrapped, the count of a
+    /// scalar) and 6 x 2^64 + 24.
+    #[test]
+    fn reshape_checks_the_element_count() {
+        let v = [0.0f32; 24];
+        let (x, scalar) = (Tensor::new(v.as_ptr(), &[4, 6]), Tensor::new(v.as_ptr(), &[]));
+        assert_eq!(reshape(&x, &[2, 12]).unwrap().num_elements(), 24);
+        assert_eq!(reshape(&x, &[5, 5]).err(), Some(EngineError::ShapeMismatch));
+        assert_eq!(reshape(&scalar, &[1 << 31, 1 << 31, 4]).err(), Some(EngineError::ShapeOverflow));
+        assert_eq!(reshape(&x, &[1_539_092, 1_484_310, 48_448_661]).err(),
+                   Some(EngineError::ShapeOverflow));
     }
 
     /// Run ops::add on owned buffers; Err when it rejects the shapes.

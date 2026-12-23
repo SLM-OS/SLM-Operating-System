@@ -714,10 +714,10 @@ impl InferenceEngine {
             // Create tensor with appropriate elem_type
             let tensor = unsafe {
                 let raw_ptr = self.weight_base.add(entry.offset as usize);
-                if entry.shape.elem_type == crate::loader::graph::ElemType::Float16 {
-                    Tensor::new_fp16(raw_ptr as *const u16, &dims[..ndim])
-                } else {
-                    Tensor::new(raw_ptr as *const f32, &dims[..ndim])
+                match entry.shape.elem_type {
+                    ElemType::Float16 => Tensor::new_fp16(raw_ptr as *const u16, &dims[..ndim]),
+                    ElemType::Int64 => Tensor::new_int64(raw_ptr as *const i64, &dims[..ndim]),
+                    _ => Tensor::new(raw_ptr as *const f32, &dims[..ndim]),
                 }
             };
             self.bind(entry.name, tensor);
@@ -797,77 +797,26 @@ impl InferenceEngine {
 
     /// Reshape: reinterpret tensor with new shape.
     ///
-    /// Reads target shape from the second input (int64 initializer in weight table).
-    /// Falls back to 2D flatten if shape tensor not available.
+    /// Reads the target shape from the second input, an int64 initializer.
+    /// Flattens to 2D when the target is not bound, or when it is valid but
+    /// holds another element count: a model whose target has the batch size
+    /// written in still runs with a larger batch.
     fn exec_reshape(&mut self, node: &GraphNode) -> Result<(), EngineError> {
         let input = self.resolve(&node.inputs[0])?;
-        let total = input.num_elements();
-
-        // Try to read target shape from the second input
         if node.input_count >= 2 {
-            if let Ok(shape_tensor) = self.resolve(&node.inputs[1]) {
-                // The shape tensor has shape [N] where N is the number of output dims.
-                // Data is stored as little-endian int64 (decoded from varint during loading).
-                let ndim = shape_tensor.num_elements();
-                if ndim > 0 && ndim <= 8 {
-                    let mut new_shape = [0u32; 8];
-                    let mut has_infer = false;
-                    let mut infer_idx = 0;
-                    let mut known_product: usize = 1;
-
-                    unsafe {
-                        let i64_ptr = shape_tensor.data as *const i64;
-                        for i in 0..ndim {
-                            let dim = *i64_ptr.add(i);
-                            if dim > 0 {
-                                // Reject dims that don't fit in u32. Casting an
-                                // i64 > u32::MAX to u32 silently truncates the
-                                // upper 32 bits, producing a tiny wrong shape.
-                                if dim > i64::from(u32::MAX) {
-                                    return Err(EngineError::ShapeOverflow);
-                                }
-                                new_shape[i] = dim as u32;
-                                known_product *= dim as usize;
-                            } else if dim == -1 {
-                                has_infer = true;
-                                infer_idx = i;
-                                new_shape[i] = 1; // placeholder
-                            } else if dim == 0 {
-                                // Copy from input
-                                let d = if i < input.ndim as usize { input.dim(i) } else { 1 };
-                                new_shape[i] = d;
-                                known_product *= d as usize;
-                            } else {
-                                // Negative dim other than -1 is malformed.
-                                // Casting silently wraps to a large u32 and
-                                // would corrupt the reshape silently.
-                                return Err(EngineError::ShapeOverflow);
-                            }
-                        }
-                    }
-
-                    if has_infer && known_product > 0 {
-                        new_shape[infer_idx] = (total / known_product) as u32;
-                    }
-
-                    // Validate
-                    let product: usize = new_shape[..ndim].iter().map(|&d| d as usize).product();
-                    if product == total {
-                        let result = ops::reshape(&input, &new_shape[..ndim])?;
+            if let Ok(target) = self.resolve(&node.inputs[1]) {
+                let (shape, ndim) = reshape_target(&input, &target)?;
+                match ops::reshape(&input, &shape[..ndim]) {
+                    Ok(result) => {
                         self.bind_output(node, 0, result);
                         return Ok(());
                     }
-                    // If validation fails, fall through to flatten
+                    Err(EngineError::ShapeMismatch) => {}
+                    Err(e) => return Err(e),
                 }
             }
         }
-
-        // Fallback: flatten to 2D [batch, features]
-        let batch = if input.ndim > 0 { input.dim(0) as usize } else { 1 };
-        let features = if batch > 0 { total / batch } else { total };
-        let result = ops::reshape(&input, &[batch as u32, features as u32])?;
-        self.bind_output(node, 0, result);
-        Ok(())
+        self.exec_flatten(node)
     }
 
     /// MatMul: C = A × B
@@ -969,11 +918,17 @@ impl InferenceEngine {
     fn exec_flatten(&mut self, node: &GraphNode) -> Result<(), EngineError> {
         let input = self.resolve(&node.inputs[0])?;
         let total = input.num_elements();
+        // No elements: a scalar, or a zero dimension, which may be the batch
+        // that divides below (#1727).
+        if total == 0 {
+            return Err(EngineError::ShapeMismatch);
+        }
         // Default axis=1: keep first dim, flatten rest
-        let batch = if input.ndim > 0 { input.shape[0] as usize } else { 1 };
-        let features = total / batch;
+        let batch = input.shape[0];
+        let features = u32::try_from(total / batch as usize)
+            .map_err(|_| EngineError::ShapeOverflow)?;
 
-        let result = ops::reshape(&input, &[batch as u32, features as u32])?;
+        let result = ops::reshape(&input, &[batch, features])?;
         self.bind_output(node, 0, result);
         Ok(())
     }
@@ -1401,6 +1356,50 @@ unsafe fn run_inference_inner(
     result
 }
 
+/// The shape that Reshape `target` asks for, by the ONNX rules: 0 copies the
+/// input's dimension, one -1 is inferred. An invalid target is an error. The
+/// element count of the result is not compared with the input's unless a
+/// dimension is inferred (then they are equal).
+fn reshape_target(input: &Tensor, target: &Tensor) -> Result<([u32; MAX_DIMS], usize), EngineError> {
+    let total = input.num_elements();
+    let ndim = target.num_elements();
+    // Another type has fewer bytes per element than are read below.
+    if total == 0 || ndim == 0 || !target.is_int64() {
+        return Err(EngineError::ShapeMismatch);
+    }
+    if ndim > MAX_DIMS {
+        return Err(EngineError::UnsupportedOp);
+    }
+
+    let mut shape = [0u32; MAX_DIMS];
+    let mut inferred = None;
+    let mut known: usize = 1;
+    for i in 0..ndim {
+        // SAFETY: the target holds `ndim` int64 values; the loader checked its
+        // shape against its data. It is aligned to 4 bytes only.
+        let dim = unsafe { (target.data as *const i64).add(i).read_unaligned() };
+        shape[i] = match dim {
+            -1 if inferred.is_none() => {
+                inferred = Some(i);
+                1
+            }
+            -1 => return Err(EngineError::ShapeMismatch),
+            0 if i < input.ndim as usize => input.shape[i],
+            0 => return Err(EngineError::ShapeMismatch),
+            _ => u32::try_from(dim).map_err(|_| EngineError::ShapeOverflow)?,
+        };
+        known = known.checked_mul(shape[i] as usize).ok_or(EngineError::ShapeOverflow)?;
+    }
+    if let Some(i) = inferred {
+        // `known` is not 0: every dimension of a non-empty input is positive.
+        if total % known != 0 {
+            return Err(EngineError::ShapeMismatch);
+        }
+        shape[i] = u32::try_from(total / known).map_err(|_| EngineError::ShapeOverflow)?;
+    }
+    Ok((shape, ndim))
+}
+
 /// exec_add operand order: true when b should become the first operand
 /// (ops::add broadcasts its second operand into the first) — b has more
 /// elements, or as many with a higher rank.
@@ -1461,5 +1460,227 @@ mod tests {
                     "logits {:?} want {:?}", out, want);
         }
         let _ = registry::unload_model(idx);
+    }
+
+    /// #1727: Reshape targets, and tensors without elements.
+    mod reshape {
+        extern crate std;
+        use std::boxed::Box;
+        use std::vec;
+        use std::vec::Vec;
+        use super::*;
+        use crate::loader::registry::shape_tests::*;
+
+        fn int64s(v: &[i64]) -> Vec<u8> {
+            v.iter().flat_map(|d| d.to_le_bytes()).collect()
+        }
+
+        /// An INT64 initializer `t` holding `dims`.
+        fn target(dims: &[i64]) -> Vec<u8> {
+            init("t", INT64, &[dims.len() as i64], Some((RAW_DATA, &int64s(dims))))
+        }
+
+        /// Run a model on x = 1, 2, 3, ...: the shape and the values of `y`.
+        fn run(nodes: &[Vec<u8>], x_dims: &[i64], batch: usize, inits: &[Vec<u8>])
+               -> Result<(Vec<u32>, Vec<f32>), EngineError> {
+            let idx = load(&model_of(nodes, x_dims, inits)).expect("load");
+            let len = batch * x_dims.iter().product::<i64>() as usize;
+            let x: Vec<f32> = (1..=len).map(|v| v as f32).collect();
+            let mut out = vec![0.0f32; 64];
+            let mut e = Box::new(InferenceEngine::empty());
+            e.init(idx).expect("init");
+            let r = e.run_batch(batch, x.as_ptr(), len, out.as_mut_ptr(), out.len()).map(|n| {
+                let y = e.resolve(&TensorName::from_bytes(b"y")).expect("y");
+                (y.shape[..y.ndim as usize].to_vec(), out[..n].to_vec())
+            });
+            registry::unload_model(idx).expect("unload");
+            r
+        }
+
+        /// The shape of Reshape(x, t); x has `x_dims`. The values must not move.
+        fn reshape_x(x_dims: &[i64], t: Vec<u8>) -> Result<Vec<u32>, EngineError> {
+            let (shape, y) = run(&[node("Reshape", &["x", "t"], "y")], x_dims, 1, &[t])?;
+            assert!(y.iter().enumerate().all(|(i, &v)| v == (i + 1) as f32), "{:?}", y);
+            assert_eq!(y.len() as i64, x_dims.iter().product::<i64>());
+            Ok(shape)
+        }
+
+        #[test]
+        fn valid_targets_give_the_onnx_shape() {
+            for (dims, want) in [
+                (&[4i64, 3, 2][..], &[4u32, 3, 2][..]),
+                (&[24], &[24]),
+                (&[-1], &[24]),
+                (&[6, -1], &[6, 4]),
+                (&[-1, 8, 1], &[3, 8, 1]),
+                // 0 copies the input's dimension at the same place.
+                (&[0, 0, 0], &[2, 3, 4]),
+                (&[0, 12], &[2, 12]),
+                (&[0, -1], &[2, 12]),
+                (&[-1, 0, 2], &[4, 3, 2]),
+                (&[1, 2, 1, 3, 1, 4, 1, 1], &[1, 2, 1, 3, 1, 4, 1, 1]),
+            ] {
+                assert_eq!(reshape_x(&[2, 3, 4], target(dims)).as_deref(), Ok(want), "{:?}", dims);
+                // The same target as a list of varints.
+                let list: Vec<u8> = dims.iter().flat_map(|&d| varint(d as u64)).collect();
+                let t = init("t", INT64, &[dims.len() as i64], Some((INT64_DATA, &list)));
+                assert_eq!(reshape_x(&[2, 3, 4], t).as_deref(), Ok(want), "varints {:?}", dims);
+            }
+        }
+
+        #[test]
+        fn invalid_targets_are_refused() {
+            const MAX: i64 = u32::MAX as i64;
+            for dims in [
+                &[-1i64, 5][..],            // 24 is not a multiple of 5
+                &[-1, 48],
+                &[-1, -1],
+                &[2, -1, 3, -1],
+                &[2, 3, 4, 0],              // the input has no dimension 3
+                &[-1, 1, 1, 0],
+                &[-2, 12],
+                &[i64::MIN],
+                &[MAX + 1],
+                &[MAX + 25],                // 24 when cut to 32 bits
+                &[1 << 31, 1 << 31, 4],     // the product is 2^64
+                &[1 << 31, 1 << 31, 4, -1],
+                &[MAX, MAX, MAX, -1],
+                &[1, 1, 1, 1, 1, 1, 2, 3, 4],   // nine dimensions
+            ] {
+                assert!(reshape_x(&[2, 3, 4], target(dims)).is_err(), "{:?}", dims);
+            }
+        }
+
+        /// The product of these three is 6 x 2^64 + 24: wrapped, it would pass
+        /// as the right element count.
+        #[test]
+        fn a_product_that_wraps_is_not_a_match() {
+            let dims = [1_539_092i64, 1_484_310, 48_448_661];
+            assert_eq!(dims.iter().fold(1u64, |n, &d| n.wrapping_mul(d as u64)), 24);
+            assert_eq!(reshape_x(&[2, 3, 4], target(&dims)), Err(EngineError::ShapeOverflow));
+        }
+
+        /// Only INT64 is a legal target type. The others hold four bytes per
+        /// element, so an int64 read would go past their end. `next` is what it
+        /// would find there: with it the target would be valid, [24, 1] and
+        /// [0, 0, 0].
+        #[test]
+        fn a_target_of_another_type_is_refused() {
+            let i32s = |v: &[i32]| v.iter().flat_map(|d| d.to_le_bytes()).collect::<Vec<u8>>();
+            for (ty, data, next) in [(INT32, i32s(&[24, 0]), i32s(&[1, 0])),
+                                     (FLOAT, floats(&[0.0; 3]), i32s(&[0; 3]))] {
+                let n = (data.len() / 4) as i64;
+                let inits = [init("t", ty, &[n], Some((RAW_DATA, &data))),
+                             init("next", INT32, &[n], Some((RAW_DATA, &next)))];
+                let r = run(&[node("Reshape", &["x", "t"], "y")], &[2, 3, 4], 1, &inits);
+                assert_eq!(r, Err(EngineError::ShapeMismatch), "type {}", ty);
+            }
+            let f = floats(&[4.0, 6.0]);
+            // Computed by a node, and the graph input itself.
+            let w = init("w", FLOAT, &[2], Some((RAW_DATA, &f)));
+            for nodes in [&[node("Relu", &["w"], "r"), node("Reshape", &["x", "r"], "y")][..],
+                          &[node("Reshape", &["w", "x"], "y")]] {
+                assert!(run(nodes, &[2], 1, &[w.clone()]).is_err());
+            }
+            // A scalar is not a list of dimensions.
+            let t = init("t", INT64, &[], Some((RAW_DATA, &int64s(&[24]))));
+            assert!(reshape_x(&[2, 3, 4], t).is_err());
+        }
+
+        /// One FP32 value before it leaves the target on a 4-byte boundary. A
+        /// debug build aborts on an aligned read of it.
+        #[test]
+        fn a_target_need_not_be_aligned() {
+            let one = floats(&[1.0]);
+            let w = init("w", FLOAT, &[1], Some((RAW_DATA, &one)));
+            let r = run(&[node("Reshape", &["x", "t"], "y")], &[2, 3], 1, &[w, target(&[3, -1])]);
+            assert_eq!(r.map(|(shape, _)| shape), Ok(vec![3, 2]));
+        }
+
+        /// A reshaped target is still INT64.
+        #[test]
+        fn reshape_keeps_the_element_type() {
+            let u = init("u", INT64, &[1], Some((RAW_DATA, &int64s(&[-1]))));
+            let t = init("t", INT64, &[1, 2], Some((RAW_DATA, &int64s(&[3, 2]))));
+            let nodes = [node("Reshape", &["t", "u"], "v"), node("Reshape", &["x", "v"], "y")];
+            assert_eq!(run(&nodes, &[2, 3], 1, &[u, t]).map(|(shape, _)| shape), Ok(vec![3, 2]));
+        }
+
+        /// The model of the issue: a scalar has no elements here, so `[-1, 5]`
+        /// made it `[0, 5]`, and Flatten divided by that 0.
+        #[test]
+        fn a_scalar_is_refused() {
+            let one = floats(&[1.0]);
+            let s = || init("s", FLOAT, &[], Some((RAW_DATA, &one)));
+            for dims in [&[-1i64, 5][..], &[-1], &[1, 1], &[1 << 31, 1 << 31, 4]] {
+                let nodes = [node("Reshape", &["s", "t"], "z"), node("Flatten", &["z"], "y")];
+                assert!(run(&nodes, &[1, 1], 1, &[s(), target(dims)]).is_err(), "{:?}", dims);
+                let alone = [node("Reshape", &["s", "t"], "y")];
+                assert!(run(&alone, &[1, 1], 1, &[s(), target(dims)]).is_err(), "{:?}", dims);
+            }
+            assert!(run(&[node("Flatten", &["s"], "y")], &[1, 1], 1, &[s()]).is_err());
+            assert!(run(&[node("Reshape", &["s"], "y")], &[1, 1], 1, &[s()]).is_err());
+        }
+
+        /// No operator makes such a tensor any more; the check stands on its own.
+        #[test]
+        fn a_zero_dimension_is_refused() {
+            let v = [0.0f32; 1];
+            let mut n = GraphNode::EMPTY;
+            n.inputs[0] = TensorName::from_bytes(b"z");
+            n.outputs[0] = TensorName::from_bytes(b"y");
+            (n.input_count, n.output_count) = (1, 1);
+            for shape in [&[0u32, 5][..], &[5, 0], &[0]] {
+                let mut e = Box::new(InferenceEngine::empty());
+                e.bind(n.inputs[0], Tensor::new(v.as_ptr(), shape));
+                assert_eq!(e.exec_flatten(&n), Err(EngineError::ShapeMismatch), "{:?}", shape);
+                assert_eq!(e.exec_reshape(&n), Err(EngineError::ShapeMismatch), "{:?}", shape);
+                // A copied 0 would divide the -1.
+                let dims = [0i64, -1];
+                let mut n = n;
+                n.inputs[1] = TensorName::from_bytes(b"t");
+                n.input_count = 2;
+                e.bind(n.inputs[1], Tensor::new_int64(dims.as_ptr(), &[2]));
+                assert_eq!(e.exec_reshape(&n), Err(EngineError::ShapeMismatch), "{:?}", shape);
+            }
+        }
+
+        /// A target with the batch size written in does not fit a larger batch,
+        /// and a target the parser found no data for is not bound. Both give
+        /// `[batch, features]`; batched MNIST depends on the first.
+        #[test]
+        fn a_target_that_cannot_apply_flattens() {
+            let reshape = || [node("Reshape", &["x", "t"], "y")];
+            for (dims, batch, want) in [(&[1i64, 6][..], 1, [1, 6]), (&[1, 6], 4, [4, 6]),
+                                        (&[-1, 6], 4, [4, 6]), (&[0, -1], 4, [4, 6])] {
+                let r = run(&reshape(), &[1, 2, 3], batch, &[target(dims)]);
+                assert_eq!(r.map(|(shape, _)| shape), Ok(want.to_vec()), "{:?} x{}", dims, batch);
+            }
+            let one = floats(&[1.0]);
+            let inits = [init("w", FLOAT, &[1], Some((RAW_DATA, &one))),
+                         init("t", INT64, &[2], None)];
+            let r = run(&reshape(), &[2, 3, 4], 1, &inits);
+            assert_eq!(r.map(|(shape, _)| shape), Ok(vec![2, 12]));
+        }
+
+        /// A failed inference leaves the engine usable.
+        #[test]
+        fn a_good_inference_follows_a_failed_one() {
+            let f = floats(&[3.0, 4.0]);
+            let w = init("w", FLOAT, &[2, 1], Some((RAW_DATA, &f)));
+            let good = load(&model_of(&[node("MatMul", &["x", "w"], "y")], &[1, 2], &[w]))
+                .expect("load");
+            let bad = load(&model_of(&[node("Reshape", &["x", "t"], "y")], &[1, 2],
+                                     &[target(&[-1, 5])])).expect("load");
+            let x = [1.0f32, 2.0];
+            for (idx, want) in [(good, Some(11.0)), (bad, None), (good, Some(11.0))] {
+                let mut y = [0.0f32; 4];
+                // SAFETY: both arrays are live and sized as passed.
+                let r = unsafe { run_inference(idx, x.as_ptr(), 2, y.as_mut_ptr(), 4) };
+                assert_eq!(r.ok().map(|_| y[0]), want);
+            }
+            registry::unload_model(good).expect("unload");
+            registry::unload_model(bad).expect("unload");
+        }
     }
 }

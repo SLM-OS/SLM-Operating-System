@@ -108,6 +108,54 @@ static void test_model_load_shape_mismatch(void)
     TEST_ASSERT_EQUAL_UINT32(0, rust_model_count());
 }
 
+/* y = x * w with w = 1.0, on FP32 bit patterns (x = 2.0). */
+static void check_matmul_model(int idx)
+{
+    const uint32_t two = 0x40000000;
+    uint32_t y = 0;
+
+    TEST_ASSERT_EQUAL_INT(1, rust_infer((uint32_t)idx, (const void *)&two, 1,
+                                        (void *)&y, 1));
+    TEST_ASSERT_EQUAL_HEX32(two, y);
+}
+
+/*
+ * #1727: Reshape of the scalar s to t = [-1, 5] gave [0, 5], and Flatten
+ * divided by the 0 and halted the kernel. The inference fails instead, and the
+ * next one of a good model is right. The host tests in
+ * runtime/src/inference/engine.rs cover the other Reshape targets.
+ */
+static void test_model_infer_zero_dimension(void)
+{
+    static const uint8_t onnx[] = {
+        0x3A, 0x72,                                     /* graph */
+        0x0A, 0x12, 0x0A, 0x01, 's', 0x0A, 0x01, 't',   /* z = Reshape(s, t) */
+        0x12, 0x01, 'z', 0x22, 0x07, 'R', 'e', 's', 'h', 'a', 'p', 'e',
+        0x0A, 0x0F, 0x0A, 0x01, 'z', 0x12, 0x01, 'y',   /* y = Flatten(z) */
+        0x22, 0x07, 'F', 'l', 'a', 't', 't', 'e', 'n',
+        0x2A, 0x0B, 0x10, 0x01, 0x22, 0x04, 0x00, 0x00, 0x80, 0x3F,
+        0x42, 0x01, 's',                                /* s, FP32 scalar */
+        0x2A, 0x14, 0x08, 0x02, 0x10, 0x07, 0x3A, 0x0B, 0xFF, 0xFF, 0xFF,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x05,
+        0x42, 0x01, 't',                                /* t, int64 {-1, 5} */
+        0x5A, 0x13, 0x0A, 0x01, 'x', 0x12, 0x0E, 0x0A, 0x0C, 0x08, 0x01,
+        0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x01,
+        0x62, 0x13, 0x0A, 0x01, 'y', 0x12, 0x0E, 0x0A, 0x0C, 0x08, 0x01,
+        0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x01,
+    };
+    int good = load_matmul_model(1);
+    int bad = rust_model_load("zero_dim", onnx, sizeof(onnx));
+
+    TEST_ASSERT_TRUE(good >= 0);
+    TEST_ASSERT_TRUE(bad >= 0);
+    check_matmul_model(good);
+    TEST_ASSERT_EQUAL_INT(-3, rust_infer_and_print((uint32_t)bad));
+    check_matmul_model(good);
+
+    TEST_ASSERT_EQUAL_INT(0, rust_model_unload((uint32_t)bad));
+    TEST_ASSERT_EQUAL_INT(0, rust_model_unload((uint32_t)good));
+}
+
 /* ============================================================================
  * Test Suite Runner
  * ============================================================================ */
@@ -135,6 +183,7 @@ int test_suite_model_loader(void)
     RUN_TEST(test_model_unload_invalid_index);
     RUN_TEST(test_model_count_after_init);
     RUN_TEST(test_model_load_shape_mismatch);
+    RUN_TEST(test_model_infer_zero_dimension);
 
     failures += UnityEnd();
 

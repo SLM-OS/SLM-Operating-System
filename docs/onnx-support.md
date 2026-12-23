@@ -35,8 +35,8 @@ the graph, which is why the limits below are small.
 | Add | runs | NumPy / ONNX broadcasting by shape (see [Add broadcasting](#add-broadcasting)). |
 | Relu | runs | |
 | Softmax | runs | Along the last axis. |
-| Reshape | runs | Target shape from an int64 initializer; one `-1` dimension inferred. |
-| Flatten | runs | |
+| Reshape | runs | Target shape from an int64 initializer (see [Reshape targets](#reshape-targets)). |
+| Flatten | runs | To `[first dimension, rest]`. A tensor without elements is refused (see [Reshape targets](#reshape-targets)). |
 | Conv | runs | 2-D, NCHW. `strides`, `pads`, `auto_pad` honoured (see [Conv / MaxPool attributes](#conv--maxpool-attributes)). |
 | MaxPool | runs | 2-D. `kernel_shape` and `strides` honoured; a node with neither runs as 2x2 / stride 2. |
 | Shape, Constant, Cast, Unsqueeze | skipped | No work at run time; their values must already be in the weight table. |
@@ -77,6 +77,25 @@ broadcast such as `[3, 1] + [1, 4]` is rejected, and so are shapes that do not
 broadcast, including an equal element count in another shape (`[2, 3] + [3,
 2]`). Before #1086 the smaller tensor was repeated by flat index.
 
+### Reshape targets
+
+The target follows the ONNX rules: `0` copies the input's dimension at the same
+place, and one `-1` is inferred. The `allowzero` attribute is ignored. The
+inference fails (`ShapeMismatch`, `ShapeOverflow` or `UnsupportedOp`) when the
+target is not INT64, has more than 8 dimensions, more than one `-1`, a `-1` that
+does not divide evenly, a `0` beyond the input's dimensions, another negative
+value, or a dimension or product that is too large (#1727).
+
+In two cases the engine flattens to `[first dimension, rest]` instead: the
+target is not bound (no second input, or no data the parser can read), or it is
+valid but holds another element count. The second lets a model whose target has
+the batch size written in run with a larger batch.
+
+Reshape and Flatten refuse a tensor without elements (`ShapeMismatch`), and with
+it every scalar: the engine counts no elements in a tensor without dimensions.
+Before #1727 a scalar reshaped to `[-1, 5]` became `[0, 5]`, and Flatten divided
+by that 0 and halted the kernel.
+
 ---
 
 ## Data types
@@ -98,7 +117,8 @@ initializer's data is not exactly its element count times its element size,
 when it has more than 8 dimensions or one that is negative or over 2^32 - 1, or
 when a graph input or output has a dimension or an element count over 2^32 - 1.
 An initializer for which the parser finds no data does not fail the load; a
-node that uses it fails with `WeightNotFound`. A zero or negative dimension of
+node that uses it fails with `WeightNotFound` (a Reshape target excepted, see
+[Reshape targets](#reshape-targets)). A zero or negative dimension of
 a graph input or output counts as 1.
 
 ---
