@@ -1,0 +1,217 @@
+>>> 2026-12-23T18:20:10.399Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223175641, sha 5bdb352b6)
+staged image:   none
+active kernel:  kernel_2712.img (8555360 bytes)
+slmos> 
+>>> 2026-12-23T18:20:44.262Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 408 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.325Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 333 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.395Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 297 ns
+    Mean: 233 ns (n=1000)
+    Round trip (two switches): 466 ns
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.479Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 296 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.499Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 315 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.565Z bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 259 ns   Max: 314 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.645Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 944 ns   p95: 982 ns   p99: 1000 ns   Max: 2019 ns
+    Mean: 938 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.677Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1277 ns
+    Mean: 933 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.739Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1241 ns
+    Mean: 932 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.767Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1278 ns
+    Mean: 933 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.836Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 888 ns   p50: 926 ns   p95: 963 ns   p99: 982 ns   Max: 1296 ns
+    Mean: 933 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.934Z bench ipc same 1000
+bench ipc same 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 1) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 889 ns   p50: 926 ns   p95: 963 ns   p99: 1000 ns   Max: 1278 ns
+    Mean: 933 ns (n=1000)
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:44.995Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2352 ns   p50: 2926 ns   p95: 3000 ns   p99: 3055 ns   Max: 3185 ns
+    Mean: 2926 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1001/1001
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:45.075Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2778 ns   p50: 2926 ns   p95: 3000 ns   p99: 3055 ns   Max: 3629 ns
+    Mean: 2928 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:45.101Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2796 ns   p50: 2926 ns   p95: 3000 ns   p99: 3037 ns   Max: 3333 ns
+    Mean: 2927 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:45.167Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2741 ns   p50: 2926 ns   p95: 3000 ns   p99: 3037 ns   Max: 3556 ns
+    Mean: 2924 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:45.235Z bench ipc cross 1000
+bench ipc cross 1000
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 1000   messages B received: 1001
+    Min: 2796 ns   p50: 2926 ns   p95: 3000 ns   p99: 3037 ns   Max: 3092 ns
+    Mean: 2927 ns (n=1000)
+    Wake SGIs sent/taken: CPU 1 1001/1001, CPU 2 1002/1002
+    Result: ok
+slmos> 
+>>> 2026-12-23T18:20:45.260Z bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 1)
+  CPU 3: COMPLETED (ran on CPU 1)
+
+slmos> 

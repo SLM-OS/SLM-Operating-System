@@ -386,10 +386,11 @@ reference and with mutants that must fail: `make test-gqa-emu` (attention,
 #1167) and `make test-mm-b1s-emu` (the one-row Q6_K matmul for large N,
 #1488). Neither is part of `make test`; run the one whose kernel changed.
 
-Two CUDA kernels also run on the host, lane by lane, against an exact
-reference: `make test-gqa-emu` (HMMA attention, #1167) and
-`make test-mm-bs16-emu` (the prefill matmuls with 16 rows per tile, #1166).
-Both then check that deliberately broken copies of the source fail, and with
+Three sets of CUDA kernels also run on the host, lane by lane, against an exact
+reference: `make test-gqa-emu` (HMMA attention, #1167),
+`make test-mm-bs16-emu` (the prefill matmuls with 16 rows per tile, #1166) and
+`make test-mm-pf-emu` (those of a prompt step of up to 256 rows, #1744).
+Each then checks that deliberately broken copies of the source fail, and with
 nvcc that the cubin is launchable by SLM-OS. They take minutes and are not
 part of `make test`: run the one whose kernel source changed. The emulation
 adds in FP32 and does not model how the tensor core truncates, so it does not
@@ -1113,7 +1114,9 @@ make test-sched-wake SCHED_WAKE_REPEAT=50   # more passes of the forced tests
 |------|-------------|-------|------------|
 | `forced`, both platforms | `SWITCH_WINDOW_TEST=ON`, real time | `test_wake_in_switch_window` | more than 5% of 1000 wakes forced into the switch window of a CPU going idle wait for its tick (x86-64 with the idle loop's drop-record check removed, before #1558: 50%; with it 1 of 50,000 under the 200% CPU quota described below and 0 of 100,000 at 400%) |
 | `forced`, both platforms | same kernel | `test_tick_wake_in_own_switch_window`, `test_irq_wake_in_own_switch_window` (#1558) | more than 5 of 100 wakes that a CPU makes for itself in its switch window, while it goes idle, wait for its tick. The first raises the CPU's own timer interrupt there, the second makes a device handler's `task_sleep_wake()` call there with interrupts masked. Without the run-queue test in `idle_may_wait()` at least 99 of 100 wait |
-| `forced`, ARM64 | also `RACE_INJECT=ON`, same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
+| `forced`, both platforms | also `RACE_INJECT=ON`, same kernel | `test_kill_waker_of_sleeper`, `test_kill_waker_of_mutex_waiter` (#1772) | a task is lost because its waker was killed after making it READY and before queueing it, or the mutex handed to it stays locked. Three kills per pass, each aimed at that window; with interrupts restored before the enqueue, every kill that lands in it loses the task |
+| `forced`, both platforms | same kernel | `test_caller_killed_while_it_wakes_a_worker` (#1772) | a `cpu_par` worker sleeps on because the caller of a loop was killed after taking the worker's `asleep` flag and before waking it. Three kills per pass; without the fix the first one leaves the worker out of every loop for the rest of its 60 s sleep |
+| `forced`, ARM64 | same kernel | `test_wake_in_idle_pre_wfi_window`, `test_spawn_returns_id_of_finished_task`, `test_release_of_picked_task` | a wake forced into the idle loop's pre-WFI window is lost; a spawn returns id 0 for a task that already exited; a task picked between a test's add and remove is freed while it runs |
 | `icount`, ARM64 | `XWAKE_STRICT=ON`, `-icount shift=0,sleep=off` | `test_wake_of_idle_cpu_is_well_under_a_tick`, `test_wake_ping_pong_between_secondaries` | any wake takes 1 ms or longer |
 | `apstart`, x86-64 | `AP_NO_BOOT_TICK=ON`, real time | `test_ap_scheduler_start_own_cpu`, `test_ap_pending_boot_tick_does_not_switch` | a secondary CPU that enters the scheduler with no tick pending does it under another CPU's id, or takes no tick afterwards (#1550; in the 30-boot QEMU TCG series run on the code before the fix, all three secondaries used CPU 0's id in every boot) |
 

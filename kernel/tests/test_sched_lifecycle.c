@@ -33,6 +33,7 @@
 #include "test_wait.h"
 #include "task.h"
 #include "sched.h"
+#include "sched_test_release.h"
 #include "smp.h"
 #include "timer.h"
 #include "spinlock.h"
@@ -42,6 +43,11 @@
 #include "shell_internal.h"
 #include "race_points_s3.h"
 #include "lua_slm.h"
+#include "sched_policy.h"
+#include "slm_ffi.h"
+#if !defined(PLATFORM_X86_64)
+#include "gic.h"
+#endif
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -1347,11 +1353,14 @@ static void s3_spin_us(uint32_t us)
     (void)s3_ign_;
 }
 
+static volatile uint64_t s3_act_landed;     /* s3_act_task was queued by then */
+
 /* After 2 ms, queue s3_act_task on s3_act_cpu as a thief does. */
 static void s3_act_enqueue_late(void)
 {
     s3_spin_us(2000u);
     sched_test_enqueue(s3_act_task, S3_LD(&s3_act_cpu));
+    s3_act_landed = timer_get_count();
 }
 
 /* ----------------------------------------------------------------------------
@@ -1447,12 +1456,18 @@ static void test_terminate_in_transit_ready(void)
  *      follow it and end with T on the new CPU (alternately 2, the CPU named
  *      by T's stale assigned_cpu, and 1) and rc 0. Round-2 code returned 0
  *      after 64 `yield` instructions with T left on CPU 3 (`claimed_moved`);
- *      the benchmark returned 0 at once.
+ *      the benchmark returned 0 at once. A busy host can hold up the mover's
+ *      vCPU past the retry time. Then rc 1 is right, but only if T landed
+ *      after the limit: the last attempt starts after it, so it cannot have
+ *      missed a T that was queued before (#1731, `gave_up_early`).
  *  (b) No mover ever queues T: the call must return 1 (not moved) within
  *      SCHED_AFFINITY_TRANSIT_US plus S3_AFF_MARGIN_US, not 0: 50 ms on
  *      hardware (pi-5-1 and jetson-nano-2 returned in 100.0 ms), 500 ms
  *      on QEMU for host load (one run under a loaded host took 152 ms).
- *      An unbounded retry never returns at all.
+ *      A host that keeps the caller's vCPU off for longer than that (1.09 s
+ *      seen) also costs it its ticks, so the call is slow only if this CPU
+ *      took half the ticks that time holds (30; a call that ends at the
+ *      limit takes about 10). An unbounded retry never returns at all.
  * ---------------------------------------------------------------------------- */
 #define S3_AFF_LATE_ITERS   S3_R3_ITERS
 #if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
@@ -1475,6 +1490,9 @@ static void test_set_affinity_in_transit(void)
     TEST_ASSERT_NOT_NULL(actor);
 
     uint32_t claimed_moved = 0, rc_bad = 0, setup_fail = 0;
+    uint32_t gave_up_early = 0, landed_late = 0;
+    const uint64_t span = timer_get_frequency() *
+                          (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
     for (uint32_t it = 0; it < S3_AFF_LATE_ITERS; it++) {
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
                                                    NULL, TASK_PRIORITY_LOW);
@@ -1494,8 +1512,9 @@ static void test_set_affinity_in_transit(void)
         s3_act_task = t;
         S3_ST(&s3_act_cpu, 3u);
         uint32_t r = s3_act_go(s3_act_enqueue_late);
+        uint64_t called = timer_get_count();
         int rc = sched_set_task_affinity(t, pin);
-        if (!s3_act_wait(r, 1000000u)) {
+        if (!s3_act_wait(r, 10000000u)) {       /* a hang guard */
             setup_fail++;
         }
         int q = sched_test_find_queued(t);
@@ -1505,6 +1524,14 @@ static void test_set_affinity_in_transit(void)
                 uart_printf("  s3-r3 affinity it=%u: rc 0, pinned to %u, T on "
                             "cpu%d's queue (assigned_cpu=%u)\n",
                             it, pin, q, t->assigned_cpu);
+            }
+        } else if (rc == 1 && q == 3) {
+            /* `called` is before the function's own start, so a landing
+             * within the limit from it is before the last attempt. */
+            if (s3_act_landed - called <= span) {
+                gave_up_early++;
+            } else {
+                landed_late++;
             }
         } else if (rc != 0) {
             rc_bad++;
@@ -1518,7 +1545,7 @@ static void test_set_affinity_in_transit(void)
         task_destroy(t);
     }
 
-    uint32_t never_rc0 = 0, never_slow = 0;
+    uint32_t never_rc0 = 0, never_slow = 0, max_ticks = 0;
     uint64_t max_us = 0;
     for (uint32_t it = 0; it < S3_AFF_NEVER_ITERS; it++) {
         struct task *t = task_create_with_priority("s3_T", s3_target_entry,
@@ -1535,16 +1562,25 @@ static void test_set_affinity_in_transit(void)
         if (!sched_test_dequeue_transit(t, 2)) {
             setup_fail++;
         }
+        uint32_t tick0 = sched_diag[0].tick;        /* this task's CPU */
         uint64_t t0 = timer_get_count();
         int rc = sched_set_task_affinity(t, 1);
         uint64_t us = (timer_get_count() - t0) * 1000000u / timer_get_frequency();
+        uint32_t ticks = sched_diag[0].tick - tick0;
         if (us > max_us) {
             max_us = us;
+            max_ticks = ticks;
         }
         if (rc == 0) {
             never_rc0++;
         }
-        if (us > SCHED_AFFINITY_TRANSIT_US + S3_AFF_MARGIN_US) {
+        const uint32_t limit_us = SCHED_AFFINITY_TRANSIT_US + S3_AFF_MARGIN_US;
+#if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
+        (void)ticks;
+        if (us > limit_us) {
+#else
+        if (us > limit_us && ticks >= limit_us / (1000000u / TIMER_HZ) / 2u) {
+#endif
             never_slow++;
         }
         sched_test_enqueue(t, 2);               /* the mover lands at last */
@@ -1559,16 +1595,168 @@ static void test_set_affinity_in_transit(void)
     s3_actor_stop(actor);
     s3_hold_stop_all(hold, n_hold);
     uart_printf("  s3-r3 affinity-transit: late=%u claimed_moved=%u rc_bad=%u "
-                "never=%u never_rc0=%u never_slow=%u never_max_us=%u "
+                "gave_up_early=%u landed_late=%u "
+                "never=%u never_rc0=%u never_slow=%u never_max_us=%u (%u ticks) "
                 "setup_fail=%u cpus=%u\n",
-                S3_AFF_LATE_ITERS, claimed_moved, rc_bad, S3_AFF_NEVER_ITERS,
-                never_rc0, never_slow, (unsigned)max_us, setup_fail, cpu_count);
+                S3_AFF_LATE_ITERS, claimed_moved, rc_bad, gave_up_early,
+                landed_late, S3_AFF_NEVER_ITERS, never_rc0, never_slow,
+                (unsigned)max_us, max_ticks, setup_fail, cpu_count);
     TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
     TEST_ASSERT_TRUE_MESSAGE(claimed_moved == 0, "rc 0 but T not on its pinned CPU");
-    TEST_ASSERT_TRUE_MESSAGE(rc_bad == 0, "mover landed in time but rc != 0");
+    TEST_ASSERT_TRUE_MESSAGE(gave_up_early == 0, "mover landed in time but rc 1");
+    TEST_ASSERT_TRUE_MESSAGE(rc_bad == 0, "neither moved nor on the mover's CPU");
+#if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_ASSERT_EQUAL_UINT32(0, landed_late);   /* no host to hold up the mover */
+#endif
     TEST_ASSERT_TRUE_MESSAGE(never_rc0 == 0, "T never moved but rc 0");
     TEST_ASSERT_TRUE_MESSAGE(never_slow == 0, "retry not bounded");
 }
+
+#if !defined(PLATFORM_X86_64)
+/* ----------------------------------------------------------------------------
+ * sched_set_task_affinity held up between two attempts (#1731). The actor
+ * interrupts the caller (CPU 0) and queues T on CPU 3 while the handler holds
+ * CPU 0 past the retry time. The old code read the time after the failed
+ * attempt and then returned 1 with T queued since long.
+ *
+ * The interrupt has to be taken right after a failed attempt. An attempt takes
+ * T's wait_lock with IRQs masked. The actor holds that lock from before the
+ * call until it has sent the SGI, so CPU 0 waits in its first attempt and takes
+ * the SGI at its end. An iteration counts as a hit if CPU 0 had not taken the
+ * SGI when the lock was released.
+ *
+ * If a loaded host lets the SGI through only after the retry time, the last
+ * attempt may be over, and rc 1 is right (`late`). An SGI taken before the call
+ * proves nothing (`early`). Such iterations are repeated. A slow host may stop
+ * at one hit; the boards must have them all.
+ * ---------------------------------------------------------------------------- */
+#define S3_HOLD_UP_SGI      6u
+#define S3_HOLD_UP_HITS     6u      /* wanted */
+#define S3_HOLD_UP_ITERS    60u     /* at most */
+#define S3_HOLD_UP_S        5u      /* then one hit is enough */
+
+static volatile uint32_t s3_hold_up_locked; /* the actor holds T's wait_lock */
+static volatile uint32_t s3_hold_up_calling; /* CPU 0 makes the call now */
+static volatile uint32_t s3_hold_up_in;     /* the handler runs */
+static volatile uint32_t s3_hold_up_out;    /* T is queued: it may end */
+static volatile uint32_t s3_hold_up_masked; /* the SGI waited for the lock */
+static volatile uint64_t s3_hold_up_at;     /* the handler began */
+
+static void s3_hold_up_handler(void)
+{
+    s3_hold_up_at = timer_get_count();
+    S3_ST(&s3_hold_up_in, 1u);
+    bool ok;
+    s3_spin_us(SCHED_AFFINITY_TRANSIT_US + 1000u);
+    S3_SPIN_UNTIL(ok, S3_LD(&s3_hold_up_out) != 0, 10000000u);
+    (void)ok;
+}
+
+static void s3_act_enqueue_in_hold_up(void)
+{
+    bool ok;
+    irq_flags_t flags = task_wait_lock_inspect(s3_act_task);
+    S3_ST(&s3_hold_up_locked, 1u);
+    S3_SPIN_UNTIL(ok, S3_LD(&s3_hold_up_calling) != 0, 10000000u);
+    s3_spin_us(20u);        /* the caller waits for the lock */
+    gic_send_sgi(S3_HOLD_UP_SGI, 0);
+    s3_spin_us(50u);        /* the SGI arrives */
+    S3_ST(&s3_hold_up_masked, S3_LD(&s3_hold_up_in) == 0 ? 1u : 0u);
+    task_wait_unlock(s3_act_task, flags);
+    S3_SPIN_UNTIL(ok, S3_LD(&s3_hold_up_in) != 0, 10000000u);
+    (void)ok;
+    sched_test_enqueue(s3_act_task, S3_LD(&s3_act_cpu));
+    S3_ST(&s3_hold_up_out, 1u);
+}
+
+static void test_set_affinity_held_up(void)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    TEST_ASSERT_EQUAL_INT(0, gic_register_handler(S3_HOLD_UP_SGI, s3_hold_up_handler));
+    gic_enable_irq(S3_HOLD_UP_SGI);         /* for this CPU */
+    struct task *hold[MAX_CPUS] = { NULL };
+    uint32_t n_hold = s3_hold_from(hold, 2);
+    struct task *actor = s3_actor_start(1);
+
+    uint32_t gave_up = 0, not_moved = 0, setup_fail = actor ? 0 : 1;
+    uint32_t hits = 0, late = 0, early = 0, it;
+    const uint64_t span = timer_get_frequency() *
+                          (uint64_t)SCHED_AFFINITY_TRANSIT_US / 1000000u;
+    const uint64_t begun = timer_get_count();
+    for (it = 0; actor && it < S3_HOLD_UP_ITERS && hits < S3_HOLD_UP_HITS; it++) {
+        if (hits != 0 && timer_get_count() - begun > S3_HOLD_UP_S * timer_get_frequency()) {
+            break;
+        }
+        struct task *t = task_create_with_priority("s3_T", s3_target_entry,
+                                                   NULL, TASK_PRIORITY_LOW);
+        if (!t) {
+            setup_fail++;
+            break;
+        }
+        t->cpu_affinity = 3u;       /* pinned: see test_set_affinity_in_transit */
+        scheduler_add_task_to_cpu(t, 2);
+        if (!sched_test_dequeue_transit(t, 2)) {
+            setup_fail++;
+        }
+        S3_ST(&s3_hold_up_in, 0u);
+        S3_ST(&s3_hold_up_out, 0u);
+        s3_act_task = t;
+        S3_ST(&s3_act_cpu, 3u);
+        S3_ST(&s3_hold_up_locked, 0u);
+        S3_ST(&s3_hold_up_calling, 0u);
+        uint32_t r = s3_act_go(s3_act_enqueue_in_hold_up);
+        bool locked;
+        S3_SPIN_UNTIL(locked, S3_LD(&s3_hold_up_locked) != 0, 10000000u);
+        setup_fail += locked ? 0u : 1u;
+        uint64_t called = timer_get_count();
+        S3_ST(&s3_hold_up_calling, 1u);
+        int rc = sched_set_task_affinity(t, 2);
+        if (!s3_act_wait(r, 20000000u) || S3_LD(&s3_hold_up_in) == 0) {
+            setup_fail++;
+        }
+        /* `called` is before the function's own start: an SGI taken within the
+         * limit from it was taken before the last attempt. */
+        const bool was_early = s3_hold_up_at < called;
+        const bool was_late = !was_early && s3_hold_up_at - called > span;
+        early += was_early ? 1u : 0u;
+        late += was_late ? 1u : 0u;
+        hits += !was_early && !was_late && S3_LD(&s3_hold_up_masked) != 0 ? 1u : 0u;
+        int q = sched_test_find_queued(t);
+        if (rc == 1 && !was_late) {
+            gave_up++;
+        } else if (rc == 1 ? q != 3 : rc != 0 || q != 2) {
+            not_moved++;
+        }
+        scheduler_remove_task(t);
+        q = sched_test_find_queued(t);
+        if (q >= 0) {
+            (void)sched_test_dequeue(t, (uint32_t)q);
+        }
+        scheduler_terminate_task(t);
+        task_destroy(t);
+    }
+    if (actor) {
+        s3_actor_stop(actor);
+    }
+    s3_hold_stop_all(hold, n_hold);
+    gic_disable_irq(S3_HOLD_UP_SGI);
+    (void)gic_unregister_handler(S3_HOLD_UP_SGI);
+    uart_printf("  affinity held up: iterations=%u hits=%u late=%u early=%u gave_up=%u "
+                "not_moved=%u setup_fail=%u\n", it, hits, late, early, gave_up,
+                not_moved, setup_fail);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(gave_up == 0, "gave up on a task that had landed");
+    TEST_ASSERT_EQUAL_UINT32(0, not_moved);
+    TEST_ASSERT_TRUE_MESSAGE(hits != 0, "no interrupt right after a failed attempt");
+#if defined(PLATFORM_RASPI5) || defined(PLATFORM_JETSON_ORIN_NANO)
+    TEST_ASSERT_EQUAL_UINT32(0, late);          /* no host to hold up the mover */
+    TEST_ASSERT_EQUAL_UINT32(S3_HOLD_UP_HITS, hits);
+#endif
+}
+#endif
 
 /* ----------------------------------------------------------------------------
  * scheduler_terminate_task on a BLOCKED task it cannot detach (critic r2
@@ -2833,6 +3021,531 @@ static void test_pi_mutex_fast_path_cost(void)
     TEST_ASSERT_TRUE(m.owner == NULL && m.locked == 0);
 }
 
+/* ----------------------------------------------------------------------------
+ * No task on a CPU that is not running (#1692).
+ *
+ * Every other CPU is held by test_cpu_fence_begin() and one is marked not
+ * running, so each placement can be read off the run queues before anything
+ * moves it. The CPU itself is fine and is marked running again before the
+ * fence ends. test_cpu_supervisor.c does it with a CPU that is really off.
+ * ---------------------------------------------------------------------------- */
+#define NR_TASKS  16u
+#define NR_NONE   0xFFu
+
+static uint32_t nr_off;         /* the CPU marked not running */
+
+static void nr_nop(void *arg)
+{
+    (void)arg;
+}
+
+/* The highest running CPU other than CPU 0, where the test task runs. */
+static bool nr_pick_cpu(void)
+{
+    nr_off = cpu_last_online();
+    return nr_off != 0 && cpu_id() == 0;
+}
+
+static uint32_t nr_policy_off(struct task *t)
+{
+    (void)t;
+    return nr_off;
+}
+
+static uint32_t nr_policy_zero(struct task *t)
+{
+    (void)t;
+    return 0;
+}
+
+static uint32_t nr_policy_range(struct task *t)
+{
+    (void)t;
+    return cpu_count;
+}
+
+static const struct sched_policy_ops nr_ops_off   = { .name = "nr_off",   .assign_cpu = nr_policy_off };
+static const struct sched_policy_ops nr_ops_zero  = { .name = "nr_zero",  .assign_cpu = nr_policy_zero };
+static const struct sched_policy_ops nr_ops_range = { .name = "nr_range", .assign_cpu = nr_policy_range };
+
+struct nr_placed {
+    uint32_t refused;       /* scheduler_add_task() != 0 */
+    uint32_t on_off;        /* queued on the CPU that is not running */
+    uint32_t nowhere;       /* on no queue */
+};
+
+/* Add NR_TASKS unpinned tasks under `policy`; every second one has a
+ * deadline, which the heuristic places by another scan. */
+static bool nr_place(const struct sched_policy_ops *policy, struct nr_placed *out)
+{
+    static struct task *t[NR_TASKS];
+    const struct sched_policy_ops *before = sched_find_policy(sched_get_policy());
+    irq_flags_t flags;
+    uint32_t made = 0;
+
+    *out = (struct nr_placed){ 0 };
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        t[i] = task_create("nr", nr_nop, NULL);
+        made += t[i] ? 1u : 0u;
+        if (t[i] && (i & 1u)) {
+            task_set_deadline(t[i], slm_get_time_ns() + 1000000000ull);
+        }
+    }
+    bool ok = made == NR_TASKS && before && sched_set_policy(policy) == 0;
+    bool fenced = ok && test_cpu_fence_begin("not running", TEST_WAIT_S(2), &flags);
+    if (fenced) {
+        smp_set_cpu_online(nr_off, false);
+        for (uint32_t i = 0; i < NR_TASKS; i++) {
+            out->refused += scheduler_add_task(t[i]) != 0 ? 1u : 0u;
+        }
+        for (uint32_t i = 0; i < NR_TASKS; i++) {
+            int q = sched_test_find_queued(t[i]);
+            out->on_off += q == (int)nr_off ? 1u : 0u;
+            out->nowhere += q < 0 ? 1u : 0u;
+            if (q >= 0) {
+                (void)sched_test_dequeue(t[i], (uint32_t)q);
+            }
+        }
+        smp_set_cpu_online(nr_off, true);
+        fenced = test_cpu_fence_end(flags);
+    }
+    if (before) {
+        (void)sched_set_policy(before);
+    }
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        if (t[i]) {
+            scheduler_terminate_task(t[i]);
+            task_destroy(t[i]);
+        }
+    }
+    return fenced;
+}
+
+static void test_not_running_cpu_gets_no_unpinned_task(void)
+{
+    static const char *const names[] = { "heuristic", "ai_mlp", "ai_ppo", "ai_xgb" };
+    static const struct sched_policy_ops *const stubs[] = {
+        &nr_ops_off, &nr_ops_zero, &nr_ops_range
+    };
+    const uint32_t n_names = sizeof(names) / sizeof(names[0]);
+    const uint32_t n_all = n_names + sizeof(stubs) / sizeof(stubs[0]);
+    uint32_t bad = 0, ran = 0;
+
+    if (!nr_pick_cpu()) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU and the test task on CPU 0");
+        return;
+    }
+    for (uint32_t i = 0; i < n_all; i++) {
+        const struct sched_policy_ops *p =
+            i < n_names ? sched_find_policy(names[i]) : stubs[i - n_names];
+        if (!p) {
+            continue;               /* the AI policies need AI_SCHED=ON */
+        }
+        struct nr_placed r;
+        bool ok = nr_place(p, &r);
+        uart_printf("  not-running %s: cpu%u off, %u tasks: refused=%u "
+                    "on_off=%u nowhere=%u%s\n", p->name, nr_off, NR_TASKS,
+                    r.refused, r.on_off, r.nowhere, ok ? "" : " SETUP FAILED");
+        bad += (!ok || r.refused || r.on_off || r.nowhere) ? 1u : 0u;
+        ran++;
+    }
+    TEST_ASSERT_TRUE(ran >= 4u);
+    TEST_ASSERT_EQUAL_UINT32(0, bad);
+}
+
+/* A pin or an explicit CPU is refused, and nothing changes; the same calls
+ * succeed once the CPU runs. */
+static void test_not_running_cpu_refuses_pin(void)
+{
+    if (!nr_pick_cpu()) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU and the test task on CPU 0");
+        return;
+    }
+    struct task *pin = task_create("nr_pin", nr_nop, NULL);
+    struct task *any = task_create("nr_any", nr_nop, NULL);
+    struct task *queued = task_create("nr_q", nr_nop, NULL);
+    struct task *mig = task_create("nr_mig", nr_nop, NULL);     /* unpinned */
+    TEST_ASSERT_TRUE(pin && any && queued && mig);
+    task_set_affinity(pin, nr_off);
+    task_set_affinity(queued, 0);
+
+    irq_flags_t flags;
+    int rc[4], rc_on[4], q[4], q_on[4];
+    uint32_t aff;
+    TEST_ASSERT_TRUE(test_cpu_fence_begin("refuse", TEST_WAIT_S(2), &flags));
+    int rc_queued = scheduler_add_task(queued) | scheduler_add_task_to_cpu(mig, 0);
+    smp_set_cpu_online(nr_off, false);
+    rc[0] = scheduler_add_task(pin);
+    q[0] = sched_test_find_queued(pin);
+    rc[1] = scheduler_add_task_to_cpu(any, nr_off);
+    q[1] = sched_test_find_queued(any);
+    rc[2] = sched_migrate_task(mig, nr_off);
+    q[2] = sched_test_find_queued(mig);
+    rc[3] = sched_set_task_affinity(queued, nr_off);
+    q[3] = sched_test_find_queued(queued);
+    aff = queued->cpu_affinity;
+    smp_set_cpu_online(nr_off, true);
+    rc_on[0] = scheduler_add_task(pin);
+    q_on[0] = sched_test_find_queued(pin);
+    rc_on[1] = scheduler_add_task_to_cpu(any, nr_off);
+    q_on[1] = sched_test_find_queued(any);
+    rc_on[2] = sched_set_task_affinity(queued, nr_off);
+    q_on[2] = sched_test_find_queued(queued);
+    rc_on[3] = sched_migrate_task(mig, nr_off);
+    q_on[3] = sched_test_find_queued(mig);
+    struct task *all[4] = { pin, any, queued, mig };
+    for (uint32_t i = 0; i < 4; i++) {
+        int c = sched_test_find_queued(all[i]);
+        if (c >= 0) {
+            (void)sched_test_dequeue(all[i], (uint32_t)c);
+        }
+    }
+    bool ended = test_cpu_fence_end(flags);
+    for (uint32_t i = 0; i < 4; i++) {
+        scheduler_terminate_task(all[i]);
+        task_destroy(all[i]);
+    }
+
+    uart_printf("  not-running refuse: cpu%u off: add pinned %d (q%d) add_to_cpu "
+                "%d (q%d) migrate %d (q%d) set_affinity %d (q%d aff %u); on: "
+                "%d (q%d) %d (q%d) %d (q%d) migrate %d (q%d)\n", nr_off, rc[0],
+                q[0], rc[1], q[1], rc[2], q[2], rc[3], q[3], aff, rc_on[0],
+                q_on[0], rc_on[1], q_on[1], rc_on[2], q_on[2], rc_on[3],
+                q_on[3]);
+    TEST_ASSERT_TRUE(ended);
+    TEST_ASSERT_EQUAL_INT(0, rc_queued);
+    for (uint32_t i = 0; i < 4; i++) {
+        TEST_ASSERT_EQUAL_INT(-1, rc[i]);
+        TEST_ASSERT_EQUAL_INT(i < 2 ? -1 : 0, q[i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, aff);
+    for (uint32_t i = 0; i < 4; i++) {
+        TEST_ASSERT_EQUAL_INT(0, rc_on[i]);
+        TEST_ASSERT_EQUAL_INT((int)nr_off, q_on[i]);
+    }
+}
+
+/* The rebalancer moves tasks from the busiest CPU to the emptiest: never to
+ * one that is not running, although its queue is the emptiest of all. */
+extern void sched_rebalance_tick(uint32_t cpu);
+extern uint64_t sched_rebalance_get_migrations(void);
+
+static void test_not_running_cpu_gets_no_rebalanced_task(void)
+{
+    static struct task *t[NR_TASKS];
+    if (!nr_pick_cpu()) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU and the test task on CPU 0");
+        return;
+    }
+    uint32_t made = 0, on_off = 0, moved = 0, nowhere = 0, moved_on = 0;
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        t[i] = task_create("nr_reb", nr_nop, NULL);
+        made += t[i] ? 1u : 0u;
+    }
+    TEST_ASSERT_EQUAL_UINT32(NR_TASKS, made);
+    irq_flags_t flags;
+    TEST_ASSERT_TRUE(test_cpu_fence_begin("rebalance", TEST_WAIT_S(2), &flags));
+    smp_set_cpu_online(nr_off, false);
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        (void)scheduler_add_task_to_cpu(t[i], 0);
+    }
+    for (uint32_t i = 0; i < 2000; i++) {
+        sched_rebalance_tick(0);
+    }
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        int q = sched_test_find_queued(t[i]);
+        on_off += q == (int)nr_off ? 1u : 0u;
+        nowhere += q < 0 ? 1u : 0u;
+        moved += q > 0 ? 1u : 0u;
+    }
+    /* Balanced now. The empty queue of the CPU that is off must not look
+     * like an imbalance that keeps tasks moving. */
+    uint64_t settled = sched_rebalance_get_migrations();
+    for (uint32_t i = 0; i < 2000; i++) {
+        sched_rebalance_tick(0);
+    }
+    uint32_t restless = (uint32_t)(sched_rebalance_get_migrations() - settled);
+    smp_set_cpu_online(nr_off, true);
+    /* Control: with the CPU running, the same calls do move tasks to it. */
+    for (uint32_t i = 0; i < 2000; i++) {
+        sched_rebalance_tick(0);
+    }
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        int q = sched_test_find_queued(t[i]);
+        moved_on += q == (int)nr_off ? 1u : 0u;
+        if (q >= 0) {
+            (void)sched_test_dequeue(t[i], (uint32_t)q);
+        }
+    }
+    uint32_t running = cpus_online;
+    bool ended = test_cpu_fence_end(flags);
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        scheduler_terminate_task(t[i]);
+        task_destroy(t[i]);
+    }
+    uart_printf("  not-running rebalance: cpu%u off: moved=%u on_off=%u "
+                "nowhere=%u then %u more moves; on: moved to it=%u\n", nr_off,
+                moved, on_off, nowhere, restless, moved_on);
+    TEST_ASSERT_TRUE(ended);
+    TEST_ASSERT_EQUAL_UINT32(0, on_off);
+    TEST_ASSERT_EQUAL_UINT32(0, nowhere);
+    TEST_ASSERT_EQUAL_UINT32(0, restless);
+    TEST_ASSERT_TRUE_MESSAGE(running < 3u || moved > 0, "nothing was rebalanced");
+    TEST_ASSERT_TRUE_MESSAGE(moved_on > 0, "nothing moved to the running CPU");
+}
+
+/* ---- wake-ups ---- */
+
+enum nr_wait { NR_SLEEP_TIMED, NR_SLEEP_EARLY, NR_MSG, NR_MUTEX, NR_WAITS };
+#define NR_SLEEP_MS  400u
+
+static struct msg_queue *nr_queue;
+static pi_mutex_t nr_mutex;
+static volatile uint32_t nr_woke;
+static volatile uint64_t nr_slept_at;
+
+static void nr_waiter(void *arg)
+{
+    uint32_t msg = 0;
+    nr_slept_at = timer_get_count();
+    switch ((enum nr_wait)(uintptr_t)arg) {
+    case NR_SLEEP_TIMED: task_sleep_ms(NR_SLEEP_MS); break;
+    case NR_SLEEP_EARLY: task_sleep_ms(60000); break;
+    case NR_MSG:         (void)msg_recv(nr_queue, &msg, MSG_WAIT_FOREVER); break;
+    default:             pi_mutex_lock(&nr_mutex); pi_mutex_unlock(&nr_mutex); break;
+    }
+    nr_woke = 1;
+}
+
+/* A task waits, its CPU stops, then the wait ends. *queue is where the
+ * wake put it. Returns false if the setup failed. */
+static bool nr_wake_case(enum nr_wait how, bool pinned, int *queue, bool *ran)
+{
+    irq_flags_t flags = 0;
+    uint32_t msg = 1;
+    *queue = -1;
+    nr_woke = 0;
+    if (how == NR_MUTEX) {
+        pi_mutex_lock(&nr_mutex);
+    }
+    struct task *t = task_create("nr_wait", nr_waiter, (void *)(uintptr_t)how);
+    struct sched_test_held held = sched_test_hold(t);
+    if (t && pinned) {
+        task_set_affinity(t, nr_off);
+    }
+    bool ok = t && scheduler_add_task_to_cpu(t, nr_off) == 0;
+    for (uint32_t ms = 0; ok && ms < 200 && S3_LD(&t->state) != TASK_BLOCKED; ms++) {
+        sleep_ms(1);
+    }
+    bool fenced = ok && test_cpu_fence_begin("wake", TEST_WAIT_S(2), &flags);
+    ok = fenced && S3_LD(&t->state) == TASK_BLOCKED;
+    if (!ok) {
+        /* Nothing ended the wait: take the waiter off the mutex or the queue
+         * before the mutex is let go and the queue is destroyed. */
+        if (fenced) {
+            (void)test_cpu_fence_end(flags);
+        }
+        sched_test_release(held);
+        if (how == NR_MUTEX) {
+            pi_mutex_unlock(&nr_mutex);
+        }
+        return false;
+    }
+    t->assigned_cpu = nr_off;           /* even if a thief had run it */
+    smp_set_cpu_online(nr_off, false);
+    switch (how) {
+    case NR_SLEEP_TIMED:
+        while (timer_get_count() - nr_slept_at <
+               timer_get_frequency() / 1000u * (NR_SLEEP_MS + 5u)) {
+            timer_busy_wait_us(100);
+        }
+        task_wake_sleepers();
+        break;
+    case NR_SLEEP_EARLY: task_sleep_wake(t); break;
+    case NR_MSG:         (void)msg_send(nr_queue, &msg, MSG_NO_WAIT); break;
+    default:             pi_mutex_unlock(&nr_mutex); break;
+    }
+    *queue = sched_test_find_queued(t);
+    smp_set_cpu_online(nr_off, true);
+    ok = test_cpu_fence_end(flags);
+    for (uint32_t ms = 0; ms < 1000 && !nr_woke; ms++) {
+        sleep_ms(1);
+    }
+    *ran = nr_woke != 0;
+    sleep_ms(20);           /* its exit; the zombie reaper frees it */
+    return ok;
+}
+
+static void test_not_running_cpu_wakeups(void)
+{
+    static const char *const names[NR_WAITS] = { "timed sleep", "early wake",
+                                                 "message", "mutex" };
+    if (!nr_pick_cpu()) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU and the test task on CPU 0");
+        return;
+    }
+    nr_queue = msg_queue_create(2, sizeof(uint32_t));
+    nr_mutex = (pi_mutex_t)PI_MUTEX_INIT;
+    const struct sched_policy_ops *before = sched_find_policy(sched_get_policy());
+    TEST_ASSERT_TRUE(nr_queue && before);
+    /* The policy names the CPU that is not running every time. */
+    TEST_ASSERT_EQUAL_INT(0, sched_set_policy(&nr_ops_off));
+
+    uint32_t bad = 0;
+    for (uint32_t i = 0; i < 2u * NR_WAITS; i++) {
+        bool pinned = (i & 1u) != 0, ran = false;
+        int q;
+        bool ok = nr_wake_case((enum nr_wait)(i / 2u), pinned, &q, &ran);
+        /* Pinned: kept for its CPU. Unpinned: on a running one. */
+        bool right = pinned ? q == (int)nr_off : (q >= 0 && q != (int)nr_off);
+        uart_printf("  not-running wake (%s, %s): cpu%u off: queued on %d, "
+                    "ran=%u%s\n", names[i / 2u], pinned ? "pinned" : "unpinned",
+                    nr_off, q, ran ? 1u : 0u, ok ? "" : " SETUP FAILED");
+        bad += ok && right && ran ? 0u : 1u;
+    }
+    (void)sched_set_policy(before);
+    msg_queue_destroy(nr_queue);
+    TEST_ASSERT_EQUAL_UINT32(0, bad);
+}
+
+#if defined(CONFIG_RACE_INJECT)
+/* ----------------------------------------------------------------------------
+ * A waker killed between making a task READY and queueing it (#1772). The
+ * waker (CPU 1) ends the wait of W (pinned to CPU 3), and
+ * RI_S3_ENQUEUE_CHECKED holds it for KW_HOLD_US before W is on a run queue.
+ * CPU 0 kills the waker in that window. The hold covers several ticks of
+ * CPU 1, so with interrupts on, the tick switches the dead waker out for
+ * good: W stays READY on no queue, and in the mutex case it owns the mutex.
+ * With interrupts masked the kill takes effect after W is queued. Round 0
+ * kills nobody.
+ * ---------------------------------------------------------------------------- */
+#define KW_ROUNDS   4u
+#define KW_HOLD_US  50000u
+
+static pi_mutex_t kw_mutex;
+static bool kw_use_mutex;
+static struct task *kw_w;
+static volatile uint32_t kw_ready, kw_go, kw_woke;
+
+static void kw_waiter(void *arg)
+{
+    (void)arg;
+    if (kw_use_mutex) {
+        pi_mutex_lock(&kw_mutex);
+        pi_mutex_unlock(&kw_mutex);
+    } else {
+        task_sleep_ms(600000u);
+    }
+    S3_ST(&kw_woke, 1u);
+}
+
+static void kw_waker(void *arg)
+{
+    (void)arg;
+    if (kw_use_mutex) {
+        pi_mutex_lock(&kw_mutex);
+    }
+    S3_ST(&kw_ready, 1u);
+    while (!S3_LD(&kw_go)) {
+        S3_RELAX();
+    }
+    race_inject_arm(RI_S3_ENQUEUE_CHECKED, KW_HOLD_US, 1, 1);
+    if (kw_use_mutex) {
+        pi_mutex_unlock(&kw_mutex);
+    } else {
+        task_sleep_wake(kw_w);
+    }
+}
+
+/* One wake. *hit: the kill came while W was on its way to a queue. Returns
+ * false if the setup failed. */
+static bool kw_round(bool kill, bool *hit, bool *woke, bool *stuck)
+{
+    bool ok = false, in = false;
+    *hit = *woke = *stuck = false;
+    S3_ST(&kw_ready, 0u);
+    S3_ST(&kw_go, 0u);
+    S3_ST(&kw_woke, 0u);
+    race_inject_arm(RI_S3_ENQUEUE_CHECKED, 0u, 0u, 1);      /* zero the counts */
+
+    struct task *waker = task_create("kw_waker", kw_waker, NULL);
+    struct sched_test_held waker_held = sched_test_hold(waker);
+    kw_w = task_create("kw_w", kw_waiter, NULL);
+    struct sched_test_held w_held = sched_test_hold(kw_w);
+    if (!waker || !kw_w) {
+        sched_test_release(waker_held);
+        sched_test_release(w_held);
+        return false;
+    }
+    task_set_affinity(waker, 1);
+    (void)scheduler_add_task_to_cpu(waker, 1);
+    S3_YIELD_UNTIL(ok, S3_LD(&kw_ready) != 0, 2000000u);
+    task_set_affinity(kw_w, 3);
+    (void)scheduler_add_task_to_cpu(kw_w, 3);
+    bool blocked;
+    S3_YIELD_UNTIL(blocked, S3_LD(&kw_w->state) == TASK_BLOCKED, 2000000u);
+    ok = ok && blocked;
+
+    S3_ST(&kw_go, 1u);
+    S3_SPIN_UNTIL(in, race_inject_delays(RI_S3_ENQUEUE_CHECKED) >= 1, 2000000u);
+    ok = ok && in;
+    if (kill) {
+        *hit = S3_LD(&kw_w->state) == TASK_READY && S3_LD(&kw_w->in_transit) != 0;
+        int rc = task_kill(waker, waker_held.gen);
+        /* A waker that got through before the kill is gone already. */
+        ok = ok && (rc == TASK_KILL_OK || !*hit);
+    }
+    S3_YIELD_UNTIL(*woke, S3_LD(&kw_woke) != 0, 1000000u);
+    race_inject_disarm(RI_S3_ENQUEUE_CHECKED);
+    /* W has let the mutex go again, so anyone can take it. Checked before the
+     * repair below. */
+    *stuck = !pi_mutex_trylock(&kw_mutex);
+    if (!*stuck) {
+        pi_mutex_unlock(&kw_mutex);
+    }
+    if (!*woke && S3_LD(&kw_w->state) == TASK_READY && sched_test_find_queued(kw_w) < 0) {
+        uart_printf("  kill-waker %s: W lost: state=%d in_transit=%u mutex owner=%s\n",
+                    kw_use_mutex ? "mutex" : "sleep", (int)kw_w->state,
+                    (unsigned)kw_w->in_transit, kw_mutex.owner == kw_w ? "W" : "-");
+        scheduler_wake_task(kw_w);          /* what the waker owed it */
+        bool late;
+        S3_YIELD_UNTIL(late, S3_LD(&kw_woke) != 0, 1000000u);
+        ok = ok && late;
+    }
+    sched_test_release(waker_held);
+    sched_test_release(w_held);
+    return ok;
+}
+
+static void kw_run(bool use_mutex)
+{
+    if (!s3_enough_cpus()) {
+        TEST_IGNORE_MESSAGE("needs 4 CPUs and the test task on CPU 0");
+        return;
+    }
+    uint32_t lost = 0, hits = 0, locked = 0, setup_fail = 0;
+    kw_use_mutex = use_mutex;
+    for (uint32_t i = 0; i < KW_ROUNDS; i++) {
+        bool hit, woke, stuck;
+        pi_mutex_init(&kw_mutex);
+        setup_fail += kw_round(i > 0, &hit, &woke, &stuck) ? 0u : 1u;
+        hits += hit ? 1u : 0u;
+        lost += woke ? 0u : 1u;
+        locked += stuck ? 1u : 0u;
+    }
+    uart_printf("  kill-waker %s: rounds=%u killed_in_window=%u lost=%u "
+                "mutex_stuck=%u setup_fail=%u\n", use_mutex ? "mutex" : "sleep",
+                KW_ROUNDS, hits, lost, locked, setup_fail);
+    TEST_ASSERT_EQUAL_UINT32(0, setup_fail);
+    TEST_ASSERT_TRUE_MESSAGE(hits > 0, "no kill came inside the window");
+    TEST_ASSERT_TRUE_MESSAGE(lost == 0, "the woken task was lost with its killed waker");
+    TEST_ASSERT_EQUAL_UINT32(0, locked);
+}
+
+static void test_kill_waker_of_sleeper(void) { kw_run(false); }
+static void test_kill_waker_of_mutex_waiter(void) { kw_run(true); }
+#endif /* CONFIG_RACE_INJECT */
+
 int test_suite_sched_lifecycle(void)
 {
     UnityBegin("Migration and Task Lifecycle (S3, #1241 #1147)");
@@ -2857,8 +3570,15 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_kill_running_task);
     RUN_TEST(test_terminate_in_transit_ready);
     RUN_TEST(test_set_affinity_in_transit);
+#if !defined(PLATFORM_X86_64)
+    RUN_TEST(test_set_affinity_held_up);
+#endif
     RUN_TEST(test_terminate_leaves_unsettled_blocked);
     RUN_TEST(test_pi_mutex_fast_path_cost);
+    RUN_TEST(test_not_running_cpu_gets_no_unpinned_task);
+    RUN_TEST(test_not_running_cpu_refuses_pin);
+    RUN_TEST(test_not_running_cpu_gets_no_rebalanced_task);
+    RUN_TEST(test_not_running_cpu_wakeups);
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_kill_before_block);
     RUN_TEST(test_migrate_blocked_hint_vs_wake);
@@ -2869,6 +3589,8 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_terminate_vs_real_steal);
     RUN_TEST(test_migrate_stolen_mid_migration);
     RUN_TEST(test_terminate_vs_real_rebalance);
+    RUN_TEST(test_kill_waker_of_sleeper);
+    RUN_TEST(test_kill_waker_of_mutex_waiter);
 #endif
     return UnityEnd();
 }

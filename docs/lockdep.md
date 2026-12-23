@@ -24,14 +24,14 @@ preempting the holder. `irq_save()` masks IRQ, and FIQ as well on a `PI5_FIQ_TIM
 
 1. **Use `spin_lock_irqsave()` for any lock an interrupt handler can take.** The tick takes
    `sleep_queue_lock`, `rq_lock[]` and `steal_deque_lock[]` (`scheduler_tick()` calls
-   `task_wake_sleepers()`, which calls `scheduler_add_task()`). The same holds for a lock an
+   `task_wake_sleepers()`, which calls `scheduler_wake_task()`). The same holds for a lock an
    interrupt handler only waits for: the tick's sleeper wake waits for `task->wait_lock`.
    Every wait's own lock and `wait_lock` are therefore held with interrupts masked.
 2. **Take locks in this order**, and never in reverse:
 
    | Order | Lock | Notes |
    |---|---|---|
-   | 1 | The wait's own lock: `queue->lock`, `mutex->guard` or `sleep_queue_lock` | Held across `task_wake_locked()`. The enqueue and the wake interrupt may come before its release (message queues) or after it (sleep queue, `pi_mutex`) |
+   | 1 | The wait's own lock: `queue->lock`, `mutex->guard` or `sleep_queue_lock` | Held across `task_wake_locked()`. The enqueue and the wake interrupt may come before its release (message queues) or after it (sleep queue, `pi_mutex`), but interrupts stay masked from `task_wake_locked()` until the task is queued ([#1772](scheduler.md#adding-a-blocking-wait)) |
    | 2 | `task->wait_lock` | Only operations on another task take it (kill, terminate, migrate), through `task_wait_lock_inspect()`, which also masks interrupts. A wake, and the `pi_mutex` fast path, only wait for it to be free (`task_wait_quiesce()`). Entering a wait does not look at it |
    | 3 | `rq_lock[cpu]` | Two at once only in `sched_migrate_task()`, lower CPU first, the second with `spin_lock_nested()` |
    | 4 | `steal_deque_lock[cpu]` | Never held together with an `rq_lock`: every path, stealing included, drops one before taking the other |

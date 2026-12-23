@@ -1,0 +1,175 @@
+===== 2026-12-23T16:51:57Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223164443, sha 3f480a999)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (178 B, 0.0 s, prompt)
+===== 2026-12-23T16:51:57Z cmd: clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1728 1727 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 69 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (672 B, 0.1 s, prompt)
+===== 2026-12-23T16:51:58Z cmd: clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1727 1727 1728 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (666 B, 0.0 s, prompt)
+===== 2026-12-23T16:51:58Z cmd: slm gpu golden
+slm gpu golden
+clocks: EMC 3199 MHz, GPC 1020 MHz
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+===== end (593 B, 0.0 s, prompt)
+===== 2026-12-23T16:51:58Z cmd: slm gpu golden batch
+slm gpu golden batch
+clocks: EMC 3199 MHz, GPC 1020 MHz
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+===== end (599 B, 0.0 s, prompt)
+===== 2026-12-23T16:51:58Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 350 ms
+slmos> 
+===== end (300 B, 0.4 s, prompt)
+===== 2026-12-23T16:51:59Z cmd: slm golden 0
+slm golden 0
+slm: unknown verb 'golden'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  threads [reset|wait spin|wfe]  What the CPU workers behind --threads did
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+===== end (1583 B, 0.1 s, prompt)
+===== 2026-12-23T16:51:59Z cmd: slm golden 0 batch
+slm golden 0 batch
+slm: unknown verb 'golden'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  threads [reset|wait spin|wfe]  What the CPU workers behind --threads did
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+===== end (1589 B, 0.1 s, prompt)
+===== 2026-12-23T16:51:59Z cmd: slm golden 0 drop-bias
+slm golden 0 drop-bias
+slm: unknown verb 'golden'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  threads [reset|wait spin|wfe]  What the CPU workers behind --threads did
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+===== end (1593 B, 0.1 s, prompt)
+===== 2026-12-23T16:51:59Z cmd: clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 2 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   78 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1728 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (667 B, 0.1 s, prompt)

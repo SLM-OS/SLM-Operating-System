@@ -1,0 +1,15 @@
+pi-5-2 series 2 = 5ab2e260 (sha256 9b8c375a593b1073), started 2026-12-23T21:37Z
+boot 01: PASS lines=215 known_pcie1=1 warn: 
+boot 02: PASS lines=215 known_pcie1=1 warn: 
+boot 03: PASS lines=215 known_pcie1=1 warn: 
+boot 04: PASS lines=215 known_pcie1=1 warn: 
+boot 05: PASS lines=215 known_pcie1=1 warn: 
+boot 06: PASS lines=215 known_pcie1=1 warn: 
+boot 07: PASS lines=215 known_pcie1=1 warn: 
+boot 08: PASS lines=215 known_pcie1=1 warn: 
+boot 09: PASS lines=215 known_pcie1=1 warn: 
+boot 10: PASS lines=215 known_pcie1=1 warn: 
+
+Entropy lines, the same on all 10 boots: True
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)

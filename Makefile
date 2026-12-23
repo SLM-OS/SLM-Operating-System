@@ -1067,6 +1067,14 @@ test-gqa-emu:
 test-mm-bs16-emu:
 	@bash scripts/cuda/harness/mm-bs16-emu-test.sh $(MM_BS16_EMU_ARGS)
 
+# The matmuls of prompt steps of more than 64 rows (#1744,
+# scripts/cuda/slm/slm_mm_pf.cu), the same way: 28 mutants that must fail, and
+# the cubin's launch rules with nvcc. About ten minutes at JOBS=2 on a loaded
+# host; MM_PF_EMU_ARGS=--mutants runs only the mutants and the cubin check.
+.PHONY: test-mm-pf-emu
+test-mm-pf-emu:
+	@bash scripts/cuda/harness/mm-pf-emu-test.sh $(MM_PF_EMU_ARGS)
+
 # The one-row Q6_K matmul for large N (#1488, scripts/cuda/slm/slm_mm_b1s.cu),
 # checked the same way: lane by lane on the host against the exact reference,
 # five deliberate mutants must fail, and with nvcc the cubin must be launchable
@@ -2333,7 +2341,8 @@ endif
 # their own build directories:
 #   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
 #           switch window of a CPU going idle, by another CPU and by that
-#           CPU itself (#1558). ARM64 also RACE_INJECT=ON: the
+#           CPU itself (#1558); RACE_INJECT=ON, a waker killed before it
+#           queues the task it woke (#1772). ARM64 also: the
 #           wake forced into the idle loop's pre-WFI window, the spawned-task
 #           id and the test release of a task already picked.
 #   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
@@ -2343,12 +2352,11 @@ endif
 #   apstart x86-64 only, AP_NO_BOOT_TICK=ON (#1550): the APs enter the
 #           scheduler with no tick pending; each must do it under its own id.
 # A test that fails, never runs or is ignored fails the target.
-ifeq ($(PLATFORM),X86_64)
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window
-SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
-else
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
+ifeq ($(PLATFORM),X86_64)
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
+else
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
 endif
 SCHED_WAKE_APSTART_TESTS := test_ap_scheduler_start_own_cpu,test_ap_pending_boot_tick_does_not_switch
 SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries
@@ -2624,6 +2632,7 @@ help:
 	@echo "  slm-real-golden-host  The real-model golden on the host (needs the 1.1 GB GGUF)"
 	@echo "  test-gqa-emu          HMMA GQA kernel lane by lane on the host, plus mutants (GQA_EMU_ARGS=--quick)"
 	@echo "  test-mm-bs16-emu      16-row prefill matmuls the same way (MM_BS16_EMU_ARGS=--full)"
+	@echo "  test-mm-pf-emu        Matmuls of a 256-row prompt step the same way"
 	@echo ""
 	@echo "Utility targets:"
 	@echo "  info           Show build configuration"
