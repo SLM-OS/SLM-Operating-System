@@ -21,7 +21,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-08T12:05:57Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p1.txt
+===== 2026-12-08T12:05:57Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p1.txt
 slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
 I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
 
@@ -60,7 +60,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-08T12:06:01Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p2.txt
+===== 2026-12-08T12:06:01Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p2.txt
 slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
 The lighthouse had stood tall on the rocky coast for forty years, its beam cutting through the darkness like a shining sword. Emma had tended it with love and care, watching the storms rage and the ships come and go. She had grown accustomed to the sound of the wind howling and the creaking of the old tower.
 
@@ -94,7 +94,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-08T12:06:06Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p3.txt
+===== 2026-12-08T12:06:06Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/llama32/p3.txt
 slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
 Here are five practical differences between mutexes and spinlocks, along with concrete situations where choosing the wrong primitive would cause a bug or a loss of performance:
 
@@ -159,7 +159,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-08T12:08:14Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p1.txt
+===== 2026-12-08T12:08:14Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p1.txt
 slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
 
@@ -197,7 +197,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-08T12:08:19Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p2.txt
+===== 2026-12-08T12:08:19Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p2.txt
 slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
 The lighthouse keeper had been tending the light for forty years. She had grown accustomed to the routine of her duties, the sound of the waves crashing against the rocks, and the sight of ships passing by. But one night, as she was adjusting the light, she noticed something strange. The light was not guiding ships anymore. It was guiding something else.
 
@@ -231,7 +231,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-08T12:08:24Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p3.txt
+===== 2026-12-08T12:08:24Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/1486/scripts/bench/prompts/p3.txt
 slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
 Mutex and spinlock are two synchronization primitives used in operating systems to ensure that multiple threads do not access shared resources simultaneously, preventing race conditions and ensuring data integrity. Here are five practical differences between mutex and spinlock, along with concrete situations where choosing the wrong primitive could cause a bug or loss of performance:
 

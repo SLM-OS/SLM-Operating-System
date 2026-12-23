@@ -134,6 +134,14 @@ static void handle_page_fault(struct trap_frame *tf, uint64_t esr, uint64_t far,
     const char *task_name = current ? current->name : "<none>";
     uint32_t current_cpu = cpu_id();
 
+    /* This CPU runs no task any more, on any platform: take it out of
+     * placement before the dump, which takes a while (#1692). CPU 0 is left
+     * out because the system ends with it, and because it can fault before
+     * its MMU is on, where atomics fault again. */
+    if (current_cpu != 0) {
+        smp_set_cpu_online(current_cpu, false);
+    }
+
     uart_puts("\n\n");
     uart_puts("*********************************\n");
     uart_puts("***       PAGE FAULT          ***\n");

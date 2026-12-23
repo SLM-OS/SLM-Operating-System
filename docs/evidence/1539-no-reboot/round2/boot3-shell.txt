@@ -23,7 +23,7 @@ c8 status
 rtl status
 chip:      RTL8168H/8111H, TxConfig 0x57100f80 (now), XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
 pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
-mac:       3c:6d:66:b5:21:25
+mac:       <mac>
 state:     running (init rc 0), registered yes (eth0)
 link:      down (PHYstatus 0x04), carrier off
 link-up:   no carrier since the driver opened the chip

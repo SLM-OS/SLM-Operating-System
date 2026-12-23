@@ -152,7 +152,7 @@ static struct task *wake_one(struct task **wait_queue)
         *wait_queue = task->next;
         task->next = NULL;
         task_wake_locked(task);         /* READY, under queue->lock (#1147) */
-        scheduler_add_task(task);
+        scheduler_wake_task(task);
     }
 
     return task;

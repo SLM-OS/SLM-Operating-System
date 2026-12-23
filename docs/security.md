@@ -11,8 +11,8 @@ is in [`ssh.md`](ssh.md).
 
 SLM-OS is a research kernel. It is not hardened, and it should run only on
 a network where every host is trusted. [ADR 0019](adr/0019-user-mode-isolation.md)
-proposes a threat model and a staged move to user-mode processes; nothing of it
-is built.
+(accepted 2026-12-23) sets a threat model and a staged move to user-mode processes;
+no stage of it has shipped.
 
 - **No isolation (#29).** Every shell, local or remote, runs in the kernel
   with full privileges, and there are no users with different rights

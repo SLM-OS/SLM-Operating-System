@@ -9,6 +9,6 @@
 [   12.817202] tegra194-pcie 140a0000.pcie: Link up
 [   12.817309] tegra194-pcie 140a0000.pcie: PCI host bridge to bus 0008:00
 [   13.885591] r8168 0008:01:00.0 enP8p1s0: renamed from eth0
-[   20.183566] enP8p1s0: 0xffff800008d85000, 3c:6d:66:b5:49:08, IRQ 270
+[   20.183566] enP8p1s0: 0xffff800008d85000, <mac>, IRQ 270
 [   24.337159] r8168: enP8p1s0: link up
 [   24.337386] IPv6: ADDRCONF(NETDEV_CHANGE): enP8p1s0: link becomes ready

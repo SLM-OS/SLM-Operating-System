@@ -70,8 +70,8 @@ pinned (#1242).
 4. For each secondary, `boot_secondary()` calls
    `psci_cpu_on(mpidr, entry, logical_id)` and polls `cpu_boot_flag[cpu]` with a
    load-acquire, up to 5000 times 100 us. If PSCI returned success but the flag
-   never appears, it prints a WARN and counts the CPU as online. The caches are
-   coherent (#1193), so that WARN means something is wrong with that CPU.
+   never appears, it prints a WARN and leaves the CPU offline: no task is placed
+   on it unless it still gets to `secondary_init()` later (#1692).
 5. On Jetson, `tegra234_cpufreq_sync_to_boot_cpu()` sets every core to CPU 0's
    clock multiplier (#1053).
 
@@ -82,7 +82,8 @@ calls `secondary_init()`. That function:
 
 1. records its exception level and checks its MPIDR against the map;
 2. initialises its GIC interface, the wake SGI, its timer and its PMU;
-3. stores `cpu_boot_flag[cpu]` with release semantics, which ends CPU 0's poll;
+3. marks itself online (`smp_set_cpu_online()`), then stores
+   `cpu_boot_flag[cpu]` with release semantics, which ends CPU 0's poll;
 4. waits for `scheduler_is_initialized()`, because `smp_init()` runs before
    `scheduler_init()`, and panics if that times out;
 5. creates its idle task (`scheduler_init_secondary()`) and enters
@@ -101,13 +102,34 @@ hypervisor, and SMC on Pi 5 and Jetson, where TF-A at EL3 answers.
 CPU 0 that looks at every secondary once a second. A CPU whose tick,
 `schedule()` or idle-pass count moves is alive, however busy it is. After 6
 samples without any of them the supervisor asks PSCI (`AFFINITY_INFO`). Only if
-the answer is OFF does it mark the CPU offline, discard its run queue and start
+the answer is OFF does it discard the CPU's run queue and start
 it again; tasks that were queued there are lost. A CPU that is on, for example
 one running a long task with IRQs masked, keeps its queue, and one `[WARN]` line
 names it (#1686). `cpu resurrect <N>` asks PSCI and restarts in the same way, at
 once: rc 0 restarted, -2 the CPU is not off, -3 PSCI gave an error, -4 the start
 failed. The supervisor runs only in Pi 5 production images (#216, closed); QEMU
 ARM64 test kernels build the same code for `kernel/tests/test_cpu_supervisor.c`.
+
+**Which CPUs get tasks (#1692).** `cpu_count` is the number of configured CPUs, not
+of running ones. `cpu_is_online(cpu)` (`smp.h`, the CPU's `cpu_data[].online` flag)
+says whether a CPU runs, and every path that places a task asks it. `cpus_online` is
+the number of set flags, not the highest running CPU.
+
+- A CPU is online from the moment it reports itself, before its first `schedule()`.
+  A task queued in between stays on its queue and runs.
+- It goes offline when it calls `psci_cpu_off()`, and, if it is not CPU 0, on a
+  fault that ends in a halt: `panic()`, the page-fault dump on ARM64, any CPU
+  exception on x86-64. What was already queued there is lost, except for unpinned
+  tasks that another CPU steals or the rebalancer takes away in time.
+- An unpinned task is placed on a running CPU only, whatever the policy answers.
+- A pin to a CPU that is not running is refused: `scheduler_add_task()`,
+  `scheduler_add_task_to_cpu()`, `sched_set_task_affinity()` and
+  `sched_migrate_task()` return -1 and the task stays as it was. The first two also
+  print a WARN.
+- A wake-up is not refused, because nobody would see the error. An unpinned task
+  wakes on a running CPU. A pinned one is queued on its own CPU and waits there; if
+  that CPU is off and the supervisor has yet to restart it, the restart discards the
+  task with the rest of the queue.
 
 ## Bringing up the secondary CPUs on x86-64
 
@@ -308,9 +330,9 @@ Each step relies on the one before it.
    `wait_kind`/`wait_obj`. `in_transit` tells a concurrent kill, terminate or migrate
    that the task is READY but on no queue yet, so they retry instead of reclaiming it
    (#1147, #1241; `scheduler.md`, "Blocking, waking and kill").
-2. **A** calls `scheduler_add_task()`, which picks B (the pi_mutex hand-off keeps the
-   task's `assigned_cpu` instead) and, in
-   `scheduler_add_task_to_cpu()`, links the task into B's queue under B's `rq_lock`,
+2. **A** calls `scheduler_wake_task()`, which picks B (the pi_mutex hand-off keeps the
+   task's `assigned_cpu` through `scheduler_wake_task_on()` instead, if that CPU runs)
+   and, in `enqueue_task()`, links the task into B's queue under B's `rq_lock`,
    setting `assigned_cpu` and clearing `in_transit` under that lock.
 3. **A** releases that `rq_lock` and then calls `smp_notify_cpu(B)`. The wait's lock may
    still be held here (`wake_one()` in `ipc.c` does that); the target's `rq_lock` must
@@ -325,7 +347,7 @@ Each step relies on the one before it.
    its `on_cpu` reads 0.
 
 From step 2 on, the task may run, exit and be reclaimed at any moment, so A must not
-touch it after `scheduler_add_task()` unless something else keeps it alive.
+touch it after `scheduler_wake_task()` unless something else keeps it alive.
 
 When B is busy, ARM64 does not preempt it: the interrupt only leaves the record, and the
 task waits for B's next `schedule()`. On x86-64 the interrupt handler calls `schedule()`
@@ -472,9 +494,10 @@ from any CPU but CPU 0 active, and an active SGI is not signalled again.
 takes it back (`GIC_IAR_INTID()` gives the ID).
 
 **Callers** (each needs an idle target to run `schedule()` promptly;
-none needs a busy target preempted): `scheduler_add_task_to_cpu()` (new
-tasks and, through `scheduler_add_task()`, every wake: IPC, sleepers,
-`pi_mutex` hand-off, `cpu_supervisor`, load balancing),
+none needs a busy target preempted): `enqueue_task()` (new tasks through
+`scheduler_add_task()` and `scheduler_add_task_to_cpu()`; IPC, sleepers,
+`pi_mutex` hand-off and load balancing through `scheduler_wake_task()` and
+`scheduler_wake_task_on()`),
 `sched_reposition_task()` and `sched_migrate_task()`.
 
 **Tests** (`kernel/tests/test_cross_cpu_wake.c`).

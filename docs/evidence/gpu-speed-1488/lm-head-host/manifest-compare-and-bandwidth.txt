@@ -1,7 +1,7 @@
 rc=0
-  slm_swiglu_q8: 4096 bytes -> /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library/slm_swiglu_q8_shader.sass
-  slm_swiglu_w8: 1024 bytes -> /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library/slm_swiglu_w8_shader.sass
-oplib-shaders: 46 shaders in /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library
+  slm_swiglu_q8: 4096 bytes -> ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library/slm_swiglu_q8_shader.sass
+  slm_swiglu_w8: 1024 bytes -> ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library/slm_swiglu_w8_shader.sass
+oplib-shaders: 46 shaders in ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library
  Makefile                             |  8 ++++
  kernel/gpu/slm_prog.c                | 56 ++++++++++++++++++++--------
  kernel/tests/test_slm_prog.c         | 72 ++++++++++++++++++++++++++++++++++++

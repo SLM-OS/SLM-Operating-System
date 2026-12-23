@@ -1,0 +1,49 @@
+diff --git a/kernel/arch/x86_64/platform_x86.c b/kernel/arch/x86_64/platform_x86.c
+index 0e5234d8..0dc9d15e 100644
+--- a/kernel/arch/x86_64/platform_x86.c
++++ b/kernel/arch/x86_64/platform_x86.c
+@@ -518,7 +518,7 @@ void smp_init(void)
+     for (uint32_t i = 1; i < cpu_count; i++) {
+         uint8_t apic_id = acpi_get_cpu_apic_id(i);
+         uart_printf("[SMP] Booting CPU %u (APIC ID %u)...\n", i, apic_id);
+-        int rc = boot_ap(i, apic_id);
++        int rc = boot_ap(i, i == cpu_count - 1u ? 77 : apic_id);  /* EXPERIMENT 1692 */
+         /* The trampoline's flag comes before ap_entry_64() marks the CPU
+          * online: wait for that, up to about 1 s. */
+         for (uint32_t ms = 0; rc == 0 && ms < 1000 && !cpu_is_online(i); ms++) {
+diff --git a/kernel/tests/test_sched_lifecycle.c b/kernel/tests/test_sched_lifecycle.c
+index a77bcde8..a112c387 100644
+--- a/kernel/tests/test_sched_lifecycle.c
++++ b/kernel/tests/test_sched_lifecycle.c
+@@ -2853,9 +2853,31 @@ static void nr_nop(void *arg)
+     (void)arg;
+ }
+ 
++static void nr_die(void *arg)   /* EXPERIMENT 1692 */
++{
++    (void)arg;
++#if defined(PLATFORM_X86_64)
++    *(volatile uint32_t *)0xdead00000000ull = 1;
++#else
++    extern void panic(const char *fmt, ...);
++    panic("experiment 1692");
++#endif
++}
++
+ /* The highest running CPU other than CPU 0, where the test task runs. */
+ static bool nr_pick_cpu(void)
+ {
++    static bool died;
++    if (!died) {
++        died = true;
++        struct task *d = task_create("nr_die", nr_die, NULL);
++        uint32_t c = cpu_last_online();
++        uint32_t before = cpus_online;
++        (void)scheduler_add_task_to_cpu(d, c);
++        sleep_ms(500);
++        uart_printf("  not-running died: cpu%u online=%u cpus_online %u->%u\n",
++                    c, cpu_is_online(c), before, cpus_online);
++    }
+     nr_off = cpu_last_online();
+     return nr_off != 0 && cpu_id() == 0;
+ }

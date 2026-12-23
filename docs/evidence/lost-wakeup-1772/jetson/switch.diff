@@ -1,0 +1,37 @@
+--- before.txt
++++ after.txt
+@@ -1757 +1757 @@
+-  1f8 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x248]
++  1f8 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x250]
+@@ -1759 +1759 @@
+-  200 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x248]
++  200 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x250]
+@@ -1775 +1775 @@
+-  240 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x280]
++  240 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x288]
+@@ -1777 +1777 @@
+-  248 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x280]
++  248 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x288]
+@@ -1805,2 +1805,2 @@
+-   4c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5f0]
+-   50 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5f0]
++   4c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5f8]
++   50 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5f8]
+@@ -1809 +1809 @@
+-   5c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5c8]
++   5c 90000000 adrp	x0, <task_entry_wrapper>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5d0]
+@@ -1811 +1811 @@
+-   64 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5c8]
++   64 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5d0]
+@@ -3310 +3310 @@
+-  104 97f81899 bl	<memset>
++  104 97f81891 bl	<memset>
+@@ -3378 +3378 @@
+-   d8 97f81934 bl	<memset>
++   d8 97f8192c bl	<memset>
+@@ -3409 +3409 @@
+-  154 97f8190d bl	<memcpy>
++  154 97f81905 bl	<memcpy>
+@@ -3456 +3456 @@
+-  210 97f818e6 bl	<memset>
++  210 97f818de bl	<memset>

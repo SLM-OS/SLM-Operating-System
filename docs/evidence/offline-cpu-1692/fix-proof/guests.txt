@@ -1,0 +1,161 @@
+Test kernel AI_SCHED=ON WORK_STEALING=ON, 4 CPUs configured, on guests with 2, 3 and 4 CPUs.
+TEST_FILTER had the whole cpu_par suite and eight #1692 tests; TEST_FILTER_MAX_NAMES was raised to 64 for this build only.
+
+== cores=2
+[INFO] SMP: 1/3 secondary CPUs online
+[INFO] SMP: total 2 CPUs active
+  not-running wake (timed sleep, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (timed sleep, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (early wake, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (early wake, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (message, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (message, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (mutex, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (mutex, pinned): cpu1 off: queued on 1, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_jet_respawn_waits_for_its_cpu: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_every_item_once_for_any_split: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_all_cpus_take_part: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_a_failed_item_fails_the_loop: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_serial_cases_and_nesting: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_on_a_secondary: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_caller_migrates_in_a_step: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_two_callers_share_one_pool: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_isolated_cpu_is_left_out: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_workers_sleep_when_idle: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_others_run_during_a_long_step: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_slow_worker_is_waited_for: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_preempted_worker_is_waited_for: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_worker_shell_kill: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_worker_lua_kill: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_worker_terminated_in_a_chunk: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_worker_cpu_stops: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_cpu_stops_with_the_worker_preempted: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_caller_terminated_in_a_loop: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_dead_callers_loop_stops_early: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_caller_terminated_in_begin_and_end: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_worker_cannot_be_created: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_worker_refused_by_its_cpu: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_stop_dead_loop_during_a_takeover: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_next_caller_with_a_stuck_worker: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_workers_killed_at_random: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_unload_waits_for_a_dead_callers_worker: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_logits_same_bits_for_any_threads: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_same_bits_with_many_rows_per_chunk: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_from_secondary_and_two_tasks: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_prompts_stop_and_two_sessions: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_threaded_prompt_killed: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_forced_kill_with_workers_in_the_model: runs=1 passed=0 failed=0 ignored=1
+[FILTER] [PASS] test_logits_with_workers_killed: runs=1 passed=0 failed=0 ignored=1
+
+== cores=3
+[INFO] SMP: 2/3 secondary CPUs online
+[INFO] SMP: total 3 CPUs active
+  not-running wake (timed sleep, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (early wake, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (early wake, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (message, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (mutex, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (mutex, pinned): cpu2 off: queued on 2, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_jet_respawn_waits_for_its_cpu: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_every_item_once_for_any_split: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_all_cpus_take_part: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_a_failed_item_fails_the_loop: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_serial_cases_and_nesting: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_on_a_secondary: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_migrates_in_a_step: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_two_callers_share_one_pool: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_isolated_cpu_is_left_out: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_workers_sleep_when_idle: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_others_run_during_a_long_step: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_slow_worker_is_waited_for: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_preempted_worker_is_waited_for: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_shell_kill: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_lua_kill: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_terminated_in_a_chunk: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_cpu_stops: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_cpu_stops_with_the_worker_preempted: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_terminated_in_a_loop: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_dead_callers_loop_stops_early: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_terminated_in_begin_and_end: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_cannot_be_created: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_refused_by_its_cpu: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_stop_dead_loop_during_a_takeover: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_next_caller_with_a_stuck_worker: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_workers_killed_at_random: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_unload_waits_for_a_dead_callers_worker: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_same_bits_for_any_threads: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_same_bits_with_many_rows_per_chunk: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_from_secondary_and_two_tasks: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_prompts_stop_and_two_sessions: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_threaded_prompt_killed: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_forced_kill_with_workers_in_the_model: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_with_workers_killed: runs=1 passed=1 failed=0 ignored=0
+
+== cores=4
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_jet_respawn_waits_for_its_cpu: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_every_item_once_for_any_split: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_all_cpus_take_part: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_a_failed_item_fails_the_loop: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_serial_cases_and_nesting: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_on_a_secondary: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_migrates_in_a_step: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_two_callers_share_one_pool: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_isolated_cpu_is_left_out: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_workers_sleep_when_idle: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_others_run_during_a_long_step: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_slow_worker_is_waited_for: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_preempted_worker_is_waited_for: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_shell_kill: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_lua_kill: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_terminated_in_a_chunk: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_cpu_stops: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_cpu_stops_with_the_worker_preempted: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_terminated_in_a_loop: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_dead_callers_loop_stops_early: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_caller_terminated_in_begin_and_end: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_cannot_be_created: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_worker_refused_by_its_cpu: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_stop_dead_loop_during_a_takeover: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_next_caller_with_a_stuck_worker: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_workers_killed_at_random: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_unload_waits_for_a_dead_callers_worker: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_same_bits_for_any_threads: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_same_bits_with_many_rows_per_chunk: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_from_secondary_and_two_tasks: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_prompts_stop_and_two_sessions: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_threaded_prompt_killed: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_forced_kill_with_workers_in_the_model: runs=1 passed=1 failed=0 ignored=0
+[FILTER] [PASS] test_logits_with_workers_killed: runs=1 passed=1 failed=0 ignored=0
