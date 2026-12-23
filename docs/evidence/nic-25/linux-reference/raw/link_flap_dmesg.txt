@@ -4,9 +4,9 @@
 [ 2387.598394] r8152-cfgselector 1-2.3: reset high-speed USB device number 5 using tegra-xusb
 [ 2387.854875] r8152 1-2.3:1.0: load rtl8153a-4 v2 02/07/20 successfully
 [ 2387.914588] r8152 1-2.3:1.0 eth0: v1.12.13
-[ 2387.982969] r8152 1-2.3:1.0 enxa0cec80e9a21: renamed from eth0
-[ 2391.040718] IPv6: ADDRCONF(NETDEV_CHANGE): enxa0cec80e9a21: link becomes ready
-[ 2391.043887] r8152 1-2.3:1.0 enxa0cec80e9a21: carrier on
+[ 2387.982969] r8152 1-2.3:1.0 enx<mac>: renamed from eth0
+[ 2391.040718] IPv6: ADDRCONF(NETDEV_CHANGE): enx<mac>: link becomes ready
+[ 2391.043887] r8152 1-2.3:1.0 enx<mac>: carrier on
 [ 2401.403201] r8168: enP8p1s0: link up
 [ 2459.755622] r8168: enP8p1s0: link down
 [ 2474.104676] r8168: enP8p1s0: link up

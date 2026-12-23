@@ -148,8 +148,8 @@ check "exit 1 fails even with the all-passed line" failed
 ri 1 "$(ri_line '[FAIL]' 19 1 0)[FAIL] 1 total failure(s)\\n"
 check "a failing test fails" failed
 
-# The hang guard's defaults (#1446, #1628): 240 s on both platforms, 400 s
-# with NET_SSHD=ON. x86-64 had 120 s, about 7 s above its suite's run time.
+# The hang guard's default (#1446, #1628): 600 s, CI's value, on both
+# platforms and with NET_SSHD=ON.
 tt() {   # tt <make variable assignments>...: the TEST_TIMEOUT make would use
     # Drop what an outer make passes down (`make test TEST_TIMEOUT=600`, as CI
     # runs it, reaches here through MAKEFLAGS) so only the defaults are seen.
@@ -158,10 +158,9 @@ tt() {   # tt <make variable assignments>...: the TEST_TIMEOUT make would use
         make -C "$ROOT" --no-print-directory -s \
         --eval 'tt-print: ; @echo $(TEST_TIMEOUT)' tt-print "$@"
 }
-check "TEST_TIMEOUT default 240 s on ARM64" [ "$(tt)" = 240 ]
-check "TEST_TIMEOUT default 240 s on x86-64 (#1628)" [ "$(tt PLATFORM=X86_64)" = 240 ]
-check "TEST_TIMEOUT 400 s with NET_SSHD=ON on x86-64" \
-    [ "$(tt PLATFORM=X86_64 NET_SSHD=ON)" = 400 ]
+check "TEST_TIMEOUT default 600 s on ARM64" [ "$(tt)" = 600 ]
+check "TEST_TIMEOUT default 600 s on x86-64 (#1628)" [ "$(tt PLATFORM=X86_64)" = 600 ]
+check "TEST_TIMEOUT 600 s with NET_SSHD=ON" [ "$(tt NET_SSHD=ON)" = 600 ]
 
 if [ "$FAILS" -ne 0 ]; then
     echo "test-verdict: $FAILS check(s) failed"

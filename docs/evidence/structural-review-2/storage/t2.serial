@@ -159,12 +159,12 @@ Initializing network...
 [INFO] Device features: 0x10130bf8024
 [INFO] VirtIO queue 0 initialized: size=256
 [INFO] VirtIO queue 1 initialized: size=256
-[INFO] MAC address: 52:54:00:12:34:56
+[INFO] MAC address: <mac>
 [INFO] Link status: UP
 [INFO] VirtIO-Net IRQ 79 registered
 [INFO] VirtIO-Net driver initialized
 [INFO] Network interface initialized: eth0 (virtio-net-mmio)
-[INFO]   MAC: 52:54:00:12:34:56
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)

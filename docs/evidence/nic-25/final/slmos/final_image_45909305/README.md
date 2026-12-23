@@ -26,7 +26,7 @@ re-check: `raw/esp_after.txt`. No other ESP file, boot entry or BootOrder change
 - `Boot source: UEFI-direct (EFI stub)`, `prerelocated flag: 2`
 - `pcie-c8: link up: LTSSM 0x11 Gen1 x1, 100 ms after PERST# release`
 - `net status`: eth0 192.168.4.93, DHCP bound at 46.83 s (boot clock); usb0 192.168.4.5
-- test-pc ARP for 192.168.4.93: `3c:6d:66:b5:49:08` before and after (`raw/neigh.txt`)
+- test-pc ARP for 192.168.4.93: `<mac>` before and after (`raw/neigh.txt`)
 
 ## Sanity bench (eth0 192.168.4.93, driven from test-pc; `raw/bench.sh`)
 
