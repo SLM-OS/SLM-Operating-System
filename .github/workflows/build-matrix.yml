@@ -282,6 +282,15 @@ jobs:
           # on the run summary; any other failure fails the job
           # (scripts/ci/make_test_quarantine.sh).
           bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=600
+      # Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
+      # boots"): a NET_SSHD=ON NET_SSHD_AUTOSTART=ON kernel booted without
+      # seeds must refuse sshd and host-key generation, and booted with
+      # QEMU's DTB seeds must start sshd.
+      - name: make test-sshd-jitter-only
+        if: matrix.id == 'qemu-test-NET_SSHD=ON'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          make test-sshd-jitter-only TEST_TIMEOUT=600
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -292,6 +301,7 @@ jobs:
             test-output.txt
             build/test-output.log
             build/sched-wake-*.log
+            build/sshd-jitter-only/*.log
           retention-days: 30
 
   # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
