@@ -13,8 +13,8 @@
    "sha256": "1c4ee5b89342c22c87e9d547ee7c22571047077c8376b87229c00634b4de7d21"
   },
   "iperf-server-boot4.txt": {
-   "bytes": 770,
-   "sha256": "adf40e5ccbe2ba05e655064edd91ace8412d6d5827792a6148b12de901cdd7da"
+   "bytes": 758,
+   "sha256": "638d61ebc776701781d019a5dc4c3341b8b6315bf692129460c7cc59ba44d8ae"
   },
   "kbench-boot1.txt": {
    "bytes": 11095,
@@ -53,24 +53,24 @@
    "sha256": "7da96545d39454adf788cac88f60c0cc01e08db3726e90f3dd26af0dd54f0dbd"
   },
   "qwen-xload-boot1.txt": {
-   "bytes": 1590,
-   "sha256": "a5071bc9d2912a6d579e98fff16e179dc7cc1c816bf221e1777c7e6fa7bd074c"
+   "bytes": 1554,
+   "sha256": "8f2e49bd071201711b786cddf1b418c62bd45430f4ba5134a2b8779d2263d752"
   },
   "smol-cpu-boot2.txt": {
-   "bytes": 15869,
-   "sha256": "877d37299eb2bbc040f2fc5af91e54a04ee0173ee13ee25f024e9dc9d23e4102"
+   "bytes": 15815,
+   "sha256": "e79a24f80da2864e54f977576d2fc5df18214b93f32b7a0c4700a137f169a7a9"
   },
   "smol-cpu-boot3.txt": {
    "bytes": 1448,
    "sha256": "dd83c6b58f2fa3ce0822bb96bb47da837e4e558f4deb42d3fb9536144b10662d"
   },
   "smol-xload-boot2.txt": {
-   "bytes": 1329,
-   "sha256": "7ec206de87cd8c1f063b4eab6eb9490ff97afdc77283258cb3fdf1a55644316b"
+   "bytes": 1320,
+   "sha256": "b9a66a8adac6a2e177ef96962266e0e675265f8e561a010d22c89afa60d55305"
   },
   "smol-xload-boot3.txt": {
-   "bytes": 1706,
-   "sha256": "dc62a0070f950bcb66773b853a0323e712dfe0d95e9ee71646e6570a97cf18d6"
+   "bytes": 1670,
+   "sha256": "29c7bfaaf16c4cd9cff4fee0ae03b8c49158da4c649c83d580ab536856f2d1e7"
   },
   "steal-boot9.txt": {
    "bytes": 36540,

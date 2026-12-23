@@ -167,9 +167,11 @@ The release covers those three things only. A binding that was running when the
 task was killed does not finish, so temporary pages it had allocated stay
 allocated, and a lock other than a `pi_mutex` that it held stays held (#1500).
 
-`task_pin` returns `false` for bad arguments, and also when the pin was
-recorded but the task stayed between two run queues for 100 ms and was not
-moved (`SCHED_AFFINITY_TRANSIT_US`).
+`task_pin` and `task_migrate` return `false` for a CPU that is not running
+(#1692), and leave the task and its pin as they were. `task_pin` also returns
+`false` for other bad arguments, and when the pin was recorded but the task
+stayed between two run queues for 100 ms and was not moved
+(`SCHED_AFFINITY_TRANSIT_US`).
 
 ### Components
 

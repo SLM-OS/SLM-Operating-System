@@ -62,7 +62,8 @@ static uint32_t calculate_deadline_pressure(uint32_t cpu)
 }
 
 /*
- * Find a non-isolated CPU with the lowest combined load.
+ * Find a running non-isolated CPU with the lowest combined load; CPU 0,
+ * which always runs, if there is none.
  *
  * Uses a combined metric: ready_count + deadline_pressure.
  * Round-robin starting point breaks ties (avoids always picking CPU 0).
@@ -85,7 +86,7 @@ static uint32_t find_target_cpu(void)
     for (uint32_t i = 0; i < cpu_count; i++) {
         uint32_t cpu = (start + i) % cpu_count;
 
-        if (isolated & (1U << cpu)) {
+        if ((isolated & (1U << cpu)) || !cpu_is_online(cpu)) {
             continue;
         }
 
@@ -121,7 +122,7 @@ static uint32_t find_performance_cpu(void)
     int found_perf_core = 0;
 
     for (uint32_t cpu = 1; cpu < cpu_count; cpu++) {
-        if (isolated & (1U << cpu)) {
+        if ((isolated & (1U << cpu)) || !cpu_is_online(cpu)) {
             continue;
         }
 

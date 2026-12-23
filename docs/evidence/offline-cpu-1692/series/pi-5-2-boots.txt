@@ -1,0 +1,11 @@
+pi-5-2 cold series, step 1 = 5bdb352b (sha256 918e18b814a753ab), started 2026-12-23 18:12 UTC
+boot 1: PASS (power_on by hand + serial_capture): slmos> in 14.7 s, 4/4 CPUs, build id 5bdb352b6, one [ERROR] = known pcie1 link timeout (#1622); [WARN] mailbox: slow reply to tag 0x00038001, 103 ms (not in the main 'before' boot)
+boot 02: PASS lines=214 known_pcie1=1 warn: 
+boot 03: PASS lines=214 known_pcie1=1 warn: 
+boot 04: PASS lines=214 known_pcie1=1 warn: 
+boot 05: PASS lines=215 known_pcie1=1 warn: [WARN] mailbox: slow reply to tag 0x00038001, 103 ms;
+boot 06: PASS lines=214 known_pcie1=1 warn: 
+boot 07: PASS lines=214 known_pcie1=1 warn: 
+boot 08: PASS lines=214 known_pcie1=1 warn: 
+boot 09: PASS lines=215 known_pcie1=1 warn: [WARN] mailbox: slow reply to tag 0x00038001, 103 ms;
+boot 10: PASS lines=215 known_pcie1=1 warn: [WARN] mailbox: slow reply to tag 0x00038001, 103 ms;

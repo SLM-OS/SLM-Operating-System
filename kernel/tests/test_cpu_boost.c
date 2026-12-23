@@ -1876,6 +1876,28 @@ static void test_jet_failed_respawn_is_tried_again(void)
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
 }
 
+/* The governor's CPU is not running: refused, and tried again (#1692). */
+static void test_jet_respawn_waits_for_its_cpu(void)
+{
+    if (!cpu_is_online(1)) {
+        TEST_IGNORE_MESSAGE("needs a second CPU");
+        return;
+    }
+    setup_jet();                /* its governor is pinned to CPU 1 */
+    kill_governor();
+    smp_set_cpu_online(1, false);
+    cpu_boost_keepalive();
+    const bool refused = cpu_boost_governor_for_test() == NULL;
+    smp_set_cpu_online(1, true);
+    cpu_boost_keepalive();
+    TEST_ASSERT_TRUE(refused);
+    TEST_ASSERT_NOT_NULL(cpu_boost_governor_for_test());
+    const uint32_t token = begin_jet(CPU_BOOST_PROMPT_GPU);
+    TEST_ASSERT_TRUE(token != 0u);
+    cpu_boost_end(token);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
 /* A prompt that finds the clocks low wakes the governor, whose next look is a
  * minute away here. */
 static void test_jet_does_not_wait_for_the_next_look(void)
@@ -3236,6 +3258,7 @@ int test_suite_cpu_boost(void)
     RUN_TEST(test_jet_killed_governor_is_replaced);
     RUN_TEST(test_jet_keepalive_waits_for_the_first_governor);
     RUN_TEST(test_jet_failed_respawn_is_tried_again);
+    RUN_TEST(test_jet_respawn_waits_for_its_cpu);
     RUN_TEST(test_jet_does_not_wait_for_the_next_look);
     RUN_TEST(test_jet_onnx_inference_is_a_holder);
     RUN_TEST(test_jet_gpu_checks_are_holders);

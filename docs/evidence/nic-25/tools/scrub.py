@@ -59,7 +59,7 @@ WORD_RULES = [
 ]
 
 MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
-MAC_BARE_RE = re.compile(r"\b3C6D66B54908\b", re.I)
+MAC_BARE_RE = re.compile(r"\b3C6D66[0-9A-F]{6}\b", re.I)
 IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 KVA_RE = re.compile(r"\b0xffff[0-9a-f]{12}\b", re.I)
 

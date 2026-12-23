@@ -855,9 +855,9 @@ set(KERNEL_SOURCES
     # (post Jetson plan P3) and the Pi 5 SECONDARY_PREEMPT=ON build both
     # link. On X86_64 the trampoline is not needed.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/sched/preempt.c>
-    # cpu_supervisor.c body is guarded by #if defined(PLATFORM_RASPI5);
-    # always compile so the public API stubs are linked on every platform
-    # and shell commands referencing it stay platform-neutral.
+    # cpu_supervisor.c has its real body on the Pi 5 and in QEMU ARM64 test
+    # kernels, and stubs elsewhere. Always compile it, so that shell
+    # commands referencing it stay platform-neutral.
     kernel/sched/cpu_supervisor.c
     # Clocks during inference (#1544, #39): platform-neutral, only the Pi 5
     # and the Jetson install a backend.

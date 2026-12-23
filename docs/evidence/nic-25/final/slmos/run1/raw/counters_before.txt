@@ -1,6 +1,6 @@
 # synthesised: driver counters in the ip -s -s link layout, then the NIC tally in the ethtool -S layout, read 52 us apart; the tally also counts frames still in the RX ring or not yet reaped; n/a = not tracked
 3: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc none state UP mode DEFAULT group default qlen 1024
-    link/ether 3c:6d:66:b5:49:08 brd ff:ff:ff:ff:ff:ff
+    link/ether <mac> brd <mac>
     RX:   bytes  packets errors dropped  missed   mcast
     20944 166 0 0 0 2
     RX errors:    length    crc   frame    fifo overrun

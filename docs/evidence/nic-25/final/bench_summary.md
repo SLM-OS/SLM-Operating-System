@@ -10,7 +10,7 @@ Method per run (drivers `tools/final_slmos_run.sh`, `tools/final_linux_run.sh`):
 
 - RJ45 the only carrier: SLM-OS `ifconfig usb0 down`; Linux Wi-Fi off and
   the USB adapter unmanaged and down. Server ARP for 192.168.4.93 checked
-  = 3c:6d:66:b5:49:08 before every run (`runN/raw/neigh.txt`).
+  = <mac> before every run (`runN/raw/neigh.txt`).
 - `tools/net_bench.sh 192.168.4.93 <run>/raw ping iperf bulk bulk_back`,
   driven from the server. 1 GiB source sha256 `eafc1e7e...8a4841`.
 - Counters before and after (`counters_before.txt`, `counters_after.txt`):

@@ -24,7 +24,7 @@ preempting the holder. `irq_save()` masks IRQ, and FIQ as well on a `PI5_FIQ_TIM
 
 1. **Use `spin_lock_irqsave()` for any lock an interrupt handler can take.** The tick takes
    `sleep_queue_lock`, `rq_lock[]` and `steal_deque_lock[]` (`scheduler_tick()` calls
-   `task_wake_sleepers()`, which calls `scheduler_add_task()`). The same holds for a lock an
+   `task_wake_sleepers()`, which calls `scheduler_wake_task()`). The same holds for a lock an
    interrupt handler only waits for: the tick's sleeper wake waits for `task->wait_lock`.
    Every wait's own lock and `wait_lock` are therefore held with interrupts masked.
 2. **Take locks in this order**, and never in reverse:
@@ -216,7 +216,8 @@ second measurement after the review fixes):
 measurements the ARM64 suite ran within a few seconds of 120 s on a loaded
 host, and one LOCKDEP=ON run was killed at 120 s while still making progress.
 ARM64 therefore got 180 s, and 240 s since the suite grew (#1446); x86-64
-kept 120 s until #1628 gave it 240 s too.
+kept 120 s until #1628 gave it 240 s too. Since 2026-12-23 both have 600 s, CI's
+value.
 
 Memory with lockdep on: about 370 KiB of BSS in `lockdep.c` (class table,
 edge matrix and edge records, reported list, per-CPU and per-task stacks),
@@ -252,4 +253,4 @@ be seen.
 
 Output format and the tests that force the windows: [`testing.md`](testing.md), "PD_WITNESS".
 
-*Last updated: 15 December 2026*
+*Last updated: 23 December 2026*

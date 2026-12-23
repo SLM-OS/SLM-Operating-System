@@ -177,7 +177,7 @@ void task_backoff_sleep_ms(uint32_t ms)
 /*
  * Leave the sleep wait (BLOCKED -> READY) for a task just taken off the
  * sleep queue. Caller holds sleep_queue_lock and, when this returns true,
- * queues the task with scheduler_add_task() after dropping it.
+ * queues the task with scheduler_wake_task() after dropping it.
  *
  * Only a task BLOCKED in this wait is woken (#1512). A linked sleeper
  * stays BLOCKED with TASK_WAIT_SLEEP while the lock is held: its wakers
@@ -208,7 +208,7 @@ void task_wake_sleepers(void)
     uint64_t now = timer_get_count();
 
     /* Collect expired sleepers under the lock, then wake them outside
-     * the lock. Waking requires scheduler_add_task which takes
+     * the lock. Waking requires scheduler_wake_task which takes
      * rq_lock — don't nest locks. */
     struct task *to_wake = NULL;
 
@@ -264,7 +264,7 @@ void task_wake_sleepers(void)
     }
 #endif
 
-    /* Wake each expired task. scheduler_add_task handles the run
+    /* Wake each expired task. scheduler_wake_task handles the run
      * queue re-entry; the state is already READY (set above). Each task
      * belongs to this pass until it is queued: it is on no queue, so
      * nothing else writes sleep_next or wake_time_ns, and in_transit keeps
@@ -274,7 +274,7 @@ void task_wake_sleepers(void)
         to_wake = t->sleep_next;
         t->sleep_next = NULL;
         t->wake_time_ns = 0;
-        scheduler_add_task(t);
+        scheduler_wake_task(t);
     }
 }
 
@@ -377,7 +377,7 @@ void task_sleep_wake(struct task *t)
     spin_unlock_irqrestore(&sleep_queue_lock, flags);
 
     if (removed) {
-        scheduler_add_task(t);
+        scheduler_wake_task(t);
     }
 }
 

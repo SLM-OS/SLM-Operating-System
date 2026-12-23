@@ -18,7 +18,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256 4.849s
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256 4.849s
 slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 ### How Virtual Memory Works
 
@@ -39,7 +39,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256 4.843s
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256 4.843s
 slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a technique used by operating systems to manage memory usage by dividing it into two spaces: the virtual address space and the physical address space. The virtual address space is the address space that the program sees and can use to access memory. The physical address space is the actual physical memory that the program is accessing.
 
