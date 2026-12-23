@@ -1,0 +1,23 @@
+boot 1: off for more than an hour before it
+boot 2: off at 02:37:06
+boot 2: start at 02:38:21
+boot 3: off at 02:39:15
+boot 3: start at 02:40:30
+boot 4: off at 02:41:21
+boot 4: start at 02:42:36
+boot 5: off at 02:43:23
+boot 5: start at 02:44:38
+boot 6: off at 02:45:27
+boot 6: start at 02:46:42
+attempt at boot 7: power_off failed at the plug (timeout, command not sent), the board stayed on
+attempt at boot 7: boot_test failed the same way; no boot took place
+boot 7: off at 02:50:06
+boot 7: start at 02:51:21
+boot 8: off at 02:52:13
+boot 8: start at 02:53:28
+boot 9: off at 02:54:22
+boot 9: start at 02:55:37
+boot 10: off at 02:56:29
+boot 10: start at 02:57:44
+boot functional: off at 02:59:03
+boot functional: start at 03:00:18

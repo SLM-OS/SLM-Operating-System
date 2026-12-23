@@ -1,0 +1,27 @@
+Between boots 6 and 7, 2026-12-23. The texts are what labctl's MCP tools
+returned; only the plug's address is replaced.
+
+power_off, about 02:47:24Z:
+
+  Error: Kasa power_off failed for <lan> [3] after 1 attempt: TimeoutError: timed out after 8.0 s (attempt 1 of 3 timed out after 8.0 s); the switch command was not sent
+
+boot_test (expect_pattern "slmos>", runs 1, timeout 90), about 02:48:52Z:
+
+  Boot Test Results: pi-5-1
+  ========================================
+  Image: (no deploy, testing current SD contents)
+  Pattern: 'slmos>'
+  Timeout: 90s per boot
+
+  Run  1/1: FAIL (0.0s) - Kasa power_off failed for <lan> [3] after 1 attempt: TimeoutError: timed out after 8.0 s (attempt 1 of 3 timed out after 8.0 s); the switch command was not sent
+
+  Result: 0/1 boots successful (0%)
+  Failure modes:
+    - Errors: 1
+
+Uptime from the board's shell (b07-attempt-plug-timeout-shell.txt, b06-shell.txt):
+
+  02:47:21Z  0:00:23   boot 6
+  02:49:16Z  0:02:17   after the two failed calls: still boot 6
+
+power_read at 02:49:51Z: outlet_on true; the plug answered again.

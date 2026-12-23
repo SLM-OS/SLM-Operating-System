@@ -1,0 +1,55 @@
+functional sha de1088ac ['1', '2', 'default', 'long', 'stops']
+load ok 44.1 sent 2026-12-23T03:00:42.873Z
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+  1: not counted: 42.878 tok/s, ttft 1452 ms
+  1: [42.873, 43.614, 44.395] mean 43.627; ttft [1349, 1350, 1451]
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  2: not counted: 65.632 tok/s, ttft 868 ms
+  2: [69.336, 69.34, 65.661] mean 68.112; ttft [971, 970, 969]
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  default: not counted: 69.321 tok/s, ttft 969 ms
+  default: [65.671, 63.975, 65.674] mean 65.107; ttft [867, 868, 970]
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  long:
+    {'setting': 'long', 'n': 0, 'counted': False, 'prompt': 'p1', 'start': '2026-12-23T03:02:36.951Z', 'end': '2026-12-23T03:02:55.118Z', 'tok_s': 58.152, 'ttft_ms': 969, 'total_ms': 18149, 'tokens': 1000, 'stop': 'max', 'same_text': True, 'starts_with_256_reference': True, 'temp': 46.6}
+    slm threads
+    workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=spin
+    steps    : 1063 threaded, 0 found the pool taken, 17918513 us in all
+    loops    : 255763 shared, 0 posts taken back, 0 redone, 1106727 us waiting for workers
+    tasks    : 0 created, 0 failed, 1089 wakes, 0 naps, 0 pools reclaimed
+    caller   : 3552385 chunks
+    CPU 1    : 3509990 chunks, 14985398 us working, 2380469 us waiting awake
+    slmos>
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  stop in prefill -> 'ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=stopped\n[slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one\nslmos> ' | next prompt: same text
+  stop in decode -> 'de=70.839 tok/s  total=2503 ms tokens=109 bytes=516 stop=stopped\n[slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one\nslmos> ' | next prompt: same text
+  kill in prefill -> 'n the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\\\\n<|im_start|>assistant\\\\n"\\r\\n\'' | next prompt: same text
+  kill in decode -> "the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page'" | next prompt: same text
+slm threads
+workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=spin
+steps    : 2749 threaded, 0 found the pool taken, 41917490 us in all
+loops    : 658729 shared, 0 posts taken back, 0 redone, 1637901 us waiting for workers
+tasks    : 0 created, 0 failed, 2811 wakes, 0 naps, 0 pools reclaimed
+caller   : 9183500 chunks
+CPU 1    : 9072265 chunks, 35695414 us working, 5165987 us waiting awake
+slmos> 
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  5420
+   3  idle_2           RUNNING       4    2  2
+   4  idle_3           RUNNING       4    3  1
+   7  cpu_boost        BLOCKED       6    0  374
+   6  cpu_supervisor   BLOCKED       2    0  183
+   8  net_pump         BLOCKED       0    0  16400
+   9  shell            READY         0    0  1829905
+  15  shell-tcp4       RUNNING       0    0  83662
+  12  cpu_par/1        BLOCKED       4    1  5418
+  13  shell-tcp2       BLOCKED       0    0  118738
+
+slmos> 
+temperatures 30.6 - 48.2 words {'0x0 (now: none; since boot: none)'}
+DONE
