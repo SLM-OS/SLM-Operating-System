@@ -790,11 +790,12 @@ gives the same reason.
 | `slm gpu` | EMC and GPC clocks, and per session the path and tokens run on it |
 | `slm gpu ops [reset]` | Per-op path only (#1349): for each hybrid op (RMSNORM, EMBEDDING, GQA_ATTN, Q4K_DOT, SWIGLU), how many calls ran on the GPU and how many ran on the CPU, by reason: `path` (session not on the per-op path), `tier` (tier table says CPU), `shape` (outside the kernel's limits), `unstaged` (weight not on the GPU), or after a GPU error `e-shape`, `e-chan` (channel down), `e-disp` (dispatch failed; `rc` is the last code). Counters only, never printed from the dispatch path. A GPU-program or `--gpu cpu` session calls none of these ops, so a Qwen run on the program leaves every row at 0 |
 
-UEFI leaves EMC at 204 MHz. `main.c` asks BPMP's bandwidth manager for a
-3199 MHz floor right after `bpmp_init` ([finding 18](../jetson-bringup.md#findings)), so `slm gpu` reads
-3199 MHz before any prompt; the first program to open asks for a floor of its
-own as the GPU client (`[slm-prog] EMC was ...`), which covers a request that
-failed at boot.
+A prompt raises the GPU to 1020 MHz and the memory to 3199 MHz, and both go down
+1 s after it ends ([clock governor](../jetson-bringup.md#clock-governor-39)), so
+`slm gpu` between prompts reads 204 and 306 MHz (the memory a few seconds later,
+when BPMP lets it down). The GPU program makes no clock
+call of its own. `slm stats --gpu` prints the rates the last inference's raise
+reached, or, with a note, the current ones if none was read.
 
 A step that times out (5 s) prints the GR and MMU fault state (in full at
 the first timeout of a boot only), then the channel is recovered (#1171,

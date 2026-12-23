@@ -112,8 +112,8 @@ it powers XUSB through BPMP (`kernel/drivers/usb/xhci/xusb_t234_cold.c`,
 #25), clocks the camera I2C controller (`tegra_i2c_cam_boot_hook()`,
 #1235), runs the GPU cold bring-up (`ga10b_cold_run()` in
 `kernel/gpu/nvidia/ga10b_cold.c`, called from `main.c`, #1088, #1092), asks
-BPMP for an EMC bandwidth floor (`kernel/drivers/emc_hold.c`, #1161), and
-receives GGUF models read through the firmware's file protocols
+BPMP for an EMC bandwidth floor (`kernel/drivers/emc_hold.c`, #1161; after
+boot the clock governor sets it, #39), and receives GGUF models read through the firmware's file protocols
 (`kernel/arch/arm64/efi_model.c`, `kernel/src/boot_models.c`, ADR 0002).
 `slmos_boot_source` (`kernel/include/boot_source.h`) records the entry:
 `BOOT_SOURCE_UEFI` when the EFI stub ran, `BOOT_SOURCE_DIRECT` for QEMU
@@ -483,6 +483,8 @@ BPMP IPC (`kernel/drivers/bpmp/`), Tegra PCIe C8
 (`kernel/drivers/pcie/pcie_tegra194.c`), CPU frequency sync to CPU 0's
 NDIV (`kernel/drivers/tegra_cpufreq.c`, #1053, #26), fan control
 (`kernel/drivers/tegra_fan.c`, #1105), EMC floor (`emc_hold.c`, #1161),
+CPU, GPU and EMC clock scaling (`kernel/sched/cpu_boost.c` with
+`cpu_boost_tegra.c`, #39; [clock governor](jetson-bringup.md#clock-governor-39)),
 camera RCE and IMX219 (`kernel/drivers/camrtc/`, `kernel/drivers/camera/`),
 GPIO and I2C. Board notes and solved hardware issues are in the project
 `CLAUDE.md`, "Jetson Hardware"; `docs/jetson-boot.md`,

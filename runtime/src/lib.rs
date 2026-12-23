@@ -664,10 +664,31 @@ mod test_ffi_stubs {
         0
     }
 
-    /// Host stubs for the CPU clock boost (#1544): no clock on the host.
+    /// Host stubs for the clock boost (#1544): no clock on the host, only a
+    /// record of what was asked for.
     #[no_mangle]
-    pub extern "C" fn cpu_boost_begin() -> u32 {
+    pub extern "C" fn cpu_boost_begin_for(use_: u32) -> u32 {
+        fake_boost::record(use_);
         0
+    }
+
+    /// What this test thread raised the clocks for. Thread-local: tests run
+    /// in parallel.
+    pub mod fake_boost {
+        use std::cell::RefCell;
+        use std::vec::Vec;
+        std::thread_local! {
+            static USES: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+        }
+        pub fn record(use_: u32) {
+            USES.with(|u| u.borrow_mut().push(use_));
+        }
+        pub fn clear() {
+            USES.with(|u| u.borrow_mut().clear());
+        }
+        pub fn uses() -> Vec<u32> {
+            USES.with(|u| u.borrow().clone())
+        }
     }
 
     #[no_mangle]
@@ -6745,7 +6766,7 @@ pub unsafe extern "C" fn rust_slm_load(
     }
     let name_slice = core::slice::from_raw_parts(name, name_len);
     let data_slice = core::slice::from_raw_parts(data, data_len);
-    in_long_kill_section(|| match slm::registry::load_slm(name_slice, data_slice) {
+    in_load_section(|| match slm::registry::load_slm(name_slice, data_slice) {
         Ok(idx) => idx as i32,
         Err(_) => -1,
     })
@@ -6764,6 +6785,17 @@ fn in_long_kill_section(f: impl FnOnce() -> i32) -> i32 {
         f()
     })
     .unwrap_or(-1)
+}
+
+/// [`in_long_kill_section`] with the CPU and memory clocks up (#39): every way
+/// to load a model, open a session or choose its path, which builds the GPU
+/// program and maps the weights. None of them computes on the GPU.
+#[cfg(feature = "slm")]
+fn in_load_section(f: impl FnOnce() -> i32) -> i32 {
+    in_long_kill_section(|| {
+        let _boost = kernel_ffi::CpuBoost::new(kernel_ffi::BoostUse::Load);
+        f()
+    })
 }
 
 /// Like [`rust_slm_load`], but takes ownership of a caller-supplied
@@ -6816,7 +6848,7 @@ pub unsafe extern "C" fn rust_slm_load_take_pages(
     // A kill meanwhile ends the task in here, so a caller that can be killed
     // would lose `data` if the load failed. `slm xload` holds the shell
     // mutation lock, which refuses the kill.
-    in_long_kill_section(|| {
+    in_load_section(|| {
         match slm::registry::load_slm_take_pages(name_slice, weight_ptr, pages, data_len) {
             Ok(idx) => idx as i32,
             Err(_) => -1,
@@ -6859,7 +6891,7 @@ pub unsafe extern "C" fn rust_slm_load_borrow_pages(
         Some(p) => p,
         None => return -1,
     };
-    in_long_kill_section(|| {
+    in_load_section(|| {
         match slm::registry::load_slm_borrow_pages(name_slice, weight_ptr, pages, data_len) {
             Ok(idx) => idx as i32,
             Err(_) => -1,
@@ -7342,7 +7374,7 @@ pub extern "C" fn rust_slm_session_open(
         _ => return -1,
     };
 
-    in_long_kill_section(|| {
+    in_load_section(|| {
         // Deferred: `slm launch` and slm-runner choose the path with
         // `rust_slm_session_configure` straight after (#1362).
         let session = match slm::session::Session::open_with(
@@ -7377,7 +7409,7 @@ pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, thr
     if threads == 0 || threads > slm::session::MAX_THREADS {
         return -1;
     }
-    in_long_kill_section(|| {
+    in_load_section(|| {
         // Leased, not under the table lock: building a program allocates and
         // zeroes the arena and maps the weights, which takes a while.
         let mut lease = match slm::session::checkout(session_id as usize) {
@@ -8080,10 +8112,10 @@ fn prompt_in_kill_section(
             if lease.path != slm::session::ForwardPath::Cpu {
                 kernel_ffi::set_kill_bound_ms(kernel_ffi::KILL_BOUND_LONG_MS);
             }
-            // Full CPU clock for the prefill and the decode (#1544).
+            // Full clocks for the prefill and the decode (#1544, #39).
             // Declared after the lease, so it ends before the session is
             // free again.
-            let _boost = lease.path.steps_on_cpu().then(kernel_ffi::CpuBoost::new);
+            let _boost = kernel_ffi::CpuBoost::new(lease.path.boost_use());
             match slm::decoder::run_prompt(&mut lease, prompt_str, cfg, ffi_cb_trampoline) {
                 Some(_) => 0,
                 None => -1,

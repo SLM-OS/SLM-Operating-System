@@ -1,0 +1,22 @@
+# start 2026-12-22T17:26:27Z  iperf3 -c 192.168.4.100 -t 10 -R
+Connecting to host 192.168.4.100, port 5201
+Reverse mode, remote host 192.168.4.100 is sending
+[  5] local 192.168.4.5 port 59582 connected to 192.168.4.100 port 5201
+[ ID] Interval           Transfer     Bitrate
+[  5]   0.00-1.00   sec  86.6 MBytes   726 Mbits/sec                  
+[  5]   1.00-2.00   sec  85.7 MBytes   719 Mbits/sec                  
+[  5]   2.00-3.00   sec  86.0 MBytes   721 Mbits/sec                  
+[  5]   3.00-4.00   sec  85.9 MBytes   721 Mbits/sec                  
+[  5]   4.00-5.00   sec  85.2 MBytes   714 Mbits/sec                  
+[  5]   5.00-6.00   sec  85.4 MBytes   717 Mbits/sec                  
+[  5]   6.00-7.00   sec  84.2 MBytes   706 Mbits/sec                  
+[  5]   7.00-8.00   sec  84.4 MBytes   708 Mbits/sec                  
+[  5]   8.00-9.00   sec  84.8 MBytes   711 Mbits/sec                  
+[  5]   9.00-10.00  sec  85.0 MBytes   713 Mbits/sec                  
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-10.01  sec   854 MBytes   716 Mbits/sec    0             sender
+[  5]   0.00-10.00  sec   853 MBytes   716 Mbits/sec                  receiver
+
+iperf Done.
+# rc=0 end 2026-12-22T17:26:37Z

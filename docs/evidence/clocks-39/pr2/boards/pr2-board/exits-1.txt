@@ -1,0 +1,287 @@
+=== 1797956275.05 slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+=== 1797956276.07 slm stop 0
+slm stop 0
+Stop signaled for session 0
+slmos> 
+=== 1797956279.11 clocks
+clocks
+  mode       auto, 13 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 4 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        665 MHz (665600000 Hz); BPMP still holds the memory higher, it comes down within seconds
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 156 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956279.11 tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  28994
+   2  idle_2           RUNNING       4    2  392
+   3  idle_5           RUNNING       4    5  756
+   4  idle_1           RUNNING       4    1  377
+   5  idle_4           RUNNING       4    4  296
+   6  idle_3           RUNNING       4    3  323
+  10  net_pump         READY         0    0  18612
+   8  fan_ctl          BLOCKED       4    5  91
+   9  cpu_boost        BLOCKED       6    5  370
+  11  shell            BLOCKED       0    0  18162
+  13  rtl_watch        BLOCKED       4    4  1776
+  206  shell-tcp1       RUNNING       0    0  48355
+  207  shell-tcp2       BLOCKED       0    0  48491
+
+slmos> 
+=== 1797956279.11 slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+=== 1797956280.13 tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  28994
+   2  idle_2           RUNNING       4    2  394
+   3  idle_5           RUNNING       4    5  760
+   4  idle_1           RUNNING       4    1  378
+   5  idle_4           RUNNING       4    4  296
+   6  idle_3           RUNNING       4    3  326
+  10  net_pump         BLOCKED       0    0  18811
+   8  fan_ctl          BLOCKED       4    5  92
+   9  cpu_boost        BLOCKED       6    5  372
+  11  shell            BLOCKED       0    0  18264
+  13  rtl_watch        BLOCKED       4    2  1786
+  206  shell-tcp1       RUNNING       0    0  51874
+  214  shell-tcp3       READY         0    0  3665
+
+slmos> 
+=== 1797956280.18 clocks
+clocks
+  mode       auto, 16 clock changes since it was set
+  governor   clocks high; 1 inference(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0
+  cpu ran at 1726 1725 1726 1727 1726 1726 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 157 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956280.19 kill 214
+kill 214
+Killing task 'shell-tcp3' (pid=214)...
+Task terminated.
+slmos> 
+=== 1797956284.22 clocks
+clocks
+  mode       auto, 19 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 159 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956284.23 tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  29989
+   2  idle_2           RUNNING       4    2  406
+   3  idle_5           RUNNING       4    5  778
+   4  idle_1           RUNNING       4    1  387
+   5  idle_4           RUNNING       4    4  302
+   6  idle_3           RUNNING       4    3  340
+  10  net_pump         READY         0    0  19197
+   8  fan_ctl          BLOCKED       4    5  94
+   9  cpu_boost        BLOCKED       6    5  382
+  11  shell            BLOCKED       0    0  18673
+  13  rtl_watch        BLOCKED       4    1  1826
+  206  shell-tcp1       RUNNING       0    0  53793
+
+slmos> 
+=== 1797956285.55 tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  29989
+   2  idle_2           RUNNING       4    2  408
+   3  idle_5           RUNNING       4    5  781
+   4  idle_1           RUNNING       4    1  392
+   5  idle_4           RUNNING       4    4  304
+   6  idle_3           RUNNING       4    3  342
+  10  net_pump         READY         0    0  19279
+   8  fan_ctl          BLOCKED       4    5  94
+   9  cpu_boost        BLOCKED       6    5  384
+  11  shell            BLOCKED       0    0  18798
+  13  rtl_watch        BLOCKED       4    2  1839
+  206  shell-tcp1       RUNNING       0    0  57978
+  227  shell-tcp2       READY         0    0  4183
+
+slmos> 
+=== 1797956285.64 clocks
+clocks
+  mode       auto, 21 clock changes since it was set
+  governor   clocks high; 0 inference(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu ran at 1728 1728 1728 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 159 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956285.65 kill 227
+kill 227
+Killing task 'shell-tcp2' (pid=227)...
+Task terminated.
+slmos> 
+=== 1797956288.69 clocks
+clocks
+  mode       auto, 23 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 161 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956290.08 clocks
+clocks
+  mode       auto, 25 clock changes since it was set
+  governor   clocks high; 0 inference(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu ran at 1728 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 162 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956290.10 slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+=== 1797956291.21 clocks
+clocks
+  mode       auto, 26 clock changes since it was set
+  governor   clocks high; 1 inference(s) running, 6 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0
+  cpu ran at 1725 1726 1728 1725 1726 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 162 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956294.25 clocks
+clocks
+  mode       auto, 26 clock changes since it was set
+  governor   clocks high, about to be lowered; 0 inference(s) running, 6 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference or a busy CPU
+  cpu ran at 1727 1727 1728 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 164 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956298.30 clocks
+clocks
+  mode       auto, 29 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 6 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 166 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956298.30 slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+=== 1797956299.32 tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  31189
+   2  idle_2           RUNNING       4    2  441
+   3  idle_5           RUNNING       4    5  838
+   4  idle_1           RUNNING       4    1  428
+   5  idle_4           RUNNING       4    4  327
+   6  idle_3           RUNNING       4    3  375
+  10  net_pump         BLOCKED       0    0  20466
+   8  fan_ctl          BLOCKED       4    5  101
+   9  cpu_boost        BLOCKED       6    5  412
+  11  shell            READY         0    0  20170
+  13  rtl_watch        BLOCKED       4    1  1973
+  206  shell-tcp1       RUNNING       0    0  67735
+  247  shell-tcp5       READY         0    0  918
+  266  shell-tcp6       READY         0    0  3796
+
+slmos> 
+=== 1797956299.32 kill 9
+kill 9
+Killing task 'cpu_boost' (pid=9)...
+Task terminated.
+slmos> 
+=== 1797956305.35 clocks
+clocks
+  mode       auto, 35 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 169 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956313.91 slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 18074 us/token
+slmos> 
+=== 1797956317.95 clocks
+clocks
+  mode       auto, 41 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 8 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 176 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
