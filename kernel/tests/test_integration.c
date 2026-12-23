@@ -219,19 +219,21 @@ static void migration_test_task(void *arg)
 {
     (void)arg;
 
-    uint32_t my_cpu = cpu_id();
-    migration_cpu_before = my_cpu;
+    /* IRQs masked: no tick can switch this task out, so it stays RUNNING
+     * here until the test has tried to migrate it. The bound only keeps a
+     * failed test from holding the CPU for ever. */
+    irq_flags_t irqs = irq_save();
+    migration_cpu_before = cpu_id();
     smp_mb();
     migration_ready = true;
     smp_mb();
 
-    /* Wait for migration to complete */
-    while (1) {
+    uint64_t start = timer_get_count();
+    uint64_t limit = timer_get_frequency() * 15;
+    while (!migration_done && (timer_get_count() - start) < limit) {
         smp_mb();
-        if (migration_done) break;
-        delay(10000);
-        yield();
     }
+    irq_restore(irqs);
 
     migration_cpu_after = cpu_id();
     smp_mb();
@@ -366,7 +368,8 @@ static void test_multicore_basic(void)
 
 /*
  * Test: Task Migration
- * Create a task on CPU 1, migrate to CPU 3 before it runs.
+ * Create a task on CPU 1, migrate to CPU 3 before it runs. Once it runs
+ * there, a second migration must be refused.
  */
 static void test_task_migration(void)
 {
@@ -380,63 +383,54 @@ static void test_task_migration(void)
     struct task *mig_task = task_create("migrate", migration_test_task, NULL);
     TEST_ASSERT_NOT_NULL_MESSAGE(mig_task, "Failed to create migration task");
 
-    /* Create blocker to occupy CPU 1.
-     *
-     * Pin blocker to CPU 1 (affinity=1, not ANY) so work-stealing does
-     * NOT pull it to another CPU. Without this, bench-stealing-style
-     * aggressive stealing would relocate the blocker to CPU 2 or 3
-     * during the delay(50000) below, and mig_task would be picked up
-     * by CPU 1 (now free) and start running before sched_migrate_task
-     * could inspect it — sched_migrate_task would reject the migration
-     * with "task is running" and the test would fail on the ret==0
-     * assert. Pinning keeps the test scenario intact: blocker owns
-     * CPU 1, mig_task queues behind it, migration moves mig_task to
-     * CPU 3. */
-    struct task *blocker = task_create("blocker", task_a_func, (void *)10);
-    TEST_ASSERT_NOT_NULL_MESSAGE(blocker, "Failed to create blocker task");
-    blocker->cpu_affinity = 1;
-
-    /* Add blocker first, then migration task */
-    scheduler_add_task_to_cpu(blocker, 1);
-    delay(50000);
+    /* The fence keeps every other CPU out of the scheduler, so CPU 1 cannot
+     * start mig_task (nor another CPU steal it) before it is migrated,
+     * however long this CPU is held up in between (#1743). */
+    irq_flags_t flags;
+    TEST_ASSERT_MESSAGE(test_cpu_fence_begin("task_migration",
+                                             TEST_WAIT_S(15), &flags),
+                        "CPUs not held");
     scheduler_add_task_to_cpu(mig_task, 1);
-
-    /* Migrate while blocker is running */
+    int queued_before = sched_test_find_queued(mig_task);
     int ret = sched_migrate_task(mig_task, 3);
-    TEST_ASSERT_MESSAGE(ret == 0, "sched_migrate_task failed");
+    int queued_after = sched_test_find_queued(mig_task);
+    /* Pinned until it runs: nothing but the migration may place it. */
+    mig_task->cpu_affinity = 3;
+    bool reaped = test_cpu_fence_end(flags);
 
-    /* Wait for task to start and signal ready.
-     *
-     * 15-second timeout on Pi 5 because the counter component from
-     * the Lua test suite keeps running for ~5 seconds into integration
-     * tests, and if it lands on target_cpu (3) the migrated task has
-     * to wait behind it. The shorter 5-second budget raced with the
-     * counter's lifetime and flaked. */
-    uint64_t start = timer_get_count();
-    uint64_t limit = timer_get_frequency() * 15;
-    while ((timer_get_count() - start) < limit) {
-        smp_mb();
-        if (migration_ready) break;
-        yield();
+    /* 15 s: on Pi 5 a component left by the Lua suite can occupy CPU 3 for
+     * about 5 s. */
+    bool ready = test_wait_flag("migrated task runs", &migration_ready,
+                                TEST_WAIT_S(15)) >= 0;
+
+    /* The task now spins on its CPU with IRQs masked. Unpinned again, so
+     * that only its state can be the reason for the refusal. */
+    int ret_running = 0;
+    uint32_t assigned_running = UINT32_MAX;
+    if (ready) {
+        mig_task->cpu_affinity = CPU_AFFINITY_ANY;
+        ret_running = sched_migrate_task(mig_task, 1);
+        assigned_running = mig_task->assigned_cpu;
     }
-    TEST_ASSERT_MESSAGE(migration_ready, "Timeout waiting for migration_ready");
 
-    /* Let task finish */
+    /* Released before any assert, which would leave the CPU held. */
     migration_done = true;
     smp_mb();
+    bool finished = test_wait_task_terminated("migrated task exits", mig_task,
+                                              TEST_WAIT_S(15)) >= 0;
 
-    /* Wait for completion */
-    start = timer_get_count();
-    while ((timer_get_count() - start) < limit) {
-        if (mig_task->state == TASK_TERMINATED &&
-            blocker->state == TASK_TERMINATED) break;
-        yield();
-    }
-
-    TEST_ASSERT_MESSAGE(mig_task->state == TASK_TERMINATED,
-        "Migration task did not complete");
-    smp_mb();
+    TEST_ASSERT_MESSAGE(reaped, "a CPU did not leave the fence");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, queued_before, "Task not queued on CPU 1");
+    TEST_ASSERT_MESSAGE(ret == 0, "sched_migrate_task failed");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(3, queued_after,
+                                  "Task not on CPU 3's queue after migration");
+    TEST_ASSERT_MESSAGE(ready, "Timeout waiting for migration_ready");
     TEST_ASSERT_MESSAGE(migration_cpu_before == 3, "Task should run on CPU 3 after migration");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(-1, ret_running,
+                                  "a running task was accepted for migration");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(3, assigned_running,
+                                     "a refused migration changed assigned_cpu");
+    TEST_ASSERT_MESSAGE(finished, "Migration task did not complete");
 }
 
 /*
