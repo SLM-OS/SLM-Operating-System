@@ -359,8 +359,11 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
   They occur in every setting, `main` included, but were more frequent with two
   threads on three of the five boots; the cause is not known
   ([#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732)). Without
-  decode delays it is 68.23 against 44.50, 1.53 times. With one thread the
-  change costs 0.5 to 0.7 %. Energy is preliminary: 0.196 J per token with two
+  decode delays it is 68.23 against 44.50, 1.53 times. pi-5-1 gave 67.87 ± 1.14
+  against 44.35 ± 0.53, 1.53 times (four cold boots each;
+  [evidence](evidence/cpu-par-1170/pi-5-1-after-reseat/README.md)). With one
+  thread the change costs 0.5 % on pi-5-2 and 1.6 % on pi-5-1, on requests
+  without a delay. Energy is preliminary: 0.196 J per token with two
   threads instead of 0.25, on one boot of pi-5-1 with a generic 15 W charger
   ([evidence](evidence/cpu-par-1170/merged-pi5/README.md)); it will be measured
   again on the official 27 W supply. Figures for three and four threads wait for

@@ -1,0 +1,8 @@
+c1-main: off so far 75.0 s; boot_test adds its 5 s off 00:12:34 
+c2-branch: off so far 75.0 s; boot_test adds its 5 s off 00:16:12 
+c3-branch: off so far 75.0 s; boot_test adds its 5 s off 00:19:38 
+c4-main: off so far 75.0 s; boot_test adds its 5 s off 00:23:28 
+c5-main: off so far 75.0 s; boot_test adds its 5 s off 00:26:34 
+c6-branch: off so far 75.0 s; boot_test adds its 5 s off 00:29:40 
+c7-branch: off so far 75.0 s; boot_test adds its 5 s off 00:33:25 
+c8-main: off so far 75.0 s; boot_test adds its 5 s off 00:36:50 

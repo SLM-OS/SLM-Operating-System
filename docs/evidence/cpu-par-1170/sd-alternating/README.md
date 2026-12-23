@@ -1,6 +1,6 @@
 # Image or time? SD failures and silent boots on pi-5-1 (#1663, #1195, #1170)
 
-**Status: stopped at boot 1 of 8, a silent boot on `main`. No model load was reached, so the question about the SD read failures is still open.**
+**Status: stopped at boot 1 of 8, a silent boot on `main`. No model load was reached, so the question about the SD read failures is still open.** The same plan was run after the card and the SDWire had been reseated: [eight good boots](../pi-5-1-after-reseat/README.md).
 
 Plan: `main`, branch, branch, `main`, `main`, branch, branch, `main`, with the image written to the card before every boot, 75 s off and one model load per boot. A second silent boot was a stop condition. Same images and the same 15 W charger as in [the speed series](../speed-4f933bc2/README.md): `main` `4215b686` (sha256 `810dac65e2e9a47d...`), branch `4f933bc2` (`2de9ea7782523c4f...`).
 

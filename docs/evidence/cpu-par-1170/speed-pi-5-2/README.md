@@ -58,7 +58,7 @@ Two threads do not have two levels here but five: about 68.25, 66.4, 64.65, 63.0
 | branch | 5 | 5 (38.5 to 43.5 s) | 0 | 0 |
 
 - `[ERROR]` lines: only the known `pcie1: link training timeout` (#1622), once per boot.
-- "idle counter frozen", "queue drained", "software wedge" (#1686): **none** in the ten consoles, recorded from power-on to the last prompt. The branch boots ran 46 prompts with two threads. The longest took about 5.2 s, shorter than the 6 s after which the supervisor takes a busy CPU for dead, so a longer prompt is not covered by this. A prompt well over 6 s with two threads is due on the final image. `slm threads` counted no forced nap and no redone loop.
+- "idle counter frozen", "queue drained", "software wedge" (#1686): **none** in the ten consoles, recorded from power-on to the last prompt. The branch boots ran 46 prompts with two threads. The longest took about 5.2 s, shorter than the 6 s after which the supervisor takes a busy CPU for dead, so a longer prompt is not covered by this. Two prompts of 18 s followed on [pi-5-1](../pi-5-1-after-reseat/README.md), with no message either; that page also says why none was to be expected. `slm threads` counted no forced nap and no redone loop.
 - These boots are not the 10-boot series; that needs the final image.
 
 ## Files
