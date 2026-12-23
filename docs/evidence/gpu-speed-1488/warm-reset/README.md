@@ -65,8 +65,9 @@ The state before each is in `linux-before-*.txt`.
 
 ## What is still untested
 
-- **Board.** December was jetson-nano-1, and no boot here was. It is the main
-  difference left.
+- **Board.** December was jetson-nano-1, and no boot on this page was. One cold and
+  one warm boot there followed on 2026-12-23: the warm one was 3.1 % slower
+  (`nano-1/README.md`).
 - **SD Linux in December.** Its power mode, uptime and GPU use before the slow
   boots are not in the logs. D1's power notes say 25W was the default and as
   found, and that Ollama was running at the end of that work; it was stopped

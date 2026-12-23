@@ -326,15 +326,26 @@ warm reset from SD Linux than after a cold power-on
 ([#1541](https://github.com/SLM-OS/SLM-Operating-System/issues/1541)). Those boots
 were on jetson-nano-1.
 
-It did not happen again on jetson-nano-2: after five warm resets Qwen decoded at
-the cold rate, one of them with December's source and one right after llama.cpp
-had run at Linux's highest clocks ([evidence][gs-warm]). The cause is not known,
-and nothing shows that the slowdown is gone, so the rule stays.
+On jetson-nano-2 it did not appear: after five warm resets Qwen decoded at the
+cold rate, one of them with December's source and one right after llama.cpp had
+run at Linux's highest clocks ([evidence][gs-warm]).
 
-<!-- #1541, jetson-nano-1: replace the next paragraph with the cold and the warm figure. -->
-**Open: jetson-nano-1.** One cold and one warm boot of the same image on the board
-where the slowdown was seen are still to be measured. One pair is a pointer, not
-a measurement.
+**On jetson-nano-1 the warm boot was slower again**, by 3.1 %, with the same image
+on both boots (`2f58a9ae`). One boot each, so this is a pointer, not a
+measurement ([evidence][gs-n1]):
+
+| jetson-nano-1, 2026-12-23, one boot each | Cold power-on | Warm reset from SD Linux |
+|---|---|---|
+| Reset source in the boot log (`rst_source`) | 0x0 | 0xb |
+| Qwen decode, 64-token prompt, median of runs 2 to 6, tok/s | 62.82 | 60.88 |
+| Run 1 / run 15, tok/s | 62.70 / 62.81 | 60.90 / 60.87 |
+| Clocks read back, `slm outcheck` | matched, PASS | matched, PASS |
+
+The loss was constant over 15 runs, where December's grew from 6 to 10 %. The
+clocks read back are the requested rates, not measured ones. SD Linux was in its
+25W mode before the reset, with Ollama running and no model loaded; December's
+power mode is not known. The cause is not known either, so #1541 stays open and
+the rule stays.
 
 ### The December figures these replace
 
@@ -1237,6 +1248,7 @@ The campaign report's section 12 gives the reason for each.
 [gs-sums]: evidence/gpu-speed-1488/SHA256SUMS
 [gs-gap]: evidence/gpu-speed-1488/profile/gap-table.md
 [gs-warm]: evidence/gpu-speed-1488/warm-reset/README.md
+[gs-n1]: evidence/gpu-speed-1488/warm-reset/nano-1/README.md
 [m-img]: evidence/bench-2026-12/images/manifest.json
 [m-js1]: evidence/bench-2026-12/jetson-slmos/boot1/manifest.json
 [m-js2]: evidence/bench-2026-12/jetson-slmos/boot2/manifest.json

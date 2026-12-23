@@ -15,7 +15,7 @@ before the first counted run; `LOG.md` lists every deviation, dated.
 | `after/runs.csv`, `after/windows.csv`, `after/raw/` | its requests, power windows and raw files, as for the baseline |
 | `profile/gap-table.md` | GPU time per kernel class, llama.cpp against SLM-OS |
 | `profile/llamacpp/`, `profile/slmos/` | the records behind it |
-| `warm-reset/` | #1541: cold power-on boots against warm resets |
+| `warm-reset/` | #1541: cold power-on boots against warm resets; `warm-reset/nano-1/` has one of each on jetson-nano-1 |
 | `SHA256SUMS` | hashes of the raw files and CSVs in `baseline/`, `after/`, `profile/`, `warm-reset/` and `boards/`, made after the MAC address was masked; check with `sha256sum -c SHA256SUMS` in this directory |
 | `boards/` | the board's boot state before and after |
 | `tools/` | the scripts that ran the boots and made the tables |
@@ -42,4 +42,4 @@ with less than 90 % coverage, are left out and reported.
 - Energy is wall energy for the whole board, from the outlet, not GPU energy.
 - SLM-OS and Ollama stop at the end of the sequence and llama-server does not,
   so the generated token counts differ for some prompts (`runs.csv`).
-- One board. The five boots give the spread between boots, not between boards.
+- One board, except `warm-reset/nano-1/`. The five boots give the spread between boots, not between boards.
