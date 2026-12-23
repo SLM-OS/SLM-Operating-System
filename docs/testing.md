@@ -234,7 +234,8 @@ the ordered list; in short:
    (`test-jetson-uefi-deploy`, `test-jetson-uefi-net-smoke`,
    `test-jetson-uefi-loop`, `test-slm-xload`, `test-fetch-slm`), then
    `check-rust-locks`, `check-c8-guard`, `test-check-tools`,
-   `check-deploy-skill` and `check-lua-admin-usage`.
+   `check-deploy-skill`, `check-lua-admin-usage`, `check-wolfcrypt-harden`
+   and `test-ssh-handshake-time`.
 6. **The QEMU suite**: the test kernel boots under QEMU (4 CPUs, 1 GB, the
    `systemd-run` memory and CPU caps, `TEST_TIMEOUT` 240 s on ARM64 and
    x86-64, 400 s with `NET_SSHD=ON`) with virtio-net on QEMU user-mode
@@ -422,6 +423,17 @@ script is shown as `lua-admin`. `test-check-tools` (#1484) has no tree run: it
 is the self-test of `scripts/check-tools.sh`, the body of `make check-tools`,
 run against stub PATHs, `make check-tools` itself included, to check that a
 missing required tool fails with its name and an optional one only warns.
+`check-wolfcrypt-harden` (#1559) compiles `kernel/lib/wolfcrypt/slmos_harden.h`
+with libwolfcrypt's include path and `WOLFSSL_USER_SETTINGS`, as a NET_SSHD=ON
+build does, and fails on any `#error` in it: `WC_NO_HARDEN` or
+`WC_NO_CACHE_RESISTANT` defined, `TFM_TIMING_RESISTANT`,
+`ECC_TIMING_RESISTANT` or `WC_RSA_BLINDING` missing, no Hash-DRBG or seed hook
+([`security.md`](security.md#timing-and-side-channel-hardening)). Its
+self-test feeds it the settings from before #1559 and one mutated
+`user_settings.h` per requirement. `test-ssh-handshake-time` runs
+`scripts/ssh-handshake-time.sh` (the SSH login timer for the boards) against
+stub `ssh` and `sshpass`: phase times and median, a non-ed25519 host key, a
+fingerprint mismatch, no prompt, no `SSHPASS`.
 
 **The SLM decoder's NEON kernels (#1544)** are tested in three places:
 

@@ -281,13 +281,13 @@ Verified by source inspection against the vendored 5.7.4-stable
 wolfCrypt; the audit summary lives in
 [`docs/security.md#constant-time-audit`](#constant-time-audit) below
 and is the responsibility of the maintainer to refresh per upstream
-bump. The build defines `WC_NO_HARDEN` beside `ECC_TIMING_RESISTANT` and
-`TFM_TIMING_RESISTANT` in `user_settings.h`.
+bump. The wolfCrypt build options behind them are in
+[timing and side-channel hardening](#timing-and-side-channel-hardening) below.
 
 - **Curve25519 scalar multiplication**: `fe_operations.c`/`ge_operations.c`
-  paths used by wolfCrypt with `ECC_TIMING_RESISTANT` enabled
-  (set in user_settings.h). The scalar-mul loop runs a fixed
-  number of iterations regardless of input.
+  paths. The scalar-mul loop runs a fixed number of iterations regardless
+  of input and swaps with masks, not branches; this code does not depend
+  on `ECC_TIMING_RESISTANT` (which covers the NIST curves only).
 - **Ed25519 signature verification**: `wc_ed25519_verify_msg`
   computes both sides of the comparison and uses
   `ConstantCompare` on the final 32-byte image.
@@ -299,6 +299,75 @@ bump. The build defines `WC_NO_HARDEN` beside `ECC_TIMING_RESISTANT` and
   `passwd.c::constant_time_compare` uses an XOR-OR accumulator
   over the full 32-byte derived hash; no first-mismatch short
   circuit.
+
+### Timing and side-channel hardening
+
+wolfSSL's `./configure` turns its timing and side-channel options on by
+default ("harden"); a build from `user_settings.h`, as SLM-OS's is, gets
+only what that file defines. Since #1559 it defines:
+
+| Option | What it covers | Code it guards in this build |
+|---|---|---|
+| `TFM_TIMING_RESISTANT` | Constant-time big-integer arithmetic | None linked: no RSA or DH |
+| `ECC_TIMING_RESISTANT` | Constant-time NIST-curve scalar multiplication | None: `NO_ECC` |
+| `WC_RSA_BLINDING` | RSA private-key blinding (draws from the RNG) | None: `NO_RSA` |
+| `WC_NO_CACHE_RESISTANT` left undefined | Cache-resistant table reads in `aes.c`; constant-address selects in `sp_int.c`, `wolfmath.c`, `coding.c` | AES (the SSH cipher) |
+
+`WC_NO_HARDEN` is no longer defined. The first sshd commit (358d6358,
+#893) set it with the comment "defer constant-time hardening to #199e
+audit", and no reason for it is on record (not image size, the RNG, or
+speed). It selected the variable-time `sp_exptmod_nct` in `sp_int.c` and
+silenced `settings.h`'s harden warning. In this configuration that code was
+linked but unreachable: the only caller of `sp_exptmod_ex` is the
+Miller-Rabin test, which nothing outside `sp_int.c` calls, so SSH logins
+ran the same code with or without it. The three options above guard no
+linked code today either. They are required so that enabling RSA, DH or
+the NIST curves later cannot bring in the unhardened variants. Removing
+`WC_NO_HARDEN` adds 1,456 bytes of text to the QEMU NET_SSHD=ON image (the
+constant-time exponentiation, inlined).
+
+`kernel/lib/wolfcrypt/slmos_harden.h` stops the build with an `#error` if
+any of this is undone: `WC_NO_HARDEN` or `WC_NO_CACHE_RESISTANT` defined,
+one of the three options missing, or the Hash-DRBG or its seed hook
+(`CUSTOM_RAND_GENERATE_SEED`) gone. It is compiled into libwolfcrypt
+(`slmos_harden_check.c`), so a NET_SSHD=ON image can't be built without
+it, and by `make check-wolfcrypt-harden` in every `make test`, with a
+self-test that feeds it the settings from before #1559 and one mutation
+per requirement.
+
+Open, and not covered by these options: AES-GCM is built with
+`GCM_SMALL`, whose GHASH multiply branches on the bits of the key H, a
+key-dependent timing difference (#1644). Separately, wolfSSH calls
+`strtok_r` without a prototype, so its returned pointer is truncated to
+`int` on AArch64 (#1643, a correctness bug rather than a side channel).
+
+**Seed sources.** Blinding, key generation and the session keys draw from
+wolfCrypt's Hash-DRBG, which `slm_wolfcrypt_seed`
+(`kernel/net/ssh/wolf_os.c`) seeds from `rng_get_bytes`. None of the
+platforms that build sshd has a hardware TRNG, so the firmware seed
+absorbed at boot ([boot-time entropy mix](#boot-time-entropy-mix)) is the
+entropy that matters:
+
+| Platform | Firmware seed at boot | `[RNG] init:` line |
+|---|---|---|
+| Pi 5 | DTB `/chosen/rng-seed` 64 B + `kaslr-seed` 8 B | `source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a` |
+| Jetson Orin Nano (both lab boards) | EFI_RNG_PROTOCOL 32 B (UEFI-direct, #1308) | `source=jitter rng_seed=0B kaslr_seed=0B efi_rng=32B` |
+| QEMU virt (ARM64) | DTB `/chosen/rng-seed` 32 B + `kaslr-seed` 8 B (#1788; jitter-only before it) | `source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a` |
+| x86-64 | sshd is not built | — |
+
+A boot with no firmware seed is jitter-only; sshd refuses to start and to
+generate a host key on such a boot (#1648).
+
+**Cost.** SSH login time, measured from the lab host with
+`scripts/ssh-handshake-time.sh` (OpenSSH client, ssh-ed25519 host key,
+password user; TCP connect through key exchange and authentication to the
+first `slmos>` prompt), on images built from `origin/main` before #1559
+and from the #1559 branch:
+
+| Board | Before: median (min-max) s | After: median (min-max) s | n | Client |
+|---|---|---|---|---|
+| pi-5-2 | _to be measured_ | _to be measured_ | 5 | |
+| jetson-nano-_N_ | _to be measured_ | _to be measured_ | 5 | |
 
 ### Bootstrap gate
 
@@ -426,4 +495,4 @@ clients.
 
 ---
 
-*Last updated: 22 December 2026*
+*Last updated: 23 December 2026*

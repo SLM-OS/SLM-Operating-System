@@ -2553,6 +2553,13 @@ check-wolfcrypt-harden: $(SELFTEST_STAMP_DIR)/check-wolfcrypt-harden.pass
 	$(call selftest_note,check-wolfcrypt-harden)
 test: check-wolfcrypt-harden
 
+# #1559: scripts/ssh-handshake-time.sh (SSH login timing on the boards)
+# against stub ssh and sshpass: phases, median, host-key checks, no prompt.
+.PHONY: test-ssh-handshake-time
+test-ssh-handshake-time:
+	@out="$$(bash scripts/tests/test-ssh-handshake-time.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-ssh-handshake-time
+
 .PHONY: help
 help:
 	@echo "SLM-OS Build System"
