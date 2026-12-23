@@ -55,7 +55,10 @@ static int report_close_error(const char *cmd, const char *path, int err)
 /* Close a held xput fd if any, then zero the session-specific
  * upload state. Safe to call when no fd is open (the close path
  * is gated on `mnt` being non-NULL — which is the authoritative
- * "fd is held" signal; test that one everywhere, not `fd`).
+ * "fd is held" signal; do NOT use `fd < 0` as a sentinel because
+ * encode_file_handle in littlefs_slm.c packs the generation into
+ * bits 16-31, so any handle with `gen & 0x8000` is negative when
+ * interpreted as a signed int even though it's perfectly valid).
  * Used by `xput begin` (reset before re-init), `xput abort`
  * (explicit teardown), `xput finish` (post-validation cleanup),
  * and `shell_xput_session_close_for` (session-free defensive
