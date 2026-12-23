@@ -1,0 +1,405 @@
+##### 2026-12-22T16:54:19.953Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222162102, sha c62cbab3)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T16:54:19.956Z [before the load] cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b69680 val[0]=0x34b
+    0       843     82033  115013        45817
+    1       862      1751      39        44562
+    2       862      1749      26        44565
+    3       862      1748      24        44565
+    4       862      1751      33        44564
+    5       862      1757      35        44569
+  timer_handler_count: 4742
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0     45943         1        15    229687         0
+    1      1737         7         7      8626         0
+    2      1737         1        17      8557         0
+    3      1735         2        11      8639         0
+    4      1738         5         6      8164         0
+    5      1739         3         9      8174         0
+  CPU 0 TTBR0: 0x80b37000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+##### 2026-12-22T16:54:20.002Z [before the load] clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-22T16:54:20.022Z [before the load] thermal
+thermal
+thermal (C): cpu=42.6 gpu=44.1 soc0=42.7 soc1=42.2 soc2=42.6 tj=44.1
+slmos> 
+##### 2026-12-22T16:54:20.025Z slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 342 ms
+slmos> 
+##### 2026-12-22T16:54:20.382Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T16:54:20.463Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T16:54:25.466Z [second session, during the discarded request] cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp2
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b69680 val[0]=0x572
+    0      1394    294671  389497        45834
+    1      1413      2874      65        45121
+    2      1413      2872      48        45126
+    3      1413      2868      44        45124
+    4      1413      2874      55        45125
+    5      1413      2880      58        45130
+  timer_handler_count: 8048
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0    195336         1        15    976625         0
+    1      2850        10        11     14183         0
+    2      2850         2        34     14097         0
+    3      2845         2        17     14181         0
+    4      2851         6        16     13712         0
+    5      2851         3        21     13722         0
+  CPU 0 TTBR0: 0x80b37000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+##### 2026-12-22T16:54:25.489Z [second session, during the discarded request] clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-22T16:54:25.503Z [second session, during the discarded request] thermal
+thermal
+thermal (C): cpu=43.4 gpu=44.5 soc0=43.2 soc1=42.4 soc2=43.1 tj=44.5
+slmos> 
+##### 2026-12-22T16:54:20.466Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=18958 ms  decode=3.358 tok/s  total=37720 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T16:54:58.194Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T16:54:58.197Z slm threads reset
+slm threads reset
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+##### 2026-12-22T16:54:58.243Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=18953 ms  decode=3.359 tok/s  total=37709 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T16:55:35.965Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T16:55:35.966Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=18951 ms  decode=3.358 tok/s  total=37711 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T16:56:13.688Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T16:56:13.690Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=18954 ms  decode=3.357 tok/s  total=37721 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T16:56:51.425Z slm threads
+slm threads
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+##### 2026-12-22T16:56:51.474Z thermal
+thermal
+thermal (C): cpu=47.9 gpu=49.5 soc0=47.9 soc1=47.4 soc2=47.9 tj=49.5
+slmos> 
+##### 2026-12-22T16:56:51.490Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T16:56:51.492Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T16:56:51.677Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T16:56:51.981Z [second session, during the discarded request] cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp2
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b69680 val[0]=0x3ead
+    0     16045    652603  763157        45855
+    1     16065     32618     669        59911
+    2     16065     32741     748        59993
+    3     16064     32595     618        59913
+    4     16064     32628     537        59987
+    5     16064     32775     706        60053
+  timer_handler_count: 92398
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0    501134         3        26   2505475         0
+    1     32354        63       130    158664         0
+    2     32505       118       279    157830         0
+    3     32330        53       163    161233         0
+    4     32355        38       324    160719         0
+    5     32427        23       356    161159         0
+  CPU 0 TTBR0: 0x80b37000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+##### 2026-12-22T16:56:51.999Z [second session, during the discarded request] clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 146 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-22T16:56:52.004Z [second session, during the discarded request] thermal
+thermal
+thermal (C): cpu=48.5 gpu=52.0 soc0=47.9 soc1=47.4 soc2=48.2 tj=52.0
+slmos> 
+##### 2026-12-22T16:56:51.680Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=78 ms  decode=53.631 tok/s  total=1252 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T16:56:52.944Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T16:56:52.946Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.845 tok/s  total=1247 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T16:56:54.205Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T16:56:54.206Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.838 tok/s  total=1247 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T16:56:55.460Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T16:56:55.468Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.836 tok/s  total=1247 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T16:56:56.726Z thermal
+thermal
+thermal (C): cpu=50.2 gpu=53.8 soc0=49.4 soc1=48.5 soc2=50.2 tj=53.8
+slmos> 
+##### 2026-12-22T16:56:56.729Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T16:56:56.732Z slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 17958 us/token
+slmos> 
+##### 2026-12-22T16:57:05.314Z [end] cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b69680 val[0]=0x43e0
+    0     17376   1169704  1287667        45855
+    1     17397     35330     731        61260
+    2     17397     35452     806        61343
+    3     17397     35302     666        61263
+    4     17397     35324     569        61334
+    5     17397     35483     749        61407
+  timer_handler_count: 99104
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   1007300         9        47   5034940         0
+    1     35046        73       135    170386         0
+    2     35197       126       289    169550         0
+    3     35019        62       181    174612         0
+    4     35030        40       344    174058         0
+    5     35110        25       375    174541         0
+  CPU 0 TTBR0: 0x80b37000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+##### 2026-12-22T16:57:05.360Z [end] clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 152 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-22T16:57:05.372Z [end] thermal
+thermal
+thermal (C): cpu=49.0 gpu=50.7 soc0=49.1 soc1=48.6 soc2=48.9 tj=50.7
+slmos> 
