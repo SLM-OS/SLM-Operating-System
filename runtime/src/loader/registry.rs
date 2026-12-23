@@ -6,7 +6,7 @@
 use core::cell::UnsafeCell;
 use crate::sync::RtLock;
 
-use crate::mm::{self, ModelHandle};
+use crate::mm::{self, BlockPin, ModelHandle};
 use crate::loader::error::LoadError;
 use super::onnx_parser::{self, OnnxDataType};
 use super::graph::{OperatorGraph, WeightTable, WeightEntry, TensorName, TensorShape, ElemType};
@@ -534,13 +534,12 @@ pub fn load_model(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
 /// the OLD handles, swap in the new ones, and release. The OLD
 /// `mm::free` then runs after the lock is released.
 ///
-/// **In-flight inferences are safe.** `run_inference` and the GPU
-/// map/unmap helpers each hold a `WeightLease` for the duration of
-/// the call, which bumps the weight block's refcount. The
-/// `mm::free(old_weights)` at the bottom of this function decrements
-/// the refcount, but the actual deallocation is deferred until every
-/// outstanding lease drops — so a swap arriving mid-flight cannot
-/// invalidate a `*mut u8` an inference is currently reading.
+/// **In-flight inferences are safe.** `run_inference` holds a
+/// `ModelLease` on the graph, weights and workspace it started with, and
+/// the GPU map/unmap helpers a `WeightLease`. The `mm::free` calls at the
+/// bottom of this function only drop the registry's reference; the old
+/// blocks go back to the pools, or become evictable, when the last lease
+/// drops.
 ///
 /// Slot identity is preserved across the swap: `pinned`,
 /// `gpu_dispatch_enabled`, and the slot's `active` flag carry over.
@@ -619,8 +618,8 @@ pub fn swap_model(index: usize, name: &[u8], data: &[u8]) -> Result<(), LoadErro
 
     match outcome {
         Ok((old_w, old_ws)) => {
-            // Free the OLD allocations. Refcount semantics keep them
-            // alive for any in-flight WeightLease.
+            // Free the OLD allocations. An inference that leased them
+            // keeps them until it ends.
             let _ = mm::free(old_w);
             let _ = mm::free(old_ws);
             Ok(())
@@ -828,48 +827,78 @@ pub fn share_weights(index: usize) -> Option<ModelHandle> {
     }
 }
 
-/// RAII lease that pins a model's weight block in memory for the
-/// duration of an inference (or any other slot consumer that holds a
-/// raw pointer into the weights). Constructed via `WeightLease::acquire`,
-/// it bumps the refcount on construction and unshares on drop, so an
-/// `unload` or `swap_model` racing against the call freezes the OLD
-/// weight block in place until every outstanding lease releases. The
-/// underlying memory only goes back on the pool's free list once the
-/// last lease drops.
-///
-/// The handle is exposed via `handle()` so callers can resolve it to
-/// a `*mut u8` through `mm::get_ptr`. The struct auto-impls `Send`
-/// and `Sync` (it wraps a `Copy` `ModelHandle`); both are sound — the
-/// only side effect is the `Drop` impl, which runs once when the
-/// lease falls out of scope and goes through the model_mem allocator
-/// lock.
-pub struct WeightLease {
-    handle: ModelHandle,
-}
+/// Pins a model's weight block for a caller that holds a raw pointer into
+/// it. An `unload`, `swap_model` or eviction meanwhile leaves the block in
+/// place; it goes back to the pool once the last lease drops.
+pub struct WeightLease(BlockPin);
 
 impl WeightLease {
     /// Acquire a lease on the given model slot. Returns `None` if the
-    /// slot is empty or the underlying refcount bump fails.
+    /// slot is empty or its weights were evicted.
     pub fn acquire(index: usize) -> Option<Self> {
-        share_weights(index).map(|h| Self { handle: h })
+        with_entry(index, |e| BlockPin::new(e.weights).ok()).map(Self)
     }
 
-    /// Returns the underlying handle. The lease keeps the refcount
-    /// bumped until it is dropped, so the caller may freely use this
-    /// handle with `mm::get_ptr` for the lease's lifetime.
+    /// The leased block, for `mm::get_ptr` while the lease lives.
     pub fn handle(&self) -> ModelHandle {
-        self.handle
+        self.0.handle()
     }
 }
 
-impl Drop for WeightLease {
-    fn drop(&mut self) {
-        // The handle is non-null because acquire only returns Some on
-        // a successful share. unshare's only failure modes here are
-        // "already-freed" or "stale generation", both of which are
-        // benign at drop time and intentionally swallowed.
-        let _ = mm::unshare(self.handle);
+/// Everything an inference takes from its registry slot, read under one hold
+/// of the registry lock, so all of it belongs to one model (#1694). The
+/// memory stays the inference's own until the lease drops, whatever happens
+/// to the slot meanwhile.
+///
+/// A task killed during its inference never drops its lease: that model's two
+/// blocks (4 MB) stay allocated until a reboot. It is one pair at most,
+/// because the engine lock is not released either (#1500).
+pub struct ModelLease {
+    pub weights: BlockPin,
+    /// `None` if the workspace was already evicted (#1763).
+    pub workspace: Option<BlockPin>,
+    name: [u8; MODEL_NAME_LEN],
+    /// The per-model GPU switch.
+    pub gpu_dispatch_enabled: bool,
+}
+
+impl ModelLease {
+    /// Lease the model at `index` and copy its graph and weight table. They go
+    /// straight to the caller's buffers: about 10 KB is too much for the stack.
+    /// `None` if the slot is empty or the weights were evicted.
+    pub fn acquire(index: usize, graph: &mut OperatorGraph, weight_table: &mut WeightTable)
+                   -> Option<Self> {
+        with_entry(index, |e| {
+            let weights = BlockPin::new(e.weights).ok()?;
+            // SAFETY: both are plain data without drop glue, and the caller's
+            // buffers cannot overlap the registry.
+            unsafe {
+                core::ptr::copy_nonoverlapping(&e.graph, graph, 1);
+                core::ptr::copy_nonoverlapping(&e.weight_table, weight_table, 1);
+            }
+            Some(Self {
+                weights,
+                workspace: BlockPin::new(e.workspace).ok(),
+                name: e.name,
+                gpu_dispatch_enabled: e.gpu_dispatch_enabled,
+            })
+        })
     }
+
+    /// The model's name, without the padding.
+    pub fn name(&self) -> &[u8] {
+        let len = self.name.iter().position(|&b| b == 0).unwrap_or(self.name.len());
+        &self.name[..len]
+    }
+}
+
+/// Run `f` on a loaded model's entry, under the registry lock. `None` if the
+/// slot is empty.
+fn with_entry<T>(index: usize, f: impl FnOnce(&LoadedModelEntry) -> Option<T>) -> Option<T> {
+    let _g = LOCK.lock_yielding();
+    // SAFETY: LOCK held — exclusive access to REGISTRY.
+    let reg = unsafe { &*REGISTRY.get() };
+    reg.entries.get(index).filter(|e| e.active).and_then(f)
 }
 
 /// Get the workspace memory handle for a loaded model.
@@ -927,47 +956,6 @@ pub fn find_by_name(name: &[u8]) -> Option<usize> {
             }
         }
         found
-    }
-}
-
-/// Copy a model's operator graph directly into a caller-provided buffer.
-///
-/// Avoids returning the 6KB OperatorGraph by value (stack overflow in debug).
-pub fn copy_graph_into(index: usize, dest: &mut OperatorGraph) -> bool {
-    let _g = LOCK.lock_yielding();
-    // SAFETY: LOCK held — exclusive read access to REGISTRY.
-    unsafe {
-        let reg = &*REGISTRY.get();
-        if index >= MAX_MODELS || !reg.entries[index].active {
-            false
-        } else {
-            // Direct field copy into destination (no intermediate stack variable)
-            core::ptr::copy_nonoverlapping(
-                &reg.entries[index].graph as *const OperatorGraph,
-                dest as *mut OperatorGraph,
-                1,
-            );
-            true
-        }
-    }
-}
-
-/// Copy a model's weight table directly into a caller-provided buffer.
-pub fn copy_weight_table_into(index: usize, dest: &mut WeightTable) -> bool {
-    let _g = LOCK.lock_yielding();
-    // SAFETY: LOCK held — exclusive read access to REGISTRY.
-    unsafe {
-        let reg = &*REGISTRY.get();
-        if index >= MAX_MODELS || !reg.entries[index].active {
-            false
-        } else {
-            core::ptr::copy_nonoverlapping(
-                &reg.entries[index].weight_table as *const WeightTable,
-                dest as *mut WeightTable,
-                1,
-            );
-            true
-        }
     }
 }
 

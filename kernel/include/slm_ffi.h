@@ -824,10 +824,9 @@ extern int rust_model_share_weights(uint32_t index);
 
 /*
  * Atomically swap the weights and graph at a registry slot with a
- * new ONNX payload. In-flight inferences (`run_inference`,
- * `gpu_map_weights`) hold a refcount lease on the OLD weight block
- * for the duration of the call, so the swap never invalidates a
- * pointer being read.
+ * new ONNX payload. In-flight inferences hold a lease on the OLD
+ * weights and workspace for the duration of the call, so the swap
+ * never frees memory in use.
  *
  * Returns:
  *   0  on success

@@ -1,5 +1,6 @@
 # Build matrix: every PLATFORM x build option, one option flipped from its
-# default at a time, plus each platform's test kernel and the "wide"
+# default at a time, plus each platform's test kernel, its production kernel
+# with LOCKDEP and PD_WITNESS on (debug-checks, #1701) and the "wide"
 # configuration `make check-braces` configures. The build cells only build:
 # nothing is run, no hardware. A cell whose build fails fails its own job and
 # the `summary` job (#1570), unless it is on the ALLOWED_TO_FAIL list in the
