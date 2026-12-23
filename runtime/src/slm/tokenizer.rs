@@ -43,6 +43,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::slm::bpe::{MergeTable, Merger, RawRule, StrIndex, Sym, NO_SYM};
 use crate::slm::gguf::{Gguf, MetaType, MetaValue};
 use crate::slm::unicode_tables::{LETTER_RANGES, NUMBER_RANGES};
 
@@ -109,6 +110,8 @@ pub enum TokenizerError {
     /// a wrong split gives the model token ids it was never trained on
     /// (#1486).
     UnknownPreTokenizer,
+    /// The heap has no room for the lookup tables.
+    OutOfMemory,
 }
 
 // ---------------------------------------------------------------------------
@@ -187,14 +190,13 @@ pub struct Bbpe {
     pre: PreTokenizer,
     /// Token-id → token-bytes.
     vocab: Vec<Vec<u8>>,
-    /// Reverse lookup: token-bytes → token-id. Built from [`Self::vocab`]
-    /// during construction; used by the encode hot path to map a piece
-    /// back to its id without scanning the full vocab.
-    bytes_to_id: BTreeMap<Vec<u8>, u32>,
-    /// (left, right) → rank. Lower rank == higher priority. A
-    /// `BTreeMap` keeps the no-std story honest (no `hashbrown` dep)
-    /// and the keys are small enough that the log-N cost is fine.
-    merges: BTreeMap<(Vec<u8>, Vec<u8>), u32>,
+    /// Reverse lookup: token-bytes → token-id. Building the merge table
+    /// needs it, and encoding for Llama 3's whole-chunk rule.
+    index: StrIndex,
+    /// (left, right) → rank and merged piece. Lower rank == higher priority.
+    merges: MergeTable,
+    /// The piece each raw byte starts as: its GPT-2 encoded character.
+    byte_sym: [Sym; 256],
     /// Special tokens by name → id. Keyed by the raw token bytes
     /// rendered as UTF-8 (e.g. `"<|im_start|>"`).
     specials: BTreeMap<String, u32>,
@@ -269,7 +271,29 @@ impl Bbpe {
         if merges_arr.values.len() > MAX_PLAUSIBLE_MERGES {
             return Err(TokenizerError::MergesTooLarge);
         }
-        let mut merges: BTreeMap<(Vec<u8>, Vec<u8>), u32> = BTreeMap::new();
+        // Duplicate bodies only arise from corrupted metadata; the index
+        // then gives the first id, for a deterministic round trip.
+        let index = StrIndex::new(&vocab).ok_or(TokenizerError::OutOfMemory)?;
+        // Pieces the rules name and the vocab lacks. None in a real model.
+        let mut extra: BTreeMap<Vec<u8>, Sym> = BTreeMap::new();
+        let mut sym_of = |piece: &[u8]| -> Sym {
+            if let Some(id) = index.get(&vocab, piece) {
+                return id;
+            }
+            if let Some(&s) = extra.get(piece) {
+                return s;
+            }
+            // Under 2^22: both arrays are capped at 2^20 entries and a rule
+            // names three pieces.
+            let s = (vocab.len() + extra.len()) as Sym;
+            extra.insert(piece.to_vec(), s);
+            s
+        };
+        let mut rules: Vec<RawRule> = Vec::new();
+        rules
+            .try_reserve_exact(merges_arr.values.len())
+            .map_err(|_| TokenizerError::OutOfMemory)?;
+        let mut joined: Vec<u8> = Vec::new();
         for (rank, v) in merges_arr.values.iter().enumerate() {
             let s = match v {
                 MetaValue::String(s) => s,
@@ -285,8 +309,8 @@ impl Bbpe {
                 Some(i) if i > 0 && i + 1 < bytes.len() => i,
                 _ => return Err(TokenizerError::BadMergeFormat),
             };
-            let left = bytes[..split].to_vec();
-            let right = bytes[split + 1..].to_vec();
+            let left = &bytes[..split];
+            let right = &bytes[split + 1..];
             // Cap merged-piece length here as well — merges that
             // would produce > MAX_TOKEN_BYTES bodies are discarded.
             if left.len() + right.len() > MAX_TOKEN_BYTES {
@@ -295,11 +319,20 @@ impl Bbpe {
             // u32::try_from rather than `as` per "Checked arithmetic
             // at boundaries" in runtime/CLAUDE.md.
             let r = u32::try_from(rank).map_err(|_| TokenizerError::MergesTooLarge)?;
-            merges.insert((left, right), r);
+            joined.clear();
+            joined.extend_from_slice(left);
+            joined.extend_from_slice(right);
+            rules.push((sym_of(left), sym_of(right), r, sym_of(&joined)));
         }
+        let merges = MergeTable::new(rules, vocab.len() + extra.len())
+            .ok_or(TokenizerError::OutOfMemory)?;
+        let byte_sym: [Sym; 256] = core::array::from_fn(|b| {
+            let mut buf = [0u8; 4];
+            let piece = byte_to_unicode_char(b as u8).encode_utf8(&mut buf).as_bytes();
+            index.get(&vocab, piece).or_else(|| extra.get(piece).copied()).unwrap_or(NO_SYM)
+        });
 
-        // -- Reverse lookup + specials + byte fallback table --------
-        let mut bytes_to_id: BTreeMap<Vec<u8>, u32> = BTreeMap::new();
+        // -- Specials + byte fallback table -------------------------
         let mut specials: BTreeMap<String, u32> = BTreeMap::new();
         let mut special_ids_to_bytes: BTreeMap<u32, Vec<u8>> = BTreeMap::new();
         let mut byte_table: [Option<u32>; 256] = [None; 256];
@@ -348,12 +381,6 @@ impl Bbpe {
 
         for (id, bytes) in vocab.iter().enumerate() {
             let id_u32 = u32::try_from(id).map_err(|_| TokenizerError::VocabTooLarge)?;
-            // Reverse lookup keeps the *first* id seen for any given
-            // body — duplicates would only arise from corrupted
-            // metadata, but in that case we want deterministic
-            // round-trip on the canonical id.
-            bytes_to_id.entry(bytes.clone()).or_insert(id_u32);
-
             let tt = token_types.as_ref().and_then(|v| v.get(id).copied());
             let is_special = match tt {
                 Some(t) => t == TOKEN_TYPE_CONTROL || t == TOKEN_TYPE_USER_DEFINED,
@@ -420,8 +447,9 @@ impl Bbpe {
             oov_pieces: core::sync::atomic::AtomicU64::new(0),
             pre,
             vocab,
-            bytes_to_id,
+            index,
             merges,
+            byte_sym,
             specials,
             special_ids_to_bytes,
             eos_id,
@@ -522,32 +550,31 @@ impl Bbpe {
     /// inputs through [`crate::slm::chat_template::encode_chat`] or
     /// [`Self::encode_with_specials`] to have specials looked up by name.
     ///
-    /// Each pre-tokenized chunk's raw bytes are run through the GPT-2
-    /// byte-to-unicode mapping ([`byte_to_unicode_char`]) before BPE
-    /// merging because the GGUF vocab and merges are stored in that
-    /// encoded form. Without this, raw bytes like `0x20` (space) would
-    /// never match a vocab entry whose body is `Ġ` (UTF-8 `0xC4 0xA0`),
-    /// and every chunk would degenerate to single-byte fallback tokens
-    /// that the model wasn't trained on.
+    /// The GGUF's vocab and merges are stored in the GPT-2 byte-to-unicode
+    /// form ([`byte_to_unicode_char`]): a space is `Ġ` (UTF-8 `0xC4 0xA0`).
+    /// The merges start from one piece per raw byte, the one its encoded
+    /// character is ([`Self::byte_sym`]), so only the whole-chunk lookup
+    /// spells the encoded form out.
     pub fn encode(&self, text: &str) -> Vec<u32> {
         let mut out: Vec<u32> = Vec::with_capacity(text.len() / 3);
         let mut encoded: String = String::new();
+        let mut merger = Merger::default();
         for chunk in pre_tokenize(text, self.pre) {
-            encoded.clear();
-            encoded.reserve(chunk.len() * 2);
-            for &b in chunk.as_bytes() {
-                encoded.push(byte_to_unicode_char(b));
-            }
             // llama.cpp's `ignore_merges` (Llama 3): a chunk that is a
             // vocab entry is that token. The merges could reach a
-            // different split of the same text.
-            if self.pre == PreTokenizer::Llama3 {
-                if let Some(&id) = self.bytes_to_id.get(encoded.as_bytes()) {
+            // different split of the same text. No entry has more encoded
+            // bytes than the cap, nor so more raw ones.
+            if self.pre == PreTokenizer::Llama3 && chunk.len() <= MAX_TOKEN_BYTES {
+                encoded.clear();
+                for &b in chunk.as_bytes() {
+                    encoded.push(byte_to_unicode_char(b));
+                }
+                if let Some(id) = self.index.get(&self.vocab, encoded.as_bytes()) {
                     out.push(id);
                     continue;
                 }
             }
-            self.encode_piece(encoded.as_bytes(), &mut out);
+            self.encode_chunk(chunk.as_bytes(), &mut merger, &mut out);
         }
         out
     }
@@ -716,114 +743,37 @@ impl Bbpe {
         }
     }
 
-    /// Push the BPE-merged token ids for `bytes` onto `out`.
-    ///
-    /// `bytes` is the GPT-2 byte-to-unicode encoded UTF-8 form of one
-    /// pre-tokenized chunk (the caller in [`Self::encode`] applies the
-    /// mapping). Initial BPE pieces are one CHARACTER each (1–4 UTF-8
-    /// bytes per piece) because merges and vocab keys align on
-    /// character boundaries — splitting `Ġ` (UTF-8 `0xC4 0xA0`) into
-    /// two single-byte pieces would never re-merge through any vocab
-    /// entry.
     /// Pieces encoded so far with no vocab entry of their own.
     pub fn oov_pieces(&self) -> u64 {
         self.oov_pieces.load(core::sync::atomic::Ordering::Relaxed)
     }
 
-    fn encode_piece(&self, bytes: &[u8], out: &mut Vec<u32>) {
-        if bytes.is_empty() {
-            return;
-        }
-
-        // Initial pieces: one CHARACTER each. If the input isn't valid
-        // UTF-8 (shouldn't happen — `encode` produces it from the
-        // byte-to-unicode mapping which always yields valid UTF-8),
-        // fall back to per-byte fallback for the whole piece.
-        let s = match core::str::from_utf8(bytes) {
-            Ok(s) => s,
-            Err(_) => {
-                for &b in bytes {
-                    if let Some(id) = self.byte_table[b as usize] {
-                        out.push(id);
-                    } else if let Some(&id) = self.bytes_to_id.get(&alloc::vec![b]) {
-                        out.push(id);
-                    }
-                }
+    /// Push the BPE-merged token ids for `chunk`, the raw bytes of one
+    /// pre-tokenized chunk, onto `out`. No merged piece is longer than
+    /// [`MAX_TOKEN_BYTES`]: [`Self::from_gguf`] drops the rules that make one.
+    fn encode_chunk(&self, chunk: &[u8], merger: &mut Merger, out: &mut Vec<u32>) {
+        let in_vocab = |s: Sym| (s as usize) < self.vocab.len();
+        merger.run(&self.merges, &self.byte_sym, chunk, |sym, range| {
+            if in_vocab(sym) {
+                out.push(sym);
                 return;
             }
-        };
-        let mut pieces: Vec<Vec<u8>> = Vec::with_capacity(s.chars().count());
-        for ch in s.chars() {
-            let mut buf = [0u8; 4];
-            let utf8 = ch.encode_utf8(&mut buf);
-            pieces.push(utf8.as_bytes().to_vec());
-        }
-
-        // Repeatedly merge the lowest-rank adjacent pair. O(n²) worst
-        // case but n is small (length of one pre-tokenized chunk).
-        loop {
-            let mut best_rank: Option<u32> = None;
-            let mut best_idx: usize = 0;
-            for i in 0..pieces.len().saturating_sub(1) {
-                let key = (pieces[i].clone(), pieces[i + 1].clone());
-                if let Some(&rank) = self.merges.get(&key) {
-                    if best_rank.map_or(true, |b| rank < b) {
-                        best_rank = Some(rank);
-                        best_idx = i;
-                    }
-                }
-            }
-            match best_rank {
-                None => break,
-                Some(_) => {
-                    let mut merged = Vec::with_capacity(
-                        pieces[best_idx].len() + pieces[best_idx + 1].len(),
-                    );
-                    merged.extend_from_slice(&pieces[best_idx]);
-                    merged.extend_from_slice(&pieces[best_idx + 1]);
-                    if merged.len() > MAX_TOKEN_BYTES {
-                        // Refuse to grow a merged piece past the cap;
-                        // bail out of the merge loop and emit what we
-                        // have via byte fallback.
-                        break;
-                    }
-                    pieces[best_idx] = merged;
-                    pieces.remove(best_idx + 1);
-                }
-            }
-        }
-
-        for piece in &pieces {
-            if let Some(&id) = self.bytes_to_id.get(piece) {
-                out.push(id);
-                continue;
-            }
             self.oov_pieces.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-            // Byte fallback, one token per ORIGINAL input byte. Each
-            // char of the piece is the byte-to-unicode encoding of one
-            // input byte (`encode` built it that way), and a BYTE token
-            // stands for the raw byte, so `\n` falls back to `<0x0A>`,
-            // not to the BYTE tokens for `Ċ`'s UTF-8 (`<0xC4><0x8A>`),
-            // which the model would read as different bytes. Real
-            // GPT-2-style vocabs hold every encoded char as a normal
-            // token, so this mostly fires on small synthetic vocabs.
-            let piece_str = core::str::from_utf8(piece).unwrap_or("");
-            for ch in piece_str.chars() {
-                let mut buf = [0u8; 4];
-                let utf8 = ch.encode_utf8(&mut buf).as_bytes();
+            // Byte fallback, one token per input byte. A BYTE token stands
+            // for the raw byte, so `\n` falls back to `<0x0A>`, not to the
+            // BYTE tokens for `Ċ`'s UTF-8 (`<0xC4><0x8A>`), which the model
+            // would read as different bytes. Real GPT-2-style vocabs hold
+            // every encoded char as a normal token, so this mostly fires on
+            // small synthetic vocabs.
+            for &b in &chunk[range] {
                 // A single-char normal token is the form the model was
                 // trained on, so it wins over the BYTE token.
-                if let Some(&id) = self.bytes_to_id.get(utf8) {
-                    out.push(id);
-                } else if let Some(id) = unicode_char_to_byte(ch)
-                    .and_then(|b| self.byte_table[b as usize])
-                {
-                    out.push(id);
-                }
-                // Else: unrepresentable in this vocab. Drop silently;
+                let s = self.byte_sym[b as usize];
+                // Neither: unrepresentable in this vocab. Drop silently;
                 // Qwen2 / Llama vocabs cover all 256 bytes.
+                out.extend(if in_vocab(s) { Some(s) } else { self.byte_table[b as usize] });
             }
-        }
+        });
     }
 }
 
@@ -940,7 +890,7 @@ fn hex_digit(c: u8) -> Option<u8> {
 /// Pre-tokenize `text` into chunks per `kind`'s split. Implemented by hand: no
 /// regex crate.
 pub(crate) fn pre_tokenize(text: &str, kind: PreTokenizer) -> PreTokens<'_> {
-    PreTokens { text, pos: 0, kind }
+    PreTokens { text, pos: 0, kind, segment_end: 0 }
 }
 
 /// Iterator returned by [`pre_tokenize`].
@@ -948,6 +898,10 @@ pub(crate) struct PreTokens<'a> {
     text: &'a str,
     pos: usize,
     kind: PreTokenizer,
+    /// [`PreTokenizer::Smollm`]: where the stretch without digits that `pos`
+    /// is in ends. Found once per stretch: per chunk, a text without digits
+    /// took time in the square of its length.
+    segment_end: usize,
 }
 
 impl<'a> Iterator for PreTokens<'a> {
@@ -961,7 +915,7 @@ impl<'a> Iterator for PreTokens<'a> {
         let len = match self.kind {
             PreTokenizer::Llama3 => next_chunk_llama3_family(rest, 3)?,
             PreTokenizer::Qwen2 => next_chunk_llama3_family(rest, 1)?,
-            PreTokenizer::Smollm => next_chunk_smollm(rest)?,
+            PreTokenizer::Smollm => next_chunk_smollm(rest, self.pos, &mut self.segment_end)?,
         };
         let start = self.pos;
         self.pos += len;
@@ -988,11 +942,17 @@ fn in_ranges(c: char, table: &[(u32, u32)]) -> bool {
 /// `\p{L}`. Not `char::is_alphabetic`, which also accepts marks and so would
 /// keep a Devanagari virama inside a letter run.
 fn is_letter(c: char) -> bool {
+    if c.is_ascii() {
+        return c.is_ascii_alphabetic();
+    }
     in_ranges(c, LETTER_RANGES)
 }
 
 /// `\p{N}`, from the same data as [`is_letter`].
 fn is_number(c: char) -> bool {
+    if c.is_ascii() {
+        return c.is_ascii_digit();
+    }
     in_ranges(c, NUMBER_RANGES)
 }
 
@@ -1107,14 +1067,17 @@ fn next_chunk_llama3_family(rest: &str, max_digits: usize) -> Option<usize> {
 /// Byte length of the next SmolLM2 chunk of `rest`, `None` when it is empty.
 /// llama.cpp runs two regexes in turn: `\p{N}` cuts every digit out as a chunk
 /// of its own, then GPT-2's split runs on each stretch between digits, which
-/// it cannot see past.
-fn next_chunk_smollm(rest: &str) -> Option<usize> {
+/// it cannot see past. `rest` starts at `pos` in the text, and `segment_end`
+/// is [`PreTokens::segment_end`].
+fn next_chunk_smollm(rest: &str, pos: usize, segment_end: &mut usize) -> Option<usize> {
     let c0 = rest.chars().next()?;
     if is_number(c0) {
         return Some(c0.len_utf8());
     }
-    let segment_end = rest.char_indices().find(|&(_, c)| is_number(c)).map_or(rest.len(), |(i, _)| i);
-    next_chunk_gpt2(&rest[..segment_end])
+    if *segment_end <= pos {
+        *segment_end = pos + rest.find(is_number).unwrap_or(rest.len());
+    }
+    next_chunk_gpt2(&rest[..*segment_end - pos])
 }
 
 /// Byte length of the next GPT-2 chunk of `rest`, `None` when it is empty:
@@ -1188,6 +1151,18 @@ fn next_chunk_gpt2(rest: &str) -> Option<usize> {
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
+#[path = "tokenizer_main_4e906643.rs"]
+pub(crate) mod main_4e906643;
+
+#[cfg(test)]
+impl Bbpe {
+    /// Heap bytes of the lookup tables, the token bodies not included.
+    pub(crate) fn table_bytes(&self) -> usize {
+        self.index.heap_bytes() + self.merges.heap_bytes()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::slm::gguf::Gguf;
@@ -1248,6 +1223,11 @@ mod tests {
         assert!(!is_letter('\u{094D}'), "virama is a mark");
         assert!(!is_letter('1') && !is_letter(' '));
         assert!(is_number('7') && is_number('\u{0660}') && !is_number('a'));
+        // The ASCII shortcut says what the tables say.
+        for c in (0..=0x7Fu8).map(char::from) {
+            assert_eq!(is_letter(c), in_ranges(c, LETTER_RANGES), "{c:?}");
+            assert_eq!(is_number(c), in_ranges(c, NUMBER_RANGES), "{c:?}");
+        }
     }
 
     /// `tokenizer.ggml.pre` picks the split, and a GGUF that names an unknown
@@ -1477,8 +1457,15 @@ mod tests {
         let tok = Bbpe::from_gguf(&gguf).expect("build tokenizer");
         // 256 byte tokens + 21 normals + 3 specials.
         assert_eq!(tok.vocab_size(), 256 + 21 + 3);
-        assert!(tok.merges.contains_key(&(b"H".to_vec(), b"i".to_vec())));
-        assert!(tok.merges.contains_key(&(b"He".to_vec(), b"ll".to_vec())));
+        // "He" + "ll" is a rule although the vocab has no "Hell".
+        for (text, tokens) in [("Hi", &["Hi"][..]), ("Hello", &["Hello"])] {
+            let want: Vec<u32> =
+                tokens.iter().map(|t| tok.index.get(&tok.vocab, t.as_bytes()).unwrap()).collect();
+            assert_eq!(tok.encode(text), want);
+        }
+        assert_eq!(tok.oov_pieces(), 0);
+        assert_eq!(tok.encode("Hell"), [b'H', b'e', b'l', b'l'].map(u32::from));
+        assert_eq!(tok.oov_pieces(), 1, "a piece only the rules name");
     }
 
     #[test]
