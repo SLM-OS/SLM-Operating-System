@@ -15,9 +15,10 @@ implementation, described [at the end](#x86-64-paging).
 - The kernel runs at **low, identity-mapped addresses**: VA equals PA. There
   is no high-half kernel.
 - Kernel mappings are 2 MB and 1 GB blocks. 4 KB pages are used for EL0 tasks,
-  for the read-only device tree mapping on Jetson, and for the 2 MB blocks that
-  the kernel image shares with other memory.
-- Only the kernel image is executable (#1693).
+  for the read-only device tree mapping on Jetson, and for the 2 MB blocks in
+  which the kernel's code, constants or writable data start.
+- Only the kernel's code is executable. Code and constants are read-only
+  (#1693).
 - Each EL0 task has its own top-level table and an ASID. Kernel tasks share
   the boot table.
 - There is no demand paging. A fault in the kernel stops the CPU; a fault at
@@ -87,22 +88,34 @@ PCIe configuration space (ECAM) at `0x4000000000`, the first user L1 entry.
 ### Kernel mappings per platform
 
 `vmm_setup_platform()` fills the boot table. RAM is mapped Normal Write-Back,
-Inner Shareable, readable and writable by the kernel. Peripherals are mapped
-as Device memory in 2 MB blocks, only where a driver needs them.
+Inner Shareable. Peripherals are mapped as Device memory in 2 MB blocks, only
+where a driver needs them.
 
-**Execute permission (#1693).** The kernel can execute the image, from
-`_start` to `__kernel_end`, and nothing else: heaps, task stacks, model
-memory, page tables and peripherals are mapped not executable (PXN and UXN).
-`make_ram_entry()` decides for each 2 MB of RAM next to the image; a block
-that lies partly inside it points to one of two static L3 tables
-(`l3_image_edge`), which decide page by page. Pages of EL0 tasks are never
-executable by the kernel. Inside the image there is no separation yet: text,
-read-only data, `.data` and `.bss` (with the boot stacks and the Lua heap)
-are all writable and executable. That is the second part of #1693.
+**Permissions (#1693).** No kernel mapping is writable and executable:
 
-`test_only_the_image_is_executable` walks the live tables, and
-`test_ram_is_not_executable_on_any_cpu` tries to run code from a heap, a
-stack and free memory on each CPU (both in `kernel/tests/test_pmm.c`).
+| Memory | Linker symbols | The kernel may |
+|---|---|---|
+| Code | `_start` to `__rodata_start` | read, execute |
+| Constants, and built-in EL0 code (`.text.user`) | `__rodata_start` to `__data_start` | read |
+| `.data`, `.bss` with the boot stacks, all other RAM (heaps, task stacks, model memory, page tables), peripherals | the rest | read, write |
+
+`make_ram_entry()` decides for each 2 MB of RAM. A block in which the
+permissions change points to a static L3 table (`l3_image_edge`), which decides
+page by page; there are three such places, so at most three tables. The linker
+scripts align all three to a page. Pages of EL0 tasks are never executable by
+the kernel, and EL0 runs its built-in code through a mapping of its own.
+
+A write to code or a constant is a permission fault, and stops the CPU like any
+other kernel fault. The permissions limit the CPUs only: a device that writes
+memory by DMA does not go through these tables. The tables themselves are
+writable, so kernel code can still change a mapping on purpose.
+`SCTLR_EL1.WXN`, which makes every writable page not executable, stays off:
+the tables have no page that is both, and the first test below checks that.
+
+`test_code_and_constants_are_mapped_read_only` walks the live tables.
+`test_memory_permissions_on_every_cpu` tries on each CPU to run code from the
+constants, the data, a heap, a stack and free memory, and to write to code and
+to a constant (both in `kernel/tests/test_pmm.c`).
 
 | Platform | RAM | Other |
 |---|---|---|
@@ -397,16 +410,18 @@ static, in `entry64.S`.
   (`vmm_x86.c`) maps 4 GB or up to the end of RAM plus 2 GB, at most 20 GB. It
   sets `EFER.NXE` and loads the new table into CR3. A bzImage entry leaves the
   loader's tables at that point too.
-- Only the kernel image is executable (#1693). The 2 MB pages it shares with
-  other memory are split into 4 KB pages. A CPU without the NX bit gets a
-  warning at boot, and all its memory stays executable.
+- The permissions are those of ARM64 above (#1693), from `KERNEL_PHYS` on. The
+  2 MB pages in which they change are split into 4 KB pages. A CPU without the
+  NX bit gets a warning at boot, and all its memory stays executable.
+- Every CPU sets `CR0.WP`. Without it the kernel could write to read-only
+  pages.
 - An AP turns paging on while it runs at 0x8000, outside the image, so it
   starts on the boot tables. It then jumps into the image
   (`ap_enter_kernel` in `ap_trampoline.S`), sets `EFER.NXE` and loads the
   kernel tables. The order matters: without NXE the NX bit is reserved, and an
   entry that has it set faults on every access.
-- Every page is present and writable. There are no user pages and no per-task
-  tables, so EL0-style tasks do not exist on x86-64.
+- Every page is present. There are no user pages and no per-task tables, so
+  EL0-style tasks do not exist on x86-64.
 - Device registers are identity-mapped too. A 64-bit PCI BAR can lie above
   the map (QEMU's firmware puts it at 768 GB when the guest has RAM above
   4 GB), so a driver takes the address from `pci_map_bar()`

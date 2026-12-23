@@ -250,7 +250,7 @@ RAM starts at address 0 and the devices are above 4 GB, unlike on QEMU and the
 Jetson. Each L1 entry covers 1 GB:
 
 ```
-L1[0]    RAM, 2 MB blocks; only the kernel image is executable
+L1[0]    RAM, 2 MB blocks; only the kernel's code is executable
 L1[1-2]  RAM, 1 GB blocks (0x40000000-0xBFFFFFFF)
 L1[3]    RAM, 2 MB blocks; the last one (0xFFE00000) uncached for device DMA
 L1[64]   PCIe controllers and MIP0/MIP1 (0x1000100000), SD (0x1000FFF000), reset controller
