@@ -727,10 +727,13 @@ QEMU/x86-64 4 MB). The KV cache and `ForwardScratch` from the SLM
 forward path are the dominant consumers — see the comment block in
 `config.h` for the per-platform sizing rationale.
 
-A failed allocation in `vec![..]`, `resize` or `Box::new` panics, which halts
-the kernel. A buffer whose size follows a model, `--ctx` or other input is
-allocated with `try_vec::zeroed` / `try_vec::grow` (or `try_reserve_exact`), and
-the caller returns its error (#1698, `slm/oom_tests.rs`).
+A failed allocation in `vec![..]`, `resize`, `push`, `Box::new` and the like
+panics, which halts the kernel. New code allocates a buffer whose size follows a
+model, `--ctx` or other input with `try_vec::zeroed` / `try_vec::grow` (or
+`try_reserve_exact`) and returns the failure to its caller. So far only the SLM
+session path does this: opening and configuring a session, and a prompt's
+buffers (#1698, tested by `slm/oom_tests.rs`). Model load, the tokenizer and the
+ONNX engine, among others, still panic (#1781).
 
 ```c
 // In kernel/src/main.c
