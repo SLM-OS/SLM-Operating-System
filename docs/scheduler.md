@@ -1145,10 +1145,12 @@ A new kind of wait needs all of these:
    pi_mutex): `in_transit` protects the task in between. Unlocking first is the
    better default for new code, because the policy's CPU choice, the steal deque
    and the interrupt then run outside the lock. Keep interrupts masked until the
-   add returns (`spin_unlock()`, the add, then `irq_restore()`). Otherwise a tick can preempt the waker while the task
-   is READY on no queue, where no CPU can run it and a kill of it gives up after
-   1 s. `pi_mutex_unlock()` restores interrupts before its add, so it has that
-   gap. Do not touch the task after the add.
+   add returns (`spin_unlock()`, the add, then `irq_restore()`), as every
+   waker does. Otherwise a tick can preempt the waker while the task is READY on
+   no queue. If the waker was killed meanwhile it never runs again and the task
+   is lost: no CPU can run it, a kill of it gives up after 1 s, and a mutex
+   handed to it stays locked (#1772, until then in `task_sleep_wake()` and
+   `pi_mutex_unlock()`). Do not touch the task after the add.
 6. **An object that outlives its waiters:** refuse to destroy it while the list
    is not empty, as `msg_queue_destroy()` does (`IPC_ERR_BUSY`).
 
