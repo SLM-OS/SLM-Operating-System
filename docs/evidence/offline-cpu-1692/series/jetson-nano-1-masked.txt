@@ -1,0 +1,8 @@
+M (5bdb352b + masked.patch, sha256 0a8fbfefd0b2dfde), jetson-nano-1, three rounds of 1000 wakes. before = masking as on main, after = with the fix. ns, mean per round / longest of all
+heuristic  sleeper pinned   before 192 235 244 / 288   after 438 483 491 / 544
+heuristic  sleeper any CPU  before 408 423 423 / 864   after 1274 1297 1289 / 1984
+heuristic  mutex            before 419 403 369 / 896   after 1014 994 947 / 2112
+ai_mlp     sleeper pinned   before 256 229 199 / 288   after 505 476 447 / 704
+ai_mlp     sleeper any CPU  before 225 228 216 / 288   after 31354 31322 31307 / 53504   (10 us or longer: all)
+ai_mlp     mutex            before 308 311 281 / 704   after 1016 1060 777 / 2112
+ai_mlp decision itself: avg 30.3 us
