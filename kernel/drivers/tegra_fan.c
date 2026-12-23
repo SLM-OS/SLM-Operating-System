@@ -9,6 +9,7 @@
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
 #include "bpmp.h"
+#include "cpu_boost.h"
 #include "emc_hold.h"
 #include "debug.h"
 #include "platform.h"
@@ -230,7 +231,7 @@ void tegra_fan_poll(void)
  * stop the fan, #1093). cpu_count is the configured count, so a core
  * that failed to boot would hold the task on a run queue nobody
  * serves. CPU_AFFINITY_ANY if no secondary is up. */
-static uint32_t fan_task_cpu(void)
+uint32_t tegra_fan_task_cpu(void)
 {
     for (uint32_t c = cpu_count; c > 1u; c--) {
         smp_mb();
@@ -247,8 +248,10 @@ static void fan_task(void *arg)
     for (;;) {
         tegra_fan_poll();
         /* The only periodic task on Jetson: also catch a memory clock
-         * that fell below its floor (#1161). */
+         * that fell below its floor (#1161), and a killed clock governor
+         * (#39), which cpu_supervisor does on the Pi 5. */
         emc_hold_runtime_check();
+        cpu_boost_keepalive();
         task_sleep_ms(TEGRA_FAN_POLL_MS);
     }
 }
@@ -262,7 +265,7 @@ int tegra_fan_start(void)
     if (t == NULL) {
         return -1;
     }
-    t->cpu_affinity = fan_task_cpu();
+    t->cpu_affinity = tegra_fan_task_cpu();
     irq_flags_t f = spin_lock_irqsave(&g_fan_lock);
     g_fan.task_started = true;
     spin_unlock_irqrestore(&g_fan_lock, f);

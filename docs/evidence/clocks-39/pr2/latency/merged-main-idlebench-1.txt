@@ -1,0 +1,204 @@
+=== 1797982584.25 kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222233022, sha 7939ef6f)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+=== 1797982584.30 clocks fixed
+clocks fixed
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797982584.32 clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797982584.36 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 384 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== 1797982584.42 bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1856 ns   p50: 2048 ns   p95: 2208 ns   p99: 4320 ns   Max: 4320 ns
+    Mean: 2073 ns (n=100)
+    Wake SGIs sent/taken: CPU 1 101/101, CPU 2 102/102
+    Result: ok
+slmos> 
+=== 1797982586.45 bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 31250000 Hz (resolution 32 ns)
+    Min: 128 ns   p50: 288 ns   p95: 320 ns   p99: 320 ns   Max: 320 ns
+    Mean: 286 ns (n=200)
+    Result: ok
+slmos> 
+=== 1797982586.49 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== 1797982586.51 bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1984 ns   p50: 2048 ns   p95: 2144 ns   p99: 2304 ns   Max: 2304 ns
+    Mean: 2059 ns (n=100)
+    Wake SGIs sent/taken: CPU 1 101/101, CPU 2 102/102
+    Result: ok
+slmos> 
+=== 1797982588.54 bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 31250000 Hz (resolution 32 ns)
+    Min: 160 ns   p50: 288 ns   p95: 320 ns   p99: 320 ns   Max: 320 ns
+    Mean: 288 ns (n=200)
+    Result: ok
+slmos> 
+=== 1797982588.59 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos> 
+=== 1797982588.60 bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1952 ns   p50: 2080 ns   p95: 2144 ns   p99: 2400 ns   Max: 2400 ns
+    Mean: 2072 ns (n=100)
+    Wake SGIs sent/taken: CPU 1 101/101, CPU 2 102/102
+    Result: ok
+slmos> 
+=== 1797982590.64 bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 31250000 Hz (resolution 32 ns)
+    Min: 128 ns   p50: 288 ns   p95: 320 ns   p99: 320 ns   Max: 320 ns
+    Mean: 284 ns (n=200)
+    Result: ok
+slmos> 
+=== 1797982590.77 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 1280 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== 1797982590.80 bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1952 ns   p50: 2080 ns   p95: 2176 ns   p99: 2592 ns   Max: 2592 ns
+    Mean: 2072 ns (n=100)
+    Wake SGIs sent/taken: CPU 1 101/101, CPU 2 102/102
+    Result: ok
+slmos> 
+=== 1797982592.82 bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 31250000 Hz (resolution 32 ns)
+    Min: 128 ns   p50: 288 ns   p95: 320 ns   p99: 320 ns   Max: 320 ns
+    Mean: 283 ns (n=200)
+    Result: ok
+slmos> 
+=== 1797982592.87 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== 1797982592.92 bench ipc cross
+bench ipc cross
+
+IPC Round-Trip Benchmark
+========================
+  IPC round trip, task A (CPU 1) -> task B (CPU 2) -> A, 8-byte copied message, blocking receive:
+    Round trips timed: 100   messages B received: 101
+    Min: 1856 ns   p50: 2080 ns   p95: 2112 ns   p99: 2176 ns   Max: 2176 ns
+    Mean: 2082 ns (n=100)
+    Wake SGIs sent/taken: CPU 1 101/101, CPU 2 102/102
+    Result: ok
+slmos> 
+=== 1797982594.96 bench irq
+bench irq
+
+Timer Tick Latency Benchmark
+============================
+  Timer tick lateness on CPU 0 (deadline -> timer handler entry, 100 Hz tick):
+    Ticks timed: 200   counter 31250000 Hz (resolution 32 ns)
+    Min: 128 ns   p50: 288 ns   p95: 320 ns   p99: 320 ns   Max: 352 ns
+    Mean: 286 ns (n=200)
+    Result: ok
+slmos> 
+=== 1797982594.96 clocks auto
+clocks auto
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
