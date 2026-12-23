@@ -14,11 +14,11 @@ slmos>
 ===== 2026-12-07T10:10:39Z cmd: ifconfig
 ifconfig
 eth0: flags=DOWN,DHCP(pending)
-     ether 3c:6d:66:b5:21:25
+     ether <mac>
      inet 10.0.2.15  netmask 255.255.255.0
      gateway 10.0.2.2
 usb0: flags=UP,DHCP(bound),DEFAULT
-     ether 4c:ea:41:64:db:fc
+     ether <mac>
      inet 192.168.4.100  netmask 255.255.255.0
      gateway 192.168.4.1
 slmos> 

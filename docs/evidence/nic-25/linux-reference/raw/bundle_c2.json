@@ -50,10 +50,10 @@
  },
  "mac_address": {
   "samples": [
-   "3c:6d:66:b5:49:08"
+   "<mac>"
   ],
   "unit": "MAC0/MAC4",
-  "value": "3c:6d:66:b5:49:08"
+  "value": "<mac>"
  },
  "rx_checksum_offload": {
   "samples": [
