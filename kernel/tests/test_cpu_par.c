@@ -31,6 +31,7 @@
 #include "shell.h"
 #include "shell_internal.h"
 #include "slm_ffi.h"
+#include "race_points_s3.h"
 #include "smp.h"
 #include "task.h"
 #include "test_wait.h"
@@ -1177,6 +1178,53 @@ static void test_next_caller_with_a_stuck_worker(void)
     expect_pool_works(WORKER_CPU);
 }
 
+#if defined(CONFIG_RACE_INJECT)
+/* The caller is killed after it took the `asleep` of the first worker it
+ * wakes, before the wake (#1772). The worker must still be woken: it is back
+ * asleep, marked so, long before its own PAR_SLEEP_MS is over. */
+static void test_caller_killed_while_it_wakes_a_worker(void)
+{
+    NEED_CPUS(3u);
+    for (uint32_t round = 0; round < 3u; round++) {
+        expect_pool_works(WORKER_CPU);
+        uint64_t t0 = timer_get_count();
+        while (!cpu_par_asleep_for_test(WORKER_CPU) && !past(t0, 5000u)) {
+            task_sleep_ms(1);
+        }
+        TEST_ASSERT_TRUE_MESSAGE(cpu_par_asleep_for_test(WORKER_CPU), "the worker stays awake");
+
+        /* Several ticks, so that with interrupts on the kill ends the caller. */
+        race_inject_arm(RI_S3_PAR_WAKE, 50000u, 1u, CALLER_CPU);
+        start_caller(MAX_CPUS, 92u);
+        t0 = timer_get_count();
+        while (race_inject_delays(RI_S3_PAR_WAKE) == 0 && !past(t0, 5000u)) {
+            __asm__ volatile("" ::: "memory");
+        }
+        const bool held = race_inject_delays(RI_S3_PAR_WAKE) != 0;
+        const bool in_window = held && !cpu_par_asleep_for_test(WORKER_CPU);
+        const int rc = task_kill(caller.task, caller.generation);
+        race_inject_disarm(RI_S3_PAR_WAKE);
+        const bool stopped = cpu_par_stop_dead_loop(5000u);
+
+        t0 = timer_get_count();
+        while (!cpu_par_asleep_for_test(WORKER_CPU) && !past(t0, 5000u)) {
+            task_sleep_ms(1);
+        }
+        const bool back = cpu_par_asleep_for_test(WORKER_CPU);
+        uart_printf("  caller killed at a wake: in_window=%d kill rc=%d worker back=%d\n",
+                    (int)in_window, rc, (int)back);
+        if (!back) {
+            task_sleep_wake(cpu_par_worker_for_test(WORKER_CPU));   /* what the caller owed it */
+        }
+        TEST_ASSERT_TRUE(in_window);
+        TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, rc);
+        TEST_ASSERT_TRUE(stopped);
+        TEST_ASSERT_TRUE_MESSAGE(back, "the worker was never woken");
+    }
+    expect_pool_works(WORKER_CPU);
+}
+#endif
+
 /* Workers killed all the time, both ways, at whatever they are doing. A test
  * goes on until enough kills hit a worker, some of them in a loop, or `ms`. */
 static volatile bool chaos_done;
@@ -1700,6 +1748,9 @@ int test_suite_cpu_par(void)
     RUN_TEST(test_worker_refused_by_its_cpu);
     RUN_TEST(test_stop_dead_loop_during_a_takeover);
     RUN_TEST(test_next_caller_with_a_stuck_worker);
+#if defined(CONFIG_RACE_INJECT)
+    RUN_TEST(test_caller_killed_while_it_wakes_a_worker);
+#endif
     RUN_TEST(test_workers_killed_at_random);
     RUN_TEST(test_unload_waits_for_a_dead_callers_worker);
     RUN_TEST(test_logits_same_bits_for_any_threads);

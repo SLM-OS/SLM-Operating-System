@@ -2337,7 +2337,8 @@ endif
 # their own build directories:
 #   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
 #           switch window of a CPU going idle, by another CPU and by that
-#           CPU itself (#1558). ARM64 also RACE_INJECT=ON: the
+#           CPU itself (#1558); RACE_INJECT=ON, a waker killed before it
+#           queues the task it woke (#1772). ARM64 also: the
 #           wake forced into the idle loop's pre-WFI window, the spawned-task
 #           id and the test release of a task already picked.
 #   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
@@ -2347,12 +2348,11 @@ endif
 #   apstart x86-64 only, AP_NO_BOOT_TICK=ON (#1550): the APs enter the
 #           scheduler with no tick pending; each must do it under its own id.
 # A test that fails, never runs or is ignored fails the target.
-ifeq ($(PLATFORM),X86_64)
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window
-SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
-else
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
+ifeq ($(PLATFORM),X86_64)
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
+else
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
 endif
 SCHED_WAKE_APSTART_TESTS := test_ap_scheduler_start_own_cpu,test_ap_pending_boot_tick_does_not_switch
 SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries

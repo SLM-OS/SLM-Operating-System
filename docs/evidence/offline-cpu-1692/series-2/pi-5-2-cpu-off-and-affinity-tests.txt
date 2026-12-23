@@ -1,0 +1,73 @@
+[FILTER] tests=test_not_running_cpu_gets_no_unpinned_task,test_not_running_cpu_refuses_pin,test_not_running_cpu_gets_no_rebalanced_task,test_not_running_cpu_wakeups,test_cpu_that_is_off_gets_no_tasks,test_supervisor_restarts_cpu_that_is_off,test_benches_refuse_cpu_that_is_not_running,test_jet_respawn_waits_for_its_cpu,test_worker_refused_by_its_cpu,test_set_affinity_in_transit,test_set_affinity_held_up repeat=10 source=build index=3757
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100003 (10 ticks) setup_fail=0 cpus=4
+  [ITER 1/10]  [PASS] test_set_affinity_in_transit (412594 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 1/10]  [PASS] test_set_affinity_held_up (611550 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=4
+  [ITER 2/10]  [PASS] test_set_affinity_in_transit (412574 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 2/10]  [PASS] test_set_affinity_held_up (611546 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100003 (10 ticks) setup_fail=0 cpus=4
+  [ITER 3/10]  [PASS] test_set_affinity_in_transit (412582 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 3/10]  [PASS] test_set_affinity_held_up (611546 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100003 (10 ticks) setup_fail=0 cpus=4
+  [ITER 4/10]  [PASS] test_set_affinity_in_transit (412576 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 4/10]  [PASS] test_set_affinity_held_up (611546 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100003 (10 ticks) setup_fail=0 cpus=4
+  [ITER 5/10]  [PASS] test_set_affinity_in_transit (412587 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 5/10]  [PASS] test_set_affinity_held_up (611546 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100003 (10 ticks) setup_fail=0 cpus=4
+  [ITER 6/10]  [PASS] test_set_affinity_in_transit (412579 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 6/10]  [PASS] test_set_affinity_held_up (611547 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100003 (10 ticks) setup_fail=0 cpus=4
+  [ITER 7/10]  [PASS] test_set_affinity_in_transit (412576 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 7/10]  [PASS] test_set_affinity_held_up (611547 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100003 (10 ticks) setup_fail=0 cpus=4
+  [ITER 8/10]  [PASS] test_set_affinity_in_transit (412583 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 8/10]  [PASS] test_set_affinity_held_up (611546 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100003 (10 ticks) setup_fail=0 cpus=4
+  [ITER 9/10]  [PASS] test_set_affinity_in_transit (412576 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 9/10]  [PASS] test_set_affinity_held_up (611546 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=4
+  [ITER 10/10]  [PASS] test_set_affinity_in_transit (412579 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 10/10]  [PASS] test_set_affinity_held_up (611546 us)
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+[FILTER] Summary
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=10 passed=10 failed=0 ignored=0 us min=140968 avg=140970 max=140971
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=10 passed=10 failed=0 ignored=0 us min=26128 avg=26251 max=26304
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=10 passed=10 failed=0 ignored=0 us min=8767 avg=8768 max=8769
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=10 passed=10 failed=0 ignored=0 us min=1078004 avg=1095473 max=1124529
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=10 passed=10 failed=0 ignored=0 us min=267322 avg=269497 max=277940
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=10 passed=10 failed=0 ignored=0 us min=481548 avg=486914 max=494292
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=10 passed=10 failed=0 ignored=0 us min=2065 avg=2493 max=6259
+[FILTER] [PASS] test_jet_respawn_waits_for_its_cpu: runs=10 passed=10 failed=0 ignored=0 us min=78686 avg=79734 max=79885
+[FILTER] [PASS] test_worker_refused_by_its_cpu: runs=10 passed=10 failed=0 ignored=0 us min=2112021 avg=2113328 max=2113695
+[FILTER] [PASS] test_set_affinity_in_transit: runs=10 passed=10 failed=0 ignored=0 us min=412574 avg=412581 max=412594
+[FILTER] [PASS] test_set_affinity_held_up: runs=10 passed=10 failed=0 ignored=0 us min=611546 avg=611547 max=611550
