@@ -13,7 +13,7 @@ same switch as the Linux reference. DUT address: the RJ45 lease
 Before the bench: `ifconfig usb0 down` on the DUT (releases usb0's lease,
 takes the netif down, discards its frames). On the server, after flushing
 both neighbour entries: `ip neigh show 192.168.4.93` →
-`lladdr 3c:6d:66:b5:49:08 REACHABLE` (the RJ45 MAC); 192.168.4.5 (usb0's
+`lladdr <mac> REACHABLE` (the RJ45 MAC); 192.168.4.5 (usb0's
 former lease) → `INCOMPLETE`. DUT `net status` after the bench: usb0 RX 22
 / TX 6 frames over the whole session (boot-time DHCP before it was taken
 down), eth0 RX 11.0 M / TX 13.7 M.
@@ -81,7 +81,7 @@ Tree: `nic-25/rtl8168-uefi` at f158059f plus the C3 r3 changes. Image
 deployed with `BOOT=none scripts/jetson-uefi-deploy.sh` (fsck clean before
 and after, fresh-mount sha256) and booted by the persistent UEFI-direct
 default. Setup as in iteration 2 (`ifconfig usb0 down`; server ARP for
-192.168.4.93 = `3c:6d:66:b5:49:08` REACHABLE, 192.168.4.5 INCOMPLETE).
+192.168.4.93 = `<mac>` REACHABLE, 192.168.4.5 INCOMPLETE).
 
 ### What changed since iteration 2 (code, one image)
 

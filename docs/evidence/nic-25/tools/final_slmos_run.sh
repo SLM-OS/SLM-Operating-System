@@ -21,7 +21,7 @@ T=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:?usage: $0 <run-dir>}
 R="$OUT/raw"
 mkdir -p "$R"
-ETH=192.168.4.93; USB=192.168.4.5; MAC=3c:6d:66:b5:49:08
+ETH=192.168.4.93; USB=192.168.4.5; MAC=<mac>
 SRV=${SRV:-root@192.168.4.136}
 O=(-o BatchMode=yes -o ConnectTimeout=5)
 srv() { ssh "${O[@]}" "$SRV" "$@"; }

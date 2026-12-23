@@ -2,8 +2,8 @@
 # Linux reference rerun of the 1 GiB bulk axis with the fixed bulk_xfer.py
 set -u
 R=${1:?raw dir}; mkdir -p "$R"
-ETH=192.168.4.93; MAC=3c:6d:66:b5:49:08; SRV=root@192.168.4.136
-UIF=enxa0cec80e9a21; NIC=enP8p1s0; P=/root/nic25-bfix
+ETH=192.168.4.93; MAC=<mac>; SRV=root@192.168.4.136
+UIF=enx<mac>; NIC=enP8p1s0; P=/root/nic25-bfix
 O=(-o BatchMode=yes -o ConnectTimeout=5)
 d93() { ssh "${O[@]}" root@$ETH "$@"; }
 srv() { ssh "${O[@]}" "$SRV" "$@"; }

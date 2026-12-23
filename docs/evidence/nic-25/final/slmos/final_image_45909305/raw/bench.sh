@@ -1,6 +1,6 @@
 #!/bin/bash
 set -u
-T=/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a8ea2fcc84d29cea1/docs/evidence/nic-25/tools
+T=~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a8ea2fcc84d29cea1/docs/evidence/nic-25/tools
 O=/tmp/claude-1000/-home-john-projects-CS-496-Capstone-SLM-Operating-System/016f7f54-86c5-4737-82bc-a3badf51d92c/scratchpad/finalbench/out
 ETH=192.168.4.93; SRV=root@192.168.4.136; P=/root/nic25_final_45909305
 mkdir -p "$O"
