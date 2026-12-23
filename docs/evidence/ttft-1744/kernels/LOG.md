@@ -130,6 +130,14 @@ merged in), one cold boot, `clocks fixed`, 0 changes. GPU ms of the prompt:
 No measured length is slower than on main by more than 0.1 ms. The benchmark
 prompts, decode and the texts are those of the first run.
 
+Two bars of METHOD-slmos-2.md were not kept as written:
+
+- `slm gpu opcheck` was not run on this boot. Boot B of the third run covers it, on
+  an image whose GPU kernels and launch rule are the same.
+- "Every other length within 1 % or 1 ms of `slmos-1/new/`" was missed at 2 tokens
+  (Llama), 4, 8 and 321 (both) and 264 (Llama). All are faster, by 1.2 to 9.6 ms: the
+  bar forgot that a short last step also ends longer prompts.
+
 Two predictions missed. Llama at 65 and 129 tokens is 2.3 ms faster than
 predicted, outside the 2 ms band: a step that isn't the prompt's last leaves out
 the LM head (#1166), 1.9 ms on Qwen and 2.2 on Llama, and the prediction counted
@@ -241,7 +249,10 @@ restored, until the step ends or its 5 s deadline passes (`dispatch_lock_acquire
 and its own 2 s limit starts after that. That wait is at most one step if it gets the
 channel at the next gap: on Qwen 46 ms at 64 rows and position 0 before, 120 ms at 256
 rows now. The slowest race round (136 ms) includes the wait and the dispatches; it was
-not measured on main. What changes for the scheduler and eviction is that more of
+not measured on main. The last step of a 2048-token prompt is the longest: about 138 ms,
+53 on main (derived: linear in the position, plus the LM head). A caller of the
+blocking dispatch that comes with interrupts masked spins masked for that long. The
+cost to the other users is tracked in #1815. What changes for the scheduler and eviction is that more of
 their dispatches in a row can fall back to the CPU; that was not counted.
 
 ## The outdated test
