@@ -295,6 +295,20 @@ pub fn conv2d(
     if out.num_elements() != batch * c_out * h_out * w_out {
         return Err(EngineError::ShapeMismatch);
     }
+    if out.num_elements() == 0 {
+        return Ok(());
+    }
+
+    // The loops index the weight by the input's channels, so with another
+    // channel count every filter after the first starts at the wrong place.
+    // They index the bias by the output's channels, and use only the first
+    // four dimensions of the other two (#1098). Extra bias values are ignored.
+    if weight.dim(1) != input.dim(1)
+        || !covers(weight, &[c_out, c_in, kh, kw])
+        || bias.map_or(false, |b| !covers(b, &[c_out]))
+        || !covers(input, &[batch, c_in, h_in, w_in]) {
+        return Err(EngineError::ShapeMismatch);
+    }
 
     // im2col buffer size: c_in * kh * kw columns, h_out * w_out rows
     let col_rows = c_in * kh * kw;
