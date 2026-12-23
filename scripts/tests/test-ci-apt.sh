@@ -11,8 +11,24 @@ set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 HELPER=$ROOT/scripts/ci/apt_install.sh
 WORK=$(mktemp -d)
-trap 'xargs -r kill -KILL < "$WORK/all_children" 2>/dev/null; rm -rf "$WORK"' EXIT
 FAILS=0
+
+# Each helper runs in the background in a session of its own (setsid), so that
+# end_session can end all of it, whatever process groups it has made.
+SESSION=
+end_session() {
+    [ -n "$SESSION" ] || return 0
+    local try
+    kill -KILL $! 2>/dev/null   # in case it has not got as far as setsid
+    wait $! 2>/dev/null
+    for ((try = 0; try < 1000; try++)); do
+        pkill -KILL -s $! || break
+    done
+    SESSION=
+}
+trap 'end_session; rm -rf "$WORK"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 check() {   # check <description> <command>...
     local what=$1
@@ -62,7 +78,6 @@ if [ -s "$WORK/hang_\$stage" ]; then
     sed -i 1d "$WORK/hang_\$stage"
     (trap '' TERM
      echo \$BASHPID >> "$WORK/children"
-     echo \$BASHPID >> "$WORK/all_children"
      "$WORK/expire" \$PPID "$WORK/limit"
      exec "$REAL_SLEEP" 600) &
     wait
@@ -72,18 +87,36 @@ STUB
 # now that the hang is reached, and write its command line to <file>.
 # SIGALRM is what timeout gets when its time is up. So no result depends on how
 # fast the machine is: the limits themselves are minutes. Without a limit on the
-# call, this is run_helper's own timeout.
+# call, this is run_helper's own timeout. It signals only that process, in the
+# session run_helper made: if it is gone, or its pid has a new owner, or a minute
+# has passed, expire ends without a signal.
 cat > "$WORK/expire" <<'STUB'
 #!/bin/bash
+look() {   # look <pid>: set comm, state, parent, session and start (its start time)
+    local line f
+    { read -r line < "/proc/$1/stat"; } 2>/dev/null || exit 1
+    comm=${line#*(}
+    comm=${comm%)*}
+    read -ra f <<< "${line##*) }"
+    state=${f[0]} parent=${f[1]} session=${f[3]} start=${f[19]}
+}
+look $$
+own_session=$session
 p=$1
-until [ "$(cat "/proc/$p/comm")" = timeout ]; do
-    p=$(awk '/^PPid:/ { print $2 }' "/proc/$p/status")
-    [ "${p:-0}" -gt 1 ] || exit 1
+look "$p"
+until [ "$comm" = timeout ]; do
+    p=$parent
+    look "$p"
 done
+first=$start
 tr '\0' ' ' < "/proc/$p/cmdline" > "$2"
-# Asleep: it has started its command and waits.
-until grep -q '^State:.S' "/proc/$p/status"; do :; done
-kill -ALRM "$p"
+while [ "$SECONDS" -lt 60 ]; do
+    look "$p"
+    [ "$comm $session $start" = "timeout $own_session $first" ] || exit 1
+    # Asleep: it has started its command and waits.
+    [ "$state" != S ] || { kill -ALRM "$p"; exit; }
+done
+exit 1
 STUB
 chmod +x "$WORK/expire"
 cat > "$WORK/bin/dpkg" <<STUB
@@ -106,22 +139,25 @@ chmod +x "$WORK"/bin/*
 # run_helper <package>...; output in $WORK/out. A helper that puts no limit on a
 # hanging call is stopped by the timeout here (exit code 124).
 run_helper() {
+    end_session
     rm -f "$WORK/calls" "$WORK/children"
     touch "$WORK/calls" "$WORK/children"
     rm -rf "$WORK/archives"
     mkdir -p "$WORK/archives/partial"
+    SESSION=1
     PATH="$WORK/bin:$PATH" CI_APT_ETC="$WORK/apt" FAKE_URIS="${FAKE_URIS:-}" \
         CI_APT_LIMITS="601 602 603" CI_APT_ARCHIVES="$WORK/archives" \
-        timeout -k 10 900 bash "$HELPER" "$@" > "$WORK/out" 2>&1
+        setsid timeout -k 10 900 bash "$HELPER" "$@" > "$WORK/out" 2>&1 &
+    wait $!
 }
 # The recorded calls without their leading -o options.
 calls() { sed -E 's/^(-o [^ ]+ )+//' "$WORK/calls"; }
 # A child that was sent SIGKILL may take a while to go on a busy machine, so ask
 # the kernel: one that was not is asleep with no SIGKILL (bit 8) pending.
 children_alive() {
-    local pid status
+    local pid status end=$((SECONDS + 60))
     while read -r pid; do
-        while status=$(cat "/proc/$pid/status" 2>/dev/null); do
+        while [ "$SECONDS" -lt "$end" ] && status=$(cat "/proc/$pid/status" 2>/dev/null); do
             [[ $status =~ State:.Z ]] && break
             [[ $status =~ (SigPnd|ShdPnd):.[0-9a-f]*[13579bdf][0-9a-f][0-9a-f]$'\n' ]] && break
             [[ $status =~ State:.S ]] && return 0
@@ -218,9 +254,10 @@ check "... and names the packages" \
     grep -q 'ERROR: zstd not installed: apt-get update failed 3 times' "$WORK/out"
 
 echo "ci-apt: hanging apt-get (#1716)"
-"$REAL_SLEEP" 600 &
-echo $! | tee "$WORK/children" >> "$WORK/all_children"
-disown
+end_session
+SESSION=1
+setsid "$REAL_SLEEP" 600 &
+echo $! > "$WORK/children"
 check "check finds a call that is left running" children_alive
 update="update -q"
 download="install -y -q --no-install-recommends --download-only zstd"
