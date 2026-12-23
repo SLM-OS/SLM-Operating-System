@@ -197,6 +197,21 @@ class Workflow(unittest.TestCase):
         return [line.strip() for line in script.splitlines()
                 if line.strip() and not line.strip().startswith("#")]
 
+    def test_apt_download_tries_fit_the_jobs(self):
+        """Each job that installs packages gives a slow download (#1716) this
+        many tries of 4 minutes, which leave its other work 5 minutes or more."""
+        found = {}
+        for job in re.split(r"\n(?=  [a-z][a-z0-9-]*:\n)", workflow()):
+            for tries in re.findall(r"^ +sudo bash scripts/ci/apt_install\.sh(?: --download-tries (\d+))? ", job, re.M):
+                limit = int(re.search(r"^    timeout-minutes: (\d+)$", job, re.M)[1])
+                found[job.strip().split(":")[0]] = (int(tries or 8), limit)
+        # The runner image has host-test's package: nothing is downloaded.
+        self.assertEqual(found.pop("host-test"), (8, 10))
+        self.assertEqual({job: tries for job, (tries, _) in found.items()},
+                         {"build": 12, "qemu-test": 8, "test-sched-wake": 6})
+        for job, (tries, limit) in found.items():
+            self.assertLessEqual(tries * 4 + 5, limit, job)
+
     def test_summary_job_takes_the_verdict(self):
         self.assertEqual(self.verdict(0), 0)
         self.assertNotEqual(self.verdict(2), 0)

@@ -11,7 +11,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 HELPER=$ROOT/scripts/ci/apt_install.sh
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+trap 'xargs -r kill -KILL < "$WORK/all_children" 2>/dev/null; rm -rf "$WORK"' EXIT
 FAILS=0
 
 check() {   # check <description> <command>...
@@ -60,10 +60,32 @@ if [ -s "$WORK/hang_\$stage" ]; then
     # "slow": some bytes arrive before the call is stopped
     [ "\$(head -1 "$WORK/hang_\$stage")" != slow ] || echo data >> "$WORK/archives/partial/zstd.deb"
     sed -i 1d "$WORK/hang_\$stage"
-    (trap '' TERM; echo \$BASHPID >> "$WORK/children"; exec "$REAL_SLEEP" 60) &
+    (trap '' TERM
+     echo \$BASHPID >> "$WORK/children"
+     echo \$BASHPID >> "$WORK/all_children"
+     "$WORK/expire" \$PPID "$WORK/limit"
+     exec "$REAL_SLEEP" 600) &
     wait
 fi
 STUB
+# expire <pid> <file>: end the limit of the nearest `timeout` from <pid> upwards,
+# now that the hang is reached, and write its command line to <file>.
+# SIGALRM is what timeout gets when its time is up. So no result depends on how
+# fast the machine is: the limits themselves are minutes. Without a limit on the
+# call, this is run_helper's own timeout.
+cat > "$WORK/expire" <<'STUB'
+#!/bin/bash
+p=$1
+until [ "$(cat "/proc/$p/comm")" = timeout ]; do
+    p=$(awk '/^PPid:/ { print $2 }' "/proc/$p/status")
+    [ "${p:-0}" -gt 1 ] || exit 1
+done
+tr '\0' ' ' < "/proc/$p/cmdline" > "$2"
+# Asleep: it has started its command and waits.
+until grep -q '^State:.S' "/proc/$p/status"; do :; done
+kill -ALRM "$p"
+STUB
+chmod +x "$WORK/expire"
 cat > "$WORK/bin/dpkg" <<STUB
 #!/bin/bash
 echo "dpkg \$*" >> "$WORK/calls"
@@ -81,23 +103,29 @@ STUB
 printf '#!/bin/sh\n' > "$WORK/bin/sleep"
 chmod +x "$WORK"/bin/*
 
-# run_helper <package>...; output in $WORK/out. The limits are 1 s for each apt
-# call; a helper without limits is stopped after 25 s (exit code 124 or 137).
+# run_helper <package>...; output in $WORK/out. A helper that puts no limit on a
+# hanging call is stopped by the timeout here (exit code 124).
 run_helper() {
     rm -f "$WORK/calls" "$WORK/children"
     touch "$WORK/calls" "$WORK/children"
     rm -rf "$WORK/archives"
     mkdir -p "$WORK/archives/partial"
     PATH="$WORK/bin:$PATH" CI_APT_ETC="$WORK/apt" FAKE_URIS="${FAKE_URIS:-}" \
-        CI_APT_LIMITS="1 1 1" CI_APT_ARCHIVES="$WORK/archives" \
-        timeout -k 1 25 bash "$HELPER" "$@" > "$WORK/out" 2>&1
+        CI_APT_LIMITS="601 602 603" CI_APT_ARCHIVES="$WORK/archives" \
+        timeout -k 10 900 bash "$HELPER" "$@" > "$WORK/out" 2>&1
 }
 # The recorded calls without their leading -o options.
 calls() { sed -E 's/^(-o [^ ]+ )+//' "$WORK/calls"; }
+# A child that was sent SIGKILL may take a while to go on a busy machine, so ask
+# the kernel: one that was not is asleep with no SIGKILL (bit 8) pending.
 children_alive() {
-    local pid
+    local pid status
     while read -r pid; do
-        kill -0 "$pid" 2>/dev/null && return 0
+        while status=$(cat "/proc/$pid/status" 2>/dev/null); do
+            [[ $status =~ State:.Z ]] && break
+            [[ $status =~ (SigPnd|ShdPnd):.[0-9a-f]*[13579bdf][0-9a-f][0-9a-f]$'\n' ]] && break
+            [[ $status =~ State:.S ]] && return 0
+        done
     done < "$WORK/children"
     return 1
 }
@@ -190,26 +218,31 @@ check "... and names the packages" \
     grep -q 'ERROR: zstd not installed: apt-get update failed 3 times' "$WORK/out"
 
 echo "ci-apt: hanging apt-get (#1716)"
+"$REAL_SLEEP" 600 &
+echo $! | tee "$WORK/children" >> "$WORK/all_children"
+disown
+check "check finds a call that is left running" children_alive
 update="update -q"
 download="install -y -q --no-install-recommends --download-only zstd"
 install="install -y -q --no-install-recommends zstd"
-hang_once() {   # hang_once <stage> <expected calls>
+hang_once() {   # hang_once <stage> <its limit> <expected calls>
     echo x > "$WORK/hang_$1"
     run_helper zstd
     check "hang in $1: the second try succeeds" test $? -eq 0
-    check "... with the expected calls" test "$(calls)" = "$2"
+    check "... the hanging call had its limit" grep -q "^timeout -k 10 $2 apt-get " "$WORK/limit"
+    check "... with the expected calls" test "$(calls)" = "$3"
     check "... and nothing of the stopped call is left running" not children_alive
     rm -f "$WORK/hang_$1"
 }
-hang_once update "$update
+hang_once update 601 "$update
 $update
 $download
 $install"
-hang_once download "$update
+hang_once download 602 "$update
 $download
 $download
 $install"
-hang_once install "$update
+hang_once install 603 "$update
 $download
 $install
 dpkg --configure -a
@@ -248,7 +281,7 @@ run_helper zstd
 check "still not there after eight: gives up by itself" test $? -eq 1
 check "... after eight tries" test "$(downloads)" -eq 8
 check "... without installing" not grep -q -- '--no-install-recommends zstd' "$WORK/calls"
-check "... says which call was stopped" grep -q 'stopped after 1 s: apt-get .*--download-only' "$WORK/out"
+check "... says which call was stopped" grep -q 'stopped after 602 s: apt-get .*--download-only' "$WORK/out"
 check "... and names the packages" \
     grep -q 'ERROR: zstd not installed: download not finished after 8 tries' "$WORK/out"
 printf '%s\n' slow slow slow > "$WORK/hang_download"

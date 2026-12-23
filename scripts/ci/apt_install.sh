@@ -5,8 +5,9 @@
 #
 #   sudo scripts/ci/apt_install.sh [--download-tries <n>] <package>...
 #
-# The download gets up to <n> tries (default 8) of 4 minutes, so 32 minutes: a
-# job with a timeout-minutes of less than 45 passes a smaller <n>.
+# The download gets up to <n> tries of 4 minutes. The default 8 (32 minutes)
+# suits a job with a timeout-minutes of 45; other jobs pass their own <n>,
+# which scripts/tests/test-ci-cells.py checks.
 #
 # GitHub's runner image enables Microsoft's repository. SLM-OS needs nothing
 # from it, but `apt-get update` contacts it and fails when it answers 403.

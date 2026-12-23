@@ -148,11 +148,13 @@ jobs:
       # linux-firmware-nvidia-graphics, as on a developer host). Without the
       # package CMake warns and the build succeeds with the firmware left out
       # (#1247), so it is installed here to build the firmware path. The
-      # x86-ENABLE_GSP_FIRMWARE=OFF cell builds the path without it.
+      # x86-ENABLE_GSP_FIRMWARE=OFF cell builds the path without it. It is
+      # 109 MB, and some runners download at 60 kB/s: up to 48 of the job's 60
+      # minutes (#1716).
       - name: GSP firmware (X86_64)
         if: matrix.platform == 'X86_64'
         run: |
-          sudo bash scripts/ci/apt_install.sh linux-firmware-nvidia-graphics zstd
+          sudo bash scripts/ci/apt_install.sh --download-tries 12 linux-firmware-nvidia-graphics zstd
           ls /lib/firmware/nvidia/ga107/gsp/
       - name: Tool versions
         run: |

@@ -365,9 +365,10 @@ never with apt directly: it first removes the runner image's
 them (#1549). `make test-ci-apt`, part of `host-test`, enforces this. Every
 apt call has a time limit, because some runners download at 60 to 220 kB/s and the
 109 MB GSP firmware package then takes 8 to 29 minutes (#1716). The package lists
-and the installation get three tries. The download gets eight tries of 4 minutes,
-each continuing the partial file, so the firmware still arrives at 60 kB/s;
-`test-sched-wake`, whose job limit is 30 minutes, passes `--download-tries 6`.
+and the installation get three tries. The download gets as many tries of 4 minutes,
+each continuing the partial file, as the job's limit allows (`--download-tries`):
+12 in the build cells, enough at about 38 kB/s; 8 in `qemu-test`, where the x86-64
+suite's 128 MB need 67 kB/s; and 6 in `test-sched-wake`, which needs 89 kB/s.
 Three download tries in a row that bring nothing end the step early. A step that
 gives up prints `apt_install: ERROR: <packages> not installed: <reason>`; re-running
 the job starts it on another runner.
