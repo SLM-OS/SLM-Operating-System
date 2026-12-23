@@ -95,8 +95,8 @@
  * live at once when a Lua script calls slm.shell_exec(): shell_run
  * → cmd_lua → shell_execute → the command. Under them cmd_put and
  * cmd_xput have a 16 KB data buffer on the stack (#1703). The
- * deepest use measured at a file write is 84,640 bytes (`xput
- * chunk` from Lua); a script that nests or recurses adds to it.
+ * deepest use measured is 90,416 bytes (`put` and `xput` from Lua
+ * over SSH, ARM64); a script that nests or recurses adds to it.
  *
  * BSS cost lands in the TCP session rings (16 KB tx + 256 KB rx
  * per session × 16 sessions; see shell_io_tcp.c).
