@@ -4,7 +4,7 @@
  *
  * The bulk of the coverage lives Rust-side (`rust_model_swap_test`)
  * because the runtime owns both the embedded MNIST ONNX bytes and
- * the WeightLease type that pins the safety invariant we need to
+ * the ModelLease type that pins the safety invariant we need to
  * exercise. This C-side suite calls into the Rust self-test and
  * adds a few FFI boundary checks on the C side that the Rust test
  * can't easily express.

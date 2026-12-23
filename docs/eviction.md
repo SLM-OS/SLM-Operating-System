@@ -416,9 +416,11 @@ the consult, the chosen block can change before it is freed. Each
 candidate's slot generation is captured in the same locked pass as the
 snapshot, and the victim is freed with that generation, so a block
 freed and reallocated in the window fails with `StaleHandle`. A block
-`share`d in the window (a `WeightLease` on another CPU) keeps its
-generation, so `refcount <= 1` is re-checked as well; freeing it would
-consume the sharer's reference. A stale victim is dropped and the
+`share`d or pinned in the window (an inference on another CPU) keeps its
+generation, so `is_evictable` is re-checked as well; freeing it would
+consume the sharer's reference. A block is evictable when it has a single
+reference and no pin. An inference pins its blocks, because after a swap or
+unload its own reference is the only one left (#1694). A stale victim is dropped and the
 policy is consulted again over the rest, up to 4 times, after which
 the allocation is simply retried. Only a reclaim that actually freed a
 slot counts in `evictions_total` and reaches `notify_eviction`.
