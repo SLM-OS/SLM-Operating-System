@@ -2261,10 +2261,11 @@ static void start_busy_task(bool yields)
  * hold, whether the task ended or was killed in the middle of a look. `round`:
  * how many busy periods came right before this one. Each doubles the hold.
  *
- * Judges nothing and sets `disturbed` if a CPU with nothing to do began a busy
- * period since setup_busy() (#1759), and does nothing once that is set. Only the
- * wait instruction counts as idle, so a virtual CPU that the host takes away
- * outside of it has a load, which raises the clocks and doubles the next hold.
+ * If the clocks rose, but the busy task did not begin this period, or it was not
+ * the only one, sets `disturbed` and judges nothing else (#1759). Does nothing
+ * once that is set. Only the wait instruction counts as idle, so a virtual CPU
+ * that the host takes away outside of it has a load, which raises the clocks and
+ * doubles the next hold.
  * The same can shorten the time to the rise, which is not checked here:
  * test_busy_window() has the length of a window, on counts of its own. */
 static bool disturbed;
