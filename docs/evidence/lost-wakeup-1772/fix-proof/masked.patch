@@ -1,0 +1,206 @@
+diff --git a/kernel/ipc/pi_mutex.c b/kernel/ipc/pi_mutex.c
+index fa9db95e..5cff3ec6 100644
+--- a/kernel/ipc/pi_mutex.c
++++ b/kernel/ipc/pi_mutex.c
+@@ -261,9 +261,15 @@ bool pi_mutex_held_by_self(pi_mutex_t *mutex)
+  * and directly given ownership of the mutex (hand-off) so it doesn't
+  * need to re-acquire. This avoids a thundering-herd wake.
+  */
++#include "timer.h"                          /* SCRATCH */
++extern struct task *volatile lw_target;     /* SCRATCH */
++extern volatile uint64_t lw_t[3];           /* SCRATCH */
++
+ void pi_mutex_unlock(pi_mutex_t *mutex)
+ {
+-    irq_flags_t flags = spin_lock_irqsave(&mutex->guard);
++    irq_flags_t flags = irq_save(); /* SCRATCH: split to stamp the masking */
++    const uint64_t lw_a = timer_get_count();
++    spin_lock(&mutex->guard);
+ 
+     struct task *owner = mutex->owner;
+ 
+@@ -342,10 +348,16 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
+          * mutex and is READY on no queue, and an unlocker killed and
+          * preempted here would never queue it. */
+         spin_unlock(&mutex->guard);
++        const uint64_t lw_b = timer_get_count(); /* SCRATCH */
+ 
+         /* Re-add the woken task to the run queue it ran from, or to another
+          * CPU's if that CPU stopped and the task is not pinned to it. */
+         scheduler_wake_task_on(best, best->assigned_cpu);
++        if (best == lw_target) { /* SCRATCH */
++            lw_t[2] = timer_get_count();
++            lw_t[1] = lw_b;
++            lw_t[0] = lw_a;
++        }
+         irq_restore(flags);
+     } else {
+         /* No waiters — just release. */
+diff --git a/kernel/sched/task_sleep.c b/kernel/sched/task_sleep.c
+index ec71573a..bac0cd80 100644
+--- a/kernel/sched/task_sleep.c
++++ b/kernel/sched/task_sleep.c
+@@ -324,6 +324,9 @@ void task_sleep_link_running_for_test(struct task *t, uint64_t deadline)
+ }
+ #endif
+ 
++struct task *volatile lw_target;    /* SCRATCH */
++volatile uint64_t lw_t[3];          /* SCRATCH: masked, unlocked, restored */
++
+ void task_sleep_wake(struct task *t)
+ {
+     if (!t) {
+@@ -332,7 +335,9 @@ void task_sleep_wake(struct task *t)
+ 
+     bool removed = false;
+ 
+-    irq_flags_t flags = spin_lock_irqsave(&sleep_queue_lock);
++    irq_flags_t flags = irq_save(); /* SCRATCH: split to stamp the masking */
++    const uint64_t lw_a = timer_get_count();
++    spin_lock(&sleep_queue_lock);
+ 
+     /* Walk the singly-linked sleep_queue looking for `t`. */
+     struct task **link = &sleep_queue_head;
+@@ -378,9 +383,15 @@ void task_sleep_wake(struct task *t)
+     /* Interrupts stay masked until `t` is queued (#1772): it is READY on no
+      * queue, and a waker killed and preempted here would never queue it. */
+     spin_unlock(&sleep_queue_lock);
++    const uint64_t lw_b = timer_get_count(); /* SCRATCH */
+     if (removed) {
+         scheduler_wake_task(t);
+     }
++    if (removed && t == lw_target) { /* SCRATCH */
++        lw_t[2] = timer_get_count();
++        lw_t[1] = lw_b;
++        lw_t[0] = lw_a;
++    }
+     irq_restore(flags);
+ }
+ 
+diff --git a/kernel/tests/test_sched_lifecycle.c b/kernel/tests/test_sched_lifecycle.c
+index 103e1c78..1aff2413 100644
+--- a/kernel/tests/test_sched_lifecycle.c
++++ b/kernel/tests/test_sched_lifecycle.c
+@@ -3361,6 +3361,114 @@ static void test_kill_waker_of_sleeper(void) { kw_run(false); }
+ static void test_kill_waker_of_mutex_waiter(void) { kw_run(true); }
+ #endif /* CONFIG_RACE_INJECT */
+ 
++/* ==== #1772 scratch: how long a wake keeps interrupts masked ==== */
++#define LW_WAKES 1000u
++extern struct task *volatile lw_target;
++extern volatile uint64_t lw_t[3];
++static pi_mutex_t lw_m;
++static volatile uint32_t lw_stop, lw_mutex_turn;
++
++static void lw_waiter(void *arg)
++{
++    const bool mutex = arg != NULL;
++    while (!S3_LD(&lw_stop)) {
++        if (mutex) {
++            pi_mutex_lock(&lw_m);
++            pi_mutex_unlock(&lw_m);
++            S3_ST(&lw_mutex_turn, 0u);
++            while (!S3_LD(&lw_mutex_turn) && !S3_LD(&lw_stop)) {
++                task_sleep_ms(1);
++            }
++        } else {
++            task_sleep_ms(600000u);
++        }
++    }
++}
++
++static void lw_measure(const char *what, bool mutex, bool pinned)
++{
++    static uint32_t before[LW_WAKES], after[LW_WAKES];
++    uint32_t n = 0;
++    S3_ST(&lw_stop, 0u);
++    S3_ST(&lw_mutex_turn, 0u);
++    pi_mutex_init(&lw_m);
++    if (mutex) {
++        pi_mutex_lock(&lw_m);
++    }
++    struct task *w = task_create("lw_w", lw_waiter, mutex ? (void *)1 : NULL);
++    TEST_ASSERT_NOT_NULL(w);
++    struct sched_test_held held = sched_test_hold(w);
++    if (pinned) {
++        task_set_affinity(w, 3);
++    }
++    (void)scheduler_add_task_to_cpu(w, 3);
++    for (uint32_t i = 0; i < LW_WAKES; i++) {
++        const uint8_t want = mutex ? TASK_WAIT_PI_MUTEX : TASK_WAIT_SLEEP;
++        bool in;
++        S3_YIELD_UNTIL(in, S3_LD(&w->state) == TASK_BLOCKED && w->wait_kind == want &&
++                       !S3_LD(&w->on_cpu), 2000000u);
++        if (!in) {
++            break;
++        }
++        lw_target = w;
++        if (mutex) {
++            pi_mutex_unlock(&lw_m);
++        } else {
++            task_sleep_wake(w);
++        }
++        lw_target = NULL;
++        before[n] = (uint32_t)(lw_t[1] - lw_t[0]);
++        after[n++] = (uint32_t)(lw_t[2] - lw_t[0]);
++        if (mutex) {
++            bool turn;
++            S3_YIELD_UNTIL(turn, S3_LD(&lw_mutex_turn) == 0, 2000000u);
++            pi_mutex_lock(&lw_m);
++            S3_ST(&lw_mutex_turn, 1u);
++            (void)turn;
++        }
++    }
++    S3_ST(&lw_stop, 1u);
++    if (mutex) {
++        pi_mutex_unlock(&lw_m);
++    }
++    task_sleep_wake(w);
++    sleep_ms(50);
++    sched_test_release(held);
++
++    const uint64_t f = timer_get_frequency();
++    uint64_t sb = 0, sa = 0, mb = 0, ma = 0;
++    uint32_t over = 0;
++    for (uint32_t i = 0; i < n; i++) {
++        sb += before[i];
++        sa += after[i];
++        mb = before[i] > mb ? before[i] : mb;
++        ma = after[i] > ma ? after[i] : ma;
++        over += after[i] * 1000000ull / f >= 10u ? 1u : 0u;
++    }
++    n = n ? n : 1u;
++    uart_printf("  masked %s (%s): n=%u before: mean=%lu max=%lu ns | after: mean=%lu max=%lu ns, "
++                "10 us or longer=%u\n", what, sched_get_policy(), n,
++                (unsigned long)(sb * 1000000000ull / f / n), (unsigned long)(mb * 1000000000ull / f),
++                (unsigned long)(sa * 1000000000ull / f / n), (unsigned long)(ma * 1000000000ull / f),
++                over);
++    TEST_ASSERT_EQUAL_UINT32(LW_WAKES, n);
++}
++
++static void test_lw_masked(void)
++{
++    static const char *const policies[] = { "heuristic", "ai_mlp" };
++    const struct sched_policy_ops *old = sched_find_policy(sched_get_policy());
++    for (uint32_t i = 0; i < 2u; i++) {
++        const struct sched_policy_ops *p = sched_find_policy(policies[i]);
++        if (p && sched_set_policy(p) == 0) {
++            lw_measure("sleeper, pinned", false, true);
++            lw_measure("sleeper, any CPU", false, false);
++            lw_measure("mutex", true, false);
++        }
++    }
++    (void)sched_set_policy(old);
++}
++
+ int test_suite_sched_lifecycle(void)
+ {
+     UnityBegin("Migration and Task Lifecycle (S3, #1241 #1147)");
+@@ -3391,6 +3499,7 @@ int test_suite_sched_lifecycle(void)
+     RUN_TEST(test_not_running_cpu_refuses_pin);
+     RUN_TEST(test_not_running_cpu_gets_no_rebalanced_task);
+     RUN_TEST(test_not_running_cpu_wakeups);
++    RUN_TEST(test_lw_masked);
+ #if defined(CONFIG_RACE_INJECT)
+     RUN_TEST(test_kill_before_block);
+     RUN_TEST(test_migrate_blocked_hint_vs_wake);

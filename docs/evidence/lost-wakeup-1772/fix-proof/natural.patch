@@ -1,0 +1,59 @@
+diff --git a/kernel/tests/test_cpu_par.c b/kernel/tests/test_cpu_par.c
+index 94371af35..fa13668d3 100644
+--- a/kernel/tests/test_cpu_par.c
++++ b/kernel/tests/test_cpu_par.c
+@@ -1178,6 +1178,46 @@ static void test_next_caller_with_a_stuck_worker(void)
+     expect_pool_works(WORKER_CPU);
+ }
+ 
++/* ==== #1772 scratch, not for the PR ==== */
++static void test_lw_natural(void)
++{
++    NEED_CPUS(4u);
++    static uint32_t runs, lost_total, stalls;
++    for (uint32_t i = 0; i < 50u; i++) {
++        uint64_t t0 = timer_get_count();
++        expect_pool_works(WORKER_CPU);
++        while (!(cpu_par_asleep_for_test(2u) && cpu_par_asleep_for_test(3u)) && !past(t0, 3000u)) {
++            task_sleep_ms(1);
++        }
++        if (!(cpu_par_asleep_for_test(2u) && cpu_par_asleep_for_test(3u))) {
++            stalls++;
++            uart_printf("  natural: run %u: not asleep after 3 s: w2=%d/%d w3=%d/%d (flag/task state)\n",
++                        runs, (int)cpu_par_asleep_for_test(2u), (int)cpu_par_worker_for_test(2u)->state,
++                        (int)cpu_par_asleep_for_test(3u), (int)cpu_par_worker_for_test(3u)->state);
++        }
++        runs++;
++        start_held_caller(HOLD_SPIN, 90u);
++        const int rc = task_kill(caller.task, caller.generation);
++        hold.release = true;
++        (void)cpu_par_stop_dead_loop(5000u);
++        hold.mode = HOLD_NONE;
++        struct task *w = cpu_par_worker_for_test(3u);
++        t0 = timer_get_count();
++        while (w && w->state == TASK_READY && w->in_transit && sched_test_find_queued(w) < 0 &&
++               !past(t0, 1000u)) {
++            task_sleep_ms(1);
++        }
++        if (w && past(t0, 1000u)) {
++            lost_total++;
++            uart_printf("  natural: worker lost in run %u, caller kill rc=%d\n", runs, rc);
++            scheduler_add_task(w);
++        }
++    }
++    uart_printf("  natural: %u lost, %u stalls in %u runs\n", lost_total, stalls, runs);
++    TEST_ASSERT_EQUAL_UINT32(0u, lost_total + stalls);
++}
++/* ==== end of #1772 scratch ==== */
++
+ #if defined(CONFIG_RACE_INJECT)
+ /* The caller is killed after it took the `asleep` of the first worker it
+  * wakes, before the wake (#1772). The worker must still be woken: it is back
+@@ -1748,6 +1788,7 @@ int test_suite_cpu_par(void)
+     RUN_TEST(test_worker_refused_by_its_cpu);
+     RUN_TEST(test_stop_dead_loop_during_a_takeover);
+     RUN_TEST(test_next_caller_with_a_stuck_worker);
++    RUN_TEST(test_lw_natural);
+ #if defined(CONFIG_RACE_INJECT)
+     RUN_TEST(test_caller_killed_while_it_wakes_a_worker);
+ #endif

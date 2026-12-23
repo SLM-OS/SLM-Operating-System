@@ -1150,7 +1150,10 @@ A new kind of wait needs all of these:
    no queue. If the waker was killed meanwhile it never runs again and the task
    is lost: no CPU can run it, a kill of it gives up after 1 s, and a mutex
    handed to it stays locked (#1772, until then in `task_sleep_wake()` and
-   `pi_mutex_unlock()`). Do not touch the task after the add.
+   `pi_mutex_unlock()`). The masked stretch is 300 to 900 instructions, or about
+   185,000 when the `ai_mlp` policy picks the CPU
+   ([measured in QEMU](evidence/lost-wakeup-1772/README.md)). Do not touch the
+   task after the add.
 6. **An object that outlives its waiters:** refuse to destroy it while the list
    is not empty, as `msg_queue_destroy()` does (`IPC_ERR_BUSY`).
 
