@@ -1,0 +1,7 @@
+s2-main sha 4215b686 ['main']
+load ok 44.1
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+  main: not counted: 44.945 tok/s, ttft 1341 ms
+  main: [44.936, 44.943, 44.933, 44.94, 44.931] mean 44.937; ttft [1341, 1341, 1341, 1341, 1444]
+temperatures 31.2 - 40.0 words {'0x0 (now: none; since boot: none)'}
+DONE

@@ -9,6 +9,7 @@
 
 #include "fault_dump.h"
 #include "config.h"
+#include "cpu_par.h"
 #include "smp.h"
 #include "spinlock.h"
 #include "timer.h"
@@ -28,7 +29,7 @@ static bool dump_line_start[MAX_CPUS];
 static bool dump_uart_held[MAX_CPUS];
 static fault_dump_entry_t dump_entry[MAX_CPUS];
 
-#if defined(FAULT_DUMP_SELFTEST)
+#if defined(FAULT_DUMP_SELFTEST) && !defined(PLATFORM_X86_64)
 volatile uint32_t fault_dump_selftest_stop_cpu;
 static uint32_t selftest_lines;
 #endif
@@ -214,6 +215,9 @@ void fault_dump_end(void)
         fault_dump_lock_release(&dump_lock, me);
     }
     if (hw) {
+        /* Every caller halts this CPU next, so its task never continues: a
+         * loop that waits for this CPU's worker need not wait (#1170). */
+        cpu_par_cpu_lost();
         __atomic_fetch_and(&fault_dump_cpus, ~bit, __ATOMIC_ACQ_REL);
         __atomic_fetch_add(&dumps_completed, 1u, __ATOMIC_RELEASE);
     } else {
@@ -300,7 +304,7 @@ void fault_dump_putc(char c)
         if (dump_entry[me] == FAULT_DUMP_ACQUIRED) {
             dump_lock.progress = timer_get_count();
         }
-#if defined(FAULT_DUMP_SELFTEST)
+#if defined(FAULT_DUMP_SELFTEST) && !defined(PLATFORM_X86_64)
         if (fault_dump_selftest_stop_cpu == me + 1u &&
             ++selftest_lines >= FAULT_DUMP_SELFTEST_STOP_LINES) {
             for (;;) {

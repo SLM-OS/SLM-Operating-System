@@ -1,0 +1,28 @@
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222151605, sha dddced48)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+prompt after the kill in prefill: same text
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+kill in prefill ->  happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\\n<|im_start|>assistant\\n"\r\n'
+  prompt after it: same text
+kill in decode -> end|>\\n<|im_start|>assistant\\n"\r\nVirtual memory is a memory management technique that allows an operating system to give every process its own private address space.'
+  prompt after it: same text
+slm threads
+workers  : 5 alive, 5 asleep, up to 6 CPUs per step, wait=spin
+steps    : 1255 threaded, 0 found the pool taken, 123966999 us in all
+loops    : 280555 shared, 0 posts taken back, 0 redone, 398034 us waiting for workers
+tasks    : 0 created, 0 failed, 3771 wakes, 0 naps, 0 pools reclaimed
+caller   : 20270173 chunks
+CPU 1    : 19759067 chunks, 117383918 us working, 6487758 us waiting awake
+CPU 2    : 19717136 chunks, 117378490 us working, 6489705 us waiting awake
+CPU 3    : 19730514 chunks, 117374848 us working, 6497293 us waiting awake
+CPU 4    : 0 chunks, 0 us working, 0 us waiting awake
+CPU 5    : 0 chunks, 0 us working, 0 us waiting awake
+slmos> 
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+--gpu on: tok/s [53.844, 53.83, 53.843] mean 53.839 ttft ms [77, 77, 77] tokens 64 texts identical | first image: same text
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 17957 us/token
+slmos> 
+RC=0

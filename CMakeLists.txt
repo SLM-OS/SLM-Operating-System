@@ -1000,6 +1000,7 @@ set(KERNEL_SOURCES
     kernel/src/shell_clocks.c
     kernel/src/shell_exec.c
     kernel/src/kill_defer.c
+    kernel/src/cpu_par.c
     kernel/src/input_wait.c
     kernel/src/shell_component.c
     kernel/src/shell_top.c
@@ -1234,6 +1235,7 @@ set(TEST_SOURCES
     kernel/tests/test_lua_task_kill.c
     kernel/tests/test_cpu_boost.c
     kernel/tests/test_prompt_kill.c
+    kernel/tests/test_cpu_par.c
     kernel/tests/test_input_wait.c
     kernel/tests/test_model_engine.c
     kernel/tests/test_gpu.c

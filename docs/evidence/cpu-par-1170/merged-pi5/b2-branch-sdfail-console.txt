@@ -1,0 +1,145 @@
+##### 2026-12-22T10:21:48.265Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos> 
+##### 2026-12-22T10:21:48.335Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:21:48.357Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:21:48.396Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:22:22.160Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T10:22:22.731Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:22.765Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:22.781Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:22:24.858Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T10:22:25.410Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:25.440Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:25.461Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:22:27.532Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T10:22:28.092Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:28.122Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:28.141Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:22:30.383Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T10:22:30.932Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:30.942Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:30.953Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:22:33.050Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T10:22:33.612Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:33.645Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:33.667Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:22:35.882Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T10:22:36.441Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:36.471Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:36.491Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:22:38.603Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100724, sha 913a45c9)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T10:22:39.161Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:39.192Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:22:39.214Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
