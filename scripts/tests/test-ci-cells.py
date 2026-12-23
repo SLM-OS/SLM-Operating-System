@@ -123,7 +123,8 @@ class Workflow(unittest.TestCase):
         entries = re.findall(r"^          - id: (\S+)\n((?:            \S.*\n|          *#.*\n)*)", job, re.M)
         ids = [i for i, _ in entries]
         self.assertEqual(ids, ["qemu-test-default", "qemu-test-NET_SSHD=ON",
-                               "qemu-test-steal-races", "qemu-test-X86_64"])
+                               "qemu-test-steal-races", "qemu-test-board-config",
+                               "qemu-test-X86_64"])
         for i, body in entries:
             for key in ("make_args", "qemu", "packages"):
                 self.assertRegex(body, rf"(?m)^            {key}: ", f"{i} has no {key}")
@@ -133,6 +134,8 @@ class Workflow(unittest.TestCase):
             "qemu-test-default": ['""'],
             "qemu-test-NET_SSHD=ON": ['"NET_SSHD=ON RUNTIME_TEST=OFF"'],
             "qemu-test-steal-races": ['"STEAL_RACES=ON"'],
+            # The scheduler options Pi 5 and Jetson ship (#1702).
+            "qemu-test-board-config": ['"AI_SCHED=ON WORK_STEALING=ON RUNTIME_TEST=OFF"'],
             "qemu-test-X86_64": ['"PLATFORM=X86_64"']})
         x86 = dict(entries)["qemu-test-X86_64"]
         self.assertIn("qemu: qemu-system-x86_64\n", x86)

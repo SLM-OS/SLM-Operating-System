@@ -26,7 +26,6 @@
 #define NET_HTTP_TMP_SUBPATH "/.http_get.part"
 #define NET_HTTP_BAK_SUBPATH "/.http_get.bak"
 #define NET_HTTP_OVERALL_TIMEOUT_MS 40000U
-#define NET_HTTP_CONTENT_LEN_UNKNOWN 0xFFFFFFFFU
 
 struct net_http_download {
     struct lfs_mount *mnt;
@@ -182,6 +181,21 @@ int net_http_parse_sha256_hex(const char *hex,
     return NET_OK;
 }
 
+static bool status_is_success(uint32_t status)
+{
+    return status >= 200U && status < 300U;
+}
+
+const char *net_http_failure_reason(const struct net_http_get_result *result)
+{
+    /* With an error status, that status is the reason. */
+    if (result->httpc_result == (int)HTTPC_RESULT_ERR_TRANSFER_CODING &&
+        status_is_success(result->http_status)) {
+        return "the server sent a chunked (transfer-coded) reply, which is not supported";
+    }
+    return NULL;
+}
+
 static void http_result_cb(void *arg, httpc_result_t httpc_result,
                            u32_t rx_content_len, u32_t srv_res, err_t err)
 {
@@ -196,8 +210,7 @@ static void http_result_cb(void *arg, httpc_result_t httpc_result,
     dl->result.bytes_received = rx_content_len;
     dl->result.httpc_result = (int)httpc_result;
     dl->result.lwip_err = (int)err;
-    dl->success = (httpc_result == HTTPC_RESULT_OK) &&
-                  (srv_res >= 200U) && (srv_res < 300U);
+    dl->success = (httpc_result == HTTPC_RESULT_OK) && status_is_success(srv_res);
 }
 
 static err_t http_headers_done_cb(httpc_state_t *connection, void *arg,

@@ -124,7 +124,8 @@ extern bool (*volatile lua_slm_alloc_fail_for_test)(void);
  * Message subscriptions (#207):
  *   slm.msg_subscribe(topic, fn)      - Register callback, returns handle or nil
  *   slm.msg_unsubscribe(handle)       - Remove subscription, returns bool
- *   slm.msg_drain()                   - Manually dispatch pending callbacks
+ *   slm.msg_drain()                   - Manually dispatch pending callbacks;
+ *                                       delivers nothing inside a callback
  *
  * Extended model:
  *   slm.model_list()                  - Array of loaded models

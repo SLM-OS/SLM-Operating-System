@@ -546,8 +546,8 @@ build with lockdep on (above). At `602a5e55` the ARM64 suite held 119 suites
 and 2,870 tests, x86-64 76 suites and 1,771 tests (`docs/results.md`). CI is
 a GitHub Actions workflow on pull requests to `main`, nightly and by hand
 (#1251): its build cells build every platform × option and only report, and
-its `qemu-test` job runs `make test` (QEMU ARM64, default, `NET_SSHD=ON` and
-`STEAL_RACES=ON`; QEMU x86-64 since #1616), where a test failure fails the run (#1375); `test-sched-wake` gates the
+its `qemu-test` job runs `make test` (QEMU ARM64, default, `NET_SSHD=ON`,
+`STEAL_RACES=ON` and, since #1702, `AI_SCHED=ON WORK_STEALING=ON`; QEMU x86-64 since #1616), where a test failure fails the run (#1375); `test-sched-wake` gates the
 forced cross-CPU wake tests the same way (#1396). The fuller local sweep is `/ci`
 (`.claude/commands/ci.md`). Hardware verification stays in lab sessions,
 through labctl. The test kernel takes a test filter and a

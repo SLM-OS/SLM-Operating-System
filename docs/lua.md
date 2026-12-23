@@ -199,8 +199,23 @@ A topic is at most 15 characters and a payload at most 511 bytes. A topic that
 ends in `*` subscribes to every topic with that prefix, for example
 `"tel.*"`. Callbacks don't run concurrently with the script: they run inside
 `msg_drain`, `yield`, `sleep`, `read_line` and `try_getc`. A callback error is
-logged and the next message is handled. All Lua states together can hold 32
-subscriptions (`LUA_MSG_MAX_SUBS`).
+logged and the next message is handled. If the Lua heap is too full to pass a
+message to a callback, that callback misses it, with the same log line. All Lua
+states together can hold 32 subscriptions (`LUA_MSG_MAX_SUBS`).
+
+A callback may call any of these functions, `yield` and `sleep` included. They
+do their own work, but deliver nothing: no other callback of the same script
+runs until the current one has returned (#1697). Messages that arrive meanwhile
+wait and are delivered next, unless the callback runs longer than the 5 s that a
+publisher waits for room in the mailbox: then its message is dropped and not
+counted. It follows that:
+
+- a callback must not wait for a message that another callback receives; that
+  wait never ends;
+- a message is acknowledged when its last callback has returned, so a callback
+  that sleeps keeps the publisher waiting too;
+- a callback that publishes to its own topic does not get that message, and the
+  returned number does not count it: the mailbox still holds the current one.
 
 `msg_publish` waits for every other subscriber: up to 5 s for room in its
 mailbox and up to 5 s for its acknowledgement. It does not wait for a
@@ -372,11 +387,13 @@ These functions exist only in builds with networking.
 | `slm.telemetryd_start([port])` | admin | Start the telemetry feed (default port 2325); status code |
 | `slm.telemetryd_stop()` | admin | `true` if it was running |
 | `slm.telemetryd_kick(id)` | admin | Close a session; `true` if found |
-| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table or `nil` |
+| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table, or `nil` and a message |
 
 `peer_ip` is an integer in network byte order. The `http_get` table has
 `{status, bytes_received, content_length, httpc_result, lwip_err,
-hash_checked, hash_verified, sha256, dest}`.
+hash_checked, hash_verified, sha256, dest}`. A `content_length` of
+`0xFFFFFFFF` means that the server gave none; only the hash then shows that
+the file is complete ([`networking.md`](networking.md#http)).
 
 ### Hailo NPU
 

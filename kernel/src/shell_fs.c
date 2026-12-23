@@ -55,10 +55,7 @@ static int report_close_error(const char *cmd, const char *path, int err)
 /* Close a held xput fd if any, then zero the session-specific
  * upload state. Safe to call when no fd is open (the close path
  * is gated on `mnt` being non-NULL — which is the authoritative
- * "fd is held" signal; do NOT use `fd < 0` as a sentinel because
- * encode_file_handle in littlefs_slm.c packs the generation into
- * bits 16-31, so any handle with `gen & 0x8000` is negative when
- * interpreted as a signed int even though it's perfectly valid).
+ * "fd is held" signal; test that one everywhere, not `fd`).
  * Used by `xput begin` (reset before re-init), `xput abort`
  * (explicit teardown), `xput finish` (post-validation cleanup),
  * and `shell_xput_session_close_for` (session-free defensive
@@ -1571,8 +1568,18 @@ int cmd_mv(int argc, char *argv[])
 
     int err = littlefs_rename(src_mnt, src_subpath, dst_subpath);
     if (err < 0) {
+        /* LFS_ERR_INVAL has more than one cause; an unmount is another. */
+        const size_t src_len = strlen(src_subpath);
         if (err == LFS_ERR_NOENT) {
             shell_printf("mv: %s: No such file or directory\r\n", src_resolved);
+        } else if (err == LFS_ERR_INVAL && strcmp(src_subpath, "/") == 0) {
+            shell_printf("mv: %s: Cannot move the root of a mount\r\n", src_resolved);
+        } else if (err == LFS_ERR_INVAL && strcmp(dst_subpath, "/") == 0) {
+            shell_printf("mv: %s: Cannot replace the root of a mount\r\n", dst_resolved);
+        } else if (err == LFS_ERR_INVAL &&
+                   strncmp(dst_subpath, src_subpath, src_len) == 0 &&
+                   dst_subpath[src_len] == '/') {
+            shell_printf("mv: %s: Cannot move a directory into itself\r\n", src_resolved);
         } else {
             shell_printf("mv: Failed (error %d)\r\n", err);
         }
