@@ -10,6 +10,11 @@ Figures marked **(measured)** come from [`../results.md`](../results.md) or
 measured for it, and SLM-OS has no figure yet for a system call or for IPC
 between user-mode tasks.
 
+**Note, 2026-12-23.** The Jetson GPU speeds and energy per token quoted here are
+the ones published when this was written. The GPU program has become faster since
+([current figures](../results.md#language-model-inference-against-linux-jetson)),
+so stage 3's stop rule needs a new base, measured when that stage starts.
+
 ## Context
 
 The README's largest limit is "No isolation yet": models, the shell and drivers
@@ -469,6 +474,13 @@ stage 5 before stage 4.
 The README's limit stays for that platform until a separate decision.
 
 ### 5. Effect on the README's claims
+
+The table uses the README's figures from before 2026-12-23. Since then the GPU
+speed changes and the clock governor (#39) lowered energy per token on that
+Jetson to 0.480 J, 12-13 % below llama.cpp and Ollama, and idle power to 6.6 W, so
+that lead is less at risk than the table says. The stop rule of stage 3 should
+use the figures current when stage 3 starts
+([results](../results.md#power-and-energy)).
 
 | README claim **(measured)** | After all stages **(estimate)** |
 |---|---|
