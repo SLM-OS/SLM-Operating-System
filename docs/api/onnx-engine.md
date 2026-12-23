@@ -197,14 +197,15 @@ pub struct Tensor {
     pub data: *const f32,
     pub shape: [u32; MAX_DIMS],
     pub ndim: u8,
-    pub elem_type: TensorElemType,   // Float32, Float16, Int8
+    pub elem_type: TensorElemType,   // Float32, Float16, Int8, Int64
     pub quant: QuantParams,          // scale, zero_point (INT8)
 }
 ```
 
 A non-owning view into weight or workspace memory. Constructors: `new` (FP32),
-`new_fp16`, `new_int8(data, shape, scale, zero_point)`. The loader converts
-FP16 ONNX weights to FP32, so the graph walk sees FP32.
+`new_fp16`, `new_int8(data, shape, scale, zero_point)`, `new_int64` (Reshape
+targets). The loader converts FP16 ONNX weights to FP32, so the graph walk
+computes on FP32.
 
 ### CPU kernels (`runtime/src/inference/ops.rs`)
 
@@ -248,4 +249,4 @@ and `launch` verbs (not covered here)
 | `model pools` | pool statistics ([`../model-memory.md`](../model-memory.md)) |
 | `model gpu`, `model engines`, `model profile` | GPU status, engines, profiler |
 
-*Last updated: 8 December 2026*
+*Last updated: 22 December 2026*
