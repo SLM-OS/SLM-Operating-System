@@ -77,23 +77,31 @@ static void test_model_count_after_init(void)
 /*
  * #1700: an initializer that declares more elements than it carries is
  * refused at load. y = MatMul(x, w), x is [1, 1], w is FP32 with one value;
- * dim is the first dimension of w ([dim, 1]). The host tests in
- * runtime/src/loader/registry.rs cover the other cases.
+ * dim is the first dimension of w ([dim, 1]), field the TensorProto field that
+ * holds the value. The host tests in runtime/src/loader/registry.rs cover the
+ * other cases.
  */
-static int load_matmul_model(uint8_t dim)
+enum { ONNX_FLOAT_DATA = 4, ONNX_RAW_DATA = 9, ONNX_EXTERNAL_DATA = 13 };
+
+static int load_matmul_model_from(uint8_t dim, uint8_t field)
 {
     const uint8_t onnx[] = {
         0x3A, 0x4E,                                     /* graph */
         0x0A, 0x11, 0x0A, 0x01, 'x', 0x0A, 0x01, 'w',   /* node */
         0x12, 0x01, 'y', 0x22, 0x06, 'M', 'a', 't', 'M', 'u', 'l',
         0x2A, 0x0F, 0x08, dim, 0x08, 0x01, 0x10, 0x01,  /* initializer w */
-        0x22, 0x04, 0x00, 0x00, 0x80, 0x3F, 0x42, 0x01, 'w',
+        (uint8_t)(field << 3 | 2), 0x04, 0x00, 0x00, 0x80, 0x3F, 0x42, 0x01, 'w',
         0x5A, 0x13, 0x0A, 0x01, 'x', 0x12, 0x0E, 0x0A, 0x0C, 0x08, 0x01,
         0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x01,
         0x62, 0x13, 0x0A, 0x01, 'y', 0x12, 0x0E, 0x0A, 0x0C, 0x08, 0x01,
         0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x01,
     };
     return rust_model_load("shape_test", onnx, sizeof(onnx));
+}
+
+static int load_matmul_model(uint8_t dim)
+{
+    return load_matmul_model_from(dim, ONNX_FLOAT_DATA);
 }
 
 static void test_model_load_shape_mismatch(void)
@@ -117,6 +125,23 @@ static void check_matmul_model(int idx)
     TEST_ASSERT_EQUAL_INT(1, rust_infer((uint32_t)idx, (const void *)&two, 1,
                                         (void *)&y, 1));
     TEST_ASSERT_EQUAL_HEX32(two, y);
+}
+
+/*
+ * #1726: raw_data is field 9. It was read from field 13, external_data, so such
+ * a model loaded and its inference failed.
+ */
+static void test_model_load_raw_data(void)
+{
+    int idx = load_matmul_model_from(1, ONNX_RAW_DATA);
+
+    TEST_ASSERT_TRUE(idx >= 0);
+    check_matmul_model(idx);
+    TEST_ASSERT_EQUAL_INT(0, rust_model_unload((uint32_t)idx));
+
+    TEST_ASSERT_EQUAL_INT(-1, load_matmul_model_from(2, ONNX_RAW_DATA));
+    TEST_ASSERT_EQUAL_INT(-2, load_matmul_model_from(1, ONNX_EXTERNAL_DATA));
+    TEST_ASSERT_EQUAL_UINT32(0, rust_model_count());
 }
 
 /*
@@ -183,6 +208,7 @@ int test_suite_model_loader(void)
     RUN_TEST(test_model_unload_invalid_index);
     RUN_TEST(test_model_count_after_init);
     RUN_TEST(test_model_load_shape_mismatch);
+    RUN_TEST(test_model_load_raw_data);
     RUN_TEST(test_model_infer_zero_dimension);
 
     failures += UnityEnd();
