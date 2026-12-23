@@ -332,7 +332,7 @@ independent of `PLATFORM`:
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 | `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the retries; an `apt-get` that hangs is stopped and retried, and a package left half installed is repaired or fails the step (#1716); also fails when a workflow or `scripts/ci` script calls apt directly |
-| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616); each job's `--download-tries` fit its time limit (#1716) |
+| `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616); each job's `--download-tries` fit its time limit (#1716); `scripts/check-el0-preempt-hook.py` reports a kernel whose `el0_irq` or `el0_fiq` does not preempt, and the build cells run it on every Pi 5 and Jetson kernel (#1673) |
 | `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; the Makefile hands both platforms' runs to the script, checked by whole lines so an ignored exit status fails (#1630); and `make test-task-current-ri`, run with the fake QEMU, fails when its tests did not run or were ignored (#1629) |
 | `test-qemu-slot` | the host-wide limit on `make test`'s QEMU runs (`scripts/qemu-slot.sh`, `TEST_CONCURRENCY`), with a fake QEMU and its own lock directory: never more than the limit at once, the wait is outside the timeout and says so, 0 turns it off, a QEMU that outlives its recipe keeps the slot, a recipe whose `make` was killed stops waiting, bad values stop the run; and the four Makefile recipe lines that start `make test`'s QEMUs take a slot (a new one has to be added to the check) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
@@ -1076,6 +1076,25 @@ the full suite, or a `TEST_FILTER` that names them, runs them too. A
 `BOOT_TESTS_HW_SET=ON` kernel does not: it has only the coherency and
 integration suites. On a Jetson kernel with `JETSON_HW_TICK=OFF` they are
 ignored, because no timer interrupt reaches the kernel there.
+
+### Preemption of EL0 code (#1673)
+
+`kernel/tests/test_el0_preempt.c` runs an EL0 program that loops without a
+system call: a kernel task on the same CPU must get its turns, `task_kill()`
+must end the loop and leak nothing, and the program must find its registers
+unchanged after each preemption, also on another CPU. On QEMU the tick calls
+`schedule()` inside the ISR, so the tests pass there even without
+`preempt_el0_irq_exit()`; only a board shows whether that call works. To run
+only them on a board (`PLATFORM=RASPI5` likewise):
+
+```bash
+make kernel-test PLATFORM=JETSON_ORIN_NANO \
+    TEST_FILTER=test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_registers_kept_when_preempted
+```
+
+`scripts/check-el0-preempt-hook.py <slmos.elf>` checks in the disassembly that
+the call is in `el0_irq` and `el0_fiq`; CI runs it on every Pi 5 and Jetson
+kernel it builds.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 

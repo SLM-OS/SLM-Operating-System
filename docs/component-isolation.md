@@ -86,7 +86,10 @@ Their C handlers are in `kernel/arch/arm64/exceptions.c`.
 ### EL0 IRQ (`el0_irq`)
 
 Uses the same handler as a kernel-mode interrupt (`el1_irq_handler()`). The
-timer tick can therefore preempt an EL0 task.
+timer tick preempts an EL0 task: on QEMU inside the handler, on Pi 5 and Jetson
+in `preempt_el0_irq_exit()` right after it (#1673). Pi 5 and Jetson builds
+without `SECONDARY_PREEMPT` are not covered: an EL0 loop without system calls
+can keep its CPU there.
 
 ### EL0 SError (`el0_serror`)
 

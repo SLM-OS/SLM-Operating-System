@@ -271,6 +271,66 @@ case " $* " in *" _ci_wide "*) {query};; *) echo "$*" > {d}/built;; esac
             self.assertIsNone(built, query)
 
 
+class El0PreemptHook(unittest.TestCase):
+    """scripts/check-el0-preempt-hook.py (#1673) on made-up disassembly, and
+    the build job's step that runs it on every Pi 5 and Jetson kernel."""
+
+    HOOK = ["mov x0, sp", "bl 300 <preempt_el0_irq_exit>"]
+
+    def check(self, irq=HOOK, fiq=HOOK, trampoline=True, options=(), order=None):
+        def vector(name, handler, hook):
+            body = order or ["stp x0, x1, [sp]", f"bl 100 <{handler}>", *hook,
+                             "ldr x0, [sp, #784]", "msr fpcr, x0", "ldp x0, x1, [sp]", "eret"]
+            return f"0000000000000200 <{name}>:\n" + "".join(f" {i:x}:\t{x}\n" for i, x in enumerate(body, 0x200))
+        text = vector("el0_irq", "el1_irq_handler", irq) + vector("el0_fiq", "el1_fiq_handler", fiq)
+        if trampoline:
+            text += "0000000000000400 <resched_trampoline>:\n 400:\teret\n"
+        with tempfile.NamedTemporaryFile("w", suffix=".dis") as f:
+            f.write(text)
+            f.flush()
+            r = run([sys.executable, os.path.join(ROOT, "scripts", "check-el0-preempt-hook.py"),
+                     *options, "--disassembly", f.name])
+        self.assertEqual(r.stderr, "")
+        return r.returncode, r.stdout
+
+    def test_good_kernel_passes(self):
+        self.assertEqual(self.check()[0], 0)
+        self.assertEqual(self.check(options=["--require"])[0], 0)
+
+    def test_missing_hook_fails(self):
+        for vector, kw in (("el0_irq", dict(irq=[])), ("el0_fiq", dict(fiq=[]))):
+            rc, out = self.check(**kw)
+            self.assertEqual(rc, 1)
+            self.assertIn(f"{vector}: 0 calls of preempt_el0_irq_exit", out)
+
+    def test_misplaced_or_skipped_hook_fails(self):
+        call = "bl 100 <el1_irq_handler>"
+        for body, message in (
+                ([*self.HOOK, call, "msr fpcr, x0", "eret"], "not called between"),
+                ([call, "msr fpcr, x0", *self.HOOK, "eret"], "not called between"),
+                ([call, "mov x0, x1", self.HOOK[1], "msr fpcr, x0", "eret"], "not passed the trap frame"),
+                ([call, "cbz x0, 210 <el0_irq+0x10>", *self.HOOK, "msr fpcr, x0", "eret"], "can skip")):
+            rc, out = self.check(order=body)
+            self.assertEqual(rc, 1, body)
+            self.assertIn(message, out)
+
+    def test_kernel_without_secondary_preempt(self):
+        self.assertEqual(self.check(irq=[], fiq=[], trampoline=False)[0], 0)
+        self.assertEqual(self.check(irq=[], fiq=[], trampoline=False, options=["--require"])[0], 1)
+
+    def test_ci_runs_it(self):
+        self.assertIn("""
+        run: bash scripts/ci/build_cell.sh
+""", workflow())
+        self.assertRegex(workflow(), r"""
+      - name: EL0 preemption hook \(Pi 5, Jetson\)
+        if: matrix\.platform == 'RASPI5' \|\| matrix\.platform == 'JETSON_ORIN_NANO'
+        run: \|
+          python3 scripts/check-el0-preempt-hook\.py \$\{\{ endsWith\(matrix\.id, '-default'\) && '--require' \|\| '' \}\} \\
+            build/\$\{\{ matrix\.target == 'kernel-test' && 'kernel-test' \|\| 'kernel' \}\}/slmos\.elf
+""")
+
+
 class Summary(unittest.TestCase):
     def summarize(self, matrix, results, build_result="success"):
         """matrix: {id: allowed}, or None for no plan output; results: {id: rc}."""

@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Check that a Pi 5 or Jetson kernel preempts EL0 code (#1673).
+
+With SECONDARY_PREEMPT the tick only marks a reschedule as pending. el0_irq and
+el0_fiq (kernel/arch/arm64/vectors.S) must then call preempt_el0_irq_exit(),
+with the trap frame as its argument, after the interrupt handler and before the
+registers are restored. Without the call an EL0 loop keeps its CPU, and no QEMU
+test can see it: there the tick calls schedule() inside the ISR.
+
+A kernel without resched_trampoline was built without SECONDARY_PREEMPT and has
+nothing to check; --require makes that an error, for a build that must have it.
+
+CI runs this on every Pi 5 and Jetson kernel it builds (build-matrix.yml);
+scripts/tests/test-ci-cells.py has its self-test.
+
+usage: check-el0-preempt-hook.py [--require] ELF
+       check-el0-preempt-hook.py [--require] --disassembly FILE   (objdump -d text)
+"""
+
+import argparse
+import re
+import subprocess
+import sys
+
+OBJDUMP = "aarch64-none-elf-objdump"
+HANDLERS = {"el0_irq": "el1_irq_handler", "el0_fiq": "el1_fiq_handler"}
+HOOK = "preempt_el0_irq_exit"
+HEADER = re.compile(r"^[0-9a-f]+ <(.+)>:$")
+INSN = re.compile(r"^\s*[0-9a-f]+:\s+([a-z][\w.]*)\s*(.*)$")
+
+
+def functions(text):
+    """Map symbol -> ["mnemonic operands", ...]."""
+    out, current = {}, None
+    for line in text.splitlines():
+        if m := HEADER.match(line):
+            current = out.setdefault(m[1], [])
+        elif current is not None and (m := INSN.match(line)):
+            current.append(" ".join(f"{m[1]} {m[2]}".split()))
+    return out
+
+
+def check(vector, handler, insns):
+    """What is wrong with one vector's code, or None."""
+    if not insns:
+        return f"no {vector} in the disassembly"
+
+    def find(pattern):
+        return [i for i, insn in enumerate(insns) if re.search(pattern, insn)]
+
+    handler_at = find(rf"^bl .*<{handler}>$")
+    hook_at = find(rf"^bl .*<{HOOK}>$")
+    restore_at = find(r"^msr fpcr, ")       # restore_regs' first write
+    eret_at = find(r"^eret$")
+    if len(handler_at) != 1 or len(restore_at) != 1 or len(eret_at) != 1:
+        return f"{vector}: expected one call of {handler}, one register restore and one eret"
+    if len(hook_at) != 1:
+        return f"{vector}: {len(hook_at)} calls of {HOOK}, expected one"
+    if not handler_at[0] < hook_at[0] < restore_at[0] < eret_at[0]:
+        return f"{vector}: {HOOK} is not called between {handler} and the register restore"
+    if insns[hook_at[0] - 1] != "mov x0, sp":
+        return f"{vector}: {HOOK} is not passed the trap frame (mov x0, sp)"
+    if any(re.match(r"(b|b\.\w+|cbn?z|tbn?z|ret|br)( |$)", insn)
+           for insn in insns[handler_at[0]:restore_at[0]]):
+        return f"{vector}: a branch between {handler} and the register restore can skip {HOOK}"
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--require", action="store_true")
+    ap.add_argument("--disassembly", action="store_true")
+    ap.add_argument("file")
+    args = ap.parse_args()
+
+    if args.disassembly:
+        with open(args.file, encoding="utf-8") as f:
+            text = f.read()
+    else:
+        text = subprocess.run([OBJDUMP, "-d", "--no-show-raw-insn", args.file],
+                              check=True, text=True, stdout=subprocess.PIPE).stdout
+    funcs = functions(text)
+    if "resched_trampoline" not in funcs:
+        if args.require or "el0_irq" not in funcs:
+            print(f"check-el0-preempt-hook: FAIL: {args.file} has no "
+                  f"{'resched_trampoline (SECONDARY_PREEMPT is off)' if args.require else 'el0_irq'}")
+            return 1
+        print(f"check-el0-preempt-hook: {args.file} is built without SECONDARY_PREEMPT, nothing to check")
+        return 0
+    errors = [e for v, h in HANDLERS.items() if (e := check(v, h, funcs.get(v)))]
+    for e in errors:
+        print(f"check-el0-preempt-hook: FAIL: {args.file}: {e}")
+    if not errors:
+        print(f"check-el0-preempt-hook: {args.file}: el0_irq and el0_fiq call {HOOK}")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

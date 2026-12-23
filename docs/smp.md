@@ -208,6 +208,13 @@ points the exception return at the trampoline, with interrupts masked.
 while `preempt_disabled[cpu]` is set or when the interrupted context is not
 EL1h or EL2h.
 
+A tick that interrupts EL0 needs no trampoline (#1673). `el0_irq` and `el0_fiq`
+call `preempt_el0_irq_exit()` once the handler has ended the interrupt. If a
+reschedule is pending and `preempt_disabled[cpu]` is clear, it calls
+`schedule()` on the task's own kernel stack, where the trap frame holds the EL0
+state, as in `SYS_YIELD`. Pi 5 and Jetson builds without `SECONDARY_PREEMPT` are
+not covered: an EL0 loop without system calls can keep its CPU there.
+
 The feature is gated behind the `SECONDARY_PREEMPT` compile-time option:
 
 | Build invocation | Effect |

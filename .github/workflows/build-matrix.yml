@@ -166,6 +166,14 @@ jobs:
           (cd runtime && rustc --version && cargo --version)
       - name: Build ${{ matrix.id }}
         run: bash scripts/ci/build_cell.sh
+      # The tick must preempt EL0 code on the boards (#1673), which no QEMU
+      # test can see. The default kernels must have the hook; other cells are
+      # checked if they are built with SECONDARY_PREEMPT.
+      - name: EL0 preemption hook (Pi 5, Jetson)
+        if: matrix.platform == 'RASPI5' || matrix.platform == 'JETSON_ORIN_NANO'
+        run: |
+          python3 scripts/check-el0-preempt-hook.py ${{ endsWith(matrix.id, '-default') && '--require' || '' }} \
+            build/${{ matrix.target == 'kernel-test' && 'kernel-test' || 'kernel' }}/slmos.elf
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

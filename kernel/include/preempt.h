@@ -62,6 +62,13 @@ void maybe_arm_resched_trampoline(struct trap_frame *tf);
 void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
                                      percpu_u32_t *pending);
 
+/*
+ * C helper called from el0_irq and el0_fiq (after the handler): calls
+ * schedule() if a reschedule is pending, so the tick preempts EL0 code
+ * (#1673). May return on another CPU.
+ */
+void preempt_el0_irq_exit(struct trap_frame *tf);
+
 /* Initialize per-CPU preemption state. Called from scheduler_init(). */
 void preempt_init(void);
 

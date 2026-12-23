@@ -7,6 +7,9 @@
  * for the design rationale.
  *
  * The assembly side (resched_trampoline) lives in vectors.S.
+ *
+ * preempt_el0_irq_exit() is the counterpart for a tick that interrupts EL0:
+ * it calls schedule() directly (#1673).
  */
 
 #include "preempt.h"
@@ -14,7 +17,9 @@
 
 #if defined(SECONDARY_PREEMPT)
 
+#include "arch.h"
 #include "smp.h"
+#include "task.h"
 #include "trap.h"
 #include "debug.h"
 #include "config.h"
@@ -39,9 +44,8 @@ percpu_u64_t *orig_spsr;
 /* PSR mode bits [3:0]. Kernel-mode sources we're willing to preempt:
  *   0x5 = EL1h (EL1 using SP_EL1) — QEMU + Jetson + x86 path
  *   0x9 = EL2h (EL2 using SP_EL2) — Pi 5 EL2/VHE path (#683)
- * EL0t (0x0) is user-mode and isn't covered here — EL0 preemption
- * doesn't need the trampoline because the kernel-stack frame on EL0
- * → EL2 trap is fresh and switch_to from there is safe. */
+ * EL0t (0x0) is user-mode and isn't covered here: el0_irq and el0_fiq
+ * call preempt_el0_irq_exit() below, which needs no trampoline. */
 #define PSR_MODE_EL1H   0x5
 #define PSR_MODE_EL2H   0x9
 #define PSR_MODE_MASK   0xF
@@ -139,8 +143,8 @@ void preempt_check_cpu_mpidr(uint32_t this_cpu)
  *   - no reschedule pending
  *   - a context switch is already in progress on this CPU
  *     (preempt_disabled would otherwise let us clobber ELR mid-switch)
- *   - the interrupted context was not EL1h (we don't preempt EL0
- *     userspace components here yet)
+ *   - the interrupted context was not EL1h or EL2h (EL0 has its own path,
+ *     preempt_el0_irq_exit)
  */
 void maybe_arm_resched_trampoline(struct trap_frame *tf)
 {
@@ -232,6 +236,45 @@ void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
      * and set preempt_disabled[cpu]=1. */
     tf->elr  = (uint64_t)&resched_trampoline;
     tf->spsr |= PSR_I;
+}
+
+/*
+ * Called from el0_irq and el0_fiq after the interrupt handler returned,
+ * before restore_regs, with interrupts masked (#1673). Preempts the EL0
+ * task if the tick asked for it.
+ *
+ * schedule() is safe to call from here, unlike from the tick's ISR: the
+ * interrupt has been ended, and `tf` is at the top of this task's own
+ * kernel stack, as in SYS_YIELD. The frame keeps EL0's ELR, SPSR, x0-x30
+ * and FP state; switch_to keeps SP_EL0 and TPIDR_EL0; schedule() installs
+ * the TTBR0 and ASID of the user task it switches to.
+ */
+void preempt_el0_irq_exit(struct trap_frame *tf)
+{
+    if (!reschedule_pending) {
+        return;                 /* before preempt_init (#750) */
+    }
+
+    uint32_t cpu = cpu_id();
+    if (!reschedule_pending[cpu].v || preempt_disabled[cpu].v) {
+        return;
+    }
+    reschedule_pending[cpu].v = 0;
+
+    /* schedule() may destroy a zombie task and keeps the caller's mask in
+     * its switch window, so it runs with the DAIF a syscall has (#1439). */
+    uint64_t daif_entry;
+    __asm__ volatile("mrs %0, daif" : "=r"(daif_entry));
+    uint64_t daif_task = arch_el0_syscall_daif(daif_entry, tf->spsr,
+                                               task_runs_masked(task_current()));
+    __asm__ volatile("msr daif, %0" :: "r"(daif_task) : "memory");
+
+    schedule();
+
+    /* The task may be on another CPU now: `cpu` is stale. Mask again,
+     * because restore_regs writes ELR and SPSR. A killed task does not
+     * come back from schedule(). */
+    __asm__ volatile("msr daif, %0" :: "r"(daif_entry) : "memory");
 }
 
 #endif /* SECONDARY_PREEMPT */

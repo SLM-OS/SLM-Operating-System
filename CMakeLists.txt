@@ -1360,6 +1360,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_nc_axis.c>
     # One cache line per per-CPU lock / word (#1263). Every platform.
     kernel/tests/test_percpu_layout.c
+    kernel/tests/test_el0_preempt.c
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net.c>
     $<$<BOOL:${ENABLE_NETWORKING}>:kernel/tests/test_net_http.c>
     # Carrier contract between NIC drivers and the net layer (#25).
