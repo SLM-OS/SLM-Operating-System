@@ -36,7 +36,7 @@ Dates are local (US Pacific). Raw capture headers inside evidence files may carr
   AON GPIO **PAA.05** (active high, Linux gpio-321, out-high when linked). No
   `vpcie12v-supply` on this board.
 - UEFI on nano-2 already drives the NIC: boot entries Boot0002..0005 are
-  PXE/HTTP on MAC 3C6D66B54908 through `MemoryMapped(11,0x140a0000,...)`.
+  PXE/HTTP on MAC <mac> through `MemoryMapped(11,0x140a0000,...)`.
 - jetson-nano-2 answers ARP for all its addresses on every interface (Linux
   weak-host default). The Linux bench must run with Wi-Fi and the USB CDC-ECM
   adapter down, or traffic may bypass the RJ45.
@@ -75,7 +75,7 @@ Dates are local (US Pacific). Raw capture headers inside evidence files may carr
 
 ## C2 iteration 1 hardware result (2026-11-30)
 
-- UEFI-direct boot, final image sha256 `9879a244...`: RTL8168H (CFG_METHOD_30, XID 0x541), MAC 3c:6d:66:b5:49:08, PHY MCU code 0x0083 already present, link 1000/full, eth0 DHCP 192.168.4.93 and default route, usb0 up alongside. 1000 pings from test-pc: 0% loss, avg 0.104 ms, max 0.172 ms (Linux: avg 0.463, max 0.591). `rtl stats` 0 errors/drops/overflows/resets.
+- UEFI-direct boot, final image sha256 `9879a244...`: RTL8168H (CFG_METHOD_30, XID 0x541), MAC <mac>, PHY MCU code 0x0083 already present, link 1000/full, eth0 DHCP 192.168.4.93 and default route, usb0 up alongside. 1000 pings from test-pc: 0% loss, avg 0.104 ms, max 0.172 ms (Linux: avg 0.463, max 0.591). `rtl stats` 0 errors/drops/overflows/resets.
 - Fixed on hardware: double init() (net_attach_pending race, now C3's to fix in the net layer), RX checksum decode (ICMP counted as csum failures), BMCR autoneg restart sequence.
 
 ## Lead to-do

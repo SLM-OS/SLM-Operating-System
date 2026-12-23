@@ -791,8 +791,10 @@ void task_backoff_sleep_ms(uint32_t ms);
  *
  * Called from scheduler_tick(). Walks the sleep queue, moves every
  * task whose CNTPCT deadline is past back to TASK_READY and onto its
- * assigned CPU's run queue. Safe to call at any time; O(n) in the
- * number of sleeping tasks.
+ * assigned CPU's run queue. O(n) in the number of sleeping tasks.
+ *
+ * The caller must have interrupts masked: one that is killed and preempted
+ * between the unlock and the queueing loses the tasks it woke (#1772).
  *
  * Renamed from the no-op stub in drivers/timer.c. Backing
  * implementation lives in kernel/sched/task_sleep.c (#319).
@@ -1029,7 +1031,8 @@ void task_wait_unlock(struct task *t, irq_flags_t flags);
  * (task_kill, scheduler_terminate_task, sched_set_task_affinity) call
  * task_inspect_backoff() between attempts, so the word stays free for a
  * growing interval, and give up after their own limit (1 s, 1 s and
- * SCHED_AFFINITY_TRANSIT_US): that limit is the bound on this wait.
+ * SCHED_AFFINITY_TRANSIT_US). That limit bounds this wait; for
+ * sched_set_task_affinity add one back-off and one last attempt (#1731).
  */
 void task_wait_quiesce(struct task *t);
 
@@ -1061,7 +1064,7 @@ bool task_block_begin(struct task *self, uint8_t kind, void *obj);
  * Leave a wait (#1147). Called by the waker with the wait's lock held, after
  * unlinking `t`: stores TASK_READY, waits out any inspector
  * (task_wait_quiesce) and clears wait_kind / wait_obj; the caller then
- * queues `t` (scheduler_add_task*). Must be called before the wait's lock
+ * queues `t` (scheduler_wake_task*). Must be called before the wait's lock
  * is released.
  */
 void task_wake_locked(struct task *t);

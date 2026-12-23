@@ -67,11 +67,13 @@ WORK_STEALING ?=
 # tests (scheduler gauntlet #1365, S2; docs/testing.md "Forced-window
 # race tests"). It builds the test kernel with RACE_INJECT=ON (delay points
 # hold the racing windows open) and SWITCH_CHECK=ON (the switch-in
-# generation/owner check), and runs only the four race tests, each
-# STEAL_RACE_REPEAT times. CI runs it as its own qemu-test row; locally use
-# `make test-steal-races`, which builds in a separate BUILD_DIR so the
-# cached RACE_INJECT/SWITCH_CHECK options never leak into build/kernel-test.
-STEAL_RACE_TESTS := test_steal_aba_recycled_slot,test_steal_midswitch_outgoing_task,test_pi_mutex_waiter_steal,test_task_current_migration
+# generation/owner check), and runs only the four race tests and
+# test_stress_mixed_priorities, which RACE_INJECT=ON holds across two ticks
+# (#1515), each STEAL_RACE_REPEAT times. CI runs it as its own qemu-test
+# row; locally use `make test-steal-races`, which builds in a separate
+# BUILD_DIR so the cached RACE_INJECT/SWITCH_CHECK options never leak into
+# build/kernel-test.
+STEAL_RACE_TESTS := test_steal_aba_recycled_slot,test_steal_midswitch_outgoing_task,test_pi_mutex_waiter_steal,test_task_current_migration,test_stress_mixed_priorities
 STEAL_RACE_REPEAT ?= 20
 ifeq ($(STEAL_RACES),ON)
 WORK_STEALING := ON
@@ -1325,7 +1327,7 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg \
-    test-clock-governor test-bpmp-mrq
+    test-clock-governor test-bpmp-mrq check-evidence-scrub
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1858,16 +1860,13 @@ gdb:
 
 # Test output file and timeout (kills QEMU if tests hang to prevent OOM)
 TEST_OUTPUT := $(BUILD_DIR)/test-output.log
-# The NET_SSHD=ON suite runs real scrypt (N=2^15) under TCG and needs
-# ~3-4 min, so it gets a longer cap (#1068).
 # TEST_TIMEOUT is a hang guard, not a time budget: a limit near the normal
-# run time kills runs that are still making progress, as 120 s did (#1446).
-# The ARM64 suite took up to 170 s on a loaded host with the card tests of
-# #1551 and #1552 (2026-12-16), so ARM64 gets 240 s (#1585). x86-64 gets the
-# same 240 s (#1628): at 120 s its suite, about 113 s on the developer host
-# (2026-12-17; 87 s on a CI runner, which passes TEST_TIMEOUT=600), had about
-# 7 s of margin.
-TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,240)
+# run time kills runs that are still making progress, as 120 s did (#1446)
+# and as 240 s did on a developer host that other sessions loaded (#1628 had
+# raised x86-64 to it).
+# 600 s on both platforms and with NET_SSHD=ON (real scrypt under TCG,
+# ~3-4 min, #1068), the value CI passes.
+TEST_TIMEOUT := 600
 # Hard memory limit for QEMU process (host RSS, not guest RAM).
 # systemd-run enforces this via cgroups — kernel OOM-kills QEMU if exceeded.
 # Guest RAM is QEMU_TEST_MEMORY; this caps total process memory including overhead.
@@ -2101,6 +2100,15 @@ $(eval $(call checker_selftest,check-nic25-wiring,scripts/tests/test-check-nic25
     scripts/check-nic25-wiring.py))
 $(eval $(call checker_selftest,check-neon-kernels,scripts/tests/test-check-neon-kernels.sh,\
     scripts/check-neon-kernels.py))
+$(eval $(call checker_selftest,check-evidence-scrub,scripts/tests/test-check-evidence-scrub.sh,\
+    scripts/check-evidence-scrub.py,git tar xz gzip))
+
+# No MAC address and no /home/<user> path in docs/evidence/, archive members
+# included. In HOST_UNIT_TESTS, so CI's required host-test job runs it too.
+.PHONY: check-evidence-scrub
+check-evidence-scrub: $(SELFTEST_STAMP_DIR)/check-evidence-scrub.pass
+	@python3 scripts/check-evidence-scrub.py
+	$(call selftest_note,check-evidence-scrub)
 
 .PHONY: test-check-braces
 test-check-braces: $(SELFTEST_STAMP_DIR)/check-braces.pass
@@ -2304,7 +2312,8 @@ endif
 # their own build directories:
 #   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
 #           switch window of a CPU going idle, by another CPU and by that
-#           CPU itself (#1558). ARM64 also RACE_INJECT=ON: the
+#           CPU itself (#1558); RACE_INJECT=ON, a waker killed before it
+#           queues the task it woke (#1772). ARM64 also: the
 #           wake forced into the idle loop's pre-WFI window, the spawned-task
 #           id and the test release of a task already picked.
 #   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
@@ -2314,12 +2323,11 @@ endif
 #   apstart x86-64 only, AP_NO_BOOT_TICK=ON (#1550): the APs enter the
 #           scheduler with no tick pending; each must do it under its own id.
 # A test that fails, never runs or is ignored fails the target.
-ifeq ($(PLATFORM),X86_64)
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window
-SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
-else
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
+ifeq ($(PLATFORM),X86_64)
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
+else
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
 endif
 SCHED_WAKE_APSTART_TESTS := test_ap_scheduler_start_own_cpu,test_ap_pending_boot_tick_does_not_switch
 SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries

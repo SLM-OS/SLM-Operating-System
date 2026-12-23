@@ -1184,7 +1184,7 @@ static void sched_regression_worker(void *arg)
 static void test_new_task_runs_and_yields(void)
 {
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     sched_regression_worker_ticks = 0;
@@ -1235,7 +1235,7 @@ static void stack_align_worker(void *arg)
 static void test_new_task_initial_rsp_sysv_aligned(void)
 {
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     stack_align_frame = 1;
@@ -1383,7 +1383,7 @@ static void sched_multi_yield_worker(void *arg)
 static void test_two_tasks_yield_both_advance(void)
 {
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     sched_multi_yield_counts[0] = 0;
@@ -1432,7 +1432,7 @@ static void sched_new_task_observer(void *arg)
 static void test_new_task_preemptible_on_first_timeslice(void)
 {
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     sched_new_task_observed_preempt = -1;
@@ -1510,7 +1510,7 @@ static void test_sleep_ms_on_ap(void)
 {
     extern uint32_t cpu_count;
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern uint64_t timer_get_frequency(void);
     extern void sleep_ms(uint32_t ms);
 
@@ -1640,7 +1640,7 @@ static void preempt_spin_worker(void *arg)
 static void test_timer_preempts_cpu_bound_task(void)
 {
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void scheduler_terminate_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
@@ -1811,7 +1811,7 @@ static void test_cross_cpu_dispatch_latency(void)
 {
     extern uint32_t cpu_count;
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern uint64_t timer_get_frequency(void);
     extern void sleep_ms(uint32_t ms);
 
@@ -1882,7 +1882,7 @@ static void test_all_cpus_timer_preempt_under_load(void)
     /* sched_diag[].tick is a cacheable BSS array on every platform
      * (sched_diag.h). */
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     if (cpu_count < 2) {
@@ -2093,7 +2093,7 @@ static void d1_pinned_worker(void *arg)
 static void test_rebalance_respects_affinity(void)
 {
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     d1_pinned_task_affinity_seen = 0xFFFFFFFFu;
@@ -2157,7 +2157,7 @@ static void test_rebalance_after_burst(void)
 {
     extern uint32_t cpu_count;
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     if (cpu_count < 2) {
@@ -2284,7 +2284,7 @@ static void d2_fcw_worker(void *arg)
 static void test_fxsave_new_task_fresh_fcw(void)
 {
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     d2_fcw_seen = 0;
@@ -2305,7 +2305,7 @@ static void test_fxsave_new_task_fresh_fcw(void)
 static void test_fxsave_preserves_xmm_across_preemption(void)
 {
     extern struct task *task_create(const char *name, void (*entry)(void *), void *arg);
-    extern void scheduler_add_task(struct task *task);
+    extern int scheduler_add_task(struct task *task);
     extern void sleep_ms(uint32_t ms);
 
     d2_xmm_seen[0] = 0;

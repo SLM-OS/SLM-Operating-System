@@ -269,7 +269,14 @@ int tegra_fan_start(void)
     irq_flags_t f = spin_lock_irqsave(&g_fan_lock);
     g_fan.task_started = true;
     spin_unlock_irqrestore(&g_fan_lock, f);
-    scheduler_add_task(t);
+    if (scheduler_add_task(t) != 0) {   /* its CPU stopped just now (#1692) */
+        f = spin_lock_irqsave(&g_fan_lock);
+        g_fan.task_started = false;
+        spin_unlock_irqrestore(&g_fan_lock, f);
+        scheduler_terminate_task(t);
+        task_destroy(t);
+        return -1;
+    }
     return 0;
 }
 

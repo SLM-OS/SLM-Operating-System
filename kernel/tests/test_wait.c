@@ -326,7 +326,7 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
     /* The spinners are created with the caller's IRQs still enabled,
      * because task_create allocates and may wait. Which CPU is the
      * caller's is known only once IRQs are masked (until then it may be
-     * moved), so one spinner is created for every CPU; the one for the
+     * moved), so one spinner is created for every running CPU; the one for the
      * caller's CPU is never queued and is destroyed after the release. */
     fence_spare = NULL;
     for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
@@ -334,6 +334,9 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
         __atomic_store_n(&fence_in[c], 0u, __ATOMIC_RELEASE);
     }
     for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
+        if (!cpu_is_online(c)) {
+            continue;       /* nothing to hold */
+        }
         struct task *t = task_create_with_priority("cpu_fence",
                                                    fence_spin_entry,
                                                    FENCE_ARG(e, c),
@@ -357,7 +360,9 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
             fence_task[c] = NULL;
             continue;
         }
-        scheduler_add_task_to_cpu(fence_task[c], c);
+        if (fence_task[c] != NULL) {
+            scheduler_add_task_to_cpu(fence_task[c], c);
+        }
     }
     /* Busy-wait with IRQs masked: the spinners run on the other CPUs, and
      * a yield here could move the caller or run its own queue. */
@@ -367,7 +372,7 @@ bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
     for (;;) {
         all = true;
         for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
-            if (c != fence_owner &&
+            if (fence_task[c] != NULL &&
                 __atomic_load_n(&fence_in[c], __ATOMIC_ACQUIRE) !=
                     FENCE_IN(e, FENCE_IN_SPINNING)) {
                 all = false;

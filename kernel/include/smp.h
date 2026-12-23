@@ -59,7 +59,9 @@
 struct per_cpu {
     uint32_t cpu_id;            /* Logical CPU ID */
     uint64_t mpidr;             /* Physical MPIDR value */
-    volatile bool online;       /* True when core is up and running */
+    volatile bool online;       /* Runs, or is about to run, its queue. Read
+                                 * it with cpu_is_online(), change it with
+                                 * smp_set_cpu_online() */
     void *stack_top;            /* Top of this CPU's boot stack */
 
     /* Statistics */
@@ -70,7 +72,46 @@ struct per_cpu {
 extern struct per_cpu cpu_data[MAX_CPUS];
 extern uint64_t cpu_logical_map[MAX_CPUS];
 extern uint32_t cpu_count;
-extern volatile uint32_t cpus_online;
+extern volatile uint32_t cpus_online;   /* how many cpu_data[].online are set */
+
+/*
+ * Is `cpu` running? The one answer for every path that places a task
+ * (#1692). cpu_count is the configured number: a CPU below it may never have
+ * started, or may have been turned off by a fault.
+ *
+ * A CPU counts as running from the moment it reports itself, shortly before
+ * its first schedule(): a task queued in between stays on its queue and is
+ * the first it runs. It stops counting when it takes a fatal fault or calls
+ * psci_cpu_off(). A task placed just before that is lost with the queue.
+ */
+static inline bool cpu_is_online(uint32_t cpu)
+{
+    return cpu < cpu_count && cpu_data[cpu].online;
+}
+
+/* The highest running CPU: for a task that should stay off CPU 0 if it can. */
+static inline uint32_t cpu_last_online(void)
+{
+    uint32_t cpu = cpu_count;
+    while (cpu > 1u && !cpu_is_online(cpu - 1u)) {
+        cpu--;
+    }
+    return cpu > 0u ? cpu - 1u : 0u;
+}
+
+/* Called by the CPU itself, or for a CPU that PSCI reports as off. */
+static inline void smp_set_cpu_online(uint32_t cpu, bool online)
+{
+    if (cpu_data[cpu].online == online) {
+        return;
+    }
+    cpu_data[cpu].online = online;
+    if (online) {
+        __atomic_add_fetch(&cpus_online, 1, __ATOMIC_SEQ_CST);
+    } else {
+        __atomic_sub_fetch(&cpus_online, 1, __ATOMIC_SEQ_CST);
+    }
+}
 
 #if defined(PLATFORM_X86_64)
 
@@ -327,7 +368,7 @@ uint64_t smp_resched_sgi_sent_to(uint32_t target);   /* sum over senders */
  * which call site, and whether it ran inside scheduler_tick (sleeper
  * wake or policy tick). Off (the default) it costs one load per notify.
  */
-#define SMP_WAKE_SITE_ADD        1u   /* scheduler_add_task_to_cpu */
+#define SMP_WAKE_SITE_ADD        1u   /* enqueue_task */
 #define SMP_WAKE_SITE_REPOSITION 2u   /* sched_reposition_task */
 #define SMP_WAKE_SITE_MIGRATE    3u   /* sched_migrate_task */
 #define SMP_WAKE_TRACE_SLOTS     6u

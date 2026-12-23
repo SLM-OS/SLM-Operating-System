@@ -1,0 +1,97 @@
+kernel/sched/sched.c: data symbols 27/27, layout same
+kernel/sched/sched.c: .rodata contents same
+kernel/sched/sched.c: .data contents same
+  schedule: 872 instructions, 872 same, 0 branch, 0 string, 0 unexplained; linked: 7 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  sched_finish_switch: 4 instructions, 4 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  yield: 1 instructions, 1 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  scheduler_add_task: 28 instructions, 28 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  pick_next_task: 25 instructions, 25 same, 0 branch, 0 string, 0 unexplained; linked: 2 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  pick_ready_locked: 37 instructions, 37 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  remove_from_cpu_queue_locked: 35 instructions, 35 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  add_to_cpu_queue_locked: 54 instructions, 54 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  update_deadline_boost: 83 instructions, 83 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  spin_unlock: 8 instructions, 8 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  sched_ai_record_completion: 52 instructions, 52 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  scheduler_terminate_task: 147 instructions, 147 same, 0 branch, 0 string, 0 unexplained; linked: 13 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  steal_pdwin_clear: 123 instructions, 123 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  steal_pdwin_set: 98 instructions, 98 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/sched/task.c: data symbols 5/5, layout same
+kernel/sched/task.c: .rodata contents same
+kernel/sched/task.c: .data contents same
+  task_block_begin: 16 instructions, 16 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_wake_locked: 13 instructions, 13 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_create_with_priority +0x1f8: .rodata.str1.8+0x248 -> .rodata.str1.8+0x250, both '[ERROR] %s:%d: task_create: failed to allocate stack\n'
+  task_create_with_priority +0x200: .rodata.str1.8+0x248 -> .rodata.str1.8+0x250, both '[ERROR] %s:%d: task_create: failed to allocate stack\n'
+  task_create_with_priority +0x240: .rodata.str1.8+0x280 -> .rodata.str1.8+0x288, both '[ERROR] %s:%d: task_create: no free task slots\n'
+  task_create_with_priority +0x248: .rodata.str1.8+0x280 -> .rodata.str1.8+0x288, both '[ERROR] %s:%d: task_create: no free task slots\n'
+  task_create_with_priority: 153 instructions, 149 same, 0 branch, 4 string, 0 unexplained; linked: 4 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_exit +0x4c: .rodata.str1.8+0x5f0 -> .rodata.str1.8+0x5f8, both 'task_exit: schedule returned!'
+  task_exit +0x50: .rodata.str1.8+0x5f0 -> .rodata.str1.8+0x5f8, both 'task_exit: schedule returned!'
+  task_exit +0x5c: .rodata.str1.8+0x5c8 -> .rodata.str1.8+0x5d0, both "[INFO] Task '%s' (id=%u) exiting\n"
+  task_exit +0x64: .rodata.str1.8+0x5c8 -> .rodata.str1.8+0x5d0, both "[INFO] Task '%s' (id=%u) exiting\n"
+  task_exit: 28 instructions, 24 same, 0 branch, 4 string, 0 unexplained; linked: 4 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_current: 25 instructions, 25 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_current_on_cpu: 10 instructions, 10 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_destroy_gen: 3 instructions, 3 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  task_set_current: 15 instructions, 15 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/arch/arm64/context.S: data symbols 0/0, layout same
+kernel/arch/arm64/context.S: .rodata contents same
+kernel/arch/arm64/context.S: .data contents same
+  switch_to: 72 instructions, 72 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/drivers/timer.c: data symbols 3/3, layout same
+kernel/drivers/timer.c: .rodata contents same
+kernel/drivers/timer.c: .data contents same
+  timer_get_count: 2 instructions, 2 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/mm/pmm.c: data symbols 12/12, layout same
+kernel/mm/pmm.c: .rodata contents same
+kernel/mm/pmm.c: .data contents same
+  pmm_alloc_pages: 232 instructions, 232 same, 0 branch, 0 string, 0 unexplained; linked: 8 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  pmm_free_pages: 230 instructions, 230 same, 0 branch, 0 string, 0 unexplained; linked: 7 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/mm/vmm.c: data symbols 22/22, layout same
+kernel/mm/vmm.c: .rodata contents same
+kernel/mm/vmm.c: .data contents same
+  vmm_boot_l1_pa: 3 instructions, 3 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  vmm_user_addrspace_switch: 6 instructions, 6 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/sched/smp.c: data symbols 16/16, layout same
+kernel/sched/smp.c: .rodata contents same
+kernel/sched/smp.c: .data contents same
+  cpu_logical_id: 28 instructions, 28 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  smp_notify_cpu: 86 instructions, 86 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  smp_wake_trace_note: 131 instructions, 131 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/sched/steal_deque.c: data symbols 0/0, layout same
+kernel/sched/steal_deque.c: .rodata contents same
+kernel/sched/steal_deque.c: .data contents same
+  steal_deque_is_empty: 5 instructions, 5 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  steal_deque_push: 67 instructions, 67 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+  steal_deque_steal: 20 instructions, 20 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/sched/task_sleep.c: data symbols 2/2, layout same
+kernel/sched/task_sleep.c: .rodata contents same
+kernel/sched/task_sleep.c: .data contents same
+  task_sleep_unlink: 49 instructions, 49 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/kprintf.c: data symbols 1/1, layout same
+kernel/src/kprintf.c: .rodata contents same
+kernel/src/kprintf.c: .data contents same
+  uart_printf: 56 instructions, 56 same, 0 branch, 0 string, 0 unexplained; linked: 1 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/panic.c: data symbols 1/1, layout same
+kernel/src/panic.c: .rodata contents same
+kernel/src/panic.c: .data contents same
+  panic: 208 instructions, 208 same, 0 branch, 0 string, 0 unexplained; linked: 24 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/sched_trace.c: data symbols 4/4, layout same
+kernel/src/sched_trace.c: .rodata contents same
+kernel/src/sched_trace.c: .data contents same
+  sched_trace_record_switch: 52 instructions, 52 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/slm_ffi.c: data symbols 39/39, layout same
+kernel/src/slm_ffi.c: .rodata contents same
+kernel/src/slm_ffi.c: .data contents same
+  slm_get_time_ns: 24 instructions, 24 same, 0 branch, 0 string, 0 unexplained; linked: 2 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+kernel/src/string.c: data symbols 0/0, layout same
+kernel/src/string.c: .rodata contents same
+kernel/src/string.c: .data contents same
+  memset: 10 instructions, 10 same, 0 branch, 0 string, 0 unexplained; linked: 0 words differ, 0 of them not on a relocation or branch, 0 other words changed by the linker
+runtime (Rust), linked image only:
+  sched_runtime_balance_config_acquire: 20 instructions, 20 same, 0 branch, 0 string, 0 unexplained
+  sched_runtime_balance_config_release: 3 instructions, 3 same, 0 branch, 0 string, 0 unexplained
+  sched_runtime_deadline_thresholds_snapshot: 22 instructions, 22 same, 0 branch, 0 string, 0 unexplained
+  sched_trace_ai_record_completion: 77 instructions, 76 same, 1 branch, 0 string, 0 unexplained
+  sched_trace_ai_record_decision: 142 instructions, 139 same, 3 branch, 0 string, 0 unexplained
+RESULT: identical apart from relocated addresses

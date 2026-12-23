@@ -39,7 +39,7 @@ slmos>
 slm launch 0 --gpu on
 [slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=61MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=topkp ctx=2048 temp=0.700 top_k=40 top_p=0.900 seed=1
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797981453.29
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797981453.29
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 ### How Virtual Memory Works
 
