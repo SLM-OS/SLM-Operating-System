@@ -1,0 +1,18 @@
+<host name>
+2026-12-23T07:44:56Z
+ 07:44:56 up 0 min,  0 users,  load average: 1.71, 0.40, 0.13
+NV Power Mode: 25W
+1
+ollama: active
+models loaded in ollama:
+{"models":[]}
+815 /usr/local/bin/ollama serve
+1693 bash -c D=/sys/kernel/debug/bpmp/debug; hostname; date -u +%FT%TZ; uptime; nvpmodel -q; echo "ollama: $(systemctl is-active ollama)"; echo "models loaded in ollama:"; curl -s -m 5 http://127.0.0.1:11434/api/ps; echo; pgrep -fa "llama-server|ollama"; for f in clk/gpc0clk/rate clk/emc/rate; do echo "$f = $(cat $D/$f)"; done; echo "gpu temp $(cat /sys/class/thermal/thermal_zone1/temp)"; ls /root/slmos-loop* /etc/systemd/system/*slmos* 2>/dev/null
+clk/gpc0clk/rate = 306000000
+clk/emc/rate = 2133000000
+gpu temp 51437
+esp: fsck clean; fresh mount, caches dropped
+esp:   SLMOS.efi           8930304  2344cca7bd49a259
+efi: BootCurrent: 0001
+efi: BootOrder: 0002,0001,0008,0007,000A,0009,0000,000B,000C
+efi: Boot000D* SLM-OS NVMe

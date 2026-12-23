@@ -63,7 +63,7 @@ This page absorbs the former `performance.md` and
 - **Cold boots for GPU benchmarks.** A GPU speed or energy benchmark runs on a cold
   power-on boot, not after a reset out of SD Linux, and sets the clocks with
   `clocks fixed` and reads them back with `clocks` before each series. Some boots
-  after a warm reset decoded 6-10 % slower on jetson-nano-1; the cause is not known
+  after a warm reset decoded 3-10 % slower on jetson-nano-1; the cause is not known
   ([#1541](https://github.com/SLM-OS/SLM-Operating-System/issues/1541),
   [results](results.md#benchmark-from-cold-power-on-boots-only-1541)).
 - **Boards.** jetson-nano-1 (Jetson Orin Nano Super developer kit, 8 GB),
