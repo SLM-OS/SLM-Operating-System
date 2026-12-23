@@ -203,6 +203,23 @@ main's #1792.
   tokens and 4 ms at 2048.
 - **`slm outcheck` on D**: PASS (identical) on both models.
 
+## Final boots, 2026-12-23 (`slmos-5/`)
+
+Image of `90c597e8f` (sha256 `eb94924ffedd3f9f`), the head after the critic's round 1,
+with main up to `4e906643e` (#1793). Bars: those of METHOD-slmos-4.md.
+
+- **Boots F and G**: both reached the prompt with no `[ERROR]` line, `kernel status`
+  shows `90c597e8f`, clocks fixed with 0 changes, and `tools/check_boot.py` reports
+  every bar met: all texts equal main's.
+- First token: Qwen 45 to 46, 252 to 253, and 1037 to 1038 (F) or 1036 ms (G); Llama
+  50, 188 to 189, and 781 to 782 ms. Decode: Qwen 62.56 to 62.62, 61.78 to 61.84 and
+  58.94 to 59.00 tok/s; Llama 80.04 to 80.15, 79.28 to 79.32 and 76.30 to 76.35.
+- **`slm outcheck`**: PASS (identical) on both models, on both boots.
+- **`slm gpu opcheck 0` on F** (`F/opcheck-serial.txt`, Llama first): 0 failed on both
+  models at all eight row counts, with the largest errors of boot B.
+
+The board was left as before: session slot cleared, 25W on SD Linux, off.
+
 ## Points left open by the bench, closed
 
 **Rule 1, emulation.** The bench ran at 14:10; the full emulation passed only at

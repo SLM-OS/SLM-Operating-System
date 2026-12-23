@@ -153,12 +153,13 @@ reference on the model's real tensors, ending `slm gpu opcheck: <n> failed`;
 `0 failed` is a pass (D1 recorded 0 on boots 2 and 3).
 
 **3. `slm gpu`** prints the clocks and, for an open session, how many tokens
-ran where. Board capture, D1 boot 1, a GPU-program session after the benchmark
-runs:
+ran where. Board capture, 2026-12-23, a GPU-program session after one prompt of 64
+tokens and 256 generated
+(`docs/evidence/ttft-1744/kernels/slmos-5/F/qwen-outcheck.txt`):
 
 ```
 clocks: EMC 3199 MHz, GPC 1020 MHz
-session 0: GPU program, gpu_tokens=23629 cpu_tokens=0 gpu_us/token=6198 launches=423 barriers=310 batch=64 weights=64KB
+session 0: GPU program, gpu_tokens=319 cpu_tokens=0 gpu_us/token=12410 launches=423 barriers=310 batch=256 weights=64KB
 ```
 
 and for a `--gpu cpu` session: `session 0: CPU, gpu_tokens=0 cpu_tokens=237
