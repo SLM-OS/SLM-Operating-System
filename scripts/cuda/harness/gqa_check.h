@@ -296,6 +296,10 @@ static inline std::vector<GqaCase> gqa_cases(bool long_ctx)
     v.push_back({"kv 17 rows 1", {16}, 32, GQA_NORMAL});
     v.push_back({"kv 2047 rows 1 flat", {2046}, 2047, GQA_FLAT}); /* no slack after the last row */
     v.push_back({"rows 2 pos 100,7", {100, 7}, 128, GQA_NORMAL});
+    /* The smallest limit, 31, is one short of the end of its 16-position
+     * block, so that block still needs the per-row mask. No other case has
+     * this in the decode kernel; the 63- and 64-row ones have it in prefill. */
+    v.push_back({"rows 2 pos 30,50", {30, 50}, 64, GQA_NORMAL});
     {
         std::mt19937 rng(7);
         std::vector<uint32_t> p(9);
