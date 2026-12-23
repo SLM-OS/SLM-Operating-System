@@ -121,13 +121,11 @@ static bool restart_if_off(uint32_t cpu, void *arg)
         return false;
     }
 
-    /* secondary_init() sets the flags again and counts the CPU in. */
+    /* A CPU that stopped by itself is marked offline already. secondary_init()
+     * sets both flags again. */
     const bool was_online = cpu_data[cpu].online;
     const uint32_t boot_flag = cpu_boot_flag[cpu];
-    cpu_data[cpu].online = false;
-    if (was_online) {
-        cpus_online--;
-    }
+    smp_set_cpu_online(cpu, false);
     cpu_boot_flag[cpu] = 0;
     /* Complete the stores above before CPU_ON, as boot_secondary does. */
     __asm__ volatile("dsb sy" ::: "memory");
@@ -140,9 +138,8 @@ static bool restart_if_off(uint32_t cpu, void *arg)
          * the answer that keeps the tasks. */
         cpu_boot_flag[cpu] = boot_flag;
         if (was_online) {
-            cpus_online++;
+            smp_set_cpu_online(cpu, true);
         }
-        cpu_data[cpu].online = was_online;
         return false;
     }
     return true;

@@ -135,8 +135,7 @@ static void cpu_snapshot(struct cpu_snap *s)
     s->running = 0;
     s->wall = 0;
 #ifdef CONFIG_AI_SCHEDULER
-    uint32_t n = cpus_online;
-    for (uint32_t c = 0; c < n && c < MAX_CPUS; c++) {
+    for (uint32_t c = 0; c < cpu_count && c < MAX_CPUS; c++) {
         struct cpu_runqueue *rq = sched_cpu_rq(c);
         if (rq != NULL) {
             s->running += rq->running_ticks;

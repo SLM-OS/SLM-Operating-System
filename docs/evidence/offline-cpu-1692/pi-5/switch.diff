@@ -1,0 +1,839 @@
+--- before.txt
++++ after.txt
+@@ -71 +71 @@
+-  110 97fff537 bl	<pick_next_task>
++  110 97fff48f bl	<pick_next_task>
+@@ -81 +81 @@
+-  138 97fff54e bl	<pick_ready_locked>
++  138 97fff4a6 bl	<pick_ready_locked>
+@@ -90 +90 @@
+-  15c 97fff501 bl	<remove_from_cpu_queue_locked>
++  15c 97fff459 bl	<remove_from_cpu_queue_locked>
+@@ -220 +220 @@
+-  364 97fff53b bl	<add_to_cpu_queue_locked>
++  364 97fff493 bl	<add_to_cpu_queue_locked>
+@@ -225 +225 @@
+-  378 97fff4e3 bl	<update_deadline_boost>
++  378 97fff43b bl	<update_deadline_boost>
+@@ -229 +229 @@
+-  388 97fff499 bl	<pick_next_task>
++  388 97fff3f1 bl	<pick_next_task>
+@@ -704 +704 @@
+-  af4 97fff29b bl	<remove_from_cpu_queue_locked>
++  af4 97fff1f3 bl	<remove_from_cpu_queue_locked>
+@@ -806 +806 @@
+-  c8c 97fff2f1 bl	<add_to_cpu_queue_locked>
++  c8c 97fff249 bl	<add_to_cpu_queue_locked>
+@@ -857 +857 @@
+-  d58 97fff23e bl	<spin_unlock>
++  d58 97fff196 bl	<spin_unlock>
+@@ -859 +859 @@
+-  d60 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x4a8]
++  d60 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x4f0]
+@@ -863 +863 @@
+-  d70 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x4a8]
++  d70 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x4f0]
+@@ -865 +865 @@
+-  d78 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x500]
++  d78 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x548]
+@@ -868 +868 @@
+-  d84 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x500]
++  d84 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x548]
+@@ -872,2 +872,2 @@
+-  d94 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x590]
+-  d98 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x590]
++  d94 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x5d8]
++  d98 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x5d8]
+@@ -886,2 +886,2 @@
+-    0 b40003a0 cbz	x0, <scheduler_add_task+0x74>
+-    4 a9ba7bfd stp	x29, x30, [sp, #-96]!
++    0 b4000340 cbz	x0, <scheduler_add_task+0x68>
++    4 a9be7bfd stp	x29, x30, [sp, #-32]!
+@@ -889 +889 @@
+-    c a90153f3 stp	x19, x20, [sp, #16]
++    c f9000bf3 str	x19, [sp, #16]
+@@ -892,121 +892,22 @@
+-   18 34000080 cbz	w0, <scheduler_add_task+0x28>
+-   1c a94153f3 ldp	x19, x20, [sp, #16]
+-   20 a8c67bfd ldp	x29, x30, [sp], #96
+-   24 d65f03c0 ret
+-   28 94000000 bl	<slm_get_time_ns>  [R_AARCH64_CALL26 slm_get_time_ns]
+-   2c b942c274 ldr	w20, [x19, #704]
+-   30 12800001 mov	w1, #0xffffffff            	// #-1
+-   34 f901a260 str	x0, [x19, #832]
+-   38 b9035261 str	w1, [x19, #848]
+-   3c 390d6261 strb	w1, [x19, #856]
+-   40 6b01029f cmp	w20, w1
+-   44 540001a0 b.eq	<scheduler_add_task+0x78>  // b.none
+-   48 b9401660 ldr	w0, [x19, #20]
+-   4c 35fffe80 cbnz	w0, <scheduler_add_task+0x1c>
+-   50 90000000 adrp	x0, <cpu_count>  [R_AARCH64_ADR_PREL_PG_HI21 cpu_count]
+-   54 b9400000 ldr	w0, [x0]  [R_AARCH64_LDST32_ABS_LO12_NC cpu_count]
+-   58 6b00029f cmp	w20, w0
+-   5c 54fffe02 b.cs	<scheduler_add_task+0x1c>  // b.hs, b.nlast
+-   60 2a1403e1 mov	w1, w20
+-   64 aa1303e0 mov	x0, x19
+-   68 a94153f3 ldp	x19, x20, [sp, #16]
+-   6c a8c67bfd ldp	x29, x30, [sp], #96
+-   70 17fffd24 b	<scheduler_add_task_to_cpu.part.0>
+-   74 d65f03c0 ret
+-   78 a9025bf5 stp	x21, x22, [sp, #32]
+-   7c 90000016 adrp	x22, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .data]
+-   80 aa1303e0 mov	x0, x19
+-   84 910002d6 add	x22, x22, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .data]
+-   88 f94006c1 ldr	x1, [x22, #8]
+-   8c f9400c21 ldr	x1, [x1, #24]
+-   90 d63f0020 blr	x1
+-   94 f94006c1 ldr	x1, [x22, #8]
+-   98 2a0003f5 mov	w21, w0
+-   9c aa1303e0 mov	x0, x19
+-   a0 2a1503e2 mov	w2, w21
+-   a4 f9400021 ldr	x1, [x1]
+-   a8 94000000 bl	<sched_trace_ai_record_decision>  [R_AARCH64_CALL26 sched_trace_ai_record_decision]
+-   ac d2800382 mov	x2, #0x1c                  	// #28
+-   b0 910103e0 add	x0, sp, #0x40
+-   b4 a9037fff stp	xzr, xzr, [sp, #48]
+-   b8 52800001 mov	w1, #0x0                   	// #0
+-   bc 94000000 bl	<memset>  [R_AARCH64_CALL26 memset]
+-   c0 d2800024 mov	x4, #0x1                   	// #1
+-   c4 d2800043 mov	x3, #0x2                   	// #2
+-   c8 320083e5 mov	w5, #0x10001               	// #65537
+-   cc f2c00044 movk	x4, #0x2, lsl #32
+-   d0 f2c00063 movk	x3, #0x3, lsl #32
+-   d4 52800042 mov	w2, #0x2                   	// #2
+-   d8 9100e3e1 add	x1, sp, #0x38
+-   dc 9100c3e0 add	x0, sp, #0x30
+-   e0 b90043e5 str	w5, [sp, #64]
+-   e4 a9048fe4 stp	x4, x3, [sp, #72]
+-   e8 b9005be2 str	w2, [sp, #88]
+-   ec 94000000 bl	<sched_runtime_balance_config_acquire>  [R_AARCH64_CALL26 sched_runtime_balance_config_acquire]
+-   f0 35000160 cbnz	w0, <scheduler_add_task+0x11c>
+-   f4 90000000 adrp	x0, <cpu_count>  [R_AARCH64_ADR_PREL_PG_HI21 cpu_count]
+-   f8 710002bf cmp	w21, #0x0
+-   fc b9400001 ldr	w1, [x0]  [R_AARCH64_LDST32_ABS_LO12_NC cpu_count]
+-  100 52800020 mov	w0, #0x1                   	// #1
+-  104 1a8012a2 csel	w2, w21, w0, ne	// ne = any
+-  108 6b02003f cmp	w1, w2
+-  10c 540001a8 b.hi	<scheduler_add_task+0x140>  // b.pmore
+-  110 2a1503f4 mov	w20, w21
+-  114 a9425bf5 ldp	x21, x22, [sp, #32]
+-  118 17ffffcc b	<scheduler_add_task+0x48>
+-  11c a94303e1 ldp	x1, x0, [sp, #48]
+-  120 a9400c22 ldp	x2, x3, [x1]
+-  124 a9040fe2 stp	x2, x3, [sp, #64]
+-  128 f9400822 ldr	x2, [x1, #16]
+-  12c f9002be2 str	x2, [sp, #80]
+-  130 b9401821 ldr	w1, [x1, #24]
+-  134 b9005be1 str	w1, [sp, #88]
+-  138 94000000 bl	<sched_runtime_balance_config_release>  [R_AARCH64_CALL26 sched_runtime_balance_config_release]
+-  13c 17ffffee b	<scheduler_add_task+0xf4>
+-  140 b9404be2 ldr	w2, [sp, #72]
+-  144 34fffe62 cbz	w2, <scheduler_add_task+0x110>
+-  148 90000004 adrp	x4, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .bss]
+-  14c 1ad52002 lsl	w2, w0, w21
+-  150 91000084 add	x4, x4, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .bss]
+-  154 b9421885 ldr	w5, [x4, #536]
+-  158 6a050042 ands	w2, w2, w5
+-  15c 54fffda1 b.ne	<scheduler_add_task+0x110>  // b.any
+-  160 d37a7ea3 ubfiz	x3, x21, #6, #32
+-  164 b9404fe6 ldr	w6, [sp, #76]
+-  168 8b030083 add	x3, x4, x3
+-  16c b940246a ldr	w10, [x3, #36]
+-  170 6b0a00df cmp	w6, w10
+-  174 54fffce8 b.hi	<scheduler_add_task+0x110>  // b.pmore
+-  178 91009086 add	x6, x4, #0x24
+-  17c 2a1503e9 mov	w9, w21
+-  180 d2800008 mov	x8, #0x0                   	// #0
+-  184 52800003 mov	w3, #0x0                   	// #0
+-  188 1ac32007 lsl	w7, w0, w3
+-  18c 6a0500ff tst	w7, w5
+-  190 540000e1 b.ne	<scheduler_add_task+0x1ac>  // b.any
+-  194 b94000c7 ldr	w7, [x6]
+-  198 11000508 add	w8, w8, #0x1
+-  19c 0b070042 add	w2, w2, w7
+-  1a0 6b07029f cmp	w20, w7
+-  1a4 1a839129 csel	w9, w9, w3, ls	// ls = plast
+-  1a8 1a879294 csel	w20, w20, w7, ls	// ls = plast
+-  1ac 11000463 add	w3, w3, #0x1
+-  1b0 910100c6 add	x6, x6, #0x40
+-  1b4 6b03003f cmp	w1, w3
+-  1b8 54fffe81 b.ne	<scheduler_add_task+0x188>  // b.any
+-  1bc b94053e0 ldr	w0, [sp, #80]
+-  1c0 6b08001f cmp	w0, w8
+-  1c4 7a4992a4 ccmp	w21, w9, #0x4, ls	// ls = plast
+-  1c8 54fffa40 b.eq	<scheduler_add_task+0x110>  // b.none
+-  1cc d37a7d20 ubfiz	x0, x9, #6, #32
+-  1d0 8b000084 add	x4, x4, x0
+-  1d4 b9402480 ldr	w0, [x4, #36]
+-  1d8 6b00015f cmp	w10, w0
+-  1dc 54fff9a9 b.ls	<scheduler_add_task+0x110>  // b.plast
+-  1e0 294a83e1 ldp	w1, w0, [sp, #84]
+-  1e4 9ba07d40 umull	x0, w10, w0
+-  1e8 9ba17c42 umull	x2, w2, w1
+-  1ec 9b087c00 mul	x0, x0, x8
+-  1f0 eb02001f cmp	x0, x2
+-  1f4 1a8992b5 csel	w21, w21, w9, ls	// ls = plast
+-  1f8 17ffffc6 b	<scheduler_add_task+0x110>
++   18 35000200 cbnz	w0, <scheduler_add_task+0x58>
++   1c 94000000 bl	<slm_get_time_ns>  [R_AARCH64_CALL26 slm_get_time_ns]
++   20 b942c261 ldr	w1, [x19, #704]
++   24 12800002 mov	w2, #0xffffffff            	// #-1
++   28 f901a260 str	x0, [x19, #832]
++   2c b9035262 str	w2, [x19, #848]
++   30 390d6262 strb	w2, [x19, #856]
++   34 6b02003f cmp	w1, w2
++   38 54000081 b.ne	<scheduler_add_task+0x48>  // b.any
++   3c aa1303e0 mov	x0, x19
++   40 97fffab9 bl	<place_task.part.0.constprop.0>
++   44 2a0003e1 mov	w1, w0
++   48 aa1303e0 mov	x0, x19
++   4c f9400bf3 ldr	x19, [sp, #16]
++   50 a8c27bfd ldp	x29, x30, [sp], #32
++   54 14000000 b	<scheduler_add_task_to_cpu>  [R_AARCH64_JUMP26 scheduler_add_task_to_cpu]
++   58 f9400bf3 ldr	x19, [sp, #16]
++   5c 12800000 mov	w0, #0xffffffff            	// #-1
++   60 a8c27bfd ldp	x29, x30, [sp], #32
++   64 d65f03c0 ret
++   68 12800000 mov	w0, #0xffffffff            	// #-1
++   6c d65f03c0 ret
+@@ -1268,128 +1168,0 @@
+-kernel/sched/sched.c scheduler_add_task_to_cpu.part.0
+-    0 a9bc7bfd stp	x29, x30, [sp, #-64]!
+-    4 910003fd mov	x29, sp
+-    8 a90153f3 stp	x19, x20, [sp, #16]
+-    c 2a0103f3 mov	w19, w1
+-   10 a9025bf5 stp	x21, x22, [sp, #32]
+-   14 aa0003f6 mov	x22, x0
+-   18 a90363f7 stp	x23, x24, [sp, #48]
+-   1c d53b4235 mrs	x21, daif
+-   20 d50342df msr	daifset, #0x2
+-   24 90000017 adrp	x23, <spinlock_hw_enabled>  [R_AARCH64_ADR_PREL_PG_HI21 spinlock_hw_enabled]
+-   28 b94002e2 ldr	w2, [x23]  [R_AARCH64_LDST32_ABS_LO12_NC spinlock_hw_enabled]
+-   2c 340004e2 cbz	w2, <scheduler_add_task_to_cpu.part.0+0xc8>
+-   30 90000014 adrp	x20, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .bss]
+-   34 d37a7e63 ubfiz	x3, x19, #6, #32
+-   38 91000294 add	x20, x20, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .bss]
+-   3c 52800020 mov	w0, #0x1                   	// #1
+-   40 911a0282 add	x2, x20, #0x680
+-   44 8b030042 add	x2, x2, x3
+-   48 d50320bf sevl
+-   4c d503205f wfe
+-   50 885ffc41 ldaxr	w1, [x2]
+-   54 35ffffc1 cbnz	w1, <scheduler_add_task_to_cpu.part.0+0x4c>
+-   58 88017c40 stxr	w1, w0, [x2]
+-   5c 35ffff81 cbnz	w1, <scheduler_add_task_to_cpu.part.0+0x4c>
+-   60 2a1303e1 mov	w1, w19
+-   64 aa1603e0 mov	x0, x22
+-   68 97fffdc9 bl	<add_to_cpu_queue_locked>
+-   6c b9420282 ldr	w2, [x20, #512]
+-   70 90000003 adrp	x3, <smp_wake_trace_on>  [R_AARCH64_ADR_PREL_PG_HI21 smp_wake_trace_on]
+-   74 b9400063 ldr	w3, [x3]  [R_AARCH64_LDST32_ABS_LO12_NC smp_wake_trace_on]
+-   78 11000442 add	w2, w2, #0x1
+-   7c b9020282 str	w2, [x20, #512]
+-   80 35000803 cbnz	w3, <scheduler_add_task_to_cpu.part.0+0x180>
+-   84 b94002e2 ldr	w2, [x23]  [R_AARCH64_LDST32_ABS_LO12_NC spinlock_hw_enabled]
+-   88 34000782 cbz	w2, <scheduler_add_task_to_cpu.part.0+0x178>
+-   8c 911a0282 add	x2, x20, #0x680
+-   90 d37a7e60 ubfiz	x0, x19, #6, #32
+-   94 8b000042 add	x2, x2, x0
+-   98 889ffc5f stlr	wzr, [x2]
+-   9c d503209f sev
+-   a0 d51b4235 msr	daif, x21
+-   a4 b942c2c2 ldr	w2, [x22, #704]
+-   a8 3100045f cmn	w2, #0x1
+-   ac 54000160 b.eq	<scheduler_add_task_to_cpu.part.0+0xd8>  // b.none
+-   b0 a9425bf5 ldp	x21, x22, [sp, #32]
+-   b4 2a1303e0 mov	w0, w19
+-   b8 a94153f3 ldp	x19, x20, [sp, #16]
+-   bc a94363f7 ldp	x23, x24, [sp, #48]
+-   c0 a8c47bfd ldp	x29, x30, [sp], #64
+-   c4 14000000 b	<smp_notify_cpu>  [R_AARCH64_JUMP26 smp_notify_cpu]
+-   c8 d5033bbf dmb	ish
+-   cc 90000014 adrp	x20, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .bss]
+-   d0 91000294 add	x20, x20, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .bss]
+-   d4 17ffffe3 b	<scheduler_add_task_to_cpu.part.0+0x60>
+-   d8 d37a7e60 ubfiz	x0, x19, #6, #32
+-   dc 2a1303f5 mov	w21, w19
+-   e0 8b000281 add	x1, x20, x0
+-   e4 f9400821 ldr	x1, [x1, #16]
+-   e8 eb0102df cmp	x22, x1
+-   ec 54fffe20 b.eq	<scheduler_add_task_to_cpu.part.0+0xb0>  // b.none
+-   f0 d53b4238 mrs	x24, daif
+-   f4 d50342df msr	daifset, #0x2
+-   f8 b94002e1 ldr	w1, [x23]  [R_AARCH64_LDST32_ABS_LO12_NC spinlock_hw_enabled]
+-   fc 340004c1 cbz	w1, <scheduler_add_task_to_cpu.part.0+0x194>
+-  100 91220281 add	x1, x20, #0x880
+-  104 52800022 mov	w2, #0x1                   	// #1
+-  108 8b000020 add	x0, x1, x0
+-  10c d50320bf sevl
+-  110 d503205f wfe
+-  114 885ffc01 ldaxr	w1, [x0]
+-  118 35ffffc1 cbnz	w1, <scheduler_add_task_to_cpu.part.0+0x110>
+-  11c 88017c02 stxr	w1, w2, [x0]
+-  120 35ffff81 cbnz	w1, <scheduler_add_task_to_cpu.part.0+0x110>
+-  124 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .bss+0x48c0]
+-  128 52806802 mov	w2, #0x340                 	// #832
+-  12c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .bss+0x48c0]
+-  130 aa1603e1 mov	x1, x22
+-  134 9ba20260 umaddl	x0, w19, w2, x0
+-  138 94000000 bl	<steal_deque_push>  [R_AARCH64_CALL26 steal_deque_push]
+-  13c 34000300 cbz	w0, <scheduler_add_task_to_cpu.part.0+0x19c>
+-  140 b94002e1 ldr	w1, [x23]  [R_AARCH64_LDST32_ABS_LO12_NC spinlock_hw_enabled]
+-  144 34000561 cbz	w1, <scheduler_add_task_to_cpu.part.0+0x1f0>
+-  148 91220281 add	x1, x20, #0x880
+-  14c 8b151821 add	x1, x1, x21, lsl #6
+-  150 889ffc3f stlr	wzr, [x1]
+-  154 d503209f sev
+-  158 d51b4238 msr	daif, x24
+-  15c 36fffaa0 tbz	w0, #31, <scheduler_add_task_to_cpu.part.0+0xb0>
+-  160 91090294 add	x20, x20, #0x240
+-  164 8b151a95 add	x21, x20, x21, lsl #6
+-  168 b94026a0 ldr	w0, [x21, #36]
+-  16c 11000400 add	w0, w0, #0x1
+-  170 b90026a0 str	w0, [x21, #36]
+-  174 17ffffcf b	<scheduler_add_task_to_cpu.part.0+0xb0>
+-  178 d5033bbf dmb	ish
+-  17c 17ffffc9 b	<scheduler_add_task_to_cpu.part.0+0xa0>
+-  180 52800022 mov	w2, #0x1                   	// #1
+-  184 aa1603e1 mov	x1, x22
+-  188 2a1303e0 mov	w0, w19
+-  18c 94000000 bl	<smp_wake_trace_note>  [R_AARCH64_CALL26 smp_wake_trace_note]
+-  190 17ffffbd b	<scheduler_add_task_to_cpu.part.0+0x84>
+-  194 d5033bbf dmb	ish
+-  198 17ffffe3 b	<scheduler_add_task_to_cpu.part.0+0x124>
+-  19c 912a0280 add	x0, x20, #0xa80
+-  1a0 d37ae6b5 lsl	x21, x21, #6
+-  1a4 b8756801 ldr	w1, [x0, x21]
+-  1a8 8b150016 add	x22, x0, x21
+-  1ac 11000421 add	w1, w1, #0x1
+-  1b0 b8356801 str	w1, [x0, x21]
+-  1b4 94000000 bl	<timer_get_count>  [R_AARCH64_CALL26 timer_get_count]
+-  1b8 f9000ec0 str	x0, [x22, #24]
+-  1bc b9464280 ldr	w0, [x20, #1600]
+-  1c0 b9000ec0 str	w0, [x22, #12]
+-  1c4 b94002e0 ldr	w0, [x23]  [R_AARCH64_LDST32_ABS_LO12_NC spinlock_hw_enabled]
+-  1c8 340000e0 cbz	w0, <scheduler_add_task_to_cpu.part.0+0x1e4>
+-  1cc 91220294 add	x20, x20, #0x880
+-  1d0 8b150294 add	x20, x20, x21
+-  1d4 889ffe9f stlr	wzr, [x20]
+-  1d8 d503209f sev
+-  1dc d51b4238 msr	daif, x24
+-  1e0 17ffffb4 b	<scheduler_add_task_to_cpu.part.0+0xb0>
+-  1e4 d5033bbf dmb	ish
+-  1e8 d51b4238 msr	daif, x24
+-  1ec 17ffffb1 b	<scheduler_add_task_to_cpu.part.0+0xb0>
+-  1f0 d5033bbf dmb	ish
+-  1f4 17ffffd9 b	<scheduler_add_task_to_cpu.part.0+0x158>
+-
+@@ -1472 +1245 @@
+-   54 97fffb53 bl	<terminate_on_rq_locked>
++   54 97fffb47 bl	<terminate_on_rq_locked>
+@@ -1509,3 +1282,3 @@
+-   e8 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x390]
+-   ec 90000005 adrp	x5, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x2f0]
+-   f0 90000004 adrp	x4, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x2d0]
++   e8 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x3d8]
++   ec 90000005 adrp	x5, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x338]
++   f0 90000004 adrp	x4, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x318]
+@@ -1514 +1287 @@
+-   fc 910000a5 add	x5, x5, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x2f0]
++   fc 910000a5 add	x5, x5, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x338]
+@@ -1516,2 +1289,2 @@
+-  104 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x390]
+-  108 91000084 add	x4, x4, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x2d0]
++  104 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x3d8]
++  108 91000084 add	x4, x4, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x318]
+@@ -1527 +1300 @@
+-  130 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x338]
++  130 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x380]
+@@ -1530 +1303 @@
+-  13c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x338]
++  13c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x380]
+@@ -1580 +1353 @@
+-  204 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x408]
++  204 90000000 adrp	x0, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x450]
+@@ -1582 +1355 @@
+-  20c 90000006 adrp	x6, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x328]
++  20c 90000006 adrp	x6, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x370]
+@@ -1584 +1357 @@
+-  214 910000c6 add	x6, x6, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x328]
++  214 910000c6 add	x6, x6, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x370]
+@@ -1587,3 +1360,3 @@
+-  220 90000005 adrp	x5, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x318]
+-  224 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x408]
+-  228 910000a5 add	x5, x5, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x318]
++  220 90000005 adrp	x5, <remove_from_cpu_queue_locked>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x360]
++  224 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x450]
++  228 910000a5 add	x5, x5, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x360]
+@@ -2299 +2072 @@
+-  1d4 90000003 adrp	x3, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaf0]
++  1d4 90000003 adrp	x3, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaf8]
+@@ -2302 +2075 @@
+-  1e0 91000060 add	x0, x3, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaf0]
++  1e0 91000060 add	x0, x3, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaf8]
+@@ -2315 +2088 @@
+-  214 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x998]
++  214 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9a0]
+@@ -2318 +2091 @@
+-  220 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x998]
++  220 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9a0]
+@@ -2324 +2097 @@
+-  238 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9a8]
++  238 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x9b0]
+@@ -2329 +2102 @@
+-  24c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9a8]
++  24c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x9b0]
+@@ -2331 +2104 @@
+-  254 90000002 adrp	x2, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x960]
++  254 90000002 adrp	x2, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x968]
+@@ -2333 +2106 @@
+-  25c 91000040 add	x0, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x960]
++  25c 91000040 add	x0, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x968]
+@@ -2376 +2149 @@
+-  308 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x938]
++  308 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x940]
+@@ -2379 +2152 @@
+-  314 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x938]
++  314 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x940]
+@@ -2399 +2172 @@
+-  364 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa18]
++  364 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa20]
+@@ -2401 +2174 @@
+-  36c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa18]
++  36c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa20]
+@@ -2407 +2180 @@
+-  384 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xa98]
++  384 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xaa0]
+@@ -2410 +2183 @@
+-  390 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xa98]
++  390 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xaa0]
+@@ -2455 +2228 @@
+-   90 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc30]
++   90 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc38]
+@@ -2458 +2231 @@
+-   9c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc30]
++   9c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc38]
+@@ -2463 +2236 @@
+-   b0 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xb98]
++   b0 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xba0]
+@@ -2466 +2239 @@
+-   bc 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xb98]
++   bc 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xba0]
+@@ -2539 +2312 @@
+-  1e0 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x938]
++  1e0 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x940]
+@@ -2542 +2315 @@
+-  1ec 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x938]
++  1ec 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x940]
+@@ -2577 +2350 @@
+-  278 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc70]
++  278 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc78]
+@@ -2580 +2353 @@
+-  284 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc70]
++  284 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc78]
+@@ -2598 +2371 @@
+-  2cc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xca0]
++  2cc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xca8]
+@@ -2603 +2376 @@
+-  2e0 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xca0]
++  2e0 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xca8]
+@@ -2610 +2383 @@
+-  2fc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xbc8]
++  2fc 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xbd0]
+@@ -2613 +2386 @@
+-  308 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xbc8]
++  308 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xbd0]
+@@ -2635 +2408 @@
+-  360 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc00]
++  360 90000000 adrp	x0, <pmm_dump_readable>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc08]
+@@ -2638 +2411 @@
+-  36c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc00]
++  36c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc08]
+@@ -3086,52 +2859,52 @@
+-   34 90000013 adrp	x19, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x30]
+-   38 94000000 bl	<fault_dump_begin>  [R_AARCH64_CALL26 fault_dump_begin]
+-   3c 91000273 add	x19, x19, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x30]
+-   40 aa1303e0 mov	x0, x19
+-   44 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-   48 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x38]
+-   4c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x38]
+-   50 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-   54 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x60]
+-   58 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x60]
+-   5c 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-   60 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x88]
+-   64 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x88]
+-   68 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-   6c 9102c3e3 add	x3, sp, #0xb0
+-   70 9103c3e0 add	x0, sp, #0xf0
+-   74 128006e2 mov	w2, #0xffffffc8            	// #-56
+-   78 910183e1 add	x1, sp, #0x60
+-   7c a90903e0 stp	x0, x0, [sp, #144]
+-   80 aa1403e0 mov	x0, x20
+-   84 a94917e4 ldp	x4, x5, [sp, #144]
+-   88 f90053e3 str	x3, [sp, #160]
+-   8c 29157fe2 stp	w2, wzr, [sp, #168]
+-   90 a94a0fe2 ldp	x2, x3, [sp, #160]
+-   94 a90617e4 stp	x4, x5, [sp, #96]
+-   98 a9070fe2 stp	x2, x3, [sp, #112]
+-   9c 94000000 bl	<uart_vprintf>  [R_AARCH64_CALL26 uart_vprintf]
+-   a0 aa1303e0 mov	x0, x19
+-   a4 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-   a8 d5385215 mrs	x21, esr_el1
+-   ac d53c4038 mrs	x24, elr_el2
+-   b0 d5386016 mrs	x22, far_el1
+-   b4 d53c4017 mrs	x23, spsr_el2
+-   b8 910003f9 mov	x25, sp
+-   bc 531a7eb4 lsr	w20, w21, #26
+-   c0 94000000 bl	<task_current>  [R_AARCH64_CALL26 task_current]
+-   c4 b4001060 cbz	x0, <panic+0x2d0>
+-   c8 aa0003f3 mov	x19, x0
+-   cc b840467b ldr	w27, [x19], #4
+-   d0 d53800a0 mrs	x0, mpidr_el1
+-   d4 94000000 bl	<cpu_logical_id>  [R_AARCH64_CALL26 cpu_logical_id]
+-   d8 2a0003fa mov	w26, w0
+-   dc 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xb0]
+-   e0 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xb0]
+-   e4 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-   e8 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc0]
+-   ec 2a1b03e1 mov	w1, w27
+-   f0 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc0]
+-   f4 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
+-   f8 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xd8]
+-   fc aa1303e1 mov	x1, x19
+-  100 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xd8]
++   34 d53800a0 mrs	x0, mpidr_el1
++   38 94000000 bl	<cpu_logical_id>  [R_AARCH64_CALL26 cpu_logical_id]
++   3c 7100001f cmp	w0, #0x0
++   40 540014ec b.gt	<panic+0x2dc>
++   44 90000013 adrp	x19, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x30]
++   48 94000000 bl	<fault_dump_begin>  [R_AARCH64_CALL26 fault_dump_begin]
++   4c 91000273 add	x19, x19, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x30]
++   50 aa1303e0 mov	x0, x19
++   54 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++   58 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x38]
++   5c 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x38]
++   60 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++   64 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x60]
++   68 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x60]
++   6c 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++   70 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x88]
++   74 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x88]
++   78 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++   7c 9102c3e3 add	x3, sp, #0xb0
++   80 9103c3e0 add	x0, sp, #0xf0
++   84 128006e2 mov	w2, #0xffffffc8            	// #-56
++   88 910183e1 add	x1, sp, #0x60
++   8c a90903e0 stp	x0, x0, [sp, #144]
++   90 aa1403e0 mov	x0, x20
++   94 a94917e4 ldp	x4, x5, [sp, #144]
++   98 f90053e3 str	x3, [sp, #160]
++   9c 29157fe2 stp	w2, wzr, [sp, #168]
++   a0 a94a0fe2 ldp	x2, x3, [sp, #160]
++   a4 a90617e4 stp	x4, x5, [sp, #96]
++   a8 a9070fe2 stp	x2, x3, [sp, #112]
++   ac 94000000 bl	<uart_vprintf>  [R_AARCH64_CALL26 uart_vprintf]
++   b0 aa1303e0 mov	x0, x19
++   b4 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++   b8 d5385215 mrs	x21, esr_el1
++   bc d53c4038 mrs	x24, elr_el2
++   c0 d5386016 mrs	x22, far_el1
++   c4 d53c4017 mrs	x23, spsr_el2
++   c8 910003f9 mov	x25, sp
++   cc 94000000 bl	<task_current>  [R_AARCH64_CALL26 task_current]
++   d0 531a7eb4 lsr	w20, w21, #26
++   d4 aa0003f3 mov	x19, x0
++   d8 b4001220 cbz	x0, <panic+0x31c>
++   dc b840467b ldr	w27, [x19], #4
++   e0 d53800a0 mrs	x0, mpidr_el1
++   e4 94000000 bl	<cpu_logical_id>  [R_AARCH64_CALL26 cpu_logical_id]
++   e8 2a0003fa mov	w26, w0
++   ec 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xb0]
++   f0 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xb0]
++   f4 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++   f8 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xc0]
++   fc 2a1b03e1 mov	w1, w27
++  100 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xc0]
+@@ -3139,15 +2912,15 @@
+-  108 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xf0]
+-  10c 7100035f cmp	w26, #0x0
+-  110 1a9fa341 csel	w1, w26, wzr, ge	// ge = tcont
+-  114 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xf0]
+-  118 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
+-  11c 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x108]
+-  120 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x108]
+-  124 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-  128 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x120]
+-  12c aa1903e1 mov	x1, x25
+-  130 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x120]
+-  134 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
+-  138 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x138]
+-  13c aa1803e1 mov	x1, x24
+-  140 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x138]
++  108 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xd8]
++  10c aa1303e1 mov	x1, x19
++  110 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xd8]
++  114 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
++  118 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0xf0]
++  11c 7100035f cmp	w26, #0x0
++  120 1a9fa341 csel	w1, w26, wzr, ge	// ge = tcont
++  124 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0xf0]
++  128 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
++  12c 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x108]
++  130 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x108]
++  134 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++  138 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x120]
++  13c aa1903e1 mov	x1, x25
++  140 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x120]
+@@ -3155,3 +2928,3 @@
+-  148 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x160]
+-  14c aa1703e1 mov	x1, x23
+-  150 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x160]
++  148 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x138]
++  14c aa1803e1 mov	x1, x24
++  150 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x138]
+@@ -3159,3 +2932,3 @@
+-  158 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x178]
+-  15c aa1503e1 mov	x1, x21
+-  160 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x178]
++  158 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x160]
++  15c aa1703e1 mov	x1, x23
++  160 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x160]
+@@ -3163,7 +2936,7 @@
+-  168 7100f29f cmp	w20, #0x3c
+-  16c 54000a48 b.hi	<panic+0x2b4>  // b.pmore
+-  170 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata]
+-  174 2a1403e1 mov	w1, w20
+-  178 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata]
+-  17c f8617802 ldr	x2, [x0, x1, lsl #3]
+-  180 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x190]
++  168 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x178]
++  16c aa1503e1 mov	x1, x21
++  170 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x178]
++  174 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
++  178 7100f29f cmp	w20, #0x3c
++  17c 54000a28 b.hi	<panic+0x2c0>  // b.pmore
++  180 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata]
+@@ -3171,5 +2944,5 @@
+-  188 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x190]
+-  18c 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
+-  190 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x1a8]
+-  194 aa1603e1 mov	x1, x22
+-  198 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x1a8]
++  188 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata]
++  18c f8617802 ldr	x2, [x0, x1, lsl #3]
++  190 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x190]
++  194 2a1403e1 mov	w1, w20
++  198 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x190]
+@@ -3177,47 +2950,47 @@
+-  1a0 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x1d0]
+-  1a4 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x1d0]
+-  1a8 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-  1ac 94000000 bl	<task_canary_check_all_unlocked>  [R_AARCH64_CALL26 task_canary_check_all_unlocked]
+-  1b0 34000880 cbz	w0, <panic+0x2c0>
+-  1b4 910003f4 mov	x20, sp
+-  1b8 d1010299 sub	x25, x20, #0x40
+-  1bc b2407ff3 mov	x19, #0xffffffff            	// #4294967295
+-  1c0 927df339 and	x25, x25, #0xfffffffffffffff8
+-  1c4 eb13033f cmp	x25, x19
+-  1c8 540001c9 b.ls	<panic+0x200>  // b.plast
+-  1cc 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x208]
+-  1d0 91000663 add	x3, x19, #0x1
+-  1d4 aa1403e1 mov	x1, x20
+-  1d8 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x208]
+-  1dc d2800002 mov	x2, #0x0                   	// #0
+-  1e0 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
+-  1e4 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x2b0]
+-  1e8 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x2b0]
+-  1ec 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-  1f0 94000000 bl	<fault_dump_end>  [R_AARCH64_CALL26 fault_dump_end]
+-  1f4 d503207f wfi
+-  1f8 d503207f wfi
+-  1fc 17fffffe b	<panic+0x1f4>
+-  200 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x270]
+-  204 aa1403e1 mov	x1, x20
+-  208 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x270]
+-  20c 91000673 add	x19, x19, #0x1
+-  210 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
+-  214 91040320 add	x0, x25, #0x100
+-  218 eb13001f cmp	x0, x19
+-  21c 9a939000 csel	x0, x0, x19, ls	// ls = plast
+-  220 cb190013 sub	x19, x0, x25
+-  224 d343fe73 lsr	x19, x19, #3
+-  228 b4fffdf3 cbz	x19, <panic+0x1e4>
+-  22c 90000017 adrp	x23, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x20]
+-  230 90000016 adrp	x22, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x28]
+-  234 8b130f33 add	x19, x25, x19, lsl #3
+-  238 90000015 adrp	x21, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x290]
+-  23c 910002f7 add	x23, x23, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x20]
+-  240 910002d6 add	x22, x22, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x28]
+-  244 910002b5 add	x21, x21, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x290]
+-  248 528005d8 mov	w24, #0x2e                  	// #46
+-  24c f9400322 ldr	x2, [x25]
+-  250 910203e4 add	x4, sp, #0x80
+-  254 52800001 mov	w1, #0x0                   	// #0
+-  258 d503201f nop
++  1a0 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x1a8]
++  1a4 aa1603e1 mov	x1, x22
++  1a8 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x1a8]
++  1ac 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
++  1b0 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x1d0]
++  1b4 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x1d0]
++  1b8 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++  1bc 94000000 bl	<task_canary_check_all_unlocked>  [R_AARCH64_CALL26 task_canary_check_all_unlocked]
++  1c0 34000860 cbz	w0, <panic+0x2cc>
++  1c4 910003f4 mov	x20, sp
++  1c8 d1010299 sub	x25, x20, #0x40
++  1cc b2407ff3 mov	x19, #0xffffffff            	// #4294967295
++  1d0 927df339 and	x25, x25, #0xfffffffffffffff8
++  1d4 eb13033f cmp	x25, x19
++  1d8 540001c9 b.ls	<panic+0x210>  // b.plast
++  1dc 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x208]
++  1e0 91000663 add	x3, x19, #0x1
++  1e4 aa1403e1 mov	x1, x20
++  1e8 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x208]
++  1ec d2800002 mov	x2, #0x0                   	// #0
++  1f0 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
++  1f4 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x2b0]
++  1f8 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x2b0]
++  1fc 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++  200 94000000 bl	<fault_dump_end>  [R_AARCH64_CALL26 fault_dump_end]
++  204 d503207f wfi
++  208 d503207f wfi
++  20c 17fffffe b	<panic+0x204>
++  210 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x270]
++  214 aa1403e1 mov	x1, x20
++  218 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x270]
++  21c 91000673 add	x19, x19, #0x1
++  220 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
++  224 91040320 add	x0, x25, #0x100
++  228 eb13001f cmp	x0, x19
++  22c 9a939000 csel	x0, x0, x19, ls	// ls = plast
++  230 cb190013 sub	x19, x0, x25
++  234 d343fe73 lsr	x19, x19, #3
++  238 b4fffdf3 cbz	x19, <panic+0x1f4>
++  23c 90000017 adrp	x23, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x20]
++  240 90000016 adrp	x22, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x28]
++  244 8b130f33 add	x19, x25, x19, lsl #3
++  248 90000015 adrp	x21, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x290]
++  24c 910002f7 add	x23, x23, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x20]
++  250 910002d6 add	x22, x22, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x28]
++  254 910002b5 add	x21, x21, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x290]
++  258 528005d8 mov	w24, #0x2e                  	// #46
+@@ -3225,32 +2998,51 @@
+-  260 9ac12440 lsr	x0, x2, x1
+-  264 11002021 add	w1, w1, #0x8
+-  268 12001c00 and	w0, w0, #0xff
+-  26c 51008003 sub	w3, w0, #0x20
+-  270 12001c63 and	w3, w3, #0xff
+-  274 71017c7f cmp	w3, #0x5f
+-  278 1a983000 csel	w0, w0, w24, cc	// cc = lo, ul, last
+-  27c 38001480 strb	w0, [x4], #1
+-  280 7101003f cmp	w1, #0x40
+-  284 54fffee1 b.ne	<panic+0x260>  // b.any
+-  288 eb19029f cmp	x20, x25
+-  28c aa1903e1 mov	x1, x25
+-  290 9a9712c4 csel	x4, x22, x23, ne	// ne = any
+-  294 910203e3 add	x3, sp, #0x80
+-  298 aa1503e0 mov	x0, x21
+-  29c 390223ff strb	wzr, [sp, #136]
+-  2a0 91002339 add	x25, x25, #0x8
+-  2a4 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
+-  2a8 eb19027f cmp	x19, x25
+-  2ac 54fffd01 b.ne	<panic+0x24c>  // b.any
+-  2b0 17ffffcd b	<panic+0x1e4>
+-  2b4 90000002 adrp	x2, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x8]
+-  2b8 91000042 add	x2, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x8]
+-  2bc 17ffffb1 b	<panic+0x180>
+-  2c0 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x1e8]
+-  2c4 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x1e8]
+-  2c8 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
+-  2cc 17ffffba b	<panic+0x1b4>
+-  2d0 90000013 adrp	x19, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8]
+-  2d4 1280001b mov	w27, #0xffffffff            	// #-1
+-  2d8 91000273 add	x19, x19, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8]
+-  2dc 17ffff7d b	<panic+0xd0>
++  260 f9400322 ldr	x2, [x25]
++  264 910203e4 add	x4, sp, #0x80
++  268 52800001 mov	w1, #0x0                   	// #0
++  26c 9ac12440 lsr	x0, x2, x1
++  270 11002021 add	w1, w1, #0x8
++  274 12001c00 and	w0, w0, #0xff
++  278 51008003 sub	w3, w0, #0x20
++  27c 12001c63 and	w3, w3, #0xff
++  280 71017c7f cmp	w3, #0x5f
++  284 1a983000 csel	w0, w0, w24, cc	// cc = lo, ul, last
++  288 38001480 strb	w0, [x4], #1
++  28c 7101003f cmp	w1, #0x40
++  290 54fffee1 b.ne	<panic+0x26c>  // b.any
++  294 eb19029f cmp	x20, x25
++  298 aa1903e1 mov	x1, x25
++  29c 9a9712c4 csel	x4, x22, x23, ne	// ne = any
++  2a0 910203e3 add	x3, sp, #0x80
++  2a4 aa1503e0 mov	x0, x21
++  2a8 390223ff strb	wzr, [sp, #136]
++  2ac 91002339 add	x25, x25, #0x8
++  2b0 94000000 bl	<uart_printf_unlocked>  [R_AARCH64_CALL26 uart_printf_unlocked]
++  2b4 eb19027f cmp	x19, x25
++  2b8 54fffd41 b.ne	<panic+0x260>  // b.any
++  2bc 17ffffce b	<panic+0x1f4>
++  2c0 90000002 adrp	x2, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x8]
++  2c4 91000042 add	x2, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x8]
++  2c8 17ffffb2 b	<panic+0x190>
++  2cc 90000000 adrp	x0, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8+0x1e8]
++  2d0 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8+0x1e8]
++  2d4 94000000 bl	<uart_puts_unlocked>  [R_AARCH64_CALL26 uart_puts_unlocked]
++  2d8 17ffffbb b	<panic+0x1c4>
++  2dc d53800a0 mrs	x0, mpidr_el1
++  2e0 94000000 bl	<cpu_logical_id>  [R_AARCH64_CALL26 cpu_logical_id]
++  2e4 90000002 adrp	x2, <cpu_data>  [R_AARCH64_ADR_PREL_PG_HI21 cpu_data]
++  2e8 d2800503 mov	x3, #0x28                  	// #40
++  2ec 91000042 add	x2, x2, #0x0  [R_AARCH64_ADD_ABS_LO12_NC cpu_data]
++  2f0 7100001f cmp	w0, #0x0
++  2f4 1a9fa001 csel	w1, w0, wzr, ge	// ge = tcont
++  2f8 9b030821 madd	x1, x1, x3, x2
++  2fc 39404020 ldrb	w0, [x1, #16]
++  300 3607ea20 tbz	w0, #0, <panic+0x44>
++  304 90000000 adrp	x0, <cpus_online>  [R_AARCH64_ADR_PREL_PG_HI21 cpus_online]
++  308 3900403f strb	wzr, [x1, #16]
++  30c 12800001 mov	w1, #0xffffffff            	// #-1
++  310 91000000 add	x0, x0, #0x0  [R_AARCH64_ADD_ABS_LO12_NC cpus_online]
++  314 b8e10001 ldaddal	w1, w1, [x0]
++  318 17ffff4b b	<panic+0x44>
++  31c 90000013 adrp	x19, <panic>  [R_AARCH64_ADR_PREL_PG_HI21 .rodata.str1.8]
++  320 1280001b mov	w27, #0xffffffff            	// #-1
++  324 91000273 add	x19, x19, #0x0  [R_AARCH64_ADD_ABS_LO12_NC .rodata.str1.8]
++  328 17ffff6e b	<panic+0xe0>
+@@ -3405 +3197 @@
+-    c f0014674 adrp	x20, 2b76000 <wl_slots+0x6c0>
++    c b0014674 adrp	x20, 2b76000 <wl_slots+0x6c0>
+@@ -3419 +3211 @@
+-   44 97f7dee7 bl	<cpu_logical_id>
++   44 97f7d71f bl	<cpu_logical_id>
+@@ -3448 +3240 @@
+-   b8 97f98383 bl	<slm_get_time_ns>
++   b8 97f97c83 bl	<slm_get_time_ns>
+@@ -3467 +3259 @@
+-  104 97f88e49 bl	<memset>
++  104 97f886c9 bl	<memset>
+@@ -3485 +3277 @@
+-   10 f0014675 adrp	x21, 2b76000 <wl_slots+0x6c0>
++   10 b0014675 adrp	x21, 2b76000 <wl_slots+0x6c0>
+@@ -3501 +3293 @@
+-   50 97f7df74 bl	<cpu_logical_id>
++   50 97f7d7ac bl	<cpu_logical_id>
+@@ -3526 +3318 @@
+-   b4 97f98414 bl	<slm_get_time_ns>
++   b4 97f97d14 bl	<slm_get_time_ns>
+@@ -3535 +3327 @@
+-   d8 97f88ee4 bl	<memset>
++   d8 97f88764 bl	<memset>
+@@ -3566 +3358 @@
+-  154 97f88ebd bl	<memcpy>
++  154 97f8873d bl	<memcpy>
+@@ -3604 +3396 @@
+-  1ec 97f983c6 bl	<slm_get_time_ns>
++  1ec 97f97cc6 bl	<slm_get_time_ns>
+@@ -3613 +3405 @@
+-  210 97f88e96 bl	<memset>
++  210 97f88716 bl	<memset>

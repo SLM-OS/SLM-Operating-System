@@ -1060,7 +1060,13 @@ static int spawn_governor(void)
         boost.domains[i].attempted = false;
     }
     spin_unlock_irqrestore(&boost_lock, flags);
-    scheduler_add_task(t);
+    if (scheduler_add_task(t) != 0) {
+        /* Its CPU is not running (#1692). `governor` names a dead task now,
+         * so the next keepalive tries again. */
+        scheduler_terminate_task(t);
+        task_destroy(t);
+        return -1;
+    }
     return 0;
 }
 
