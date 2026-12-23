@@ -39,7 +39,8 @@
 
 struct ssh_io_ctx {
     WOLFSSH         *ssh;        /* borrowed — owner is sshd_conn */
-    volatile bool    closed;     /* set by close() or peer disconnect */
+    volatile bool    closed;     /* set by close() or a failed read/write */
+    const volatile bool *peer_closed;   /* set by the TCP layer; sshd_conn's */
     bool             binary_mode;
     char             read_holdover;
     bool             have_holdover;
@@ -170,8 +171,10 @@ static void io_close(struct shell_io *io)
 
 static bool io_is_open(struct shell_io *io)
 {
+    /* `closed` alone is not enough: only a read or a write sets it, and a
+     * command may do neither (#1695). */
     struct ssh_io_ctx *c = (struct ssh_io_ctx *)io->ctx;
-    return (c != NULL) && !c->closed;
+    return (c != NULL) && !c->closed && !*c->peer_closed;
 }
 
 static bool io_echo_enabled(struct shell_io *io)
@@ -199,9 +202,10 @@ static void io_set_binary_mode(struct shell_io *io, bool on)
 /* Constructor / destructor                                          */
 /* ---------------------------------------------------------------- */
 
-struct shell_io *shell_io_ssh_create(WOLFSSH *ssh)
+struct shell_io *shell_io_ssh_create(WOLFSSH *ssh,
+                                     const volatile bool *peer_closed)
 {
-    if (!ssh) return NULL;
+    if (!ssh || !peer_closed) return NULL;
 
     /* Single kbuf_alloc for the io + ctx pair. The ctx address is
      * derived from the io address (struct shell_io is the first
@@ -215,6 +219,7 @@ struct shell_io *shell_io_ssh_create(WOLFSSH *ssh)
 
     c->ssh           = ssh;
     c->closed        = false;
+    c->peer_closed   = peer_closed;
     c->binary_mode   = false;
     c->have_holdover = false;
     c->read_holdover = 0;
@@ -238,13 +243,4 @@ void shell_io_ssh_destroy(struct shell_io *io)
     /* `io` is the first member of `struct ssh_io_alloc`, so the io
      * pointer aliases the outer allocation. Free the whole thing. */
     kbuf_free(io);
-}
-
-/* Signal that the underlying WOLFSSH stream is gone (peer disconnect,
- * connection RST). The shell task notices via read_char returning -1
- * on the next iteration. */
-void shell_io_ssh_mark_closed(struct shell_io *io)
-{
-    struct ssh_io_ctx *c = (io != NULL) ? (struct ssh_io_ctx *)io->ctx : NULL;
-    if (c) c->closed = true;
 }

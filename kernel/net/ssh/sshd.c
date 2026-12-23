@@ -456,6 +456,12 @@ static bool sshd_preauth_expired(uint64_t start, uint64_t now,
     return (now - start) >= freq * (uint64_t)limit_s;
 }
 
+/* The shell's I/O on this connection; closed once the peer is (#1695). */
+static struct shell_io *conn_io_create(struct sshd_conn *c)
+{
+    return shell_io_ssh_create(c->ssh, &c->peer_closed);
+}
+
 static void sshd_session_task(void *arg)
 {
     struct sshd_conn *c = (struct sshd_conn *)arg;
@@ -553,7 +559,7 @@ static void sshd_session_task(void *arg)
         return;
     }
 
-    struct shell_io *io = shell_io_ssh_create(c->ssh);
+    struct shell_io *io = conn_io_create(c);
     if (!io) {
         shell_session_free(sess);
         irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
@@ -899,6 +905,29 @@ void sshd_test_release_slot(void *handle)
     irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
     c->in_use = false;
     spin_unlock_irqrestore(&g_mod_lock, flags);
+}
+
+struct shell_io *sshd_test_io_create(void *handle)
+{
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    c->ssh = (WOLFSSH *)c;      /* not NULL; is_open() does not use it */
+    struct shell_io *io = conn_io_create(c);
+    c->ssh = NULL;
+    return io;
+}
+
+void sshd_test_io_destroy(struct shell_io *io)
+{
+    shell_io_ssh_destroy(io);
+}
+
+void sshd_test_peer_gone(void *handle, bool reset)
+{
+    if (reset) {
+        on_tcp_err(handle, ERR_RST);
+    } else {
+        (void)on_tcp_recv(handle, NULL, NULL, ERR_OK);
+    }
 }
 
 /* Defensive reset: drop the `in_use` flag on every slot. Tests call

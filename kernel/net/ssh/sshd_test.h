@@ -35,6 +35,14 @@ uint16_t sshd_test_ring_free(void *handle);
  * because the ring reserves a byte for full-vs-empty disambiguation. */
 size_t   sshd_test_ring_capacity(void);
 
+/* The shell_io a session on this slot gets, without a wolfSSH object: only
+ * is_open() may be called. And what lwIP reports when the peer goes away: a
+ * FIN, or a reset (#1695). */
+struct shell_io;
+struct shell_io *sshd_test_io_create(void *handle);
+void     sshd_test_io_destroy(struct shell_io *io);
+void     sshd_test_peer_gone(void *handle, bool reset);
+
 /* Pre-auth deadline predicate used by the session task (#1067). */
 bool     sshd_test_preauth_expired(uint64_t start, uint64_t now,
                                    uint64_t freq, uint32_t limit_s);

@@ -170,7 +170,8 @@ says otherwise (#1520).
   standard input closes.
 - **No `exit` or `logout` command**: `exit` prints `Unknown command: exit`.
   End a session with OpenSSH's `~.` escape (at the start of a line) or by
-  closing the client.
+  closing the client. That also ends `top` and any Lua script it was running
+  ([`lua.md`](lua.md)).
 - **No public-key login, no `scp`/`sftp`, no port forwarding**: password
   login to the shell only.
 - **Every reboot makes a new host key and forgets every user** on the Jetson
@@ -349,13 +350,13 @@ included (#1518).
 | Test | Suite size | Scope |
 |---|---|---|
 | `kernel/tests/test_rng.c` | 9 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test |
-| `kernel/tests/test_sshd.c` | 11 cases | Listener + ring buffer round-trip + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
+| `kernel/tests/test_sshd.c` | 12 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone (#1695) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 6 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 15 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h` |
 
-62 cases. They are built only with `NET_SSHD=ON`: run them with
+63 cases. They are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
 CMake and raises the QEMU timeout to 400 s, since real scrypt is slow under
 TCG). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and

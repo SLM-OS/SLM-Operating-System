@@ -58,14 +58,18 @@ unauthenticated telnet session, can run `lua-admin`
 A Lua state lives for one command. The exception is the plain `lua` REPL in a
 remote session, which keeps its globals until the session closes.
 
-A script started from a telnet session ends when the client disconnects or is
-kicked. For one second it can still clean up: `slm.try_getc()` and `slm.sleep()`
-raise `session closed`, and `slm.read_line()` returns `nil`. After that second
-every Lua instruction raises `session closed`, so a script that catches the
-error, or never reads input, ends too. Two things are not interrupted: a call
-that is running in C code (a model prompt ends by itself on a disconnect), and
-a `__gc` finalizer. Lua tasks started with `slm.task_create()` belong to no
-session and go on. To outlive the client, work has to run in such a task.
+A script started from a telnet or SSH session ends when the client disconnects
+(or `telnetd kick` ends its session). For one second it can still clean up:
+`slm.try_getc()` and `slm.sleep()` raise `session closed`, and
+`slm.read_line()` returns `nil`. After that second every Lua instruction raises
+`session closed`, so a script that catches the error, or never reads input,
+ends too. Not interrupted are a call that is
+running in C code (a model prompt ends by itself on a disconnect) and a `__gc`
+finalizer. A session's task that was pinned to a CPU other than 0 with
+`slm.task_pin()` ends at its next `slm.try_getc()` or `slm.sleep()` only.
+
+To outlive the client, work has to run in a Lua task: one started with
+`slm.task_create()` belongs to no session and goes on.
 
 ## Language environment
 

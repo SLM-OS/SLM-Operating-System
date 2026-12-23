@@ -1608,6 +1608,7 @@ struct sc_run {
 };
 
 static struct sc_run sc_runs[SC_MAX_TASKS];
+static uint32_t sc_cpu;                 /* where sc_start() pins the task */
 
 static int sc_try_read_char(struct shell_io *io)
 {
@@ -1692,7 +1693,7 @@ static bool sc_start(struct sc_run *r, const char *cmd, const char *input)
         return false;
     }
     r->w.id = t->id;
-    task_set_affinity(t, 0);
+    task_set_affinity(t, sc_cpu);
     shell_session_bind(t, r->sess);
     scheduler_add_task(t);
     return test_wait_until("script start", sc_has_started, r,
@@ -1742,12 +1743,12 @@ static void test_session_closed_scripts(void)
         { "repl", "lua", "print('go')\n" },
         { "repl_script", "lua", "print('go') while true do end\nwhile true do end\n" },
         { "top", "top", NULL },
-        { "script_top", "lua-admin \"print('go') while true do "
+        { "script_top", "lua-admin -e \"print('go') while true do "
                       "slm.shell_exec('top 60') end\"", NULL },
         { "try_getc", "lua -e \"print('go') "
                       "while true do pcall(slm.try_getc) end\"", NULL },
         { "no_input", "lua -e \"print('go') while true do end\"", NULL },
-        { "no_input_admin", "lua-admin \"print('go') while true do end\"", NULL },
+        { "no_input_admin", "lua-admin -e \"print('go') while true do end\"", NULL },
         { "callback", "lua -e \"slm.msg_subscribe('/sc/a', function() print('go') "
                       "while true do pcall(slm.try_getc) end end) "
                       "slm.msg_publish('/sc/a', 'm') "
@@ -1857,6 +1858,74 @@ static void test_session_closed_only_that_one(void)
     TEST_ASSERT_NOT_NULL(strstr(sc_runs[1].out, "left by q"));
 }
 
+/* A session task that was pinned to another CPU (slm.task_pin). net_poll()
+ * must leave its state alone, which can be running this instant; the first
+ * slm.try_getc() or slm.sleep() ends the script, even inside a pcall. */
+static void test_session_closed_other_cpu(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    sc_register_lua();
+    sc_cpu = 1;
+    struct sc_run *r = &sc_runs[0];
+    const bool started0 = sc_start(r,
+        "lua -e \"local t = slm.uptime() print('go') "
+        "while slm.uptime() - t < 2500 do end print('not touched')\"", NULL);
+    r->closed = true;
+    const bool ended0 = sc_finish(r);
+    const bool untouched = strstr(r->out, "not touched") != NULL;
+    const bool started1 = sc_start(r, "lua -e \"print('go') "
+        "while true do pcall(slm.try_getc) end\"", NULL);
+    r->closed = true;
+    const bool ended1 = sc_finish(r);
+    sc_cpu = 0;
+    uart_printf("  session-closed cpu1: started=%d,%d ended=%d,%d untouched=%d\n",
+                started0, started1, ended0, ended1, untouched);
+    TEST_ASSERT_TRUE(started0 && started1);
+    TEST_ASSERT_TRUE(ended0);
+    TEST_ASSERT_TRUE_MESSAGE(untouched, "net_poll() set a hook in a state that "
+                                        "runs on another CPU");
+    TEST_ASSERT_TRUE_MESSAGE(ended1, "the script went on (#1695)");
+}
+
+/* A Lua task belongs to no session: started from a script whose client then
+ * goes away, it goes on, with slm.sleep() and without. */
+static void test_session_closed_lua_task_goes_on(void)
+{
+    sc_register_lua();
+    struct lk_usage base;
+    lk_begin(&base);
+    sc_cpu = 0;
+    struct sc_run *r = &sc_runs[0];
+    const bool started = sc_start(r,
+        "lua-admin -e \"local id = slm.task_create('sc_bg', function() "
+        "while true do slm.sleep(20) for i = 1, 1000 do end end end) "
+        "print('id=' .. id .. ' go') while true do end\"", NULL);
+    struct lk_wait bg = { 0 };
+    const char *p = strstr(r->out, "id=");
+    for (p = p ? p + 3 : ""; *p >= '0' && *p <= '9'; p++) {
+        bg.id = bg.id * 10u + (uint32_t)(*p - '0');
+    }
+    r->closed = true;
+    const bool ended = sc_finish(r);
+    const uint64_t end = timer_get_count() + 2u * timer_get_frequency();
+    while (timer_get_count() < end) {
+        net_poll();
+        task_sleep_ms(10);
+    }
+    const bool alive = bg.id != 0 && !lk_has_ended(&bg);
+    const bool killed = alive && lk_shell_kill(bg.id);
+    uart_printf("  session-closed lua_task: started=%d id=%u ended=%d alive=%d\n",
+                started, bg.id, ended, alive);
+    TEST_ASSERT_TRUE(started);
+    TEST_ASSERT_TRUE_MESSAGE(ended, "the script went on (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(alive, "a Lua task ended with the session that "
+                                    "started it");
+    TEST_ASSERT_TRUE(killed);
+    lk_end("session_closed_lua_task", 1, 0, 0, &base);
+}
+
 int test_suite_lua_task_kill(void)
 {
     UNITY_BEGIN();
@@ -1910,6 +1979,10 @@ int test_suite_lua_task_kill(void)
     lk_close_all();
     RUN_TEST(test_session_closed_error);
     RUN_TEST(test_session_closed_only_that_one);
+    RUN_TEST(test_session_closed_other_cpu);
+    sc_cpu = 0;
+    RUN_TEST(test_session_closed_lua_task_goes_on);
+    lk_close_all();
     /* Last: a failure here can leave the shell lock held. */
     RUN_TEST(test_session_closed_scripts);
     lk_close_all();

@@ -205,6 +205,7 @@ static const char *lua_error_text(lua_State *L);
  * further down the file (#207). */
 static void lua_msg_drain(lua_State *L);
 
+/* Defined below, with the scripts whose client is gone (#1695). */
 static void lua_session_sleep(lua_State *L, uint32_t ms);
 
 /**
@@ -939,7 +940,8 @@ struct lua_state_slot {
     /* The remote session whose command runs this state, or NULL (#1695).
      * Written under lua_state_slots_lock. */
     struct shell_io *session_io;
-    uint64_t closed_at;                 /* session seen closed; 0 = it is open */
+    const struct task *session_task;    /* runs it; set with session_io */
+    uint64_t closed_at;                /* session seen closed; 0 = it is open */
 };
 
 static struct lua_state_slot lua_state_slots[LUA_MSG_COMPONENT_CAP];
@@ -1066,6 +1068,7 @@ static void lua_session_set(lua_State *L, struct shell_io *io)
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
     lua_session_runs += (io != NULL) - (slot->session_io != NULL);
     slot->session_io = io;
+    slot->session_task = task_current();
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }
 
@@ -1080,6 +1083,29 @@ void lua_slm_session_begin(lua_State *L)
 void lua_slm_session_end(lua_State *L)
 {
     lua_session_set(L, NULL);
+}
+
+/* Start the grace period (once) and set the hook. */
+static void lua_session_arm(struct lua_state_slot *slot)
+{
+    if (slot->closed_at == 0) {
+        slot->closed_at = timer_get_count() | 1u;
+    }
+    lua_sethook(slot->L, lua_closed_hook, LUA_MASKCOUNT, 1);
+}
+
+/* The error for a binding that finds its session closed. It also sets the
+ * hook, from the script's own task: net_poll() leaves a task alone that was
+ * moved off its CPU. */
+static int lua_session_closed_error(lua_State *L)
+{
+    struct lua_state_slot *slot = lua_state_slot_from_state(L);
+    if (slot && slot->session_io) {
+        irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
+        lua_session_arm(slot);
+        spin_unlock_irqrestore(&lua_state_slots_lock, flags);
+    }
+    return luaL_error(L, "session closed");
 }
 
 /* slm.sleep: in slices, so that a long sleep ends with its session. */
@@ -1099,25 +1125,36 @@ static void lua_session_sleep(lua_State *L, uint32_t ms)
         task_sleep_ms(left < LUA_SLEEP_SLICE_MS ? (uint32_t)left
                                                 : LUA_SLEEP_SLICE_MS);
     }
-    luaL_error(L, "session closed");
+    (void)lua_session_closed_error(L);
 }
 
-/* Runs on CPU 0, like every remote session's task, so it only ever
- * interrupts that task: lua_sethook() is made for that (a signal handler may
- * call it). Repeated on each poll: the interrupted task can be just about to
- * clear the trap flag that lua_sethook() sets. */
+/*
+ * Runs in net_poll()'s task on CPU 0, where every remote session's task is
+ * pinned too. So the script is never running at this moment, only stopped
+ * between two of its instructions, as by a signal, and lua_sethook() may be
+ * called from a signal handler. With IRQs masked here it cannot go on before
+ * the hook is set. The state cannot be closed meanwhile: session_io is
+ * cleared under this lock before lua_slm_close().
+ *
+ * A task that somebody pinned to another CPU (slm.task_pin) can be running
+ * this instant: lua_sethook() would walk a call list that it is changing. It
+ * is left alone, and ends at its next slm.try_getc() or slm.sleep().
+ *
+ * Repeated on each poll: the stopped script can be just about to clear the
+ * trap flag that lua_sethook() sets.
+ */
 void lua_slm_poll_closed_sessions(void)
 {
     if (lua_session_runs == 0) return;
+    const uint32_t cpu = cpu_id();
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
     for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
         struct lua_state_slot *slot = &lua_state_slots[i];
         struct shell_io *io = slot->session_io;
         if (!io || io->is_open(io)) continue;
-        if (slot->closed_at == 0) {
-            slot->closed_at = timer_get_count() | 1u;
-        }
-        lua_sethook(slot->L, lua_closed_hook, LUA_MASKCOUNT, 1);
+        const struct task *t = slot->session_task;
+        if (t->cpu_affinity != cpu || t->assigned_cpu != cpu) continue;
+        lua_session_arm(slot);
     }
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }
@@ -3882,7 +3919,7 @@ static int l_try_getc(lua_State *L) {
     int ch = shell_try_getc();
     if (ch < 0) {
         if (closed) {
-            return luaL_error(L, "session closed");
+            return lua_session_closed_error(L);
         }
         lua_pushnil(L);
     } else {

@@ -78,6 +78,30 @@ static void test_ring_push_pop_roundtrip(void)
     sshd_test_release_slot(c);
 }
 
+/* #1695: the session must count as closed as soon as the peer is gone, with
+ * no read or write in between: a Lua script may do neither, and bytes the
+ * peer sent before can still be unread. */
+static void test_session_io_closed_when_peer_gone(void)
+{
+    for (int reset = 0; reset < 2; reset++) {
+        sshd_test_release_all_slots();
+        void *c = sshd_test_take_slot();
+        TEST_ASSERT_NOT_NULL(c);
+        struct shell_io *io = sshd_test_io_create(c);
+        TEST_ASSERT_NOT_NULL(io);
+        const bool before = io->is_open(io);
+        const size_t sent = sshd_test_ring_push(c, "x", 1);
+        sshd_test_peer_gone(c, reset != 0);
+        const bool after = io->is_open(io);
+        sshd_test_io_destroy(io);
+        sshd_test_release_slot(c);
+        TEST_ASSERT_TRUE(before);
+        TEST_ASSERT_EQUAL_UINT(1, sent);
+        TEST_ASSERT_FALSE_MESSAGE(after, reset ? "open after a reset (#1695)"
+                                               : "open after a FIN (#1695)");
+    }
+}
+
 static void test_ring_push_to_full_caps_at_capacity(void)
 {
     sshd_test_release_all_slots();
@@ -343,6 +367,7 @@ int test_suite_sshd(void)
 
     RUN_TEST(test_initial_stats_are_stopped);
     RUN_TEST(test_get_stats_tolerates_null);
+    RUN_TEST(test_session_io_closed_when_peer_gone);
     RUN_TEST(test_ring_push_pop_roundtrip);
     RUN_TEST(test_ring_push_to_full_caps_at_capacity);
     RUN_TEST(test_ring_partial_push_returns_pushed_count);
