@@ -153,6 +153,7 @@ extern "C" {
     fn slm_prog_run_marked(h: i32, shape: u32, stats: *mut RunStats, ns: *mut u64, cap: u32) -> i32;
     fn slm_prog_max_batch(simt: bool) -> u32;
     fn slm_prog_profile(h: i32, shape: u32, ns: *mut u64, cap: u32) -> u32;
+    fn slm_prog_sm_config(h: i32, shape: u32, idx: u32) -> u32;
 }
 
 // ---------------------------------------------------------------------------
@@ -207,10 +208,11 @@ pub struct ModelDesc {
     pub rms_eps: f32,
 }
 
-/// Whether `slm_prog.c` runs GQA on the HMMA kernels (#1167): the rule of its
-/// `gqa_sass`, head dim 128 and every query head in a whole group.
+/// Whether `slm_prog.c` runs GQA on the HMMA kernels: the rule of its
+/// `gqa_sass`, head dim 128 (#1167) or 64 (#1488) and every query head in a
+/// whole group.
 pub fn gqa_on_hmma(n_head: u32, n_head_kv: u32, head_dim: u32) -> bool {
-    head_dim == 128 && n_head != 0 && n_head_kv != 0 && n_head % n_head_kv == 0
+    matches!(head_dim, 64 | 128) && n_head != 0 && n_head_kv != 0 && n_head % n_head_kv == 0
 }
 
 fn mm_kernel(t: GgmlType) -> Option<Kernel> {
@@ -2261,12 +2263,17 @@ impl OpCheck {
     }
 
     fn report(&self, name: &str, op: &ProgOp, max_m: i32, rms_m: i32, over: u32, gpu_ns: u64, verdict: &str) {
+        // SAFETY: plain query of the program's one launch; no step of it runs.
+        let sm = unsafe { slm_prog_sm_config(self.h, 0, 0) };
         let mut line = String::new();
         let _ = write!(
             line,
-            "[opcheck] {name} rows={} {verdict}: max {max_m} rms {rms_m} milli, {over} over, gpu {} us\n\0",
+            "[opcheck] {name} rows={} {verdict}: max {max_m} rms {rms_m} milli, {over} over, gpu {} us, smcfg {}/{}/{}\n\0",
             op.rows,
-            gpu_ns / 1000
+            gpu_ns / 1000,
+            sm & 0xFF,
+            (sm >> 8) & 0xFF,
+            (sm >> 16) & 0xFF
         );
         crate::kernel_ffi::print(line.as_bytes());
     }
@@ -2393,6 +2400,7 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
     let simt_flag = if simt { MM_SIMT } else { 0 };
 
     let l0 = d.layers[0];
+    let other_down = d.layers.iter().find(|l| l.down.kernel as u32 != l0.down.kernel as u32);
     let fill_a = |n: usize| move |c: &OpCheck| c.write_u16s(a_off, n, 0x1234);
 
     for rows in [1usize, 2, 9, 63, ROWS] {
@@ -2411,6 +2419,11 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
         mm(&mut c, "mm_k", &l0.k, hidden, nkv * hd, true, rows);
         mm(&mut c, "mm_gate", &l0.gate, hidden, inter, true, rows);
         mm(&mut c, "mm_down", &l0.down, inter, hidden, true, rows);
+        // Q4_K_M files mix types: half the ffn_down are Q6_K, half Q4_K, and
+        // layer 0 has only one of them.
+        if let Some(l) = other_down {
+            mm(&mut c, "mm_down_alt", &l.down, inter, hidden, true, rows);
+        }
         mm(&mut c, "mm_o", &l0.o, nq * hd, hidden, true, rows);
 
         let op = ProgOp {
@@ -2753,6 +2766,10 @@ pub mod soft {
     #[no_mangle]
     extern "C" fn slm_prog_update(h: i32, shape: u32, idx: u32, op: *const ProgOp) -> i32 {
         slm_prog_patch(h, shape, idx, op)
+    }
+    #[no_mangle]
+    extern "C" fn slm_prog_sm_config(_h: i32, _shape: u32, _idx: u32) -> u32 {
+        0
     }
     #[no_mangle]
     extern "C" fn slm_prog_clean(_h: i32, _p: *const u8, _len: usize) {}
@@ -3320,6 +3337,10 @@ pub(crate) mod tests {
         assert!(gqa_on_hmma(12, 2, 128), "Qwen2.5-1.5B");
         assert!(gqa_on_hmma(16, 1, 128));
         assert!(gqa_on_hmma(8, 8, 128));
+        assert!(gqa_on_hmma(32, 8, 64), "Llama-3.2-1B (#1488)");
+        assert!(gqa_on_hmma(4, 1, 64), "the Llama-shaped program fixture");
+        assert!(!gqa_on_hmma(32, 5, 64), "no whole groups");
+        assert!(!gqa_on_hmma(12, 2, 96));
         assert!(!gqa_on_hmma(8, 2, 32), "tiny test model: slm_gqa_w8");
         assert!(!gqa_on_hmma(12, 5, 128), "no whole groups");
         assert!(!gqa_on_hmma(12, 0, 128));
@@ -4067,6 +4088,9 @@ pub(crate) mod tests {
             ("slm_mm_q4k_hmma_b8", 6912),
             ("slm_mm_q6k_hmma_b8", 10112),
             ("slm_mm_q4k_hmma_bs", 16000),
+            // Prefill only (#1166): decode never runs them.
+            ("slm_mm_q4k_hmma_ahead", 16000),
+            ("slm_mm_q6k_hmma_bs16", 28032),
         ] {
             let got = code_bytes(name);
             assert!(got <= budget, "{name}: {got} bytes of SASS, budget {budget}");

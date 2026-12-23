@@ -1,0 +1,21 @@
+# start 2026-12-22T16:45:47Z  iperf3 -c 192.168.4.100 -t 10 
+Connecting to host 192.168.4.100, port 5201
+[  5] local 192.168.4.5 port 53408 connected to 192.168.4.100 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  55.5 MBytes   465 Mbits/sec    0   1.05 MBytes       
+[  5]   1.00-2.00   sec  52.5 MBytes   440 Mbits/sec    0   1.05 MBytes       
+[  5]   2.00-3.00   sec  53.8 MBytes   451 Mbits/sec    0   1.05 MBytes       
+[  5]   3.00-4.00   sec  52.5 MBytes   440 Mbits/sec    0   1.05 MBytes       
+[  5]   4.00-5.00   sec  52.5 MBytes   440 Mbits/sec    0   1.05 MBytes       
+[  5]   5.00-6.00   sec  52.5 MBytes   440 Mbits/sec    0   1.05 MBytes       
+[  5]   6.00-7.00   sec  52.5 MBytes   440 Mbits/sec    0   1.05 MBytes       
+[  5]   7.00-8.00   sec  52.5 MBytes   440 Mbits/sec    0   1.05 MBytes       
+[  5]   8.00-9.00   sec  52.5 MBytes   440 Mbits/sec    0   1.05 MBytes       
+[  5]   9.00-10.00  sec  52.5 MBytes   440 Mbits/sec    0   1.05 MBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-10.00  sec   529 MBytes   444 Mbits/sec    0             sender
+[  5]   0.00-10.02  sec   527 MBytes   442 Mbits/sec                  receiver
+
+iperf Done.
+# rc=0 end 2026-12-22T16:45:57Z

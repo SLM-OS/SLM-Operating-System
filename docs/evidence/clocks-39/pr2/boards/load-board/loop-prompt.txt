@@ -1,0 +1,18 @@
+unning kernel: SLM-OS 0.4.0 (build 20261222174143, sha 2d6c0cba)
+boot volum
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q
+  1.6 loop                   cpu 1728 gpu 306 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 75 fails 0/0
+  2.9 loop + 64-tok prompt   cpu 1728 gpu 1020 emc 3199 | 1 inference(s) running; busy CPU: 0; changes 76 fails 0/0
+  4.2 loop + 64-tok prompt   cpu 1728 gpu 1020 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 76 fails 0/0
+  5.5 loop + 64-tok prompt   cpu 1728 gpu 306 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 77 fails 0/0
+  6.7 loop + 64-tok prompt   cpu 1728 gpu 306 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 77 fails 0/0
+  8.0 loop + 64-tok prompt   cpu 1728 gpu 306 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 77 fails 0/0
+  9.3 loop + 64-tok prompt   cpu 1728 gpu 306 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 77 fails 0/0
+ 10.6 loop + 64-tok prompt   cpu 1728 gpu 306 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 77 fails 0/0
+ 11.9 loop + 64-tok prompt   cpu 1728 gpu 306 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 77 fails 0/0
+ 13.1 loop + 64-tok prompt   cpu 1728 gpu 306 emc 3199 | busy CPU: 0 (CPU and EMC only); changes 77 fails 0/0
+ 22.2 end                    cpu 729 gpu 306 emc 204 | no inference, no model load and no busy CPU; changes 79 fails 0/0

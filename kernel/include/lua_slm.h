@@ -91,6 +91,9 @@ size_t lua_heap_fill_for_test(size_t size, uint32_t owner);
 /* Called after each allocation that moved or created a block, before Lua
  * has stored the new pointer; NULL for none. */
 extern void (*volatile lua_slm_alloc_hook_for_test)(void);
+/* Called before each allocation of a new or larger block; true makes it fail
+ * (#1696). NULL for none. */
+extern bool (*volatile lua_slm_alloc_fail_for_test)(void);
 #endif
 
 /* ============================================================================

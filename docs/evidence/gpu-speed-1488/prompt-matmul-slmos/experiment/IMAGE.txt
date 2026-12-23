@@ -1,0 +1,7 @@
+What:    experiment on top of #1715, not part of it. CHECKS.md beside this file.
+git sha: 776e93f7fa3b6517f900ef7523a9bb5517ac0190 (kernel status shows 776e93f7), branch exp/1166-smcfg,
+         one commit on 66a6f450; local, not pushed
+flags:   PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON (as ../1715)
+Not in:  #1718 and #39's clock governor, as ../1715. No `clocks fixed`. No golden image.
+
+a5c32ba203ebe988dc836b7e83169fc4c775232dc12e861f11d533e1d0b6065b  slmos.bin  9915904 bytes

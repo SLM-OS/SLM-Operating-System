@@ -1,0 +1,76 @@
+[Captured 75 lines in 6.6s, pattern 'closed: reason' matched]
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm] golden step 0: vs llama.cpp 222 milli, vs exact 2 milli
+[slm] golden step 1: vs llama.cpp 232 milli, vs exact 7 milli
+[slm] golden step 2: vs llama.cpp 628 milli, vs exact 21 milli
+[slm] golden step 3: vs llama.cpp 653 milli, vs exact 14 milli
+[slm] golden step 4: vs llama.cpp 407 milli, vs exact 11 milli
+[slm] golden step 5: vs llama.cpp 1038 milli, vs exact 14 milli
+[slm] golden step 6: vs llama.cpp 694 milli, vs exact 15 milli
+[slm] golden step 7: vs llama.cpp 1423 milli, vs exact 14 milli
+[slm] golden step 8: vs llama.cpp 429 milli, vs exact 18 milli
+[slm] golden step 9: vs llama.cpp 657 milli, vs exact 16 milli
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm] golden step 9: vs llama.cpp 659 milli, vs exact 20 milli
+[slm] golden step 2: vs llama.cpp 626 milli, vs exact 18 milli
+[slm] golden step 3: vs llama.cpp 652 milli, vs exact 22 milli
+[slm] golden step 4: vs llama.cpp 411 milli, vs exact 13 milli
+[slm] golden step 5: vs llama.cpp 1036 milli, vs exact 15 milli
+[slm] golden step 6: vs llama.cpp 690 milli, vs exact 21 milli
+[slm] golden step 7: vs llama.cpp 1428 milli, vs exact 19 milli
+[slm] golden step 8: vs llama.cpp 433 milli, vs exact 14 milli
+[slm] golden step 9: vs llama.cpp 658 milli, vs exact 17 milli
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm] real golden short: GPU program(launches=423 barriers=310 batch=64 arena=19MB), ctx 512, prompt 10 tokens one decode step each, 8 steps
+[slm] real golden short step 0: max err 30 milli at 99659, top 4743 want 4743 (llama.cpp margin 3232 milli)
+[slm] real golden short step 1: max err 21 milli at 92759, top 11 want 11 (llama.cpp margin 3763 milli)
+[slm] real golden short step 2: max err 36 milli at 77533, top 8094 want 8094 (llama.cpp margin 4156 milli)
+[slm] real golden short step 3: max err 24 milli at 30432, top 11 want 11 (llama.cpp margin 4583 milli)
+[slm] real golden short step 4: max err 28 milli at 58160, top 8063 want 8063 (llama.cpp margin 4460 milli)
+[slm] real golden short step 5: max err 25 milli at 69998, top 11 want 11 (llama.cpp margin 3792 milli)
+[slm] real golden short step 6: max err 34 milli at 82, top 11627 want 11627 (llama.cpp margin 1900 milli)
+[slm] real golden short step 7: max err 29 milli at 50777, top 11 want 11 (llama.cpp margin 3253 milli)
+[slm] real golden short: 17 GPU steps, 17 tokens, 15355 us per decode token
+[slm] real golden long: GPU program(launches=423 barriers=310 batch=64 arena=19MB), ctx 512, prompt 64 tokens one decode step each, 4 steps
+[slm] real golden long step 0: max err 26 milli at 85884, top 33026 want 33026 (llama.cpp margin 3230 milli)
+[slm] real golden long step 1: max err 24 milli at 65748, top 4938 want 4938 (llama.cpp margin 3000 milli)
+[slm] real golden long step 2: max err 26 milli at 85163, top 374 want 374 (llama.cpp margin 2752 milli)
+[slm] real golden long step 3: max err 27 milli at 12502, top 264 want 264 (llama.cpp margin 3227 milli)
+[slm] real golden long: 67 GPU steps, 67 tokens, 15361 us per decode token
+[slm] real golden short: GPU program(launches=423 barriers=310 batch=64 arena=19MB), ctx 512, prompt 10 tokens in one prefill step, 8 steps
+[slm] real golden short step 0: max err 31 milli at 20756, top 4743 want 4743 (llama.cpp margin 3232 milli)
+[slm] real golden short step 0: max err 28 milli at 1149, top 4743 want 4743 (llama.cpp margin 3232 milli)
+[slm] real golden short step 1: max err 27 milli at 6133, top 11 want 11 (llama.cpp margin 3763 milli)
+[slm] real golden short step 2: max err 32 milli at 39848, top 8094 want 8094 (llama.cpp margin 4156 milli)
+[slm] real golden short step 3: max err 22 milli at 18633, top 11 want 11 (llama.cpp margin 4583 milli)
+[slm] real golden short step 4: max err 24 milli at 16628, top 8063 want 8063 (llama.cpp margin 4460 milli)
+[slm] real golden short step 5: max err 25 milli at 44437, top 11 want 11 (llama.cpp margin 3792 milli)
+[slm] real golden short step 6: max err 27 milli at 90441, top 11627 want 11627 (llama.cpp margin 1900 milli)
+[slm] real golden short step 7: max err 32 milli at 2040, top 11 want 11 (llama.cpp margin 3253 milli)
+[slm] real golden short: 10 GPU steps, 27 tokens, 7479 us per decode token
+[slm] real golden long: GPU program(launches=423 barriers=310 batch=64 arena=19MB), ctx 512, prompt 64 tokens in one prefill step, 4 steps
+[slm] real golden long step 0: max err 22 milli at 2, top 33026 want 33026 (llama.cpp margin 3230 milli)
+[slm] real golden long step 0: max err 22 milli at 2, top 33026 want 33026 (llama.cpp margin 3230 milli)
+[slm] real golden long step 1: max err 32 milli at 77853, top 4938 want 4938 (llama.cpp margin 3000 milli)
+[slm] real golden long step 2: max err 31 milli at 74071, top 374 want 374 (llama.cpp margin 2752 milli)
+[slm] real golden long step 3: max err 29 milli at 118174, top 264 want 264 (llama.cpp margin 3227 milli)
+[slm] real golden long: 6 GPU steps, 131 tokens, 1315 us per decode token
+[slm] real golden: drop-bias zeroed blk.0.attn_q/k/v.bias (8192 bytes) in the weights the GPU program maps
+[slm] real golden short: GPU program(launches=423 barriers=310 batch=64 arena=19MB), ctx 512, prompt 10 tokens one decode step each, 8 steps
+[slm] real golden short step 0: max err 15736 milli at 1182, top 3837 want 4743 (llama.cpp margin 3232 milli)
+[slm] real golden short step 1: max err 16712 milli at 2849, top 11 want 11 (llama.cpp margin 3763 milli)
+[slm] real golden short step 2: max err 15228 milli at 7784, top 63703 want 8094 (llama.cpp margin 4156 milli)
+[slm] real golden short step 3: max err 17665 milli at 3039, top 11 want 11 (llama.cpp margin 4583 milli)
+[slm] real golden short step 4: max err 17933 milli at 8063, top 63703 want 8063 (llama.cpp margin 4460 milli)
+[slm] real golden short step 5: max err 15769 milli at 323, top 11 want 11 (llama.cpp margin 3792 milli)
+[slm] real golden short step 6: max err 17969 milli at 11627, top 63703 want 11627 (llama.cpp margin 1900 milli)
+[slm] real golden short step 7: max err 16006 milli at 3055, top 11 want 11 (llama.cpp margin 3253 milli)
+[slm] real golden short: 17 GPU steps, 17 tokens, 15358 us per decode token
+[slm] real golden long: GPU program(launches=423 barriers=310 batch=64 arena=19MB), ctx 512, prompt 64 tokens one decode step each, 4 steps
+[slm] real golden long step 0: max err 25555 milli at 58340, top 854 want 33026 (llama.cpp margin 3230 milli)
+[slm] real golden long step 1: max err 28814 milli at 4938, top 220 want 4938 (llama.cpp margin 3000 milli)
+[slm] real golden long step 2: max err 25750 milli at 26057, top 58 want 374 (llama.cpp margin 2752 milli)
+[slm] real golden long step 3: max err 28616 milli at 458, top 15 want 264 (llama.cpp margin 3227 milli)
+[slm] real golden long: 67 GPU steps, 67 tokens, 15361 us per decode token
+[INFO] Task 'shell-tcp1' (id=27) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-2 TCP_SEG-3 SYS_TIMEOUT-1 PBUF_POOL-1

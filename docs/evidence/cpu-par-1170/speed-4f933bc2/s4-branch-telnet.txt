@@ -1,0 +1,24 @@
+##### 2026-12-22T21:20:38.848Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222210836, sha 4f933bc2)
+staged image:   none
+active kernel:  kernel_2712.img (8371040 bytes)
+slmos> 
+##### 2026-12-22T21:20:38.920Z thermal
+thermal
+SoC temperature: 33.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T21:20:38.998Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 
+##### 2026-12-22T21:20:49.215Z dmesg
+dmesg
+Unknown command: dmesg
+Type 'help' for available commands.
+slmos> 
