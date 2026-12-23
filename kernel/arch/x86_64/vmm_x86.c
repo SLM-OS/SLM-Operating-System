@@ -44,7 +44,8 @@
 /* entry64.S. Every CPU runs on pml4. */
 extern uint64_t pml4[], pdpt[], pd[];
 extern uint64_t boot_pdpt[], boot_pd[];
-extern uint64_t pt_image_edge[2][512];
+#define IMAGE_EDGE_TABLES 2     /* entry64.S reserves this many */
+extern uint64_t pt_image_edge[IMAGE_EDGE_TABLES][512];
 
 extern char KERNEL_PHYS[], __kernel_end[];      /* linker script */
 
@@ -77,6 +78,9 @@ static uint64_t make_pd_entry(uint64_t pa)
         return pa | rw | X86_PTE_2MB;
     }
 
+    if (edge_tables_used >= IMAGE_EDGE_TABLES) {
+        panic("VMM: more than two image edge blocks");
+    }
     uint64_t *pt = pt_image_edge[edge_tables_used++];
     for (uint64_t i = 0; i < 512; i++) {
         const uint64_t page = pa + i * PAGE_SIZE;
