@@ -1,0 +1,13 @@
+Written 2026-12-22T20:47:02Z, before the first run.
+Input: q of all 16 layers and the KV of the A8 run (Llama-3.2-1B Q4_K_M, host CPU
+path, 2559 prompt tokens). Batches: prompt rows 2048-2111 (first) and 2495-2558
+(last 64 rows). Kernels: slm_gqa_hmma_pf_hd64 of PR 1711 at 40ed823b (lane
+emulator), slm_gqa_w8 (emulated from slm_ops.cu), and the CPU path's own output.
+Reference: gqa_ref_exact of gqa_check.h, double over the FP16 inputs.
+Bar: in every layer and both batches hd64 passes gqa_compare with the ULP rule on,
+the stated tolerance for this op, unchanged: all finite, |err| <= 0.002|ref|+0.03,
+and at most 4 FP16 ULP at max(|ref|, 2^-6).
+Reported beside it: w8 and the CPU by the same rule; where hd64 is worse than w8,
+by how much; first batch against last.
+Extra, not part of the bar: the decode kernel at position 2570, the row whose
+logits decide A8 step 12.
