@@ -803,8 +803,7 @@ unsafe fn add_elementwise_simd(ap: *const f32, bp: *const f32, outp: *mut f32, n
 // =============================================================================
 
 /// Whether `t` has at least as many elements as `dims`, the dimensions an
-/// operator indexes it by. Those are not always all of its dimensions, and one
-/// of the others can be 0.
+/// operator indexes it by. Those are not always all of its dimensions.
 fn covers(t: &Tensor, dims: &[usize]) -> bool {
     dims.iter()
         .try_fold(1usize, |n, &d| n.checked_mul(d))
