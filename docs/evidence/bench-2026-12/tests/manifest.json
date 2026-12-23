@@ -5,20 +5,20 @@
  "date_utc": "2026-12-06",
  "files": {
   "qemu-arm64-make-test.log": {
-   "bytes": 117465,
-   "sha256": "3bcc5a2514545695decc891a5986c1fe08ade784d0f2006d44f093649aa7a768"
+   "bytes": 114504,
+   "sha256": "783efa5c7085210a6b8278216a0856dfd4d6da1e1047b8a6a5971d4db5205a4c"
   },
   "qemu-arm64-run1-test-output.log": {
-   "bytes": 525435,
-   "sha256": "9715909ece4c907f62d10775edee7a6729fcf1b73d736ec5f1cea34baaf71ee8"
+   "bytes": 524589,
+   "sha256": "8fe0ac82835c69ea421de3ccfa70977ae0e14c70dfbf5e536bec67a676c11cb6"
   },
   "qemu-x86-make-test.log": {
-   "bytes": 113938,
-   "sha256": "0a017285014e78353f3ab552821a44caddfbf10a7ae0255e7cea53943ae5d4d0"
+   "bytes": 110959,
+   "sha256": "4426644669b531a2dde0b48293b92ee7a1e4dc750379cce24fe69fd513e2e340"
   },
   "qemu-x86-test-output.log": {
-   "bytes": 199931,
-   "sha256": "74f35409d4fac598f146e15ba057f508e66741f11fa9c32137373fb3a6190f7a"
+   "bytes": 199175,
+   "sha256": "5a8369fdeb0a111c648d96023585a201de6ee440217b92c91cd26e953e0dd3cc"
   }
  },
  "os": "Ubuntu host, QEMU (make test)",

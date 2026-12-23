@@ -277,3 +277,15 @@ their dispatches in a row can fall back to the CPU; that was not counted.
 Between runs 3 and 4 the full QEMU suite found one outdated expectation that the
 filtered test runs had missed: `test_slm_prog.c` still expected unset shared memory
 fields for a Q6_K matmul of 64 rows. The kernel code was right.
+
+## Files changed after the runs
+
+After runs 1 to 5, `scripts/check-evidence-scrub.py --fix` (#1816) replaced the
+home-directory part of 137 paths with `~` in 27 files: the `cmd:` lines of the
+`*-bench.txt`, `race.txt`, `hang.txt` and `qwen-outcheck.txt` captures, and one line
+each of `tools/boot.sh` and `tools/checks.sh`. Its `--verify` found no other
+difference. `check_boot.py` (all seven boots), `pick.py` and `cut_rule.py` print the
+same as before. No file listed in `jetpack-1/SHA256SUMS` changed.
+
+`check_boot.py` compares those `cmd:` lines too, so a new capture has to be scrubbed
+before it is compared with `slmos-1/main`.

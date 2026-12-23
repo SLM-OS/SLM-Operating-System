@@ -8,7 +8,7 @@ slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
 [slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> 
 ===== end (236 B, 0.2 s, prompt)
-===== 2026-12-23T20:36:06Z cmd: slm prompt 0 --raw --max 256 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Qwen-time-to-first-token/scripts/bench/prompts/p1.txt
+===== 2026-12-23T20:36:06Z cmd: slm prompt 0 --raw --max 256 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Qwen-time-to-first-token/scripts/bench/prompts/p1.txt
 slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
 

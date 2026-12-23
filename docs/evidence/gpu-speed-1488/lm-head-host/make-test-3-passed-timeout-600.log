@@ -58,13 +58,13 @@ cmake --build build/kernel-test
 [  0%] Built target generate_build_info
 [  0%] Built target slm_kernels_header
 [  0%] Building C object CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:915:66: warning: "/*" within comment [-Wcomment]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:915:66: warning: "/*" within comment [-Wcomment]
   915 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
       |                                                                   
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:1019:44: warning: "/*" within comment [-Wcomment]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:1019:44: warning: "/*" within comment [-Wcomment]
  1019 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
       |                                             
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:1115:32: warning: "/*" within comment [-Wcomment]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:1115:32: warning: "/*" within comment [-Wcomment]
  1115 |  * messages. Topics ending in "/*" match any topic with that prefix.
       |                                 
 [  0%] Linking C static library liblua.a
@@ -520,9 +520,9 @@ All GA10B clock-gating tests passed
 test-ga10b-cg-wiring: PASS (4 rules)
 test-oplib-shaders: PASS (9 checks; real build, 32 SLM kernels match the manifest and the checked-in ABI)
 Running runtime cargo test (--features slm, --test-threads=1)...
-cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/runtime-host-test --features slm -- --test-threads=1
+cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/runtime-host-test --features slm -- --test-threads=1
     Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
-     Running unittests src/lib.rs (/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-6982e804a4872bbe)
+     Running unittests src/lib.rs (~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-6982e804a4872bbe)
 
 running 420 tests
 test component::manifest::tests::test_missing_name ... ok
@@ -923,7 +923,7 @@ test slm::tokenizer::tests::max_token_bytes_covers_observed_vocabs ... ok
 test slm::tokenizer::tests::pre_tokenizer_comes_from_gguf_metadata ... ok
 test slm::tokenizer::tests::qwen2_split_covers_every_byte ... ok
 test slm::tokenizer::tests::qwen2_split_follows_each_regex_alternative ... ok
-test slm::tokenizer::tests::real_qwen_metadata_and_template ... ignored, needs /home/john/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+test slm::tokenizer::tests::real_qwen_metadata_and_template ... ignored, needs ~/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 test slm::tokenizer::tests::smollm_split_isolates_digits_then_gpt2 ... ok
 test slm::tokenizer::tests::special_token_lookup ... ok
 test slm::tokenizer_corpus::corpus_chunks_match_llama_cpp ... ok
@@ -949,9 +949,9 @@ test sync::tests::take_over_needs_a_gone_holder ... ok
 test result: ok. 406 passed; 0 failed; 14 ignored; 0 measured; 0 filtered out; finished in 15.37s
 
 Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)...
-cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/runtime-host-test --features slm,ai_eviction_models -- --test-threads=1
+cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/runtime-host-test --features slm,ai_eviction_models -- --test-threads=1
     Finished `test` profile [optimized + debuginfo] target(s) in 0.02s
-     Running unittests src/lib.rs (/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-8124573d286d1cb6)
+     Running unittests src/lib.rs (~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-8124573d286d1cb6)
 
 running 451 tests
 test bench_eviction_determinism_1442::counts_do_not_depend_on_uptime_or_boot_state ... ok
@@ -1383,7 +1383,7 @@ test slm::tokenizer::tests::max_token_bytes_covers_observed_vocabs ... ok
 test slm::tokenizer::tests::pre_tokenizer_comes_from_gguf_metadata ... ok
 test slm::tokenizer::tests::qwen2_split_covers_every_byte ... ok
 test slm::tokenizer::tests::qwen2_split_follows_each_regex_alternative ... ok
-test slm::tokenizer::tests::real_qwen_metadata_and_template ... ignored, needs /home/john/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+test slm::tokenizer::tests::real_qwen_metadata_and_template ... ignored, needs ~/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 test slm::tokenizer::tests::smollm_split_isolates_digits_then_gpt2 ... ok
 test slm::tokenizer::tests::special_token_lookup ... ok
 test slm::tokenizer_corpus::corpus_chunks_match_llama_cpp ... ok
@@ -1426,7 +1426,7 @@ Test Results:
 PASSED - All tests passed (exit code 0)
 Building runtime... (cargo features: ai_eviction)
 cd runtime && SLM_DEFAULT_EVICTION_POLICY=lru  cargo build  --release --features ai_eviction   
-   Compiling slm-runtime v0.1.0 (/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/runtime)
+   Compiling slm-runtime v0.1.0 (~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/runtime)
     Finished `release` profile [optimized] target(s) in 18.12s
 Kernel build options changed; reconfiguring build/kernel-files-persist
 Configuring kernel build...
@@ -1441,13 +1441,13 @@ cmake -G "Unix Makefiles" -B build/kernel-files-persist \
 -- Check for working C compiler: /opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc - skipped
 -- Detecting C compile features
 -- Detecting C compile features - done
--- Embedding mock camera frame from: /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/fixtures/mock_camera_digit.bin
--- Embedding operator library: auto-detected /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library/MANIFEST.json (set OPLIB_BLOB to override)
+-- Embedding mock camera frame from: ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/fixtures/mock_camera_digit.bin
+-- Embedding operator library: auto-detected ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/cuda/operator_library/MANIFEST.json (set OPLIB_BLOB to override)
 -- HAILO_FW_BLOB auto-detected: /usr/lib/firmware/hailo/hailo8_fw.4.23.0.bin
 --   Hailo firmware blob: /usr/lib/firmware/hailo/hailo8_fw.4.23.0.bin
 --   AI Scheduler: disabled
 --   Eviction: ENABLED (default=lru, classical + stub ML policies)
---   Rust lib:   /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/runtime/target/aarch64-unknown-none/release/libslm_runtime.a
+--   Rust lib:   ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/runtime/target/aarch64-unknown-none/release/libslm_runtime.a
 -- 
 -- SLM-OS Build Configuration
 --   Version:    0.1.0
@@ -1457,7 +1457,7 @@ cmake -G "Unix Makefiles" -B build/kernel-files-persist \
 -- 
 -- Configuring done (0.5s)
 -- Generating done (0.1s)
--- Build files have been written to: /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/kernel-files-persist
+-- Build files have been written to: ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/kernel-files-persist
 Building kernel...
 cmake --build build/kernel-files-persist
 [  0%] Building C object CMakeFiles/kprintf_float.dir/kernel/src/kprintf_float.c.obj
@@ -1494,966 +1494,966 @@ cmake --build build/kernel-files-persist
 [  6%] Building C object CMakeFiles/lua.dir/kernel/lib/lua/src/ltm.c.obj
 [  7%] Building C object CMakeFiles/lua.dir/kernel/lib/lua/src/lundump.c.obj
 [  7%] Building C object CMakeFiles/lua.dir/kernel/lib/lua/src/lvm.c.obj
-In file included from /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1158:
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h: In function 'luaV_execute':
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:28:1: warning: taking the address of a label is non-standard [-Wpedantic]
+In file included from ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1158:
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h: In function 'luaV_execute':
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:28:1: warning: taking the address of a label is non-standard [-Wpedantic]
    28 | &&L_OP_MOVE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:29:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:29:1: warning: taking the address of a label is non-standard [-Wpedantic]
    29 | &&L_OP_LOADI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:30:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:30:1: warning: taking the address of a label is non-standard [-Wpedantic]
    30 | &&L_OP_LOADF,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:31:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:31:1: warning: taking the address of a label is non-standard [-Wpedantic]
    31 | &&L_OP_LOADK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:32:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:32:1: warning: taking the address of a label is non-standard [-Wpedantic]
    32 | &&L_OP_LOADKX,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:33:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:33:1: warning: taking the address of a label is non-standard [-Wpedantic]
    33 | &&L_OP_LOADFALSE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:34:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:34:1: warning: taking the address of a label is non-standard [-Wpedantic]
    34 | &&L_OP_LFALSESKIP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:35:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:35:1: warning: taking the address of a label is non-standard [-Wpedantic]
    35 | &&L_OP_LOADTRUE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:36:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:36:1: warning: taking the address of a label is non-standard [-Wpedantic]
    36 | &&L_OP_LOADNIL,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:37:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:37:1: warning: taking the address of a label is non-standard [-Wpedantic]
    37 | &&L_OP_GETUPVAL,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:38:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:38:1: warning: taking the address of a label is non-standard [-Wpedantic]
    38 | &&L_OP_SETUPVAL,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:39:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:39:1: warning: taking the address of a label is non-standard [-Wpedantic]
    39 | &&L_OP_GETTABUP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:40:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:40:1: warning: taking the address of a label is non-standard [-Wpedantic]
    40 | &&L_OP_GETTABLE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:41:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:41:1: warning: taking the address of a label is non-standard [-Wpedantic]
    41 | &&L_OP_GETI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:42:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:42:1: warning: taking the address of a label is non-standard [-Wpedantic]
    42 | &&L_OP_GETFIELD,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:43:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:43:1: warning: taking the address of a label is non-standard [-Wpedantic]
    43 | &&L_OP_SETTABUP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:44:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:44:1: warning: taking the address of a label is non-standard [-Wpedantic]
    44 | &&L_OP_SETTABLE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:45:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:45:1: warning: taking the address of a label is non-standard [-Wpedantic]
    45 | &&L_OP_SETI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:46:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:46:1: warning: taking the address of a label is non-standard [-Wpedantic]
    46 | &&L_OP_SETFIELD,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:47:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:47:1: warning: taking the address of a label is non-standard [-Wpedantic]
    47 | &&L_OP_NEWTABLE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:48:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:48:1: warning: taking the address of a label is non-standard [-Wpedantic]
    48 | &&L_OP_SELF,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:49:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:49:1: warning: taking the address of a label is non-standard [-Wpedantic]
    49 | &&L_OP_ADDI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:50:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:50:1: warning: taking the address of a label is non-standard [-Wpedantic]
    50 | &&L_OP_ADDK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:51:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:51:1: warning: taking the address of a label is non-standard [-Wpedantic]
    51 | &&L_OP_SUBK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:52:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:52:1: warning: taking the address of a label is non-standard [-Wpedantic]
    52 | &&L_OP_MULK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:53:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:53:1: warning: taking the address of a label is non-standard [-Wpedantic]
    53 | &&L_OP_MODK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:54:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:54:1: warning: taking the address of a label is non-standard [-Wpedantic]
    54 | &&L_OP_POWK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:55:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:55:1: warning: taking the address of a label is non-standard [-Wpedantic]
    55 | &&L_OP_DIVK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:56:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:56:1: warning: taking the address of a label is non-standard [-Wpedantic]
    56 | &&L_OP_IDIVK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:57:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:57:1: warning: taking the address of a label is non-standard [-Wpedantic]
    57 | &&L_OP_BANDK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:58:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:58:1: warning: taking the address of a label is non-standard [-Wpedantic]
    58 | &&L_OP_BORK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:59:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:59:1: warning: taking the address of a label is non-standard [-Wpedantic]
    59 | &&L_OP_BXORK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:60:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:60:1: warning: taking the address of a label is non-standard [-Wpedantic]
    60 | &&L_OP_SHRI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:61:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:61:1: warning: taking the address of a label is non-standard [-Wpedantic]
    61 | &&L_OP_SHLI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:62:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:62:1: warning: taking the address of a label is non-standard [-Wpedantic]
    62 | &&L_OP_ADD,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:63:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:63:1: warning: taking the address of a label is non-standard [-Wpedantic]
    63 | &&L_OP_SUB,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:64:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:64:1: warning: taking the address of a label is non-standard [-Wpedantic]
    64 | &&L_OP_MUL,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:65:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:65:1: warning: taking the address of a label is non-standard [-Wpedantic]
    65 | &&L_OP_MOD,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:66:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:66:1: warning: taking the address of a label is non-standard [-Wpedantic]
    66 | &&L_OP_POW,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:67:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:67:1: warning: taking the address of a label is non-standard [-Wpedantic]
    67 | &&L_OP_DIV,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:68:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:68:1: warning: taking the address of a label is non-standard [-Wpedantic]
    68 | &&L_OP_IDIV,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:69:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:69:1: warning: taking the address of a label is non-standard [-Wpedantic]
    69 | &&L_OP_BAND,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:70:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:70:1: warning: taking the address of a label is non-standard [-Wpedantic]
    70 | &&L_OP_BOR,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:71:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:71:1: warning: taking the address of a label is non-standard [-Wpedantic]
    71 | &&L_OP_BXOR,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:72:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:72:1: warning: taking the address of a label is non-standard [-Wpedantic]
    72 | &&L_OP_SHL,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:73:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:73:1: warning: taking the address of a label is non-standard [-Wpedantic]
    73 | &&L_OP_SHR,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:74:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:74:1: warning: taking the address of a label is non-standard [-Wpedantic]
    74 | &&L_OP_MMBIN,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:75:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:75:1: warning: taking the address of a label is non-standard [-Wpedantic]
    75 | &&L_OP_MMBINI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:76:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:76:1: warning: taking the address of a label is non-standard [-Wpedantic]
    76 | &&L_OP_MMBINK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:77:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:77:1: warning: taking the address of a label is non-standard [-Wpedantic]
    77 | &&L_OP_UNM,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:78:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:78:1: warning: taking the address of a label is non-standard [-Wpedantic]
    78 | &&L_OP_BNOT,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:79:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:79:1: warning: taking the address of a label is non-standard [-Wpedantic]
    79 | &&L_OP_NOT,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:80:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:80:1: warning: taking the address of a label is non-standard [-Wpedantic]
    80 | &&L_OP_LEN,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:81:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:81:1: warning: taking the address of a label is non-standard [-Wpedantic]
    81 | &&L_OP_CONCAT,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:82:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:82:1: warning: taking the address of a label is non-standard [-Wpedantic]
    82 | &&L_OP_CLOSE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:83:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:83:1: warning: taking the address of a label is non-standard [-Wpedantic]
    83 | &&L_OP_TBC,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:84:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:84:1: warning: taking the address of a label is non-standard [-Wpedantic]
    84 | &&L_OP_JMP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:85:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:85:1: warning: taking the address of a label is non-standard [-Wpedantic]
    85 | &&L_OP_EQ,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:86:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:86:1: warning: taking the address of a label is non-standard [-Wpedantic]
    86 | &&L_OP_LT,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:87:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:87:1: warning: taking the address of a label is non-standard [-Wpedantic]
    87 | &&L_OP_LE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:88:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:88:1: warning: taking the address of a label is non-standard [-Wpedantic]
    88 | &&L_OP_EQK,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:89:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:89:1: warning: taking the address of a label is non-standard [-Wpedantic]
    89 | &&L_OP_EQI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:90:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:90:1: warning: taking the address of a label is non-standard [-Wpedantic]
    90 | &&L_OP_LTI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:91:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:91:1: warning: taking the address of a label is non-standard [-Wpedantic]
    91 | &&L_OP_LEI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:92:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:92:1: warning: taking the address of a label is non-standard [-Wpedantic]
    92 | &&L_OP_GTI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:93:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:93:1: warning: taking the address of a label is non-standard [-Wpedantic]
    93 | &&L_OP_GEI,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:94:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:94:1: warning: taking the address of a label is non-standard [-Wpedantic]
    94 | &&L_OP_TEST,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:95:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:95:1: warning: taking the address of a label is non-standard [-Wpedantic]
    95 | &&L_OP_TESTSET,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:96:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:96:1: warning: taking the address of a label is non-standard [-Wpedantic]
    96 | &&L_OP_CALL,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:97:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:97:1: warning: taking the address of a label is non-standard [-Wpedantic]
    97 | &&L_OP_TAILCALL,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:98:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:98:1: warning: taking the address of a label is non-standard [-Wpedantic]
    98 | &&L_OP_RETURN,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:99:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:99:1: warning: taking the address of a label is non-standard [-Wpedantic]
    99 | &&L_OP_RETURN0,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:100:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:100:1: warning: taking the address of a label is non-standard [-Wpedantic]
   100 | &&L_OP_RETURN1,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:101:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:101:1: warning: taking the address of a label is non-standard [-Wpedantic]
   101 | &&L_OP_FORLOOP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:102:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:102:1: warning: taking the address of a label is non-standard [-Wpedantic]
   102 | &&L_OP_FORPREP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:103:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:103:1: warning: taking the address of a label is non-standard [-Wpedantic]
   103 | &&L_OP_TFORPREP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:104:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:104:1: warning: taking the address of a label is non-standard [-Wpedantic]
   104 | &&L_OP_TFORCALL,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:105:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:105:1: warning: taking the address of a label is non-standard [-Wpedantic]
   105 | &&L_OP_TFORLOOP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:106:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:106:1: warning: taking the address of a label is non-standard [-Wpedantic]
   106 | &&L_OP_SETLIST,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:107:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:107:1: warning: taking the address of a label is non-standard [-Wpedantic]
   107 | &&L_OP_CLOSURE,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:108:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:108:1: warning: taking the address of a label is non-standard [-Wpedantic]
   108 | &&L_OP_VARARG,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:109:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:109:1: warning: taking the address of a label is non-standard [-Wpedantic]
   109 | &&L_OP_VARARGPREP,
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:110:1: warning: taking the address of a label is non-standard [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:110:1: warning: taking the address of a label is non-standard [-Wpedantic]
   110 | &&L_OP_EXTRAARG
       | ^~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1181:5: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1181:5: note: in expansion of macro 'vmdispatch'
  1181 |     vmdispatch (GET_OPCODE(i)) {
       |     ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1185:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1185:9: note: in expansion of macro 'vmbreak'
  1185 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1191:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1191:9: note: in expansion of macro 'vmbreak'
  1191 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1197:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1197:9: note: in expansion of macro 'vmbreak'
  1197 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1203:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1203:9: note: in expansion of macro 'vmbreak'
  1203 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1210:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1210:9: note: in expansion of macro 'vmbreak'
  1210 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1215:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1215:9: note: in expansion of macro 'vmbreak'
  1215 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1221:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1221:9: note: in expansion of macro 'vmbreak'
  1221 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1226:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1226:9: note: in expansion of macro 'vmbreak'
  1226 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1234:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1234:9: note: in expansion of macro 'vmbreak'
  1234 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1240:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1240:9: note: in expansion of macro 'vmbreak'
  1240 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1247:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1247:9: note: in expansion of macro 'vmbreak'
  1247 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1260:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1260:9: note: in expansion of macro 'vmbreak'
  1260 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1275:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1275:9: note: in expansion of macro 'vmbreak'
  1275 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1290:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1290:9: note: in expansion of macro 'vmbreak'
  1290 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1303:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1303:9: note: in expansion of macro 'vmbreak'
  1303 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1316:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1316:9: note: in expansion of macro 'vmbreak'
  1316 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1331:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1331:9: note: in expansion of macro 'vmbreak'
  1331 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1346:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1346:9: note: in expansion of macro 'vmbreak'
  1346 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1359:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1359:9: note: in expansion of macro 'vmbreak'
  1359 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1378:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1378:9: note: in expansion of macro 'vmbreak'
  1378 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1392:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1392:9: note: in expansion of macro 'vmbreak'
  1392 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1396:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1396:9: note: in expansion of macro 'vmbreak'
  1396 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1400:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1400:9: note: in expansion of macro 'vmbreak'
  1400 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1404:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1404:9: note: in expansion of macro 'vmbreak'
  1404 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1408:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1408:9: note: in expansion of macro 'vmbreak'
  1408 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1413:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1413:9: note: in expansion of macro 'vmbreak'
  1413 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1417:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1417:9: note: in expansion of macro 'vmbreak'
  1417 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1421:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1421:9: note: in expansion of macro 'vmbreak'
  1421 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1426:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1426:9: note: in expansion of macro 'vmbreak'
  1426 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1430:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1430:9: note: in expansion of macro 'vmbreak'
  1430 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1434:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1434:9: note: in expansion of macro 'vmbreak'
  1434 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1438:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1438:9: note: in expansion of macro 'vmbreak'
  1438 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1448:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1448:9: note: in expansion of macro 'vmbreak'
  1448 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1458:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1458:9: note: in expansion of macro 'vmbreak'
  1458 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1462:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1462:9: note: in expansion of macro 'vmbreak'
  1462 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1466:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1466:9: note: in expansion of macro 'vmbreak'
  1466 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1470:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1470:9: note: in expansion of macro 'vmbreak'
  1470 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1475:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1475:9: note: in expansion of macro 'vmbreak'
  1475 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1479:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1479:9: note: in expansion of macro 'vmbreak'
  1479 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1483:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1483:9: note: in expansion of macro 'vmbreak'
  1483 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1488:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1488:9: note: in expansion of macro 'vmbreak'
  1488 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1492:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1492:9: note: in expansion of macro 'vmbreak'
  1492 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1496:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1496:9: note: in expansion of macro 'vmbreak'
  1496 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1500:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1500:9: note: in expansion of macro 'vmbreak'
  1500 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1504:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1504:9: note: in expansion of macro 'vmbreak'
  1504 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1508:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1508:9: note: in expansion of macro 'vmbreak'
  1508 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1518:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1518:9: note: in expansion of macro 'vmbreak'
  1518 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1528:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1528:9: note: in expansion of macro 'vmbreak'
  1528 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1538:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1538:9: note: in expansion of macro 'vmbreak'
  1538 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1553:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1553:9: note: in expansion of macro 'vmbreak'
  1553 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1564:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1564:9: note: in expansion of macro 'vmbreak'
  1564 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1573:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1573:9: note: in expansion of macro 'vmbreak'
  1573 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1578:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1578:9: note: in expansion of macro 'vmbreak'
  1578 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1586:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1586:9: note: in expansion of macro 'vmbreak'
  1586 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1591:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1591:9: note: in expansion of macro 'vmbreak'
  1591 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1597:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1597:9: note: in expansion of macro 'vmbreak'
  1597 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1601:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1601:9: note: in expansion of macro 'vmbreak'
  1601 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1609:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1609:9: note: in expansion of macro 'vmbreak'
  1609 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1613:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1613:9: note: in expansion of macro 'vmbreak'
  1613 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1617:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1617:9: note: in expansion of macro 'vmbreak'
  1617 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1625:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1625:9: note: in expansion of macro 'vmbreak'
  1625 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1638:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1638:9: note: in expansion of macro 'vmbreak'
  1638 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1642:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1642:9: note: in expansion of macro 'vmbreak'
  1642 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1646:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1646:9: note: in expansion of macro 'vmbreak'
  1646 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1650:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1650:9: note: in expansion of macro 'vmbreak'
  1650 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1654:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1654:9: note: in expansion of macro 'vmbreak'
  1654 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1660:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1660:9: note: in expansion of macro 'vmbreak'
  1660 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1671:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1671:9: note: in expansion of macro 'vmbreak'
  1671 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1688:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1688:9: note: in expansion of macro 'vmbreak'
  1688 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1801:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1801:9: note: in expansion of macro 'vmbreak'
  1801 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1808:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1808:9: note: in expansion of macro 'vmbreak'
  1808 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1843:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1843:9: note: in expansion of macro 'vmbreak'
  1843 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1867:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1867:9: note: in expansion of macro 'vmbreak'
  1867 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1874:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1874:9: note: in expansion of macro 'vmbreak'
  1874 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1880:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1880:9: note: in expansion of macro 'vmbreak'
  1880 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1889:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1889:9: note: in expansion of macro 'vmbreak'
  1889 |         vmbreak;
       |         ^~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
    12 | #define vmdispatch(x)     goto *disptab[x];
       |                           ^~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/ljumptab.h:16:36: note: in expansion of macro 'vmdispatch'
    16 | #define vmbreak         vmfetch(); vmdispatch(GET_OPCODE(i));
       |                                    ^~~~~~~~~~
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1893:9: note: in expansion of macro 'vmbreak'
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/lib/lua/src/lvm.c:1893:9: note: in expansion of macro 'vmbreak'
  1893 |         vmbreak;
       |         ^~~~~~~
 [  7%] Building C object CMakeFiles/lua.dir/kernel/lib/lua/src/lzio.c.obj
 [  7%] Building C object CMakeFiles/lua.dir/kernel/src/lua_stubs.c.obj
 [  8%] Building C object CMakeFiles/lua.dir/kernel/src/lua_slm.c.obj
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:915:66: warning: "/*" within comment [-Wcomment]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:915:66: warning: "/*" within comment [-Wcomment]
   915 |     uint8_t wildcard;                   /* 1 if pattern ends in '/*' */
       |                                                                   
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:1019:44: warning: "/*" within comment [-Wcomment]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:1019:44: warning: "/*" within comment [-Wcomment]
  1019 |  * Exact match OR (for patterns ending in "/*") prefix match up to the '*'. */
       |                                             
-/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:1115:32: warning: "/*" within comment [-Wcomment]
+~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/kernel/src/lua_slm.c:1115:32: warning: "/*" within comment [-Wcomment]
  1115 |  * messages. Topics ending in "/*" match any topic with that prefix.
       |                                 
 [  8%] Building C object CMakeFiles/lua.dir/kernel/src/lua_shell.c.obj
@@ -2473,14 +2473,14 @@ In file included from /home/john/projects/CS-496-Capstone-SLM-Operating-System/.
 [ 11%] Building C object CMakeFiles/nanopb.dir/kernel/ai_accel/hailo/hef.pb.c.obj
 [ 11%] Linking C static library libnanopb.a
 [ 11%] Built target nanopb
-[ 11%] Building EL0 hello ELF (/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/kernel-files-persist/user_hello.elf)
+[ 11%] Building EL0 hello ELF (~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/kernel-files-persist/user_hello.elf)
 [ 11%] Generating ga10b_eviction_mlp_weights_gen.h
 [ 12%] Generating mock_camera_frame.bin
-[gen] mock_camera_frame.bin ← /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/fixtures/mock_camera_digit.bin
-[wrote] /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/kernel-files-persist/mock_camera_frame.bin  2525600 bytes  (1640x1232 RAW10 RGGB)
+[gen] mock_camera_frame.bin ← ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/scripts/fixtures/mock_camera_digit.bin
+[wrote] ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/kernel-files-persist/mock_camera_frame.bin  2525600 bytes  (1640x1232 RAW10 RGGB)
 [ 12%] Generating operator_library.bin
 [gen] operator_library.bin (auto-detected SASS)
-[oplb] wrote /home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/kernel-files-persist/operator_library.bin
+[oplb] wrote ~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/agent-a44db7bea41e2a220/build/kernel-files-persist/operator_library.bin
   op_count    : 35
   payload_len : 321512 B (8 inner + 1120 entries + 320384 sass)
   total       : 321536 B (24 outer + 321512 payload)

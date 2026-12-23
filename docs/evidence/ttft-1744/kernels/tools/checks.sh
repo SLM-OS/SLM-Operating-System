@@ -1,6 +1,6 @@
 #!/bin/bash
 # usage: checks.sh <ip> <outdir>: Llama is loaded as handle 0. outcheck on both, race, hang
-W=/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Qwen-time-to-first-token
+W=~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/Qwen-time-to-first-token
 SH="python3 $W/scripts/bench/slmos_shell.py $1"; P=$W/scripts/bench/prompts; O=$2; cd $O
 L="slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on"
 $SH llama-outcheck.txt 300 "slm outcheck 0" "slm unload 0" "slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf"

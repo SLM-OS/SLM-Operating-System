@@ -1,7 +1,7 @@
 ================================================================
 ### STEP: container preamble: sudo + non-root user dev (stands in for a desktop Ubuntu install)
 ### user=root  start=2026-12-08T09:17:55Z
-$ apt-get update -qq && apt-get install -y -qq sudo >/dev/null && useradd -m -s /bin/bash dev && echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev && head -4 /etc/os-release && ls -a /home/dev
+$ apt-get update -qq && apt-get install -y -qq sudo >/dev/null && useradd -m -s /bin/bash dev && echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev && head -4 /etc/os-release && ls -a ~
 debconf: delaying package configuration, since apt-utils is not installed
 PRETTY_NAME="Ubuntu 24.04.5 LTS"
 NAME="Ubuntu"
@@ -63,14 +63,14 @@ export PATH="/opt/arm-gnu-toolchain/bin:$HOME/.cargo/bin:$PATH"
 ### user=dev  start=2026-12-08T09:23:20Z
 $ command -v aarch64-none-elf-gcc || echo "aarch64-none-elf-gcc NOT on PATH"; command -v cargo || echo "cargo NOT on PATH"
 aarch64-none-elf-gcc NOT on PATH
-/home/dev/.cargo/bin/cargo
+~/.cargo/bin/cargo
 ### exit=0  elapsed=0s  end=2026-12-08T09:23:20Z
 ================================================================
 ### STEP: PATH check: interactive shell (bash -ic)
 ### user=dev  start=2026-12-08T09:23:20Z
 $ bash -ic "command -v aarch64-none-elf-gcc; command -v cargo" 2>/dev/null
 /opt/arm-gnu-toolchain/bin/aarch64-none-elf-gcc
-/home/dev/.cargo/bin/cargo
+~/.cargo/bin/cargo
 ### exit=0  elapsed=0s  end=2026-12-08T09:23:20Z
 ================================================================
 ### STEP: fresh clone (not in setup.md; public GitHub URL from README)
@@ -408,18 +408,18 @@ QEMU: Terminated
 ### STEP: getting-started: make kernel PLATFORM=RASPI5
 ### user=dev  start=2026-12-08T09:29:00Z
 $ cd SLM-Operating-System && bash -ic "make kernel PLATFORM=RASPI5" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "warn|error|reconfigur|Built target|slmos.bin|Creating" | tail -15; ls -la build/kernel/slmos.bin build/kernel/slmos.elf
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:910:66: warning: "/*" within comment [-Wcomment]
-/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:985:44: warning: "/*" within comment [-Wcomment]
-/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:1081:32: warning: "/*" within comment [-Wcomment]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/src/lua_slm.c:910:66: warning: "/*" within comment [-Wcomment]
+~/SLM-Operating-System/kernel/src/lua_slm.c:985:44: warning: "/*" within comment [-Wcomment]
+~/SLM-Operating-System/kernel/src/lua_slm.c:1081:32: warning: "/*" within comment [-Wcomment]
 [ 15%] Built target lua
 Creating slmos.bin
 [100%] Built target slmos.elf
@@ -457,20 +457,20 @@ Creating slmos.bin
 ### STEP: getting-started: make kernel PLATFORM=X86_64 (no NVIDIA firmware installed)
 ### user=dev  start=2026-12-08T09:32:25Z
 $ cd SLM-Operating-System && bash -ic "make kernel PLATFORM=X86_64" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "warn|error|reconfigur|Built target|gsp|firmware|\*\*\*" | tail -20
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
-/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:910:66: warning: "/*" within comment [-Wcomment]
-/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:985:44: warning: "/*" within comment [-Wcomment]
-/home/dev/SLM-Operating-System/kernel/src/lua_slm.c:1081:32: warning: "/*" within comment [-Wcomment]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/lib/lua/src/ljumptab.h:12:27: warning: ISO C forbids 'goto *expr;' [-Wpedantic]
+~/SLM-Operating-System/kernel/src/lua_slm.c:910:66: warning: "/*" within comment [-Wcomment]
+~/SLM-Operating-System/kernel/src/lua_slm.c:985:44: warning: "/*" within comment [-Wcomment]
+~/SLM-Operating-System/kernel/src/lua_slm.c:1081:32: warning: "/*" within comment [-Wcomment]
 [ 13%] Built target lua
 [ 19%] Building C object CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_platform.c.obj
 [ 19%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_firmware.S.obj
-/home/dev/SLM-Operating-System/kernel/arch/x86_64/nvidia_gsp_firmware.S:21:3: error: #error "GSP_FW_*_PATH defines must be supplied by the build system"
+~/SLM-Operating-System/kernel/arch/x86_64/nvidia_gsp_firmware.S:21:3: error: #error "GSP_FW_*_PATH defines must be supplied by the build system"
    21 | # error "GSP_FW_*_PATH defines must be supplied by the build system"
 gmake[4]: *** [CMakeFiles/slmos.elf.dir/build.make:325: CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_firmware.S.obj] Error 1
 gmake[3]: *** [CMakeFiles/Makefile2:102: CMakeFiles/slmos.elf.dir/all] Error 2
@@ -499,7 +499,7 @@ ii  linux-firmware-nvidia-graphics 20240318.git3b128b60-0ubuntu3.1 all          
 ### user=dev  start=2026-12-08T09:33:08Z
 $ cd SLM-Operating-System && bash -ic "make kernel PLATFORM=X86_64" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "error|Built target|gsp_fw|\*\*\*" | tail -8; ls -la build/kernel/slmos.elf
 [ 13%] Built target lua
-/home/dev/SLM-Operating-System/kernel/arch/x86_64/nvidia_gsp_firmware.S:21:3: error: #error "GSP_FW_*_PATH defines must be supplied by the build system"
+~/SLM-Operating-System/kernel/arch/x86_64/nvidia_gsp_firmware.S:21:3: error: #error "GSP_FW_*_PATH defines must be supplied by the build system"
    21 | # error "GSP_FW_*_PATH defines must be supplied by the build system"
 gmake[4]: *** [CMakeFiles/slmos.elf.dir/build.make:325: CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_firmware.S.obj] Error 1
 gmake[3]: *** [CMakeFiles/Makefile2:102: CMakeFiles/slmos.elf.dir/all] Error 2
@@ -514,7 +514,7 @@ ls: cannot access 'build/kernel/slmos.elf': No such file or directory
 $ cd SLM-Operating-System && bash -ic "make kernel-clean && make kernel PLATFORM=X86_64" 2>&1 | grep -v "^bash: \(cannot set\|no job\)" | grep -iE "error|Built target|gsp|\*\*\*" | tail -8; ls -la build/kernel/slmos.elf
 [ 14%] Built target trampoline32
 [ 15%] Extracting NVIDIA GSP firmware (ga107) from /lib/firmware
-GSP firmware extracted from /lib/firmware/nvidia/ga107/gsp → /home/dev/SLM-Operating-System/build/kernel/gsp_fw
+GSP firmware extracted from /lib/firmware/nvidia/ga107/gsp → ~/SLM-Operating-System/build/kernel/gsp_fw
   gsp.bin                38061600 bytes
 [ 21%] Building C object CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_platform.c.obj
 [ 21%] Building ASM object CMakeFiles/slmos.elf.dir/kernel/arch/x86_64/nvidia_gsp_firmware.S.obj
@@ -578,12 +578,12 @@ PASS: cmake/ change checks required defines
 PASS: file outside the database is reported
 All check-c-braces tests passed
 Running runtime cargo test (--features slm, --test-threads=1)...
-cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir /home/dev/t2/build/runtime-host-test --features slm -- --test-threads=1
-     Running unittests src/lib.rs (/home/dev/t2/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-6982e804a4872bbe)
+cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir ~/t2/build/runtime-host-test --features slm -- --test-threads=1
+     Running unittests src/lib.rs (~/t2/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-6982e804a4872bbe)
 test result: ok. 364 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 11.48s
 Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)...
-cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir /home/dev/t2/build/runtime-host-test --features slm,ai_eviction_models -- --test-threads=1
-     Running unittests src/lib.rs (/home/dev/t2/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-8124573d286d1cb6)
+cd runtime && CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-unknown-linux-gnu --target-dir ~/t2/build/runtime-host-test --features slm,ai_eviction_models -- --test-threads=1
+     Running unittests src/lib.rs (~/t2/build/runtime-host-test/x86_64-unknown-linux-gnu/debug/deps/slm_runtime-8124573d286d1cb6)
 test result: ok. 384 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 11.83s
 check-runtime-test-wiring: PASS (58 checks)
 check-rust-locks: no plain spin locks in runtime/src (22 allowlisted items)
@@ -646,12 +646,12 @@ Initializing network...
 [INFO] Device features: 0x10130bf8024
 [INFO] VirtIO queue 0 initialized: size=256
 [INFO] VirtIO queue 1 initialized: size=256
-[INFO] MAC address: 52:54:00:12:34:56
+[INFO] MAC address: <mac>
 [INFO] Link status: UP
 [INFO] VirtIO-Net IRQ 79 registered
 [INFO] VirtIO-Net driver initialized
 [INFO] Network interface initialized: eth0 (virtio-net-mmio)
-[INFO]   MAC: 52:54:00:12:34:56
+[INFO]   MAC: <mac>
 [INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
 [INFO] DHCP client started on eth0 (at boot)
 [INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
