@@ -382,14 +382,20 @@ static void test_task_migration(void)
 
     struct task *mig_task = task_create("migrate", migration_test_task, NULL);
     TEST_ASSERT_NOT_NULL_MESSAGE(mig_task, "Failed to create migration task");
+    uint32_t mig_gen = mig_task->generation;
 
     /* The fence keeps every other CPU out of the scheduler, so CPU 1 cannot
      * start mig_task (nor another CPU steal it) before it is migrated,
      * however long this CPU is held up in between (#1743). */
     irq_flags_t flags;
-    TEST_ASSERT_MESSAGE(test_cpu_fence_begin("task_migration",
-                                             TEST_WAIT_S(15), &flags),
-                        "CPUs not held");
+    bool fenced = test_cpu_fence_begin("task_migration", TEST_WAIT_S(15),
+                                       &flags);
+    if (!fenced) {
+        /* Never queued, so nothing else would free it. */
+        scheduler_terminate_task(mig_task);
+        task_destroy(mig_task);
+    }
+    TEST_ASSERT_MESSAGE(fenced, "CPUs not held");
     scheduler_add_task_to_cpu(mig_task, 1);
     int queued_before = sched_test_find_queued(mig_task);
     int ret = sched_migrate_task(mig_task, 3);
@@ -416,8 +422,15 @@ static void test_task_migration(void)
     /* Released before any assert, which would leave the CPU held. */
     migration_done = true;
     smp_mb();
-    bool finished = test_wait_task_terminated("migrated task exits", mig_task,
+    bool finished = ready &&
+                    test_wait_task_terminated("migrated task exits", mig_task,
                                               TEST_WAIT_S(15)) >= 0;
+    if (!finished) {
+        /* Left pinned to CPU 3, it would start later, and a rerun of this
+         * test, which clears migration_done, would let it hold that CPU. The
+         * generation guards against a slot that was freed and reused. */
+        (void)task_kill(mig_task, mig_gen);
+    }
 
     TEST_ASSERT_MESSAGE(reaped, "a CPU did not leave the fence");
     TEST_ASSERT_MESSAGE(queued_before == 1, "Task not queued on CPU 1");
