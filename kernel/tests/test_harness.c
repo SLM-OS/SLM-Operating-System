@@ -289,12 +289,14 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_shell);
     RUN_SUITE(test_suite_shell_session);
     RUN_SUITE(test_suite_shell_history);
-#if defined(CONFIG_PD_WITNESS)
+/* This file is in production images too, which have no test_pd_witness.c or
+ * test_lockdep.c: the seeded suites need ENABLE_BOOT_TESTS as well (#1701). */
+#if defined(CONFIG_PD_WITNESS) && defined(ENABLE_BOOT_TESTS)
     /* Seeded witness violations (#1287): the gate in test_harness_finish
      * fails the run on any report outside them. */
     RUN_SUITE(test_suite_pd_witness);
 #endif
-#if defined(CONFIG_LOCKDEP)
+#if defined(CONFIG_LOCKDEP) && defined(ENABLE_BOOT_TESTS)
     /* Seeded lockdep violations first (#1365 L2): every other suite then
      * runs with the checks armed, and test_suite_lockdep_final fails on
      * any report outside these seeded tests. */
@@ -495,7 +497,7 @@ static int harness_run_suites(void)
 #if !defined(PLATFORM_X86_64)
     RUN_SUITE(test_suite_integration);
 #endif
-#if defined(CONFIG_LOCKDEP)
+#if defined(CONFIG_LOCKDEP) && defined(ENABLE_BOOT_TESTS)
     RUN_SUITE(test_suite_lockdep_final);
 #endif
 

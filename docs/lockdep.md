@@ -66,6 +66,11 @@ component L2):
 | Production image (`make kernel`, every platform) | OFF | `make kernel LOCKDEP=ON` |
 | Boot-test kernel (`make test`, `make kernel-test`, both arches) | ON | `make test LOCKDEP=OFF` |
 
+A production image with `LOCKDEP=ON` boots to the shell as usual and prints
+reports on the console; it has no seeded violations and no end-of-run summary,
+which belong to the boot-test kernel. CI builds one for every platform
+(`debug-checks` cells, #1701).
+
 Names used everywhere: Make variable `LOCKDEP=ON|OFF`, CMake option `LOCKDEP`,
 C macro `CONFIG_LOCKDEP` (defined to 1 when on, undefined when off), Rust cargo
 feature `lockdep` (passed to the runtime build when the kernel being built has
