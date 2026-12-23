@@ -249,7 +249,8 @@ halt32:
 /*
  * 64-bit GDT. The Accessed bit (bit 0 of 0x9B and 0x93) is set in advance:
  * the CPU sets it when it loads a segment and finds it clear, and the kernel
- * maps this table read-only (#1693), so that write would fault.
+ * maps this table read-only later (#1693), so a load after that could fault.
+ * A precaution: today both bits would be set before the table is read-only.
  */
 .section .rodata.gdt
 .align 16

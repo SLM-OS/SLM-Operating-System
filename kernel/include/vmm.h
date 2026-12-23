@@ -368,6 +368,13 @@ uint64_t vmm_virt_to_phys(uint64_t virt);
 bool vmm_is_mapped(uint64_t virt);
 
 /*
+ * True if any of the `len` bytes at `virt` is kernel code or a constant,
+ * built-in EL0 code included. All of that is read-only (#1693), in every
+ * kernel view of it.
+ */
+bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len);
+
+/*
  * Allocate and initialise a per-task L1 table for TTBR0_EL1 (#697 PR-2).
  *
  * The new L1 mirrors the boot L1's entries for L1[0..USER_L1_FIRST-1]

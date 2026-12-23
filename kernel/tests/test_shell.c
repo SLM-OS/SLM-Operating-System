@@ -12,6 +12,7 @@
 #include "../include/component.h"
 #include "../include/vfs.h"
 #include "../include/task.h"
+#include "../include/vmm.h"
 #include "../include/littlefs_slm.h"
 #include "../include/string.h"
 #include "../include/uart.h"
@@ -737,34 +738,35 @@ static uint64_t forward_counting_gpu_attempts(const float *state, float *logits)
     slm_gpu_sched_dispatch_stats(&after, NULL, NULL);
     return after - before;
 }
+#endif
 
-/* Session output sink: `sched stats` ends with the line the test looks for, after a
+/* Session output sink: `sched stats` ends with the line its test looks for, after a
  * long report, so the buffer has to hold all of it. */
-static char sched_stats_buf[8192];
-static size_t sched_stats_len;
+static char session_out[8192];
+static size_t session_out_len;
 
-static void sched_stats_write(struct shell_io *io, const char *buf, size_t len)
+static void session_out_write(struct shell_io *io, const char *buf, size_t len)
 {
     (void)io;
-    for (size_t i = 0; i < len && sched_stats_len + 1 < sizeof(sched_stats_buf); i++) {
-        sched_stats_buf[sched_stats_len++] = buf[i];
+    for (size_t i = 0; i < len && session_out_len + 1 < sizeof(session_out); i++) {
+        session_out[session_out_len++] = buf[i];
     }
-    sched_stats_buf[sched_stats_len] = '\0';
+    session_out[session_out_len] = '\0';
 }
 
-static void sched_stats_flush(struct shell_io *io)
+static void session_out_flush(struct shell_io *io)
 {
     (void)io;
 }
 
-static bool sched_stats_is_open(struct shell_io *io)
+static bool session_out_is_open(struct shell_io *io)
 {
     (void)io;
     return true;
 }
 
-/* Runs `sched stats` in a bound session; returns its result. */
-static int capture_sched_stats(void)
+/* Runs `cmd` in a bound session, its output in session_out; returns its result. */
+static int run_in_session(const char *cmd)
 {
     struct task *t = task_current();
     struct shell_session *s = shell_session_alloc();
@@ -775,21 +777,20 @@ static int capture_sched_stats(void)
         return -1;
     }
     memset(&io, 0, sizeof(io));
-    io.write = sched_stats_write;
-    io.flush = sched_stats_flush;
-    io.is_open = sched_stats_is_open;
+    io.write = session_out_write;
+    io.flush = session_out_flush;
+    io.is_open = session_out_is_open;
     s->io = &io;
-    sched_stats_len = 0;
-    sched_stats_buf[0] = '\0';
+    session_out_len = 0;
+    session_out[0] = '\0';
 
     shell_session_bind(t, s);
-    rc = shell_execute("sched stats");
+    rc = shell_execute(cmd);
     shell_session_unbind(t);
     s->io = NULL;
     shell_session_free(s);
     return rc;
 }
-#endif
 
 /*
  * Test (#1113): an active runtime MLP keeps every pass off the GPU, whose
@@ -825,15 +826,15 @@ static void test_sched_gpu_path_skipped_with_runtime_model(void)
     int activate_rc = sched_model_activate(SCHED_MODEL_KIND_MLP);
     uint64_t with_model = forward_counting_gpu_attempts(state, logits);
     memcpy(&logit_bits, &logits[0], sizeof(logit_bits));
-    int stats_rc = capture_sched_stats();
-    bool line_with_model = strstr(sched_stats_buf, "Runtime MLP:") != NULL;
-    bool section_with_model = strstr(sched_stats_buf, "GPU dispatch (ai_mlp):") != NULL;
+    int stats_rc = run_in_session("sched stats");
+    bool line_with_model = strstr(session_out, "Runtime MLP:") != NULL;
+    bool section_with_model = strstr(session_out, "GPU dispatch (ai_mlp):") != NULL;
 
     int clear_rc = sched_model_clear(SCHED_MODEL_KIND_MLP);
     uint64_t without_model = forward_counting_gpu_attempts(state, logits);
-    int stats_rc_clear = capture_sched_stats();
-    bool line_without_model = strstr(sched_stats_buf, "Runtime MLP:") != NULL;
-    bool section_without_model = strstr(sched_stats_buf, "GPU dispatch (ai_mlp):") != NULL;
+    int stats_rc_clear = run_in_session("sched stats");
+    bool line_without_model = strstr(session_out, "Runtime MLP:") != NULL;
+    bool section_without_model = strstr(session_out, "GPU dispatch (ai_mlp):") != NULL;
 
     /* Assert after cleanup, so a failure can't leak the model or the toggle. */
     gpu_consumer_test_force(GPU_CONSUMER_SCHED, prev_toggle);
@@ -1310,6 +1311,86 @@ static void test_shell_cmd_poke_accepts_uppercase_and_no_prefix(void)
     int ret = shell_execute(cmd);
     TEST_ASSERT_EQUAL_INT(0, ret);
     TEST_ASSERT_EQUAL_UINT32(0xABCDEF01u, target);
+}
+
+/* #1693: the kernel's code and constants are read-only, from IMAGE_START to
+ * __data_start. */
+#if defined(PLATFORM_X86_64)
+extern char KERNEL_PHYS[];
+#define IMAGE_START     ((uint64_t)(uintptr_t)KERNEL_PHYS)
+static const uint64_t image_views[] = { 0 };
+#else
+extern char _start[], __text_user_start[];
+#define IMAGE_START     ((uint64_t)(uintptr_t)_start)
+static const uint64_t image_views[] = { 0, KERNEL_VA_BASE };   /* TTBR0, TTBR1 */
+#endif
+extern char __rodata_start[], __data_start[];
+#define DATA_START      ((uint64_t)(uintptr_t)__data_start)
+
+static int poke_word(uint64_t addr, uint32_t value)
+{
+    char cmd[64];
+
+    snprintf(cmd, sizeof(cmd), "poke 0x%lx 0x%x", (unsigned long)addr, (unsigned)value);
+    return run_in_session(cmd);
+}
+
+static void test_shell_cmd_poke_refuses_code_and_constants(void)
+{
+    const uint64_t rodata = (uint64_t)(uintptr_t)__rodata_start;
+    const uint64_t words[] = {
+        IMAGE_START, rodata - 4, rodata, DATA_START - 4,
+#if !defined(PLATFORM_X86_64)
+        (uint64_t)(uintptr_t)__text_user_start,     /* built-in EL0 code */
+#endif
+    };
+
+    for (size_t v = 0; v < sizeof(image_views) / sizeof(image_views[0]); v++) {
+        for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++) {
+            const volatile uint32_t *word = (const volatile uint32_t *)(uintptr_t)words[i];
+            const uint32_t before = *word;
+
+            TEST_ASSERT_EQUAL_INT(-1, poke_word(words[i] | image_views[v], ~before));
+            TEST_ASSERT_EQUAL_HEX32(before, *word);
+            TEST_ASSERT_NOT_NULL_MESSAGE(strstr(session_out, "read-only"),
+                                         "the session was not told why");
+        }
+    }
+}
+
+static void test_shell_cmd_poke_writes_data_in_every_view(void)
+{
+    static volatile uint32_t target;
+    const volatile uint32_t *first = (const volatile uint32_t *)(uintptr_t)DATA_START;
+
+    for (size_t v = 0; v < sizeof(image_views) / sizeof(image_views[0]); v++) {
+        const uint32_t value = 0x5A5A0000u + (uint32_t)v;
+
+        TEST_ASSERT_EQUAL_INT(0, poke_word((uint64_t)(uintptr_t)&target | image_views[v],
+                                           value));
+        TEST_ASSERT_EQUAL_HEX32(value, target);
+        /* The first word behind the constants, with the value it has. */
+        TEST_ASSERT_EQUAL_INT(0, poke_word(DATA_START | image_views[v], *first));
+    }
+}
+
+/* poke writes aligned words only, which can't cross a page edge. The check
+ * itself has to work for any length. */
+static void test_code_and_constants_range_check(void)
+{
+    for (size_t v = 0; v < sizeof(image_views) / sizeof(image_views[0]); v++) {
+        const uint64_t start = IMAGE_START | image_views[v];
+        const uint64_t end = DATA_START | image_views[v];
+
+        TEST_ASSERT_FALSE(vmm_touches_code_or_constants(start - 4, 4));
+        TEST_ASSERT_TRUE(vmm_touches_code_or_constants(start - 3, 4));
+        TEST_ASSERT_TRUE(vmm_touches_code_or_constants(start - 1, 2));
+        TEST_ASSERT_TRUE(vmm_touches_code_or_constants(start - 8, end - start + 16));
+        TEST_ASSERT_TRUE(vmm_touches_code_or_constants(start, 1));
+        TEST_ASSERT_TRUE(vmm_touches_code_or_constants(end - 1, 1));
+        TEST_ASSERT_TRUE(vmm_touches_code_or_constants(end - 1, 8));
+        TEST_ASSERT_FALSE(vmm_touches_code_or_constants(end, 8));
+    }
 }
 
 /* ============================================================================
@@ -4451,6 +4532,9 @@ int test_suite_shell(void)
     RUN_TEST(test_shell_cmd_poke_rejects_unaligned_addr);
     RUN_TEST(test_shell_cmd_poke_rejects_hex_too_long);
     RUN_TEST(test_shell_cmd_poke_accepts_uppercase_and_no_prefix);
+    RUN_TEST(test_shell_cmd_poke_refuses_code_and_constants);
+    RUN_TEST(test_shell_cmd_poke_writes_data_in_every_view);
+    RUN_TEST(test_code_and_constants_range_check);
 
     /* timdiag command (ARM64 only) - timer/IRQ delivery diagnostic */
 #if !defined(PLATFORM_X86_64)

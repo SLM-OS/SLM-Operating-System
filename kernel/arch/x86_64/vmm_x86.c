@@ -243,4 +243,10 @@ int vmm_unmap_block(uint64_t virt)
     return -1;
 }
 
+/* The identity map is the only view of the image. */
+bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len)
+{
+    return virt < CODE_START ? len > CODE_START - virt : virt < DATA_START;
+}
+
 #endif /* PLATFORM_X86_64 */

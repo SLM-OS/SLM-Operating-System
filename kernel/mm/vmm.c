@@ -685,6 +685,14 @@ bool vmm_is_mapped(uint64_t virt)
     return get_leaf(virt, &size) != 0;
 }
 
+bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len)
+{
+    /* The same tables are in TTBR0 and TTBR1. */
+    const uint64_t pa = virt >= KERNEL_VA_BASE ? KVA_TO_PA(virt) : virt;
+
+    return pa < CODE_START ? len > CODE_START - pa : pa < DATA_START;
+}
+
 /*
  * #697 PR-2 — per-task TTBR0 L1 helpers.
  *

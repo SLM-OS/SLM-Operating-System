@@ -106,7 +106,8 @@ scripts align all three to a page. Pages of EL0 tasks are never executable by
 the kernel, and EL0 runs its built-in code through a mapping of its own.
 
 A write to code or a constant is a permission fault, and stops the CPU like any
-other kernel fault. The permissions limit the CPUs only: a device that writes
+other kernel fault. The shell's `poke` refuses these addresses, in both views,
+before it writes (`vmm_touches_code_or_constants()`). The permissions limit the CPUs only: a device that writes
 memory by DMA does not go through these tables. The tables themselves are
 writable, so kernel code can still change a mapping on purpose.
 `SCTLR_EL1.WXN`, which makes every writable page not executable, stays off:

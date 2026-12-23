@@ -17,8 +17,8 @@ is built.
 - **No isolation (#29).** Every shell, local or remote, runs in the kernel
   with full privileges, and there are no users with different rights
   (#923). Every shell command is available to every session, including
-  `poke` (write any physical address), `reboot`, `rm`, file upload and
-  `lua-admin`, whose Lua state has the admin bindings (`slm.task_create`,
+  `poke` (write any physical address outside the kernel's code and
+  constants), `reboot`, `rm`, file upload and `lua-admin`, whose Lua state has the admin bindings (`slm.task_create`,
   `slm.shell_exec` and the rest). Checked in QEMU on 2026-12-13: over telnet,
   `lua-admin -e "print(slm.task_create ~= nil, slm.shell_exec ~= nil)"`
   printed `true true`. Only `lua` and `admin` use the safe binding set
