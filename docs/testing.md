@@ -1148,8 +1148,10 @@ production `make kernel` images leave it off. Each violation prints one
 the kernel continues. `test_suite_lockdep` (first suite) seeds one
 violation per check on test-only classes; `test_suite_lockdep_final`
 (last suite) prints `[LOCKDEP] summary: ...` and fails if any report came
-from a class outside the seeded tests. Design and checks:
-`docs/lockdep.md`.
+from a class outside the seeded tests. A production image built with
+`make kernel LOCKDEP=ON` prints the same lines, with no limit on their
+number, but has neither suite, so it prints no summary and nothing fails.
+Design and checks: `docs/lockdep.md`.
 
 ### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
 
@@ -1186,6 +1188,13 @@ run, `ktest`) the harness prints
 and fails the run (`[PDW] [FAIL] N unexpected witness report(s)`, one
 failure in the total) on any violation outside `test_suite_pd_witness`,
 which seeds one per kind inside `pd_witness_seed_begin()`/`_end()`.
+
+A production image built with `make kernel PD_WITNESS=ON` prints only the
+violation lines, and only the first 8 since boot, all kinds and CPUs
+together (`PDW_PRINT_MAX`). Later violations are counted but nothing
+prints the counts: the totals and the end-of-run report come from the
+harness, which runs only in test kernels. So silence after the eighth line
+does not mean that the violations stopped.
 
 **Forcing tests (`RACE_INJECT=ON`, ARM64).** `test_pdmf_*` in
 `kernel/tests/test_scheduler.c` run the worker loop of
