@@ -480,6 +480,9 @@ static int harness_run_suites(void)
     /* Syscall infrastructure tests */
     harness_banner("Syscall Infrastructure Tests");
     RUN_SUITE(test_suite_syscall);
+#if defined(CONFIG_USER_BENCH) && defined(ENABLE_BOOT_TESTS)
+    RUN_SUITE(test_suite_bench_user);
+#endif
 #endif /* !PLATFORM_X86_64 */
 
     /* Rust FFI tests */

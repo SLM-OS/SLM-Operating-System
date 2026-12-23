@@ -1,0 +1,432 @@
+/*
+ * test_bench_user.c - Tests of `ubench` (USER_BENCH=ON, ARM64, #1673):
+ * kernel/src/bench_user.c and the EL0 programs in kernel/src/user_bench.c.
+ *
+ * They check that a run really made the calls and round trips it reports,
+ * that the bench system calls refuse what they must, and that no run leaves
+ * a task, page, address-space id or queue behind. No latency is checked:
+ * under QEMU the figures mean nothing.
+ */
+
+#include "test_harness.h"
+#include "unity.h"
+#include "test_wait.h"
+#include "../include/bench_user.h"
+#include "../include/ipc.h"
+#include "../include/pmm.h"
+#include "../include/sched.h"
+#include "../include/smp.h"
+#include "../include/string.h"
+#include "../include/syscall.h"
+#include "../include/task.h"
+#include "../include/timer.h"
+#include "../include/trap.h"
+#include "../include/uart.h"
+#include "../include/vmm.h"
+#include <stddef.h>
+#include <stdint.h>
+
+#define TIMEOUT_MS  20000u      /* a hang guard: a loaded host is slow */
+
+static uint32_t bench_cpu(void)
+{
+    return cpu_count > 1 ? 1u : 0u;
+}
+
+/* ---- Leak accounting ---- */
+
+struct usage {
+    size_t   free_pages;
+    uint32_t tasks;
+    uint32_t queues;
+};
+
+static struct usage usage_now(void)
+{
+    struct usage u = { .free_pages = pmm_get_free_pages() };
+    for (uint32_t i = 0; i < MAX_TASKS; i++) {
+        const struct task *t = task_slot(i);
+        if (t && t->id != 0) {
+            u.tasks++;
+        }
+    }
+    struct ipc_stats s;
+    ipc_get_stats(&s);
+    u.queues = s.queue_count;
+    return u;
+}
+
+static bool back_to(void *ctx)
+{
+    const struct usage *before = ctx;
+    const struct usage now = usage_now();
+    return now.free_pages >= before->free_pages && now.tasks <= before->tasks &&
+           now.queues <= before->queues;
+}
+
+/* Waits, because another CPU may still be freeing the last task's pages. */
+static void check_nothing_left(struct usage *before)
+{
+    long long us = test_wait_until("ubench resources back", back_to, before,
+                                   TEST_WAIT_S(5));
+    const struct usage now = usage_now();
+    if (us < 0) {
+        uart_printf("[ubench] before: %lu free pages, %u tasks, %u queues;"
+                    " after: %lu, %u, %u\n",
+                    (unsigned long)before->free_pages, before->tasks,
+                    before->queues, (unsigned long)now.free_pages, now.tasks,
+                    now.queues);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(now.tasks <= before->tasks, "a task was left behind");
+    TEST_ASSERT_TRUE_MESSAGE(now.queues <= before->queues, "a queue was left behind");
+    TEST_ASSERT_TRUE_MESSAGE(now.free_pages >= before->free_pages,
+                             "pages were left behind");
+}
+
+static int ipc_run(uint32_t server_cpu, uint32_t bytes, bool hardened,
+                   uint32_t trips, uint32_t timeout_ms,
+                   struct bench_user_ipc_result *r)
+{
+    return bench_user_ipc_run(bench_cpu(), server_cpu, bytes, hardened, trips,
+                              timeout_ms, r);
+}
+
+static int ipc_run_with_fault(uint32_t fault, uint32_t timeout_ms,
+                              struct bench_user_ipc_result *r)
+{
+    bench_user_test_faults = fault;
+    bench_user_test_killed = 0;
+    int rc = ipc_run(bench_cpu(), 64, true, 20, timeout_ms, r);
+    bench_user_test_faults = 0;
+    return rc;
+}
+
+/* ---- Runs that must succeed ---- */
+
+static void test_ubench_syscall_makes_every_call(void)
+{
+    const uint32_t calls = 50, batches = 10;
+    for (uint32_t v = 0; v < BENCH_USER_VARIANTS; v++) {
+        struct bench_user_sys_result r;
+        int rc = bench_user_syscall_run(bench_cpu(), (enum bench_user_variant)v,
+                                        calls, batches, TIMEOUT_MS, &r);
+        TEST_ASSERT_EQUAL_INT(BENCH_OK, rc);
+        TEST_ASSERT_EQUAL_UINT32(batches, r.batches);
+        TEST_ASSERT_EQUAL_UINT32(batches, r.batch.n);
+        TEST_ASSERT_EQUAL_UINT64(500u, r.calls_made);
+        /* The bench handlers count; SYS_YIELD's real handler does not. */
+        TEST_ASSERT_EQUAL_UINT64(v == BENCH_USER_YIELD ? 0u : 500u, r.calls_seen);
+        TEST_ASSERT_EQUAL_UINT64(0u, r.bad_returns);
+        TEST_ASSERT_TRUE(r.mean_ns_x10 > 0);
+        TEST_ASSERT_TRUE(r.stamp_ns > 0);
+        TEST_ASSERT_TRUE(r.batch.min_ns <= r.batch.p50_ns);
+        TEST_ASSERT_TRUE(r.batch.p50_ns <= r.batch.max_ns);
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+        TEST_ASSERT_EQUAL_UINT32(32u, r.bhb_rounds);
+#else
+        TEST_ASSERT_EQUAL_UINT32(24u, r.bhb_rounds);    /* Cortex-A76 */
+#endif
+    }
+}
+
+static void check_ipc(uint32_t server_cpu)
+{
+    static const uint32_t sizes[] = { 8, 64, 256 };
+    const uint32_t trips = 40, calls = UB_WARMUP_TRIPS + 40u + 1u;
+    for (uint32_t i = 0; i < 2u * sizeof(sizes) / sizeof(sizes[0]); i++) {
+        struct bench_user_ipc_result r;
+        int rc = ipc_run(server_cpu, sizes[i / 2u], (i & 1u) == 0, trips,
+                         TIMEOUT_MS, &r);
+        TEST_ASSERT_EQUAL_INT(BENCH_OK, rc);
+        TEST_ASSERT_EQUAL_UINT32(trips, r.round_trips);
+        TEST_ASSERT_EQUAL_UINT32(trips, r.lat.n);
+        TEST_ASSERT_EQUAL_UINT32(calls, r.requests);
+        TEST_ASSERT_EQUAL_UINT32(calls, r.server_received);
+        TEST_ASSERT_EQUAL_INT64(0, r.status[0]);
+        TEST_ASSERT_EQUAL_INT64(0, r.status[1]);
+        TEST_ASSERT_TRUE(r.mean_ns_x10 > 0);
+        TEST_ASSERT_TRUE(r.lat.min_ns <= r.lat.p50_ns);
+        TEST_ASSERT_TRUE(r.lat.p50_ns <= r.lat.max_ns);
+        if (server_cpu == bench_cpu()) {
+            TEST_ASSERT_TRUE_MESSAGE(r.switches[0] >= calls && r.switches[1] >= calls,
+                                     "the two tasks did not take turns");
+        }
+    }
+}
+
+static void test_ubench_ipc_same_cpu(void)
+{
+    check_ipc(bench_cpu());
+}
+
+static void test_ubench_ipc_cross_cpu(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs 3 CPUs");
+    }
+    check_ipc(2);
+}
+
+static void test_ubench_rejects_bad_args(void)
+{
+    struct bench_user_sys_result s;
+    struct bench_user_ipc_result r;
+    const enum bench_user_variant v = BENCH_USER_NULL;
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_syscall_run(cpu_count, v, 1, 1, 100, &s));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_syscall_run(0, BENCH_USER_VARIANTS, 1, 1, 100, &s));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_syscall_run(0, v, 0, 1, 100, &s));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_syscall_run(0, v, BENCH_USER_MAX_CALLS + 1u, 1, 100, &s));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_syscall_run(0, v, 1, BENCH_USER_MAX_BATCHES + 1u, 100, &s));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_syscall_run(0, v, 1, 1, 100, NULL));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(cpu_count, 0, 8, true, 1, 100, &r));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(0, cpu_count, 8, true, 1, 100, &r));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(0, 0, 0, true, 1, 100, &r));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(0, 0, 12, true, 1, 100, &r));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(0, 0, UB_MSG_MAX + 8u, true, 1, 100, &r));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(0, 0, 8, true, 0, 100, &r));
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(0, 0, 8, true, BENCH_MAX_SAMPLES + 1u, 100, &r));
+    TEST_ASSERT_FALSE(bench_user_active());
+}
+
+/* ---- Refusals ---- */
+
+/* Each call is made at EL0 by a bench task whose other arguments are right,
+ * so the code names the one thing that is wrong. */
+static void test_ubench_calls_refuse_bad_arguments(void)
+{
+    static uint64_t kernel_words[2] = { 0x1111, 0x2222 };
+    const uint64_t ok = USER_STACK_PAGE_VA;     /* mapped, below the frames */
+    const uint64_t kva = (uint64_t)(uintptr_t)kernel_words;
+    const uint64_t end = USER_VA_LIMIT;
+    const struct {
+        uint64_t nr, a0, a1, a2, a3, a4;
+        int64_t want;
+        const char *what;
+    } c[] = {
+        { SYS_UB_PLANNED, UB_H_STREAM, ok, 16, 0, 0, 0, "valid 16-byte call" },
+        { SYS_UB_PLANNED, UB_H_STREAM, ok, 256, 0, 0, 0, "valid 256-byte call" },
+        { SYS_UB_PLANNED, UB_HANDLES, ok, 16, 0, 0, UB_E_HANDLE, "handle past the table" },
+        { SYS_UB_PLANNED, UINT64_MAX, ok, 16, 0, 0, UB_E_HANDLE, "handle -1" },
+        { SYS_UB_PLANNED, 0, ok, 16, 0, 0, UB_E_HANDLE, "empty handle" },
+        { SYS_UB_PLANNED, UB_H_CLIENT, ok, 16, 0, 0, UB_E_TYPE, "channel as a stream" },
+        { SYS_UB_PLANNED, UB_H_READONLY, ok, 16, 0, 0, UB_E_RIGHT, "no write right" },
+        { SYS_UB_PLANNED, UB_H_STREAM, ok, 0, 0, 0, UB_E_SIZE, "length 0" },
+        { SYS_UB_PLANNED, UB_H_STREAM, ok, 264, 0, 0, UB_E_SIZE, "length over the limit" },
+        { SYS_UB_PLANNED, UB_H_STREAM, ok, (1ull << 32) + 16, 0, 0, UB_E_SIZE, "length above 32 bits" },
+        { SYS_UB_PLANNED, UB_H_STREAM, kva, 16, 0, 0, UB_E_PTR, "kernel pointer" },
+        { SYS_UB_PLANNED, UB_H_STREAM, 0, 16, 0, 0, UB_E_PTR, "NULL" },
+        { SYS_UB_PLANNED, UB_H_STREAM, USER_VA_BASE - 8, 16, 0, 0, UB_E_PTR, "straddles the start" },
+        { SYS_UB_PLANNED, UB_H_STREAM, end - 8, 16, 0, 0, UB_E_PTR, "straddles the end" },
+        { SYS_UB_PLANNED, UB_H_STREAM, end, 16, 0, 0, UB_E_PTR, "at the end" },
+        { SYS_UB_PLANNED, UB_H_STREAM, UINT64_MAX - 7, 16, 0, 0, UB_E_PTR, "wraps around" },
+        { SYS_UB_CALL, UB_HANDLES, ok, 8, ok, 8, UB_E_HANDLE, "call: handle past the table" },
+        { SYS_UB_CALL, UB_H_STREAM, ok, 8, ok, 8, UB_E_TYPE, "call: stream as a channel" },
+        { SYS_UB_CALL, UB_H_CLIENT, ok, 264, ok, 8, UB_E_SIZE, "call: length over the limit" },
+        { SYS_UB_CALL, UB_H_CLIENT, kva, 8, ok, 8, UB_E_PTR, "call: kernel request" },
+        { SYS_UB_CALL, UB_H_CLIENT, ok, 8, kva, 8, UB_E_PTR, "call: kernel reply buffer" },
+        { SYS_UB_CALL, UB_H_CLIENT, ok, 8, end - 8, 16, UB_E_PTR, "call: reply straddles the end" },
+        { SYS_UB_REPLY_WAIT, UB_H_CLIENT, ok, 8, ok, 8, UB_E_RIGHT, "reply_wait: no receive right" },
+        { SYS_UB_REPLY_WAIT, UB_H_SERVER, ok, 8, ok, 8, UB_E_HANDLE, "reply_wait: the server's handle" },
+        { SYS_UB_CALL_PLAIN, 0, kva, 8, ok, 8, UB_E_PTR, "plain call: kernel request" },
+        { SYS_UB_CALL_PLAIN, 0, ok, 264, ok, 8, UB_E_SIZE, "plain call: length over the limit" },
+        { SYS_UB_REPLY_WAIT_PLAIN, 0, ok, 8, kva, 8, UB_E_PTR, "plain reply_wait: kernel buffer" },
+    };
+    enum { N = sizeof(c) / sizeof(c[0]) };
+    static struct bench_user_probe p[N];
+    for (uint32_t i = 0; i < N; i++) {
+        p[i] = (struct bench_user_probe){
+            .nr = c[i].nr, .arg = { c[i].a0, c[i].a1, c[i].a2, c[i].a3, c[i].a4 },
+            .ret = INT64_MIN };
+    }
+    const int rc = bench_user_probe_run(p, N, TIMEOUT_MS);
+    for (uint32_t i = 0; i < N; i++) {
+        if (p[i].ret != c[i].want) {    /* INT64_MIN: the call never returned */
+            uart_printf("[ubench] %s: %ld, expected %ld\n", c[i].what,
+                        (long)p[i].ret, (long)c[i].want);
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(BENCH_OK, rc);
+    for (uint32_t i = 0; i < N; i++) {
+        TEST_ASSERT_EQUAL_INT64(c[i].want, p[i].ret);
+    }
+}
+
+static int64_t dispatch_here(uint64_t nr)
+{
+    static uint64_t words[2];
+    struct trap_frame f;
+    memset(&f, 0, sizeof(f));
+    f.x8 = nr;
+    f.x0 = UB_H_STREAM;
+    f.x1 = (uint64_t)(uintptr_t)words;
+    f.x2 = 8;
+    syscall_dispatch(&f);
+    return (int64_t)f.x0;
+}
+
+/* This task is no bench task: nothing that has an effect answers it. */
+static void check_refuses_this_task(void)
+{
+    static const uint64_t nrs[] = {
+        SYS_UB_MARK, SYS_UB_DONE, SYS_UB_CALL_PLAIN, SYS_UB_REPLY_WAIT_PLAIN,
+        SYS_UB_PROBE, SYS_UB_PLANNED, SYS_UB_CALL, SYS_UB_REPLY_WAIT,
+    };
+    for (uint32_t i = 0; i < sizeof(nrs) / sizeof(nrs[0]); i++) {
+        TEST_ASSERT_EQUAL_INT64(UB_E_CALLER, dispatch_here(nrs[i]));
+    }
+}
+
+static void test_ubench_calls_refuse_other_tasks(void)
+{
+    check_refuses_this_task();
+    /* The numbers around the range are still invalid system calls. */
+    TEST_ASSERT_EQUAL_INT64(-1, dispatch_here(SYS_UB_BASE - 1));
+    TEST_ASSERT_EQUAL_INT64(-1, dispatch_here(SYS_UB_LIMIT));
+    TEST_ASSERT_EQUAL_INT64(-1, dispatch_here(SYS_MAX));
+}
+
+/* ---- Runs that must fail ---- */
+
+static void test_ubench_ipc_changed_payload_is_an_error(void)
+{
+    struct bench_user_ipc_result r;
+    int rc = ipc_run_with_fault(BENCH_USER_T_BAD_REQUEST, TIMEOUT_MS, &r);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_SHORT, rc);
+    TEST_ASSERT_EQUAL_INT64(UB_E_PAYLOAD, r.status[1]);
+    rc = ipc_run_with_fault(BENCH_USER_T_BAD_REPLY, TIMEOUT_MS, &r);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_SHORT, rc);
+    TEST_ASSERT_EQUAL_INT64(UB_E_PAYLOAD, r.status[0]);
+}
+
+/* Both tasks blocked for good: a timed-out run wakes them, or ends them. */
+static void test_ubench_timeout_ends_both_tasks(void)
+{
+    struct bench_user_ipc_result r;
+    struct bench_user_sys_result s;
+    struct usage before = usage_now();
+
+    int rc = ipc_run_with_fault(BENCH_USER_T_DROP_REPLY, 100, &r);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_TIMEOUT, rc);
+    TEST_ASSERT_EQUAL_UINT32(1, r.requests);
+    TEST_ASSERT_EQUAL_UINT32(0, bench_user_test_killed);
+    check_nothing_left(&before);
+
+    rc = ipc_run_with_fault(BENCH_USER_T_DROP_REPLY | BENCH_USER_T_NO_STOP, 100, &r);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_TIMEOUT, rc);
+    TEST_ASSERT_EQUAL_UINT32(2, bench_user_test_killed);
+    check_nothing_left(&before);
+
+    /* A task that is running, not blocked. */
+    rc = bench_user_syscall_run(bench_cpu(), BENCH_USER_PLANNED_256,
+                                BENCH_USER_MAX_CALLS, BENCH_USER_MAX_BATCHES, 20, &s);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_TIMEOUT, rc);
+    check_nothing_left(&before);
+
+    rc = ipc_run(bench_cpu(), 8, true, 5, TIMEOUT_MS, &r);
+    TEST_ASSERT_EQUAL_INT(BENCH_OK, rc);
+}
+
+static volatile uint32_t busy_done;
+static volatile int busy_rc;
+
+static void busy_task(void *arg)
+{
+    (void)arg;
+    static struct bench_user_ipc_result r;
+    busy_rc = ipc_run(bench_cpu(), 8, true, 5, 500, &r);
+    __atomic_store_n(&busy_done, 1, __ATOMIC_RELEASE);
+}
+
+static bool run_is_active(void *ctx)
+{
+    (void)ctx;
+    return bench_user_active();
+}
+
+static void test_ubench_second_run_is_busy(void)
+{
+    struct bench_user_ipc_result r = { .bytes = 77 };
+    struct bench_user_sys_result s = { .cpu = 77 };
+    busy_done = 0;
+    bench_user_test_faults = BENCH_USER_T_DROP_REPLY;   /* lasts its 500 ms */
+    struct task *t = task_create("ubench_busy", busy_task, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    scheduler_add_task(t);
+    long long us = test_wait_until("ubench run active", run_is_active, NULL,
+                                   TEST_WAIT_S(5));
+    int rc_ipc = ipc_run(bench_cpu(), 8, true, 5, 100, &r);
+    int rc_sys = bench_user_syscall_run(0, BENCH_USER_NULL, 1, 1, 100, &s);
+    check_refuses_this_task();      /* also while a run is active */
+    long long done = test_wait_u32_nonzero("ubench busy run", &busy_done,
+                                           TEST_WAIT_S(20));
+    bench_user_test_faults = 0;
+    TEST_ASSERT_TRUE(us >= 0);
+    TEST_ASSERT_TRUE(done >= 0);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_BUSY, rc_ipc);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_BUSY, rc_sys);
+    TEST_ASSERT_EQUAL_UINT32(77, r.bytes);      /* the active run's caller may share it */
+    TEST_ASSERT_EQUAL_UINT32(77, s.cpu);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_TIMEOUT, busy_rc);
+    TEST_ASSERT_FALSE(bench_user_active());
+}
+
+/* More runs than there are address-space ids (VMM_USER_ASID_MAX), so a leaked
+ * id fails too: no task can be created without one. */
+static void test_ubench_repeated_runs_leak_nothing(void)
+{
+    struct bench_user_ipc_result r;
+    struct bench_user_sys_result s;
+    int rc = ipc_run(bench_cpu(), 8, true, 1, TIMEOUT_MS, &r);
+    TEST_ASSERT_EQUAL_INT(BENCH_OK, rc);
+    struct usage before = usage_now();
+    const uint32_t rounds = VMM_USER_ASID_MAX / 3u + 5u;    /* 3 tasks a round */
+    for (uint32_t i = 0; i < rounds; i++) {
+        rc = ipc_run(bench_cpu(), 8, true, 1, TIMEOUT_MS, &r);
+        TEST_ASSERT_EQUAL_INT(BENCH_OK, rc);
+        rc = bench_user_syscall_run(bench_cpu(), BENCH_USER_PLANNED_16, 1, 1,
+                                    TIMEOUT_MS, &s);
+        TEST_ASSERT_EQUAL_INT(BENCH_OK, rc);
+    }
+    check_nothing_left(&before);
+}
+
+/* ---- Shell command ---- */
+
+static int run_verb(int argc, const char *a1, const char *a2, const char *a3,
+                    const char *a4)
+{
+    char *argv[5] = { (char *)"ubench", (char *)a1, (char *)a2, (char *)a3,
+                      (char *)a4 };
+    return cmd_ubench(argc, argv);
+}
+
+static void test_ubench_verb(void)
+{
+    TEST_ASSERT_EQUAL_INT(0, run_verb(4, "syscall", "0", "20", NULL));
+    TEST_ASSERT_EQUAL_INT(0, run_verb(5, "ipc", "same", "20", "64"));
+    TEST_ASSERT_EQUAL_INT(1, run_verb(2, "nonsense", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, run_verb(3, "syscall", "99", NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, run_verb(4, "syscall", "0", "0", NULL));
+    TEST_ASSERT_EQUAL_INT(1, run_verb(3, "ipc", "sideways", NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, run_verb(5, "ipc", "same", "20", "0"));
+    TEST_ASSERT_EQUAL_INT(1, run_verb(5, "ipc", "same", "20", "264"));
+}
+
+int test_suite_bench_user(void)
+{
+    UnityBegin("EL0 system call and round trip bench (#1673)");
+
+    RUN_TEST(test_ubench_syscall_makes_every_call);
+    RUN_TEST(test_ubench_ipc_same_cpu);
+    RUN_TEST(test_ubench_ipc_cross_cpu);
+    RUN_TEST(test_ubench_rejects_bad_args);
+    RUN_TEST(test_ubench_calls_refuse_bad_arguments);
+    RUN_TEST(test_ubench_calls_refuse_other_tasks);
+    RUN_TEST(test_ubench_ipc_changed_payload_is_an_error);
+    RUN_TEST(test_ubench_timeout_ends_both_tasks);
+    RUN_TEST(test_ubench_second_run_is_busy);
+    RUN_TEST(test_ubench_repeated_runs_leak_nothing);
+    RUN_TEST(test_ubench_verb);
+
+    return UnityEnd();
+}

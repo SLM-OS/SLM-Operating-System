@@ -41,22 +41,23 @@ SECTIONS
 
     /* Code section - starts at RAM base.
      * EXCLUDE_FILE keeps user_smoke.c's .text.user / .rodata.user
+     * (and user_bench.c's, USER_BENCH=ON)
      * out of the main code section so the per-task L1 can map exactly
      * the .text.user range below with VMM_FLAG_USER (#697 PR-4). The
      * `.text.*` wildcard would otherwise greedily absorb `.text.user`. */
     .text : {
         __text_start = .;
         KEEP(*(.text.boot))     /* Boot code first */
-        *(EXCLUDE_FILE(*user_smoke.c.obj) .text)
-        *(EXCLUDE_FILE(*user_smoke.c.obj) .text.*)
+        *(EXCLUDE_FILE(*user_smoke.c.obj *user_bench.c.obj) .text)
+        *(EXCLUDE_FILE(*user_smoke.c.obj *user_bench.c.obj) .text.*)
         __text_end = .;
     } > RAM :text
 
     /* Read-only data - same segment as code */
     .rodata : {
         __rodata_start = .;
-        *(EXCLUDE_FILE(*user_smoke.c.obj) .rodata)
-        *(EXCLUDE_FILE(*user_smoke.c.obj) .rodata.*)
+        *(EXCLUDE_FILE(*user_smoke.c.obj *user_bench.c.obj) .rodata)
+        *(EXCLUDE_FILE(*user_smoke.c.obj *user_bench.c.obj) .rodata.*)
         __rodata_end = .;
     } > RAM :text
 
@@ -74,6 +75,8 @@ SECTIONS
         . = ALIGN(4096);
         __text_user_end = .;
     } > RAM :text
+    ASSERT(__text_user_end - __text_user_start <= 4096,
+           ".text.user is over one page: it would overlap the EL0 stack (USER_STACK_PAGE_VA)")
 
     /* ================================================================
      * DATA SEGMENT (RW) - Initialized and uninitialized data

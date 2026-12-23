@@ -1153,6 +1153,24 @@ from a class outside the seeded tests. A production image built with
 number, but has neither suite, so it prints no summary and nothing fails.
 Design and checks: `docs/lockdep.md`.
 
+### USER_BENCH (EL0 System Call and Round Trip Bench, #1673)
+
+ARM64 test kernels build with `USER_BENCH=ON` by default; `make test
+USER_BENCH=OFF` builds without it, and production `make kernel` images leave
+it off (`make check-build-signatures` checks both). `USER_BENCH=ON` with
+`PLATFORM=X86_64` is an error: x86-64 has no user mode. What `ubench` measures
+is in [`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubench).
+
+`test_suite_bench_user` (`kernel/tests/test_bench_user.c`) checks the counts,
+the refusals of the bench system calls, the timeout paths and that no run
+leaves a task, page, address-space id or queue behind. It checks no latency.
+Test kernels do not register the `ubench` command, because `help.c` has no
+entry for it; the suite calls it directly.
+
+The EL0 programs share one page with those of `user_smoke.c`; the linker
+scripts fail the build if they outgrow it, because the EL0 stack is mapped
+right after it.
+
 ### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
 
 Test kernels build with `PD_WITNESS=ON` by default (both arches);
@@ -1452,4 +1470,4 @@ prints a fault dump ([Fault Dumps](#fault-dumps)).
 
 ---
 
-*Last updated: 14 December 2026*
+*Last updated: 23 December 2026*

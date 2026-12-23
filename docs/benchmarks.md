@@ -174,6 +174,59 @@ the round trip: a receiver's CPU idle in WFI did not wake on the SEV that
 `smp_notify_cpu` has since been changed to send an interrupt (SGI) that ends
 WFI. The comparison has not been re-run, so no cross-CPU claim is made.
 
+### User-mode System Call and Round Trip (`ubench`)
+
+Only in ARM64 images built with `USER_BENCH=ON`
+(`make kernel PLATFORM=RASPI5 USER_BENCH=ON`); default images have neither the
+command nor its system calls. It measures what the user-mode services of
+[ADR 0019](adr/0019-user-mode-isolation.md) will pay for a call
+([#1673](https://github.com/SLM-OS/SLM-Operating-System/issues/1673)), so its
+hardened calls already contain the steps stage 1 adds.
+
+```
+ubench                                        all of it
+ubench syscall [cpu] [calls per batch]        default CPU 1, 1000 calls, 200 batches
+ubench ipc [same|cross] [round-trips] [bytes] default same, 1000, and 8, 64 and 256 bytes
+```
+
+On a Jetson, `clocks fixed` comes first (see [Common conditions](#common-conditions)).
+`same` runs both tasks on CPU 1, `cross` the server on CPU 2, as `bench ipc` does.
+
+**System call.** An EL0 task makes the calls in batches; the kernel reads the
+counter in one call before and one call after each batch.
+
+| Line | What one call does |
+|---|---|
+| `null` | Enters the kernel, is dispatched and returns: today's path |
+| `+ branch history cleared` | The same, plus the loop Linux runs on kernel entry (24 rounds on Cortex-A76, 32 on Cortex-A78AE, `dsb nsh`, `isb`) and a masked call number |
+| `+ handle, 16 bytes in` | The same, plus a handle lookup (bounds, index mask, type, right), a range check and a 16-byte copy with `LDTR` |
+| `+ handle, 256 bytes in` | The same with 256 bytes |
+| `SYS_YIELD, none ready` | Today's yield when no other task is ready |
+
+The timed period holds the calls plus one stamping call, so the figure is high
+by at most the printed `stamping +` value: the median of 16 empty batches
+divided by the calls per batch. Timer interrupts are not masked and count.
+
+**Round trip.** `call` sends a request and waits for the reply in one system
+call; `reply_wait` replies and waits for the next request in one. A round trip
+is therefore two system calls, two messages through the kernel's queues
+(`msg_send`, `msg_recv`) and, on one CPU, two task switches with a change of
+user page table. `hardened` clears the branch history on every entry, looks up
+a handle and copies with `LDTR`/`STTR`; `plain` does none of these. Each sample
+is the time from one `call` entry to the next, so it includes the two programs
+filling and checking the payload, and one counter read. The error of a single
+sample is one counter period (printed); the mean is taken over the whole run
+and does not carry it. The first 32 round trips are not counted.
+
+A run prints `FAILED` and no figure if a call returned a wrong value, if a
+count differs from the number of calls made, if either program saw a wrong
+payload, or if two tasks on one CPU were not both switched in once per round
+trip.
+
+Not included, because stage 1 has not built them: a fault fixup for unmapped
+user addresses, and PAN. The queue copies messages byte by byte, which shows at
+256 bytes.
+
 ### Shared Buffer Throughput (`bench shared`)
 
 A buffer (4 KiB by default) written then read in full with 64-bit accesses,
@@ -598,4 +651,4 @@ would help, not a default:
 
 ---
 
-*Last updated: 19 December 2026*
+*Last updated: 23 December 2026*

@@ -361,6 +361,20 @@ if(PD_WITNESS)
     add_compile_definitions(CONFIG_PD_WITNESS=1)
     message(STATUS "PD_WITNESS=ON: preempt_disabled[] witness")
 endif()
+# USER_BENCH (#1673, ADR 0019 stage 1): the `ubench` shell command, which
+# measures a system call from EL0 and a round trip between two EL0 tasks, and
+# the bench-only system calls it needs. ARM64 only. OFF in production images,
+# ON by default in ARM64 boot-test kernels (the Makefile). Off, none of its
+# sources is built and no bench system call number is answered. See
+# kernel/include/bench_user.h.
+option(USER_BENCH "EL0 system call and round trip bench (#1673)" OFF)
+if(USER_BENCH)
+    if(PLATFORM STREQUAL "X86_64")
+        message(FATAL_ERROR "USER_BENCH is ARM64-only: x86-64 has no user mode")
+    endif()
+    add_compile_definitions(CONFIG_USER_BENCH=1)
+    message(STATUS "USER_BENCH=ON: ubench and its bench-only system calls")
+endif()
 # XWAKE_STRICT (#1396): the cross-CPU wake tests allow no slow wake. For runs
 # under deterministic virtual time (make test-sched-wake); real-time QEMU
 # cannot pass it on a busy host. Hardware builds are strict without it.
@@ -1531,6 +1545,13 @@ if(PD_WITNESS)
     target_sources(slmos.elf PRIVATE kernel/sched/pd_witness.c)
     if(ENABLE_BOOT_TESTS)
         target_sources(slmos.elf PRIVATE kernel/tests/test_pd_witness.c)
+    endif()
+endif()
+
+if(USER_BENCH)
+    target_sources(slmos.elf PRIVATE kernel/src/bench_user.c kernel/src/user_bench.c)
+    if(ENABLE_BOOT_TESTS)
+        target_sources(slmos.elf PRIVATE kernel/tests/test_bench_user.c)
     endif()
 endif()
 
