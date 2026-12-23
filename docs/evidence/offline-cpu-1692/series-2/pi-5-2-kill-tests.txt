@@ -1,0 +1,105 @@
+[FILTER] tests=test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker repeat=20 source=build index=3757
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+Type 'help' for a  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+slmos>   caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+[FILTER] Summary
+[FILTER] [PASS] test_kill_waker_of_sleeper: runs=20 passed=20 failed=0 ignored=0 us min=204418 avg=204420 max=204426
+[FILTER] [PASS] test_kill_waker_of_mutex_waiter: runs=20 passed=20 failed=0 ignored=0 us min=204420 avg=204421 max=204422
+[FILTER] [PASS] test_caller_killed_while_it_wakes_a_worker: runs=20 passed=20 failed=0 ignored=0 us min=165283 avg=170197 max=175462

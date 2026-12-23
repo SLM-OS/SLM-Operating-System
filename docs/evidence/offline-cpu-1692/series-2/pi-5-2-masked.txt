@@ -1,0 +1,28 @@
+Second boot of the measurement kernel. The first (rounds 2 and 3 captured only) agrees.
+[FILTER] tests=test_lw_masked repeat=3 source=build index=3758
+slmos>   masked sleeper, pinned (heuristic): n=1000 before: mean=265 max=296 ns | after: mean=554 max=592 ns, 10 us or longer=0
+  masked sleeper, any CPU (heuristic): n=1000 before: mean=269 max=314 ns | after: mean=903 max=1703 ns, 10 us or longer=0
+  masked mutex (heuristic): n=1000 before: mean=299 max=370 ns | after: mean=706 max=1055 ns, 10 us or longer=0
+  masked sleeper, pinned (ai_mlp): n=1000 before: mean=261 max=296 ns | after: mean=549 max=592 ns, 10 us or longer=0
+  masked sleeper, any CPU (ai_mlp): n=1000 before: mean=270 max=296 ns | after: mean=40970 max=48555 ns, 10 us or longer=1000
+  masked mutex (ai_mlp): n=1000 before: mean=356 max=407 ns | after: mean=731 max=851 ns, 10 us or longer=0
+[INFO] AI MLP: 2000 decisions, 0 fallbacks, avg latency 39846 ns
+  [ITER 1/3]  [PASS] test_lw_masked (23741079 us)
+  masked sleeper, pinned (heuristic): n=1000 before: mean=250 max=296 ns | after: mean=537 max=592 ns, 10 us or longer=0
+  masked sleeper, any CPU (heuristic): n=1000 before: mean=269 max=296 ns | after: mean=899 max=944 ns, 10 us or longer=0
+  masked mutex (heuristic): n=1000 before: mean=299 max=407 ns | after: mean=708 max=1037 ns, 10 us or longer=0
+  masked sleeper, pinned (ai_mlp): n=1000 before: mean=259 max=296 ns | after: mean=547 max=592 ns, 10 us or longer=0
+  masked sleeper, any CPU (ai_mlp): n=1000 before: mean=222 max=296 ns | after: mean=40888 max=41500 ns, 10 us or longer=1000
+  masked mutex (ai_mlp): n=1000 before: mean=354 max=407 ns | after: mean=714 max=870 ns, 10 us or longer=0
+[INFO] AI MLP: 2000 decisions, 0 fallbacks, avg latency 39816 ns
+  [ITER 2/3]  [PASS] test_lw_masked (23933070 us)
+  masked sleeper, pinned (heuristic): n=1000 before: mean=263 max=296 ns | after: mean=551 max=592 ns, 10 us or longer=0
+  masked sleeper, any CPU (heuristic): n=1000 before: mean=269 max=314 ns | after: mean=898 max=962 ns, 10 us or longer=0
+  masked mutex (heuristic): n=1000 before: mean=305 max=351 ns | after: mean=693 max=1018 ns, 10 us or longer=0
+  masked sleeper, pinned (ai_mlp): n=1000 before: mean=268 max=296 ns | after: mean=556 max=592 ns, 10 us or longer=0
+  masked sleeper, any CPU (ai_mlp): n=1000 before: mean=237 max=296 ns | after: mean=40934 max=41296 ns, 10 us or longer=1000
+  masked mutex (ai_mlp): n=1000 before: mean=355 max=407 ns | after: mean=777 max=888 ns, 10 us or longer=0
+[INFO] AI MLP: 2000 decisions, 0 fallbacks, avg latency 39769 ns
+  [ITER 3/3]  [PASS] test_lw_masked (15448608 us)
+[FILTER] Summary
+[FILTER] [PASS] test_lw_masked: runs=3 passed=3 failed=0 ignored=0 us min=15448608 avg=21040919 max=23933070

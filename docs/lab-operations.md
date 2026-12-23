@@ -133,7 +133,9 @@ statement about the state it left.
 1. `list_claims` first. If another agent holds the board, report who and
    stop; `request_sbc_release` may be used, nothing is forced.
 2. `claim_sbc(<sbc>, reason=..., agent_name=..., custody_id="<task id>",
-   context={branch, issue})` (`issue` only when there is one). For a task of
+   context={branch, issue})` (`issue` only when there is one). `agent_name` is
+   unique to the session, `claude-code-<task>`, never the bare `claude-code`,
+   so that two sessions' claims can be told apart. For a task of
    unknown length, or any Jetson run, use `hold="session"`; on a Pi 5 the
    skill uses `duration_minutes=30` for a single run and 2 per boot + 10 for
    a boot series. A fixed claim lapses after its duration with no call on the board (time spent over SSH
@@ -218,6 +220,9 @@ while another labctl call (a long `serial_capture`, `serial_send` or
 calls issued in one message with five 3 s captures returned about 1 s apart
 (13.35 to 13.42 W idle at `slmos>`; 62.8 J over 4.70 s, 7.96 W idle at SD
 Linux, from a trapezoid sum of those reads, before `power_samples` existed).
+Before any measurement on a Jetson's SD Linux, speed or power, run `nvpmodel -q`
+and record the mode with the result: the board keeps its mode across power cycles,
+so it may still be in the one an earlier session set.
 Report mean, min and max watts, `energy_joules`, the window, the sample count,
 the longest gap and the coverage together, and what the board was doing.
 
@@ -580,7 +585,8 @@ power button.
 ---
 
 *Created: 25 December 2025*
-*Last updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off,
+*Last updated: 23 December 2026 (claim names, Jetson power mode)*
+*Updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off,
 powered off or hung, reverts declared, two-board order; 16 December: `sync` and
 `shutdown`, #1561)*
 *Updated: 8 December 2026 — labctl custody (claim custody block, release
