@@ -23,11 +23,12 @@ check() {   # check <what> <command>...
     fi
 }
 
-# Fake QEMU: runs for 2 s, and for as long as the file "hold" exists.
+# Fake QEMU: runs for 2 s, and for as long as the file "hold" exists and this
+# test lives.
 cat > "$WORK/qemu" <<EOF
 #!/bin/sh
 echo + >> "$WORK/events"
-while [ -e "$WORK/hold" ]; do sleep 0.1; done
+while [ -e "$WORK/hold" ] && kill -0 $$ 2> /dev/null; do sleep 0.1; done
 sleep 2
 echo - >> "$WORK/events"
 EOF
@@ -38,13 +39,15 @@ run() {
     TEST_CONCURRENCY=$1 /bin/sh -c ". '$SLOT'; timeout ${2:-60} '$WORK/qemu' > '$WORK/out' 2>&1"
 }
 # wait_lines <count> <pattern> <file>: until the file has that many matching
-# lines. Gives up after 30 s; the checks then say what is missing.
+# lines. After 30 s that is a failure.
 wait_lines() {
     local i
     for ((i = 0; i < 300; i++)); do
         [ "$(grep -c "$2" "$3")" -ge "$1" ] && return
         sleep 0.1
     done
+    echo "  FAIL fewer than $1 lines with '$2' in ${3##*/} after 30 s"
+    FAILS=$((FAILS + 1))
 }
 # peak: the most fake QEMUs that ran at once
 peak() { awk '/\+/ { n++; if (n > m) m = n } /-/ { n-- } END { print m + 0 }' "$WORK/events"; }
