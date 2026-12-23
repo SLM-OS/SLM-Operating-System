@@ -12,10 +12,11 @@
  *
  *   - net_pump task (lwIP TX/RX) writes inbound bytes into the
  *     per-conn ring buffer from the `tcp_recv` callback under
- *     `conn->lock`.
+ *     `conn->lock`. What does not fit waits in `conn->rx_pending`.
  *   - The session task calls `wolfSSH_accept`, which in turn calls
  *     our `wolf_io_recv` / `wolf_io_send` callbacks. `wolf_io_recv`
- *     drains the ring buffer and returns `WS_CBIO_ERR_WANT_READ`
+ *     refills the ring from `rx_pending` under the lwIP core lock,
+ *     drains it and returns `WS_CBIO_ERR_WANT_READ`
  *     when empty (wolfSSH yield-loops on this); `wolf_io_send`
  *     `tcp_write` + `tcp_output` on the pcb.
  *
@@ -90,6 +91,10 @@ struct sshd_conn {
     uint16_t         rx_head;       /* write index */
     uint16_t         rx_tail;       /* read index */
     bool             peer_closed;   /* FIN received or RST */
+
+    /* Received bytes that did not fit the ring yet (#1687), after every
+     * byte in it. Owned by the slot; changed under the lwIP core lock. */
+    struct pbuf     *rx_pending;
 
     /* Stats */
     uint32_t         session_id;
@@ -260,6 +265,34 @@ static size_t ring_push(struct sshd_conn *c, const uint8_t *src, size_t n)
     return n;
 }
 
+/* The peer has closed and every byte it sent has been read. */
+static bool rx_at_eof_locked(const struct sshd_conn *c)
+{
+    return c->peer_closed && ring_used_locked(c) == 0u && c->rx_pending == NULL;
+}
+
+/* Move pending bytes into the ring as far as they fit, and give the
+ * window back for those bytes only. Call with the lwIP core lock held. */
+static void rx_refill(struct sshd_conn *c)
+{
+    size_t moved = 0;
+    while (c->rx_pending != NULL) {
+        struct pbuf *head = c->rx_pending;
+        size_t n = ring_push(c, (const uint8_t *)head->payload, head->len);
+        moved += n;
+        if (n < head->len) {
+            pbuf_remove_header(head, n);
+            break;
+        }
+        c->rx_pending = head->next;
+        head->next = NULL;      /* or pbuf_free would free the rest too */
+        pbuf_free(head);
+    }
+    if (moved > 0 && c->pcb != NULL) {
+        tcp_recved(c->pcb, (uint16_t)moved);    /* at most one ring */
+    }
+}
+
 static size_t ring_pop(struct sshd_conn *c, uint8_t *dst, size_t n,
                       bool *out_peer_closed)
 {
@@ -270,7 +303,7 @@ static size_t ring_pop(struct sshd_conn *c, uint8_t *dst, size_t n,
         dst[i] = c->rx[c->rx_tail];
         c->rx_tail = (uint16_t)((c->rx_tail + 1u) & (SSHD_RX_RING_BYTES - 1u));
     }
-    bool closed = c->peer_closed && (ring_used_locked(c) == 0u);
+    bool closed = rx_at_eof_locked(c);
     spin_unlock_irqrestore(&c->lock, flags);
     if (out_peer_closed) *out_peer_closed = closed;
     return n;
@@ -285,6 +318,12 @@ static int wolf_io_recv(WOLFSSH *ssh, void *buf, uint32_t sz, void *ctx)
     (void)ssh;
     struct sshd_conn *c = (struct sshd_conn *)ctx;
     if (!c) return WS_CBIO_ERR_GENERAL;
+
+    /* Before the pop: an empty ring then means nothing is pending either,
+     * so WANT_READ never hides waiting bytes. */
+    sys_prot_t lev = lwip_core_lock();
+    rx_refill(c);
+    lwip_core_unlock(lev);
 
     bool peer_closed = false;
     size_t n = ring_pop(c, (uint8_t *)buf, (size_t)sz, &peer_closed);
@@ -358,6 +397,10 @@ static void conn_close_locked(struct sshd_conn *c)
         tcp_close(c->pcb);
         c->pcb = NULL;
     }
+    if (c->rx_pending) {
+        pbuf_free(c->rx_pending);
+        c->rx_pending = NULL;
+    }
     c->in_use = false;
     if (g_active > 0) g_active--;
 }
@@ -365,6 +408,7 @@ static void conn_close_locked(struct sshd_conn *c)
 static err_t on_tcp_recv(void *arg, struct tcp_pcb *pcb,
                          struct pbuf *p, err_t err)
 {
+    (void)pcb;
     struct sshd_conn *c = (struct sshd_conn *)arg;
     if (!c) {
         if (p) pbuf_free(p);
@@ -372,7 +416,7 @@ static err_t on_tcp_recv(void *arg, struct tcp_pcb *pcb,
     }
     if (err != ERR_OK || p == NULL) {
         /* Peer FIN or RX error → flag closed; the session task drains
-         * what's already in the ring and then sees CBIO_ERR_CONN_RST. */
+         * what's already here and then sees CBIO_ERR_CONN_RST. */
         if (p) pbuf_free(p);
         irq_flags_t flags = spin_lock_irqsave(&c->lock);
         c->peer_closed = true;
@@ -380,50 +424,21 @@ static err_t on_tcp_recv(void *arg, struct tcp_pcb *pcb,
         return ERR_OK;
     }
 
-    /* Atomically check the ring has room for the entire pbuf chain
-     * before taking ownership. Partial consumption is unsafe: lwIP
-     * advances its receive sequence whenever a pbuf reaches the recv
-     * callback (the wire bytes have been off-loaded), and `tcp_recved`
-     * only controls the sliding window. If we pbuf_free a pbuf
-     * containing N bytes after pushing only M < N of them, the
-     * unpushed (N - M) bytes are silently lost — TCP won't
-     * retransmit them because they were never marked unacked. The
-     * peer keeps sending under the (now-collapsed) window until it
-     * stalls, with our application missing a chunk of the byte
-     * stream.
+    /* Take the chain whatever its size and keep what does not fit:
+     * after a lost segment lwIP hands over all it held out of order as
+     * one chain, which can be larger than the whole ring, and it offers
+     * a refused chain again unchanged (#1687).
      *
-     * The correct lwIP pattern: return ERR_MEM without pbuf_free.
-     * lwIP retains the pbuf in its recv queue and re-delivers via
-     * this callback the next time the window opens (driven by the
-     * `tcp_recved` call below — only invoked after a successful
-     * push, so the window only advances by bytes actually accepted
-     * into the ring). */
-    irq_flags_t flags = spin_lock_irqsave(&c->lock);
-    uint16_t free_now = ring_free_locked(c);
-    spin_unlock_irqrestore(&c->lock, flags);
-
-    size_t total = (size_t)p->tot_len;
-    if (total > (size_t)free_now) {
-        /* Don't pbuf_free — lwIP keeps it and retries. */
-        return ERR_MEM;
+     * One chain at a time. While part of one waits, a further one is
+     * refused: lwIP keeps it, with any FIN behind it, and offers it
+     * again. What waits here, that refused chain and lwIP's out-of-order
+     * queue together are at most one receive window of data. */
+    rx_refill(c);
+    if (c->rx_pending != NULL) {
+        return ERR_MEM;     /* without pbuf_free: lwIP still owns p */
     }
-
-    size_t consumed = 0;
-    for (struct pbuf *q = p; q != NULL; q = q->next) {
-        size_t pushed = ring_push(c, (const uint8_t *)q->payload,
-                                  (size_t)q->len);
-        consumed += pushed;
-        /* By construction (we pre-checked tot_len <= free_now) every
-         * push within this chain succeeds in full. The strict-equal
-         * check is a defensive invariant; failure here would mean
-         * something else is mutating the ring concurrently outside
-         * the lock, which violates the documented model. */
-        if (pushed != q->len) break;
-    }
-    if (consumed > 0) {
-        tcp_recved(pcb, (uint16_t)consumed);
-    }
-    pbuf_free(p);
+    c->rx_pending = p;
+    rx_refill(c);
     return ERR_OK;
 }
 
@@ -490,7 +505,7 @@ static void sshd_session_task(void *arg)
             sleep_ms(10);
             /* If peer hung up while we were waiting, get out. */
             irq_flags_t flags = spin_lock_irqsave(&c->lock);
-            bool closed = c->peer_closed && (ring_used_locked(c) == 0u);
+            bool closed = rx_at_eof_locked(c);
             spin_unlock_irqrestore(&c->lock, flags);
             if (closed) {
                 irq_flags_t mflags = spin_lock_irqsave(&g_mod_lock);
@@ -637,6 +652,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     c->rx_head     = 0;
     c->rx_tail     = 0;
     c->peer_closed = false;
+    c->rx_pending  = NULL;
     c->session_id  = ++g_accepted;
     c->lock        = (spinlock_t)SPINLOCK_INIT;
     g_active++;
@@ -870,7 +886,7 @@ void sshd_get_stats(struct sshd_stats *out)
 /* ---------------------------------------------------------------- */
 /*
  * Declared in `sshd_test.h` (kernel/net/ssh/sshd_test.h) and consumed
- * only by `kernel/tests/test_sshd.c`. Kept always-on rather than
+ * only by kernel/tests/ (test_sshd.c, test_net.c). Kept always-on rather than
  * #ifdef-gated because the SSH module itself is already
  * `NET_SSHD`-gated at the CMake level — these few hundred bytes of
  * code only exist in builds that ship the daemon, and `--gc-sections`
@@ -891,6 +907,7 @@ void *sshd_test_take_slot(void)
         c->rx_head     = 0;
         c->rx_tail     = 0;
         c->peer_closed = false;
+        c->rx_pending  = NULL;
         c->session_id  = 0;
         c->lock        = (spinlock_t)SPINLOCK_INIT;
     }
@@ -970,6 +987,38 @@ size_t sshd_test_ring_capacity(void)
 {
     /* One byte reserved to distinguish full from empty (see ring_free_locked). */
     return SSHD_RX_RING_BYTES - 1u;
+}
+
+void sshd_test_attach_pcb(void *handle, struct tcp_pcb *pcb)
+{
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    c->pcb = pcb;
+    tcp_arg(pcb,  c);
+    tcp_recv(pcb, on_tcp_recv);
+    tcp_err(pcb,  on_tcp_err);
+}
+
+int sshd_test_io_recv(void *handle, void *dst, uint32_t n)
+{
+    int rc = wolf_io_recv(NULL, dst, n, handle);
+    if (rc > 0) return rc;
+    return (rc == WS_CBIO_ERR_WANT_READ) ? 0 : -1;
+}
+
+bool sshd_test_at_eof(void *handle)
+{
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    irq_flags_t flags = spin_lock_irqsave(&c->lock);
+    bool eof = rx_at_eof_locked(c);
+    spin_unlock_irqrestore(&c->lock, flags);
+    return eof;
+}
+
+void sshd_test_close(void *handle)
+{
+    irq_flags_t flags = spin_lock_irqsave(&g_mod_lock);
+    conn_close_locked((struct sshd_conn *)handle);
+    spin_unlock_irqrestore(&g_mod_lock, flags);
 }
 
 bool sshd_test_preauth_expired(uint64_t start, uint64_t now,

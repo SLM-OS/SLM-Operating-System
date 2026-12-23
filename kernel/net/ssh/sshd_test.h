@@ -1,7 +1,7 @@
 /*
  * sshd_test.h - Test-only hooks into sshd.c internals.
  *
- * Consumed only by kernel/tests/test_sshd.c. Implementations live at
+ * Consumed only by kernel/tests/ (test_sshd.c, test_net.c). Implementations live at
  * the bottom of kernel/net/ssh/sshd.c (always compiled when NET_SSHD
  * is on; dead-stripped from production kernels via --gc-sections).
  *
@@ -42,6 +42,23 @@ struct shell_io;
 struct shell_io *sshd_test_io_create(void *handle);
 void     sshd_test_io_destroy(struct shell_io *io);
 void     sshd_test_peer_gone(void *handle, bool reset);
+
+/* Wire an accepted pcb to a slot with the daemon's own callbacks, as
+ * on_accept does, but with no wolfSSH object and no session task: the
+ * test reads the stream itself (#1687). Call with the lwIP core lock
+ * held (an accept callback has it). */
+struct tcp_pcb;
+void     sshd_test_attach_pcb(void *handle, struct tcp_pcb *pcb);
+
+/* wolfSSH's receive callback: bytes read, 0 when there are none yet,
+ * -1 at the end of the stream. */
+int      sshd_test_io_recv(void *handle, void *dst, uint32_t n);
+
+/* The session task's own end-of-stream check. */
+bool     sshd_test_at_eof(void *handle);
+
+/* The daemon's close path; also gives the slot back. */
+void     sshd_test_close(void *handle);
 
 /* Pre-auth deadline predicate used by the session task (#1067). */
 bool     sshd_test_preauth_expired(uint64_t start, uint64_t now,

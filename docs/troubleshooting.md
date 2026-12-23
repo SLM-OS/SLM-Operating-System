@@ -251,12 +251,20 @@ The file is truncated or corrupt (re-fetch it with `scripts/fetch-slm.sh`, which
 checks its hash), it is not GGUF v3, or all four registry slots are full: a
 full registry is misreported as a parse failure (#1472); `slm unload` one.
 
-### `slm prompt` panics in a memory allocation
+### `slm launch` reports `session_open failed`, or `slm prompt` runs out of memory
 
-A panic from a failed allocation after `slm load` and `slm launch` succeeded
-means the KV cache and scratch buffers outgrew the Rust heap (table above). The KV
-cache needs `2 × n_layers × n_kv_heads × head_dim × ctx × 2` bytes; lower
-`--ctx` at `slm launch`. Loading models is described in
+With the model loaded and fewer than four sessions open, `slm launch: session_open
+failed (... or KV cache OOM)` means the KV cache doesn't fit the free Rust heap
+(table above). It needs `2 × n_layers × n_kv_heads × head_dim × ctx × 2` bytes,
+in two equal pieces. A prompt allocates further buffers; without room for them
+`slm prompt` prints `[slm] not enough memory for the prompt's buffers` and fails
+with `rc=-1`. Lower `--ctx` at `slm launch`, or `slm close` another session. The
+system and the other sessions go on (#1698). The slm-runner answers
+`err=open-failed` in the first case and `rc=-1` in the second.
+
+After a failed GPU step the session needs a KV cache for the CPU. Without room for
+it, a console line says so, the conversation starts again from empty, and the
+next prompt tries the CPU again. Loading models is described in
 [`tutorials/slm-models.md`](tutorials/slm-models.md).
 
 ### Jetson: `slm launch --gpu on` is refused, or everything runs on the CPU

@@ -3272,6 +3272,353 @@ static void test_net_shutdown_leaves_unowned_listener_open(void)
     TEST_ASSERT_TRUE(accepts);
 }
 
+#if defined(NET_SSHD)
+/*
+ * #1687: sshd's receive path after a lost segment.
+ *
+ * A client on 127.0.0.1 sends to an sshd slot and its first segment is
+ * lost, so lwIP holds the rest out of order and hands everything over
+ * as one chain when the segment comes again. The chain is larger than
+ * sshd's receive ring. The test takes the place of the session task and
+ * reads through wolfSSH's receive callback.
+ */
+#define T1687_PORT        2297u
+#define T1687_BURST       14000u    /* about 10 segments: over the 8191-byte ring */
+#define T1687_WAIT_MS     8000u     /* covers a retransmission timeout */
+
+static struct {
+    void           *slot;
+    struct tcp_pcb *listener;
+    struct tcp_pcb *server;
+    struct tcp_pcb *client;
+    bool            connected;
+    uint32_t        sent;
+    uint32_t        got;
+    bool            in_order;
+    bool            eof;
+    uint32_t        heap_before;
+} t1687;
+
+static uint8_t t1687_byte(uint32_t i)
+{
+    return (uint8_t)(i * 7u + (i >> 8) * 31u);
+}
+
+static err_t t1687_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
+{
+    (void)arg;
+    if (err != ERR_OK || newpcb == NULL) {
+        return ERR_VAL;
+    }
+    tcp_backlog_accepted(newpcb);
+    t1687.server = newpcb;
+    sshd_test_attach_pcb(t1687.slot, newpcb);
+    return ERR_OK;
+}
+
+static err_t t1687_connected(void *arg, struct tcp_pcb *pcb, err_t err)
+{
+    (void)arg;
+    (void)pcb;
+    t1687.connected = (err == ERR_OK);
+    return ERR_OK;
+}
+
+static void t1687_client_err(void *arg, err_t err)
+{
+    (void)arg;
+    (void)err;
+    t1687.client = NULL;
+}
+
+static bool t1687_open(void)
+{
+    memset(&t1687, 0, sizeof(t1687));
+    t1687.in_order = true;
+    t1687.heap_before = (uint32_t)lwip_stats.mem.used;
+    sshd_test_release_all_slots();
+    t1687.slot = sshd_test_take_slot();
+    if (t1687.slot == NULL) {
+        return false;
+    }
+    ip_addr_t lo;
+    IP_ADDR4(&lo, 127, 0, 0, 1);
+    sys_prot_t lev = lwip_core_lock();
+    struct tcp_pcb *l = tcp_new_ip_type(IPADDR_TYPE_V4);
+    if (l != NULL && tcp_bind(l, &lo, T1687_PORT) == ERR_OK) {
+        t1687.listener = tcp_listen(l);
+    }
+    if (t1687.listener == NULL) {
+        if (l != NULL) {
+            tcp_close(l);
+        }
+    } else {
+        tcp_accept(t1687.listener, t1687_accept);
+        t1687.client = tcp_new_ip_type(IPADDR_TYPE_V4);
+        if (t1687.client != NULL) {
+            tcp_err(t1687.client, t1687_client_err);
+            (void)tcp_connect(t1687.client, &lo, T1687_PORT, t1687_connected);
+        }
+    }
+    lwip_core_unlock(lev);
+    uint32_t start = sys_now();
+    while (!(t1687.connected && t1687.server != NULL) &&
+           (sys_now() - start) < T1687_WAIT_MS) {
+        net_poll();
+    }
+    if (!t1687.connected || t1687.server == NULL) {
+        return false;
+    }
+    /* The whole burst goes out at once, so one loss leaves the rest behind it. */
+    lev = lwip_core_lock();
+    t1687.client->cwnd = 0xFFFFu;
+    t1687.client->ssthresh = 0xFFFFu;
+    tcp_nagle_disable(t1687.client);
+    lwip_core_unlock(lev);
+    return true;
+}
+
+/* Sends n more pattern bytes. lose_first clears the IP version of the
+ * first segment on the loopback queue: ip4_input drops it (loopback has
+ * no checksums to break), and the client sends it again. */
+static bool t1687_send(uint32_t n, bool lose_first)
+{
+    static uint8_t buf[T1687_BURST];
+    for (uint32_t i = 0; i < n; i++) {
+        buf[i] = t1687_byte(t1687.sent + i);
+    }
+    sys_prot_t lev = lwip_core_lock();
+    ip4_addr_t lo_addr;
+    IP4_ADDR(&lo_addr, 127, 0, 0, 1);
+    struct netif *lo = ip4_route(&lo_addr);
+    bool ok = t1687.client != NULL && lo != NULL && lo->loop_first == NULL &&
+              tcp_write(t1687.client, buf, (u16_t)n, TCP_WRITE_FLAG_COPY) == ERR_OK &&
+              tcp_output(t1687.client) == ERR_OK && lo->loop_first != NULL;
+    if (ok && lose_first) {
+        *(uint8_t *)lo->loop_first->payload = 0;
+    }
+    lwip_core_unlock(lev);
+    t1687.sent += ok ? n : 0u;
+    return ok;
+}
+
+static void t1687_check(const uint8_t *buf, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (buf[i] != t1687_byte(t1687.got)) {
+            t1687.in_order = false;
+        }
+        t1687.got++;
+    }
+}
+
+/* Reads in small pieces until `want` bytes in all or the end of the
+ * stream, whichever is first. */
+static void t1687_read(uint32_t want)
+{
+    uint8_t buf[700];
+    uint32_t start = sys_now();
+    while (t1687.got < want && !t1687.eof && (sys_now() - start) < T1687_WAIT_MS) {
+        net_poll();
+        int n = sshd_test_io_recv(t1687.slot, buf, sizeof(buf));
+        t1687.eof = n < 0;
+        t1687_check(buf, n);
+    }
+}
+
+/* Empties the ring without a refill from what waits behind it. */
+static void t1687_empty_ring(void)
+{
+    uint8_t buf[700];
+    size_t n;
+    while ((n = sshd_test_ring_pop(t1687.slot, buf, sizeof(buf))) > 0u) {
+        t1687_check(buf, (int)n);
+    }
+}
+
+static void t1687_poll_for(uint32_t ms)
+{
+    uint32_t start = sys_now();
+    while ((sys_now() - start) < ms) {
+        net_poll();
+    }
+}
+
+/* A burst with its first segment lost, up to the point where the ring
+ * is full and nothing has been read. False if it never filled. */
+static bool t1687_lost_segment_burst(void)
+{
+    if (!t1687_send(T1687_BURST, true)) {
+        return false;
+    }
+    uint32_t start = sys_now();
+    while (sshd_test_ring_free(t1687.slot) != 0u && (sys_now() - start) < T1687_WAIT_MS) {
+        net_poll();
+    }
+    return sshd_test_ring_free(t1687.slot) == 0u;
+}
+
+/* Bytes the server has not given back to the window. */
+static uint32_t t1687_window_held(void)
+{
+    return (uint32_t)(TCP_WND_MAX(t1687.server) - t1687.server->rcv_wnd);
+}
+
+/* Closes everything; returns the lwIP heap still held since open. */
+static int32_t t1687_close(void)
+{
+    sshd_test_close(t1687.slot);
+    sys_prot_t lev = lwip_core_lock();
+    if (t1687.client != NULL) {
+        tcp_abort(t1687.client);    /* runs t1687_client_err */
+    }
+    if (t1687.listener != NULL) {
+        tcp_close(t1687.listener);
+    }
+    lwip_core_unlock(lev);
+    t1687_poll_for(50);
+    return (int32_t)((uint32_t)lwip_stats.mem.used - t1687.heap_before);
+}
+
+#define T1687_LEAK_MAX  1024    /* less than one held segment */
+
+/* Every byte arrives in order and the window is given back, for the
+ * bytes taken only. */
+static void test_sshd_rx_chain_larger_than_ring(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    bool open = t1687_open();
+    bool filled = open && t1687_lost_segment_burst();
+    uint32_t held_full = filled ? t1687_window_held() : 0u;
+    if (open) {
+        t1687_read(T1687_BURST);
+    }
+    uint32_t held_end = open ? t1687_window_held() : 0u;
+    /* The connection still carries data afterwards. */
+    bool more = open && t1687.got == T1687_BURST && t1687_send(3000u, false);
+    if (more) {
+        t1687_read(T1687_BURST + 3000u);
+    }
+    uart_printf("[sshd-1687] sent=%u got=%u in_order=%d ring_filled=%d held=%u then %u\n",
+                (unsigned)t1687.sent, (unsigned)t1687.got, t1687.in_order ? 1 : 0,
+                filled ? 1 : 0, (unsigned)held_full, (unsigned)held_end);
+    int32_t leaked = t1687_close();
+
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_TRUE_MESSAGE(filled,
+        "a chain larger than the ring must be taken in part (#1687)");
+    TEST_ASSERT_EQUAL_UINT32(T1687_BURST - (uint32_t)sshd_test_ring_capacity(), held_full);
+    TEST_ASSERT_EQUAL_UINT32(0, held_end);
+    TEST_ASSERT_TRUE(more);
+    TEST_ASSERT_EQUAL_UINT32(T1687_BURST + 3000u, t1687.got);
+    TEST_ASSERT_TRUE(t1687.in_order);
+    TEST_ASSERT_TRUE(leaked < T1687_LEAK_MAX);
+}
+
+/* More data and the peer's FIN arrive while part of a chain waits: all
+ * of it is delivered in order, and the end of the stream comes last. */
+static void test_sshd_rx_second_chain_and_fin_while_pending(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    bool open = t1687_open();
+    bool filled = open && t1687_lost_segment_burst();
+    bool second = filled && t1687_send(5000u, false);
+    bool refused = false;
+    if (second) {
+        /* One chain at a time: lwIP has to keep this one. */
+        t1687_poll_for(100);
+        refused = t1687.server->refused_data != NULL;
+        sys_prot_t lev = lwip_core_lock();
+        (void)tcp_shutdown(t1687.client, 0, 1);
+        lwip_core_unlock(lev);
+        t1687_poll_for(100);
+        t1687_read(UINT32_MAX);
+    }
+    int32_t leaked = t1687_close();
+
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_TRUE(filled);
+    TEST_ASSERT_TRUE(second);
+    TEST_ASSERT_TRUE_MESSAGE(refused, "a chain that comes while one waits must be refused");
+    TEST_ASSERT_EQUAL_UINT32(T1687_BURST + 5000u, t1687.got);
+    TEST_ASSERT_TRUE(t1687.in_order);
+    TEST_ASSERT_TRUE_MESSAGE(t1687.eof, "the FIN must reach the reader after the data");
+    TEST_ASSERT_TRUE(leaked < T1687_LEAK_MAX);
+}
+
+/* fin: the FIN arrives alone, while part of the chain waits. Otherwise
+ * the peer resets the connection, and lwIP frees the pcb. */
+static void t1687_peer_ends_while_pending(bool fin)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    bool open = t1687_open();
+    bool filled = open && t1687_lost_segment_burst();
+    bool early_eof = false;
+    if (filled) {
+        sys_prot_t lev = lwip_core_lock();
+        if (fin) {
+            (void)tcp_shutdown(t1687.client, 0, 1);
+        } else {
+            tcp_abort(t1687.client);
+        }
+        lwip_core_unlock(lev);
+        t1687_poll_for(100);
+        t1687_empty_ring();
+        early_eof = sshd_test_at_eof(t1687.slot);
+        t1687_read(UINT32_MAX);
+    }
+    int32_t leaked = t1687_close();
+
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_TRUE(filled);
+    TEST_ASSERT_FALSE_MESSAGE(early_eof,
+        "an empty ring is not the end while part of a chain waits (#1687)");
+    TEST_ASSERT_TRUE_MESSAGE(t1687.got == T1687_BURST,
+        "data that arrived before the peer's end must be delivered first (#1687)");
+    TEST_ASSERT_TRUE(t1687.in_order);
+    TEST_ASSERT_TRUE(t1687.eof);
+    TEST_ASSERT_TRUE(leaked < T1687_LEAK_MAX);
+}
+
+static void test_sshd_rx_fin_while_pending(void)
+{
+    t1687_peer_ends_while_pending(true);
+}
+
+static void test_sshd_rx_reset_while_pending(void)
+{
+    t1687_peer_ends_while_pending(false);
+}
+
+/* The session closes with part of a chain unread: its memory goes back. */
+static void test_sshd_close_frees_pending_chain(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    bool open = t1687_open();
+    bool filled = open && t1687_lost_segment_burst();
+    int32_t held = (int32_t)((uint32_t)lwip_stats.mem.used - t1687.heap_before);
+    int32_t leaked = t1687_close();
+    uart_printf("[sshd-1687] lwIP heap held before close %d, after %d\n", (int)held, (int)leaked);
+
+    TEST_ASSERT_TRUE(open);
+    TEST_ASSERT_TRUE(filled);
+    TEST_ASSERT_TRUE_MESSAGE(held > T1687_LEAK_MAX, "the test must close with data held");
+    TEST_ASSERT_TRUE_MESSAGE(leaked < T1687_LEAK_MAX,
+        "closing a session must free the chain it had not read (#1687)");
+}
+#endif /* NET_SSHD */
 
 /*
  * Test (#1065): every in-tree lwIP raw-API path holds the core lock.
@@ -3472,6 +3819,13 @@ int test_suite_net(void)
     RUN_TEST(test_net_restart_each_service_accepts);
     RUN_TEST(test_net_restart_then_sshd_stop_keeps_other_listeners);
     RUN_TEST(test_net_shutdown_leaves_unowned_listener_open);
+#if defined(NET_SSHD)
+    RUN_TEST(test_sshd_rx_chain_larger_than_ring);
+    RUN_TEST(test_sshd_rx_second_chain_and_fin_while_pending);
+    RUN_TEST(test_sshd_rx_fin_while_pending);
+    RUN_TEST(test_sshd_rx_reset_while_pending);
+    RUN_TEST(test_sshd_close_frees_pending_chain);
+#endif
     RUN_TEST(test_lwip_core_lock_held_by_task_context_paths);
 
     return UNITY_END();

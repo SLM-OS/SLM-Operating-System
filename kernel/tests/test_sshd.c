@@ -165,7 +165,7 @@ static void test_ring_partial_push_returns_pushed_count(void)
 
     /* Ask to push 30 bytes — only 10 should fit; return value must
      * reflect that. The lwIP callback uses this return value to
-     * decide whether to ERR_MEM the pbuf. A buggy implementation that
+     * know which bytes to keep for later. A buggy implementation that
      * returned the full request size would silently lose the 20
      * uncopied bytes. */
     uint8_t extra[30];

@@ -596,8 +596,18 @@ mod irq {
     /// Host-test simulation: IRQs start enabled (a task), `save` masks.
     #[cfg(test)]
     pub mod sim {
-        use std::cell::Cell;
+        use std::cell::{Cell, RefCell};
+        use std::sync::mpsc::Sender;
+
+        /// What a waiting thread did, sent as it does it.
+        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        pub enum Wait {
+            Yield,
+            Sleep,
+        }
+
         std::thread_local! {
+            static WAITS: RefCell<Option<Sender<Wait>>> = const { RefCell::new(None) };
             static IRQS_ON: Cell<bool> = const { Cell::new(true) };
             static TASK: Cell<u32> = const { Cell::new(1) };
             static YIELDS: Cell<u32> = const { Cell::new(0) };
@@ -633,8 +643,21 @@ mod irq {
         pub fn was_masked(flags: u64) -> bool {
             flags != 0
         }
+        /// Report this thread's yields and sleeps to `tx`, so a test can hold
+        /// a lock until the waiter has got somewhere instead of for a time.
+        pub fn report_waits(tx: Sender<Wait>) {
+            WAITS.with(|w| *w.borrow_mut() = Some(tx));
+        }
+        fn report(what: Wait) {
+            WAITS.with(|w| {
+                if let Some(tx) = &*w.borrow() {
+                    let _ = tx.send(what);
+                }
+            });
+        }
         pub fn sleep_1ms() {
             SLEEPS.with(|c| c.set(c.get() + 1));
+            report(Wait::Sleep);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         pub fn sleeps() -> u32 {
@@ -642,6 +665,7 @@ mod irq {
         }
         pub fn yield_cpu() {
             YIELDS.with(|c| c.set(c.get() + 1));
+            report(Wait::Yield);
             std::thread::yield_now();
         }
         pub fn yields() -> u32 {
@@ -909,6 +933,23 @@ mod tests {
         assert!(sim::enabled());
     }
 
+    /// Wait until the thread behind `rx` has done `what` `n` times. False if
+    /// it ended first, or did not get there within two minutes (a hang guard:
+    /// the wait normally ends with the event).
+    fn waited(rx: &std::sync::mpsc::Receiver<sim::Wait>, what: sim::Wait, n: u32) -> bool {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        let mut seen = 0;
+        while seen < n {
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            match rx.recv_timeout(left) {
+                Ok(w) if w == what => seen += 1,
+                Ok(_) if !left.is_zero() => {}
+                _ => return false,
+            }
+        }
+        true
+    }
+
     #[test]
     fn lock_yielding_yields_while_held() {
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -917,13 +958,15 @@ mod tests {
         let g = L.lock_yielding();
         let got = Arc::new(AtomicBool::new(false));
         let got2 = got.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
         let t = std::thread::spawn(move || {
+            sim::report_waits(tx);
             let before = sim::yields();
             drop(L.lock_yielding());
             got2.store(true, Ordering::SeqCst);
             sim::yields() - before
         });
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        waited(&rx, sim::Wait::Yield, 1);
         assert!(!got.load(Ordering::SeqCst), "waiter must not get a held lock");
         drop(g);
         let yields = t.join().unwrap();
@@ -1148,17 +1191,21 @@ mod tests {
         let g = L.lock_yielding();
         let got = Arc::new(AtomicBool::new(false));
         let got2 = got.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
         let t = std::thread::spawn(move || {
+            sim::report_waits(tx);
             let (y, z) = (sim::yields(), sim::sleeps());
             drop(L.lock_yielding());
             got2.store(true, Ordering::SeqCst);
             (sim::yields() - y, sim::sleeps() - z)
         });
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        // Held until the third sleep, so that a waiter that went back to
+        // yielding after a sleep would be over the cap below.
+        waited(&rx, sim::Wait::Sleep, 3);
         assert!(!got.load(Ordering::SeqCst));
         drop(g);
         let (yields, sleeps) = t.join().unwrap();
         assert_eq!(yields, SLEEP_AFTER_YIELDS, "yields first, up to the cap");
-        assert!(sleeps > 0, "then sleeps between attempts");
+        assert!(sleeps >= 3, "then sleeps between attempts: {sleeps}");
     }
 }

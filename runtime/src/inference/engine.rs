@@ -533,24 +533,21 @@ impl InferenceEngine {
         }
     }
 
-    /// Initialize the static engine for a model. Must be called with lock held.
-    ///
-    /// Uses `copy_graph_into`/`copy_weight_table_into` to avoid putting
-    /// large structs (OperatorGraph ~6KB) on the stack.
-    fn init(&mut self, model_index: usize) -> Result<(), EngineError> {
-        if !registry::copy_graph_into(model_index, &mut self.graph) {
-            return Err(EngineError::ModelNotFound);
-        }
-        if !registry::copy_weight_table_into(model_index, &mut self.weight_table) {
-            return Err(EngineError::ModelNotFound);
-        }
+    /// Take everything this engine needs from the registry: the graph and the
+    /// weight table are copied here, the rest is in the lease. Must be called
+    /// with ENGINE_LOCK held.
+    fn lease(&mut self, model_index: usize) -> Result<registry::ModelLease, EngineError> {
+        registry::ModelLease::acquire(model_index, &mut self.graph, &mut self.weight_table)
+            .ok_or(EngineError::ModelNotFound)
+    }
 
-        let weight_handle = registry::get_weights(model_index)
-            .ok_or(EngineError::ModelNotFound)?;
-        let workspace_handle = registry::get_workspace(model_index)
-            .ok_or(EngineError::ModelNotFound)?;
-
-        let weight_base = mm::get_ptr(weight_handle)
+    /// Point the engine at the leased memory. The registry is not read again:
+    /// the slot may hold another model by now (#1694). The lease must outlive
+    /// the run.
+    fn init(&mut self, lease: &registry::ModelLease) -> Result<(), EngineError> {
+        let workspace_handle = lease.workspace.as_ref()
+            .ok_or(EngineError::InternalError)?.handle();
+        let weight_base = mm::get_ptr(lease.weights.handle())
             .ok_or(EngineError::InternalError)?;
         let ws_ptr = mm::get_ptr(workspace_handle)
             .ok_or(EngineError::InternalError)?;
@@ -617,6 +614,8 @@ impl InferenceEngine {
 
         // Execute nodes in topological order
         for i in 0..self.graph.node_count {
+            #[cfg(test)]
+            tests::before_node(i);
             self.execute_node(i)?;
         }
 
@@ -714,10 +713,10 @@ impl InferenceEngine {
             // Create tensor with appropriate elem_type
             let tensor = unsafe {
                 let raw_ptr = self.weight_base.add(entry.offset as usize);
-                if entry.shape.elem_type == crate::loader::graph::ElemType::Float16 {
-                    Tensor::new_fp16(raw_ptr as *const u16, &dims[..ndim])
-                } else {
-                    Tensor::new(raw_ptr as *const f32, &dims[..ndim])
+                match entry.shape.elem_type {
+                    ElemType::Float16 => Tensor::new_fp16(raw_ptr as *const u16, &dims[..ndim]),
+                    ElemType::Int64 => Tensor::new_int64(raw_ptr as *const i64, &dims[..ndim]),
+                    _ => Tensor::new(raw_ptr as *const f32, &dims[..ndim]),
                 }
             };
             self.bind(entry.name, tensor);
@@ -797,77 +796,28 @@ impl InferenceEngine {
 
     /// Reshape: reinterpret tensor with new shape.
     ///
-    /// Reads target shape from the second input (int64 initializer in weight table).
-    /// Falls back to 2D flatten if shape tensor not available.
+    /// Reads the target shape from the second input, an int64 initializer.
+    /// Flattens to 2D when the target is not bound or its shape does not hold
+    /// the input's elements, also because a -1 does not divide evenly. ONNX
+    /// has no such fallback. It lets a model whose target was written for one
+    /// batch size run with another.
     fn exec_reshape(&mut self, node: &GraphNode) -> Result<(), EngineError> {
         let input = self.resolve(&node.inputs[0])?;
-        let total = input.num_elements();
-
-        // Try to read target shape from the second input
         if node.input_count >= 2 {
-            if let Ok(shape_tensor) = self.resolve(&node.inputs[1]) {
-                // The shape tensor has shape [N] where N is the number of output dims.
-                // Data is stored as little-endian int64 (decoded from varint during loading).
-                let ndim = shape_tensor.num_elements();
-                if ndim > 0 && ndim <= 8 {
-                    let mut new_shape = [0u32; 8];
-                    let mut has_infer = false;
-                    let mut infer_idx = 0;
-                    let mut known_product: usize = 1;
-
-                    unsafe {
-                        let i64_ptr = shape_tensor.data as *const i64;
-                        for i in 0..ndim {
-                            let dim = *i64_ptr.add(i);
-                            if dim > 0 {
-                                // Reject dims that don't fit in u32. Casting an
-                                // i64 > u32::MAX to u32 silently truncates the
-                                // upper 32 bits, producing a tiny wrong shape.
-                                if dim > i64::from(u32::MAX) {
-                                    return Err(EngineError::ShapeOverflow);
-                                }
-                                new_shape[i] = dim as u32;
-                                known_product *= dim as usize;
-                            } else if dim == -1 {
-                                has_infer = true;
-                                infer_idx = i;
-                                new_shape[i] = 1; // placeholder
-                            } else if dim == 0 {
-                                // Copy from input
-                                let d = if i < input.ndim as usize { input.dim(i) } else { 1 };
-                                new_shape[i] = d;
-                                known_product *= d as usize;
-                            } else {
-                                // Negative dim other than -1 is malformed.
-                                // Casting silently wraps to a large u32 and
-                                // would corrupt the reshape silently.
-                                return Err(EngineError::ShapeOverflow);
-                            }
+            if let Ok(target) = self.resolve(&node.inputs[1]) {
+                if let Some((shape, ndim)) = reshape_target(&input, &target)? {
+                    match ops::reshape(&input, &shape[..ndim]) {
+                        Ok(result) => {
+                            self.bind_output(node, 0, result);
+                            return Ok(());
                         }
+                        Err(EngineError::ShapeMismatch) => {}
+                        Err(e) => return Err(e),
                     }
-
-                    if has_infer && known_product > 0 {
-                        new_shape[infer_idx] = (total / known_product) as u32;
-                    }
-
-                    // Validate
-                    let product: usize = new_shape[..ndim].iter().map(|&d| d as usize).product();
-                    if product == total {
-                        let result = ops::reshape(&input, &new_shape[..ndim])?;
-                        self.bind_output(node, 0, result);
-                        return Ok(());
-                    }
-                    // If validation fails, fall through to flatten
                 }
             }
         }
-
-        // Fallback: flatten to 2D [batch, features]
-        let batch = if input.ndim > 0 { input.dim(0) as usize } else { 1 };
-        let features = if batch > 0 { total / batch } else { total };
-        let result = ops::reshape(&input, &[batch as u32, features as u32])?;
-        self.bind_output(node, 0, result);
-        Ok(())
+        self.bind_flat(node, &input)
     }
 
     /// MatMul: C = A × B
@@ -968,12 +918,23 @@ impl InferenceEngine {
     /// Flatten: reshape to 2D [batch, features]
     fn exec_flatten(&mut self, node: &GraphNode) -> Result<(), EngineError> {
         let input = self.resolve(&node.inputs[0])?;
-        let total = input.num_elements();
-        // Default axis=1: keep first dim, flatten rest
-        let batch = if input.ndim > 0 { input.shape[0] as usize } else { 1 };
-        let features = total / batch;
+        // Reshape can make a zero batch out of a scalar (#1727).
+        if input.ndim > 0 && input.shape[0] == 0 {
+            return Err(EngineError::ShapeMismatch);
+        }
+        self.bind_flat(node, &input)
+    }
 
-        let result = ops::reshape(&input, &[batch as u32, features as u32])?;
+    /// Bind `input` as [batch, features] to the node's output. Default axis=1:
+    /// keep the first dimension, flatten the rest.
+    fn bind_flat(&mut self, node: &GraphNode, input: &Tensor) -> Result<(), EngineError> {
+        let total = input.num_elements();
+        let batch = if input.ndim > 0 { input.shape[0] } else { 1 };
+        // Without elements there may be no batch to divide by.
+        let features = u32::try_from(total.checked_div(batch as usize).unwrap_or(0))
+            .map_err(|_| EngineError::ShapeOverflow)?;
+
+        let result = ops::reshape(input, &[batch, features])?;
         self.bind_output(node, 0, result);
         Ok(())
     }
@@ -1138,9 +1099,7 @@ impl InferenceEngine {
         let a = self.resolve(&node.inputs[0])?;
         let b = self.resolve(&node.inputs[1])?;
 
-        let m = a.rows() as usize;
-        let k = a.cols() as usize;
-        let n = b.cols() as usize;
+        let (m, k, n) = ops::matmul_dims(&a, &b)?;
 
         let out = self.workspace.alloc_tensor(&[m as u32, n as u32])?;
 
@@ -1221,18 +1180,18 @@ impl InferenceEngine {
 // Public API — uses the static engine with lock
 // =============================================================================
 
-/// Detect whether the given `model_index` is a registered "mnist"
+/// Detect whether the leased model is a "mnist"
 /// model and the GPU has compute ready. When true, the MNIST graph
 /// can be dispatched whole via `gpu::run_mnist_gpu_fastpath` rather
 /// than walked op-by-op. Per the M7 plan, this is the first end-to-
 /// end Backend::Gpu integration: the per-op dispatch path lacks a
 /// general GEMM/Conv FFI today.
 ///
-/// Looks up the model's name by `model_index` (rather than asking the
+/// Goes by the leased model's name (rather than asking the
 /// registry to resolve "mnist" → index) so repeated `model_load_mnist`
 /// calls — each producing a fresh registry slot — all qualify, not
 /// just the first one.
-fn mnist_gpu_fastpath_eligible(model_index: usize) -> bool {
+fn mnist_gpu_fastpath_eligible(lease: &registry::ModelLease) -> bool {
     extern "C" {
         fn slm_gpu_inference_enabled() -> i32;
     }
@@ -1249,20 +1208,12 @@ fn mnist_gpu_fastpath_eligible(model_index: usize) -> bool {
     // Per-model toggle layered on top — flipping a single model
     // back to CPU without disturbing others is `model use-gpu
     // <name|idx> off`.
-    if !registry::gpu_dispatch_enabled(model_index) {
+    if !lease.gpu_dispatch_enabled {
         return false;
     }
 
     let caps = super::gpu::GpuCapabilities::detect();
-    if !caps.has_compute() {
-        return false;
-    }
-    let info = match registry::get_info(model_index) {
-        Some(i) => i,
-        None => return false,
-    };
-    let name_len = info.name.iter().position(|&b| b == 0).unwrap_or(info.name.len());
-    &info.name[..name_len] == b"mnist"
+    caps.has_compute() && lease.name() == b"mnist"
 }
 
 /// Run inference on a loaded model using the static engine.
@@ -1341,17 +1292,17 @@ unsafe fn run_inference_inner(
     // policies do not. Behind the lock, so there is one of these at a time.
     let _boost = kernel_ffi::CpuBoost::new(kernel_ffi::BoostUse::Onnx);
 
-    // Pin the weight block for the duration of the call. If a
-    // concurrent `unload` or `swap_model` retargets the registry slot
-    // mid-flight, the OLD weight block stays allocated until this
-    // lease drops at function exit — no torn reads, no use-after-free.
-    //
-    // The guard releases ENGINE_LOCK on Drop, so we just return.
-    let _weight_lease = match registry::WeightLease::acquire(model_index) {
-        Some(l) => l,
-        None => {
+    // SAFETY: We hold ENGINE_LOCK, exclusive access guaranteed.
+    let engine = unsafe { &mut *ENGINE.get() };
+
+    // The graph, weights and workspace of this call. A concurrent `unload`,
+    // `swap_model` or eviction leaves them alone until the lease drops at
+    // function exit, before ENGINE_LOCK is released.
+    let lease = match engine.lease(model_index) {
+        Ok(l) => l,
+        Err(e) => {
             record_error();
-            return Err(EngineError::ModelNotFound);
+            return Err(e);
         }
     };
 
@@ -1362,8 +1313,7 @@ unsafe fn run_inference_inner(
     // whole graph through the GPU MNIST pipeline. Batched dispatches always
     // take the CPU path because the GPU FFI's input slot is sized for
     // exactly one 1×1×28×28 sample.
-    let result: Result<usize, EngineError>;
-    if batch_size == 1 && mnist_gpu_fastpath_eligible(model_index) {
+    if batch_size == 1 && mnist_gpu_fastpath_eligible(&lease) {
         // Successful dispatch is the steady-state happy path; logging
         // it every iteration drowns the console at >1 inf/s. The
         // failure path is rare and operator-actionable, so it stays.
@@ -1382,14 +1332,8 @@ unsafe fn run_inference_inner(
         }
     }
 
-    // SAFETY: We hold ENGINE_LOCK, exclusive access guaranteed.
-    result = unsafe {
-        let engine = &mut *ENGINE.get();
-        match engine.init(model_index) {
-            Ok(()) => engine.run_batch(batch_size, input, input_len, output, output_len),
-            Err(e) => Err(e),
-        }
-    };
+    let result = engine.init(&lease)
+        .and_then(|()| engine.run_batch(batch_size, input, input_len, output, output_len));
 
     let elapsed = kernel_ffi::get_time_ns().saturating_sub(start);
 
@@ -1399,6 +1343,52 @@ unsafe fn run_inference_inner(
     }
 
     result
+}
+
+/// The shape that Reshape `target` asks for: 0 copies the input's dimension,
+/// -1 is inferred. The caller compares its element count with the input's.
+/// `None`: the target has no dimensions or too many.
+///
+/// Two targets that ONNX forbids still give the shape they always gave: a 0
+/// beyond the input's dimensions counts as 1, and of several -1 the last is
+/// inferred and the others count as 1.
+fn reshape_target(input: &Tensor, target: &Tensor)
+                  -> Result<Option<([u32; MAX_DIMS], usize)>, EngineError> {
+    let ndim = target.num_elements();
+    if ndim == 0 || ndim > MAX_DIMS {
+        return Ok(None);
+    }
+    // Another type has fewer bytes per element than are read below.
+    if !target.is_int64() {
+        return Err(EngineError::ShapeMismatch);
+    }
+
+    let mut shape = [0u32; MAX_DIMS];
+    let mut inferred = None;
+    let mut known: usize = 1;
+    for i in 0..ndim {
+        // SAFETY: the target holds `ndim` int64 values; the loader checked its
+        // shape against its data. It is aligned to 4 bytes only.
+        let dim = unsafe { (target.data as *const i64).add(i).read_unaligned() };
+        shape[i] = match dim {
+            -1 => {
+                inferred = Some(i);
+                1
+            }
+            0 if i < input.ndim as usize => input.shape[i],
+            0 => 1,
+            _ => u32::try_from(dim).map_err(|_| EngineError::ShapeOverflow)?,
+        };
+        known = known.checked_mul(shape[i] as usize).ok_or(EngineError::ShapeOverflow)?;
+    }
+    if let Some(i) = inferred {
+        // A copied dimension can be 0; the inferred one then stays 1. An uneven
+        // division gives a shape with fewer elements than the input.
+        if let Some(d) = input.num_elements().checked_div(known) {
+            shape[i] = u32::try_from(d).map_err(|_| EngineError::ShapeOverflow)?;
+        }
+    }
+    Ok(Some((shape, ndim)))
 }
 
 /// exec_add operand order: true when b should become the first operand
@@ -1461,5 +1451,514 @@ mod tests {
                     "logits {:?} want {:?}", out, want);
         }
         let _ = registry::unload_model(idx);
+    }
+
+    type NodeHook = std::boxed::Box<dyn FnMut(usize)>;
+    std::thread_local! {
+        static BEFORE_NODE: core::cell::RefCell<Option<NodeHook>> =
+            const { core::cell::RefCell::new(None) };
+    }
+
+    /// Called before each graph node: lets a test act in the middle of an
+    /// inference on its own thread.
+    pub(super) fn before_node(i: usize) {
+        BEFORE_NODE.with_borrow_mut(|f| {
+            if let Some(f) = f {
+                f(i);
+            }
+        });
+    }
+
+    /// #1694: an inference keeps the graph, weights and workspace it started
+    /// with.
+    mod lease {
+        use super::*;
+        use crate::loader::registry::shape_tests::*;
+        use std::boxed::Box;
+        use std::vec::Vec;
+
+        /// y = x * (w * identity) * [1, 1]: 3w for x = [1, 2]. The first
+        /// product goes to the workspace.
+        fn two_steps(w: f32) -> Vec<u8> {
+            model_of(&[node("MatMul", &["x", "w"], "a"), node("MatMul", &["a", "v"], "y")],
+                     &[1, 2],
+                     &[init("w", FLOAT, &[2, 2], Some((RAW_DATA, &floats(&[w, 0.0, 0.0, w])))),
+                       init("v", FLOAT, &[2, 1], Some((RAW_DATA, &floats(&[1.0, 1.0]))))])
+        }
+
+        fn infer(idx: usize) -> Result<f32, EngineError> {
+            let (x, mut y) = ([1.0f32, 2.0], [0.0f32; 2]);
+            // SAFETY: both arrays are live and sized as passed.
+            unsafe { run_inference(idx, x.as_ptr(), 2, y.as_mut_ptr(), 2) }.map(|_| y[0])
+        }
+
+        /// Free and shared blocks of both pools, and the evictable ones.
+        fn pools() -> [usize; 5] {
+            let (w, ws) = (mm::weight_pool_stats(), mm::workspace_pool_stats());
+            #[cfg(feature = "ai_eviction")]
+            let evictable = mm::model_mem::count_evictable_blocks();
+            #[cfg(not(feature = "ai_eviction"))]
+            let evictable = 0;
+            [w.free_blocks, w.shared_blocks, ws.free_blocks, ws.shared_blocks, evictable]
+        }
+
+        /// Overwrite every free block of both pools, as other models would.
+        fn overwrite_free_blocks() {
+            let w: Vec<_> = (0..mm::weight_pool_stats().free_blocks)
+                .map(|_| mm::alloc_weights(1).expect("alloc")).collect();
+            let ws: Vec<_> = (0..mm::workspace_pool_stats().free_blocks)
+                .map(|_| mm::alloc_workspace(1).expect("alloc")).collect();
+            for h in w.into_iter().chain(ws) {
+                let p = mm::get_ptr(h).expect("ptr") as *mut f32;
+                // SAFETY: a block is 2 MB, and this one was just allocated.
+                unsafe { core::slice::from_raw_parts_mut(p, 4096).fill(-7.0) };
+                mm::free(h).expect("free");
+            }
+        }
+
+        /// Swap or unload the model before node 0 or 1 of its own inference.
+        #[test]
+        fn a_running_inference_keeps_its_model() {
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let before = pools();
+            for (at, swap) in [(0, true), (1, true), (0, false), (1, false)] {
+                let idx = load(&two_steps(2.0)).expect("load");
+                let new = two_steps(5.0);
+                BEFORE_NODE.set(Some(Box::new(move |i| {
+                    if i == at {
+                        if swap {
+                            registry::swap_model(idx, b"new", &new).expect("swap");
+                        } else {
+                            registry::unload_model(idx).expect("unload");
+                        }
+                        overwrite_free_blocks();
+                    }
+                })));
+                let running = infer(idx);
+                BEFORE_NODE.set(None);
+                assert_eq!(running, Ok(6.0), "node {}, swap {}", at, swap);
+                let next = if swap { Ok(15.0) } else { Err(EngineError::ModelNotFound) };
+                assert_eq!(infer(idx), next);
+                assert_eq!(registry::unload_model(idx).is_ok(), swap);
+                assert_eq!(pools(), before, "the old blocks went back");
+            }
+        }
+
+        /// Another thread swaps the model and overwrites free blocks during
+        /// inferences. Ends on counts, so a slow host only takes longer.
+        #[test]
+        fn a_swap_from_another_thread() {
+            use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+            const COUNT: usize = 300;   // about 6 s if both threads share one CPU
+            static STOP: AtomicBool = AtomicBool::new(false);
+            static SWAPS: AtomicUsize = AtomicUsize::new(0);
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let before = pools();
+            let idx = load(&two_steps(2.0)).expect("load");
+            let swapper = std::thread::spawn(move || {
+                while !STOP.load(SeqCst) {
+                    let w = if SWAPS.load(SeqCst) % 2 == 0 { 5.0 } else { 2.0 };
+                    registry::swap_model(idx, b"m", &two_steps(w)).expect("swap");
+                    SWAPS.fetch_add(1, SeqCst);
+                    // Only with blocks to spare: a full pool evicts idle models.
+                    let mut blocks = Vec::new();
+                    for _ in 0..4 {
+                        if mm::weight_pool_stats().free_blocks > 8 {
+                            blocks.push(mm::alloc_weights(1).expect("alloc"));
+                        }
+                        if mm::workspace_pool_stats().free_blocks > 8 {
+                            blocks.push(mm::alloc_workspace(1).expect("alloc"));
+                        }
+                    }
+                    for h in blocks {
+                        let p = mm::get_ptr(h).expect("ptr") as *mut f32;
+                        // SAFETY: a block is 2 MB, and this one was just allocated.
+                        unsafe { core::slice::from_raw_parts_mut(p, 4096).fill(-7.0) };
+                        mm::free(h).expect("free");
+                    }
+                }
+            });
+            BEFORE_NODE.set(Some(Box::new(|_| std::thread::yield_now())));
+            let (mut old, mut new, mut wrong) = (0, 0, None);
+            while wrong.is_none() && !swapper.is_finished()
+                && old.min(new).min(SWAPS.load(SeqCst)) < COUNT {
+                match infer(idx) {
+                    Ok(6.0) => old += 1,
+                    Ok(15.0) => new += 1,
+                    other => wrong = Some(other),
+                }
+            }
+            BEFORE_NODE.set(None);
+            STOP.store(true, SeqCst);
+            swapper.join().expect("swapper");
+            assert_eq!(wrong, None, "after {} good runs", old + new);
+            registry::unload_model(idx).expect("unload");
+            assert_eq!(pools(), before, "blocks leaked");
+        }
+
+        /// A swap between the lease and `init`: name, graph and both blocks
+        /// are still those of the leased model.
+        #[test]
+        fn a_lease_is_of_one_model() {
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let idx = registry::load_model(b"mnist", MNIST).expect("load");
+            let blocks = [registry::get_weights(idx), registry::get_workspace(idx)]
+                .map(|h| h.and_then(mm::get_ptr).expect("ptr"));
+            let mut e = Box::new(InferenceEngine::empty());
+            let lease = e.lease(idx).expect("lease");
+            registry::swap_model(idx, b"other", &two_steps(1.0)).expect("swap");
+            e.init(&lease).expect("init");
+            assert_eq!(lease.name(), b"mnist");
+            assert_eq!(e.graph.node_count, 12);
+            assert_eq!(e.weight_base, blocks[0] as *const u8);
+            assert_eq!(e.workspace.alloc(1, 1), blocks[1]);
+            drop(lease);
+            registry::unload_model(idx).expect("unload");
+        }
+
+        /// A good run, an error in a node, an empty slot, and a workspace that
+        /// was evicted earlier: no pin or reference stays behind.
+        #[test]
+        fn every_way_out_releases_the_lease() {
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let good = load(&two_steps(2.0)).expect("load");
+            let bad = load(&model_of(&[node("Transpose", &["x"], "y")], &[1, 2],
+                                     &[init("w", FLOAT, &[1], Some((RAW_DATA, &floats(&[1.0]))))]))
+                .expect("load");
+            let evicted = load(&two_steps(2.0)).expect("load");
+            mm::free(registry::get_workspace(evicted).expect("workspace")).expect("free");
+            let before = pools();
+            for (idx, want) in [(good, Ok(6.0)),
+                                (bad, Err(EngineError::UnsupportedOp)),
+                                (registry::MAX_MODELS - 1, Err(EngineError::ModelNotFound)),
+                                (evicted, Err(EngineError::InternalError))] {
+                assert_eq!(infer(idx), want);
+                assert_eq!(pools(), before, "model {}", idx);
+            }
+            for idx in [good, bad, evicted] {
+                registry::unload_model(idx).expect("unload");
+            }
+        }
+    }
+
+    /// #1727: Reshape targets, and tensors without elements.
+    mod reshape {
+        extern crate std;
+        use std::boxed::Box;
+        use std::vec;
+        use std::vec::Vec;
+        use super::*;
+        use crate::loader::registry::shape_tests::*;
+
+        fn int64s(v: &[i64]) -> Vec<u8> {
+            v.iter().flat_map(|d| d.to_le_bytes()).collect()
+        }
+
+        /// An INT64 initializer `t` holding `dims`.
+        fn target(dims: &[i64]) -> Vec<u8> {
+            init("t", INT64, &[dims.len() as i64], Some((RAW_DATA, &int64s(dims))))
+        }
+
+        /// Run a model on x = 1, 2, 3, ...: the shape and the values of `y`.
+        fn run(nodes: &[Vec<u8>], x_dims: &[i64], batch: usize, inits: &[Vec<u8>])
+               -> Result<(Vec<u32>, Vec<f32>), EngineError> {
+            let idx = load(&model_of(nodes, x_dims, inits)).expect("load");
+            // A batch other than 1 replaces the first dimension.
+            let first = if batch > 1 { batch as i64 } else { x_dims[0] };
+            let len = (first * x_dims[1..].iter().product::<i64>()) as usize;
+            let x: Vec<f32> = (1..=len).map(|v| v as f32).collect();
+            let mut out = vec![0.0f32; 64];
+            let mut e = Box::new(InferenceEngine::empty());
+            let lease = e.lease(idx).expect("lease");
+            e.init(&lease).expect("init");
+            let r = e.run_batch(batch, x.as_ptr(), len, out.as_mut_ptr(), out.len()).map(|n| {
+                let y = e.resolve(&TensorName::from_bytes(b"y")).expect("y");
+                (y.shape[..y.ndim as usize].to_vec(), out[..n].to_vec())
+            });
+            registry::unload_model(idx).expect("unload");
+            r
+        }
+
+        /// The shape of Reshape(x, t); x has `x_dims`. The values must not move.
+        fn reshape_x(x_dims: &[i64], t: Vec<u8>) -> Result<Vec<u32>, EngineError> {
+            let (shape, y) = run(&[node("Reshape", &["x", "t"], "y")], x_dims, 1, &[t])?;
+            assert!(y.iter().enumerate().all(|(i, &v)| v == (i + 1) as f32), "{:?}", y);
+            assert_eq!(y.len() as i64, x_dims.iter().product::<i64>());
+            Ok(shape)
+        }
+
+        #[test]
+        fn valid_targets_give_the_onnx_shape() {
+            for (dims, want) in [
+                (&[4i64, 3, 2][..], &[4u32, 3, 2][..]),
+                (&[24], &[24]),
+                (&[-1], &[24]),
+                (&[6, -1], &[6, 4]),
+                (&[-1, 8, 1], &[3, 8, 1]),
+                // 0 copies the input's dimension at the same place.
+                (&[0, 0, 0], &[2, 3, 4]),
+                (&[0, 12], &[2, 12]),
+                (&[0, -1], &[2, 12]),
+                (&[-1, 0, 2], &[4, 3, 2]),
+                (&[1, 2, 1, 3, 1, 4, 1, 1], &[1, 2, 1, 3, 1, 4, 1, 1]),
+            ] {
+                assert_eq!(reshape_x(&[2, 3, 4], target(dims)).as_deref(), Ok(want), "{:?}", dims);
+                // The same target as a list of varints.
+                let list: Vec<u8> = dims.iter().flat_map(|&d| varint(d as u64)).collect();
+                let t = init("t", INT64, &[dims.len() as i64], Some((INT64_DATA, &list)));
+                assert_eq!(reshape_x(&[2, 3, 4], t).as_deref(), Ok(want), "varints {:?}", dims);
+            }
+        }
+
+        #[test]
+        fn invalid_targets_are_refused() {
+            const MAX: i64 = u32::MAX as i64;
+            for dims in [
+                &[-2i64, 12][..],
+                &[i64::MIN],
+                &[MAX + 1],
+                &[MAX + 25],                // 24 when cut to 32 bits
+                &[1 << 31, 1 << 31, 4],     // the product is 2^64
+                &[1 << 31, 1 << 31, 4, -1],
+                &[MAX, MAX, MAX, -1],
+            ] {
+                assert_eq!(reshape_x(&[2, 3, 4], target(dims)), Err(EngineError::ShapeOverflow),
+                           "{:?}", dims);
+            }
+        }
+
+        /// ONNX forbids these targets, but they ran before #1727 and gave the
+        /// shapes below; a model that has one must go on running.
+        #[test]
+        fn targets_onnx_forbids_run_as_before() {
+            for (dims, want) in [
+                (&[-1i64, 5][..], &[2u32, 12][..]),     // 24 is not a multiple of 5
+                (&[-1, 48], &[2, 12]),
+                (&[5, 5], &[2, 12]),                    // another element count
+                (&[1, 1, 1, 1, 1, 1, 2, 3, 4], &[2, 12]),   // nine dimensions
+                (&[-1, -1], &[1, 24]),
+                (&[2, -1, 3, -1], &[2, 1, 3, 4]),
+                (&[2, 3, 4, 0], &[2, 3, 4, 1]),         // the input has no dimension 3
+                (&[-1, 1, 1, 0], &[24, 1, 1, 1]),
+            ] {
+                assert_eq!(reshape_x(&[2, 3, 4], target(dims)).as_deref(), Ok(want), "{:?}", dims);
+            }
+        }
+
+        /// A model exported for a batch of 2, run with a batch of 3: the -1 does
+        /// not divide evenly, the tensor is flattened, and the rest of the model
+        /// gives one result per sample.
+        #[test]
+        fn a_model_for_another_batch_size_runs_as_before() {
+            let f = floats(&[1.0, 10.0, 100.0]);
+            let inits = [init("w", FLOAT, &[3, 1], Some((RAW_DATA, &f))), target(&[2, -1])];
+            let nodes = [node("Reshape", &["x", "t"], "r"), node("MatMul", &["r", "w"], "y")];
+            // Batch 1 leaves the declared [2, 3] alone.
+            for (batch, want) in [(1, &[321.0f32, 654.0][..]), (3, &[321.0, 654.0, 987.0])] {
+                assert_eq!(run(&nodes, &[2, 3], batch, &inits),
+                           Ok((vec![want.len() as u32, 1], want.to_vec())), "batch {}", batch);
+            }
+        }
+
+        /// The product of these three is 6 x 2^64 + 24: wrapped, it would pass
+        /// as the right element count.
+        #[test]
+        fn a_product_that_wraps_is_not_a_match() {
+            let dims = [1_539_092i64, 1_484_310, 48_448_661];
+            assert_eq!(dims.iter().fold(1u64, |n, &d| n.wrapping_mul(d as u64)), 24);
+            assert_eq!(reshape_x(&[2, 3, 4], target(&dims)), Err(EngineError::ShapeOverflow));
+        }
+
+        /// Only INT64 is a legal target type. The others hold four bytes per
+        /// element, so an int64 read would go past their end. `next` is what it
+        /// would find there: with it the target would be valid, [24, 1] and
+        /// [0, 0, 0].
+        #[test]
+        fn a_target_of_another_type_is_refused() {
+            let i32s = |v: &[i32]| v.iter().flat_map(|d| d.to_le_bytes()).collect::<Vec<u8>>();
+            for (ty, data, next) in [(INT32, i32s(&[24, 0]), i32s(&[1, 0])),
+                                     (FLOAT, floats(&[0.0; 3]), i32s(&[0; 3]))] {
+                let n = (data.len() / 4) as i64;
+                let inits = [init("t", ty, &[n], Some((RAW_DATA, &data))),
+                             init("next", INT32, &[n], Some((RAW_DATA, &next)))];
+                let r = run(&[node("Reshape", &["x", "t"], "y")], &[2, 3, 4], 1, &inits);
+                assert_eq!(r, Err(EngineError::ShapeMismatch), "type {}", ty);
+            }
+            let f = floats(&[4.0, 6.0]);
+            // Computed by a node, and the graph input itself.
+            let w = init("w", FLOAT, &[2], Some((RAW_DATA, &f)));
+            for nodes in [&[node("Relu", &["w"], "r"), node("Reshape", &["x", "r"], "y")][..],
+                          &[node("Reshape", &["w", "x"], "y")]] {
+                assert!(run(nodes, &[2], 1, &[w.clone()]).is_err());
+            }
+            // Nothing is read from a scalar, so its type does not matter.
+            for t in [init("t", INT64, &[], Some((RAW_DATA, &int64s(&[24])))),
+                      init("t", FLOAT, &[], Some((RAW_DATA, &floats(&[24.0]))))] {
+                assert_eq!(reshape_x(&[2, 3, 4], t), Ok(vec![2, 12]));
+            }
+        }
+
+        /// One FP32 value before it leaves the target on a 4-byte boundary. A
+        /// debug build aborts on an aligned read of it.
+        #[test]
+        fn a_target_need_not_be_aligned() {
+            let one = floats(&[1.0]);
+            let w = init("w", FLOAT, &[1], Some((RAW_DATA, &one)));
+            let r = run(&[node("Reshape", &["x", "t"], "y")], &[2, 3], 1, &[w, target(&[3, -1])]);
+            assert_eq!(r.map(|(shape, _)| shape), Ok(vec![3, 2]));
+        }
+
+        /// A reshaped target is still INT64.
+        #[test]
+        fn reshape_keeps_the_element_type() {
+            let u = init("u", INT64, &[1], Some((RAW_DATA, &int64s(&[-1]))));
+            let t = init("t", INT64, &[1, 2], Some((RAW_DATA, &int64s(&[3, 2]))));
+            let nodes = [node("Reshape", &["t", "u"], "v"), node("Reshape", &["x", "v"], "y")];
+            assert_eq!(run(&nodes, &[2, 3], 1, &[u, t]).map(|(shape, _)| shape), Ok(vec![3, 2]));
+        }
+
+        /// The model of the issue: a scalar has no elements here, so `[-1, 5]`
+        /// made it `[0, 5]`, and Flatten divided by that 0.
+        #[test]
+        fn flatten_refuses_a_zero_batch() {
+            let one = floats(&[1.0]);
+            let s = || init("s", FLOAT, &[], Some((RAW_DATA, &one)));
+            for dims in [&[-1i64, 5][..], &[-1]] {
+                let nodes = [node("Reshape", &["s", "t"], "z"), node("Flatten", &["z"], "y")];
+                assert_eq!(run(&nodes, &[1, 1], 1, &[s(), target(dims)]),
+                           Err(EngineError::ShapeMismatch), "{:?}", dims);
+            }
+            // The product is 2^64; wrapped to 0, it would match the scalar.
+            let nodes = [node("Reshape", &["s", "t"], "y")];
+            assert_eq!(run(&nodes, &[1, 1], 1, &[s(), target(&[1 << 31, 1 << 31, 4])]),
+                       Err(EngineError::ShapeOverflow));
+        }
+
+        /// Everything else a scalar went through before #1727 still runs, and
+        /// gives a tensor without elements.
+        #[test]
+        fn a_scalar_runs_as_before() {
+            let one = floats(&[1.0]);
+            let s = || init("s", FLOAT, &[], Some((RAW_DATA, &one)));
+            let y = |nodes: &[Vec<u8>], inits: &[Vec<u8>]| {
+                let (shape, values) = run(nodes, &[1, 1], 1, inits).expect("run");
+                assert!(values.is_empty());
+                shape
+            };
+            for (dims, want) in [(&[-1i64, 5][..], &[0u32, 5][..]), (&[-1], &[0]),
+                                 (&[1, 1], &[1, 0]), (&[1], &[1, 0])] {
+                assert_eq!(y(&[node("Reshape", &["s", "t"], "y")], &[s(), target(dims)]), want,
+                           "{:?}", dims);
+            }
+            assert_eq!(y(&[node("Flatten", &["s"], "y")], &[s()]), [1, 0]);
+            assert_eq!(y(&[node("Reshape", &["s"], "y")], &[s()]), [1, 0]);
+            // [0, 5] once more: a copied 0 with a -1, and a target that does not fit.
+            for (dims, want) in [(&[0i64, -1][..], [0u32, 1]), (&[2, 3], [0, 0])] {
+                let u = init("u", INT64, &[2], Some((RAW_DATA, &int64s(dims))));
+                let nodes = [node("Reshape", &["s", "t"], "z"), node("Reshape", &["z", "u"], "y")];
+                assert_eq!(y(&nodes, &[s(), target(&[-1, 5]), u]), want, "{:?}", dims);
+            }
+        }
+
+        /// The GPU MatMul gets bare pointers and sizes, so the shapes are
+        /// checked before it. UnsupportedOp is the stub's answer.
+        #[test]
+        fn gpu_matmul_checks_its_inputs() {
+            let v = [1.0f32; 16];
+            let mut ws = [0u64; 64];
+            let mut e = Box::new(InferenceEngine::empty());
+            e.workspace = BumpAllocator::new(ws.as_mut_ptr() as *mut u8, 512);
+            let mut n = GraphNode::EMPTY;
+            n.op_type = OpType::MatMul;
+            (n.inputs[0], n.inputs[1]) = (TensorName::from_bytes(b"a"), TensorName::from_bytes(b"b"));
+            for (a, b, want) in [(&[2u32, 4][..], &[4u32, 1][..], EngineError::UnsupportedOp),
+                                 (&[0, 2, 4], &[4, 1], EngineError::ShapeMismatch),
+                                 (&[2, 4], &[0, 4, 1], EngineError::ShapeMismatch),
+                                 (&[2, 4], &[3, 1], EngineError::ShapeMismatch)] {
+                e.bind(n.inputs[0], Tensor::new(v.as_ptr(), a));
+                e.bind(n.inputs[1], Tensor::new(v.as_ptr(), b));
+                assert_eq!(e.exec_matmul_gpu(&n), Err(want), "{:?} {:?}", a, b);
+            }
+        }
+
+        /// #1098: Conv refuses a weight, bias or input that does not fit the
+        /// others. Each of these models passes the loader.
+        #[test]
+        fn conv_checks_its_inputs() {
+            // Values 1, 2, 3, ... so that a filter read at the wrong place shows.
+            let count = |name: &str, dims: &[i64]| {
+                let v: Vec<f32> = (1..=dims.iter().product::<i64>()).map(|i| i as f32).collect();
+                init(name, FLOAT, dims, Some((RAW_DATA, &floats(&v))))
+            };
+            // x is [1, 2, 2, 2] = 1..8; `e` has five dimensions and no elements.
+            let conv = |inputs: &[&str], w: &[i64], b: &[i64], e: &[i64]| {
+                let nodes = [node("Reshape", &["s", "t"], "e"), node("Conv", inputs, "y")];
+                run(&nodes, &[1, 2, 2, 2], 1, &[count("s", &[]), target(e), count("w", w), count("b", b)])
+            };
+            let refused = Err(EngineError::ShapeMismatch);
+            let (xw, xwb) = (&["x", "w"][..], &["x", "w", "b"][..]);
+            let none = &[-1i64, 1, 1, 1, 1][..];
+
+            let plain = Ok((vec![1, 2, 1, 1], vec![204.0, 492.0]));
+            let biased = Ok((vec![1, 2, 1, 1], vec![205.0, 494.0]));
+            assert_eq!(conv(xw, &[2, 2, 2, 2], &[1], none), plain);
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[2], none), biased);
+            // Further dimensions of 1, the bias's shape and extra bias values
+            // are ignored.
+            assert_eq!(conv(xwb, &[2, 2, 2, 2, 1], &[1, 2, 1, 1], none), biased);
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[3], none), biased);
+
+            // Before #1098: [204, 492], the second filter read from the end of
+            // the first. Its own values give 636.
+            assert_eq!(conv(xw, &[2, 3, 2, 2], &[1], none), refused, "too many channels");
+            assert_eq!(conv(xw, &[2, 1, 2, 2], &[1], none), refused, "too few channels");
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[1], none), refused, "short bias");
+            assert_eq!(conv(&["x", "e"], &[1], &[1], &[2, 2, 2, 2, -1]), refused, "empty weight");
+            assert_eq!(conv(&["e", "w"], &[2, 2, 2, 2], &[1], &[1, 2, 2, 2, -1]), refused, "empty input");
+            // An output without elements reads nothing, so this still runs.
+            assert_eq!(conv(&["e", "w"], &[2, 1, 2, 2], &[1], &[-1, 2, 2, 2]), Ok((vec![0, 2, 1, 1], vec![])));
+        }
+
+        /// A target with the batch size written in does not fit a larger batch,
+        /// and a target the parser found no data for is not bound. Both give
+        /// `[batch, features]`; batched MNIST depends on the first.
+        #[test]
+        fn a_target_that_cannot_apply_flattens() {
+            let reshape = || [node("Reshape", &["x", "t"], "y")];
+            for (dims, batch, want) in [(&[1i64, 6][..], 1, [1, 6]), (&[1, 6], 4, [4, 6]),
+                                        (&[-1, 6], 4, [4, 6]), (&[0, -1], 4, [4, 6])] {
+                let r = run(&reshape(), &[1, 2, 3], batch, &[target(dims)]);
+                assert_eq!(r.map(|(shape, _)| shape), Ok(want.to_vec()), "{:?} x{}", dims, batch);
+            }
+            let one = floats(&[1.0]);
+            let inits = [init("w", FLOAT, &[1], Some((RAW_DATA, &one))),
+                         init("t", INT64, &[2], None)];
+            let r = run(&reshape(), &[2, 3, 4], 1, &inits);
+            assert_eq!(r.map(|(shape, _)| shape), Ok(vec![2, 12]));
+        }
+
+        /// A failed inference leaves the engine usable.
+        #[test]
+        fn a_good_inference_follows_a_failed_one() {
+            let f = floats(&[3.0, 4.0]);
+            let w = init("w", FLOAT, &[2, 1], Some((RAW_DATA, &f)));
+            let good = load(&model_of(&[node("MatMul", &["x", "w"], "y")], &[1, 2], &[w]))
+                .expect("load");
+            let bad = load(&model_of(&[node("Reshape", &["x", "t"], "y")], &[1, 2],
+                                     &[target(&[-2, 1])])).expect("load");
+            let x = [1.0f32, 2.0];
+            for (idx, want) in [(good, Some(11.0)), (bad, None), (good, Some(11.0))] {
+                let mut y = [0.0f32; 4];
+                // SAFETY: both arrays are live and sized as passed.
+                let r = unsafe { run_inference(idx, x.as_ptr(), 2, y.as_mut_ptr(), 4) };
+                assert_eq!(r.ok().map(|_| y[0]), want);
+            }
+            registry::unload_model(good).expect("unload");
+            registry::unload_model(bad).expect("unload");
+        }
     }
 }

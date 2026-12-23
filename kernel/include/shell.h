@@ -59,6 +59,10 @@ typedef enum {
  * that must not wait for the lock registers `mutates = false` and
  * takes it itself (shell_mutation_lock), as `slm` does.
  *
+ * Several sessions can be inside the same `mutates = false` handler at
+ * once, so it keeps its buffers on the stack, not in `static` storage,
+ * unless a guard lets in one session at a time (#1703).
+ *
  * `category` controls grouping in `help`. See shell_cmd_category_t
  * above. cmd_help groups by category and alphabetizes within each
  * group, so the array does not need to be sorted at registration

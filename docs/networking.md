@@ -587,6 +587,19 @@ a file that fills the store can take longer than the 15 s ([`filesystem.md`](fil
 matches. A reply with a malformed status line or content length is refused at
 once and leaves no file. `kernel/src/net_http.c`, tests in `kernel/tests/test_net_http.c`.
 
+Requests are HTTP/1.0, with a `Host` header and `Connection: Close`, so a
+server answers with a `Content-Length` or with a body that ends when it closes
+the connection. The client has no chunked decoder: a reply with a
+`Transfer-Encoding` other than `identity` is refused with a message, leaves no
+file, and does not touch an existing one. Redirects are not followed; any
+status outside 200 to 299 is a failure. A server or proxy that refuses
+HTTP/1.0 (some answer 426) therefore fails with that status.
+
+With a `Content-Length`, a body of another length is a failure. Without one, a
+reset connection or a timeout is a failure, but an orderly close halfway
+through looks the same as the end of the file. The command then says that the
+server gave no length, and only the SHA-256 shows that the file is complete.
+
 ---
 
 ## Build options

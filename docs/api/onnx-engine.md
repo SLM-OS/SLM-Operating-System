@@ -33,7 +33,7 @@ success and -1 on error. Models are named by their registry index (slot).
 | `int rust_model_load(const char *name, const uint8_t *data, size_t data_len)` | Parse an ONNX buffer, copy its weights into the weight pool, register it. Returns the slot, or -1. The caller keeps `data`. A full registry (8 models) evicts the least recently used unpinned model first. |
 | `int rust_model_load_builtin_mnist(void)` | Load the MNIST model embedded in the kernel. Returns the slot. |
 | `int rust_model_unload(uint32_t index)` | Free a slot. |
-| `int rust_model_swap(uint32_t index, const char *name, const uint8_t *data, size_t data_len)` | Replace the graph and weights at a slot with a new ONNX payload; inferences already running keep the old weights until they finish. 0; -1 bad argument; -2 empty slot; -3 the slot's backend cannot swap; -4 parse, allocation or shape failure. Shell: `model swap <name\|idx> <path>`. |
+| `int rust_model_swap(uint32_t index, const char *name, const uint8_t *data, size_t data_len)` | Replace the graph and weights at a slot with a new ONNX payload; inferences already running keep the old graph, weights and workspace until they finish. 0; -1 bad argument; -2 empty slot; -3 the slot's backend cannot swap; -4 parse, allocation or shape failure. Shell: `model swap <name\|idx> <path>`. |
 | `int rust_model_pin(uint32_t index)` / `rust_model_unpin` | Exclude a model from LRU eviction, or allow it again. |
 | `int rust_model_share_weights(uint32_t index)` | Take a reference on the model's weight block. |
 | `int rust_model_get_info(uint32_t index, RustModelInfo *info)` | Fill `info` (below). |
@@ -197,14 +197,15 @@ pub struct Tensor {
     pub data: *const f32,
     pub shape: [u32; MAX_DIMS],
     pub ndim: u8,
-    pub elem_type: TensorElemType,   // Float32, Float16, Int8
+    pub elem_type: TensorElemType,   // Float32, Float16, Int8, Int64
     pub quant: QuantParams,          // scale, zero_point (INT8)
 }
 ```
 
 A non-owning view into weight or workspace memory. Constructors: `new` (FP32),
-`new_fp16`, `new_int8(data, shape, scale, zero_point)`. The loader converts
-FP16 ONNX weights to FP32, so the graph walk sees FP32.
+`new_fp16`, `new_int8(data, shape, scale, zero_point)`, `new_int64` (Reshape
+targets). The loader converts FP16 ONNX weights to FP32, so the graph walk
+computes on FP32.
 
 ### CPU kernels (`runtime/src/inference/ops.rs`)
 
@@ -248,4 +249,4 @@ and `launch` verbs (not covered here)
 | `model pools` | pool statistics ([`../model-memory.md`](../model-memory.md)) |
 | `model gpu`, `model engines`, `model profile` | GPU status, engines, profiler |
 
-*Last updated: 8 December 2026*
+*Last updated: 22 December 2026*

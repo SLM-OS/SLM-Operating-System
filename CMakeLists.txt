@@ -2589,15 +2589,10 @@ endif()
 #   - Raspberry Pi 5: 3.12× speedup on bench stealing 16 real
 #     hardware after the external-lock fix (#158 closed). Default
 #     ON.
-#   - QEMU ARM64: 1.7× speedup on bench stealing — but several
-#     pre-existing integration-test assumptions (strict priority
-#     ordering, tight memory-leak thresholds) are incompatible
-#     with the more aggressive cross-CPU scheduling work-stealing
-#     produces. Default OFF for now so `make test` stays
-#     reliably green; flip explicitly with
-#     `make kernel WORK_STEALING=ON` / `make test WORK_STEALING=ON`
-#     for regression testing. Full test-harness stabilization
-#     is out of scope for S4.
+#   - QEMU ARM64: 1.7× speedup on bench stealing. Default OFF; CI's
+#     qemu-test-board-config job runs the suite with it ON (#1702).
+#     Turn it on with `make kernel WORK_STEALING=ON` /
+#     `make test WORK_STEALING=ON`.
 #   - Jetson Orin Nano: 3 consecutive clean `bench stealing 16` runs
 #     on jetson-nano-2 (20.9 ms, 2/4/4/4/1/1 distribution across all
 #     6 CPUs) after #166 was resolved by moving Jetson onto the Pi 5

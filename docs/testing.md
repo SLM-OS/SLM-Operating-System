@@ -497,11 +497,12 @@ every pull request to `main`, nightly at 11:17 UTC and on demand
 
 | Job | Runs | Gates the PR |
 |---|---|---|
-| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel and test kernel, the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
+| `build` (one per cell, from `scripts/ci/build_matrix.py`) | every platform's kernel, test kernel and production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701), the x86-64 kexec variants, the "wide" configurations, each build option flipped one at a time | **Yes**, except the cells on the workflow's `ALLOWED_TO_FAIL` list, whose checks are named `<cell> (allowed to fail)` |
 | `summary` | lists every cell's result and new warnings; fails if a cell that is not on the list failed or left no result | **Yes** |
 | `qemu-test-default` | `make test` on QEMU ARM64 with `TEST_TIMEOUT=600`, runtime host tests included | **Yes** |
 | `qemu-test-NET_SSHD=ON` | the same with `NET_SSHD=ON` and `RUNTIME_TEST=OFF` (the SSH suites) | **Yes** |
 | `qemu-test-steal-races` | the same with `STEAL_RACES=ON` (the forced-window race tests, "Forced-window race tests" below) | **Yes** |
+| `qemu-test-board-config` | the same with `AI_SCHED=ON WORK_STEALING=ON` and `RUNTIME_TEST=OFF` (the scheduler options both boards ship, #1702) | **Yes** |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (GRUB ISO, `isa-debug-exit`) with `TEST_TIMEOUT=600`, `make test-x86-memmap` included (#1616) | **Yes** |
 | `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` ("Cross-CPU Wake Tests" below); the X86_64 job also `make test-x86-memmap` | **Yes** |
 | `host-test` | `make -k host-unit-tests` | **Yes** |
@@ -510,7 +511,7 @@ Every `qemu-test` job goes through `scripts/ci/make_test_quarantine.sh`,
 whose quarantine list is empty, so any failing test fails the job. Each
 job's check name is the `id` written in the workflow's matrix, so it stays
 the same when other entries change and can be made a required check
-(making `qemu-test-X86_64` required is the owner's step, once it has run
+(making `qemu-test-board-config` required is the owner's step, once it has run
 stably). CI does not run any hardware; a pull request into a branch
 other than `main` gets no CI run unless one is dispatched by hand. The
 local sweep of every target and both QEMU suites is the `/ci` command
@@ -1147,8 +1148,10 @@ production `make kernel` images leave it off. Each violation prints one
 the kernel continues. `test_suite_lockdep` (first suite) seeds one
 violation per check on test-only classes; `test_suite_lockdep_final`
 (last suite) prints `[LOCKDEP] summary: ...` and fails if any report came
-from a class outside the seeded tests. Design and checks:
-`docs/lockdep.md`.
+from a class outside the seeded tests. A production image built with
+`make kernel LOCKDEP=ON` prints the same lines, with no limit on their
+number, but has neither suite, so it prints no summary and nothing fails.
+Design and checks: `docs/lockdep.md`.
 
 ### PD_WITNESS (preempt_disabled[] Protocol Checks, #1287)
 
@@ -1185,6 +1188,13 @@ run, `ktest`) the harness prints
 and fails the run (`[PDW] [FAIL] N unexpected witness report(s)`, one
 failure in the total) on any violation outside `test_suite_pd_witness`,
 which seeds one per kind inside `pd_witness_seed_begin()`/`_end()`.
+
+A production image built with `make kernel PD_WITNESS=ON` prints only the
+violation lines, and only the first 8 since boot, all kinds and CPUs
+together (`PDW_PRINT_MAX`). Later violations are counted but nothing
+prints the counts: the totals and the end-of-run report come from the
+harness, which runs only in test kernels. So silence after the eighth line
+does not mean that the violations stopped.
 
 **Forcing tests (`RACE_INJECT=ON`, ARM64).** `test_pdmf_*` in
 `kernel/tests/test_scheduler.c` run the worker loop of

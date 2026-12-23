@@ -35,8 +35,8 @@ the graph, which is why the limits below are small.
 | Add | runs | NumPy / ONNX broadcasting by shape (see [Add broadcasting](#add-broadcasting)). |
 | Relu | runs | |
 | Softmax | runs | Along the last axis. |
-| Reshape | runs | Target shape from an int64 initializer; one `-1` dimension inferred. |
-| Flatten | runs | |
+| Reshape | runs | Target shape from an int64 initializer (see [Reshape targets](#reshape-targets)). |
+| Flatten | runs | To `[first dimension, rest]`. A first dimension of 0 is refused (see [Reshape targets](#reshape-targets)). |
 | Conv | runs | 2-D, NCHW. `strides`, `pads`, `auto_pad` honoured (see [Conv / MaxPool attributes](#conv--maxpool-attributes)). |
 | MaxPool | runs | 2-D. `kernel_shape` and `strides` honoured; a node with neither runs as 2x2 / stride 2. |
 | Shape, Constant, Cast, Unsqueeze | skipped | No work at run time; their values must already be in the weight table. |
@@ -67,6 +67,11 @@ Until #1086 these attributes were ignored (stride 1, pad 0, every pool 2x2 /
 stride 2). The ONNX-zoo MNIST model still produced a 16x4x4 tensor for its
 MatMul, so its logits were silently wrong.
 
+Conv fails with `ShapeMismatch` when the weight's channel count differs from the
+input's, or the bias has fewer values than there are output channels (#1098). A
+weight with extra channels used to run, but every filter after the first was read
+from the wrong place. Extra bias values are ignored.
+
 ### Add broadcasting
 
 `Add` broadcasts like NumPy / ONNX: same shape, a scalar, a trailing-axis bias,
@@ -76,6 +81,35 @@ one-way in either direction (the smaller operand into the larger); a two-way
 broadcast such as `[3, 1] + [1, 4]` is rejected, and so are shapes that do not
 broadcast, including an equal element count in another shape (`[2, 3] + [3,
 2]`). Before #1086 the smaller tensor was repeated by flat index.
+
+### Reshape targets
+
+The target follows the ONNX rules: `0` copies the input's dimension at the same
+place, and one `-1` is inferred. The `allowzero` attribute is ignored. The
+inference fails when the target is not INT64 (`ShapeMismatch`), or has another
+negative value or a dimension or product that is too large (`ShapeOverflow`)
+(#1727).
+
+The engine is more lenient than ONNX, which requires the target to hold exactly
+the input's elements. It flattens to `[first dimension, rest]` instead of
+failing when:
+
+- the target holds another element count,
+- its `-1` does not divide evenly,
+- it has no dimensions or more than 8, or
+- it is not bound (no second input, or no data the parser can read).
+
+The first two let a model whose target was written for one batch size run with
+another. Two more targets that ONNX forbids are accepted: a `0` beyond the
+input's dimensions counts as 1, and of several `-1` the last is inferred and the
+others count as 1.
+
+The engine counts no elements in a tensor without dimensions, so a scalar
+reshaped or flattened gives a tensor without elements, not one value as in ONNX.
+Flatten refuses a tensor whose first dimension is 0 (`ShapeMismatch`). Before
+#1727 a scalar reshaped to `[-1, 5]` became `[0, 5]`, and Flatten divided by that
+0 and halted the kernel. MatMul, Gemm, MaxPool and Conv refuse an input that has
+fewer elements than the dimensions they use (`ShapeMismatch`).
 
 ---
 
@@ -98,7 +132,8 @@ initializer's data is not exactly its element count times its element size,
 when it has more than 8 dimensions or one that is negative or over 2^32 - 1, or
 when a graph input or output has a dimension or an element count over 2^32 - 1.
 An initializer for which the parser finds no data does not fail the load; a
-node that uses it fails with `WeightNotFound`. A zero or negative dimension of
+node that uses it fails with `WeightNotFound` (a Reshape target excepted, see
+[Reshape targets](#reshape-targets)). A zero or negative dimension of
 a graph input or output counts as 1.
 
 ---

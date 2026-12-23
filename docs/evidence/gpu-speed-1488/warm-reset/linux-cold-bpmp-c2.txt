@@ -1,0 +1,213 @@
+## 2026-12-22T12:33:32Z NV Power Mode: MAXN_SUPER 2  idle
+clk/gpc0clk/rate = 1020000000 
+clk/gpc0clk/pto_counter = 1017051136 
+clk/gpc0clk/state = 1 
+clk/gpc0clk/parent = nafll_gpc0 
+clk/gpusysclk/rate = 1020000000 
+clk/gpusysclk/pto_counter = 1016444928 
+clk/nafll_gpc0/rate = 1020000000 
+clk/nafll_gpc0/pto_counter = 1015011328 
+clk/emc/pto_counter = 3191908352 
+adc/gpu_adc/uv = logic: 768750 
+adc/gpu_adc/state = 1 
+soctherm/gpu_throt_status = 0 
+soctherm/cpu_throt_status = 0 
+speedo/gpu = speedo value: 1618 
+powergate/gpu/state = 1 
+regulator/vdd_aon/init_uv = 0 
+regulator/vdd_aon/cap_uv = 2147483647 
+regulator/vdd_aon/step_uv = 10000 
+regulator/vdd_aon/max_uv = 2147483647 
+regulator/vdd_aon/min_uv = 0 
+regulator/vdd_core/init_uv = 867625 
+regulator/vdd_core/cap_uv = 1120000 
+regulator/vdd_core/step_uv = 2476 
+regulator/vdd_core/max_uv = 1145000 
+regulator/vdd_core/min_uv = 511000 
+regulator/vdd_cpu/init_uv = 858554 
+regulator/vdd_cpu/cap_uv = 1078000 
+gpu temp 57250
+## cvc/status
+mode: SW EDVD
+PRAIL0 CFCV
+PRAIL0 SW req	0x00 (disabled)
+PRAIL0 HW req	0x2c (enabled)
+PRAIL0 VTGT	0x2c
+PRAIL0 VACK	0x2c
+PRAIL1 CFCV
+PRAIL1 SW req	0x00 (disabled)
+PRAIL1 HW req	0x2c (enabled)
+PRAIL1 VTGT	0x2c
+PRAIL1 VACK	0x2c
+PRAIL2 CFOV
+PRAIL2 SW req	0x00 (disabled)
+PRAIL2 HW req	0x00 (disabled)
+PRAIL2 VTGT	0x00
+PRAIL2 VACK	0x00
+## load 1
+clk/gpc0clk/rate = 1020000000 
+clk/gpc0clk/pto_counter = 1009543168 
+clk/gpc0clk/state = 1 
+clk/gpc0clk/parent = nafll_gpc0 
+clk/gpusysclk/rate = 1020000000 
+clk/gpusysclk/pto_counter = 1009088512 
+clk/nafll_gpc0/rate = 1020000000 
+clk/nafll_gpc0/pto_counter = 1009367040 
+clk/emc/pto_counter = 3191926784 
+adc/gpu_adc/uv = logic: 768750 
+adc/gpu_adc/state = 1 
+soctherm/gpu_throt_status = 0 
+soctherm/cpu_throt_status = 0 
+speedo/gpu = speedo value: 1618 
+powergate/gpu/state = 1 
+regulator/vdd_aon/init_uv = 0 
+regulator/vdd_aon/cap_uv = 2147483647 
+regulator/vdd_aon/step_uv = 10000 
+regulator/vdd_aon/max_uv = 2147483647 
+regulator/vdd_aon/min_uv = 0 
+regulator/vdd_core/init_uv = 867625 
+regulator/vdd_core/cap_uv = 1120000 
+regulator/vdd_core/step_uv = 2476 
+regulator/vdd_core/max_uv = 1145000 
+regulator/vdd_core/min_uv = 511000 
+regulator/vdd_cpu/init_uv = 858554 
+regulator/vdd_cpu/cap_uv = 1078000 
+gpu temp 60781
+## load 2
+clk/gpc0clk/rate = 1020000000 
+clk/gpc0clk/pto_counter = 1009426432 
+clk/gpc0clk/state = 1 
+clk/gpc0clk/parent = nafll_gpc0 
+clk/gpusysclk/rate = 1020000000 
+clk/gpusysclk/pto_counter = 1009664000 
+clk/nafll_gpc0/rate = 1020000000 
+clk/nafll_gpc0/pto_counter = 1008791552 
+clk/emc/pto_counter = 3191873536 
+adc/gpu_adc/uv = logic: 781250 
+adc/gpu_adc/state = 1 
+soctherm/gpu_throt_status = 0 
+soctherm/cpu_throt_status = 0 
+speedo/gpu = speedo value: 1618 
+powergate/gpu/state = 1 
+regulator/vdd_aon/init_uv = 0 
+regulator/vdd_aon/cap_uv = 2147483647 
+regulator/vdd_aon/step_uv = 10000 
+regulator/vdd_aon/max_uv = 2147483647 
+regulator/vdd_aon/min_uv = 0 
+regulator/vdd_core/init_uv = 867625 
+regulator/vdd_core/cap_uv = 1120000 
+regulator/vdd_core/step_uv = 2476 
+regulator/vdd_core/max_uv = 1145000 
+regulator/vdd_core/min_uv = 511000 
+regulator/vdd_cpu/init_uv = 858554 
+regulator/vdd_cpu/cap_uv = 1078000 
+gpu temp 60968
+## cvc/status under load
+mode: SW EDVD
+PRAIL0 CFCV
+PRAIL0 SW req	0x00 (disabled)
+PRAIL0 HW req	0x2c (enabled)
+PRAIL0 VTGT	0x2c
+PRAIL0 VACK	0x2c
+PRAIL1 CFCV
+PRAIL1 SW req	0x00 (disabled)
+PRAIL1 HW req	0x2c (enabled)
+PRAIL1 VTGT	0x2c
+PRAIL1 VACK	0x2c
+PRAIL2 CFOV
+PRAIL2 SW req	0x00 (disabled)
+PRAIL2 HW req	0x00 (disabled)
+PRAIL2 VTGT	0x00
+PRAIL2 VACK	0x00
+| qwen2 1.5B Q4_K - Medium       |   1.04 GiB |     1.78 B | CUDA       |  99 |       4 |           tg256 |         46.18 ± 0.00 |
+## tree
+/sys/kernel/debug/bpmp/debug:
+actmon
+adc
+bwmgr
+clk
+cons
+cvc
+dt
+dtb
+dvs
+emc
+ftrace
+gr
+hwwdt
+i2c
+mail
+mods
+patrol_scrubber
+pm
+powergate
+proc
+profile
+regulator
+reset
+rm
+security_perimeter_check
+security_perimeter_raw_check
+soctherm
+speedo
+swderr
+swdtimer
+tag
+uphy
+vrmon
+
+/sys/kernel/debug/bpmp/debug/adc:
+cpu_adc
+dla0_adc
+dla1_adc
+gpu_adc
+pva_adc
+soc_adc
+
+/sys/kernel/debug/bpmp/debug/cvc:
+status
+
+/sys/kernel/debug/bpmp/debug/regulator:
+vdd_aon
+vdd_core
+vdd_cpu
+
+/sys/kernel/debug/bpmp/debug/regulator/vdd_aon:
+avg
+cap_uv
+disables
+enables
+encount
+init_uv
+max_uv
+min_uv
+offset
+override
+state
+step_uv
+usecnt
+vhist
+voltage
+
+/sys/kernel/debug/bpmp/debug/regulator/vdd_core:
+avg
+cap_uv
+disables
+enables
+encount
+init_uv
+max_uv
+min_uv
+offset
+override
+state
+step_uv
+usecnt
+vhist
+voltage
+
+/sys/kernel/debug/bpmp/debug/regulator/vdd_cpu:
+avg
+cap_uv
+disables
+enables
