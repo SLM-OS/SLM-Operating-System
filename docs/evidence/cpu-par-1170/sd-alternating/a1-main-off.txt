@@ -1,0 +1,2 @@
+off so far 75.0 s; boot_test adds its 5 s off
+21:32:16

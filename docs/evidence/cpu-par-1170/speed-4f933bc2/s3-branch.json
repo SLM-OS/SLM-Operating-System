@@ -1,0 +1,22 @@
+{
+ "boot": "s3-branch",
+ "settings": [
+  "1",
+  "2",
+  "default"
+ ],
+ "requests": [],
+ "thermal": [
+  [
+   "before the load",
+   35.6,
+   "0x0 (now: none; since boot: none)"
+  ]
+ ],
+ "sha": "4f933bc2",
+ "load": [
+  "FAILED",
+  1.1
+ ],
+ "stopped": "model did not load"
+}

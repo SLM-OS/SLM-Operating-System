@@ -565,11 +565,57 @@ static void test_encode_kernels(void)
     /* Prefill, big N: x in shared memory. */
     op.rows = 64;
     op.dim[1] = 8960;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_AHEAD, 0xA000, &l, a));
+    TEST_ASSERT_EQUAL_UINT32(70, l.grid_x);     /* 8960 / (16 * 8) */
+    TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
+    TEST_ASSERT_TRUE(l.barrier_count >= 1u);
+    TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x2C));
+
+    /* #1166: 128 rows per CTA, and the grid must cover every row. Q6_K: warps
+     * per CTA follow N, so that N = 769 to 2048 makes 13 to 16 CTAs, about two
+     * for each of the 8 SMs. A smaller N makes fewer: 4 warps are the fewest. */
+    static const struct { uint32_t n, ahead, nw, bs16; } shape[] = {
+        { 257, 3, 4, 5 },     { 1024, 8, 4, 16 },   { 1025, 9, 5, 13 },
+        { 1536, 12, 6, 16 },  { 1537, 13, 7, 14 },  { 1793, 15, 8, 15 },
+        { 2048, 16, 8, 16 },  { 2049, 17, 8, 17 },
+    };
+    for (unsigned i = 0; i < sizeof(shape) / sizeof(shape[0]); i++) {
+        op.dim[1] = shape[i].n;
+        op.kernel = SLM_PROG_K_MM_Q4K;
+        TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_AHEAD, 0xA000, &l, a));
+        TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
+        TEST_ASSERT_EQUAL_UINT32(shape[i].ahead, l.grid_x);
+        TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x2C));
+        /* Up to 128 registers, two CTAs of 8 warps fit on an SM. */
+        TEST_ASSERT_TRUE(l.register_count_v <= 128u);
+        TEST_ASSERT_EQUAL_UINT32(45056, l.smem_size_bytes);
+        op.kernel = SLM_PROG_K_MM_Q6K;
+        TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_BS16, 0xA000, &l, a));
+        TEST_ASSERT_EQUAL_UINT32(shape[i].nw, l.block_y);
+        TEST_ASSERT_EQUAL_UINT32(shape[i].bs16, l.grid_x);
+        TEST_ASSERT_EQUAL_UINT32(1u | (shape[i].nw << 8), arg32(a, 0x2C));
+        TEST_ASSERT_TRUE(l.register_count_v <= 128u);
+        TEST_ASSERT_EQUAL_UINT32(24576, l.smem_size_bytes);
+    }
+    op.rows = 65;                               /* x tiles stop at 64 rows */
+    TEST_ASSERT_TRUE(slm_prog_encode(&op, SLM_SASS_MM_Q6K_HMMA_BS16, 0xA000, &l, a) < 0);
+    op.kernel = SLM_PROG_K_MM_Q4K;
+    TEST_ASSERT_TRUE(slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_AHEAD, 0xA000, &l, a) < 0);
+
+    /* It copies weights 16 bytes at a time: bs for any other address. */
+    op.rows = 64;
+    op.dim[1] = 8960;
+    uint64_t weights = op.ptr[1];
+    op.ptr[1] = weights + 8u;
+    TEST_ASSERT_TRUE(slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_AHEAD, 0xA000, &l, a) < 0);
     TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q4K_HMMA_BS, (uint32_t)slm_prog_op_sass(&op));
+    op.ptr[1] = weights;
+
+    /* Its predecessor, also for an operator library without it. */
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_BS, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_UINT32(75, l.grid_x);     /* ceil(8960 / 120) */
     TEST_ASSERT_EQUAL_UINT32(8, l.block_y);
-    TEST_ASSERT_TRUE(l.register_count_v <= 256u);
+    TEST_ASSERT_TRUE(l.register_count_v <= 128u); /* two CTAs of 8 warps per SM */
     TEST_ASSERT_TRUE(l.smem_size_bytes >= 16384u);
     TEST_ASSERT_EQUAL_UINT32(1, arg32(a, 0x2C));
 
@@ -1051,6 +1097,7 @@ static struct {
     bool no_gqa_hmma; /* an operator library from before #1167 */
     bool no_gqa_hd64; /* one from before #1488: the hd 128 pair only */
     bool no_gqa_w8;
+    bool no_bs16;     /* an operator library from before #1166 */
     uint32_t last_sass; /* the last kernel looked up */
     bool last_launch_writes; /* a completed step's last launch stores a zero */
 } g_fk;
@@ -1070,6 +1117,9 @@ static int fk_kernel_va(uint32_t sass, uint64_t *va)
         return -1;
     }
     if (g_fk.no_gqa_w8 && sass == SLM_SASS_GQA_W8) return -1;
+    if (g_fk.no_bs16 && (sass == SLM_SASS_MM_Q4K_HMMA_AHEAD || sass == SLM_SASS_MM_Q6K_HMMA_BS16)) {
+        return -1;
+    }
     if (g_fk.no_q6k && sass == SLM_SASS_MM_Q6K_HMMA_B1) return -1;
     if (g_fk.no_q6k_b1s && sass == SLM_SASS_MM_Q6K_HMMA_B1S) return -1;
     if (g_fk.no_b64 && (sass == SLM_SASS_MM_Q4K_HMMA_BS || sass == SLM_SASS_MM_Q6K_HMMA_BS)) return -1;
@@ -1982,6 +2032,40 @@ static void test_profile_reads_without_the_lock(void)
     pmm_free_pages(w, wp);
 }
 
+/* #1166: the 44 KB matmul's launch gets the shared memory configuration, and
+ * loses it when the launch becomes another kernel's, as opcheck does. Every
+ * kernel's bits: test_prog_sm_config_per_kernel in
+ * host-tools/gsp-harness/test_ga10b_bringup.c. */
+static void test_sm_config_of_the_44kb_matmul(void)
+{
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_out o;
+    open_built(w, &o);
+    TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 0));
+
+    struct slm_prog_op op = {
+        .kernel = SLM_PROG_K_MM_Q4K, .rows = 64, .dim = { 1536, 8960 },
+        .ptr = { 0x100, 0x200, 0x300 },
+    };
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
+    TEST_ASSERT_EQUAL_HEX32(17u | (34u << 8) | (42u << 16), slm_prog_sm_config(o.handle, 0, 0));
+    TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 1));
+    op.kernel = SLM_PROG_K_MM_Q6K;      /* 24 KB */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
+    TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 0));
+
+    /* No such launch, shape or session. */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(o.handle, 0, 2));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(o.handle, 7, 0));
+    slm_prog_close(o.handle);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(o.handle, 0, 0));
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
 /* Review suggestion: the step deadline counted the time submit spent waiting
  * for the dispatch lock, so a step queued behind another GPU consumer could
  * time out (and kill its session) with the GPU never late. */
@@ -2104,6 +2188,65 @@ static void test_gqa_falls_back_to_w8_without_hmma_sass(void)
     g_fk.no_gqa_hmma = true;
     g_fk.no_gqa_w8 = true;
     TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_NO_KERNEL, slm_prog_add(o.handle, 0, &g));
+    slm_prog_close(o.handle);
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
+/* #1166: every shape benched on the board, at the row counts benched, takes the
+ * kernel that replaced bs. */
+static void test_prefill_matmul_takes_the_faster_kernel(void)
+{
+    static const struct { uint32_t k, n; bool q6; } shape[] = {
+        { 1536, 8960, false }, { 1536, 1536, false }, { 8960, 1536, false },
+        { 2048, 512, false },  { 2048, 8192, false }, { 2048, 2048, false },
+        { 8192, 2048, false }, { 8960, 1536, true },  { 8192, 2048, true },
+        { 2048, 512, true },
+    };
+    static const uint32_t rows[] = { 9, 16, 24, 40, 64 };
+    for (unsigned i = 0; i < sizeof(shape) / sizeof(shape[0]); i++) {
+        struct slm_prog_op op = {
+            .kernel = shape[i].q6 ? SLM_PROG_K_MM_Q6K : SLM_PROG_K_MM_Q4K,
+            .dim = { shape[i].k, shape[i].n }, .ptr = { 0x100, 0x200, 0x300 },
+        };
+        uint32_t want = shape[i].q6 ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_AHEAD;
+        for (unsigned r = 0; r < sizeof(rows) / sizeof(rows[0]); r++) {
+            op.rows = rows[r];
+            TEST_ASSERT_EQUAL_UINT32(want, (uint32_t)slm_prog_op_sass(&op));
+        }
+    }
+}
+
+/* #1166: an older operator library, as for GQA above: the op runs on bs, and no
+ * kernel at all is refused. */
+static void test_prefill_matmul_falls_back_to_bs(void)
+{
+    static const struct { uint32_t kernel, bs16, bs; } fmt[] = {
+        { SLM_PROG_K_MM_Q4K, SLM_SASS_MM_Q4K_HMMA_AHEAD, SLM_SASS_MM_Q4K_HMMA_BS },
+        { SLM_PROG_K_MM_Q6K, SLM_SASS_MM_Q6K_HMMA_BS16, SLM_SASS_MM_Q6K_HMMA_BS },
+    };
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_args a = open_args(w);
+    struct slm_prog_open_out o;
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_open(&a, &o));
+    for (unsigned i = 0; i < 2u; i++) {
+        struct slm_prog_op op = {
+            .kernel = fmt[i].kernel, .rows = 64, .dim = { 2048, 2048 },
+            .ptr = { 0x100, 0x200, 0x300 },
+        };
+        g_fk.no_bs16 = false;
+        g_fk.no_b64 = false;
+        TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &op) >= 0);
+        TEST_ASSERT_EQUAL_UINT32(fmt[i].bs16, g_fk.last_sass);
+        g_fk.no_bs16 = true;
+        TEST_ASSERT_TRUE(slm_prog_add(o.handle, 0, &op) >= 0);
+        TEST_ASSERT_EQUAL_UINT32(fmt[i].bs, g_fk.last_sass);
+        g_fk.no_b64 = true;
+        TEST_ASSERT_EQUAL_INT(SLM_PROG_ERR_NO_KERNEL, slm_prog_add(o.handle, 0, &op));
+    }
     slm_prog_close(o.handle);
     fake_down();
     pmm_free_pages(w, wp);
@@ -2824,10 +2967,13 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_two_sessions_never_overlap);
     RUN_TEST(test_cache_ops_never_skipped_while_another_step_runs);
     RUN_TEST(test_profile_reads_without_the_lock);
+    RUN_TEST(test_sm_config_of_the_44kb_matmul);
     RUN_TEST(test_deadline_starts_at_the_doorbell);
     RUN_TEST(test_prog_barrier_cap);
     RUN_TEST(test_kernel_lookup_and_batch);
     RUN_TEST(test_gqa_falls_back_to_w8_without_hmma_sass);
+    RUN_TEST(test_prefill_matmul_takes_the_faster_kernel);
+    RUN_TEST(test_prefill_matmul_falls_back_to_bs);
     RUN_TEST(test_q6k_falls_back_to_b1_without_b1s_sass);
     RUN_TEST(test_vm_oplib_write_during_program_build);
     RUN_TEST(test_vm_program_build_during_oplib_write);

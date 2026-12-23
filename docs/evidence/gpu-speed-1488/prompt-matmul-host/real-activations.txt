@@ -1,0 +1,77 @@
+Real inputs of the prefill matmuls with N > 256 (#1166), 2026-12-22, host.
+
+How: a temporary dump in matmul_quant_rows (runtime/src/inference/
+ops_transformer.rs, not committed) on main at 50548717 wrote the FP16 x of every
+quantised matmul on the CPU path, one token at a time, for the first 128 tokens
+of the 512-token benchmark prompt, Q4_K_M files of both models. RMS is over one
+row of x; "kernel" is the choice of mm_bs16_wins for 9 to 64 rows.
+Tokens count from 0.
+
+Qwen2.5-1.5B 128 tokens
+  tensor       type  K x N         kernel   rows   RMS min     (token,layer)  1%        median    max |x|
+  attn_q       q4k  1536 x 1536  bs       3584   1.182e-01  (0,4)     4.066e-01 8.880e-01 29.1
+  attn_output  q4k  1536 x 1536  bs       3584   8.151e-02  (0,2)     1.278e-01 3.280e-01 20.4
+  ffn_gate     q4k  1536 x 8960  bs       3584   3.041e-01  (72,0)     3.809e-01 6.822e-01 60.6
+  ffn_up       q4k  1536 x 8960  bs       3584   3.041e-01  (72,0)     3.809e-01 6.822e-01 60.6
+  ffn_down     q6k  8960 x 1536  bs16     1792   5.990e-02  (72,0)     1.223e-01 2.312e-01 324
+  ffn_down     q4k  8960 x 1536  bs       1792   8.384e-02  (0,14)     1.351e-01 2.921e-01 726
+
+Llama-3.2-1B 128 tokens
+  tensor       type  K x N         kernel   rows   RMS min     (token,layer)  1%        median    max |x|
+  attn_q       q4k  2048 x 2048  bs16     2048   1.014e-01  (0,1)     1.954e-01 4.907e-01 14.7
+  attn_k       q4k  2048 x 512   bs       2048   1.014e-01  (0,1)     1.954e-01 4.907e-01 14.7
+  attn_v       q6k  2048 x 512   bs16     1024   1.014e-01  (0,1)     1.947e-01 4.739e-01 14.7
+  attn_output  q4k  2048 x 2048  bs16     2048   1.271e-02  (71,0)     1.790e-02 7.807e-02 3.61
+  ffn_gate     q4k  2048 x 8192  bs16     2048   1.230e-01  (70,0)     1.466e-01 3.175e-01 18.5
+  ffn_up       q4k  2048 x 8192  bs16     2048   1.230e-01  (70,0)     1.466e-01 3.175e-01 18.5
+  ffn_down     q6k  8192 x 2048  bs16     1024   7.394e-03  (70,0)     1.002e-02 4.654e-02 1.14e+03
+  attn_v       q4k  2048 x 512   bs       1024   1.015e-01  (0,2)     3.882e-01 5.194e-01 14.1
+  ffn_down     q4k  8192 x 2048  bs16     1024   1.541e-02  (0,2)     2.108e-02 4.806e-02 7.53
+
+For each tensor kind that takes _bs16: the 64-token window and layer with the
+smallest row RMS, its real x and the first 64 rows of its real weights, through
+mm_bs16_emu_test --x (ab659873: the first version of _bs16).
+
+Qwen2.5-1.5B
+## blk.0.ffn_down.weight tokens 64-127, smallest row RMS 5.990e-02, median |x| 4.81e-02
+  fixed     bs       q6k K 8960 N 64 B 64 nw 4 real f32             max_err 1.09e-06 (3.6e-06 of rms, 2.9e-06 of its row's) at b 53 n 58, 0 over: PASS
+  fixed     bs16     q6k K 8960 N 64 B 64 nw 4 real f32             max_err 8.59e-07 (2.8e-06 of rms, 3.0e-06 of its row's) at b 30 n 11, 0 over: PASS
+  ab659873  bs       q6k K 8960 N 64 B 64 nw 4 real f32             max_err 1.09e-06 (3.6e-06 of rms, 2.9e-06 of its row's) at b 53 n 58, 0 over: PASS
+  ab659873  bs16     q6k K 8960 N 64 B 64 nw 4 real f32             max_err 8.57e-07 (2.8e-06 of rms, 3.5e-06 of its row's) at b 19 n 26, 0 over: PASS
+
+Llama-3.2-1B
+## blk.1.attn_q.weight tokens 0-63, smallest row RMS 1.014e-01, median |x| 1.67e-01
+  fixed     bs       q4k K 2048 N 64 B 64 nw 4 real f32             max_err 3.86e-06 (2.4e-06 of rms, 2.1e-06 of its row's) at b 16 n 44, 0 over: PASS
+  fixed     bs16     q4k K 2048 N 64 B 64 nw 4 real f32             max_err 2.55e-06 (1.6e-06 of rms, 1.5e-06 of its row's) at b 28 n 44, 0 over: PASS
+  ab659873  bs       q4k K 2048 N 64 B 64 nw 4 real f32             max_err 3.86e-06 (2.4e-06 of rms, 2.1e-06 of its row's) at b 16 n 44, 0 over: PASS
+  ab659873  bs16     q4k K 2048 N 64 B 64 nw 4 real f32             max_err 2.55e-06 (1.6e-06 of rms, 1.5e-06 of its row's) at b 28 n 44, 0 over: PASS
+## blk.1.attn_v.weight tokens 0-63, smallest row RMS 1.014e-01, median |x| 1.67e-01
+  fixed     bs       q6k K 2048 N 64 B 64 nw 4 real f32             max_err 4.74e-07 (2.8e-06 of rms, 2.4e-06 of its row's) at b 54 n 47, 0 over: PASS
+  fixed     bs16     q6k K 2048 N 64 B 64 nw 4 real f32             max_err 3.14e-07 (1.8e-06 of rms, 3.0e-06 of its row's) at b 15 n 45, 0 over: PASS
+  ab659873  bs       q6k K 2048 N 64 B 64 nw 4 real f32             max_err 4.74e-07 (2.8e-06 of rms, 2.4e-06 of its row's) at b 54 n 47, 0 over: PASS
+  ab659873  bs16     q6k K 2048 N 64 B 64 nw 4 real f32             max_err 3.14e-07 (1.8e-06 of rms, 1.6e-05 of its row's) at b 15 n 45, 0 over: PASS
+## blk.0.attn_output.weight tokens 64-127, smallest row RMS 1.271e-02, median |x| 4.10e-03
+  fixed     bs       q4k K 2048 N 64 B 64 nw 4 real f32             max_err 5.67e-08 (4.3e-06 of rms, 3.0e-06 of its row's) at b 52 n 52, 0 over: PASS
+  fixed     bs16     q4k K 2048 N 64 B 64 nw 4 real f32             max_err 3.44e-08 (2.6e-06 of rms, 1.8e-06 of its row's) at b 52 n 52, 0 over: PASS
+  ab659873  bs       q4k K 2048 N 64 B 64 nw 4 real f32             max_err 5.67e-08 (4.3e-06 of rms, 3.0e-06 of its row's) at b 52 n 52, 0 over: PASS
+  ab659873  bs16     q4k K 2048 N 64 B 64 nw 4 real f32             max_err 4.93e-07 (3.7e-05 of rms, 3.4e-05 of its row's) at b 14 n 29, 0 over: PASS
+## blk.0.ffn_gate.weight tokens 64-127, smallest row RMS 1.230e-01, median |x| 1.08e-01
+  fixed     bs       q4k K 2048 N 64 B 64 nw 4 real f32             max_err 3.78e-07 (1.8e-06 of rms, 1.5e-06 of its row's) at b 55 n 43, 0 over: PASS
+  fixed     bs16     q4k K 2048 N 64 B 64 nw 4 real f32             max_err 4.56e-07 (2.2e-06 of rms, 1.7e-06 of its row's) at b 45 n 43, 0 over: PASS
+  ab659873  bs       q4k K 2048 N 64 B 64 nw 4 real f32             max_err 3.78e-07 (1.8e-06 of rms, 1.5e-06 of its row's) at b 55 n 43, 0 over: PASS
+  ab659873  bs16     q4k K 2048 N 64 B 64 nw 4 real f32             max_err 6.94e-07 (3.3e-06 of rms, 3.1e-06 of its row's) at b 45 n 43, 0 over: PASS
+## blk.0.ffn_up.weight tokens 64-127, smallest row RMS 1.230e-01, median |x| 1.08e-01
+  fixed     bs       q4k K 2048 N 64 B 64 nw 4 real f32             max_err 2.34e-07 (1.7e-06 of rms, 2.0e-06 of its row's) at b 52 n 33, 0 over: PASS
+  fixed     bs16     q4k K 2048 N 64 B 64 nw 4 real f32             max_err 1.53e-07 (1.1e-06 of rms, 1.2e-06 of its row's) at b 59 n 56, 0 over: PASS
+  ab659873  bs       q4k K 2048 N 64 B 64 nw 4 real f32             max_err 2.34e-07 (1.7e-06 of rms, 2.0e-06 of its row's) at b 52 n 33, 0 over: PASS
+  ab659873  bs16     q4k K 2048 N 64 B 64 nw 4 real f32             max_err 3.83e-07 (2.7e-06 of rms, 3.7e-06 of its row's) at b 4 n 40, 0 over: PASS
+## blk.2.ffn_down.weight tokens 0-63, smallest row RMS 1.541e-02, median |x| 9.45e-03
+  fixed     bs       q4k K 8192 N 64 B 64 nw 4 real f32             max_err 1.28e-07 (3.1e-06 of rms, 2.9e-06 of its row's) at b 8 n 58, 0 over: PASS
+  fixed     bs16     q4k K 8192 N 64 B 64 nw 4 real f32             max_err 1.15e-07 (2.8e-06 of rms, 2.5e-06 of its row's) at b 23 n 57, 0 over: PASS
+  ab659873  bs       q4k K 8192 N 64 B 64 nw 4 real f32             max_err 1.28e-07 (3.1e-06 of rms, 2.9e-06 of its row's) at b 8 n 58, 0 over: PASS
+  ab659873  bs16     q4k K 8192 N 64 B 64 nw 4 real f32             max_err 1.10e-06 (2.7e-05 of rms, 3.3e-05 of its row's) at b 5 n 29, 0 over: PASS
+## blk.0.ffn_down.weight tokens 64-127, smallest row RMS 7.394e-03, median |x| 3.59e-03
+  fixed     bs       q6k K 8192 N 64 B 64 nw 4 real f32             max_err 2.08e-07 (6.9e-06 of rms, 4.1e-06 of its row's) at b 53 n 46, 0 over: PASS
+  fixed     bs16     q6k K 8192 N 64 B 64 nw 4 real f32             max_err 1.59e-07 (5.3e-06 of rms, 4.8e-06 of its row's) at b 48 n 18, 0 over: PASS
+  ab659873  bs       q6k K 8192 N 64 B 64 nw 4 real f32             max_err 2.08e-07 (6.9e-06 of rms, 4.1e-06 of its row's) at b 53 n 46, 0 over: PASS
+  ab659873  bs16     q6k K 8192 N 64 B 64 nw 4 real f32             max_err 8.32e-07 (2.8e-05 of rms, 6.7e-05 of its row's) at b 26 n 18, 0 over: PASS
