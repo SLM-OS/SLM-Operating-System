@@ -63,13 +63,21 @@ A script started from a telnet or SSH session ends when the client disconnects
 `slm.try_getc()` and `slm.sleep()` raise `session closed`, and
 `slm.read_line()` returns `nil`. After that second every Lua instruction raises
 `session closed`, so a script that catches the error, or never reads input,
-ends too. Not interrupted are a call that is
-running in C code (a model prompt ends by itself on a disconnect) and a `__gc`
-finalizer. A session's task that was pinned to a CPU other than 0 with
-`slm.task_pin()` ends at its next `slm.try_getc()` or `slm.sleep()` only.
+ends too. Not interrupted are a call that is running in C code (a model prompt
+ends by itself on a disconnect) and a `__gc` finalizer. A session's task that
+was pinned to a CPU other than 0 with `slm.task_pin()` ends at its next
+`slm.try_getc()` or `slm.sleep()` only.
 
-To outlive the client, work has to run in a Lua task: one started with
-`slm.task_create()` belongs to no session and goes on.
+Work that should outlive the session has to run in a Lua task, started with
+`slm.task_create()` from `lua-admin`. It belongs to no session, so it goes on
+after the client disconnects, and `slm.sleep()` does not raise in it:
+
+```
+slmos> lua-admin -e "print(slm.task_create('uptime_pub', function() while true do slm.msg_publish('/lua/uptime', tostring(slm.uptime())) slm.sleep(10000) end end))"
+```
+
+This prints the task's id and publishes the uptime every 10 s until
+`kill <id>` ends the task.
 
 ## Language environment
 

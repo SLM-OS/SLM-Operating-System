@@ -1085,9 +1085,11 @@ void lua_slm_session_end(lua_State *L)
     lua_session_set(L, NULL);
 }
 
-/* Start the grace period (once) and set the hook. */
-static void lua_session_arm(struct lua_state_slot *slot)
+/* Start the grace period (once) and set the hook. The state's task must be
+ * the caller, or be stopped (sched_call_while_stopped). */
+static void lua_session_arm(void *arg)
 {
+    struct lua_state_slot *slot = arg;
     if (slot->closed_at == 0) {
         slot->closed_at = timer_get_count() | 1u;
     }
@@ -1095,8 +1097,8 @@ static void lua_session_arm(struct lua_state_slot *slot)
 }
 
 /* The error for a binding that finds its session closed. It also sets the
- * hook, from the script's own task: net_poll() leaves a task alone that was
- * moved off its CPU. */
+ * hook, from the script's own task: net_poll() does not reach a task that was
+ * pinned to another CPU. */
 static int lua_session_closed_error(lua_State *L)
 {
     struct lua_state_slot *slot = lua_state_slot_from_state(L);
@@ -1130,15 +1132,16 @@ static void lua_session_sleep(lua_State *L, uint32_t ms)
 
 /*
  * Runs in net_poll()'s task on CPU 0, where every remote session's task is
- * pinned too. So the script is never running at this moment, only stopped
- * between two of its instructions, as by a signal, and lua_sethook() may be
- * called from a signal handler. With IRQs masked here it cannot go on before
- * the hook is set. The state cannot be closed meanwhile: session_io is
+ * pinned too. The hook is set only while the session's task waits in this
+ * CPU's run queue, with the queue locked, so that it can't run anywhere: a
+ * running script would change the call list that lua_sethook() walks. The
+ * script is then stopped as by a signal, and lua_sethook() may be called from
+ * a signal handler. The state cannot be closed meanwhile: session_io is
  * cleared under this lock before lua_slm_close().
  *
- * A task that somebody pinned to another CPU (slm.task_pin) can be running
- * this instant: lua_sethook() would walk a call list that it is changing. It
- * is left alone, and ends at its next slm.try_getc() or slm.sleep().
+ * Not reached are a task that sleeps (a later poll finds it queued) and one
+ * that somebody pinned to another CPU (slm.task_pin). The latter ends at its
+ * next slm.try_getc() or slm.sleep().
  *
  * Repeated on each poll: the stopped script can be just about to clear the
  * trap flag that lua_sethook() sets.
@@ -1146,15 +1149,12 @@ static void lua_session_sleep(lua_State *L, uint32_t ms)
 void lua_slm_poll_closed_sessions(void)
 {
     if (lua_session_runs == 0) return;
-    const uint32_t cpu = cpu_id();
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
     for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
         struct lua_state_slot *slot = &lua_state_slots[i];
         struct shell_io *io = slot->session_io;
         if (!io || io->is_open(io)) continue;
-        const struct task *t = slot->session_task;
-        if (t->cpu_affinity != cpu || t->assigned_cpu != cpu) continue;
-        lua_session_arm(slot);
+        (void)sched_call_while_stopped(slot->session_task, lua_session_arm, slot);
     }
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }

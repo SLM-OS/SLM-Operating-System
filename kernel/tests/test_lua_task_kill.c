@@ -1889,6 +1889,113 @@ static void test_session_closed_other_cpu(void)
     TEST_ASSERT_TRUE_MESSAGE(ended1, "the script went on (#1695)");
 }
 
+/* sched_call_while_stopped(), which keeps the session's task from running
+ * while net_poll() sets the hook. */
+static struct task *volatile ws_target;
+static volatile uint32_t ws_count;      /* counted up by the target */
+static volatile int ws_in_call;
+static volatile bool ws_stop, ws_mover_ready, ws_mover_done, ws_target_done;
+static uint32_t ws_ran_in_call;
+
+static void ws_counter(void *arg)
+{
+    (void)arg;
+    while (!ws_stop) {
+        ws_count++;
+        lk_relax();
+    }
+    ws_target_done = true;
+}
+
+/* On CPU 1: pins the target to its own CPU once the call has begun, and
+ * ends, so that the target can run there at once. */
+static void ws_mover(void *arg)
+{
+    (void)arg;
+    ws_mover_ready = true;
+    while (!__atomic_load_n(&ws_in_call, __ATOMIC_ACQUIRE) && !ws_stop) {
+        lk_relax();
+    }
+    (void)sched_set_task_affinity(ws_target, 1);
+    ws_mover_done = true;
+}
+
+static void ws_call(void *arg)
+{
+    (void)arg;
+    const uint32_t before = ws_count;
+    __atomic_store_n(&ws_in_call, 1, __ATOMIC_RELEASE);
+    const uint64_t end = timer_get_count() + timer_get_frequency() / 50u;
+    while (timer_get_count() < end) {
+        lk_relax();
+    }
+    ws_ran_in_call = ws_count - before;
+}
+
+static void ws_note(void *arg)
+{
+    *(bool *)arg = true;
+}
+
+static void test_session_closed_task_stopped(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    TEST_ASSERT_TRUE_MESSAGE(cpu_id() == 0, "the test runs on CPU 0");
+    ws_count = 0;
+    ws_in_call = 0;
+    ws_ran_in_call = 0;
+    ws_stop = ws_mover_ready = ws_mover_done = ws_target_done = false;
+
+    bool self = false;
+    const bool self_ret = sched_call_while_stopped(task_current(), ws_note, &self);
+
+    struct task *t = task_create("ws_count", ws_counter, NULL);
+    TEST_ASSERT_NOT_NULL(t);
+    t->cpu_affinity = 0;
+    ws_target = t;
+    bool unqueued = false;
+    const bool unqueued_ret = sched_call_while_stopped(t, ws_note, &unqueued);
+
+    const uint32_t own_affinity = task_current()->cpu_affinity;
+    (void)sched_set_task_affinity(task_current(), 0);   /* stay on CPU 0 */
+    struct task *m = task_create("ws_mover", ws_mover, NULL);
+    if (m) {
+        m->cpu_affinity = 1;
+        scheduler_add_task(m);
+        (void)test_wait_flag("ws mover", &ws_mover_ready, 5000000u);
+    }
+    /* Masked until the target runs on CPU 1: a task that runs here when it is
+     * pinned to CPU 1 stays here. */
+    irq_flags_t flags = irq_save();
+    scheduler_add_task(t);
+    const bool called = sched_call_while_stopped(t, ws_call, NULL);
+    const uint32_t ran = ws_ran_in_call;
+    const uint32_t c0 = ws_count;
+    const uint64_t end = timer_get_count() + 5u * timer_get_frequency();
+    while ((!ws_mover_done || ws_count == c0) && timer_get_count() < end) {
+        lk_relax();
+    }
+    const bool runs = ws_mover_done && ws_count != c0;
+    bool other = false;
+    const bool other_ret = sched_call_while_stopped(t, ws_note, &other);
+    irq_restore(flags);
+    (void)sched_set_task_affinity(task_current(), own_affinity);
+    ws_stop = true;
+    (void)test_wait_flag("ws target", &ws_target_done, 5000000u);
+
+    uart_printf("  session-closed stopped: self=%d unqueued=%d called=%d ran=%u "
+                "moved=%d other=%d\n", self, unqueued, called, ran, runs, other);
+    TEST_ASSERT_NOT_NULL(m);
+    TEST_ASSERT_TRUE(self && self_ret);
+    TEST_ASSERT_FALSE(unqueued || unqueued_ret);
+    TEST_ASSERT_TRUE_MESSAGE(called, "not called for a task queued here");
+    TEST_ASSERT_TRUE_MESSAGE(ran == 0, "the task ran during the call (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(runs, "the re-pinned task did not run on CPU 1");
+    TEST_ASSERT_FALSE_MESSAGE(other || other_ret, "called for a task on CPU 1");
+}
+
 /* A Lua task belongs to no session: started from a script whose client then
  * goes away, it goes on, with slm.sleep() and without. */
 static void test_session_closed_lua_task_goes_on(void)
@@ -1981,6 +2088,7 @@ int test_suite_lua_task_kill(void)
     RUN_TEST(test_session_closed_only_that_one);
     RUN_TEST(test_session_closed_other_cpu);
     sc_cpu = 0;
+    RUN_TEST(test_session_closed_task_stopped);
     RUN_TEST(test_session_closed_lua_task_goes_on);
     lk_close_all();
     /* Last: a failure here can leave the shell lock held. */
