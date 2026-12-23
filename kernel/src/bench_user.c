@@ -108,6 +108,7 @@ static struct {
     uint32_t next_probe;
     uint32_t made[2][SYS_UB_LIMIT + 1u];    /* each task's calls of each number */
     uint32_t cpus_seen[2];
+    uint32_t switches_seen[2];
     uint32_t calls_so_far;                  /* of both, except SYS_UB_MARK */
     uint32_t n_marks;                       /* time stamps in `marks` */
     struct bench_user_stamp marks[UB_STAMPS];
@@ -159,6 +160,7 @@ void bench_user_saw(uint64_t sysno)
             const uint64_t nr = sysno < SYS_UB_LIMIT ? sysno : SYS_UB_LIMIT;
             (void)__atomic_fetch_add(&ub.made[who][nr], 1, __ATOMIC_RELAXED);
             (void)__atomic_fetch_or(&ub.cpus_seen[who], 1u << cpu_id(), __ATOMIC_RELAXED);
+            ub.switches_seen[who] = (uint32_t)t->switches;
             if (sysno != SYS_UB_MARK) {
                 (void)__atomic_fetch_add(&ub.calls_so_far, 1, __ATOMIC_RELAXED);
             }
@@ -177,18 +179,23 @@ uint32_t bench_user_cpus_seen(uint32_t who)
     return __atomic_load_n(&ub.cpus_seen[who], __ATOMIC_ACQUIRE);
 }
 
+uint32_t bench_user_switches_seen(uint32_t who)
+{
+    return ub.switches_seen[who];
+}
+
 const struct bench_user_stamp *bench_user_stamps(uint32_t *n)
 {
     *n = ub.n_marks;
     return ub.marks;
 }
 
-/* The counter, not read earlier or later than the code around it says. */
+/* The counter that CNTFRQ_EL0 gives the rate of, read without the timer driver
+ * and not earlier or later than the code around it says. */
 static uint64_t ub_count_in_order(void)
 {
-    __asm__ volatile("isb" : : : "memory");
-    const uint64_t now = timer_get_count();
-    __asm__ volatile("isb" : : : "memory");
+    uint64_t now;
+    __asm__ volatile("isb\n mrs %0, cntpct_el0\n isb" : "=r"(now) : : "memory");
     return now;
 }
 
@@ -503,6 +510,9 @@ static int64_t ub_sys_planned(struct trap_frame *f)
     for (uint64_t w = 0; w < len / 8u; w++) {
         UB_COUNT(planned_right, buf[w] == UB_PATTERN(UB_SYSCALL_I, w));
     }
+    if ((bench_user_test_faults & BENCH_USER_T_BAD_REQUEST) && ub.calls == UB_FAULT_AT) {
+        buf[0] ^= 1u;
+    }
 #endif
     /* Shows the EL0 side that its first and last word arrived; test kernels
      * check the others above. */
@@ -813,6 +823,7 @@ static bool ub_acquire(void)
     ub.probes = NULL;
     memset(ub.made, 0, sizeof(ub.made));
     memset(ub.cpus_seen, 0, sizeof(ub.cpus_seen));
+    memset(ub.switches_seen, 0, sizeof(ub.switches_seen));
     ub.calls_so_far = 0;
     ub.n_marks = 0;
     memset(&ub.work, 0, sizeof(ub.work));

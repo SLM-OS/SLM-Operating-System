@@ -230,7 +230,8 @@ void user_bench_probe_main(void *arg);
 int bench_user_probe_run(struct bench_user_probe *probes, uint32_t n,
                          uint32_t timeout_ms);
 
-/* Faults the tests inject into the IPC run. */
+/* Faults the tests inject into a run. BAD_REQUEST also changes a word that one
+ * SYS_UB_PLANNED copied, and so its result. */
 #define BENCH_USER_T_DROP_REPLY     1u  /* the server's replies are lost */
 #define BENCH_USER_T_NO_STOP        2u  /* a timed-out run does not wake its tasks */
 #define BENCH_USER_T_BAD_REQUEST    4u  /* the last word of one request changes */
@@ -251,6 +252,7 @@ void bench_user_saw(uint64_t sysno);
  * (who 1) made. SYS_UB_LIMIT stands for every number from there on. */
 uint32_t bench_user_calls_made(uint32_t who, uint32_t sysno);
 uint32_t bench_user_cpus_seen(uint32_t who);        /* bit n: a call was made on CPU n */
+uint32_t bench_user_switches_seen(uint32_t who);    /* times switched in, at its last call */
 
 /* One time stamp of a run: SYS_UB_MARK, or the entry of a client's `call`. */
 struct bench_user_stamp {

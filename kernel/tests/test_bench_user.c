@@ -395,6 +395,10 @@ static void check_syscall_run(uint32_t v, uint32_t cpu, uint32_t calls,
     /* Every word, not only the two that the program itself checks. */
     TEST_ASSERT_EQUAL_UINT64((uint64_t)sys_want[v].bytes / 8u * made,
                              bench_user_work_done().planned_right);
+    if (v == BENCH_USER_YIELD) {    /* its line says "none ready" */
+        TEST_ASSERT_TRUE_MESSAGE(bench_user_switches_seen(0) < made / 4u,
+                                 "SYS_YIELD switched to another task");
+    }
     check_batch_stamps(calls, batches, f);
 }
 
@@ -594,8 +598,21 @@ static void test_ubench_calls_refuse_other_tasks(void)
 
 /* ---- Runs that must fail ---- */
 
-static void test_ubench_ipc_changed_payload_is_an_error(void)
+/* One of 15 calls returns a wrong value. */
+static void check_wrong_result_is_an_error(void)
 {
+    struct bench_user_sys_result s;
+    bench_user_test_faults = BENCH_USER_T_BAD_REQUEST;
+    const int rc = bench_user_syscall_run(bench_cpu(), BENCH_USER_PLANNED_256, 5, 3,
+                                          TIMEOUT_MS, &s);
+    bench_user_test_faults = 0;
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_SHORT, rc);
+    TEST_ASSERT_EQUAL_UINT64(1, s.bad_returns);
+}
+
+static void test_ubench_changed_payload_is_an_error(void)
+{
+    check_wrong_result_is_an_error();
     struct bench_user_ipc_result r;
     for (uint32_t m = 0; m < BENCH_USER_IPC_MODES; m++) {
         const enum bench_user_ipc_mode mode = (enum bench_user_ipc_mode)m;
@@ -606,28 +623,6 @@ static void test_ubench_ipc_changed_payload_is_an_error(void)
         TEST_ASSERT_EQUAL_INT(BENCH_ERR_SHORT, rc);
         TEST_ASSERT_EQUAL_INT64(UB_E_PAYLOAD, r.status[0]);
     }
-}
-
-/* Tasks really pinned to the next CPU: a figure for the stated one is wrong. */
-static void test_ubench_wrong_cpu_is_an_error(void)
-{
-    if (cpu_count < 2) {
-        TEST_IGNORE_MESSAGE("needs 2 CPUs");
-    }
-    struct bench_user_ipc_result r;
-    struct bench_user_sys_result s;
-    for (uint32_t m = 0; m < BENCH_USER_IPC_MODES; m++) {
-        int rc = ipc_run_with_fault(BENCH_USER_T_WRONG_CPU,
-                                    (enum bench_user_ipc_mode)m, TIMEOUT_MS, &r);
-        TEST_ASSERT_EQUAL_INT(BENCH_USER_ERR_CPU, rc);
-        /* Every call of both, the two that end them included. */
-        TEST_ASSERT_TRUE(r.wrong_cpu[0] >= r.requests);
-        TEST_ASSERT_TRUE(r.wrong_cpu[1] >= r.server_received);
-    }
-    bench_user_test_faults = BENCH_USER_T_WRONG_CPU;
-    int rc = bench_user_syscall_run(bench_cpu(), BENCH_USER_NULL, 5, 3, TIMEOUT_MS, &s);
-    bench_user_test_faults = 0;
-    TEST_ASSERT_EQUAL_INT(BENCH_USER_ERR_CPU, rc);
 }
 
 /* Both tasks blocked for good: a timed-out run wakes them, or ends them. */
@@ -897,6 +892,7 @@ struct want_run {
     uint32_t cpu, server_cpu;
     uint32_t count;             /* calls per batch, or timed round trips */
     struct figures f;
+    uint32_t switched_in[2];
 };
 
 static struct {
@@ -910,6 +906,8 @@ static void note_run(void)
 {
     TEST_ASSERT_TRUE_MESSAGE(verb.made < verb.n, "more runs than expected");
     struct want_run *w = &verb.run[verb.made++];
+    w->switched_in[0] = bench_user_switches_seen(0);
+    w->switched_in[1] = bench_user_switches_seen(1);
     if (w->ipc) {
         check_ipc_run((enum bench_user_ipc_mode)w->which, w->bytes, w->cpu,
                       w->server_cpu, w->count, &w->f);
@@ -1053,6 +1051,9 @@ static void expect_trips(uint32_t client, uint32_t server, uint32_t trips, uint3
         TEST_ASSERT_EQUAL_INT('/', *rest);
         const uint64_t server_in = number_at(rest + 1, &rest);
         TEST_ASSERT_EQUAL_STRING(")", rest);
+        /* One more if the task lost the CPU inside its last call. */
+        TEST_ASSERT_TRUE(client_in - w->switched_in[0] <= 1u);
+        TEST_ASSERT_TRUE(server_in - w->switched_in[1] <= 1u);
         if (server == client) {
             TEST_ASSERT_TRUE(client_in >= 32u + trips + 1u);
             TEST_ASSERT_TRUE(server_in >= 32u + trips + 1u);
@@ -1141,6 +1142,67 @@ static void test_ubench_arguments_choose_what_runs(void)
     }
 }
 
+/* A run that failed prints why, and neither a figure nor a verdict. */
+static void check_failures_print_no_figure(void)
+{
+    static const char why[] = "FAILED: a task did not run on its stated CPU";
+    static const char *const how[] = {
+        "receive + reply   ", "reply_wait        ", "reply_wait, plain ",
+    };
+    const uint32_t cpu = bench_cpu();
+    const char *rest;
+    struct shell_session *s = capture_begin();
+    TEST_ASSERT_NOT_NULL(s);
+    bench_user_test_faults = BENCH_USER_T_WRONG_CPU;
+    const int rc_calls = run_verb(4, "syscall", "0", "20", NULL);
+    const int rc_trips = run_verb(5, "ipc", "same", "20", "64");
+    bench_user_test_faults = 0;
+    capture_end(s);
+    TEST_ASSERT_EQUAL_INT(1, rc_calls);
+    TEST_ASSERT_EQUAL_INT(1, rc_trips);
+
+    expect_rule();
+    EXPECT_START(rest, "System call from EL0 and back, 20 calls per batch");
+    expect_cpu(0);
+    for (uint32_t v = 0; v < 5; v++) {
+        EXPECT_LINE("%.28s%s", sys_want[v].line, why);
+    }
+    expect_rule();
+    EXPECT_START(rest, "Round trip between two EL0 tasks, client CPU ");
+    expect_cpu(cpu);
+    EXPECT_START(rest, "  receive + reply: ");
+    EXPECT_START(rest, "  reply_wait: ");
+    for (uint32_t m = 0; m < 3; m++) {
+        EXPECT_LINE("   64 bytes, %s%s", how[m], why);
+        EXPECT_START(rest, "    requests 53, received 53, switched in ");
+    }
+    expect_ssb(cpu);
+    TEST_ASSERT_EQUAL_STRING("", out.next);
+}
+
+/* Tasks really pinned to the next CPU: a figure for the stated one is wrong. */
+static void test_ubench_wrong_cpu_is_an_error(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    struct bench_user_ipc_result r;
+    struct bench_user_sys_result s;
+    for (uint32_t m = 0; m < BENCH_USER_IPC_MODES; m++) {
+        int rc = ipc_run_with_fault(BENCH_USER_T_WRONG_CPU,
+                                    (enum bench_user_ipc_mode)m, TIMEOUT_MS, &r);
+        TEST_ASSERT_EQUAL_INT(BENCH_USER_ERR_CPU, rc);
+        /* Every call of both, the two that end them included. */
+        TEST_ASSERT_TRUE(r.wrong_cpu[0] >= r.requests);
+        TEST_ASSERT_TRUE(r.wrong_cpu[1] >= r.server_received);
+    }
+    bench_user_test_faults = BENCH_USER_T_WRONG_CPU;
+    int rc = bench_user_syscall_run(bench_cpu(), BENCH_USER_NULL, 5, 3, TIMEOUT_MS, &s);
+    bench_user_test_faults = 0;
+    TEST_ASSERT_EQUAL_INT(BENCH_USER_ERR_CPU, rc);
+    check_failures_print_no_figure();
+}
+
 /* Just below, at and just above each limit, for one figure and for the mean
  * of many: 600.000005 ns prints as 600.0 and is over a limit of 600. */
 static void test_ubench_verdict_at_the_limit(void)
@@ -1186,7 +1248,7 @@ int test_suite_bench_user(void)
     RUN_TEST(test_ubench_rejects_bad_args);
     RUN_TEST(test_ubench_calls_refuse_bad_arguments);
     RUN_TEST(test_ubench_calls_refuse_other_tasks);
-    RUN_TEST(test_ubench_ipc_changed_payload_is_an_error);
+    RUN_TEST(test_ubench_changed_payload_is_an_error);
     RUN_TEST(test_ubench_wrong_cpu_is_an_error);
     RUN_TEST(test_ubench_timeout_ends_both_tasks);
     RUN_TEST(test_ubench_second_run_is_busy);

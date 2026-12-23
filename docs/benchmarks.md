@@ -260,10 +260,13 @@ it, using numbers written out in the test:
 - the calls between the two time stamps of each batch: all of them in a timed batch,
   none in an empty one; and between the first and the last stamp of the round trips;
 - the mean, minimum, median, p99, maximum and stamping error, worked out again from
-  the time stamps, and the verdict on the whole mean.
+  the time stamps, and the verdict on the whole mean;
+- how often each task was switched in, and that `SYS_YIELD` did not switch to another
+  task;
+- that a run on another CPU than stated prints `FAILED`, no figure and no verdict.
 
 The counters exist in test kernels only. The clock speed in the `runs at` line is not
-compared, and neither is the number of times that tasks on two CPUs were switched in.
+compared.
 
 **Results**, 2026-12-23: means of 5 cold boots, commit `417febf3a`, jetson-nano-1
 with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
