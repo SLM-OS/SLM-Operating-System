@@ -1010,6 +1010,12 @@ impl GpuProgram {
         }
         let arena = Arena::compute(&desc.dims, max_ctx as u64, max_batch as u64)
             .ok_or(BuildError::Failed("session arena does not fit"))?;
+        // A step appends to both, at most one entry a position: reserved here,
+        // since a step can't report a full heap (#1698).
+        const NO_HISTORY: BuildError = BuildError::Failed("out of memory for the token history");
+        let (mut history, mut runs) = (Vec::new(), Vec::new());
+        history.try_reserve_exact(max_ctx).map_err(|_| NO_HISTORY)?;
+        runs.try_reserve_exact(max_ctx).map_err(|_| NO_HISTORY)?;
         let mut decode = build_plan(&desc, &arena, false, simt);
         let prefill = (max_batch > 1 && prefix.is_none()).then(|| build_plan(&desc, &arena, true, simt));
         if let Some(n) = prefix {
@@ -1058,8 +1064,8 @@ impl GpuProgram {
             max_batch,
             pin: None,
             prefill_rows: 0,
-            history: Vec::new(),
-            runs: Vec::new(),
+            history,
+            runs,
             last_rc: 0,
             steps: 0,
             tokens: 0,

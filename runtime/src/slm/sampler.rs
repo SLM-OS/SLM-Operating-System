@@ -2237,6 +2237,41 @@ pub(crate) mod tests {
         drop(v);
     }
 
+    /// `prepare` allocates for exactly the samplers that filter, and
+    /// `sample` nothing after it, the first token included (#1698).
+    #[test]
+    fn prepare_allocates_what_sample_needs() {
+        let n = 1000;
+        let t = 0.8;
+        let filters = [
+            Sampler::TopK { temperature: t, k: 40 },
+            Sampler::TopP { temperature: t, p: 0.9 },
+            Sampler::TopKTopP { temperature: t, k: 40, p: 1.0 },
+            Sampler::TopKTopP { temperature: t, k: n, p: 0.9 },
+            Sampler::TopKTopP { temperature: t, k: 40, p: 0.9 },
+        ];
+        let plain = [
+            Sampler::Greedy,
+            Sampler::Temperature { temperature: t },
+            Sampler::TopK { temperature: t, k: 0 },
+            Sampler::TopK { temperature: t, k: n },
+            Sampler::TopP { temperature: t, p: 0.0 },
+            Sampler::TopP { temperature: t, p: 1.0 },
+            Sampler::TopKTopP { temperature: t, k: 0, p: 0.9 },
+            Sampler::TopKTopP { temperature: t, k: 40, p: 0.0 },
+            Sampler::TopKTopP { temperature: t, k: n, p: 1.0 },
+        ];
+        let all = filters.iter().map(|s| (s, 4)).chain(plain.iter().map(|s| (s, 0)));
+        for (sampler, buffers) in all {
+            let mut state = SamplerState::new(1);
+            let mut buf = make_logits(Shape::Continuous, n, 0xACE);
+            let (events, ok) = counting::events_during(|| state.prepare(sampler, n));
+            assert_eq!((events, ok), (buffers, Some(())), "{sampler:?}: prepare");
+            let (events, _) = counting::events_during(|| state.sample(sampler, &mut buf));
+            assert_eq!(events, 0, "{sampler:?}: sample allocated");
+        }
+    }
+
     #[test]
     fn no_allocation_after_warm_up_every_mode() {
         // Includes the exact-sort paths and the reference path (+inf): a

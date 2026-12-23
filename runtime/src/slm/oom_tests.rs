@@ -201,6 +201,60 @@ fn program_without_room_for_its_rope_table() {
     unload();
 }
 
+/// Without a GPU the note says that, whatever the heap holds.
+#[test]
+fn no_gpu_is_the_reason_before_no_memory() {
+    let model = load();
+    soft::knobs().no_backend = true;
+    let sid = open(model, GREEDY);
+    let rope = CTX * HEAD_DIM * 4;
+    let (failed, rc) =
+        with_heap_full(rope..=rope, 0, || crate::rust_slm_session_configure(sid as u32, GPU_AUTO, 1));
+    assert_eq!((failed, rc), (0, 0), "no table for a GPU that isn't there");
+    let s = session::snapshot(sid as usize).unwrap();
+    assert_eq!(s.path, ForwardPath::PerOp);
+    assert_eq!(s.gpu_note, Some(super::gpu_program::unavailable_reason()));
+    close(sid);
+    unload();
+}
+
+/// A program's record of the tokens it was fed is allocated at build, and
+/// failing that there is no program: no step makes it longer.
+#[test]
+fn program_reserves_its_history() {
+    let model = load();
+    let bytes = CTX * 4;
+    for nth in 0..2 {
+        let sid = open(model, GREEDY);
+        let live = held();
+        let (failed, rc) =
+            with_heap_full(bytes..=bytes, nth, || crate::rust_slm_session_configure(sid as u32, GPU_ON, 1));
+        assert_eq!((failed, rc), (1, crate::SLM_ERR_GPU_PROGRAM), "allocation {nth}");
+        let note = session::snapshot(sid as usize).unwrap().gpu_note;
+        assert_eq!(note, Some("out of memory for the token history"));
+        assert_eq!(held(), live, "leaked after allocation {nth}");
+        close(sid);
+    }
+    // One token a step, so `runs` gets as many entries as `history`.
+    soft::knobs().max_batch = 1;
+    let sid = open(model, GREEDY);
+    assert_eq!(crate::rust_slm_session_configure(sid as u32, GPU_ON, 1), 0);
+    let record = || {
+        session::with_session(sid as usize, |s| {
+            let p = s.gpu.as_ref().unwrap();
+            (p.history.capacity(), p.runs.capacity(), p.history.len(), p.runs.len())
+        })
+        .unwrap()
+    };
+    assert_eq!(record(), (CTX, CTX, 0, 0));
+    assert_eq!(prompt_with(sid, &[b'x'; CTX - 8]).0, 0);
+    let (history, runs, tokens, steps) = record();
+    assert_eq!((history, runs), (CTX, CTX));
+    assert!(tokens >= CTX - 8 && steps == tokens, "{tokens} tokens, {steps} steps");
+    close(sid);
+    unload();
+}
+
 /// `--gpu cpu` on a session that runs a program needs the CPU's cache back.
 /// Without room for it the session keeps the program.
 #[test]
@@ -273,7 +327,7 @@ fn no_room_for_the_lanes_scratch_gives_the_same_tokens() {
         // The cache and the RoPE table are larger than the scratch.
         let (failed, (rc, got)) = with_heap_full(sizes, usize::from(full), || prompt_with(sid, &text));
         close(sid);
-        assert_eq!((failed > 0, rc), (full, 0));
+        assert_eq!((failed, rc), (usize::from(full), 0), "asked once a prompt");
         got.ids[..got.n].to_vec()
     };
     assert_eq!(run(true), run(false));

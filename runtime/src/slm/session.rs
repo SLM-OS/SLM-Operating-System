@@ -496,19 +496,21 @@ impl Session {
         let vocab = self.vocab_size;
         let ctx = self.max_ctx;
         let head_dim = self.arch.head_dim as usize;
-        let Some(rope) = RopeTable::with_factors(
-            head_dim,
-            ctx,
-            self.arch.rope_freq_base,
-            RopePairing::for_arch(self.arch.architecture),
-            self.rope_factors.as_deref(),
-        ) else {
-            return Some(Err(BuildError::Failed(NO_ROPE_MEMORY)));
-        };
         // Read and pin the model under the registry lock, build without it:
-        // the build may wait for another session's GPU step (#475 W-B).
-        registry::with_loaded_slm(self.model_handle as usize, |slm| GpuProgram::prepare(slm, vocab))
-            .map(|prep| prep.and_then(|i| GpuProgram::build_prepared(i, ctx, &rope.cos_sin)))
+        // the build may wait for another session's GPU step (#475 W-B). First,
+        // since it also says whether there is a GPU to build a table for.
+        let prep = registry::with_loaded_slm(self.model_handle as usize, |slm| GpuProgram::prepare(slm, vocab))?;
+        Some(prep.and_then(|input| {
+            let rope = RopeTable::with_factors(
+                head_dim,
+                ctx,
+                self.arch.rope_freq_base,
+                RopePairing::for_arch(self.arch.architecture),
+                self.rope_factors.as_deref(),
+            )
+            .ok_or(BuildError::Failed(NO_ROPE_MEMORY))?;
+            GpuProgram::build_prepared(input, ctx, &rope.cos_sin)
+        }))
     }
 
     /// Request cooperative cancellation. The decoder loop notices before

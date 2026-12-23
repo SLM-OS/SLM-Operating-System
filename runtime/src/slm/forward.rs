@@ -495,6 +495,10 @@ pub struct ForwardScratch {
     /// hot loop avoids one `String::new()` per access.
     pub name_buf: String,
 
+    /// The length `attn_logits` was last grown to, or could not be: a full
+    /// heap is asked once a prompt, not on every layer of every token.
+    attn_logits_tried: usize,
+
     /// `slm gpu actdiff` (#1431): copies of one layer's intermediates at one
     /// position. `None` (the default) costs one branch per op.
     pub capture: Option<ActCapture>,
@@ -614,6 +618,7 @@ impl ForwardScratch {
                 rope_factors,
             )?,
             name_buf: String::with_capacity(32),
+            attn_logits_tried: 0,
             capture: None,
         })
     }
@@ -836,11 +841,14 @@ pub fn forward_one(
         // Room for the heads `gqa_decode_step` takes together, in each lane.
         // Sized for the whole context at once, so that a longer sequence does
         // not allocate again. If the heap can't hold it (#1698), `new`'s
-        // buffer does for as many heads or lanes as fit in it: slower, and
-        // the same output.
+        // buffer does for as many heads or lanes as fit in it, for the rest of
+        // the prompt: slower, and the same output.
         let per_pos = HEADS.checked_mul(par::lanes())?;
         let whole = session.max_ctx.max(seq_len).checked_mul(per_pos)?;
-        let _ = try_vec::grow(&mut scratch.attn_logits, whole);
+        if whole > scratch.attn_logits_tried {
+            scratch.attn_logits_tried = whole;
+            let _ = try_vec::grow(&mut scratch.attn_logits, whole);
+        }
         let logits_len = seq_len.checked_mul(per_pos)?.min(scratch.attn_logits.len());
         let k_view = session.kv.k_view_with_pending(layer)?;
         let v_view = session.kv.v_view_with_pending(layer)?;

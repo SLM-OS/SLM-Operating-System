@@ -388,6 +388,7 @@ not on the GGUF path ([#1473](https://github.com/SLM-OS/SLM-Operating-System/iss
 **QEMU** runs the tiny test model and small models only: the guest has 1 GB of
 RAM and a 4 MB Rust heap, which holds the CPU path's KV cache
 ([`../design/slm-integration.md`](../design/slm-integration.md#memory-plan)).
+A `--ctx` whose cache doesn't fit is refused by `slm launch`.
 
 ### Loading from a file
 

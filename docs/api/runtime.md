@@ -98,7 +98,7 @@ command (`kernel/src/slm_shell.c`) is the main user of these functions.
 | Function | Behavior |
 |---|---|
 | `int32_t rust_slm_session_open(model, max_ctx, sampler_kind, temperature, top_k, top_p, seed)` | Open a session (at most 4, `SLM_MAX_SESSIONS`). -1 on error, a KV cache that doesn't fit the Rust heap included. Takes two `float` arguments by value. |
-| `int32_t rust_slm_session_configure(session, gpu_mode, threads)` | Apply `--gpu` and `--threads`. `SLM_GPU_ON` fails with `SLM_ERR_GPU_PROGRAM` when no GPU program can be built. `threads` (1 to 64) is the number of CPUs a step on the CPU path may use. |
+| `int32_t rust_slm_session_configure(session, gpu_mode, threads)` | Apply `--gpu` and `--threads`. `SLM_GPU_ON` fails with `SLM_ERR_GPU_PROGRAM` when no GPU program can be built. -1 on a bad argument, or when a session leaves the GPU program and the CPU's KV cache doesn't fit; it then keeps the program. `threads` (1 to 64) is the number of CPUs a step on the CPU path may use. |
 | `int32_t rust_slm_prompt(session, prompt, len, max_new, cb, user)` | Run one prompt as a user turn in the chat template. `cb` gets each token. -1 on error, no memory for the prompt's buffers included. |
 | `int32_t rust_slm_prompt_ex(...)` | Adds flags (`SLM_PROMPT_RAW` skips the template) and a stop-poll callback. |
 | `int32_t rust_slm_stop(session)` | Ask a running prompt to stop before its next forward step. |
