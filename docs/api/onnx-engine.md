@@ -30,10 +30,10 @@ success and -1 on error. Models are named by their registry index (slot).
 | Function | Behavior |
 |---|---|
 | `int rust_model_loader_init(void)` | Initialise the registry. Called once at boot. |
-| `int rust_model_load(const char *name, const uint8_t *data, size_t data_len)` | Parse an ONNX buffer, copy its weights into the weight pool, register it. Returns the slot, or -1. The caller keeps `data`. A full registry (8 models) evicts the least recently used unpinned model first. |
+| `int rust_model_load(const char *name, const uint8_t *data, size_t data_len)` | Parse an ONNX buffer, copy its weights into the weight pool, register it. Returns the slot, -2 if the model keeps weights in a separate file (not supported), or -1. The caller keeps `data`. A full registry (8 models) evicts the least recently used unpinned model first. |
 | `int rust_model_load_builtin_mnist(void)` | Load the MNIST model embedded in the kernel. Returns the slot. |
 | `int rust_model_unload(uint32_t index)` | Free a slot. |
-| `int rust_model_swap(uint32_t index, const char *name, const uint8_t *data, size_t data_len)` | Replace the graph and weights at a slot with a new ONNX payload; inferences already running keep the old graph, weights and workspace until they finish. 0; -1 bad argument; -2 empty slot; -3 the slot's backend cannot swap; -4 parse, allocation or shape failure. Shell: `model swap <name\|idx> <path>`. |
+| `int rust_model_swap(uint32_t index, const char *name, const uint8_t *data, size_t data_len)` | Replace the graph and weights at a slot with a new ONNX payload; inferences already running keep the old graph, weights and workspace until they finish. 0; -1 bad argument; -2 empty slot; -3 the slot's backend cannot swap; -4 parse, allocation or shape failure; -5 the new model keeps weights in a separate file. Shell: `model swap <name\|idx> <path>`. |
 | `int rust_model_pin(uint32_t index)` / `rust_model_unpin` | Exclude a model from LRU eviction, or allow it again. |
 | `int rust_model_share_weights(uint32_t index)` | Take a reference on the model's weight block. |
 | `int rust_model_get_info(uint32_t index, RustModelInfo *info)` | Fill `info` (below). |
@@ -151,6 +151,7 @@ pub enum LoadError {
     InvalidFormat,
     ModelTooLarge,        // also: registry full and every model pinned
     CorruptedData,        // e.g. an initializer whose shape and data disagree
+    ExternalData,         // the model keeps weights in a separate file
     InvalidIndex,         // slot not active
     SwapNotSupported,     // the slot's backend cannot hot-swap
     InUse,                // a GPU program still maps the memory
@@ -249,4 +250,4 @@ and `launch` verbs (not covered here)
 | `model pools` | pool statistics ([`../model-memory.md`](../model-memory.md)) |
 | `model gpu`, `model engines`, `model profile` | GPU status, engines, profiler |
 
-*Last updated: 22 December 2026*
+*Last updated: 23 December 2026*

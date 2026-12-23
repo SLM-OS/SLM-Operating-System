@@ -2636,7 +2636,19 @@ static void test_slm_model_load_non_onnx(void)
         "slm.shell_exec('write /mnt/files/bogus.onnx hello-world')\n"
         "local r = slm.model_load('/mnt/files/bogus.onnx')\n"
         "assert(r == -1, 'non-ONNX file should return -1 from rust parse')\n"
-        "slm.shell_exec('rm /mnt/files/bogus.onnx')";
+        "slm.shell_exec('rm /mnt/files/bogus.onnx')\n"
+        "-- #1726: a model whose weights are in another file has its own code.\n"
+        "slm.shell_exec([[write /mnt/files/ext.onnx \"\\x3a\\x06\\x2a\\x04\\x6a\\x02\\x0a\\x00\"]])\n"
+        "local e = slm.model_load('/mnt/files/ext.onnx')\n"
+        "assert(e == -2, 'external data should return -2')\n"
+        "local m = slm.model_load_mnist()\n"
+        "assert(m >= 0, 'built-in MNIST should load')\n"
+        "local s = slm.model_swap(m, '/mnt/files/ext.onnx')\n"
+        "local n = slm.model_swap(m, '/mnt/files/bogus.onnx')\n"
+        "slm.shell_exec('model unload ' .. m)\n"
+        "slm.shell_exec('rm /mnt/files/ext.onnx')\n"
+        "assert(s == -5, 'swap to external data should return -5')\n"
+        "assert(n == -1, 'swap to a missing file should return -1')";
 
     int result = lua_slm_dostring(L, code);
     TEST_ASSERT_EQUAL_INT(0, result);

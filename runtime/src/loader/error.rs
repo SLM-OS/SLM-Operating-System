@@ -1,5 +1,6 @@
 //! Errors from loading a model, shared by the ONNX and GGUF loaders.
 
+use super::protobuf::ParseError;
 use crate::mm::model_mem::AllocError;
 
 /// Error type for model loading operations.
@@ -19,6 +20,9 @@ pub enum LoadError {
     ModelTooLarge,
     /// Model data is corrupted
     CorruptedData,
+    /// An ONNX model keeps weights in a separate file, which the loader does
+    /// not read.
+    ExternalData,
     /// Registry index does not point at an active slot. Distinct from
     /// `InvalidFormat` so swap_model can report "no model in this slot"
     /// without conflating it with a malformed payload.
@@ -30,6 +34,15 @@ pub enum LoadError {
     /// Something still uses the slot's memory (a session's GPU program
     /// maps its weights), so it can't be freed now.
     InUse,
+}
+
+impl From<ParseError> for LoadError {
+    fn from(e: ParseError) -> Self {
+        match e {
+            ParseError::ExternalData => LoadError::ExternalData,
+            _ => LoadError::CorruptedData,
+        }
+    }
 }
 
 impl From<AllocError> for LoadError {

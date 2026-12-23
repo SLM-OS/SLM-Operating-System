@@ -84,7 +84,8 @@ Loaded model 'zoo' (slot 1)
 
 A file that uses something outside the supported subset either fails here
 (`model load: failed to load <name> (parse error)`) or loads and fails at
-inference with an unsupported-operator error;
+inference with an unsupported-operator error. A model that keeps its weights in
+a second file is refused with a message that says so;
 [`../onnx-support.md`](../onnx-support.md) lists what runs. One exception: a
 model with more than 12 nodes or 16 weight tensors loads **truncated, with no
 error** ([#1478](https://github.com/SLM-OS/SLM-Operating-System/issues/1478)),
@@ -213,7 +214,7 @@ predicted	3
 | `slm.model_info(idx)` | `lua` | `{index, name, format, params, weight_size, workspace_size, nodes, inputs, outputs}` |
 | `slm.model_find(name)` | `lua` | slot index, or a negative value |
 | `slm.model_stats()` | `lua` | `{weights = {...}, workspace = {...}}` pool counters |
-| `slm.model_load(path [, name])` | `lua-admin` | slot index, or -1 |
+| `slm.model_load(path [, name])` | `lua-admin` | slot index; -2 if the weights are in a separate file; -1 on any other error |
 | `slm.model_load_mnist()` | `lua-admin` | slot of the built-in MNIST |
 | `slm.model_infer_file(idx, path)` | `lua-admin` | logits as a string of FP32 bytes, and the argmax; or `nil, <negative code>` |
 | `slm.model_infer_bytes(idx, bytes)` | `lua-admin` | the same, from a Lua string of FP32 bytes (at most 32 KB) |
@@ -271,4 +272,4 @@ model use-gpu: 'mnist' (slot 0): ON
 - [`../model-memory.md`](../model-memory.md) — weight and workspace pools
 - [`../deploy/slm-put.md`](../deploy/slm-put.md) — uploading files
 
-*Last updated: 8 December 2026*
+*Last updated: 23 December 2026*

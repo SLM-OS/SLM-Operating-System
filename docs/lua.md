@@ -295,7 +295,7 @@ CACHEUS expert weights in basis points. In a kernel built with
 | `slm.infer_stats()` | safe | `{total, total_ns, min_ns, max_ns, last_ns, errors}` |
 | `slm.inference_rate()` | safe | Live call rate and latency |
 | `slm.infer_batch_status()` | safe | Batching counters, see below |
-| `slm.model_load(path[, name])` | admin | Load an ONNX file; index or -1. Without `name`, the file name without its extension |
+| `slm.model_load(path[, name])` | admin | Load an ONNX file; index, -2 if its weights are in a separate file (not supported), or -1. Without `name`, the file name without its extension |
 | `slm.model_load_mnist()` | admin | Load the built-in MNIST model; index or -1 |
 | `slm.model_preload(name)` | admin | Load in a background task; only `"mnist"`; returns a status |
 | `slm.model_preload_wait(name[, timeout_ms])` | admin | Wait (default 5000 ms); index, -1 nothing to wait for, -2 timeout, -3 load failed |
@@ -314,8 +314,8 @@ CACHEUS expert weights in basis points. In a kernel built with
 Up to 8 models can be loaded. `model_swap` keeps the slot, its pin and its
 GPU setting. Inferences already running finish on the old weights. It returns
 -1 for a bad argument or a read error, -2 for an empty slot, -3 when the
-slot's backend can't swap, and -4 when the new file can't be parsed or
-allocated.
+slot's backend can't swap, -4 when the new file can't be parsed or
+allocated, and -5 when its weights are in a separate file.
 
 `model_infer_bytes` input is little-endian fp32, a multiple of 4 bytes and at
 most 32 KB (3,136 bytes for MNIST). Decode the result with
@@ -552,4 +552,4 @@ the [fact sheet](fact-sheets/lua.md).
 - A camera frame is too large for the Lua heap, so frame bytes stay in the
   kernel and scripts see only derived data.
 
-*Last updated: 15 December 2026*
+*Last updated: 23 December 2026*

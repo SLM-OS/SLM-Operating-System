@@ -777,7 +777,8 @@ extern int msg_router_publish_large(const char *topic_name, const char *data,
 
 /*
  * Load an ONNX model from a buffer.
- * Returns: Registry index (>= 0) on success, -1 on error.
+ * Returns: Registry index (>= 0) on success, -2 if the model keeps weights in
+ * a separate file (ONNX external data, not supported), -1 on any other error.
  */
 extern int rust_model_load(const char *name, const uint8_t *data, size_t data_len);
 
@@ -835,6 +836,7 @@ extern int rust_model_share_weights(uint32_t index);
  *  -3  backend at this slot does not support swap (Hailo, GPU);
  *      Hailo CCW re-upload swap is tracked in #532
  *  -4  ONNX parse failure / allocation failure / shape error
+ *  -5  the new model keeps weights in a separate file (not supported)
  */
 extern int rust_model_swap(uint32_t index, const char *name,
                            const uint8_t *data, size_t data_len);

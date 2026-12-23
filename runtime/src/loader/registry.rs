@@ -65,7 +65,7 @@ pub(crate) fn fp16_to_f32(half: u16) -> f32 {
         (sign << 31) | (0xFF << 23) | (mant << 13)
     } else {
         // Normal: rebias exponent from 15 to 127
-        let fp32_exp = exp - 15 + 127;
+        let fp32_exp = exp + (127 - 15);
         (sign << 31) | (fp32_exp << 23) | (mant << 13)
     };
 
@@ -254,7 +254,7 @@ struct PreparedPayload {
 fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, LoadError> {
     // CPU and memory clocks up (#39): a load and a swap both do their work here.
     let _boost = crate::kernel_ffi::CpuBoost::new(crate::kernel_ffi::BoostUse::Load);
-    let parsed = onnx_parser::parse_onnx(data).map_err(|_| LoadError::CorruptedData)?;
+    let parsed = onnx_parser::parse_onnx(data)?;
     let graph = onnx_parser::build_graph(&parsed)?;
     if !parsed.initializers[..parsed.initializer_count].iter().all(|t| t.data_matches_shape()) {
         return Err(LoadError::CorruptedData);
@@ -983,7 +983,7 @@ pub(crate) mod shape_tests {
     // TensorProto data fields as the parser reads them, and data types.
     const FLOAT_DATA: u64 = 4;
     pub(crate) const INT64_DATA: u64 = 7;
-    pub(crate) const RAW_DATA: u64 = 13;
+    pub(crate) const RAW_DATA: u64 = 9;
     pub(crate) const FLOAT: u64 = 1;
     const UINT8: u64 = 2;
     const INT8: u64 = 3;
@@ -1172,6 +1172,90 @@ pub(crate) mod shape_tests {
         for ty in [UINT8, INT8, BOOL] {
             assert!(infer_matmul(init("w", ty, &[2, 1], Some((RAW_DATA, &[1, 2])))).is_err(),
                     "type {}", ty);
+        }
+    }
+
+    /// #1726: weights in another file. An `external_data` entry beside data of
+    /// the tensor's own is a leftover, unless `data_location` says otherwise.
+    #[test]
+    fn external_data_is_refused() {
+        const EXTERNAL_DATA: u64 = 13;
+        const DATA_LOCATION: u64 = 14;
+        let one = floats(&[1.0]);
+        let entry = bytes_field(EXTERNAL_DATA, &bytes_field(1, b"location"));
+        let location = |v| int_field(DATA_LOCATION, v);
+        let raw = bytes_field(RAW_DATA, &one);
+        let float = bytes_field(FLOAT_DATA, &one);
+        let external = Err(LoadError::ExternalData);
+        for (what, fields, want) in [
+            ("entry and location", [entry.clone(), location(1)].concat(), external),
+            ("location first", [location(1), entry.clone()].concat(), external),
+            ("location only", location(1), external),
+            ("entry only", entry.clone(), external),
+            ("entry and empty data", [entry.clone(), bytes_field(RAW_DATA, &[])].concat(), external),
+            ("location and data", [raw.clone(), location(1)].concat(), external),
+            ("default location", [raw.clone(), location(0)].concat(), Ok(())),
+            ("leftover entry", [entry.clone(), raw.clone()].concat(), Ok(())),
+            ("leftover entry, float_data", [float, entry, location(0)].concat(), Ok(())),
+        ] {
+            let t = [int_field(1, 1), int_field(2, FLOAT), bytes_field(8, b"t"), fields].concat();
+            assert_eq!(load_with(bytes_field(5, &t)), want, "{}", what);
+        }
+        // The type does not matter: the message should still name the cause.
+        let t = [int_field(1, 1), int_field(2, BOOL), location(1)].concat();
+        assert_eq!(load_with(bytes_field(5, &t)), external);
+    }
+
+    /// ONNX allows one data field per tensor. An empty one does not hide the
+    /// other, and typed data beside raw data gives the result it always gave.
+    #[test]
+    fn a_second_data_field_does_not_change_the_weights() {
+        let (f, other) = (floats(&[3.0, 4.0]), floats(&[5.0, 6.0]));
+        for (typed, raw) in [(&f[..], &[][..]), (&[], &f), (&f, &other)] {
+            for swap in [false, true] {
+                let mut fields = [bytes_field(FLOAT_DATA, typed), bytes_field(RAW_DATA, raw)];
+                if swap {
+                    fields.reverse();
+                }
+                let t = [int_field(1, 2), int_field(1, 1), int_field(2, FLOAT),
+                         bytes_field(8, b"w"), fields.concat()].concat();
+                assert_eq!(infer_matmul(bytes_field(5, &t)), Ok(11.0));
+            }
+        }
+    }
+
+    /// A `raw_data` length that the file does not hold, alone and with the
+    /// lengths of the enclosing messages set to match.
+    #[test]
+    fn hostile_raw_data_lengths_are_refused() {
+        let head = [int_field(1, 1), int_field(2, FLOAT), bytes_field(8, b"t")].concat();
+        for len in [5u64, 0x7F, 1 << 31, 1 << 32, (1 << 32) + 4, i64::MAX as u64, u64::MAX - 3,
+                    u64::MAX] {
+            let t = [head.clone(), varint(RAW_DATA << 3 | 2), varint(len),
+                     floats(&[1.0])].concat();
+            assert_eq!(load_with(bytes_field(5, &t)), Err(LoadError::CorruptedData), "len {}", len);
+            let t = [varint(5 << 3 | 2), varint(len), t].concat();
+            assert_eq!(load(&bytes_field(7, &t)), Err(LoadError::CorruptedData), "outer {}", len);
+        }
+        // Another wire type is no data: a node that uses the tensor fails.
+        let t = [head, int_field(RAW_DATA, 4)].concat();
+        assert_eq!(load_with(bytes_field(5, &t)), Ok(()));
+        // Every truncation of a good model gives an error or loads; none panics.
+        let f = floats(&[3.0, 4.0]);
+        let m = model("MatMul", &["x", "w"], &[1, 2], &[init("w", FLOAT, &[2, 1], Some((RAW_DATA, &f)))]);
+        for n in 1..m.len() {
+            if let Ok(idx) = load(&m[..n]) {
+                unload_model(idx).expect("unload");
+            }
+        }
+    }
+
+    /// FP16 values of every exponent; those below 0.5 used to overflow a
+    /// subtraction, which stops a debug build.
+    #[test]
+    fn fp16_widens_at_every_exponent() {
+        for e in 1..=30i32 {
+            assert_eq!(fp16_to_f32((e as u16) << 10), 2.0f32.powi(e - 15), "exponent {}", e);
         }
     }
 

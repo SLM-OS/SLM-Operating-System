@@ -1645,6 +1645,42 @@ mod tests {
         }
     }
 
+    /// #1726: files written by the `onnx` package
+    /// (`scripts/tools/make-onnx-fixtures.py`), not by the encoder of the
+    /// other tests, which would share a wrong field number with the parser.
+    mod onnx_files {
+        use crate::loader::{registry::{shape_tests::load, unload_model}, LoadError};
+        use super::*;
+
+        static RAW_DATA: &[u8] = include_bytes!("../../../models/test/raw_data.onnx");
+
+        /// FP32, FP16 and INT64 initializers, all in `raw_data`. The values are
+        /// those of the package's reference evaluator.
+        #[test]
+        fn weights_in_raw_data_are_used() {
+            let idx = load(RAW_DATA).expect("load");
+            let x: [f32; 16] = core::array::from_fn(|i| i as f32);
+            let mut y = [0.0f32; 6];
+            // SAFETY: both arrays are live and sized as passed.
+            let r = unsafe { run_inference(idx, x.as_ptr(), 16, y.as_mut_ptr(), 6) };
+            unload_model(idx).expect("unload");
+            assert_eq!(r, Ok(6));
+            assert_eq!(y, [-1468.25, -1726.25, -1984.25, 1807.75, 2156.25, 2504.75]);
+        }
+
+        /// The same model with its weights in another file.
+        #[test]
+        fn weights_in_another_file_are_refused() {
+            static EXTERNAL_DATA: &[u8] =
+                include_bytes!("../../../models/test/external_data.onnx");
+            assert_eq!(load(EXTERNAL_DATA), Err(LoadError::ExternalData));
+            let idx = load(RAW_DATA).expect("load");
+            let swapped = registry::swap_model(idx, b"external", EXTERNAL_DATA);
+            unload_model(idx).expect("unload");
+            assert_eq!(swapped, Err(LoadError::ExternalData));
+        }
+    }
+
     /// #1727: Reshape targets, and tensors without elements.
     mod reshape {
         extern crate std;

@@ -5462,7 +5462,8 @@ pub extern "C" fn rust_model_load_builtin_mnist() -> i32 {
 
 /// Load an ONNX model from a buffer.
 ///
-/// Returns model registry index (>= 0) on success, negative error on failure.
+/// Returns model registry index (>= 0) on success, -2 if the model keeps
+/// weights in a separate file (`ExternalData`), -1 on any other failure.
 ///
 /// # Safety
 /// - `name` must be a valid null-terminated string pointer
@@ -5490,6 +5491,7 @@ pub unsafe extern "C" fn rust_model_load(
 
     match loader::registry::load_model(name_slice, data_slice) {
         Ok(idx) => idx as i32,
+        Err(loader::LoadError::ExternalData) => -2,
         Err(_) => -1,
     }
 }
@@ -5637,7 +5639,8 @@ pub extern "C" fn rust_model_share_weights(index: u32) -> i32 {
 ///  * `-2` if the slot is empty (`InvalidIndex`)
 ///  * `-3` if the slot's backend does not support swap
 ///         (Hailo CCW re-upload tracked in #532)
-///  * `-4` for any parser / allocation failure
+///  * `-4` for any other parser / allocation failure
+///  * `-5` if the new model keeps weights in a separate file (`ExternalData`)
 ///
 /// # Safety
 /// - `name` must be a valid null-terminated string pointer
@@ -5668,6 +5671,7 @@ pub unsafe extern "C" fn rust_model_swap(
         Ok(()) => 0,
         Err(LoadError::InvalidIndex) => -2,
         Err(LoadError::SwapNotSupported) => -3,
+        Err(LoadError::ExternalData) => -5,
         Err(_) => -4,
     }
 }

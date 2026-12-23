@@ -123,8 +123,18 @@ fewer elements than the dimensions they use (`ShapeMismatch`).
 | INT32 | 6 | Recognised by the parser; not used by the ONNX operators. |
 | INT8, UINT8 | 3, 2 | Recognised by the parser and checked, but not handed to the engine, which reads weights as FP32: a node that uses one fails with `WeightNotFound`. The same goes for a type not in this table, whose size is not checked. |
 
-Weights may be stored as `raw_data` (field 13) or as typed `float_data` /
-`int64_data`. Inputs and outputs are FP32.
+Weights may be stored as `raw_data` (field 9) or as typed `float_data` /
+`int64_data`; if a file fills both, the typed data is used. Before #1726
+`raw_data` was read from the wrong field, so a node that used such a weight
+failed with `WeightNotFound`, and a Reshape target in `raw_data` was ignored.
+Inputs and outputs are FP32.
+
+**External data is not supported.** Exporters can keep weights in a second file
+next to the `.onnx` file (`external_data`, field 13, with `data_location`, field
+14, set to `EXTERNAL`). Such a model is refused at load (`ExternalData`), and
+the shell prints `model load: failed to load <name> (its weights are in a
+separate file, which is not supported)`. The `onnx` Python package puts the
+weights back into the model file: `onnx.save(onnx.load("in.onnx"), "out.onnx")`.
 
 **Shapes are checked at load** (#1700). The model is refused (`CorruptedData`;
 the shell prints `model load: failed to load <name> (parse error)`) when an
@@ -181,7 +191,7 @@ A `ProtoIter` yields fields that point into the original buffer.
 `GraphProto.node` (1), `initializer` (5), `input` (11), `output` (12);
 `NodeProto.input` (1), `output` (2), `op_type` (4), `attribute` (5);
 `TensorProto.dims` (1), `data_type` (2), `float_data` (4), `int64_data` (7),
-`raw_data` (13).
+`raw_data` (9), `external_data` (13) and `data_location` (14).
 
 **Graph** (`build_graph`): each node gets an `OpType` and its `NodeAttrs`;
 graph inputs that are initializers are dropped (ONNX lists initializers as
@@ -272,4 +282,4 @@ kernel. Gemm and Conv always go straight to the CPU kernels.
 | `kernel/include/slm_ffi.h` | C declarations of the FFI |
 | `kernel/src/shell_sys.c` | The `model` shell command |
 
-*Last updated: 22 December 2026*
+*Last updated: 23 December 2026*

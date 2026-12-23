@@ -4023,7 +4023,7 @@ enum { PRELOAD_NAME_LEN = 32 };
 
 /* Per-slot state for the async preload infrastructure. */
 static volatile int preload_status[MODEL_PRELOAD_MAX]; /* 0=free, 1=loading, 2=done, -1=fail */
-static volatile int preload_result[MODEL_PRELOAD_MAX]; /* model index or -1 */
+static volatile int preload_result[MODEL_PRELOAD_MAX]; /* model index or a negative code */
 static char preload_name[MODEL_PRELOAD_MAX][PRELOAD_NAME_LEN]; /* model name being loaded */
 /* VFS path (empty for built-in models). When non-empty the preload
  * task reads the file into a PMM buffer and passes it to
@@ -4314,6 +4314,11 @@ static int model_load(int argc, char *argv[])
     int result = rust_model_load(model_name, buf, (size_t)bytes_read);
     pmm_free_pages(buf, pages_needed);
 
+    if (result == -2) {
+        shell_printf("model load: failed to load %s (its weights are in a "
+                     "separate file, which is not supported)\r\n", model_name);
+        return -1;
+    }
     if (result < 0) {
         shell_printf("model load: failed to load %s (parse error)\r\n", model_name);
         return -1;
@@ -4498,6 +4503,10 @@ static int model_swap(int argc, char *argv[])
     case -4:
         shell_printf("model swap: failed to load %s (parse or alloc error)\r\n",
                      model_name);
+        return -1;
+    case -5:
+        shell_printf("model swap: failed to load %s (its weights are in a "
+                     "separate file, which is not supported)\r\n", model_name);
         return -1;
     default:
         shell_printf("model swap: unexpected error %d\r\n", rc);

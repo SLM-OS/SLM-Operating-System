@@ -3333,10 +3333,11 @@ static int l_model_bench(lua_State *L) {
  * `name` is omitted the model name is derived from the filename
  * (last path component, extension stripped).
  *
- * Returns the registry index (>=0) on success, -1 on any failure
- * (path too long, file not found, not a file, empty, out of memory,
- * ONNX parse error). The file buffer is freed before return regardless
- * of success — rust_model_load copies into its own registry storage.
+ * Returns the registry index (>=0) on success, -2 if the model keeps
+ * weights in a separate file, -1 on any other failure (path too long,
+ * file not found, not a file, empty, out of memory, ONNX parse error).
+ * The file buffer is freed before return regardless of success —
+ * rust_model_load copies into its own registry storage.
  */
 static int l_model_load(lua_State *L) {
     if (!L) return 0;
@@ -3414,6 +3415,7 @@ static int l_model_load(lua_State *L) {
  *   -2  slot empty
  *   -3  backend does not support swap (Hailo CCW; tracked in #532)
  *   -4  parse / alloc failure
+ *   -5  the new model keeps weights in a separate file
  */
 static int l_model_swap(lua_State *L) {
     if (!L) return 0;
