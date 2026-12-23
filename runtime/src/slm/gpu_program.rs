@@ -207,10 +207,11 @@ pub struct ModelDesc {
     pub rms_eps: f32,
 }
 
-/// Whether `slm_prog.c` runs GQA on the HMMA kernels (#1167): the rule of its
-/// `gqa_sass`, head dim 128 and every query head in a whole group.
+/// Whether `slm_prog.c` runs GQA on the HMMA kernels: the rule of its
+/// `gqa_sass`, head dim 128 (#1167) or 64 (#1488) and every query head in a
+/// whole group.
 pub fn gqa_on_hmma(n_head: u32, n_head_kv: u32, head_dim: u32) -> bool {
-    head_dim == 128 && n_head != 0 && n_head_kv != 0 && n_head % n_head_kv == 0
+    matches!(head_dim, 64 | 128) && n_head != 0 && n_head_kv != 0 && n_head % n_head_kv == 0
 }
 
 fn mm_kernel(t: GgmlType) -> Option<Kernel> {
@@ -3320,6 +3321,10 @@ pub(crate) mod tests {
         assert!(gqa_on_hmma(12, 2, 128), "Qwen2.5-1.5B");
         assert!(gqa_on_hmma(16, 1, 128));
         assert!(gqa_on_hmma(8, 8, 128));
+        assert!(gqa_on_hmma(32, 8, 64), "Llama-3.2-1B (#1488)");
+        assert!(gqa_on_hmma(4, 1, 64), "the Llama-shaped program fixture");
+        assert!(!gqa_on_hmma(32, 5, 64), "no whole groups");
+        assert!(!gqa_on_hmma(12, 2, 96));
         assert!(!gqa_on_hmma(8, 2, 32), "tiny test model: slm_gqa_w8");
         assert!(!gqa_on_hmma(12, 5, 128), "no whole groups");
         assert!(!gqa_on_hmma(12, 0, 128));

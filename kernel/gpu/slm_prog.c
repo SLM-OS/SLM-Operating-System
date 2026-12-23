@@ -63,26 +63,54 @@ static enum mm_variant mm_variant_of(uint32_t sass)
     }
 }
 
-/* GQA heads per KV head, or 0 when the HMMA kernels' shape does not hold:
- * head dim 128 and whole groups (scripts/cuda/slm/slm_gqa_hmma.cu). */
-static uint32_t gqa_hmma_group(const struct slm_prog_op *op)
+/* The HMMA GQA kernels (scripts/cuda/slm/slm_gqa_hmma.cu), one pair per head
+ * dim: 128 (#1167, Qwen2.5-1.5B) and 64 (#1488, Llama-3.2-1B). */
+struct gqa_hmma_pair {
+    uint32_t hd;
+    uint32_t dec, pf;
+    uint32_t dec_rows;  /* M rows (batch rows * group) one decode tile takes */
+    uint32_t dec_dims;  /* output dims one decode CTA writes */
+};
+static const struct gqa_hmma_pair g_gqa_hmma[] = {
+    { 128u, SLM_SASS_GQA_HMMA_DEC, SLM_SASS_GQA_HMMA_PF, 16u, 16u },
+    { 64u, SLM_SASS_GQA_HMMA_DEC_HD64, SLM_SASS_GQA_HMMA_PF_HD64, 8u, 32u },
+};
+
+/* The pair for this op and its query heads per KV head, or NULL when no pair
+ * fits: another head dim, or groups that are not whole. */
+static const struct gqa_hmma_pair *gqa_hmma_for(const struct slm_prog_op *op, uint32_t *group)
 {
     uint32_t nhq = op->dim[0], nhkv = op->dim[1];
-    if (op->dim[2] != 128u || nhkv == 0u || nhq == 0u || nhq % nhkv != 0u) return 0u;
-    return nhq / nhkv;
+    if (nhkv == 0u || nhq == 0u || nhq % nhkv != 0u) return NULL;
+    for (size_t i = 0; i < sizeof(g_gqa_hmma) / sizeof(g_gqa_hmma[0]); i++) {
+        if (g_gqa_hmma[i].hd == op->dim[2]) {
+            *group = nhq / nhkv;
+            return &g_gqa_hmma[i];
+        }
+    }
+    return NULL;
 }
 
-/* GQA (#1167): Q.K^T and P.V on HMMA when the shape allows, the decode kernel
- * while one 16-row M tile holds every row's heads of a KV head (Qwen2.5-1.5B:
- * up to 2 rows), the prefill kernel past that. Faster than slm_gqa_w8 at every
- * KV length measured (64 to 4096), so the choice depends on rows only, which a
- * prebuilt program can make. Other shapes (the tiny test model, hd 32) keep
- * slm_gqa_w8. */
+static bool gqa_sass_is_hmma(uint32_t sass)
+{
+    for (size_t i = 0; i < sizeof(g_gqa_hmma) / sizeof(g_gqa_hmma[0]); i++) {
+        if (sass == g_gqa_hmma[i].dec || sass == g_gqa_hmma[i].pf) return true;
+    }
+    return false;
+}
+
+/* GQA: Q.K^T and P.V on HMMA when the shape allows, the decode kernel while
+ * one M tile holds every row's heads of a KV head (Qwen2.5-1.5B and
+ * Llama-3.2-1B: up to 2 rows), the prefill kernel past that. The hd 128 pair
+ * is faster than slm_gqa_w8 at every KV length measured (64 to 4096, #1167),
+ * so the choice depends on rows only, which a prebuilt program can make. Other
+ * shapes (the tiny test model, hd 32) keep slm_gqa_w8. */
 static int gqa_sass(const struct slm_prog_op *op)
 {
-    uint32_t group = gqa_hmma_group(op);
-    if (group == 0u) return SLM_SASS_GQA_W8;
-    return (uint64_t)op->rows * group <= 16u ? SLM_SASS_GQA_HMMA_DEC : SLM_SASS_GQA_HMMA_PF;
+    uint32_t group = 0u;
+    const struct gqa_hmma_pair *p = gqa_hmma_for(op, &group);
+    if (!p) return SLM_SASS_GQA_W8;
+    return (int)((uint64_t)op->rows * group <= p->dec_rows ? p->dec : p->pf);
 }
 
 /* Smallest N for the one-row Q6_K kernel that stages weights through shared
@@ -314,13 +342,15 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
         put32(args, 0x190, op->dim[2]);
         put32(args, 0x194, rows);
         l->args_len = 0x38;
-        if (sass == SLM_SASS_GQA_HMMA_DEC || sass == SLM_SASS_GQA_HMMA_PF) {
-            /* Grids from slm_gqa_hmma.cu: a CTA per KV head and 16 output
-             * dims (decode, 8 warps), or per KV head and four 16-row M
-             * tiles (prefill, 4 warps). The kernels write nothing outside
-             * their shape, so refuse it here. */
-            uint32_t group = gqa_hmma_group(op);
-            if (group == 0u) return -1;
+        if (gqa_sass_is_hmma(sass)) {
+            /* Grids from slm_gqa_hmma.cu: a CTA per KV head and dec_dims
+             * output dims (decode, 8 warps), or per KV head and four 16-row
+             * M tiles (prefill, 4 warps). The kernels write nothing outside
+             * their shape, the other head dim's included, so refuse it
+             * here. */
+            uint32_t group = 0u;
+            const struct gqa_hmma_pair *p = gqa_hmma_for(op, &group);
+            if (!p || (sass != p->dec && sass != p->pf)) return -1;
             /* q, k and v are read 16 bytes at a time, pos as u32, out
              * written 4 bytes at a time. */
             if (((op->ptr[0] | op->ptr[1] | op->ptr[2]) & 15u) != 0u ||
@@ -329,9 +359,9 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
             }
             uint64_t m = (uint64_t)rows * group;
             l->grid_x = op->dim[1];
-            if (sass == SLM_SASS_GQA_HMMA_DEC) {
-                if (m > 16u) return -1;
-                l->grid_y = op->dim[2] / 16u;
+            if (sass == p->dec) {
+                if (m > p->dec_rows) return -1;
+                l->grid_y = p->hd / p->dec_dims;
                 l->block_y = 8;
             } else {
                 l->grid_y = (uint32_t)(((m + 15u) / 16u + 3u) / 4u);
@@ -1055,15 +1085,14 @@ static struct prog_shape *shape_of(struct prog_session *s, uint32_t shape)
 }
 
 /* The kernel that does the same op in an operator library built before `sass`
- * existed, or -1: slm_gqa_w8 for the HMMA GQA pair (#1167), the b1 kernel for
- * b1s (#1488). Slower, but better than refusing the whole program. */
+ * existed, or -1: slm_gqa_w8 for an HMMA GQA pair (#1167 for head dim 128,
+ * #1488 for 64), the b1 kernel for b1s (#1488). Slower, but better than
+ * refusing the whole program. */
 static int older_sass(int sass)
 {
-    switch (sass) {
-    case SLM_SASS_GQA_HMMA_DEC: case SLM_SASS_GQA_HMMA_PF: return SLM_SASS_GQA_W8;
-    case SLM_SASS_MM_Q6K_HMMA_B1S: return SLM_SASS_MM_Q6K_HMMA_B1;
-    default: return -1;
-    }
+    if (gqa_sass_is_hmma((uint32_t)sass)) return SLM_SASS_GQA_W8;
+    if (sass == SLM_SASS_MM_Q6K_HMMA_B1S) return SLM_SASS_MM_Q6K_HMMA_B1;
+    return -1;
 }
 
 /* *fell_back (may be NULL) is set to the older kernel when the op had to take
@@ -1100,8 +1129,8 @@ static int slm_prog_add_locked(int32_t h, uint32_t shape, const struct slm_prog_
     }
     if (fell_back == SLM_SASS_GQA_W8 && !s->gqa_w8_noted) {
         s->gqa_w8_noted = true;
-        uart_puts("[slm-prog] no HMMA GQA kernel in the operator library (SASS older than "
-                  "#1167): GQA runs on slm_gqa_w8\n");
+        uart_puts("[slm-prog] no HMMA GQA kernel for this head dim in the operator library "
+                  "(SASS older than #1167, or #1488 for head dim 64): GQA runs on slm_gqa_w8\n");
     }
     rc = ga10b_prog_add_launch(&ps->p, &l);
     return rc < 0 ? SLM_PROG_ERR_ARG : rc;

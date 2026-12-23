@@ -8,7 +8,7 @@ use crate::sync::RtLock;
 
 use crate::mm::{self, ModelHandle};
 use crate::loader::error::LoadError;
-use super::onnx_parser;
+use super::onnx_parser::{self, OnnxDataType};
 use super::graph::{OperatorGraph, WeightTable, WeightEntry, TensorName, TensorShape, ElemType};
 
 /// Maximum simultaneously loaded models.
@@ -256,6 +256,9 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
     let _boost = crate::kernel_ffi::CpuBoost::new(crate::kernel_ffi::BoostUse::Load);
     let parsed = onnx_parser::parse_onnx(data).map_err(|_| LoadError::CorruptedData)?;
     let graph = onnx_parser::build_graph(&parsed)?;
+    if !parsed.initializers[..parsed.initializer_count].iter().all(|t| t.data_matches_shape()) {
+        return Err(LoadError::CorruptedData);
+    }
 
     let total_weight_size = parsed.total_weight_size_expanded();
     if total_weight_size == 0 {
@@ -277,6 +280,13 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
         let tensor = &parsed.initializers[i];
         let data_size = tensor.data_size();
         if data_size == 0 {
+            continue;
+        }
+        // The engine reads every weight as FP32 (a Reshape target as int64).
+        // One-byte elements would be read four times past their end, and the
+        // size of an unknown type was not checked, so neither is bound.
+        if matches!(tensor.data_type, OnnxDataType::UInt8 | OnnxDataType::Int8
+                                      | OnnxDataType::Unknown) {
             continue;
         }
 
@@ -323,7 +333,7 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
             continue;
         };
 
-        let is_fp16 = tensor.data_type == super::onnx_parser::OnnxDataType::Float16;
+        let is_fp16 = tensor.data_type == OnnxDataType::Float16;
         let stored_size = if is_fp16 {
             (src.len() / 2) * 4
         } else {
@@ -359,12 +369,11 @@ fn prepare_onnx_payload(name: &[u8], data: &[u8]) -> Result<PreparedPayload, Loa
         // Bounds-check `[offset, offset + stored_size)` against the
         // allocation we got from alloc_weights. `total_weight_size`
         // comes from `parsed.total_weight_size_expanded()` which uses
-        // `saturating_mul` over per-tensor sizes — but a malformed
-        // ONNX where `data_size != num_elements * element_size` (e.g.
-        // raw_data shorter than the shape implies, or int64_data
-        // packed varints expanding past the budgeted bytes) would
-        // produce `stored_size > budgeted`. Without this check the
-        // copy_nonoverlapping below writes past the allocation.
+        // `saturating_mul` over per-tensor sizes. A tensor of another
+        // type that carries int64_data is budgeted by its varint
+        // bytes, which can be fewer than the decoded ones; without
+        // this check the copy_nonoverlapping below would write past
+        // the budget.
         match offset.checked_add(stored_size) {
             Some(end) if end <= total_weight_size => {}
             _ => {
@@ -969,5 +978,219 @@ pub fn count() -> usize {
     unsafe {
         let reg = &*REGISTRY.get();
         reg.entries.iter().filter(|e| e.active).count()
+    }
+}
+
+/// #1700: an initializer whose declared shape and data disagree is refused at
+/// load. The models are encoded here, one protobuf field at a time.
+#[cfg(test)]
+mod shape_tests {
+    extern crate std;
+    use std::vec;
+    use std::vec::Vec;
+    use super::*;
+    use crate::inference::engine::run_inference;
+
+    // TensorProto data fields as the parser reads them, and data types.
+    const FLOAT_DATA: u64 = 4;
+    const INT64_DATA: u64 = 7;
+    const RAW_DATA: u64 = 13;
+    const FLOAT: u64 = 1;
+    const UINT8: u64 = 2;
+    const INT8: u64 = 3;
+    const INT32: u64 = 6;
+    const INT64: u64 = 7;
+    const BOOL: u64 = 9;
+    const FLOAT16: u64 = 10;
+
+    fn varint(mut v: u64) -> Vec<u8> {
+        let mut out = Vec::new();
+        while v >= 0x80 {
+            out.push(v as u8 | 0x80);
+            v >>= 7;
+        }
+        out.push(v as u8);
+        out
+    }
+
+    fn int_field(field: u64, v: u64) -> Vec<u8> {
+        [varint(field << 3), varint(v)].concat()
+    }
+
+    fn bytes_field(field: u64, b: &[u8]) -> Vec<u8> {
+        [varint(field << 3 | 2), varint(b.len() as u64), b.to_vec()].concat()
+    }
+
+    fn floats(v: &[f32]) -> Vec<u8> {
+        v.iter().flat_map(|f| f.to_le_bytes()).collect()
+    }
+
+    /// An initializer; `data` is (field, bytes), or None for no data at all.
+    fn init(name: &str, ty: u64, dims: &[i64], data: Option<(u64, &[u8])>) -> Vec<u8> {
+        let mut t: Vec<u8> = dims.iter().flat_map(|&d| int_field(1, d as u64)).collect();
+        t.extend(int_field(2, ty));
+        t.extend(bytes_field(8, name.as_bytes()));
+        if let Some((field, bytes)) = data {
+            t.extend(bytes_field(field, bytes));
+        }
+        bytes_field(5, &t)
+    }
+
+    /// A graph input (field 11) or output (field 12).
+    fn value_info(field: u64, name: &str, dims: &[i64]) -> Vec<u8> {
+        let shape: Vec<u8> = dims.iter()
+            .flat_map(|&d| bytes_field(1, &int_field(1, d as u64))).collect();
+        let tensor = [int_field(1, FLOAT), bytes_field(2, &shape)].concat();
+        bytes_field(field, &[bytes_field(1, name.as_bytes()),
+                             bytes_field(2, &bytes_field(1, &tensor))].concat())
+    }
+
+    /// One node `y = op(inputs)` over graph input `x` of shape `x_dims`.
+    fn model(op: &str, inputs: &[&str], x_dims: &[i64], inits: &[Vec<u8>]) -> Vec<u8> {
+        let mut node: Vec<u8> = inputs.iter()
+            .flat_map(|i| bytes_field(1, i.as_bytes())).collect();
+        node.extend(bytes_field(2, b"y"));
+        node.extend(bytes_field(4, op.as_bytes()));
+        let graph = [bytes_field(1, &node), inits.concat(),
+                     value_info(11, "x", x_dims), value_info(12, "y", &[1, 1])].concat();
+        bytes_field(7, &graph)
+    }
+
+    fn load(model: &[u8]) -> Result<usize, LoadError> {
+        crate::mm::model_mem::ensure_pools_for_tests();
+        super::init();
+        load_model(b"shape_test", model)
+    }
+
+    /// Load a model holding `t` beside a sound tensor, and unload it again.
+    fn load_with(t: Vec<u8>) -> Result<(), LoadError> {
+        let one = floats(&[1.0]);
+        let w = init("w", FLOAT, &[1, 1], Some((FLOAT_DATA, &one)));
+        let idx = load(&model("Relu", &["x"], &[1, 1], &[w, t]))?;
+        unload_model(idx)
+    }
+
+    /// `y = MatMul(x, w)` with x = [1, 2]; the outcome of the inference.
+    fn infer_matmul(w: Vec<u8>) -> Result<f32, crate::inference::engine::EngineError> {
+        let idx = load(&model("MatMul", &["x", "w"], &[1, 2], &[w])).expect("load");
+        let (x, mut y) = ([1.0f32, 2.0], [0.0f32]);
+        // SAFETY: both arrays are live and sized as passed.
+        let r = unsafe { run_inference(idx, x.as_ptr(), 2, y.as_mut_ptr(), 1) };
+        unload_model(idx).expect("unload");
+        r.map(|_| y[0])
+    }
+
+    #[test]
+    fn matching_initializers_load_and_infer() {
+        let f = floats(&[3.0, 4.0]);
+        for field in [FLOAT_DATA, RAW_DATA] {
+            assert_eq!(infer_matmul(init("w", FLOAT, &[2, 1], Some((field, &f)))), Ok(11.0));
+        }
+        // FP16 3.0 and 4.0, widened at load.
+        let half = [0x00, 0x42, 0x00, 0x44];
+        assert_eq!(infer_matmul(init("w", FLOAT16, &[2, 1], Some((RAW_DATA, &half)))), Ok(11.0));
+    }
+
+    #[test]
+    fn every_data_type_loads_when_shape_and_data_agree() {
+        for (ty, size) in [(FLOAT, 4), (UINT8, 1), (INT8, 1), (INT32, 4), (INT64, 8), (FLOAT16, 2)] {
+            for dims in [&[][..], &[1], &[2, 3], &[1; 8]] {
+                let n: i64 = dims.iter().product();
+                let raw = vec![0u8; n as usize * size];
+                assert_eq!(load_with(init("t", ty, dims, Some((RAW_DATA, &raw)))), Ok(()),
+                           "type {} dims {:?}", ty, dims);
+            }
+        }
+        // int64_data is a list of varints: -1 takes ten bytes, 256 takes two.
+        let list = [varint(-1i64 as u64), varint(256)].concat();
+        assert_eq!(load_with(init("t", INT64, &[2], Some((INT64_DATA, &list)))), Ok(()));
+    }
+
+    #[test]
+    fn mismatched_initializers_are_refused() {
+        for (ty, size) in [(FLOAT, 4), (UINT8, 1), (INT8, 1), (INT32, 4), (INT64, 8), (FLOAT16, 2)] {
+            let raw = vec![0u8; 6 * size];
+            for dims in [&[][..], &[5], &[7], &[2, 4], &[1_000_000], &[0], &[0, 6]] {
+                assert_eq!(load_with(init("t", ty, dims, Some((RAW_DATA, &raw)))),
+                           Err(LoadError::CorruptedData), "type {} dims {:?}", ty, dims);
+            }
+            // The byte count is not a whole number of elements, or zero.
+            for len in [6 * size + 1, 0] {
+                let raw = vec![0u8; len];
+                let dims = if size == 1 && len != 0 { [6] } else { [6 * size as i64 + 1] };
+                assert_eq!(load_with(init("t", ty, &dims, Some((RAW_DATA, &raw)))),
+                           Err(LoadError::CorruptedData), "type {} len {}", ty, len);
+            }
+        }
+        let f = floats(&[1.0, 2.0]);
+        assert_eq!(load_with(init("t", FLOAT, &[3], Some((FLOAT_DATA, &f)))),
+                   Err(LoadError::CorruptedData));
+        // Two values in three bytes: neither the bytes nor 3 is the count.
+        let list = [varint(5), varint(256)].concat();
+        for n in [1, 3] {
+            assert_eq!(load_with(init("t", INT64, &[n], Some((INT64_DATA, &list)))),
+                       Err(LoadError::CorruptedData), "int64_data count {}", n);
+        }
+    }
+
+    /// The decode loop used to retry a bad varint forever.
+    #[test]
+    fn broken_int64_data_is_refused() {
+        assert_eq!(load_with(init("t", INT64, &[1], Some((INT64_DATA, &[5, 0x80])))),
+                   Err(LoadError::CorruptedData));
+    }
+
+    #[test]
+    fn bad_initializer_dimensions_are_refused() {
+        let one = floats(&[1.0]);
+        for dims in [&[-1i64][..], &[-1, -1], &[1 << 32], &[(1 << 32) + 1], &[i64::MAX],
+                     &[1 << 31, 1 << 31, 4], &[1; 9]] {
+            for data in [Some((FLOAT_DATA, &one[..])), None] {
+                assert_eq!(load_with(init("t", FLOAT, dims, data)),
+                           Err(LoadError::CorruptedData), "dims {:?} data {:?}", dims, data);
+            }
+            // The same dimensions in the packed encoding.
+            let packed: Vec<u8> = dims.iter().flat_map(|&d| varint(d as u64)).collect();
+            let t = [bytes_field(1, &packed), int_field(2, FLOAT),
+                     bytes_field(8, b"t"), bytes_field(FLOAT_DATA, &one)].concat();
+            assert_eq!(load_with(bytes_field(5, &t)),
+                       Err(LoadError::CorruptedData), "packed dims {:?}", dims);
+        }
+    }
+
+    /// An empty tensor and one without data hold nothing to read past. They
+    /// load, and are not bound.
+    #[test]
+    fn empty_and_dataless_initializers_load() {
+        assert_eq!(load_with(init("t", FLOAT, &[0], None)), Ok(()));
+        assert_eq!(load_with(init("t", FLOAT, &[0, 4], Some((RAW_DATA, &[])))), Ok(()));
+        assert!(infer_matmul(init("w", FLOAT, &[2, 1], None)).is_err());
+    }
+
+    /// The engine reads weights as FP32, so one-byte elements and types of
+    /// unknown size must not reach it: it would read four bytes for each.
+    #[test]
+    fn narrow_types_are_not_bound() {
+        for ty in [UINT8, INT8, BOOL] {
+            assert!(infer_matmul(init("w", ty, &[2, 1], Some((RAW_DATA, &[1, 2])))).is_err(),
+                    "type {}", ty);
+        }
+    }
+
+    #[test]
+    fn oversized_graph_input_dimensions_are_refused() {
+        let one = floats(&[1.0]);
+        let w = || init("w", FLOAT, &[1, 1], Some((FLOAT_DATA, &one)));
+        for dims in [&[1i64 << 32, 1][..], &[(1 << 32) + 1], &[1 << 31, 2],
+                     &[1 << 31, 1 << 31, 4]] {
+            assert_eq!(load(&model("Flatten", &["x"], dims, &[w()])),
+                       Err(LoadError::CorruptedData), "dims {:?}", dims);
+        }
+        // Exporters write 0 or -1 for a dynamic dimension; it stays 1.
+        for dims in [[0, 3], [-1, 3]] {
+            let idx = load(&model("Flatten", &["x"], &dims, &[w()])).expect("load");
+            assert_eq!(expected_input_floats(idx), Some(3));
+            unload_model(idx).expect("unload");
+        }
     }
 }

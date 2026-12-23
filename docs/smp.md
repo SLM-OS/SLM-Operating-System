@@ -98,10 +98,16 @@ in the array's first two elements, and the comment in `smp_boot.S` that gives
 hypervisor, and SMC on Pi 5 and Jetson, where TF-A at EL3 answers.
 
 **A secondary that stops (Pi 5).** `kernel/sched/cpu_supervisor.c` runs a task on
-CPU 0 that samples every secondary's idle counter once a second. After 6
-samples without a change it marks the CPU offline, empties its run queue and
-starts it again with PSCI; tasks that were queued there are lost. `cpu
-resurrect <N>` does the same by hand. It exists only on the Pi 5 (#216, closed).
+CPU 0 that looks at every secondary once a second. A CPU whose tick,
+`schedule()` or idle-pass count moves is alive, however busy it is. After 6
+samples without any of them the supervisor asks PSCI (`AFFINITY_INFO`). Only if
+the answer is OFF does it mark the CPU offline, discard its run queue and start
+it again; tasks that were queued there are lost. A CPU that is on, for example
+one running a long task with IRQs masked, keeps its queue, and one `[WARN]` line
+names it (#1686). `cpu resurrect <N>` asks PSCI and restarts in the same way, at
+once: rc 0 restarted, -2 the CPU is not off, -3 PSCI gave an error, -4 the start
+failed. The supervisor runs only in Pi 5 production images (#216, closed); QEMU
+ARM64 test kernels build the same code for `kernel/tests/test_cpu_supervisor.c`.
 
 ## Bringing up the secondary CPUs on x86-64
 
