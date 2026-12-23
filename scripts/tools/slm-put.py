@@ -414,7 +414,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--no-resume",
         action="store_true",
-        help="Restart from byte 0 instead of resuming an existing remote file",
+        help=(
+            "Send the whole file instead of going on from an interrupted "
+            "upload"
+        ),
     )
     return p.parse_args()
 
@@ -514,12 +517,18 @@ def connect_serial(target: str, prompt: bytes, timeout: float,
     )
 
 
+class PathTooLong(RuntimeError):
+    """The board cannot name the file: its resolved path is too long."""
+
+
 def remote_stat(shell: Shell, path: str, debug: bool) -> int | None:
     out = shell.run_command(f"stat {path}")
     log_response(debug, f"stat:{path}", out)
     if shell_command_failed(out):
         if stat_missing(out):
             return None
+        if b"path too long" in out:
+            raise PathTooLong(f"path too long for the board: {path}")
         raise RuntimeError(f"remote stat failed for {path}")
     size = parse_size_from_stat(out)
     if size is None:
@@ -982,6 +991,18 @@ def upload_framed(shell: Shell, args: argparse.Namespace, data: bytes,
     return 0
 
 
+# Where the board keeps an unfinished `xput-bin` upload. Must match
+# XPUT_BIN_TMP_SUFFIX in kernel/src/shell_fs.c.
+XPUT_BIN_TMP_SUFFIX = ".xput-tmp"
+
+
+def checks_xput_bin_resume(usage: bytes) -> bool:
+    """Whether the board's bare `xput-bin` answer is that of a kernel that
+    compares a checksum before it resumes. An older one keeps the bytes of
+    any existing file that is not larger, without comparing them (#1706)."""
+    return b"xput-bin <path> <total> [<have> <checksum>]" in usage
+
+
 def upload_xput_bin(shell: "Shell",
                     args: argparse.Namespace,
                     data: bytes,
@@ -998,10 +1019,16 @@ def upload_xput_bin(shell: "Shell",
     16 KB per chunk), which amortizes the LFS COW metadata cost over
     larger writes.
 
-    Resume: the kernel reports the existing on-disk file size in its
-    `XPUT-BIN ready offset=N` response; the script streams from N
-    onwards, so reconnects after a partial upload pick up where they
-    left off without re-sending the bytes already on disk.
+    Resume: the board keeps an unfinished upload in
+    `<remote_path>.xput-tmp` and renames it over `<remote_path>` when all
+    bytes have arrived. If there is such a partial copy, this function
+    sends its size and the checksum of that much of the local file with
+    the command. The board goes on from there only if the checksum
+    matches the bytes it holds, and otherwise asks for everything
+    (`XPUT-BIN ready offset=0`) (#1706).
+
+    Only for a kernel whose `xput-bin` usage line passes
+    `checks_xput_bin_resume()`: an older one ignores the checksum.
 
     The transport is telnet only — serial would need additional flow
     control. SerialShell callers fall through to upload_framed.
@@ -1024,12 +1051,32 @@ def upload_xput_bin(shell: "Shell",
     # `XPUT-BIN ready offset=N\r\n` first, then we stream, then it
     # emits `XPUT-BIN done size=N\r\n` and the prompt. So bypass
     # run_command and parse manually.
-    cmd = f"xput-bin {args.remote_path} {total}\n".encode("ascii")
-    shell.sock.sendall(cmd)
+    cmd = f"xput-bin {args.remote_path} {total}"
+    have = 0
+    if not args.no_resume:
+        try:
+            partial = remote_stat(shell, args.remote_path + XPUT_BIN_TMP_SUFFIX,
+                                  args.debug)
+        except PathTooLong:
+            # The board takes the upload, but `stat` cannot name the partial
+            # copy: nothing to compare, so send everything.
+            partial = None
+        except RuntimeError as exc:
+            print(f"xput-bin: {exc}", file=sys.stderr)
+            return 1
+        if partial is not None and 0 < partial <= total:
+            have = partial
+            # fnv1a32() does only a few MB/s.
+            print(f"checking {format_bytes(have)} of an unfinished upload "
+                  "against the local file", file=sys.stderr)
+            cmd += f" {have} {fnv1a32(data[:have])}"
+    shell.sock.sendall(cmd.encode("ascii") + b"\n")
 
     # Wait for the ready line. shell.buf is filled by _recv_some()
-    # which strips telnet IAC. Search for the marker.
-    deadline = time.monotonic() + args.timeout
+    # which strips telnet IAC. Search for the marker. The board first
+    # reads the partial copy to check it: allow for 2 MB/s.
+    ready_timeout = args.timeout + have / (2 * 1024 * 1024)
+    deadline = time.monotonic() + ready_timeout
     resume_offset: int | None = None
     while time.monotonic() < deadline:
         marker = b"XPUT-BIN ready offset="
@@ -1064,37 +1111,39 @@ def upload_xput_bin(shell: "Shell",
             except Exception:
                 pass
             return 1
-        # Check for unknown-command response (kernel without xput-bin).
-        if b"Unknown command" in shell.buf or b"command not found" in shell.buf:
-            print("xput-bin: kernel doesn't support it; falling back to framed",
+        # The other refusals (not a mounted filesystem, a directory, ...)
+        # are a plain message and the shell's error line.
+        if shell_command_failed(bytes(shell.buf)):
+            text = bytes(shell.buf).decode("utf-8", errors="replace")
+            print("xput-bin: the board refused the upload:\n" + text.strip(),
                   file=sys.stderr)
-            # Drain the rest of the line (and any prompt) so the
-            # follow-up framed upload sees a clean buffer.
-            try:
-                shell.read_until_prompt()
-            except Exception:
-                pass
-            return upload_framed(shell, args, data, total, target_desc, shell_factory)
+            return 1
         shell._recv_some()
 
     if resume_offset is None:
         print(
-            f"xput-bin: timeout waiting for ready response (>{args.timeout}s); "
-            "is the kernel running #597-OptionB?",
+            f"xput-bin: timeout waiting for ready response (>{ready_timeout:.0f}s)",
             file=sys.stderr,
         )
         return 1
 
-    if resume_offset > total:
+    if resume_offset not in (0, have):
+        # Sending from there would keep bytes nobody compared.
         print(
-            f"xput-bin: kernel reports offset={resume_offset} > total={total}; "
-            "abort (file on disk is larger than source)",
+            f"xput-bin: the board asks for offset {resume_offset}, which was "
+            f"not offered (0 or {have}); abort",
             file=sys.stderr,
         )
         return 1
     if resume_offset > 0:
         print(
             f"resuming binary upload at {resume_offset}/{total} bytes (from disk)",
+            file=sys.stderr,
+        )
+    elif have > 0:
+        print(
+            "the partial copy on the board is of other contents; "
+            "starting over",
             file=sys.stderr,
         )
 
@@ -1145,6 +1194,10 @@ def upload_xput_bin(shell: "Shell",
         # where the kernel saw "closed" before reading the final
         # block's bytes, dropping ~6-14 KB at the tail of large
         # uploads — the bug this whole change set fixes.
+    except OSError as exc:
+        print(f"xput-bin: connection lost near {sent}/{total} bytes ({exc}); "
+              "run the same command again", file=sys.stderr)
+        return 1
     finally:
         shell.sock.settimeout(saved_timeout)
 
@@ -1171,72 +1224,43 @@ def upload_xput_bin(shell: "Shell",
             break
         try:
             shell._recv_some()
-        except RuntimeError:
-            # Kernel closed the connection unexpectedly. Without our
-            # SHUT_WR, this should only happen on a real abort/RST
-            # (the kernel's normal `done` path leaves the connection
-            # open until we close). Treat as "uncertain final state"
-            # and stat the remote file to find out what actually
-            # made it.
+        except (RuntimeError, OSError):
             closed_seen = True
             break
     if err_seen:
         print(f"xput-bin: kernel reported error: {err_line!r}",
               file=sys.stderr)
         return 1
-    if not done_seen and not closed_seen:
+    if closed_seen:
+        # Only the `done` line says that the new file is in place. A size
+        # check cannot: the old file may have the same size (#1706).
+        print("xput-bin: connection closed before the board confirmed the "
+              "upload; run the same command again", file=sys.stderr)
+        return 1
+    if not done_seen:
         print(
             f"xput-bin: timeout ({drain_timeout:.0f}s) waiting for done response",
             file=sys.stderr,
         )
         return 1
 
-    # Resolve actual on-disk size. On the done-seen path the existing
-    # shell is still open and we can stat directly. On the closed_seen
-    # path the kernel closed our session so we have to reconnect to
-    # run stat — required for an honest "uploaded N bytes" report,
-    # since the partial-commit-on-close path may have trimmed the
-    # tail (FIN-after-data race, documented in PR #621). The user
-    # can opt out of stat with --no-verify-size; in that mode the
-    # closed_seen path returns 0 with a warning so existing scripted
-    # callers don't break.
-    actual_size: int | None
-    if closed_seen:
-        if args.no_verify_size:
-            print("xput-bin: peer closed before done response; "
-                  "skipping stat (--no-verify-size); assumed-complete",
-                  file=sys.stderr)
-            actual_size = None
-        else:
-            try:
-                shell = reconnect(shell_factory, args.debug)
-            except Exception as e:
-                print(
-                    f"xput-bin: peer closed before done response and "
-                    f"reconnect failed ({e}); cannot verify size",
-                    file=sys.stderr,
-                )
-                return 1
-            try:
-                actual_size = remote_stat(shell, args.remote_path, args.debug)
-            except RuntimeError as e:
-                print(f"xput-bin: stat after close failed: {e}",
-                      file=sys.stderr)
-                return 1
-    else:
-        # Drain through to the next prompt so the post-stream stat works.
+    # Drain through to the next prompt so the post-stream stat works.
+    try:
+        shell.read_until_prompt()
+    except Exception:
+        pass
+    if not args.no_verify_size:
         try:
-            shell.read_until_prompt()
-        except Exception:
-            pass
-        if args.no_verify_size:
-            actual_size = None
-        else:
-            try:
-                actual_size = remote_stat(shell, args.remote_path, args.debug)
-            except RuntimeError as e:
-                print(f"xput-bin: stat failed: {e}", file=sys.stderr)
-                return 1
+            actual_size = remote_stat(shell, args.remote_path, args.debug)
+        except RuntimeError as e:
+            print(f"xput-bin: stat failed: {e}", file=sys.stderr)
+            return 1
+        if actual_size != total:
+            print(
+                f"remote size mismatch: expected {total}, got {actual_size}",
+                file=sys.stderr,
+            )
+            return 1
 
     elapsed = max(time.monotonic() - start_time, 0.001)
 
@@ -1244,37 +1268,9 @@ def upload_xput_bin(shell: "Shell",
     # size when the upload resumed. Without this, a resume that picks
     # up the last 6 KB of a 100 MB file reports the rate as
     # (100 MB / session-elapsed), which is wildly wrong.
-    if actual_size is None:
-        # --no-verify-size path. Best-effort: assume we sent all the
-        # bytes we attempted to send (total - resume_offset).
-        session_bytes = max(total - resume_offset, 0)
-        avg_rate = session_bytes / elapsed
-        print(
-            f"uploaded {format_bytes(total)} to {args.remote_path} via "
-            f"{args.transport}:{target_desc} protocol=binary "
-            f"in {format_duration(elapsed)} ({format_rate(avg_rate)} avg)"
-        )
-        return 0
-
-    if actual_size != total:
-        # Partial — report honestly and exit non-zero so callers know.
-        missing = total - actual_size
-        session_bytes = max(actual_size - resume_offset, 0)
-        avg_rate = session_bytes / elapsed
-        print(
-            f"xput-bin: partial upload — wrote {format_bytes(actual_size)} of "
-            f"{format_bytes(total)} ({missing} bytes missing) to "
-            f"{args.remote_path} via {args.transport}:{target_desc} "
-            f"in {format_duration(elapsed)} ({format_rate(avg_rate)} avg). "
-            f"Re-run xput-bin to resume from {actual_size}.",
-            file=sys.stderr,
-        )
-        return 1
-
-    session_bytes = max(actual_size - resume_offset, 0)
-    avg_rate = session_bytes / elapsed
+    avg_rate = (total - resume_offset) / elapsed
     print(
-        f"uploaded {format_bytes(actual_size)} to {args.remote_path} via "
+        f"uploaded {format_bytes(total)} to {args.remote_path} via "
         f"{args.transport}:{target_desc} protocol=binary "
         f"in {format_duration(elapsed)} ({format_rate(avg_rate)} avg)"
     )
@@ -1343,17 +1339,23 @@ def main() -> int:
             return upload_legacy(shell, args, data, total, target_desc, shell_factory)
         if args.protocol == "framed":
             return upload_framed(shell, args, data, total, target_desc, shell_factory)
-        if args.protocol == "binary":
-            return upload_xput_bin(shell, args, data, total, target_desc, shell_factory)
 
-        # auto: prefer binary > framed > legacy. Probe for xput-bin
-        # support by issuing a status-style command. Note: xput-bin
-        # without args returns -1 with usage, so we use that as a
-        # cheap "does the kernel know this command" check.
+        # binary and auto: xput-bin without args prints its usage, a cheap
+        # check of what the kernel can do. auto prefers binary > framed >
+        # legacy.
         probe_bin = shell.run_command("xput-bin")
         log_response(args.debug, "xput-bin-probe", probe_bin)
-        if not unknown_command(probe_bin):
+        if checks_xput_bin_resume(probe_bin):
             return upload_xput_bin(shell, args, data, total, target_desc, shell_factory)
+        if not unknown_command(probe_bin):
+            print("xput-bin: this kernel resumes without comparing contents "
+                  "(#1706); using the slower framed protocol",
+                  file=sys.stderr)
+        elif args.protocol == "binary":
+            print("xput-bin: kernel doesn't support it; falling back to framed",
+                  file=sys.stderr)
+        if args.protocol == "binary":
+            return upload_framed(shell, args, data, total, target_desc, shell_factory)
 
         probe = shell.run_command("xput status")
         log_response(args.debug, "xput-probe", probe)
