@@ -1,0 +1,985 @@
+##### 2026-12-22T10:13:06.189Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100922, sha 50548717)
+staged image:   none
+active kernel:  kernel_2712.img (8043360 bytes)
+slmos> 
+##### 2026-12-22T10:13:06.275Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:13:06.289Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T10:13:06.303Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+[slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+slmos> 
+##### 2026-12-22T10:13:49.829Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=0 backend=CPU(--gpu cpu) threads=1(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T10:13:49.908Z thermal
+thermal
+SoC temperature: 26.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:13:50.051Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:13:50.103Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1451 ms  decode=44.725 tok/s  total=7153 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:13:57.290Z thermal
+thermal
+SoC temperature: 30.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:13:57.376Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:13:57.400Z slm threads reset
+slm threads reset
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:13:57.472Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1450 ms  decode=44.698 tok/s  total=7154 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:14:04.644Z thermal
+thermal
+SoC temperature: 31.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=2 restores=2 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:04.719Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:14:04.745Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1448 ms  decode=43.135 tok/s  total=7360 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:14:12.126Z thermal
+thermal
+SoC temperature: 32.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:12.191Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:14:12.216Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1346 ms  decode=44.700 tok/s  total=7051 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:14:19.286Z thermal
+thermal
+SoC temperature: 32.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:19.354Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:14:19.405Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1347 ms  decode=44.696 tok/s  total=7052 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:14:26.491Z thermal
+thermal
+SoC temperature: 33.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=5 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:26.560Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:14:26.575Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1346 ms  decode=44.689 tok/s  total=7052 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:14:33.647Z thermal
+thermal
+SoC temperature: 34.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=6 restores=6 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:33.711Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:14:33.731Z slm threads
+slm threads
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:14:36.794Z [second session] thermal
+thermal
+SoC temperature: 35.6 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=7 restores=6 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:33.792Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1346 ms  decode=44.603 tok/s  total=7063 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:14:40.888Z thermal
+thermal
+SoC temperature: 35.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:40.962Z thermal
+thermal
+SoC temperature: 34.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:40.997Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T10:14:41.006Z thermal
+thermal
+SoC temperature: 34.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:14:41.431Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100922, sha 50548717)
+staged image:   none
+active kernel:  kernel_2712.img (8043360 bytes)
+slmos> 
+##### 2026-12-22T10:14:41.521Z slm list
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+slmos> 
+##### 2026-12-22T10:14:41.546Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=0 backend=CPU(--gpu cpu) threads=1(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T10:14:41.630Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:14:41.647Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1566 ms  decode=44.725 tok/s  total=7268 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:14:48.931Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:14:48.955Z @prompt:scripts/bench/prompts/p2.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWrite a short story about a lighthouse keeper who discovers that the light she has tended for forty years has been guiding something other than ships, and tell how she decides what to do on the last night of the winter storms.<|im_end|>\n<|im_start|>assistant\n"
+One stormy night, the wind and waves crashed against the lighthouse's wooden spar, sending a gust of wind through the keeper's face. She felt a shiver run down her spine as the wind whipped her hair into a frenzy. She had been tending the light for decades, and she knew it was time to let go.
+
+She had always been a loyal and dedicated keeper, and she had spent countless hours tending to the light, watching the ships that sailed by, and watching the storms that rolled in. But as the days turned into weeks, and the weeks into months, she began to feel a growing sense of unease. The wind seemed to be picking up, and the waves seemed to be growing stronger.
+
+She had always been a bit of a skeptic, but the more she thought about it, the more she felt a growing sense of unease. She had always been a bit of a skeptic, but she had always been a bit of a skeptic. And now, she was a bit more... open to the idea that something was off.
+
+She had always been a bit of a skeptic, but she had always been a bit more open to the idea that something was off. And now, she was a bit more open to the idea
+[slm] ttft=1311 ms  decode=45.803 tok/s  total=6878 ms tokens=256 bytes=1100 stop=max
+slmos> 
+##### 2026-12-22T10:14:55.855Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:14:55.881Z @prompt:scripts/bench/prompts/p3.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nList five practical differences between a mutex and a spinlock on a multicore machine, and for each one give a concrete situation inside an operating system kernel where choosing the wrong primitive would cause a bug or a loss of performance.<|im_end|>\n<|im_start|>assistant\n"
+Here are five practical differences between mutexes and spin locks on a multicore machine:
+
+1. **Thread Safety**: Mutexes are designed to protect a single resource from being accessed by multiple threads, while spin locks are designed to protect a shared resource from being accessed by multiple threads. When choosing a primitive, you should choose a mutex to ensure thread safety.
+
+2. **Thread Safety**: Mutexes are designed to protect a single resource from being accessed by multiple threads, while spin locks are designed to protect a shared resource from being accessed by multiple threads. When choosing a primitive, you should choose a spinlock to ensure thread safety.
+
+3. **Thread Safety**: Mutexes are designed to protect a single resource from being accessed by multiple threads, while spin locks are designed to protect a shared resource from being accessed by multiple threads. When choosing a primitive, you should choose a mutex to ensure thread safety.
+
+4. **Thread Safety**: Mutexes are designed to protect a single resource from being accessed by multiple threads, while spin locks are designed to protect a shared resource from being accessed by multiple threads. When choosing a primitive, you should choose a spinlock to ensure thread safety.
+
+5. **Thread Safety**: Mutexes
+[slm] ttft=1355 ms  decode=45.740 tok/s  total=6930 ms tokens=256 bytes=1295 stop=max
+slmos> 
+##### 2026-12-22T10:15:02.912Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:15:03.046Z @prompt:scripts/bench/prompts/L512.txt:128
+slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+The system is a bare-metal operating system written in C (kernel, drivers, shell) with no-std Rust (inference and policy runtime). It boots on four platforms: ARM64, X86_64, Jetson, and Pi 5. Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. The platform abstraction layer is described in docs/
+[slm] ttft=12828 ms  decode=38.791 tok/s  total=16102 ms tokens=128 bytes=427 stop=max
+slmos> 
+##### 2026-12-22T10:15:19.184Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T10:15:19.205Z thermal
+thermal
+SoC temperature: 37.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=11 restores=11 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:15:19.275Z thermal
+thermal
+SoC temperature: 38.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=11 restores=11 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:15:19.454Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100922, sha 50548717)
+staged image:   none
+active kernel:  kernel_2712.img (8043360 bytes)
+slmos> 
+##### 2026-12-22T10:15:19.523Z slm list
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+slmos> 
+##### 2026-12-22T10:15:19.543Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=0 backend=CPU(--gpu cpu) threads=1(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T10:15:19.618Z thermal
+thermal
+SoC temperature: 37.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=11 restores=11 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:15:19.852Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:15:19.871Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1351 ms  decode=44.701 tok/s  total=7056 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:15:26.957Z thermal
+thermal
+SoC temperature: 38.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=12 restores=12 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:15:27.036Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:15:27.052Z slm threads reset
+slm threads reset
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:15:27.129Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1345 ms  decode=44.688 tok/s  total=7051 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:15:34.228Z thermal
+thermal
+SoC temperature: 38.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=13 restores=13 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:15:34.306Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:15:34.338Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1345 ms  decode=44.692 tok/s  total=7051 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:15:41.424Z thermal
+thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=14 restores=14 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:15:41.515Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:15:41.542Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1345 ms  decode=44.705 tok/s  total=7049 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:15:48.624Z thermal
+thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=15 restores=15 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:15:48.704Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:15:48.733Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1347 ms  decode=44.691 tok/s  total=7052 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:15:55.824Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=16 restores=16 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:15:55.925Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:15:55.953Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1447 ms  decode=44.707 tok/s  total=7151 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:16:03.136Z thermal
+thermal
+SoC temperature: 41.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=17 restores=17 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:16:03.213Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:16:03.243Z slm threads
+slm threads
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:16:06.338Z [second session] thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=18 restores=17 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:16:03.338Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1448 ms  decode=44.605 tok/s  total=7165 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:16:10.543Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=18 restores=18 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:16:10.625Z thermal
+thermal
+SoC temperature: 40.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=18 restores=18 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:16:10.724Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T10:16:10.755Z thermal
+thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=18 restores=18 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:16:11.093Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100922, sha 50548717)
+staged image:   none
+active kernel:  kernel_2712.img (8043360 bytes)
+slmos> 
+##### 2026-12-22T10:16:11.162Z slm list
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+slmos> 
+##### 2026-12-22T10:16:11.194Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=0 backend=CPU(--gpu cpu) threads=1(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T10:16:11.299Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1467 ms  decode=44.725 tok/s  total=7168 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:16:18.481Z slm threads reset
+slm threads reset
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:16:18.583Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:16:18.612Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1450 ms  decode=44.717 tok/s  total=7152 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:16:25.802Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:16:25.828Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1452 ms  decode=44.714 tok/s  total=7155 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:16:33.047Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:16:33.055Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1450 ms  decode=44.711 tok/s  total=7153 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:16:40.224Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:16:40.235Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1450 ms  decode=44.692 tok/s  total=7155 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:16:47.434Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:16:47.454Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1450 ms  decode=44.718 tok/s  total=7152 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:16:54.645Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:16:54.675Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1346 ms  decode=44.740 tok/s  total=7046 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:17:02.841Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:17:02.844Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1449 ms  decode=44.755 tok/s  total=7147 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:17:10.015Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:17:10.047Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1445 ms  decode=44.762 tok/s  total=7142 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:17:17.233Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:17:17.260Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1450 ms  decode=44.750 tok/s  total=7148 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:17:24.425Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:17:24.456Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1343 ms  decode=44.753 tok/s  total=7040 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:17:31.538Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T10:17:31.565Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=1450 ms  decode=44.740 tok/s  total=7149 ms tokens=256 bytes=1161 stop=max
+slmos> 
+##### 2026-12-22T10:17:38.737Z thermal
+thermal
+SoC temperature: 43.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=30 restores=30 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T10:17:38.819Z slm threads
+slm threads
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+##### 2026-12-22T10:17:38.896Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T10:17:38.917Z thermal
+thermal
+SoC temperature: 42.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=30 restores=30 killed prompts=0 failed raises=0 failed restores=0
+slmos> 

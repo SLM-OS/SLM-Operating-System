@@ -1,0 +1,7 @@
+date: 2026-12-22T20:19:42Z
+nvpmodel: NV Power Mode: MAXN_SUPER 2 
+gpu cur_freq: 1020000000
+gpu min_freq: 1020000000
+gpu max_freq: 1020000000
+gpu governor: nvhost_podgov
+emc rate: 3199000000

@@ -62,6 +62,9 @@ SLM_SASS = {
     "slm_gqa_hmma_pf_hd64": [("q", 0x160), ("k", 0x168), ("v", 0x170), ("pos", 0x178),
                              ("out", 0x180), ("nhq", 0x188), ("nhkv", 0x18C), ("hd", 0x190),
                              ("B", 0x194)],
+    # #1166: the prefill matmuls, slm_mm_*_hmma_bs's arguments.
+    "slm_mm_q4k_hmma_ahead": MM,
+    "slm_mm_q6k_hmma_bs16": MM,
 }
 
 

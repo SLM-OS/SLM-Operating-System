@@ -1,0 +1,35 @@
+### start 2026-12-22T20:16:33Z up 49.85 s load 1.38 0.42 0.15
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 44906; gpu-thermal 45875; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 44625; soc1-thermal 44843; soc2-thermal 44343; tj-thermal 46125; 
+matched clocks: yes
+### before-bs16b 2026-12-22T20:16:34Z up 49.93 s load 1.38 0.42 0.15
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 45125; gpu-thermal 45937; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 44656; soc1-thermal 44875; soc2-thermal 44375; tj-thermal 46156; 
+matched clocks: yes
+### after-bs16b 2026-12-22T20:17:10Z up 86.64 s load 1.37 0.57 0.21
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 50437; gpu-thermal 51812; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 49468; soc1-thermal 49781; soc2-thermal 49625; tj-thermal 51750; 
+matched clocks: yes
+### before-ahead 2026-12-22T20:19:24Z up 220.87 s load 0.19 0.38 0.18
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 49187; gpu-thermal 50312; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 48750; soc1-thermal 49187; soc2-thermal 48531; tj-thermal 50437; 
+matched clocks: yes
+### after-ahead 2026-12-22T20:20:22Z up 278.35 s load 1.68 0.73 0.31
+NV Power Mode: MAXN_SUPER 2 
+gpu cur/min/max Hz: 1020000000 1020000000 1020000000 
+emc Hz: 3199000000
+cpu0 1728000 kHz; cpu1 1728000 kHz; cpu2 1728000 kHz; cpu3 1728000 kHz; cpu4 1728000 kHz; cpu5 1728000 kHz; 
+cpu-thermal 51156; gpu-thermal 52531; cv0-thermal n/a; cv1-thermal n/a; cv2-thermal n/a; soc0-thermal 50406; soc1-thermal 51312; soc2-thermal 50468; tj-thermal 52781; 
+matched clocks: yes
