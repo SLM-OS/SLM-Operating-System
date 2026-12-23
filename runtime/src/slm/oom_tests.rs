@@ -310,6 +310,24 @@ fn gpu_failure_without_room_for_the_kv_cache_ends_the_prompt() {
     unload();
 }
 
+/// #1744: the tokenizer's lookup tables don't fit: the load says there is no
+/// memory, not that the file is bad, and the next load works. The size is the
+/// token index of the fixture's 256 tokens, 8 bytes each.
+#[test]
+fn a_model_whose_tokenizer_tables_dont_fit_is_refused() {
+    load();
+    registry::reset_for_tests();
+    let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
+    let n = registry::build_program_test_fixture(&mut buf).unwrap();
+    let live = held();
+    let (failed, got) = with_heap_full(2048..=2048, 0, || load_slm(b"oom", &buf[..n]));
+    assert!(failed > 0, "no table of that size");
+    assert_eq!(got.err(), Some(crate::loader::error::LoadError::AllocFailed));
+    assert_eq!(held(), live, "leaked");
+    load_slm(b"oom", &buf[..n]).unwrap();
+    unload();
+}
+
 /// The two buffers of the CPU path's scratch whose sizes nothing else on a GPU
 /// session's way through a prompt has: the attention's, made among the
 /// first, and the RoPE table, the last.

@@ -732,7 +732,8 @@ panics, which halts the kernel. New code allocates a buffer whose size follows a
 model, `--ctx` or other input with `try_vec::zeroed` / `try_vec::grow` (or
 `try_reserve_exact`) and returns the failure to its caller. So far the SLM
 session path does this: opening and configuring a session, and a prompt's
-buffers (#1698, tested by `slm/oom_tests.rs`). Model load, the tokenizer and the
+buffers (#1698, tested by `slm/oom_tests.rs`), and so do the tokenizer's lookup
+tables at model load (#1744). The rest of model load, encoding a prompt and the
 ONNX engine, among others, still panic (#1781).
 
 ```c
