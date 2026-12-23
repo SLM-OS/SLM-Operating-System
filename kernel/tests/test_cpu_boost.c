@@ -3179,6 +3179,10 @@ static void test_busy_clocks_command_says_why(void)
         rose = wait_rates(CPU_EMC_HIGH);
     }
     const uint32_t load2 = run_clocks_busy(CPU_EMC_HIGH);
+    if (load2 < 90u || load2 > 100u) {
+        uart_printf("  load of CPU 2 read as %u from:\n", load2);
+        uart_puts(clocks_out);
+    }
     const bool busy = strstr(clocks_out, "busy CPU: 2 (CPU and EMC only)") != NULL &&
                       strstr(clocks_out, "governor   clocks high;") != NULL;
     const uint32_t token = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
