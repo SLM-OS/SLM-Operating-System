@@ -74,3 +74,37 @@ Times are UTC, 2026-12-22.
   powered off and released.
 - The BPMP late-reply defect was already filed as #1691, found by a review with
   a host model.
+
+## Final measurement, 2026-12-23
+
+- 03:24 jetson-nano-2 claimed, board as its last fingerprint says
+  (`boards/nano2-check-before-after.txt`). SLM-OS image `2f58a9ae`, sha256
+  `53b0797a6a851151...`; `main` at `87cbb3ea` has the same files outside
+  `docs/`.
+- 03:27-04:02 Linux control boot 1. All 4 energy figures and 6 of 24 speed
+  figures are outside the baseline's range (`after/tables.md`). The five
+  baseline boots stay the comparison.
+- The plug's readings stop for a few seconds at times. Three windows were under
+  90 % coverage, so void, and repeated on the same boot. Both attempts are in
+  the raw files:
+
+  | Boot | Window | Coverage | Gaps over 2 s | Repeat |
+  |---|---|---|---|---|
+  | Linux control 1 | Ollama, Llama, decode | 86.4 % | 03:57:15 2.1 s, 03:57:55 2.9 s, 03:58:01 2.3 s, 03:58:18 2.1 s | 91.4 %, same J/token (0.3805) |
+  | SLM-OS 1 | Qwen, idle after | 84.2 % | 04:09:56 3.1 s, 04:10:10 4.4 s, 04:10:18 2.0 s | 100 % |
+  | SLM-OS 2 | Llama, idle before | 89.8 % | 04:30:47 6.1 s | 100 % |
+
+  The repeat of the last one was taken after the decode run, not before it.
+- The same calculation on the baseline: 89 of 90 windows reach 90 %. The one
+  below is cycle 2's idle window, already left out.
+- 04:05-05:24 Five cold SLM-OS boots, all counted. Before boots 2 to 5 SD Linux
+  ran for about a minute, only to stage the image, not half an hour under load
+  as in the baseline. No `[ERROR]` line on any boot.
+- 05:24-05:28 Default clock mode at the end of boot 5. One uncounted request per
+  model came first (`run` 0 in `after/raw/slmos-auto.jsonl`).
+- 05:30-06:03 Linux control boot 2. The rule for four more Linux boots was not
+  met. The power watch was stopped at 06:03:49.
+- 06:04 Board restored (`boards/nano2-check-after-final.txt`, identical to the
+  check before), 25W, powered off and released.
+- The Ethernet MAC address in `after/raw/boot-slmos-*.txt` is replaced by
+  `xx:xx:xx:xx:xx:xx`. Nothing else in the raw files is changed.

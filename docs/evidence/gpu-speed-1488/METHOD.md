@@ -53,6 +53,30 @@ A boot's figure is the median of its warm runs. The tables give the median over
 the five boots with [min-max]. A difference between two runtimes is claimed only
 if the per-boot values do not overlap.
 
+## Final measurement (2026-12-23), after the speed changes
+
+Written before its SLM-OS boots, after its first Linux control boot. As the
+baseline, on the same board, except:
+
+- SLM-OS image `2f58a9ae` (sha256 `53b0797a...`). It has the clock governor
+  (#39), so `clocks fixed` comes first on every boot, and `clocks` is read
+  before and after every series and energy run. A series without the matched
+  read-back (CPU 1728, GPU 1020, EMC 3199 MHz, 0 changes) is void and reported.
+- Five cold SLM-OS boots, with a Linux control boot before and one after. The
+  five Linux boots of the baseline are the comparison. No figure is corrected.
+- SD Linux is booted before SLM-OS boots 2 to 5 only to stage the image, so
+  those start without the baseline's half hour of load before them.
+- Coverage of every energy window comes from `power-1543/tools/analyze.py`
+  (`tools/coverage.py`), for the baseline too. A window under 90 % is void and
+  repeated on the same boot, whatever its value; both stay in the raw files.
+- No energy difference to llama.cpp or Ollama below 1 % is claimed, and no
+  speed difference below 0.5 %.
+- If an SLM-OS energy figure is within 1 % of a Linux one, or the second
+  control boot differs from the first by more than 0.5 % on any energy figure,
+  four more Linux boots follow in the same session.
+- At the end of the last boot, in the default clock mode: p1 and L512 on both
+  models, each request after 10 s idle, three each. Reported separately.
+
 ## Profile
 
 - SLM-OS: `slm gpu opts wfi lean profile` before `slm launch`, then

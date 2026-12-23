@@ -11,6 +11,8 @@ before the first counted run; `LOG.md` lists every deviation, dated.
 | `baseline/runs.csv` | every request in order, with the GPU temperature before and after |
 | `baseline/windows.csv` | every power window: watts, energy, coverage |
 | `baseline/raw/` | server replies, shell output, boot logs, clocks and state per boot, power samples |
+| `after/tables.md` | the final measurement after the speed changes, against the baseline, llama.cpp and Ollama |
+| `after/runs.csv`, `after/windows.csv`, `after/raw/` | its requests, power windows and raw files, as for the baseline |
 | `profile/gap-table.md` | GPU time per kernel class, llama.cpp against SLM-OS |
 | `profile/llamacpp/`, `profile/slmos/` | the records behind it |
 | `warm-reset/` | #1541: cold power-on boots against warm resets |
@@ -21,6 +23,8 @@ before the first counted run; `LOG.md` lists every deviation, dated.
 
 ```bash
 python3 docs/evidence/gpu-speed-1488/tools/baseline_tables.py
+python3 docs/evidence/gpu-speed-1488/tools/baseline_tables.py docs/evidence/gpu-speed-1488/after/raw
+python3 docs/evidence/gpu-speed-1488/tools/coverage.py docs/evidence/gpu-speed-1488/after/raw
 python3 docs/evidence/gpu-speed-1488/tools/gap_table.py
 ```
 
