@@ -9,6 +9,7 @@
 #include "host_key.h"
 
 #include "littlefs_slm.h"
+#include "rng.h"
 #include "sha256.h"
 #include "string.h"
 #include "uart.h"
@@ -224,6 +225,22 @@ out:
     return rc;
 }
 
+/*
+ * Every new key goes through here (#1648): on a jitter-only boot the
+ * DRBG that wc_ed25519_make_key draws from is seeded from timer samples
+ * alone, so no key is made. rng_require_seeded_boot prints the [RNG]
+ * refusal line naming the missing seed sources. Returns HOST_KEY_OK,
+ * HOST_KEY_E_ENTROPY or HOST_KEY_E_GENERATE.
+ */
+static int new_keypair(uint8_t out[HOST_KEY_RAW_BUF_LEN])
+{
+    if (!rng_require_seeded_boot("host-key generation")) {
+        secure_zero(out, HOST_KEY_RAW_BUF_LEN);
+        return HOST_KEY_E_ENTROPY;
+    }
+    return (generate_keypair(out) == 0) ? HOST_KEY_OK : HOST_KEY_E_GENERATE;
+}
+
 /* ---------------------------------------------------------------- */
 /* Public-key file formatting                                        */
 /* ---------------------------------------------------------------- */
@@ -300,7 +317,8 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
          * the caller (sshd_start) gets a valid keypair but it won't
          * survive a reboot. Returning OK here is the contract: a
          * boot without a persistent FS still gets a working sshd. */
-        if (generate_keypair(priv_pub_out) != 0) return HOST_KEY_E_GENERATE;
+        int gen = new_keypair(priv_pub_out);
+        if (gen != HOST_KEY_OK) return gen;
         uart_printf("[SSHD] host key: ephemeral (no /mnt/files mount)\r\n");
         return HOST_KEY_OK;
     }
@@ -330,8 +348,9 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
     }
 
     /* Not present — first boot. Generate + persist. */
-    if (generate_keypair(priv_pub_out) != 0) return HOST_KEY_E_GENERATE;
-    int rc = persist_pair(mnt, priv_pub_out);
+    int rc = new_keypair(priv_pub_out);
+    if (rc != HOST_KEY_OK) return rc;
+    rc = persist_pair(mnt, priv_pub_out);
     if (rc == HOST_KEY_OK) {
         uart_printf("[SSHD] host key: generated + persisted to %s%s\r\n",
                     HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS);
@@ -357,7 +376,8 @@ int host_key_regenerate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
     }
     /* The old key is replaced only by a saved new one, so a failed write leaves
      * it in place (#1579). */
-    if (generate_keypair(priv_pub_out) != 0) return HOST_KEY_E_GENERATE;
+    int gen = new_keypair(priv_pub_out);
+    if (gen != HOST_KEY_OK) return gen;
     return persist_pair(mnt, priv_pub_out);
 }
 

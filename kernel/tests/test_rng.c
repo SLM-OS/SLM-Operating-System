@@ -183,6 +183,91 @@ static void test_stats_monotonic(void)
     TEST_ASSERT_TRUE(b.bytes_served >= a.bytes_served + sizeof(buf));
 }
 
+/* ---- Boot entropy class (#1648) ---- */
+
+static void test_boot_entropy_classification(void)
+{
+    struct rng_boot_seeds s;
+    memset(&s, 0, sizeof(s));
+    s.efi_status = "n/a";
+
+    TEST_ASSERT_EQUAL_INT(RNG_BOOT_ENTROPY_JITTER_ONLY, rng_classify_boot_entropy(&s));
+    s.rng_seed_bytes = 64;
+    TEST_ASSERT_EQUAL_INT(RNG_BOOT_ENTROPY_FIRMWARE_SEED, rng_classify_boot_entropy(&s));
+    s.rng_seed_bytes = 0;
+    s.kaslr_seed_bytes = 8;
+    TEST_ASSERT_EQUAL_INT(RNG_BOOT_ENTROPY_FIRMWARE_SEED, rng_classify_boot_entropy(&s));
+    s.kaslr_seed_bytes = 0;
+    s.efi_seed_bytes = 32;
+    TEST_ASSERT_EQUAL_INT(RNG_BOOT_ENTROPY_FIRMWARE_SEED, rng_classify_boot_entropy(&s));
+    /* A hardware TRNG counts as seeded with no firmware seed at all. */
+    s.efi_seed_bytes = 0;
+    s.trng = true;
+    TEST_ASSERT_EQUAL_INT(RNG_BOOT_ENTROPY_TRNG, rng_classify_boot_entropy(&s));
+    TEST_ASSERT_EQUAL_INT(RNG_BOOT_ENTROPY_UNKNOWN, rng_classify_boot_entropy(NULL));
+}
+
+/* The live class is what rng_init recorded, never UNKNOWN after boot. */
+static void test_boot_entropy_matches_recorded_seeds(void)
+{
+    (void)rng_test_force_jitter_only(false);
+    struct rng_boot_seeds s;
+    rng_get_boot_seeds(&s);
+    TEST_ASSERT_NOT_EQUAL(RNG_BOOT_ENTROPY_UNKNOWN, rng_boot_entropy());
+    TEST_ASSERT_EQUAL_INT(rng_classify_boot_entropy(&s), rng_boot_entropy());
+    TEST_ASSERT_EQUAL_INT(rng_has_trng(), s.trng);
+    TEST_ASSERT_NOT_NULL(s.efi_status);
+}
+
+/* The refusal line names every absent source and the doc. */
+static void test_refusal_message_names_missing_sources(void)
+{
+    struct rng_boot_seeds s;
+    memset(&s, 0, sizeof(s));
+    s.efi_status = "absent";
+    char line[320];
+    size_t n = rng_format_entropy_refusal(line, sizeof(line), "sshd start", &s);
+    TEST_ASSERT_EQUAL_INT((int)strlen(line), (int)n);
+    TEST_ASSERT_NOT_NULL(strstr(line, "[RNG] refusing sshd start: boot entropy is jitter-only"));
+    TEST_ASSERT_NOT_NULL(strstr(line, "no rng-seed"));
+    TEST_ASSERT_NOT_NULL(strstr(line, "no kaslr-seed"));
+    TEST_ASSERT_NOT_NULL(strstr(line, "no EFI_RNG seed [efi_rng=absent]"));
+    TEST_ASSERT_NOT_NULL(strstr(line, "no hardware TRNG"));
+    TEST_ASSERT_NOT_NULL(strstr(line, "docs/security.md \"Jitter-only boots\" (#1648)"));
+    TEST_ASSERT_EQUAL_INT('\n', line[n - 1]);
+
+    /* Only the sources that are absent are named. */
+    s.kaslr_seed_bytes = 8;
+    (void)rng_format_entropy_refusal(line, sizeof(line), "x", &s);
+    TEST_ASSERT_NULL(strstr(line, "kaslr-seed"));
+    TEST_ASSERT_NOT_NULL(strstr(line, "no rng-seed"));
+
+    /* Truncation stays inside the buffer and NUL-terminated. */
+    char tiny[16];
+    n = rng_format_entropy_refusal(tiny, sizeof(tiny), "sshd start", &s);
+    TEST_ASSERT_EQUAL_INT(15, (int)n);
+    TEST_ASSERT_EQUAL_INT('\0', tiny[15]);
+}
+
+/* The test hook makes this boot jitter-only, and only for as long as it
+ * is set: the gate refuses, then lets work through again on a seeded
+ * boot. There is no hook in the other direction. */
+static void test_forced_jitter_only_boot_is_refused(void)
+{
+    const bool real_ok = rng_boot_entropy_ok();
+    TEST_ASSERT_FALSE(rng_test_force_jitter_only(true));
+    TEST_ASSERT_EQUAL_INT(RNG_BOOT_ENTROPY_JITTER_ONLY, rng_boot_entropy());
+    TEST_ASSERT_FALSE(rng_boot_entropy_ok());
+    TEST_ASSERT_FALSE(rng_require_seeded_boot("the #1648 unit test"));
+    struct rng_boot_seeds s;
+    rng_get_boot_seeds(&s);
+    TEST_ASSERT_EQUAL_INT(0, (int)(s.rng_seed_bytes + s.kaslr_seed_bytes + s.efi_seed_bytes));
+    TEST_ASSERT_FALSE(s.trng);
+    TEST_ASSERT_TRUE(rng_test_force_jitter_only(false));
+    TEST_ASSERT_EQUAL_INT(real_ok, rng_boot_entropy_ok());
+    TEST_ASSERT_EQUAL_INT(real_ok, rng_require_seeded_boot("the #1648 unit test"));
+}
+
 int test_suite_rng(void)
 {
     UnityBegin("RNG (crypto-quality)");
@@ -196,6 +281,10 @@ int test_suite_rng(void)
     RUN_TEST(test_selftest_fails_on_stuck_zero_source);
     RUN_TEST(test_get_u32_nonzero_with_high_probability);
     RUN_TEST(test_stats_monotonic);
+    RUN_TEST(test_boot_entropy_classification);
+    RUN_TEST(test_boot_entropy_matches_recorded_seeds);
+    RUN_TEST(test_refusal_message_names_missing_sources);
+    RUN_TEST(test_forced_jitter_only_boot_is_refused);
 
     return UnityEnd();
 }

@@ -9,7 +9,9 @@
  * What's not exercised here: the integration path that actually
  * calls net_init() + sshd_start(). That requires a live VFS mount
  * + net stack; the parsers are the part that benefits from cheap
- * unit-level coverage.
+ * unit-level coverage. The jitter-only refusal (#1648) is: on a boot
+ * forced jitter-only, sshd_start and an enabled autostart start
+ * nothing (`make test-sshd-jitter-only` checks it on a real boot).
  *
  * Gated on NET_SSHD (the autostart module only compiles then).
  */
@@ -17,7 +19,13 @@
 #if defined(NET_SSHD)
 
 #include "sshd_autostart_test.h"
+#include "sshd_autostart.h"
+#include "sshd.h"
+#include "littlefs_slm.h"
+#include "lfs.h"
+#include "rng.h"
 #include "unity.h"
+#include "vfs.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -214,6 +222,80 @@ static void test_parse_config_ignores_unknown_keys(void)
     TEST_ASSERT_TRUE(cfg.enabled);
 }
 
+/* ---------------------------------------------------------------- */
+/* Jitter-only boots (#1648)                                          */
+/* ---------------------------------------------------------------- */
+
+#define T1648_CONF  "/etc/sshd.conf"     /* /mnt/files/etc/sshd.conf */
+#define T1648_PORT  2399u
+
+/* sshd_start refuses a jitter-only boot whoever calls it (the shell's
+ * `sshd start` goes straight here), and starts nothing. */
+static void test_sshd_start_refused_on_jitter_only_boot(void)
+{
+    struct sshd_stats before, after;
+    sshd_get_stats(&before);
+    (void)rng_test_force_jitter_only(true);
+    int rc = sshd_start(T1648_PORT);
+    (void)rng_test_force_jitter_only(false);
+    sshd_get_stats(&after);
+
+    TEST_ASSERT_EQUAL_INT(SSHD_E_ENTROPY, rc);
+    TEST_ASSERT_EQUAL(before.running, after.running);
+    if (!before.running) {
+        TEST_ASSERT_FALSE(after.running);
+    }
+}
+
+/* An autostart that the config enables does not start sshd on a
+ * jitter-only boot. */
+static void test_autostart_refused_on_jitter_only_boot(void)
+{
+    struct sshd_stats st;
+    sshd_get_stats(&st);
+    if (st.running) {
+        TEST_IGNORE_MESSAGE("sshd already running; the refusal needs it stopped");
+    }
+    const char *sub;
+    struct lfs_mount *m = vfs_get_mount_ctx("/mnt/files", &sub);
+    TEST_ASSERT_NOT_NULL_MESSAGE(m, "/mnt/files is not mounted");
+
+    /* Keep any config that is there, and put it back after. */
+    char old[256];
+    int old_len = -1;
+    int f = littlefs_file_open(m, T1648_CONF, LFS_O_RDONLY);
+    if (f >= 0) {
+        old_len = littlefs_file_read(m, f, old, sizeof(old));
+        (void)littlefs_file_close(m, f);
+    }
+    static const char conf[] = "enabled=true\nport=2399\n";
+    (void)littlefs_mkdir(m, "/etc");
+    f = littlefs_file_open(m, T1648_CONF, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+    TEST_ASSERT_TRUE(f >= 0);
+    TEST_ASSERT_EQUAL_INT((int)sizeof(conf) - 1,
+                          littlefs_file_write(m, f, conf, sizeof(conf) - 1));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(m, f));
+
+    (void)rng_test_force_jitter_only(true);
+    sshd_autostart();
+    (void)rng_test_force_jitter_only(false);
+    sshd_get_stats(&st);
+
+    if (old_len >= 0) {
+        f = littlefs_file_open(m, T1648_CONF, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+        if (f >= 0) {
+            (void)littlefs_file_write(m, f, old, (size_t)old_len);
+            (void)littlefs_file_close(m, f);
+        }
+    } else {
+        (void)littlefs_remove(m, T1648_CONF);
+    }
+    if (st.running) {
+        (void)sshd_stop();
+    }
+    TEST_ASSERT_FALSE(st.running);
+}
+
 int test_suite_sshd_autostart(void)
 {
     UnityBegin("sshd_autostart (config-file parser)");
@@ -235,6 +317,9 @@ int test_suite_sshd_autostart(void)
     RUN_TEST(test_parse_config_invalid_port_is_ignored);
     RUN_TEST(test_parse_config_zero_port_is_rejected);
     RUN_TEST(test_parse_config_ignores_unknown_keys);
+
+    RUN_TEST(test_sshd_start_refused_on_jitter_only_boot);
+    RUN_TEST(test_autostart_refused_on_jitter_only_boot);
 
     return UnityEnd();
 }

@@ -36,6 +36,17 @@ static void print_status(void)
 
     uart_printf("rng source: %s (trng=%s)\r\n",
                 rng_source_name(s), bool_str(rng_has_trng()));
+    {
+        struct rng_boot_seeds seeds;
+        rng_get_boot_seeds(&seeds);
+        uart_printf("  boot entropy: %s (rng-seed %uB, kaslr-seed %uB, "
+                    "efi_rng %uB [%s])%s\r\n",
+                    rng_boot_entropy_name(rng_boot_entropy()),
+                    (unsigned)seeds.rng_seed_bytes,
+                    (unsigned)seeds.kaslr_seed_bytes,
+                    (unsigned)seeds.efi_seed_bytes, seeds.efi_status,
+                    rng_boot_entropy_ok() ? "" : "; sshd refused (#1648)");
+    }
     uart_printf("  bytes served: %llu\r\n",
                 (unsigned long long)st.bytes_served);
     if (rng_has_trng()) {

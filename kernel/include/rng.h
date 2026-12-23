@@ -178,6 +178,15 @@ bool rng_require_seeded_boot(const char *what);
  * restores the real class. Returns the previous setting.
  */
 bool rng_test_force_jitter_only(bool on);
+#else
+/* Production kernels compile the test files too (the linker drops them):
+ * there the hook does nothing, so nothing outside a test kernel can
+ * change the boot's class. */
+static inline bool rng_test_force_jitter_only(bool on)
+{
+    (void)on;
+    return false;
+}
 #endif
 
 /*

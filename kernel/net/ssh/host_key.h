@@ -49,6 +49,9 @@ enum host_key_result {
                                         the wrong size (#1609) */
     HOST_KEY_E_BAD_ARG       = -5,
     HOST_KEY_E_PUB_FILE      = -6,   /* key saved, but not its .pub file */
+    HOST_KEY_E_ENTROPY       = -7,   /* a new key was needed, and the boot's
+                                        entropy is jitter-only (#1648):
+                                        nothing generated, nothing written */
 };
 
 /*
@@ -62,6 +65,17 @@ enum host_key_result {
  * gives HOST_KEY_E_LOAD with a console line and is left as it is: a new
  * key would change the server's fingerprint (#1609). sshd then does not
  * start; `sshd regenerate-host-key` replaces the key on purpose.
+ *
+ * Entropy (#1648): a new key is generated only on a seeded boot
+ * (rng_boot_entropy_ok: hardware TRNG or firmware seed). On a
+ * jitter-only boot a missing key, or no /mnt/files mount, gives
+ * HOST_KEY_E_ENTROPY and the [RNG] refusal line, and writes nothing.
+ * HOST_KEY_E_ENTROPY is never a read failure (that is HOST_KEY_E_LOAD).
+ * An existing key still loads on a jitter-only boot: loading takes no
+ * random bytes, and Ed25519 signing is deterministic (RFC 8032; wolfCrypt's
+ * wc_ed25519_sign_msg takes no RNG). sshd_start refuses such a boot
+ * anyway, before it loads the key, because every session's
+ * curve25519 KEX key comes from the DRBG.
  *
  * `priv_pub_out` must be at least HOST_KEY_RAW_BUF_LEN bytes; on
  * success it's populated with [32-byte private seed][32-byte public].
@@ -82,6 +96,8 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN]);
  * unchanged, unless only the last sync of the rename failed: then the new key
  * may be there. Never a torn one. The pair in priv_pub_out must not be used.
  * HOST_KEY_E_PUB_FILE: the new key is saved and valid, its .pub file is not.
+ * HOST_KEY_E_ENTROPY: the boot is jitter-only (#1648); the old key files are
+ * unchanged and nothing was generated.
  */
 int host_key_regenerate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN]);
 

@@ -439,6 +439,135 @@ bool rng_has_trng(void)
     return g_active == RNG_SOURCE_RNDR || g_active == RNG_SOURCE_RDRAND;
 }
 
+/* ---------------------------------------------------------------- */
+/* Boot entropy class (#1648)                                        */
+/* ---------------------------------------------------------------- */
+
+enum rng_boot_entropy rng_classify_boot_entropy(const struct rng_boot_seeds *s)
+{
+    if (s == NULL) {
+        return RNG_BOOT_ENTROPY_UNKNOWN;
+    }
+    if (s->trng) {
+        return RNG_BOOT_ENTROPY_TRNG;
+    }
+    if (s->rng_seed_bytes > 0u || s->kaslr_seed_bytes > 0u ||
+        s->efi_seed_bytes > 0u) {
+        return RNG_BOOT_ENTROPY_FIRMWARE_SEED;
+    }
+    return RNG_BOOT_ENTROPY_JITTER_ONLY;
+}
+
+enum rng_boot_entropy rng_boot_entropy(void)
+{
+#if defined(ENABLE_BOOT_TESTS)
+    if (g_force_jitter_only) {
+        return RNG_BOOT_ENTROPY_JITTER_ONLY;
+    }
+#endif
+    return g_boot_entropy;
+}
+
+bool rng_boot_entropy_ok(void)
+{
+    enum rng_boot_entropy e = rng_boot_entropy();
+    return e == RNG_BOOT_ENTROPY_TRNG || e == RNG_BOOT_ENTROPY_FIRMWARE_SEED;
+}
+
+const char *rng_boot_entropy_name(enum rng_boot_entropy e)
+{
+    switch (e) {
+    case RNG_BOOT_ENTROPY_TRNG:          return "hardware TRNG";
+    case RNG_BOOT_ENTROPY_FIRMWARE_SEED: return "firmware seed";
+    case RNG_BOOT_ENTROPY_JITTER_ONLY:   return "jitter-only";
+    case RNG_BOOT_ENTROPY_UNKNOWN:
+    default:                             return "unknown (rng_init not run)";
+    }
+}
+
+void rng_get_boot_seeds(struct rng_boot_seeds *out)
+{
+    if (out == NULL) return;
+    *out = g_boot_seeds;
+    if (out->efi_status == NULL) {
+        out->efi_status = "n/a";
+    }
+#if defined(ENABLE_BOOT_TESTS)
+    if (g_force_jitter_only) {
+        out->rng_seed_bytes   = 0u;
+        out->kaslr_seed_bytes = 0u;
+        out->efi_seed_bytes   = 0u;
+        out->trng             = false;
+    }
+#endif
+}
+
+/* Append `s` at buf[*pos], keeping room for the NUL. */
+static void refusal_append(char *buf, size_t cap, size_t *pos, const char *s)
+{
+    while (*s != '\0' && (*pos + 1u) < cap) {
+        buf[(*pos)++] = *s++;
+    }
+    buf[*pos] = '\0';
+}
+
+size_t rng_format_entropy_refusal(char *buf, size_t cap, const char *what,
+                                  const struct rng_boot_seeds *s)
+{
+    if (buf == NULL || cap == 0u) return 0u;
+    size_t pos = 0u;
+    buf[0] = '\0';
+    bool first = true;
+
+    refusal_append(buf, cap, &pos, "[RNG] refusing ");
+    refusal_append(buf, cap, &pos, (what != NULL) ? what : "this");
+    refusal_append(buf, cap, &pos, ": boot entropy is jitter-only (");
+    if (s == NULL || s->rng_seed_bytes == 0u) {
+        refusal_append(buf, cap, &pos, "no rng-seed");
+        first = false;
+    }
+    if (s == NULL || s->kaslr_seed_bytes == 0u) {
+        refusal_append(buf, cap, &pos, first ? "no kaslr-seed" : ", no kaslr-seed");
+        first = false;
+    }
+    if (s == NULL || s->efi_seed_bytes == 0u) {
+        refusal_append(buf, cap, &pos, first ? "no EFI_RNG seed [efi_rng="
+                                             : ", no EFI_RNG seed [efi_rng=");
+        refusal_append(buf, cap, &pos,
+                       (s != NULL && s->efi_status != NULL) ? s->efi_status : "n/a");
+        refusal_append(buf, cap, &pos, "]");
+        first = false;
+    }
+    if (s == NULL || !s->trng) {
+        refusal_append(buf, cap, &pos, first ? "no hardware TRNG" : ", no hardware TRNG");
+    }
+    refusal_append(buf, cap, &pos,
+                   "); see docs/security.md \"Jitter-only boots\" (#1648)\r\n");
+    return pos;
+}
+
+bool rng_require_seeded_boot(const char *what)
+{
+    if (rng_boot_entropy_ok()) {
+        return true;
+    }
+    struct rng_boot_seeds s;
+    char line[320];
+    rng_get_boot_seeds(&s);
+    (void)rng_format_entropy_refusal(line, sizeof(line), what, &s);
+    uart_puts(line);
+    return false;
+}
+
+#if defined(ENABLE_BOOT_TESTS)
+bool rng_test_force_jitter_only(bool on)
+{
+    bool prev = g_force_jitter_only;
+    g_force_jitter_only = on;
+    return prev;
+}
+#endif
+
 void rng_get_stats(struct rng_stats *out)
 {
     if (out == NULL) return;

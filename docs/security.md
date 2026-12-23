@@ -165,8 +165,10 @@ The boot banner reports each firmware source:
 `efi_rng=absent` without it (the stub's console also prints
 `[slmos] rng: no EFI_RNG_PROTOCOL, jitter-only entropy`), `efi_rng=failed`
 when GetRNG returned an error, and `efi_rng=n/a` on a boot that isn't
-UEFI-direct. `RNG firmware seed absent — boot entropy
-is jitter-only` is printed only when all three are zero. `make
+UEFI-direct. `[WARN] RNG: no firmware seed and no hardware TRNG — boot
+entropy is jitter-only; sshd and host-key generation are refused (#1648)`
+is printed only when all three are zero and no hardware TRNG passed its
+probe (see [Jitter-only boots](#jitter-only-boots)). `make
 test-qemu-uefi` boots with and without a virtio-rng device to cover both
 cases; `make test-boot-entropy-host` and the test kernel's
 `test_suite_boot_entropy` cover the hand-off against a fake firmware.
@@ -179,6 +181,82 @@ EFI_RNG_PROTOCOL: jetson-nano-2 (firmware 36.4.7) booted with
 are the lower-bound source; on QEMU TCG they are quasi-deterministic
 but the host scheduler's contribution to the busy-wait loop still
 gives meaningful boot-to-boot variation.
+
+### Jitter-only boots
+
+`rng_init` records the boot's entropy class once (#1648,
+`rng_boot_entropy()` in `kernel/include/rng.h`):
+
+| Class | When | Seeded? |
+|-------|------|---------|
+| `hardware TRNG` | RNDR / RDRAND passed its probe | yes, whatever the firmware gave |
+| `firmware seed` | no TRNG, at least one byte from `rng-seed`, `kaslr-seed` or EFI_RNG | yes |
+| `jitter-only` | none of these: the pool holds the CNTPCT samples and the fixed tag only | no |
+
+On a jitter-only boot SLM-OS refuses the work whose secrecy rests on the
+pool:
+
+- **Host-key generation.** `host_key_load_or_generate()` and
+  `host_key_regenerate()` (`sshd regenerate-host-key`) generate nothing and
+  write nothing, and return `HOST_KEY_E_ENTROPY` (-7). That code is distinct
+  from `HOST_KEY_E_LOAD`, a key file that is there but could not be read
+  (#1609).
+- **sshd, however started.** `sshd_start()` returns `SSHD_E_ENTROPY` (-6)
+  before anything else, so autostart, a typed `sshd start` and the restart
+  after a network restart are all refused. Autostart checks before
+  `net_init()`, so a refused autostart brings no network up either.
+
+Loading an existing host key needs no random bytes, and Ed25519 signing is
+deterministic (RFC 8032; wolfCrypt's `wc_ed25519_sign_msg` takes no RNG), so
+`host_key_load_or_generate()` still loads a key that is there. sshd is
+refused all the same: every session's curve25519 key exchange and the
+KEXINIT cookie come from the wolfCrypt DRBG, which seeds from
+`rng_get_bytes`. An attacker who can reproduce the timer samples could then
+recover the session keys, and with them the password typed inside the
+session. A manual `sshd start` is refused for the same reason, and there is
+no override.
+
+Each refusal prints one console line naming the sources that were absent:
+
+```
+[RNG] refusing sshd autostart: boot entropy is jitter-only (no rng-seed, no kaslr-seed, no EFI_RNG seed [efi_rng=n/a], no hardware TRNG); see docs/security.md "Jitter-only boots" (#1648)
+[SSHD] autostart: not started (jitter-only boot entropy)
+```
+
+(`sshd start` and host-key generation print the same `[RNG]` line with
+`sshd start` or `host-key generation`; the shell adds `sshd: refused: boot
+entropy is jitter-only ...`.) `efi_rng=` is the same state the `[RNG] init:`
+line shows: `n/a` not a UEFI-direct boot, `absent` the firmware has no
+EFI_RNG_PROTOCOL, `failed` GetRNG returned an error. `rng status` shows the
+class on its `boot entropy:` line.
+
+Seed source by platform (the platforms that build sshd):
+
+| Platform | Seed source | Class |
+|----------|-------------|-------|
+| Pi 5 | firmware DTB `rng-seed` 64 B, `kaslr-seed` 8 B | firmware seed |
+| Jetson Orin Nano | UEFI EFI_RNG_PROTOCOL, 32 B (#1308) | firmware seed |
+| QEMU ARM64, direct `-kernel` boot | QEMU's DTB `rng-seed` and `kaslr-seed`, once the kernel reads QEMU's DTB (the QEMU DTB seeding fix); jitter-only before it, and with `-machine virt,dtb-randomness=off` | firmware seed |
+| QEMU ARM64, UEFI (`make test-qemu-uefi`) | EFI_RNG with a virtio-rng device (`QEMU_RNG=on`), none without | firmware seed / jitter-only |
+| x86-64 | sshd is never built | — |
+
+**Fixing a refused boot.** The refusal is the RNG reporting a missing seed,
+so the fix is a seed source, not a setting in SLM-OS: on a Pi 5, firmware
+that fills `/chosen/rng-seed` (a firmware update that dropped it is the
+known way to lose it); on a Jetson, UEFI firmware that offers
+EFI_RNG_PROTOCOL; under QEMU, a machine with DTB randomness on (the
+default) or, for a UEFI boot, a virtio-rng device; or a CPU with RNDR.
+Then reboot: the class is fixed at `rng_init`.
+
+Tests: the test kernel's `test_suite_rng` (classification, the message,
+the forced class), `test_suite_host_key` and `test_suite_sshd_autostart`
+(generation, regeneration, `sshd_start` and autostart refused, an existing
+key still loaded) force the class with `rng_test_force_jitter_only()`,
+which exists only in test kernels and can only make a boot look
+jitter-only, never seeded. `make test-sshd-jitter-only` boots a
+`NET_SSHD=ON NET_SSHD_AUTOSTART=ON` kernel with `dtb-randomness=off` and
+checks the refusal lines on the console, then boots it seeded and checks
+that sshd starts.
 
 ### TRNG self-test and degradation
 
@@ -195,7 +273,8 @@ the operator can correlate during long-running sessions.
 
 The `rng` shell command surfaces RNG state:
 
-- `rng status` — source, TRNG state, byte counters
+- `rng status` — source, TRNG state, boot entropy class and seed bytes
+  ([Jitter-only boots](#jitter-only-boots)), byte counters
 - `rng stats`  — compact one-line counter dump
 - `rng selftest` — 4 KB pull + chi-squared sanity check
 - `rng read [N]` — hex-dump N bytes (1..1024, default 32)

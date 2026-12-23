@@ -22,7 +22,13 @@
 #if defined(NET_SSHD)
 
 #include "host_key.h"
+#include "littlefs_slm.h"
+#include "lfs.h"
+#include "rng.h"
 #include "unity.h"
+#include "vfs.h"
+
+#include <stdbool.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -123,6 +129,124 @@ static void test_fingerprint_buf_too_small(void)
     TEST_ASSERT_NOT_EQUAL(0, rc);
 }
 
+/* ---- Jitter-only boots (#1648) ----
+ *
+ * rng_test_force_jitter_only makes this boot look jitter-only. The key
+ * file is saved first and put back after, so the tests above and the
+ * suites after this one see the key they had. */
+
+#define HK_FILE "/etc/ssh/host_ed25519_key"
+
+static struct lfs_mount *hk_mount(void)
+{
+    const char *sub;
+    struct lfs_mount *m = vfs_get_mount_ctx("/mnt/files", &sub);
+    if (!m) {
+        unity_fail(__FILE__, __LINE__, "/mnt/files is not mounted");
+    }
+    return m;
+}
+
+/* Bytes read, or -1 when the file can't be opened. */
+static int hk_read(struct lfs_mount *m, uint8_t *buf, size_t cap)
+{
+    int f = littlefs_file_open(m, HK_FILE, LFS_O_RDONLY);
+    if (f < 0) return -1;
+    int n = littlefs_file_read(m, f, buf, cap);
+    (void)littlefs_file_close(m, f);
+    return n;
+}
+
+static void hk_write(struct lfs_mount *m, const uint8_t *buf, size_t len)
+{
+    (void)littlefs_mkdir(m, "/etc");
+    (void)littlefs_mkdir(m, "/etc/ssh");
+    int f = littlefs_file_open(m, HK_FILE, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+    TEST_ASSERT_TRUE(f >= 0);
+    TEST_ASSERT_EQUAL_INT((int)len, littlefs_file_write(m, f, buf, len));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_file_close(m, f));
+}
+
+struct hk_saved {
+    uint8_t key[HOST_KEY_RAW_BUF_LEN];
+    bool    had;
+};
+
+static void hk_save(struct lfs_mount *m, struct hk_saved *s)
+{
+    s->had = (hk_read(m, s->key, sizeof(s->key)) == (int)sizeof(s->key));
+}
+
+static void hk_restore(struct lfs_mount *m, const struct hk_saved *s)
+{
+    (void)rng_test_force_jitter_only(false);
+    if (s->had) {
+        hk_write(m, s->key, sizeof(s->key));
+    } else {
+        (void)littlefs_remove(m, HK_FILE);
+    }
+}
+
+/* No key on disk and a jitter-only boot: nothing is generated or written,
+ * and the result is HOST_KEY_E_ENTROPY, never HOST_KEY_E_LOAD (a failed
+ * read; #1719 retries only that). */
+static void test_jitter_only_refuses_generation(void)
+{
+    struct lfs_mount *m = hk_mount();
+    if (!m) return;
+    struct hk_saved saved;
+    hk_save(m, &saved);
+    (void)littlefs_remove(m, HK_FILE);
+
+    uint8_t buf[HOST_KEY_RAW_BUF_LEN];
+    uint8_t zero[HOST_KEY_RAW_BUF_LEN];
+    memset(buf, 0xA5, sizeof(buf));
+    memset(zero, 0, sizeof(zero));
+    (void)rng_test_force_jitter_only(true);
+    int rc = host_key_load_or_generate(buf);
+    (void)rng_test_force_jitter_only(false);
+    uint8_t probe[HOST_KEY_RAW_BUF_LEN];
+    int on_disk = hk_read(m, probe, sizeof(probe));
+    hk_restore(m, &saved);
+
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_E_ENTROPY, rc);
+    TEST_ASSERT_NOT_EQUAL(HOST_KEY_E_LOAD, rc);
+    TEST_ASSERT_EQUAL_INT(-1, on_disk);
+    TEST_ASSERT_EQUAL_MEMORY(zero, buf, sizeof(buf));
+}
+
+/* An existing key loads on a jitter-only boot (no random bytes needed),
+ * but `sshd regenerate-host-key` is refused and leaves it in place. */
+static void test_jitter_only_loads_but_refuses_regenerate(void)
+{
+    struct lfs_mount *m = hk_mount();
+    if (!m) return;
+    struct hk_saved saved;
+    hk_save(m, &saved);
+    uint8_t known[HOST_KEY_RAW_BUF_LEN];
+    for (size_t i = 0; i < sizeof(known); i++) {
+        known[i] = (uint8_t)(0x30u + i);
+    }
+    hk_write(m, known, sizeof(known));
+
+    uint8_t loaded[HOST_KEY_RAW_BUF_LEN];
+    uint8_t regen[HOST_KEY_RAW_BUF_LEN];
+    memset(loaded, 0, sizeof(loaded));
+    (void)rng_test_force_jitter_only(true);
+    int rc_load = host_key_load_or_generate(loaded);
+    int rc_regen = host_key_regenerate(regen);
+    (void)rng_test_force_jitter_only(false);
+    uint8_t now[HOST_KEY_RAW_BUF_LEN];
+    int n = hk_read(m, now, sizeof(now));
+    hk_restore(m, &saved);
+
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_OK, rc_load);
+    TEST_ASSERT_EQUAL_MEMORY(known, loaded, sizeof(known));
+    TEST_ASSERT_EQUAL_INT(HOST_KEY_E_ENTROPY, rc_regen);
+    TEST_ASSERT_EQUAL_INT((int)sizeof(now), n);
+    TEST_ASSERT_EQUAL_MEMORY(known, now, sizeof(known));
+}
+
 int test_suite_host_key(void)
 {
     UnityBegin("SSH host key (Ed25519, VFS-persisted)");
@@ -133,6 +257,8 @@ int test_suite_host_key(void)
     RUN_TEST(test_fingerprint_differs_for_different_keys);
     RUN_TEST(test_regenerate_produces_new_key);
     RUN_TEST(test_fingerprint_buf_too_small);
+    RUN_TEST(test_jitter_only_refuses_generation);
+    RUN_TEST(test_jitter_only_loads_but_refuses_regenerate);
 
     return UnityEnd();
 }

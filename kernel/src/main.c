@@ -533,15 +533,16 @@ void kernel_main(void *dtb)
      * lwip_rand_slm — the latter is for TCP ISN choices and is
      * explicitly non-crypto. See `kernel/include/rng.h`. */
     INFO("Initializing RNG...");
-    if (rng_init() != 0) {
-        /* rng_init still bootstrapped the jitter pool — the non-zero
-         * return only means firmware-supplied entropy was absent:
-         * neither /chosen seed nor, on a UEFI-direct boot, an
-         * EFI_RNG_PROTOCOL seed (#1308; the [RNG] line says
-         * efi_rng=). On QEMU TCG with a stock DTB this is normal; on
-         * Pi 5 / Jetson it can flag a firmware-config regression. The
-         * jitter source's CNTPCT samples remain the floor. */
-        WARN("RNG firmware seed absent — boot entropy is jitter-only");
+    (void)rng_init();
+    if (!rng_boot_entropy_ok()) {
+        /* No firmware seed (neither /chosen seed nor, on a UEFI-direct
+         * boot, an EFI_RNG_PROTOCOL seed, #1308) and no hardware TRNG:
+         * the pool holds CNTPCT samples only. Host-key generation and
+         * sshd refuse to run on this boot (#1648, docs/security.md
+         * "Jitter-only boots"). A TRNG with no firmware seed is fine
+         * and no longer warns. */
+        WARN("RNG: no firmware seed and no hardware TRNG — boot entropy is "
+             "jitter-only; sshd and host-key generation are refused (#1648)");
     }
 
     /* LOCKDEP=ON: start lock tracking before the secondaries take any
