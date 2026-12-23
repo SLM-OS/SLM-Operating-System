@@ -152,18 +152,20 @@ Kernel micro-benchmarks, with their Linux counterparts and why those favour
 SLM-OS, are in [`docs/results.md`](docs/results.md#kernel-micro-benchmarks).
 
 A generation on the Jetson, from the
-[raw capture](docs/evidence/gpu-speed-1488/after/raw/slmos-2.txt) of one of the
-five boots, with the third run of the series (prompt and output shortened):
+[raw capture](docs/evidence/ttft-1744/kernels/slmos-4/D/qwen-bench.txt) of one boot
+of a newer build than the table's (`3ec050bf3`, #1744), with the second run of the
+series (prompt and output shortened):
 
 ```
 slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
 [slm] zero-copy from boot memory, 355 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
-[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant. ... Explain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
-[slm] ttft=55 ms  decode=62.640 tok/s  total=4126 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=45 ms  decode=62.598 tok/s  total=4118 ms tokens=256 bytes=1376 stop=max
 ```
 
 ## Research: learned kernel policies

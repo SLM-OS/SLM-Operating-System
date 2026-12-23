@@ -15,8 +15,8 @@ the ones published when this was written. The GPU program has become faster sinc
 ([current figures](../results.md#language-model-inference-against-linux-jetson)),
 so stage 3's stop rule needs a new base, measured when that stage starts. Since
 #1744 a prompt step has up to 256 tokens: the slowest normal step is longer than the
-72 ms quoted below, 120 ms at position 0 and 128 ms on average over a 2048-token
-prompt on Qwen2.5-1.5B, and a session's arena is 132 MB (147 MB for Llama-3.2-1B)
+72 ms quoted below, 120 ms at position 0, 128 ms on average over a 2048-token
+prompt and about 138 ms (derived) for its last step on Qwen2.5-1.5B, and a session's arena is 132 MB (147 MB for Llama-3.2-1B)
 ([measurements](../design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)).
 
 ## Context
