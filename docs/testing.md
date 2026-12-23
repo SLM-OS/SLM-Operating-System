@@ -284,7 +284,7 @@ a run from `git clone` took 7 min 8 s and a second run 4 min 37 s
 
 The ARM64 `make test` also runs `make runtime-test` (#1365 L5), the Rust
 runtime's host `cargo test`, twice (`--features slm`, then
-`--features slm,ai_eviction_models`), before the QEMU suite; a failing
+`--features slm,ai_eviction_models,weight_pager`), before the QEMU suite; a failing
 runtime test fails `make test`. The host tests use their own cargo target
 dir, `$(BUILD_DIR)/runtime-host-test`, not `runtime/target`, so they never
 build in the kernel's target dir, and the host tests of two `make test` runs
@@ -340,6 +340,7 @@ independent of `PLATFORM`:
 | `test-qemu-slot` | the host-wide limit on `make test`'s QEMU runs (`scripts/qemu-slot.sh`, `TEST_CONCURRENCY`), with a fake QEMU and its own lock directory: never more than the limit at once, the wait is outside the timeout and says so, 0 turns it off, a QEMU that outlives its recipe keeps the slot, a recipe whose `make` was killed stops waiting, bad values stop the run; and the four Makefile recipe lines that start `make test`'s QEMUs take a slot (a new one has to be added to the check) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
 | `test-bpmp-mrq` | the Jetson BPMP request driver (`kernel/drivers/bpmp/mrq.c`) against a fake BPMP and clock (#1691): a reply that arrives after its request timed out is dropped and never taken as the answer to the next request, also when the request was only taken late or its doorbell failed; with a BPMP that never answers, one more caller waits and the later ones fail at once, temperature reads (`bpmp.c`) included; and a caller's own time limit |
+| `test-slm-trace-to-evt` | `scripts/slm-trace-to-evt.py` (#1534): SAT1 versions 1 and 2 to EVT1, models kept apart, runs of one block joined per pool, bad files refused |
 | `check-evidence-scrub` | no MAC address and no `/home/<user>` path in any file under `docs/evidence/`, members of tar, zip and gzip archives included (`scripts/check-evidence-scrub.py`): the whole tree, not only changed files, tracked and new ones. Files git ignores are not seen until they are added with `git add -f`. Made-up and broadcast addresses count too. Not caught: a MAC inside a longer hex run (a DHCP client id, an EUI-64), 12 bare hex digits without `MAC` or `enx`/`wlx` in front, dotted or space-separated forms, escaped or dash-joined home paths (`-home-<user>-`), and archives inside archives; new evidence is checked for these by eye. `--fix <file>...` replaces them with `<mac>` and `~` |
 
 The C tests compile the driver sources with the host compiler into

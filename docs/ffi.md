@@ -208,8 +208,10 @@ calls it and returns 42, or a negative value if it failed.
   caught halfway through a change is emptied) and the session. That session
   then answers `SLM_ERR_NEEDS_RELOAD` (-17) until it is closed. Prompts and
   session calls run the same recovery first, so a raw `task_kill()` is covered
-  as well. Lost until a reboot: the dead task's heap, the session's KV cache,
-  a pin on GPU-mapped weights (the model cannot be freed), and the GPU program
+  as well. With the weight pager on (`WEIGHT_PAGER=ON`, #1534) it also takes
+  over the two eviction locks, and the next prompt or `slm pager` call empties
+  the weight pool, so no block stays pinned. Lost until a reboot: the dead
+  task's heap, the session's KV cache, a pin on GPU-mapped weights (the model cannot be freed), and the GPU program
   lock if it was held (other GPU prompts then report busy).
 - **The GPU dispatch lock.** Code under it runs with IRQs masked and must not
   print to the UART (`scripts/check-gpu-lock-print.py`).
@@ -274,4 +276,4 @@ The ABI and the syscall list are in
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 23 December 2026*
