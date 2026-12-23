@@ -5,8 +5,8 @@ A build cell that fails must fail CI unless the ALLOWED_TO_FAIL list in
 .github/workflows/build-matrix.yml names it. Covers the list's validation
 (scripts/ci/build_matrix.py), the cell's exit code (build_cell.sh, with a stub
 `make`), the summary's verdict (summarize.py) and the workflow's own list and
-wiring, and the qemu-test jobs' names and x86-64 entry (#1616). Needs no
-toolchain and no network.
+wiring, the debug-checks cells (#1701), and the qemu-test jobs' names and
+x86-64 entry (#1616). Needs no toolchain and no network.
 """
 
 import json
@@ -45,6 +45,12 @@ def workflow():
         return f.read()
 
 
+def workflow_allowed():
+    """The workflow's ALLOWED_TO_FAIL list, or None without the block."""
+    m = re.search(r"^( +)ALLOWED_TO_FAIL: \|\n((?:\1 .*\n|\s*\n)*)", workflow(), re.M)
+    return textwrap.dedent(m[2]) if m else None
+
+
 class AllowedList(unittest.TestCase):
     def flags(self, allowed):
         r = plan(allowed)
@@ -75,10 +81,29 @@ class AllowedList(unittest.TestCase):
         self.rejected("pi5-wide  # #1\npi5-wide  # #1\n", "'pi5-wide' is listed twice")
 
     def test_list_in_workflow_is_valid(self):
-        m = re.search(r"^( +)ALLOWED_TO_FAIL: \|\n((?:\1 .*\n|\s*\n)*)", workflow(), re.M)
-        self.assertIsNotNone(m, "no ALLOWED_TO_FAIL block in the workflow")
-        listed = [line for line in m[2].splitlines() if line.strip() and line.strip()[0] != "#"]
-        self.assertEqual(len(self.flags(textwrap.dedent(m[2]))), len(listed))
+        text = workflow_allowed()
+        self.assertIsNotNone(text, "no ALLOWED_TO_FAIL block in the workflow")
+        listed = [line for line in text.splitlines() if line.strip() and line.strip()[0] != "#"]
+        self.assertEqual(len(self.flags(text)), len(listed))
+
+
+class Matrix(unittest.TestCase):
+    def test_debug_checks_cells(self):
+        """Every platform builds a production kernel with LOCKDEP and
+        PD_WITNESS on, and the cell gates: it is not on the workflow's
+        ALLOWED_TO_FAIL list (#1701). The options are on in the test
+        kernels, so no other cell shows that a shell image links."""
+        allowed = workflow_allowed()
+        self.assertIsNotNone(allowed, "no ALLOWED_TO_FAIL block in the workflow")
+        r = plan(allowed)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cells = {c["id"]: c for c in json.loads(r.stdout.removeprefix("matrix="))["include"]}
+        for short, platform in (("qemu", "QEMU_VIRT"), ("pi5", "RASPI5"),
+                                ("jetson", "JETSON_ORIN_NANO"), ("x86", "X86_64")):
+            c = cells.get(f"{short}-debug-checks")
+            self.assertIsNotNone(c, f"no {short}-debug-checks cell")
+            self.assertEqual((c["platform"], c["target"], c["make_args"], c["extra_cmake"], c["allowed_to_fail"]),
+                             (platform, "kernel", "LOCKDEP=ON PD_WITNESS=ON", "", False))
 
 
 class Workflow(unittest.TestCase):
