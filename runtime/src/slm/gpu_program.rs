@@ -127,6 +127,9 @@ pub const GOLDEN_EXACT_TOLERANCE: f32 = 0.1;
 const BENCH_RMS_EPS: f32 = crate::slm::gguf::DEFAULT_RMS_NORM_EPS;
 /// Keep in step with `slm_prog_encode` and `Q4K_TILE_ROWS` in the kernels.
 const MM_TILE_ROWS: u64 = 15;
+/// Most rows of a step whose matmuls can't all run on the pf kernels (#1744):
+/// the others in `slm_prog.c` take no more.
+const SHORT_STEP_ROWS: u32 = 64;
 /// Put in `logits[0]` before a step whose logits are read. A NaN no kernel
 /// produces (GPU arithmetic gives the default NaN), so finding it afterwards
 /// means the LM head never wrote and the rest of the buffer is an older
@@ -224,6 +227,17 @@ fn mm_kernel(t: GgmlType) -> Option<Kernel> {
 }
 
 impl ModelDesc {
+    /// Whether every matmul of a prompt step can run on the pf kernels, with
+    /// the weights at address `base`: `pf_weights_ok` in `slm_prog.c`, which
+    /// sees the GPU address (the same offset in its page). GGUF aligns tensors
+    /// to 32 bytes unless the file says otherwise. The LM head runs one row.
+    fn weights_fit_long_steps(&self, base: u64) -> bool {
+        self.layers.iter().flat_map(|l| [l.q, l.k, l.v, l.o, l.gate, l.up, l.down]).all(|m| {
+            let align = if m.kernel as u32 == Kernel::MmQ6k as u32 { 2 } else { 16 };
+            base.wrapping_add(m.w_off) % align == 0
+        })
+    }
+
     /// Read every tensor's type and file offset. `Err` names what this
     /// program can't run; the session then stays on the CPU.
     pub fn from_slm(slm: &LoadedSlm, vocab: u32) -> Result<Self, &'static str> {
@@ -1004,9 +1018,12 @@ impl GpuProgram {
         let inject_fault = flags & FLAG_INJECT_FAULT != 0;
         flags &= FLAG_LEAN_QMD | FLAG_PROFILE | FLAG_INJECT_HANG;
         // SAFETY: plain FFI query.
-        let max_batch = unsafe { slm_prog_max_batch(simt) };
+        let mut max_batch = unsafe { slm_prog_max_batch(simt) };
         if max_batch == 0 {
             return Err(BuildError::Failed(err_message(ERR_NO_KERNEL)));
+        }
+        if !desc.weights_fit_long_steps(weights as u64) {
+            max_batch = max_batch.min(SHORT_STEP_ROWS);
         }
         let arena = Arena::compute(&desc.dims, max_ctx as u64, max_batch as u64)
             .ok_or(BuildError::Failed("session arena does not fit"))?;
@@ -2308,21 +2325,27 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
         dims.head_dim as usize,
     );
     const POSITIONS: usize = 16;
-    const ROWS: usize = 64;
+    // The longest step this library and these weights allow.
+    // SAFETY: plain FFI query.
+    let mut most = unsafe { slm_prog_max_batch(simt) };
+    if !d.weights_fit_long_steps(weights as u64) {
+        most = most.min(SHORT_STEP_ROWS);
+    }
+    let max_rows = most.max(1) as usize;
     let rope = crate::inference::ops_transformer::RopeTable::new(
         hd,
-        POSITIONS + ROWS,
+        POSITIONS + max_rows,
         rope_base,
         crate::inference::ops_transformer::RopePairing::for_arch(arch),
     );
-    // Two activation buffers, one output, all big enough for ROWS rows of the
+    // Two activation buffers, one output, all big enough for max_rows rows of the
     // widest vector, the RoPE table and the logits.
     let row_max = hidden.max(inter).max(nq * hd);
     let a_off = 0usize;
-    let b_off = align256((ROWS * row_max * 2) as u64) as usize;
+    let b_off = align256((max_rows * row_max * 2) as u64) as usize;
     let o_off = 2 * b_off;
     let k_off = o_off + b_off.max(dims.vocab as usize * 4);
-    let kv_bytes = align256(((POSITIONS + ROWS) * nkv * hd * 2) as u64) as usize;
+    let kv_bytes = align256(((POSITIONS + max_rows) * nkv * hd * 2) as u64) as usize;
     let v_off = k_off + kv_bytes;
     let rope_off = v_off + kv_bytes;
     let data_bytes = rope_off + rope.cos_sin.len() * 4 + 4096;
@@ -2373,9 +2396,12 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
         bad: 0,
     };
     // Positions and token ids, read by RoPE, GQA and the embedding.
-    let (ids_off, pos_off) = (0usize, 512usize);
-    for r in 0..ROWS {
-        // SAFETY: both arrays fit in the 4096 B step page.
+    let (ids_off, pos_off) = (0usize, 2048usize);
+    if max_rows > 512 {
+        return Err("the step page is too small for the longest step");
+    }
+    for r in 0..max_rows {
+        // SAFETY: both arrays (at most 512 x 4 B each) fit in the 4096 B step page.
         unsafe {
             ((out.step_cpu + ids_off) as *mut u32).add(r).write((17 + 13 * r as u32) % dims.vocab);
             ((out.step_cpu + pos_off) as *mut u32).add(r).write((POSITIONS + r) as u32);
@@ -2409,7 +2435,10 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
     let other_down = d.layers.iter().find(|l| l.down.kernel as u32 != l0.down.kernel as u32);
     let fill_a = |n: usize| move |c: &OpCheck| c.write_u16s(a_off, n, 0x1234);
 
-    for rows in [1usize, 2, 9, 63, ROWS] {
+    // Each kernel and launch that `slm_prog_op_sass` and `pf_sass` choose by the
+    // row count: pf8 with one full group and with three (129), pf16 with a
+    // partly filled group (65) and with two full ones.
+    for rows in [1usize, 2, 9, 63, 64, 65, 129, 256].into_iter().filter(|&r| r <= max_rows) {
         // Matmuls: both quant types, biased and not, FP16 and FP32 out.
         let mm = |c: &mut OpCheck, name: &str, m: &Matmul, k: usize, n: usize, f16: bool, r: usize| {
             let op = ProgOp {
@@ -2904,10 +2933,33 @@ pub(crate) mod tests {
         assert_eq!(b.xn - b.x, 64 * 1536 * 2);
         assert_eq!(b.logits - b.kv_k, a.logits - a.kv_k);
 
+        // What the 256-row step of #1744 costs in memory at 4096 tokens,
+        // against one of 64 rows.
+        let c = Arena::compute(&QWEN_1_5B, 4096, 256).unwrap();
+        assert_eq!(c.step_bytes, 2048);
+        let more = c.data_bytes - b.data_bytes;
+        assert!(more > 12 << 20 && more < 14 << 20, "{more}");
+
         // Overflow and nonsense are refused rather than wrapped.
         assert!(Arena::compute(&QWEN_1_5B, 0, 1).is_none());
         assert!(Arena::compute(&QWEN_1_5B, 1, 0).is_none());
         assert!(Arena::compute(&QWEN_1_5B, u64::MAX / 2, 1).is_none());
+    }
+
+    /// #1744: the kernels of a long step load 16 bytes of Q4_K at a time and
+    /// Q6_K in 16-bit halves; other weights keep the program at 64 rows.
+    #[test]
+    fn long_steps_need_aligned_weights() {
+        let mut d = fake_desc(QWEN_1_5B);
+        assert!(d.weights_fit_long_steps(0x4000));
+        assert!(!d.weights_fit_long_steps(0x4008));
+        d.lm_head.w_off += 1;
+        d.embed.w_off += 1;
+        assert!(d.weights_fit_long_steps(0x4000), "neither runs on a pf kernel");
+        d.layers[27].down = Matmul { kernel: Kernel::MmQ6k, w_off: 0x1002, bias_off: None };
+        assert!(d.weights_fit_long_steps(0x4000));
+        d.layers[27].down.w_off = 0x1001;
+        assert!(!d.weights_fit_long_steps(0x4000));
     }
 
     #[test]
@@ -4098,6 +4150,11 @@ pub(crate) mod tests {
             // Prefill only (#1166): decode never runs them.
             ("slm_mm_q4k_hmma_ahead", 16000),
             ("slm_mm_q6k_hmma_bs16", 28032),
+            // Steps of up to 256 rows (#1744).
+            ("slm_mm_q4k_hmma_pf8", 21120),
+            ("slm_mm_q4k_hmma_pf16", 34432),
+            ("slm_mm_q6k_hmma_pf8", 23808),
+            ("slm_mm_q6k_hmma_pf16", 39424),
         ] {
             let got = code_bytes(name);
             assert!(got <= budget, "{name}: {got} bytes of SASS, budget {budget}");

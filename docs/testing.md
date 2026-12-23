@@ -381,10 +381,11 @@ reference and with mutants that must fail: `make test-gqa-emu` (attention,
 #1167) and `make test-mm-b1s-emu` (the one-row Q6_K matmul for large N,
 #1488). Neither is part of `make test`; run the one whose kernel changed.
 
-Two CUDA kernels also run on the host, lane by lane, against an exact
-reference: `make test-gqa-emu` (HMMA attention, #1167) and
-`make test-mm-bs16-emu` (the prefill matmuls with 16 rows per tile, #1166).
-Both then check that deliberately broken copies of the source fail, and with
+Three sets of CUDA kernels also run on the host, lane by lane, against an exact
+reference: `make test-gqa-emu` (HMMA attention, #1167),
+`make test-mm-bs16-emu` (the prefill matmuls with 16 rows per tile, #1166) and
+`make test-mm-pf-emu` (those of a prompt step of up to 256 rows, #1744).
+Each then checks that deliberately broken copies of the source fail, and with
 nvcc that the cubin is launchable by SLM-OS. They take minutes and are not
 part of `make test`: run the one whose kernel source changed. The emulation
 adds in FP32 and does not model how the tensor core truncates, so it does not

@@ -54,6 +54,7 @@ struct PfCase {
     BsCase c;
     int nw;
     bool xfirst;
+    bool zero = false; /* blocks of scale 0 among the others */
 };
 
 typedef void (*PfBody)(const half *, const uint8_t *, void *, const float *, int, int, int, int,
@@ -64,12 +65,11 @@ static void body4(const half *x, const uint8_t *W, void *out, const float *bias,
 {
     pf_q4k_body<XT, NW>(x, W, out, bias, K, N, B, flags, lane, w, gx, gy, (pf_q4_smem<XT, NW> *)sm);
 }
-template <bool SPLIT, int XT, int NW>
+template <int XT, int NW>
 static void body6(const half *x, const uint8_t *W, void *out, const float *bias, int K, int N, int B,
                   int flags, int lane, int w, int gx, int gy, void *sm)
 {
-    pf_q6k_body<SPLIT, XT, NW>(x, W, out, bias, K, N, B, flags, lane, w, gx, gy,
-                               (pf_q6_smem<XT, NW> *)sm);
+    pf_q6k_body<XT, NW>(x, W, out, bias, K, N, B, flags, lane, w, gx, gy, (pf_q6_smem<XT, NW> *)sm);
 }
 
 struct Kernel {
@@ -82,11 +82,14 @@ struct Kernel {
 static const Kernel KERNELS[] = {
     {"pf8", false, 8, 8, sizeof(pf_q4_smem<8, 8>), body4<8, 8>},
     {"pf16", false, 16, 6, sizeof(pf_q4_smem<16, 6>), body4<16, 6>},
-    {"pf8", true, 8, 8, sizeof(pf_q6_smem<8, 8>), body6<false, 8, 8>},
-    {"pf8s", true, 8, 8, sizeof(pf_q6_smem<8, 8>), body6<true, 8, 8>},
-    {"pf16", true, 16, 6, sizeof(pf_q6_smem<16, 6>), body6<false, 16, 6>},
-    {"pf16s", true, 16, 6, sizeof(pf_q6_smem<16, 6>), body6<true, 16, 6>},
+    {"pf8", true, 8, 8, sizeof(pf_q6_smem<8, 8>), body6<8, 8>},
+    {"pf16", true, 16, 6, sizeof(pf_q6_smem<16, 6>), body6<16, 6>},
 };
+
+static std::string pf_name(const PfCase &p)
+{
+    return bs_name(p.c) + (p.zero ? " zero" : "");
+}
 
 static bool run(const Kernel &k, const PfCase &p, const BsData &d, const char *mode)
 {
@@ -137,6 +140,9 @@ static std::vector<PfCase> cases()
                       BSX_BIGPOS}) {
             add(768, 64, 80, x);
         }
+        for (BsX x : {BSX_PLAIN, BSX_MEAN}) {
+            v.push_back({{q6, 1536, 64, 72, x, false, false}, 4, x == BSX_MEAN, true});
+        }
         add(256 * 35, 32, 64, BSX_PLAIN);
         add(2048, 48, 72, BSX_MEAN, true, true);
         for (int nw = 4; nw <= 8; nw++) { /* two CTAs of weight rows, the last tile short */
@@ -175,10 +181,10 @@ int main(int argc, char **argv)
     uint32_t seed = 1;
     for (const PfCase &p : cases()) {
         seed++;
-        if (bs_name(p.c).find(only) == std::string::npos || n++ % parts != part) {
+        if (pf_name(p).find(only) == std::string::npos || n++ % parts != part) {
             continue;
         }
-        BsData d = bs_make(p.c, seed);
+        const BsData d = bs_make(p.c, seed, p.zero);
         for (const Kernel &k : KERNELS) {
             if (k.q6 != p.c.q6 || (!kernel.empty() && kernel != k.name)) {
                 continue;

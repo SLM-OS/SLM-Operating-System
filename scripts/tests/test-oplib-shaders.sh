@@ -215,9 +215,20 @@ def expected_block(name, gqa):
         return gqa[name]
     if name.endswith(("_w8", "_bs", "_bsq", "_ahead", "_q8")):
         return [32, 8, 1]
-    if name.endswith(("_b1", "_bs16")):
+    if name.endswith(("_b1", "_bs16", "_pf8", "_pf16")):
         return [32, "nw", 1]
     return [32, 1, 1]
+
+# The pf kernels' shared memory has no size in the ELF (#1744): the manifest
+# has it from a table that must repeat PF_SMEM_* of slm_mm_pf.cu.
+def check_pf_smem(entries, cu_path):
+    src = open(cu_path).read()
+    size = {(q, g): int(v) for q, g, v in
+            re.findall(r"^#define PF_SMEM_Q(\d)_(\d+)X\d+ (\d+)$", src, re.M)}
+    got = {e["name"]: e["smem_bytes"] for e in entries
+           if re.match(r"slm_mm_\w+_hmma_pf", e["name"])}
+    want = {f"slm_mm_q{q}k_hmma_pf{g}": v for (q, g), v in size.items()}
+    assert len(want) == 4 and got == want, ("shared memory of the pf kernels", got, want)
 
 def check_blocks(entries, gqa):
     for e in entries:
@@ -227,11 +238,12 @@ EOF
 python3 - "$TMP" "$ROOT" <<'EOF'
 import json, sys
 sys.path.insert(0, sys.argv[1])
-from block_rule import gqa_hmma_blocks, check_blocks
+from block_rule import gqa_hmma_blocks, check_blocks, check_pf_smem
 root = sys.argv[2]
 gqa = gqa_hmma_blocks(root + "/scripts/cuda/slm/slm_gqa_hmma.cu", root + "/kernel/gpu/slm_prog.c")
 entries = json.load(open(root + "/scripts/cuda/slm/MANIFEST.json"))["entries"]
 check_blocks(entries, gqa)
+check_pf_smem(entries, root + "/scripts/cuda/slm/slm_mm_pf.cu")
 print(f"PASS: checked-in manifest blocks match the sources and the launch plan ({len(entries)} kernels)")
 EOF
 

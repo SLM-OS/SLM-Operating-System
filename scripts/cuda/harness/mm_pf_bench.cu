@@ -244,20 +244,16 @@ int main(int argc, char **argv)
     const Fn q4_8 = get(m[3], "slm_mm_q4k_hmma_pf8", 45056);
     const Fn q4_16 = get(m[3], "slm_mm_q4k_hmma_pf16", 69632);
     const Fn q6_8 = get(m[3], "slm_mm_q6k_hmma_pf8", 65536);
-    const Fn q6_8s = get(m[3], "slm_mm_q6k_hmma_pf8s", 65536);
     const Fn q6_16 = get(m[3], "slm_mm_q6k_hmma_pf16", 79872);
-    const Fn q6_16s = get(m[3], "slm_mm_q6k_hmma_pf16s", 79872);
     for (bool xf : {false, true}) {
         const std::string o = xf ? "x" : "w"; /* which CTAs are neighbours */
         for (int nw : {8, 6, 4}) {
             const std::string n = "/" + std::to_string(nw) + o;
             g_cols.push_back({"pf8" + n, false, q4_8, 8, nw, xf});
             g_cols.push_back({"pf8" + n, true, q6_8, 8, nw, xf});
-            g_cols.push_back({"pf8s" + n, true, q6_8s, 8, nw, xf});
             if (nw <= 6) {
                 g_cols.push_back({"pf16" + n, false, q4_16, 16, nw, xf});
                 g_cols.push_back({"pf16" + n, true, q6_16, 16, nw, xf});
-                g_cols.push_back({"pf16s" + n, true, q6_16s, 16, nw, xf});
             }
         }
     }

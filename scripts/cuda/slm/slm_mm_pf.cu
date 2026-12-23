@@ -17,11 +17,11 @@
  *     mma. The product is at most 945, below the 1024 up to which raw FP16 bits
  *     n are exactly n * 2^-24, so A is exact and the mma accumulate directly.
  *   - Q6_K: A holds n - 32 as FP16, exactly, so there is no offset term and no
- *     sum of x. The int8 scale is applied after each mma (FMA form), or split
- *     into its even part and its lowest bit, one mma each (SPLIT form). Rounding
- *     the 13-bit product (n - 32) * scale to one FP16 value would save the second
- *     mma, but its error reached 1.1e-3 of the output's RMS on Qwen2.5-1.5B's
- *     weights, over the limit of 1e-3.
+ *     sum of x. The int8 scale is applied after each mma. Two ways to put it in A
+ *     were tried and dropped: rounding the 13-bit product (n - 32) * scale to one
+ *     FP16 value has an error of up to 1.1e-3 of the output's RMS on
+ *     Qwen2.5-1.5B's weights, over the limit of 1e-3; splitting the scale into
+ *     its even part and its lowest bit, one mma each, was slower on the board.
  *   - The block scale d is the accumulator's unit. At a block boundary the
  *     accumulators are multiplied by the ratio of the old unit to the new one,
  *     so no second set of accumulators is needed.
@@ -65,13 +65,13 @@ B16_FN uint32_t pf_u32(const uint8_t *p, uint32_t mis)
 #define PF_ONE2 0x3C003C00u /* FP16 1.0, twice */
 #define PF_M32 0x80208020u  /* FP16 -32 * 2^-24, twice */
 
-/* The unit of a block's accumulators: its scale, times what turns the values in
- * A into integers. A block of scale 0 has all its weights 0 but for the offset;
- * a unit this small keeps them so, and its reciprocal is finite. */
-B16_FN float pf_unit(uint32_t h, float a_unit)
+/* The unit of a block's accumulators: its scale d times 2^24, since A holds
+ * integers times 2^-24. A block of scale 0 has all its weights 0 but for the
+ * offset; a unit this small keeps them so, and its reciprocal is finite. */
+B16_FN float pf_unit(uint32_t h)
 {
     const float d = slm_h2f(h & 0xFFFFu);
-    return d == 0.0f ? 8.6736174e-19f /* 2^-60 */ : d * a_unit;
+    return d == 0.0f ? 8.6736174e-19f /* 2^-60 */ : d * B16_2P24;
 }
 
 /* Store the accumulators of x tile group `grp`. */
@@ -231,8 +231,8 @@ B16_FN void pf_q4k_body(const half *x, const uint8_t *W, void *out, const float 
         if (j == 0) {
             float v0 = 1.0f, v1 = 1.0f;
             if (p < np) {
-                v0 = pf_unit(sm->h[bset][w][g].w0, B16_2P24);
-                v1 = pf_unit(sm->h[bset][w][g + 8].w0, B16_2P24);
+                v0 = pf_unit(sm->h[bset][w][g].w0);
+                v1 = pf_unit(sm->h[bset][w][g + 8].w0);
             }
             if (p > 0) {
                 const float i0 = pf_rcp(v0), i1 = pf_rcp(v1);
@@ -310,7 +310,7 @@ B16_FN void pf_q6_issue(pf_q6_smem<XT, NW> *sm, const pf_q6_src &S, int N, int B
     if (p < np) {
         const int g = lane >> 2, c = lane & 3;
         const int b = p >> 2, h = (p >> 1) & 1, t = p & 1;
-        /* Lane c: 8 elements of sub-groups c and, 16 further on, the other half. */
+        /* Lane c copies the 16 elements of sub-group c, as two chunks of 8. */
 #pragma unroll 1
         for (int xt = w; xt < XT; xt += nw) {
             if (S.bat + 8 * xt < B) {
@@ -348,7 +348,7 @@ struct pf_q6_row {
     uint32_t mis; /* 0 or 16 bits: the block starts at 2 mod 4 */
 };
 
-B16_FN pf_q6_row pf_q6_half(const slm_x16 *s, const uint8_t *blk, int h, float a_unit, float &unit)
+B16_FN pf_q6_row pf_q6_half(const slm_x16 *s, const uint8_t *blk, int h, float &unit)
 {
     const uint32_t a = (uint32_t)(uintptr_t)blk & 15u;
     const uint8_t *b = reinterpret_cast<const uint8_t *>(s);
@@ -362,20 +362,12 @@ B16_FN pf_q6_row pf_q6_half(const slm_x16 *s, const uint8_t *blk, int h, float a
     r.sa = pf_u32(q, r.mis);
     r.sb = pf_u32(q + 4, r.mis);
     if (h == 0) {
-        unit = pf_unit(*reinterpret_cast<const uint16_t *>(b + PF_Q6_SC + sc + 16), a_unit);
+        unit = pf_unit(*reinterpret_cast<const uint16_t *>(b + PF_Q6_SC + sc + 16));
     }
     return r;
 }
 
-/* Scale f of a sub-block (|f| <= 128) times 2^8, twice, and -32 times that in
- * units of 2^-24: pf_fma2(n, s, o) is then (n - 32) * f * 2^-16. */
-B16_FN void pf_q6_pair(float f, uint32_t &s, uint32_t &o)
-{
-    s = slm_f2h(f * 256.0f) * 0x10001u;
-    o = slm_f2h(f * -0.00048828125f) * 0x10001u;
-}
-
-template <bool SPLIT, int XT, int NW>
+template <int XT, int NW>
 B16_FN void pf_q6k_body(const half *x, const uint8_t *W, void *out, const float *bias, int K,
                         int N, int B, int flags, int lane, int w, int gx, int gy,
                         pf_q6_smem<XT, NW> *sm)
@@ -385,7 +377,6 @@ B16_FN void pf_q6k_body(const half *x, const uint8_t *W, void *out, const float 
     const int gr = lane >> 2, c = lane & 3;
     const int np = (K >> 8) * 4;
     const int base = (cta * nw + w) * B16_ROWS, b0 = grp * XT * 8;
-    const float a_unit = SPLIT ? 65536.0f : B16_2P24;
 
     pf_q6_src S;
     S.bat = b0 + gr;
@@ -417,8 +408,8 @@ B16_FN void pf_q6k_body(const half *x, const uint8_t *W, void *out, const float 
         if (t == 0) {
             const size_t blk = (size_t)(p >> 2) * B16_Q6_BLOCK;
             float v0 = u0, v1 = u1;
-            q0 = pf_q6_half(sm->w[h][w][gr], w0 + blk, h, a_unit, v0);
-            q1 = pf_q6_half(sm->w[h][w][gr + 8], w1 + blk, h, a_unit, v1);
+            q0 = pf_q6_half(sm->w[h][w][gr], w0 + blk, h, v0);
+            q1 = pf_q6_half(sm->w[h][w][gr + 8], w1 + blk, h, v1);
             if (h == 0) {
                 const float r0 = u0 * pf_rcp(v0), r1 = u1 * pf_rcp(v1);
 #pragma unroll
@@ -450,37 +441,19 @@ B16_FN void pf_q6k_body(const half *x, const uint8_t *W, void *out, const float 
             const uint32_t n1 = b16_perm(v1, 0x4140), n3 = b16_perm(v1, 0x4342);
             const int s0 = (int8_t)((g < 2 ? q0.sa : q0.sb) >> sh);
             const int s1 = (int8_t)((g < 2 ? q1.sa : q1.sb) >> sh);
-            if (SPLIT) {
-                uint32_t e0, o0, e1, o1, f0, p0, f1, p1;
-                pf_q6_pair((float)(s0 & ~1), e0, o0);
-                pf_q6_pair((float)(s1 & ~1), e1, o1);
-                pf_q6_pair((float)(s0 & 1), f0, p0);
-                pf_q6_pair((float)(s1 & 1), f1, p1);
-                const uint32_t a0 = pf_fma2(n0, e0, o0), a2 = pf_fma2(n2, e0, o0);
-                const uint32_t a1 = pf_fma2(n1, e1, o1), a3 = pf_fma2(n3, e1, o1);
-                const uint32_t z0 = pf_fma2(n0, f0, p0), z2 = pf_fma2(n2, f0, p0);
-                const uint32_t z1 = pf_fma2(n1, f1, p1), z3 = pf_fma2(n3, f1, p1);
+            /* (n - 32) * 2^-24, a sum of subnormals: exact. */
+            const uint32_t a0 = pf_fma2(n0, PF_ONE2, PF_M32), a2 = pf_fma2(n2, PF_ONE2, PF_M32);
+            const uint32_t a1 = pf_fma2(n1, PF_ONE2, PF_M32), a3 = pf_fma2(n3, PF_ONE2, PF_M32);
+            const float f0 = (float)s0, f1 = (float)s1;
 #pragma unroll
-                for (int xt = 0; xt < XT; xt++) {
-                    const uint64_t xv = reinterpret_cast<const uint64_t *>(sm->x[slot][xt][g][gr])[c];
-                    b16_mma(acc[xt], a0, a1, a2, a3, (uint32_t)xv, (uint32_t)(xv >> 32));
-                    b16_mma(acc[xt], z0, z1, z2, z3, (uint32_t)xv, (uint32_t)(xv >> 32));
-                }
-            } else {
-                /* (n - 32) * 2^-24, a sum of subnormals: exact. */
-                const uint32_t a0 = pf_fma2(n0, PF_ONE2, PF_M32), a2 = pf_fma2(n2, PF_ONE2, PF_M32);
-                const uint32_t a1 = pf_fma2(n1, PF_ONE2, PF_M32), a3 = pf_fma2(n3, PF_ONE2, PF_M32);
-                const float f0 = (float)s0, f1 = (float)s1;
-#pragma unroll
-                for (int xt = 0; xt < XT; xt++) {
-                    const uint64_t xv = reinterpret_cast<const uint64_t *>(sm->x[slot][xt][g][gr])[c];
-                    float m[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-                    b16_mma(m, a0, a1, a2, a3, (uint32_t)xv, (uint32_t)(xv >> 32));
-                    acc[xt][0] = fmaf(f0, m[0], acc[xt][0]);
-                    acc[xt][1] = fmaf(f0, m[1], acc[xt][1]);
-                    acc[xt][2] = fmaf(f1, m[2], acc[xt][2]);
-                    acc[xt][3] = fmaf(f1, m[3], acc[xt][3]);
-                }
+            for (int xt = 0; xt < XT; xt++) {
+                const uint64_t xv = reinterpret_cast<const uint64_t *>(sm->x[slot][xt][g][gr])[c];
+                float m[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                b16_mma(m, a0, a1, a2, a3, (uint32_t)xv, (uint32_t)(xv >> 32));
+                acc[xt][0] = fmaf(f0, m[0], acc[xt][0]);
+                acc[xt][1] = fmaf(f0, m[1], acc[xt][1]);
+                acc[xt][2] = fmaf(f1, m[2], acc[xt][2]);
+                acc[xt][3] = fmaf(f1, m[3], acc[xt][3]);
             }
         }
         slot = slot == PF_RING - 1 ? 0 : slot + 1;
@@ -514,10 +487,8 @@ typedef pf_q6_smem<8, 8> pf_q6_smem_8x8;
 typedef pf_q6_smem<16, 6> pf_q6_smem_16x6;
 PF_KERNEL(slm_mm_q4k_hmma_pf8, (pf_q4k_body<8, 8>), pf_q4_smem_8x8)
 PF_KERNEL(slm_mm_q4k_hmma_pf16, (pf_q4k_body<16, 6>), pf_q4_smem_16x6)
-PF_KERNEL(slm_mm_q6k_hmma_pf8, (pf_q6k_body<false, 8, 8>), pf_q6_smem_8x8)
-PF_KERNEL(slm_mm_q6k_hmma_pf8s, (pf_q6k_body<true, 8, 8>), pf_q6_smem_8x8)
-PF_KERNEL(slm_mm_q6k_hmma_pf16, (pf_q6k_body<false, 16, 6>), pf_q6_smem_16x6)
-PF_KERNEL(slm_mm_q6k_hmma_pf16s, (pf_q6k_body<true, 16, 6>), pf_q6_smem_16x6)
+PF_KERNEL(slm_mm_q6k_hmma_pf8, (pf_q6k_body<8, 8>), pf_q6_smem_8x8)
+PF_KERNEL(slm_mm_q6k_hmma_pf16, (pf_q6k_body<16, 6>), pf_q6_smem_16x6)
 #endif
 
 /* Bytes of shared memory per CTA. */

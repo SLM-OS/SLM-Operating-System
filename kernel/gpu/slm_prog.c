@@ -49,7 +49,7 @@ static inline void put32(uint8_t *a, uint32_t cbuf_off, uint32_t v)
     memcpy(a + (cbuf_off - GA10B_PROG_CBUF_ARGS_BASE), &v, 4);
 }
 
-enum mm_variant { MM_SIMT, MM_B1, MM_B1S, MM_B8, MM_BS, MM_AHEAD, MM_BS16, MM_B64 };
+enum mm_variant { MM_SIMT, MM_B1, MM_B1S, MM_B8, MM_BS, MM_AHEAD, MM_BS16, MM_B64, MM_PF8, MM_PF16 };
 
 static enum mm_variant mm_variant_of(uint32_t sass)
 {
@@ -61,8 +61,17 @@ static enum mm_variant mm_variant_of(uint32_t sass)
     case SLM_SASS_MM_Q4K_HMMA_AHEAD: return MM_AHEAD;
     case SLM_SASS_MM_Q6K_HMMA_BS16: return MM_BS16;
     case SLM_SASS_MM_Q4K_HMMA_B64: case SLM_SASS_MM_Q6K_HMMA_B64: return MM_B64;
+    case SLM_SASS_MM_Q4K_HMMA_PF8: case SLM_SASS_MM_Q6K_HMMA_PF8: return MM_PF8;
+    case SLM_SASS_MM_Q4K_HMMA_PF16: case SLM_SASS_MM_Q6K_HMMA_PF16: return MM_PF16;
     default: return MM_B8;
     }
+}
+
+/* Most rows a variant takes: SIMT and pf have no limit of their own, but pf is
+ * checked against the exact reference up to 512 (#1744). */
+static uint32_t mm_max_rows(enum mm_variant v)
+{
+    return v == MM_SIMT ? UINT32_MAX : v == MM_PF8 || v == MM_PF16 ? 512u : 64u;
 }
 
 /* The HMMA GQA kernels (scripts/cuda/slm/slm_gqa_hmma.cu), one pair per head
@@ -142,15 +151,28 @@ static uint32_t mm_bs16_nw(uint32_t n)
     return nw < 4u ? 4u : nw > 8u ? 8u : nw;
 }
 
-/* Decode: B = 1 kernels. Prefill: b8 to 8 rows; past that x in shared memory
- * when N is big enough to fill the SMs, otherwise b8 split per x tile. The same
- * choice as scripts/cuda/harness/slm_forward.cu add_mm.
- *
- * With x in shared memory (#1166), Q4_K takes the kernel that loads ahead and
- * Q6_K the one with 16 rows per tile. Both were faster than bs at every shape
- * and row count timed (docs/design/slm-gpu-program.md); other N and K are
- * extrapolated. The Q4_K one copies weights with cp.async, 16 bytes at a time:
- * a tensor that is not 16-byte aligned stays on bs. */
+/* What the pf kernels need of their weights: cp.async copies 16 bytes at a time
+ * for Q4_K, and Q6_K is shifted by whole 16-bit halves. */
+static bool pf_weights_ok(bool q6, uint64_t w)
+{
+    return (w & (q6 ? 1u : 15u)) == 0u;
+}
+
+/* The pf kernel for 9 rows and up (#1744, scripts/cuda/slm/slm_mm_pf.cu). A CTA
+ * of pf16 takes 128 rows of x and always computes them all, so it is the faster
+ * one only while the last group is more than half full, and only for a big N:
+ * at 256 rows it took 0.95 of pf8's time for N = 8960 and 1.5 for N = 256
+ * (JetPack, 2026-12-23, docs/evidence/ttft-1744/kernels/). */
+static uint32_t pf_sass(bool q6, uint32_t rows, uint32_t n)
+{
+    bool half_full = ((rows - 1u) & 127u) >= 64u;
+    if (half_full && n > 512u) return q6 ? SLM_SASS_MM_Q6K_HMMA_PF16 : SLM_SASS_MM_Q4K_HMMA_PF16;
+    return q6 ? SLM_SASS_MM_Q6K_HMMA_PF8 : SLM_SASS_MM_Q4K_HMMA_PF8;
+}
+
+/* Decode: B = 1 kernels. Prefill: b8 to 8 rows, pf past that. Weights that pf
+ * can't read stay on the kernels of a 64-row step: bs when N is big enough to
+ * fill the SMs, otherwise b8 split per x tile. */
 int slm_prog_op_sass(const struct slm_prog_op *op)
 {
     if (!op) return -1;
@@ -172,14 +194,14 @@ int slm_prog_op_sass(const struct slm_prog_op *op)
     case SLM_PROG_K_MM_Q4K:
         return simt ? SLM_SASS_MM_Q4K_SIMT : rows == 1u ? SLM_SASS_MM_Q4K_HMMA_B1
              : rows <= 8u ? SLM_SASS_MM_Q4K_HMMA_B8
-             : !big ? SLM_SASS_MM_Q4K_HMMA_B8
-             : (op->ptr[1] & 15u) == 0u ? SLM_SASS_MM_Q4K_HMMA_AHEAD
-             : SLM_SASS_MM_Q4K_HMMA_BS;
+             : pf_weights_ok(false, op->ptr[1]) ? pf_sass(false, rows, op->dim[1])
+             : big ? SLM_SASS_MM_Q4K_HMMA_BS : SLM_SASS_MM_Q4K_HMMA_B8;
     case SLM_PROG_K_MM_Q6K:
         return simt ? SLM_SASS_MM_Q6K_SIMT
              : rows == 1u ? (op->dim[1] >= MM_B1S_MIN_N ? SLM_SASS_MM_Q6K_HMMA_B1S
                                                         : SLM_SASS_MM_Q6K_HMMA_B1)
              : rows <= 8u ? SLM_SASS_MM_Q6K_HMMA_B8
+             : pf_weights_ok(true, op->ptr[1]) ? pf_sass(true, rows, op->dim[1])
              : big ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q6K_HMMA_B8;
     default:
         return -1;
@@ -246,7 +268,9 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
         enum mm_variant v = mm_variant_of(sass);
         if (k == 0u || n == 0u || !op->ptr[0] || !op->ptr[1] || !op->ptr[2] ||
             (op->ptr[0] & 15u) || ((v == MM_B1 || v == MM_B1S) && rows != 1u) ||
-            (rows > 64u && v != MM_SIMT) || (v == MM_AHEAD && (op->ptr[1] & 15u)) ||
+            rows > mm_max_rows(v) || (v == MM_AHEAD && (op->ptr[1] & 15u)) ||
+            ((v == MM_PF8 || v == MM_PF16) &&
+             ((k & 255u) != 0u || !pf_weights_ok(op->kernel == SLM_PROG_K_MM_Q6K, op->ptr[1]))) ||
             (v == MM_B1S && !b1s_weights_ok(op->ptr[1], k, n))) {
             return -1;
         }
@@ -277,6 +301,18 @@ int slm_prog_encode(const struct slm_prog_op *op, uint32_t sass, uint64_t shader
             l->grid_x = (n + 16u * nw - 1u) / (16u * nw);
             l->block_y = nw;
             flags |= nw << 8;
+            break;
+        }
+        case MM_PF8:
+        case MM_PF16: {
+            /* x groups count in grid x, so that the CTAs that read the same
+             * weights start next to each other. */
+            uint32_t groups = v == MM_PF8 ? (rows + 63u) >> 6 : (rows + 127u) >> 7;
+            uint32_t nw = v == MM_PF16 ? 6u : n > 2048u ? 8u : mm_bs16_nw(n * groups);
+            l->grid_x = groups;
+            l->grid_y = n / (16u * nw) + (n % (16u * nw) != 0u ? 1u : 0u);
+            l->block_y = nw;
+            flags |= (nw << 8) | SLM_PROG_MM_XFIRST;
             break;
         }
         case MM_B64:
@@ -437,6 +473,8 @@ struct prog_session {
     bool q6k_b1_noted;
     /* The same for prefill matmuls on slm_mm_*_hmma_bs (older SASS). */
     bool mm_bs_noted;
+    /* The same for pf matmuls on the kernels of a 64-row step (#1744). */
+    bool mm_pf_noted;
     struct prog_shape shapes[SLM_PROG_SHAPES];
 };
 
@@ -1118,10 +1156,17 @@ static struct prog_shape *shape_of(struct prog_session *s, uint32_t shape)
 
 /* The kernel that does the same op in an operator library built before `sass`
  * existed, or -1: slm_gqa_w8 for an HMMA GQA pair (#1167 for head dim 128,
- * #1488 for 64), the b1 kernel for b1s (#1488), bs for the prefill matmuls
- * (#1166). Slower, but better than refusing the whole program. */
-static int older_sass(int sass)
+ * #1488 for 64), the b1 kernel for b1s (#1488), the kernels of a 64-row step
+ * for pf (#1744), bs for those (#1166). Slower, but better than refusing the
+ * whole program. slm_prog_max_batch keeps a step to 64 rows without pf. */
+static int older_sass(int sass, const struct slm_prog_op *op)
 {
+    enum mm_variant v = mm_variant_of((uint32_t)sass);
+    if (v == MM_PF8 || v == MM_PF16) {
+        bool q6 = op->kernel == SLM_PROG_K_MM_Q6K;
+        if (op->dim[1] <= 256u) return q6 ? SLM_SASS_MM_Q6K_HMMA_B8 : SLM_SASS_MM_Q4K_HMMA_B8;
+        return q6 ? SLM_SASS_MM_Q6K_HMMA_BS16 : SLM_SASS_MM_Q4K_HMMA_AHEAD;
+    }
     if (gqa_sass_is_hmma((uint32_t)sass)) return SLM_SASS_GQA_W8;
     if (sass == SLM_SASS_MM_Q6K_HMMA_B1S) return SLM_SASS_MM_Q6K_HMMA_B1;
     if (sass == SLM_SASS_MM_Q4K_HMMA_AHEAD) return SLM_SASS_MM_Q4K_HMMA_BS;
@@ -1130,16 +1175,17 @@ static int older_sass(int sass)
 }
 
 /* *fell_back (may be NULL) is set to the older kernel when the op had to take
- * one, and is left alone otherwise. */
+ * one, and is left alone otherwise. Two steps back at most: pf to a kernel of
+ * #1166, and that to bs. */
 static int encode_for(const struct prog_session *s, const struct slm_prog_op *op,
                       struct ga10b_prog_launch *l, uint8_t *args, int *fell_back)
 {
     int sass = slm_prog_op_sass(op);
     if (sass < 0) return SLM_PROG_ERR_ARG;
     uint64_t va = 0;
-    if (s->be->kernel_va((uint32_t)sass, &va) != 0) {
-        sass = older_sass(sass);
-        if (sass < 0 || s->be->kernel_va((uint32_t)sass, &va) != 0) return SLM_PROG_ERR_NO_KERNEL;
+    while (s->be->kernel_va((uint32_t)sass, &va) != 0) {
+        sass = older_sass(sass, op);
+        if (sass < 0) return SLM_PROG_ERR_NO_KERNEL;
         if (fell_back) *fell_back = sass;
     }
     return slm_prog_encode(op, (uint32_t)sass, va, l, args) == 0 ? 0 : SLM_PROG_ERR_ARG;
@@ -1161,6 +1207,12 @@ static int slm_prog_add_locked(int32_t h, uint32_t shape, const struct slm_prog_
         s->q6k_b1_noted = true;
         uart_puts("[slm-prog] no slm_mm_q6k_hmma_b1s in the operator library (SASS older than "
                   "#1488): one-row Q6_K matmuls run on slm_mm_q6k_hmma_b1\n");
+    }
+    if ((fell_back == SLM_SASS_MM_Q4K_HMMA_AHEAD || fell_back == SLM_SASS_MM_Q6K_HMMA_BS16) &&
+        !s->mm_pf_noted) {
+        s->mm_pf_noted = true;
+        uart_puts("[slm-prog] no slm_mm_*_hmma_pf in the operator library (SASS older than "
+                  "#1744): prompt steps stay at 64 rows, on the #1166 matmuls\n");
     }
     if ((fell_back == SLM_SASS_MM_Q4K_HMMA_BS || fell_back == SLM_SASS_MM_Q6K_HMMA_BS) &&
         !s->mm_bs_noted) {
@@ -1526,6 +1578,10 @@ uint32_t slm_prog_max_batch(bool simt)
     }
     if (!sass_present(be, SLM_SASS_MM_Q4K_HMMA_B8) || !sass_present(be, SLM_SASS_MM_Q6K_HMMA_B8)) {
         return 1u;
+    }
+    if (sass_present(be, SLM_SASS_MM_Q4K_HMMA_PF8) && sass_present(be, SLM_SASS_MM_Q6K_HMMA_PF8) &&
+        sass_present(be, SLM_SASS_MM_Q4K_HMMA_PF16) && sass_present(be, SLM_SASS_MM_Q6K_HMMA_PF16)) {
+        return SLM_PROG_PROMPT_ROWS;
     }
     return sass_present(be, SLM_SASS_MM_Q4K_HMMA_BS) && sass_present(be, SLM_SASS_MM_Q6K_HMMA_BS) &&
                    sass_present(be, SLM_SASS_MM_Q4K_HMMA_B64) &&
