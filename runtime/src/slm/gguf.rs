@@ -99,6 +99,12 @@ const MAX_PLAUSIBLE_STRING_LEN: u64 = 1 << 24;
 /// a billion-entry Vec.
 const MAX_PLAUSIBLE_ARRAY_LEN: u64 = 1 << 20;
 
+/// Most metadata arrays inside each other (an array of scalars is one
+/// level). Real files use one. The reader recurses once per level on a
+/// 256 KB task stack with no guard page (#1699), and each open level may
+/// have reserved [`MAX_PLAUSIBLE_ARRAY_LEN`] elements.
+const MAX_ARRAY_DEPTH: u32 = 4;
+
 /// Maximum number of dimensions per tensor. GGML's compile-time
 /// `GGML_MAX_DIMS` is 4; we accept up to 8 for forward compatibility
 /// but reject anything above that as corruption.
@@ -833,14 +839,18 @@ fn value_as_f32(v: &MetaValue) -> Option<f32> {
 /// 4-byte type tag then dispatches.
 fn read_meta_value(r: &mut Reader<'_>) -> Result<MetaValue, GgufError> {
     let ty = MetaType::from_u32(r.u32()?)?;
-    read_meta_value_with_type(r, ty)
+    read_meta_value_with_type(r, ty, 0)
 }
 
 /// Read a value of a *known* type. Used both for top-level KV values
 /// (after the type tag is consumed by [`read_meta_value`]) and for
 /// homogeneous array elements (where the type tag is hoisted out of
-/// each element).
-fn read_meta_value_with_type(r: &mut Reader<'_>, ty: MetaType) -> Result<MetaValue, GgufError> {
+/// each element). `depth` is the number of arrays around the value.
+fn read_meta_value_with_type(
+    r: &mut Reader<'_>,
+    ty: MetaType,
+    depth: u32,
+) -> Result<MetaValue, GgufError> {
     Ok(match ty {
         MetaType::Uint8 => MetaValue::Uint8(r.u8()?),
         MetaType::Int8 => MetaValue::Int8(r.u8()? as i8),
@@ -855,8 +865,18 @@ fn read_meta_value_with_type(r: &mut Reader<'_>, ty: MetaType) -> Result<MetaVal
         MetaType::Bool => MetaValue::Bool(r.u8()? != 0),
         MetaType::String => MetaValue::String(r.string_owned()?),
         MetaType::Array => {
+            if depth >= MAX_ARRAY_DEPTH {
+                // The returned variant only says that an array is not an
+                // accepted type here, so the reason is logged.
+                crate::log::log_error_val(
+                    b"[gguf] metadata arrays nested too deep, max levels =\0",
+                    u64::from(MAX_ARRAY_DEPTH));
+                crate::log::log_error_val(
+                    b"[gguf]   at file offset =\0", r.pos() as u64);
+                return Err(GgufError::UnknownMetaType);
+            }
             let elem_type = MetaType::from_u32(r.u32()?)?;
-            MetaValue::Array(read_array_of_type(r, elem_type)?)
+            MetaValue::Array(read_array_of_type(r, elem_type, depth + 1)?)
         }
     })
 }
@@ -865,7 +885,12 @@ fn read_meta_value_with_type(r: &mut Reader<'_>, ty: MetaType) -> Result<MetaVal
 /// The element-type tag is *not* read here — callers must consume it
 /// before calling. Centralizing the length sanity check here means
 /// both the top-level and nested-array paths get the same bound.
-fn read_array_of_type(r: &mut Reader<'_>, elem_type: MetaType) -> Result<MetaArray, GgufError> {
+/// `depth` counts this array and the arrays around it.
+fn read_array_of_type(
+    r: &mut Reader<'_>,
+    elem_type: MetaType,
+    depth: u32,
+) -> Result<MetaArray, GgufError> {
     let len = r.u64()?;
     let min_elem = elem_type.min_element_size();
     // `min_elem` is at least 1 by construction. Reject arrays whose
@@ -879,7 +904,7 @@ fn read_array_of_type(r: &mut Reader<'_>, elem_type: MetaType) -> Result<MetaArr
     let cap = len.min(MAX_PLAUSIBLE_ARRAY_LEN) as usize;
     let mut values: Vec<MetaValue> = Vec::with_capacity(cap);
     for _ in 0..len {
-        values.push(read_meta_value_with_type(r, elem_type)?);
+        values.push(read_meta_value_with_type(r, elem_type, depth)?);
     }
     Ok(MetaArray { elem_type, values })
 }
@@ -1002,7 +1027,8 @@ pub enum GgufError {
     DimTooLarge,
     /// A tensor declared more than [`MAX_PLAUSIBLE_DIMS`] dimensions.
     TooManyDims,
-    /// Encountered a metadata-type tag this parser doesn't recognize.
+    /// Encountered a metadata-type tag this parser doesn't recognize, or
+    /// an array nested deeper than `MAX_ARRAY_DEPTH`.
     UnknownMetaType,
     /// A string field contained invalid UTF-8.
     BadUtf8,
@@ -1636,6 +1662,82 @@ mod tests {
             }
             _ => panic!("outer not array"),
         }
+    }
+
+    /// A file with one key whose value is `levels` arrays inside each
+    /// other, one element each, the innermost holding one u8.
+    fn nested_array_file(levels: usize) -> Vec<u8> {
+        let mut out = TestBuilder::new().build();
+        out.truncate(24); // the header, without the alignment padding
+        out[16..24].copy_from_slice(&1u64.to_le_bytes()); // metadata_kv_count
+        write_string(&mut out, "k");
+        out.extend_from_slice(&MetaType::Array.as_u32().to_le_bytes());
+        for level in 1..=levels {
+            let elem = if level < levels { MetaType::Array } else { MetaType::Uint8 };
+            out.extend_from_slice(&elem.as_u32().to_le_bytes());
+            out.extend_from_slice(&1u64.to_le_bytes());
+        }
+        out.push(7);
+        out.resize(out.len().next_multiple_of(DEFAULT_ALIGNMENT as usize), 0);
+        out
+    }
+
+    /// #1699: the reader recursed once per level, so this file ran off a
+    /// task stack. The thread has a kernel task's stack size (STACK_SIZE,
+    /// 256 KB); an overflow aborts the whole test process.
+    #[test]
+    fn deeply_nested_array_is_refused_on_a_task_stack() {
+        extern crate std;
+        let bytes = nested_array_file(5000);
+        let result = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || Gguf::parse(&bytes).map(|_| ()))
+            .expect("spawn")
+            .join()
+            .expect("join");
+        assert_eq!(result, Err(GgufError::UnknownMetaType));
+    }
+
+    #[test]
+    fn array_depth_limit_is_exact() {
+        let limit = MAX_ARRAY_DEPTH as usize;
+        let bytes = nested_array_file(limit);
+        let g = Gguf::parse(&bytes).expect("at the limit");
+        let mut v = g.metadata("k").expect("key");
+        for _ in 0..limit {
+            match v {
+                MetaValue::Array(a) => v = &a.values[0],
+                other => panic!("expected array, got {other:?}"),
+            }
+        }
+        assert_eq!(*v, MetaValue::Uint8(7));
+
+        let over = nested_array_file(limit + 1);
+        assert_eq!(Gguf::parse(&over).err(), Some(GgufError::UnknownMetaType));
+    }
+
+    /// Depth counts the arrays around a value, not the arrays read so far.
+    #[test]
+    fn array_depth_is_not_carried_to_siblings() {
+        fn nest(levels: u32) -> MetaValue {
+            let mut v = MetaArray { elem_type: MetaType::Uint8, values: vec![MetaValue::Uint8(7)] };
+            for _ in 1..levels {
+                v = MetaArray { elem_type: MetaType::Array, values: vec![MetaValue::Array(v)] };
+            }
+            MetaValue::Array(v)
+        }
+        let siblings = |last: u32| {
+            let values = vec![nest(MAX_ARRAY_DEPTH - 1), nest(MAX_ARRAY_DEPTH - 1), nest(last)];
+            TestBuilder::new()
+                .kv("a", nest(MAX_ARRAY_DEPTH))
+                .kv("b", MetaValue::Array(MetaArray { elem_type: MetaType::Array, values }))
+                .build()
+        };
+        assert!(Gguf::parse(&siblings(MAX_ARRAY_DEPTH - 1)).is_ok());
+        assert_eq!(
+            Gguf::parse(&siblings(MAX_ARRAY_DEPTH)).err(),
+            Some(GgufError::UnknownMetaType)
+        );
     }
 
     #[test]
