@@ -3274,10 +3274,10 @@ static void kw_waker(void *arg)
 
 /* One wake. *hit: the kill came while W was on its way to a queue. Returns
  * false if the setup failed. */
-static bool kw_round(bool kill, bool *hit, bool *woke)
+static bool kw_round(bool kill, bool *hit, bool *woke, bool *stuck)
 {
     bool ok = false, in = false;
-    *hit = *woke = false;
+    *hit = *woke = *stuck = false;
     S3_ST(&kw_ready, 0u);
     S3_ST(&kw_go, 0u);
     S3_ST(&kw_woke, 0u);
@@ -3312,6 +3312,12 @@ static bool kw_round(bool kill, bool *hit, bool *woke)
     }
     S3_YIELD_UNTIL(*woke, S3_LD(&kw_woke) != 0, 1000000u);
     race_inject_disarm(RI_S3_ENQUEUE_CHECKED);
+    /* W has let the mutex go again, so anyone can take it. Checked before the
+     * repair below. */
+    *stuck = !pi_mutex_trylock(&kw_mutex);
+    if (!*stuck) {
+        pi_mutex_unlock(&kw_mutex);
+    }
     if (!*woke && S3_LD(&kw_w->state) == TASK_READY && sched_test_find_queued(kw_w) < 0) {
         uart_printf("  kill-waker %s: W lost: state=%d in_transit=%u mutex owner=%s\n",
                     kw_use_mutex ? "mutex" : "sleep", (int)kw_w->state,
@@ -3335,17 +3341,12 @@ static void kw_run(bool use_mutex)
     uint32_t lost = 0, hits = 0, locked = 0, setup_fail = 0;
     kw_use_mutex = use_mutex;
     for (uint32_t i = 0; i < KW_ROUNDS; i++) {
-        bool hit, woke;
+        bool hit, woke, stuck;
         pi_mutex_init(&kw_mutex);
-        setup_fail += kw_round(i > 0, &hit, &woke) ? 0u : 1u;
+        setup_fail += kw_round(i > 0, &hit, &woke, &stuck) ? 0u : 1u;
         hits += hit ? 1u : 0u;
         lost += woke ? 0u : 1u;
-        /* The mutex can be taken again after both tasks are gone. */
-        if (pi_mutex_trylock(&kw_mutex)) {
-            pi_mutex_unlock(&kw_mutex);
-        } else {
-            locked++;
-        }
+        locked += stuck ? 1u : 0u;
     }
     uart_printf("  kill-waker %s: rounds=%u killed_in_window=%u lost=%u "
                 "mutex_stuck=%u setup_fail=%u\n", use_mutex ? "mutex" : "sleep",
