@@ -97,7 +97,9 @@ Four limits remain:
   SSH places until `sshd stop` (#1802), which ends all other SSH sessions too.
 - A client whose network disappears sends no disconnect. Over SSH, a script
   that prints nothing then goes on for about 12 minutes, until keepalive gives
-  up ([`ssh.md`](ssh.md)). Over telnet it goes on for ever (#1801).
+  up ([`ssh.md`](ssh.md)). Over telnet it goes on for ever (#1801). An idle
+  session, or one whose script prints nothing for hours, stays open as long as
+  its client answers.
 
 Work that should outlive the session has to run in a Lua task, started with
 `slm.task_create()` from `lua-admin`. It belongs to no session, so it goes on
