@@ -320,9 +320,6 @@ static int run_captured(const char *cmdline)
 }
 
 #if !defined(PLATFORM_X86_64)
-/* exceptions.c, boot tests only: the task that made the last EL0 syscall. */
-extern uint32_t el0_syscall_daif_task_for_test;
-
 /* The task id `run` printed as "(task N)", or 0. */
 static uint32_t run_out_task_id(void)
 {
@@ -336,6 +333,10 @@ static uint32_t run_out_task_id(void)
     }
     return id;
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+/* exceptions.c, boot tests only: the task that made the last EL0 syscall. */
+extern uint32_t el0_syscall_daif_task_for_test;
 
 static bool run_task_gone(void *ctx)
 {
@@ -359,6 +360,7 @@ static void test_shell_run_starts_program_in_user_mode(void)
     TEST_ASSERT_EQUAL_UINT32(id, __atomic_load_n(&el0_syscall_daif_task_for_test,
                                                  __ATOMIC_ACQUIRE));
 }
+#endif /* ENABLE_BOOT_TESTS */
 
 /* An EL0 program gets no argv, so arguments are refused, not dropped. */
 static void test_shell_run_refuses_arguments(void)
@@ -412,7 +414,9 @@ int test_suite_elf(void)
     RUN_TEST(test_task_create_user_elf_populates_task);
 
     /* The `run` command (#1693). */
+#if defined(ENABLE_BOOT_TESTS)
     RUN_TEST(test_shell_run_starts_program_in_user_mode);
+#endif
     RUN_TEST(test_shell_run_refuses_arguments);
     RUN_TEST(test_shell_run_refuses_unknown_program);
     RUN_TEST(test_shell_run_lists_programs);
