@@ -47,6 +47,12 @@ void *slm_alloc_pages(size_t count);
  * @count: Number of pages to free
  */
 void slm_free_pages(void *addr, size_t count);
+#if defined(ENABLE_BOOT_TESTS)
+/* Count the slm_free_pages() calls for exactly `count` pages from now on: a
+ * model's pages, told apart from what other tasks free meanwhile. */
+void slm_watch_frees_for_test(size_t count);
+uint32_t slm_watched_frees_for_test(void);
+#endif
 
 /*
  * Map a region into the kernel virtual address space.
@@ -212,6 +218,10 @@ bool slm_task_current_is_idle(void);
  * such a task as IRQs on for lock_yielding and lockdep (#1104).
  */
 bool slm_task_runs_masked(void);
+
+/* SLM_DEFAULT_THREADS (config.h): the threads of a session that was opened
+ * without rust_slm_session_configure(). */
+uint32_t slm_default_threads(void);
 
 /*
  * ==========================================================================
@@ -814,10 +824,9 @@ extern int rust_model_share_weights(uint32_t index);
 
 /*
  * Atomically swap the weights and graph at a registry slot with a
- * new ONNX payload. In-flight inferences (`run_inference`,
- * `gpu_map_weights`) hold a refcount lease on the OLD weight block
- * for the duration of the call, so the swap never invalidates a
- * pointer being read.
+ * new ONNX payload. In-flight inferences hold a lease on the OLD
+ * weights and workspace for the duration of the call, so the swap
+ * never frees memory in use.
  *
  * Returns:
  *   0  on success
@@ -2072,7 +2081,7 @@ _Static_assert(sizeof(SlmStatsC) == 32,
  */
 typedef struct {
     uint32_t gpu_mode;     /* SLM_GPU_*                                     */
-    uint32_t threads;      /* --threads as given; stored, not used yet      */
+    uint32_t threads;      /* --threads as given; a step uses at most the CPUs there are */
     uint32_t gpu_ops;      /* ops the tier table sends to the GPU now; 0 under --gpu cpu */
     uint32_t gpu_tensors;  /* weight tensors staged in GPU memory           */
     uint32_t max_ctx;
@@ -2147,8 +2156,9 @@ extern int32_t rust_slm_session_reset(uint32_t session_id);
  *
  * @gpu_mode: one of the SLM_GPU_* constants. SLM_GPU_CPU holds every op
  *           on the CPU tier for the duration of each prompt.
- * @threads: 1..64. Stored only: the forward path is single-threaded
- *           until the worker pool lands.
+ * @threads: 1..64. The CPUs a forward step on the CPU path may use
+ *           (cpu_par.h, #1170). More than there are is the same as all.
+ *           The output does not depend on it.
  * Returns 0 on success, -1 on a bad argument or session id,
  * SLM_ERR_BUSY while a prompt runs on it.
  */

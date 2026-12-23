@@ -1,0 +1,13 @@
+diff --git a/kernel/include/cpu_boost.h b/kernel/include/cpu_boost.h
+index 68d77323..94fac6fd 100644
+--- a/kernel/include/cpu_boost.h
++++ b/kernel/include/cpu_boost.h
+@@ -25,7 +25,7 @@ struct task;
+ 
+ /* The rate asked for: the BCM2712's stock maximum. The firmware's own
+  * maximum for the clock lowers it, nothing raises it. */
+-#define CPU_BOOST_TARGET_HZ     2400000000u
++#define CPU_BOOST_TARGET_HZ     1500000000u /* THROWAWAY (#1170): prompts stay at the boot clock */
+ 
+ /* How often the governor looks for holders whose task is gone and for
+  * throttling. Also the first wait after a failed restore, which doubles with

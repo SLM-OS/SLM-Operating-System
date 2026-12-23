@@ -1,0 +1,70 @@
+c1-main: load ok 38.5 s, 25.7-36.7 C, throttle ['0x0 (now: none; since boot: none)'], same text True, delays from the times 0 (without the long request), slow replies on the console 4, ERROR lines 0, supervisor messages 0
+c2-branch: load ok 38.5 s, 31.2-42.7 C, throttle ['0x0 (now: none; since boot: none)'], same text True, delays from the times 9 (without the long request), slow replies on the console 9, ERROR lines 0, supervisor messages 0
+c3-branch: load ok 43.5 s, 33.4-45.5 C, throttle ['0x0 (now: none; since boot: none)'], same text True, delays from the times 9 (without the long request), slow replies on the console 13, ERROR lines 0, supervisor messages 0
+c4-main: load ok 38.5 s, 35.0-41.6 C, throttle ['0x0 (now: none; since boot: none)'], same text True, delays from the times 7 (without the long request), slow replies on the console 7, ERROR lines 0, supervisor messages 0
+c5-main: load ok 44.1 s, 33.9-40.5 C, throttle ['0x0 (now: none; since boot: none)'], same text True, delays from the times 8 (without the long request), slow replies on the console 8, ERROR lines 0, supervisor messages 0
+c6-branch: load ok 38.5 s, 34.5-46.6 C, throttle ['0x0 (now: none; since boot: none)'], same text True, delays from the times 2 (without the long request), slow replies on the console 4, ERROR lines 0, supervisor messages 0
+c7-branch: load ok 43.5 s, 35.6-44.9 C, throttle ['0x0 (now: none; since boot: none)'], same text True, delays from the times 5 (without the long request), slow replies on the console 5, ERROR lines 0, supervisor messages 0
+c8-main: load ok 38.5 s, 35.6-42.2 C, throttle ['0x0 (now: none; since boot: none)'], same text True, delays from the times 6 (without the long request), slow replies on the console 6, ERROR lines 0, supervisor messages 0
+
+boot setting n counted tok/s ttft_ms delays_decode delays_first temp
+c1-main main 0 False 44.944 1340 0 0 31.2
+c1-main main 1 True 44.937 1340 0 0 32.8
+c1-main main 2 True 44.938 1340 0 0 33.4
+c1-main main 3 True 44.942 1341 0 0 36.1
+c2-branch 1 0 False 44.224 1355 0 0 37.2
+c2-branch 1 1 True 44.221 1355 0 0 37.2
+c2-branch 1 2 True 44.221 1355 0 0 37.8
+c2-branch 1 3 True 43.456 1459 1 1 38.9
+c2-branch 2 0 False 65.157 873 2 0 42.2
+c2-branch 2 1 True 68.775 976 0 1 41.1
+c2-branch 2 2 True 65.181 976 2 1 42.7
+c2-branch 2 3 True 68.788 976 0 1 41.6
+c3-branch 2 0 False 68.774 974 0 1 40.0
+c3-branch 2 1 True 68.775 873 0 0 41.1
+c3-branch 2 2 True 65.171 874 2 0 43.3
+c3-branch 2 3 True 65.185 874 2 0 43.8
+c3-branch 1 0 False 42.682 1356 2 0 41.1
+c3-branch 1 1 True 44.209 1356 0 0 42.2
+c3-branch 1 2 True 44.205 1459 0 1 41.1
+c3-branch 1 3 True 44.192 1459 0 1 43.3
+c4-main main 0 False 44.937 1443 0 1 40.0
+c4-main main 1 True 43.371 1340 2 0 41.6
+c4-main main 2 True 42.624 1340 3 0 41.1
+c4-main main 3 True 44.932 1444 0 1 41.6
+c5-main main 0 False 41.91 1340 4 0 39.4
+c5-main main 1 True 43.367 1442 2 1 40.0
+c5-main main 2 True 44.938 1443 0 1 40.5
+c5-main main 3 True 44.933 1340 0 0 40.5
+c6-branch 1 0 False 44.233 1354 0 0 40.5
+c6-branch 1 1 True 44.256 1354 0 0 40.0
+c6-branch 1 2 True 44.228 1456 0 1 41.1
+c6-branch 1 3 True 44.223 1458 0 1 41.1
+c6-branch 2 0 False 68.765 874 0 0 43.8
+c6-branch 2 1 True 68.736 874 0 0 44.9
+c6-branch 2 2 True 68.742 874 0 0 45.5
+c6-branch 2 3 True 68.753 874 0 0 44.9
+c7-branch 2 0 False 68.765 976 0 1 41.6
+c7-branch 2 1 True 68.768 976 0 1 42.7
+c7-branch 2 2 True 68.792 873 0 0 43.8
+c7-branch 2 3 True 68.775 975 0 1 44.9
+c7-branch 1 0 False 44.207 1459 0 1 42.7
+c7-branch 1 1 True 44.213 1460 0 1 42.2
+c7-branch 1 2 True 44.214 1356 0 0 42.7
+c7-branch 1 3 True 44.198 1356 0 0 43.8
+c8-main main 0 False 44.14 1442 1 1 40.5
+c8-main main 1 True 44.934 1443 0 1 40.5
+c8-main main 2 True 43.341 1442 2 1 41.1
+c8-main main 3 True 44.937 1340 0 0 42.2
+
+boot setting prompt tokens stop tok/s ttft_ms total_ms same_text temp
+c1-main longmain p1 1000 max 38.439 1340 27330 reference 36.7
+c3-branch long p1 1000 max 57.696 873 18188 True 45.5
+c6-branch long p1 1000 max 58.373 874 17988 True 46.6
+
+main: boot means 44.939 43.642 44.413 44.404 -> 44.349 +- 0.534 (n=4); ttft 1383 +- 33 ms
+   without a delay in the decode: 8 of 12 requests, 44.932-44.942, mean 44.936; delays 9 in 69.3 s of decode, 0.130/s
+1: boot means 43.966 44.202 44.236 44.208 -> 44.153 +- 0.126 (n=4); ttft 1407 +- 19 ms
+   without a delay in the decode: 11 of 12 requests, 44.192-44.256, mean 44.216; delays 1 in 69.6 s of decode, 0.014/s
+2: boot means 67.581 66.377 68.744 68.778 -> 67.870 +- 1.140 (n=4); ttft 916 +- 51 ms
+   without a delay in the decode: 9 of 12 requests, 68.736-68.792, mean 68.767; delays 6 in 45.3 s of decode, 0.132/s

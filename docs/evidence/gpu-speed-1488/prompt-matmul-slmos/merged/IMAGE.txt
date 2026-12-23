@@ -1,0 +1,18 @@
+PR:      #1715, branch perf/1166-prompt-matmul, local, not pushed
+git sha: 2f58a9aeb003d36301f58d68e6cbff5dfe25b4cc (kernel status shows 2f58a9ae)
+flags:   PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+         slmos-golden.bin also SLM_REAL_GOLDEN=ON and SLM_GPU_GOLDEN=ON
+Holds:   d7865d52 (#1715) merged with de1088ac, #1681's stack: main at 2aadb859 plus
+         #1711 HMMA GQA for head dim 64      #1714 clock governor (#39)
+         #1718 late BPMP replies             #1721, #1724 model loaders and other input checks
+         #1722, #1728, #1730, #1736          #1681 CPU threads (#1170)
+         The stack's tests are not finished, and its default thread count for the Pi 5 may change.
+shaders: CUDA 12.0; all 36 SLM kernels match scripts/cuda/slm/MANIFEST.json (compared file by file)
+clocks:  auto mode by default. Give `clocks fixed` first on every boot (CHECKS.md).
+
+53b0797a6a8511517ea7532ec1fb7d57172040359c7fc8a6b274f5c4bb95344d  slmos.bin         9981440 bytes
+1ad33011b8fd1b3f86b992c946ec1c3e466fa2782e097a516d254d76c826b1bf  slmos-golden.bin  14437888 bytes
+
+Host checks on this sha: check-braces 0 violations, 0 unparsed. make test has NOT passed: two
+runs hit 240 s on a loaded host, one with test_sleep_ms_duration failed (#1754). It runs again on
+the final head.

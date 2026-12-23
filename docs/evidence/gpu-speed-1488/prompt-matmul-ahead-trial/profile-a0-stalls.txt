@@ -1,0 +1,68 @@
+==WARNING== Note: Running with unmodified GPU clocks. If not controlled otherwise, profiling results may be inconsistent.
+==PROF== Connected to process 3433 (/root/bench-1488/ahead/mm_ahead_bench)
+==PROF== Profiling "trial_q4k_a0": 0%....50%....100% - 6 passes
+mm_ahead_bench: Orin, 8 SMs, L2 2048 KB, CUDA 12060
+shared memory per SM 167936, largest per CTA 49152, registers per SM 65536
+  bs     regs 104 smem 16384: 2 CTAs per SM
+  bs16   regs  98 smem 20480: 2 CTAs per SM
+  a0     regs 104 smem 28928: 2 CTAs per SM
+  a1     regs 104 smem 28928: 2 CTAs per SM
+  a2     regs 104 smem 41216: 2 CTAs per SM
+  a1r16  regs 108 smem 32768: 2 CTAs per SM
+  a2r16  regs 103 smem 45056: 2 CTAs per SM
+profiled a0
+==PROF== Disconnected from process 3433
+[3433] mm_ahead_bench@127.0.0.1
+  trial_q4k_a0 (75, 1, 1)x(32, 8, 1), Context 1, Stream 7, Device 0, CC 8.7
+    Section: Command line profiler metrics
+    -------------------------------------------------------------------- ----------- ------------
+    Metric Name                                                          Metric Unit Metric Value
+    -------------------------------------------------------------------- ----------- ------------
+    lts__t_bytes.sum                                                            byte   30,145,408
+    smsp__average_warp_latency.max_rate                                        cycle            1
+    smsp__average_warp_latency.pct                                                 %    8,420,382
+    smsp__average_warp_latency.ratio                                           cycle    84,203.82
+    smsp__average_warp_latency_issue_stalled_barrier.max_rate              inst/warp            1
+    smsp__average_warp_latency_issue_stalled_barrier.pct                           %   498,191.33
+    smsp__average_warp_latency_issue_stalled_barrier.ratio                 inst/warp     4,981.91
+    smsp__average_warp_latency_issue_stalled_dispatch_stall.max_rate       inst/warp            1
+    smsp__average_warp_latency_issue_stalled_dispatch_stall.pct                    %   322,827.17
+    smsp__average_warp_latency_issue_stalled_dispatch_stall.ratio          inst/warp     3,228.27
+    smsp__average_warp_latency_issue_stalled_imc_miss.max_rate             inst/warp            1
+    smsp__average_warp_latency_issue_stalled_imc_miss.pct                          %       24,720
+    smsp__average_warp_latency_issue_stalled_imc_miss.ratio                inst/warp       247.20
+    smsp__average_warp_latency_issue_stalled_lg_throttle.max_rate          inst/warp            1
+    smsp__average_warp_latency_issue_stalled_lg_throttle.pct                       %   127,789.50
+    smsp__average_warp_latency_issue_stalled_lg_throttle.ratio             inst/warp     1,277.89
+    smsp__average_warp_latency_issue_stalled_long_scoreboard.max_rate      inst/warp            1
+    smsp__average_warp_latency_issue_stalled_long_scoreboard.pct                   % 2,068,526.50
+    smsp__average_warp_latency_issue_stalled_long_scoreboard.ratio         inst/warp    20,685.26
+    smsp__average_warp_latency_issue_stalled_math_pipe_throttle.max_rate   inst/warp            1
+    smsp__average_warp_latency_issue_stalled_math_pipe_throttle.pct                %   461,136.83
+    smsp__average_warp_latency_issue_stalled_math_pipe_throttle.ratio      inst/warp     4,611.37
+    smsp__average_warp_latency_issue_stalled_mio_throttle.max_rate         inst/warp            1
+    smsp__average_warp_latency_issue_stalled_mio_throttle.pct                      %   231,246.33
+    smsp__average_warp_latency_issue_stalled_mio_throttle.ratio            inst/warp     2,312.46
+    smsp__average_warp_latency_issue_stalled_no_instruction.max_rate       inst/warp            1
+    smsp__average_warp_latency_issue_stalled_no_instruction.pct                    %    80,875.67
+    smsp__average_warp_latency_issue_stalled_no_instruction.ratio          inst/warp       808.76
+    smsp__average_warp_latency_issue_stalled_not_selected.max_rate         inst/warp            1
+    smsp__average_warp_latency_issue_stalled_not_selected.pct                      %      732,957
+    smsp__average_warp_latency_issue_stalled_not_selected.ratio            inst/warp     7,329.57
+    smsp__average_warp_latency_issue_stalled_selected.max_rate             inst/warp            1
+    smsp__average_warp_latency_issue_stalled_selected.pct                          %   965,643.33
+    smsp__average_warp_latency_issue_stalled_selected.ratio                inst/warp     9,656.43
+    smsp__average_warp_latency_issue_stalled_short_scoreboard.max_rate     inst/warp            1
+    smsp__average_warp_latency_issue_stalled_short_scoreboard.pct                  %   954,658.33
+    smsp__average_warp_latency_issue_stalled_short_scoreboard.ratio        inst/warp     9,546.58
+    smsp__average_warp_latency_issue_stalled_wait.max_rate                 inst/warp            1
+    smsp__average_warp_latency_issue_stalled_wait.pct                              %    1,860,162
+    smsp__average_warp_latency_issue_stalled_wait.ratio                    inst/warp    18,601.62
+    sm__cycles_active.avg                                                      cycle      421,046
+    sm__inst_executed.sum                                                       inst    5,791,788
+    sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_active                 %        27.36
+    sm__warps_active.avg.pct_of_peak_sustained_active                              %        31.57
+    smsp__cycles_active.avg                                                    cycle   417,412.03
+    smsp__issue_active.avg                                                     cycle   181,058.12
+    -------------------------------------------------------------------- ----------- ------------
+
