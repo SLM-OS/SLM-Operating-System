@@ -7,13 +7,13 @@ engineering measurements behind the ADR. Shell verbs and the board checks are in
 the GPU up and submits work is in [`../gpu.md`](../gpu.md).
 
 **Current figures are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson)**
-(D1, the 2026-12-06/07 benchmark campaign, jetson-nano-1). Qwen2.5-1.5B
-decodes at 53.92 tok/s on the GPU program (median of 21 runs over 3 boots)
-against 45.26 for llama-server (llama.cpp `1579b025`, CUDA 12.6, all layers on
-the GPU, stock settings, median of 5), for a 64-token prompt with 256 greedy
-tokens, the same GGUF file and identical clocks (MAXN_SUPER plus
-`jetson_clocks`: GPU 1020 MHz, memory 3199 MHz). Its first token is slower:
-76 ms against 52.4 ms. Every other figure on this page is engineering
+(jetson-nano-2, 2026-12-22/23, five cold boots per side). After a short prompt
+the GPU program decodes Qwen2.5-1.5B at 62.63 tok/s and Llama-3.2-1B at 80.08,
+against 45.10 and 67.35 for llama-server (llama.cpp `1579b025`, CUDA 12.6, all
+layers on the GPU, stock settings), with 256 greedy tokens, the same GGUF files
+and identical clocks (MAXN_SUPER plus `jetson_clocks`: GPU 1020 MHz, memory
+3199 MHz). Its first token is slower: 55 ms against 52.6 ms on Qwen, 56 ms
+against 41.4 ms on Llama. Every other figure on this page is engineering
 history: a dated measurement on an older build, kept for the decision it
 supported.
 

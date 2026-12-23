@@ -1,0 +1,128 @@
+===== 2026-12-22T11:02:11.046Z
+[Captured 29 lines in 0.1s, pattern 'None' matched]
+slm gpu profile 0
+[slm] decode 6 steps: gpu 19729 us, wait 19744 us, evict 52 us, whole step 20232 us; last prefill 64 rows gpu 78588 us
+[slm]   EmbedQ4k N=0: 1 launches, 22 us
+[slm]   RmsNorm N=0: 57 launches, 537 us
+[slm]   MmQ4k N=1536: 70 launches, 3313 us
+[slm]   MmQ4k N=256: 42 launches, 455 us
+[slm]   MmQ6k N=256: 14 launches, 212 us
+[slm]   Rope N=0: 56 launches, 306 us
+[slm]   Gqa N=0: 28 launches, 1291 us
+[slm]   Add N=0: 56 launches, 266 us
+[slm]   MmQ4k N=8960: 56 launches, 6893 us
+[slm]   SwiGlu N=0: 28 launches, 235 us
+[slm]   MmQ6k N=1536: 14 launches, 3092 us
+[slm]   MmQ6k N=151936: 1 launches, 3608 us
+[slm] last prefill step, 64 rows:
+[slm]   EmbedQ4k N=0: 1 launches, 21 us
+[slm]   RmsNorm N=0: 57 launches, 734 us
+[slm]   MmQ4k N=1536: 70 launches, 13782 us
+[slm]   MmQ4k N=256: 42 launches, 2747 us
+[slm]   MmQ6k N=256: 14 launches, 1442 us
+[slm]   Rope N=0: 56 launches, 698 us
+[slm]   Gqa N=0: 28 launches, 7037 us
+[slm]   Add N=0: 56 launches, 2116 us
+[slm]   MmQ4k N=8960: 56 launches, 27393 us
+[slm]   SwiGlu N=0: 28 launches, 6934 us
+[slm]   MmQ6k N=1536: 14 launches, 12050 us
+[slm]   MmQ6k N=151936: 1 launches, 3629 us
+slmos>
+slmos>
+
+===== 2026-12-22T11:02:25.372Z
+[Captured 29 lines in 0.1s, pattern 'None' matched]
+slm gpu profile 0
+[slm] decode 9 steps: gpu 19555 us, wait 19571 us, evict 50 us, whole step 20057 us; last prefill 64 rows gpu 71840 us
+[slm]   EmbedQ4k N=0: 1 launches, 21 us
+[slm]   RmsNorm N=0: 57 launches, 541 us
+[slm]   MmQ4k N=1536: 70 launches, 3318 us
+[slm]   MmQ4k N=256: 42 launches, 458 us
+[slm]   MmQ6k N=256: 14 launches, 210 us
+[slm]   Rope N=0: 56 launches, 311 us
+[slm]   Gqa N=0: 28 launches, 270 us
+[slm]   Add N=0: 56 launches, 251 us
+[slm]   MmQ4k N=8960: 56 launches, 6897 us
+[slm]   SwiGlu N=0: 28 launches, 235 us
+[slm]   MmQ6k N=1536: 14 launches, 3092 us
+[slm]   MmQ6k N=151936: 1 launches, 3622 us
+[slm] last prefill step, 64 rows:
+[slm]   EmbedQ4k N=0: 1 launches, 21 us
+[slm]   RmsNorm N=0: 57 launches, 731 us
+[slm]   MmQ4k N=1536: 70 launches, 13787 us
+[slm]   MmQ4k N=256: 42 launches, 2748 us
+[slm]   MmQ6k N=256: 14 launches, 1454 us
+[slm]   Rope N=0: 56 launches, 691 us
+[slm]   Gqa N=0: 28 launches, 521 us
+[slm]   Add N=0: 56 launches, 1887 us
+[slm]   MmQ4k N=8960: 56 launches, 27411 us
+[slm]   SwiGlu N=0: 28 launches, 6947 us
+[slm]   MmQ6k N=1536: 14 launches, 12015 us
+[slm]   MmQ6k N=151936: 1 launches, 3622 us
+slmos>
+slmos>
+
+===== 2026-12-22T11:02:44.465Z
+[Captured 29 lines in 0.1s, pattern 'None' matched]
+slm gpu profile 0
+[slm] decode 3 steps: gpu 16796 us, wait 16807 us, evict 52 us, whole step 17208 us; last prefill 62 rows gpu 65521 us
+[slm]   EmbedQ6k N=0: 1 launches, 24 us
+[slm]   RmsNorm N=0: 33 launches, 354 us
+[slm]   MmQ4k N=2048: 40 launches, 2525 us
+[slm]   MmQ4k N=512: 24 launches, 408 us
+[slm]   MmQ6k N=512: 8 launches, 194 us
+[slm]   Rope N=0: 32 launches, 162 us
+[slm]   Gqa N=0: 16 launches, 544 us
+[slm]   Add N=0: 32 launches, 149 us
+[slm]   MmQ4k N=8192: 32 launches, 4843 us
+[slm]   SwiGlu N=0: 16 launches, 118 us
+[slm]   MmQ6k N=2048: 8 launches, 2876 us
+[slm]   MmQ6k N=128256: 1 launches, 4616 us
+[slm] last prefill step, 62 rows:
+[slm]   EmbedQ6k N=0: 1 launches, 28 us
+[slm]   RmsNorm N=0: 33 launches, 465 us
+[slm]   MmQ4k N=2048: 40 launches, 14469 us
+[slm]   MmQ4k N=512: 24 launches, 2428 us
+[slm]   MmQ6k N=512: 8 launches, 1159 us
+[slm]   Rope N=0: 32 launches, 709 us
+[slm]   Gqa N=0: 16 launches, 6045 us
+[slm]   Add N=0: 32 launches, 1536 us
+[slm]   MmQ4k N=8192: 32 launches, 19785 us
+[slm]   SwiGlu N=0: 16 launches, 3559 us
+[slm]   MmQ6k N=2048: 8 launches, 10718 us
+[slm]   MmQ6k N=128256: 1 launches, 4615 us
+slmos>
+slmos>
+
+===== 2026-12-22T11:03:00.112Z
+[Captured 29 lines in 0.1s, pattern 'None' matched]
+slm gpu profile 0
+[slm] decode 6 steps: gpu 23084 us, wait 23096 us, evict 52 us, whole step 23499 us; last prefill 64 rows gpu 331811 us
+[slm]   EmbedQ6k N=0: 1 launches, 24 us
+[slm]   RmsNorm N=0: 33 launches, 347 us
+[slm]   MmQ4k N=2048: 40 launches, 2530 us
+[slm]   MmQ4k N=512: 24 launches, 409 us
+[slm]   MmQ6k N=512: 8 launches, 196 us
+[slm]   Rope N=0: 32 launches, 160 us
+[slm]   Gqa N=0: 16 launches, 13129 us
+[slm]   Add N=0: 32 launches, 155 us
+[slm]   MmQ4k N=8192: 32 launches, 4848 us
+[slm]   SwiGlu N=0: 16 launches, 120 us
+[slm]   MmQ6k N=2048: 8 launches, 2843 us
+[slm]   MmQ6k N=128256: 1 launches, 4608 us
+[slm] last prefill step, 64 rows:
+[slm]   EmbedQ6k N=0: 1 launches, 25 us
+[slm]   RmsNorm N=0: 33 launches, 461 us
+[slm]   MmQ4k N=2048: 40 launches, 14542 us
+[slm]   MmQ4k N=512: 24 launches, 2422 us
+[slm]   MmQ6k N=512: 8 launches, 1157 us
+[slm]   Rope N=0: 32 launches, 710 us
+[slm]   Gqa N=0: 16 launches, 272006 us
+[slm]   Add N=0: 32 launches, 1584 us
+[slm]   MmQ4k N=8192: 32 launches, 19887 us
+[slm]   SwiGlu N=0: 16 launches, 3672 us
+[slm]   MmQ6k N=2048: 8 launches, 10733 us
+[slm]   MmQ6k N=128256: 1 launches, 4606 us
+slmos>
+slmos>
+

@@ -1,0 +1,867 @@
+===== 2026-12-23T05:24:11.258Z cmd: clocks auto
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 83 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 429 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:24:11.304Z
+===== 2026-12-23T05:24:11.304Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end 2026-12-23T05:24:11.493Z
+===== 2026-12-23T05:24:21.494Z cmd: clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 85 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 435 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:24:21.636Z
+===== 2026-12-23T05:24:21.636Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:24:21.650Z
+===== 2026-12-23T05:24:21.650Z cmd: thermal
+thermal
+thermal (C): cpu=49.9 gpu=51.7 soc0=50.5 soc1=50.2 soc2=50.0 tj=52.0
+slmos> 
+===== end 2026-12-23T05:24:21.653Z
+===== 2026-12-23T05:24:21.653Z cmd: @prompt:llama32/p1.txt:256
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=65 ms  decode=80.055 tok/s  total=3250 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end 2026-12-23T05:24:24.906Z
+===== 2026-12-23T05:24:24.906Z cmd: thermal
+thermal
+thermal (C): cpu=52.9 gpu=56.7 soc0=52.0 soc1=51.2 soc2=52.6 tj=56.7
+slmos> 
+===== end 2026-12-23T05:24:24.909Z
+===== 2026-12-23T05:24:24.909Z cmd: clocks
+clocks
+  mode       auto, 6 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 86 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 436 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:24:24.957Z
+===== 2026-12-23T05:24:34.960Z cmd: clocks
+clocks
+  mode       auto, 9 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 86 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 441 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:24:35.001Z
+===== 2026-12-23T05:24:35.001Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:24:35.005Z
+===== 2026-12-23T05:24:35.005Z cmd: thermal
+thermal
+thermal (C): cpu=49.9 gpu=52.1 soc0=50.5 soc1=50.2 soc2=50.0 tj=52.1
+slmos> 
+===== end 2026-12-23T05:24:35.007Z
+===== 2026-12-23T05:24:35.007Z cmd: @prompt:llama32/p1.txt:256
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=63 ms  decode=80.070 tok/s  total=3248 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end 2026-12-23T05:24:38.264Z
+===== 2026-12-23T05:24:38.264Z cmd: thermal
+thermal
+thermal (C): cpu=52.9 gpu=56.6 soc0=52.0 soc1=51.3 soc2=52.7 tj=56.6
+slmos> 
+===== end 2026-12-23T05:24:38.267Z
+===== 2026-12-23T05:24:38.267Z cmd: clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 87 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 443 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:24:38.315Z
+===== 2026-12-23T05:24:48.315Z cmd: clocks
+clocks
+  mode       auto, 15 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 87 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 448 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:24:48.345Z
+===== 2026-12-23T05:24:48.345Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:24:48.348Z
+===== 2026-12-23T05:24:48.348Z cmd: thermal
+thermal
+thermal (C): cpu=50.0 gpu=51.8 soc0=50.5 soc1=50.1 soc2=50.0 tj=51.8
+slmos> 
+===== end 2026-12-23T05:24:48.350Z
+===== 2026-12-23T05:24:48.351Z cmd: @prompt:llama32/p1.txt:256
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=65 ms  decode=80.069 tok/s  total=3250 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end 2026-12-23T05:24:51.632Z
+===== 2026-12-23T05:24:51.632Z cmd: thermal
+thermal
+thermal (C): cpu=53.0 gpu=56.2 soc0=52.0 soc1=51.2 soc2=52.6 tj=56.2
+slmos> 
+===== end 2026-12-23T05:24:51.679Z
+===== 2026-12-23T05:24:51.679Z cmd: clocks
+clocks
+  mode       auto, 18 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 88 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 450 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:24:51.772Z
+===== 2026-12-23T05:25:01.773Z cmd: clocks
+clocks
+  mode       auto, 21 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 88 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 455 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:25:01.923Z
+===== 2026-12-23T05:25:01.926Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:25:01.945Z
+===== 2026-12-23T05:25:01.946Z cmd: thermal
+thermal
+thermal (C): cpu=50.2 gpu=52.0 soc0=50.5 soc1=50.1 soc2=49.9 tj=51.6
+slmos> 
+===== end 2026-12-23T05:25:01.951Z
+===== 2026-12-23T05:25:01.952Z cmd: @prompt:llama32/p1.txt:256
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is not sufficient to meet the demands of the process. This is achieved by mapping pages of memory into the virtual address space, which is a virtual address space that is larger than the physical memory.
+
+**How Virtual Memory Works**
+
+Here's a step-by-step explanation of how virtual memory works:
+
+1. **Page Table Creation**: When a process is launched, the operating system creates a page table for that process. The page table is a data structure that maps virtual addresses to physical addresses.
+2. **Page Table Mapping**: The operating system maps pages of memory into the page table, creating a virtual address space for each process.
+3. **Page Fault**: When a process accesses a page that is not currently resident in physical memory, the operating system triggers a page fault. The page fault occurs when the operating system needs to access a page that is not in the page table.
+4. **Page Replacement**: The operating system replaces the page that was faulted out with
+[slm] ttft=65 ms  decode=80.064 tok/s  total=3250 ms tokens=256 bytes=1322 stop=max
+slmos> 
+===== end 2026-12-23T05:25:05.267Z
+===== 2026-12-23T05:25:05.267Z cmd: thermal
+thermal
+thermal (C): cpu=52.7 gpu=55.5 soc0=52.0 soc1=51.1 soc2=52.4 tj=55.5
+slmos> 
+===== end 2026-12-23T05:25:05.280Z
+===== 2026-12-23T05:25:05.281Z cmd: clocks
+clocks
+  mode       auto, 24 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 89 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 456 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:25:05.328Z
+===== 2026-12-23T05:25:15.328Z cmd: clocks
+clocks
+  mode       auto, 27 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 89 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 461 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:25:15.365Z
+===== 2026-12-23T05:25:15.365Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:25:15.370Z
+===== 2026-12-23T05:25:15.370Z cmd: thermal
+thermal
+thermal (C): cpu=50.2 gpu=51.8 soc0=50.5 soc1=50.1 soc2=50.1 tj=51.8
+slmos> 
+===== end 2026-12-23T05:25:15.374Z
+===== 2026-12-23T05:25:15.374Z cmd: @prompt:llama32/L512.txt:256
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=232 ms  decode=79.233 tok/s  total=2466 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end 2026-12-23T05:25:17.948Z
+===== 2026-12-23T05:25:17.948Z cmd: thermal
+thermal
+thermal (C): cpu=52.3 gpu=55.0 soc0=51.8 soc1=51.0 soc2=52.1 tj=55.1
+slmos> 
+===== end 2026-12-23T05:25:17.963Z
+===== 2026-12-23T05:25:17.963Z cmd: clocks
+clocks
+  mode       auto, 30 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 90 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   96 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 463 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:25:18.010Z
+===== 2026-12-23T05:25:28.011Z cmd: clocks
+clocks
+  mode       auto, 33 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 90 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 468 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:25:28.088Z
+===== 2026-12-23T05:25:28.088Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:25:28.104Z
+===== 2026-12-23T05:25:28.104Z cmd: thermal
+thermal
+thermal (C): cpu=49.8 gpu=51.7 soc0=50.3 soc1=49.9 soc2=49.8 tj=51.7
+slmos> 
+===== end 2026-12-23T05:25:28.107Z
+===== 2026-12-23T05:25:28.107Z cmd: @prompt:llama32/L512.txt:256
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=233 ms  decode=79.240 tok/s  total=2467 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end 2026-12-23T05:25:30.592Z
+===== 2026-12-23T05:25:30.594Z cmd: thermal
+thermal
+thermal (C): cpu=52.3 gpu=56.0 soc0=51.6 soc1=50.7 soc2=52.1 tj=56.0
+slmos> 
+===== end 2026-12-23T05:25:30.686Z
+===== 2026-12-23T05:25:30.686Z cmd: clocks
+clocks
+  mode       auto, 36 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 91 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   98 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 469 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:25:30.796Z
+===== 2026-12-23T05:25:40.797Z cmd: clocks
+clocks
+  mode       auto, 39 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 91 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 474 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:25:40.894Z
+===== 2026-12-23T05:25:40.902Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:25:40.915Z
+===== 2026-12-23T05:25:40.918Z cmd: thermal
+thermal
+thermal (C): cpu=49.9 gpu=51.5 soc0=50.1 soc1=49.7 soc2=49.7 tj=51.5
+slmos> 
+===== end 2026-12-23T05:25:40.921Z
+===== 2026-12-23T05:25:40.925Z cmd: @prompt:llama32/L512.txt:256
+slm prompt 0 --raw --max 256 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter a a a<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Here is a summary of the document in five sentences:
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, and it boots on four platforms: QEMU Virt, RASPI5, Jetson Orin Nano, and X86_64. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The system has a preemptive SMP scheduler with work stealing, and it treats scheduling and eviction policies as swappable modules. The system runs small language models from GGUF files on the CPU and on the Jetson Orin Nano, and uses a GPU command stream on an Ampere GPU. The system's configuration is documented in ADRs (ADRs 0009 to 0017) and in subsystem documents, and decisions are made based on ADRs and platform-specific configurations.
+[slm] ttft=232 ms  decode=79.230 tok/s  total=2466 ms tokens=177 bytes=766 stop=eos
+slmos> 
+===== end 2026-12-23T05:25:43.413Z
+===== 2026-12-23T05:25:43.413Z cmd: thermal
+thermal
+thermal (C): cpu=52.3 gpu=55.5 soc0=51.4 soc1=50.5 soc2=51.9 tj=55.5
+slmos> 
+===== end 2026-12-23T05:25:43.428Z
+===== 2026-12-23T05:25:43.428Z cmd: clocks
+clocks
+  mode       auto, 42 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 92 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 475 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:25:43.494Z
+===== 2026-12-23T05:25:43.495Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end 2026-12-23T05:25:43.526Z
+===== 2026-12-23T05:25:43.526Z cmd: slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+===== end 2026-12-23T05:26:49.807Z
+===== 2026-12-23T05:26:49.810Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 351 ms
+slmos> 
+===== end 2026-12-23T05:26:50.177Z
+===== 2026-12-23T05:26:50.177Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end 2026-12-23T05:26:50.365Z
+===== 2026-12-23T05:27:00.375Z cmd: clocks
+clocks
+  mode       auto, 45 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 95 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 514 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:00.407Z
+===== 2026-12-23T05:27:00.407Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:27:00.411Z
+===== 2026-12-23T05:27:00.411Z cmd: thermal
+thermal
+thermal (C): cpu=48.3 gpu=49.7 soc0=48.6 soc1=48.4 soc2=48.2 tj=49.7
+slmos> 
+===== end 2026-12-23T05:27:00.415Z
+===== 2026-12-23T05:27:00.415Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=58 ms  decode=62.609 tok/s  total=4131 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T05:27:04.557Z
+===== 2026-12-23T05:27:04.557Z cmd: thermal
+thermal
+thermal (C): cpu=51.2 gpu=55.0 soc0=50.5 soc1=49.5 soc2=51.1 tj=55.0
+slmos> 
+===== end 2026-12-23T05:27:04.560Z
+===== 2026-12-23T05:27:04.562Z cmd: clocks
+clocks
+  mode       auto, 48 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 96 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 516 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:04.610Z
+===== 2026-12-23T05:27:14.616Z cmd: clocks
+clocks
+  mode       auto, 51 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 96 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 521 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:14.655Z
+===== 2026-12-23T05:27:14.655Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:27:14.659Z
+===== 2026-12-23T05:27:14.659Z cmd: thermal
+thermal
+thermal (C): cpu=49.0 gpu=50.6 soc0=49.1 soc1=48.7 soc2=48.6 tj=50.6
+slmos> 
+===== end 2026-12-23T05:27:14.663Z
+===== 2026-12-23T05:27:14.663Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=57 ms  decode=62.614 tok/s  total=4130 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T05:27:18.807Z
+===== 2026-12-23T05:27:18.810Z cmd: thermal
+thermal
+thermal (C): cpu=51.9 gpu=55.5 soc0=50.9 soc1=50.2 soc2=51.5 tj=55.5
+slmos> 
+===== end 2026-12-23T05:27:18.813Z
+===== 2026-12-23T05:27:18.813Z cmd: clocks
+clocks
+  mode       auto, 54 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 97 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 523 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:18.863Z
+===== 2026-12-23T05:27:28.866Z cmd: clocks
+clocks
+  mode       auto, 57 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 97 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 528 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:28.918Z
+===== 2026-12-23T05:27:28.919Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:27:28.933Z
+===== 2026-12-23T05:27:28.933Z cmd: thermal
+thermal
+thermal (C): cpu=49.0 gpu=50.7 soc0=49.6 soc1=49.1 soc2=49.1 tj=50.7
+slmos> 
+===== end 2026-12-23T05:27:28.943Z
+===== 2026-12-23T05:27:28.943Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=57 ms  decode=62.621 tok/s  total=4129 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T05:27:33.080Z
+===== 2026-12-23T05:27:33.084Z cmd: thermal
+thermal
+thermal (C): cpu=52.3 gpu=55.9 soc0=51.2 soc1=50.3 soc2=52.0 tj=55.9
+slmos> 
+===== end 2026-12-23T05:27:33.099Z
+===== 2026-12-23T05:27:33.099Z cmd: clocks
+clocks
+  mode       auto, 60 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 98 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 530 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:33.169Z
+===== 2026-12-23T05:27:43.170Z cmd: clocks
+clocks
+  mode       auto, 63 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 98 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 535 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:43.198Z
+===== 2026-12-23T05:27:43.198Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:27:43.200Z
+===== 2026-12-23T05:27:43.200Z cmd: thermal
+thermal
+thermal (C): cpu=49.5 gpu=50.9 soc0=49.7 soc1=49.3 soc2=49.2 tj=50.9
+slmos> 
+===== end 2026-12-23T05:27:43.203Z
+===== 2026-12-23T05:27:43.203Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=59 ms  decode=62.620 tok/s  total=4131 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T05:27:47.343Z
+===== 2026-12-23T05:27:47.343Z cmd: thermal
+thermal
+thermal (C): cpu=52.2 gpu=56.4 soc0=51.5 soc1=50.6 soc2=52.1 tj=56.4
+slmos> 
+===== end 2026-12-23T05:27:47.346Z
+===== 2026-12-23T05:27:47.346Z cmd: clocks
+clocks
+  mode       auto, 66 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 99 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 537 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:47.394Z
+===== 2026-12-23T05:27:57.394Z cmd: clocks
+clocks
+  mode       auto, 69 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 99 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 542 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:57.438Z
+===== 2026-12-23T05:27:57.438Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:27:57.440Z
+===== 2026-12-23T05:27:57.440Z cmd: thermal
+thermal
+thermal (C): cpu=49.6 gpu=51.4 soc0=50.0 soc1=49.8 soc2=49.6 tj=51.4
+slmos> 
+===== end 2026-12-23T05:27:57.442Z
+===== 2026-12-23T05:27:57.442Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=381 ms  decode=61.837 tok/s  total=2209 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-23T05:27:59.657Z
+===== 2026-12-23T05:27:59.657Z cmd: thermal
+thermal
+thermal (C): cpu=51.9 gpu=55.7 soc0=51.1 soc1=50.4 soc2=51.7 tj=55.7
+slmos> 
+===== end 2026-12-23T05:27:59.659Z
+===== 2026-12-23T05:27:59.659Z cmd: clocks
+clocks
+  mode       auto, 72 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 100 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 543 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:27:59.709Z
+===== 2026-12-23T05:28:09.710Z cmd: clocks
+clocks
+  mode       auto, 75 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 100 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 548 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:28:09.747Z
+===== 2026-12-23T05:28:09.747Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:28:09.749Z
+===== 2026-12-23T05:28:09.749Z cmd: thermal
+thermal
+thermal (C): cpu=49.4 gpu=50.9 soc0=49.7 soc1=49.3 soc2=49.4 tj=50.9
+slmos> 
+===== end 2026-12-23T05:28:09.753Z
+===== 2026-12-23T05:28:09.753Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=380 ms  decode=61.848 tok/s  total=2207 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-23T05:28:11.972Z
+===== 2026-12-23T05:28:11.972Z cmd: thermal
+thermal
+thermal (C): cpu=51.9 gpu=55.3 soc0=50.9 soc1=50.2 soc2=51.5 tj=55.3
+slmos> 
+===== end 2026-12-23T05:28:11.974Z
+===== 2026-12-23T05:28:11.974Z cmd: clocks
+clocks
+  mode       auto, 78 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 101 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 550 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:28:12.020Z
+===== 2026-12-23T05:28:22.020Z cmd: clocks
+clocks
+  mode       auto, 81 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 101 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 555 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:28:22.052Z
+===== 2026-12-23T05:28:22.053Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T05:28:22.055Z
+===== 2026-12-23T05:28:22.056Z cmd: thermal
+thermal
+thermal (C): cpu=49.2 gpu=51.1 soc0=49.6 soc1=49.4 soc2=49.1 tj=51.1
+slmos> 
+===== end 2026-12-23T05:28:22.058Z
+===== 2026-12-23T05:28:22.058Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=379 ms  decode=61.850 tok/s  total=2206 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-23T05:28:24.268Z
+===== 2026-12-23T05:28:24.269Z cmd: thermal
+thermal
+thermal (C): cpu=51.7 gpu=55.5 soc0=50.8 soc1=49.8 soc2=51.5 tj=55.5
+slmos> 
+===== end 2026-12-23T05:28:24.271Z
+===== 2026-12-23T05:28:24.271Z cmd: clocks
+clocks
+  mode       auto, 84 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 102 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 556 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T05:28:24.327Z
+===== 2026-12-23T05:28:24.327Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end 2026-12-23T05:28:24.344Z
