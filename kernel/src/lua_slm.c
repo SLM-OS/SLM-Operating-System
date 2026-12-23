@@ -52,6 +52,7 @@
 #include "../lib/lua/src/lua.h"
 #include "../lib/lua/src/lauxlib.h"
 #include "../lib/lua/src/lualib.h"
+#include "../lib/lua/src/lstate.h"   /* hook fields: lua_session_mark (#1695) */
 
 /* Router-side component slots reserved for Lua states. Native components use
  * 0..COMPONENT_MAX_COUNT-1; Lua states get a disjoint fixed pool above that.
@@ -205,9 +206,6 @@ static const char *lua_error_text(lua_State *L);
  * further down the file (#207). */
 static void lua_msg_drain(lua_State *L);
 
-/* Defined below, with the scripts whose client is gone (#1695). */
-static void lua_session_sleep(lua_State *L, uint32_t ms);
-
 /**
  * slm.sleep(ms) - Sleep the calling Lua task for milliseconds (#319)
  *
@@ -223,14 +221,16 @@ static void lua_session_sleep(lua_State *L, uint32_t ms);
  * callback, slm.sleep only sleeps and drains nothing (#1697).
  *
  * In a remote session it raises "session closed" once the client is gone,
- * at most LUA_SLEEP_SLICE_MS after that (#1695).
+ * at most SHELL_SLEEP_SLICE_MS after that (#1695).
  */
 static int l_sleep(lua_State *L) {
     if (!L) return 0;
     lua_Integer ms = luaL_checkinteger(L, 1);
     if (ms > 0) {
         lua_msg_drain(L);
-        lua_session_sleep(L, (uint32_t)ms);
+        if (!shell_session_sleep_ms((uint32_t)ms)) {
+            return luaL_error(L, "session closed");
+        }
         lua_msg_drain(L);
     }
     return 0;
@@ -937,11 +937,13 @@ struct lua_state_slot {
     uint8_t warn_cont;                  /* lua_slm_warn: inside a message */
     uint8_t draining;                   /* lua_msg_drain is running (#1697) */
     struct lua_task_ctx *ctx;           /* Lua task owning the state, or NULL */
-    /* The remote session whose command runs this state, or NULL (#1695).
-     * Written under lua_state_slots_lock. */
+    /* The task that runs this state for a remote session, or NULL (#1695),
+     * and that session's io, or NULL once the session is over. Written under
+     * lua_state_slots_lock. A fix of #1578 (a session task killed inside
+     * `lua`) must clear both. */
+    const struct task *session_task;
     struct shell_io *session_io;
-    const struct task *session_task;    /* runs it; set with session_io */
-    uint64_t closed_at;                /* session seen closed; 0 = it is open */
+    uint64_t closed_at;                 /* session seen closed; 0 = it is open */
 };
 
 static struct lua_state_slot lua_state_slots[LUA_MSG_COMPONENT_CAP];
@@ -1002,6 +1004,7 @@ static struct lua_state_slot *lua_state_slot_alloc(struct lua_task_ctx *ctx)
             slot->warn_cont = 0;
             slot->draining = 0;         /* set if killed in a callback */
             slot->ctx = ctx;
+            slot->session_task = NULL;
             slot->session_io = NULL;
             slot->closed_at = 0;
             if (ctx) ctx->slot = slot;
@@ -1023,7 +1026,6 @@ static void lua_state_slot_release(struct lua_state_slot *slot)
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
     if (slot->ctx) slot->ctx->slot = NULL;
     slot->ctx = NULL;
-    slot->session_io = NULL;
     slot->active = 0;
     slot->L = NULL;
     slot->component_idx = 0;
@@ -1037,38 +1039,63 @@ static void lua_state_slot_release(struct lua_state_slot *slot)
  * Scripts whose remote client is gone (#1695)
  *
  * slm.try_getc() and slm.sleep() raise "session closed", but a script can
- * catch that, or call neither. So net_poll() also sets a count hook in every
+ * catch that, or call neither. So net_poll() also sets a Lua hook in every
  * state that a closed session runs. LUA_CLOSE_GRACE_MS after the close, the
  * hook raises at every VM instruction: a pcall catches one error, and the
  * next instruction after it raises again, until the script has unwound.
  * The hook is set only then because a hook makes all Lua code run about half
- * as fast. Lua does not run hooks inside a __gc finalizer.
+ * as fast.
+ *
+ * The hook comes in two steps, because lua_sethook() walks the call list,
+ * which only the script's own task may do, or another while that is stopped:
+ *  1. lua_session_mark(), at any time: Lua's hook for calls and returns.
+ *     It needs no walk. It fires in the script's task when the script makes
+ *     a call or a C function returns, and then sets the full hook.
+ *  2. lua_session_trap(), with the task stopped: the full hook. For a script
+ *     that makes no calls.
+ * Lua keeps hooks per coroutine. Scripts have no coroutine library; with one,
+ * the coroutine that runs would need the hook too.
  * ============================================================================ */
 
 #define LUA_CLOSE_GRACE_MS  1000u       /* for a script's own clean-up */
-#define LUA_SLEEP_SLICE_MS  100u        /* how often slm.sleep looks */
+#define LUA_CLOSED_MASK     (LUA_MASKCALL | LUA_MASKRET | LUA_MASKCOUNT)
 
-static volatile int lua_session_runs;   /* slots with session_io set */
+static volatile int lua_session_runs;   /* slots with session_task set */
+
+/* By the heap tag, which stays while lua_close() runs finalizers;
+ * lua_state_slot_from_state() is NULL by then. */
+static struct lua_state_slot *lua_state_slot_by_tag(lua_State *L)
+{
+    void *tag;
+    (void)lua_getallocf(L, &tag);
+    return &lua_state_slots[(uintptr_t)tag - 1u];
+}
 
 static void lua_closed_hook(lua_State *L, lua_Debug *ar)
 {
-    (void)ar;
-    struct lua_state_slot *slot = lua_state_slot_from_state(L);
-    if (slot && slot->closed_at != 0 &&
-        timer_get_count() - slot->closed_at >=
-            timer_get_frequency() / 1000u * LUA_CLOSE_GRACE_MS) {
+    const struct lua_state_slot *slot = lua_state_slot_by_tag(L);
+    if (ar->event != LUA_HOOKCOUNT && lua_gethookcount(L) == 0) {
+        lua_sethook(L, lua_closed_hook, LUA_CLOSED_MASK, 1);
+    }
+    if (timer_get_count() - slot->closed_at >=
+        timer_get_frequency() / 1000u * LUA_CLOSE_GRACE_MS) {
+        /* Past the message handler of an xpcall, which could go on for ever:
+         * Lua would run it with hooks off. The xpcall restores errfunc. */
+        L->errfunc = 0;
         luaL_error(L, "session closed");
     }
 }
 
-static void lua_session_set(lua_State *L, struct shell_io *io)
+/* `task` runs the state for the session of `io` (NULL: a session that is
+ * over). task == NULL: no longer. */
+static void lua_session_watch(lua_State *L, const struct task *task,
+                              struct shell_io *io)
 {
-    struct lua_state_slot *slot = lua_state_slot_from_state(L);
-    if (!slot) return;
+    struct lua_state_slot *slot = lua_state_slot_by_tag(L);
     irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
-    lua_session_runs += (io != NULL) - (slot->session_io != NULL);
+    lua_session_runs += (task != NULL) - (slot->session_task != NULL);
+    slot->session_task = task;
     slot->session_io = io;
-    slot->session_task = task_current();
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }
 
@@ -1076,75 +1103,66 @@ void lua_slm_session_begin(lua_State *L)
 {
     struct shell_session *s = shell_session_current();
     if (s && s->id != 0 && s->io && s->io->is_open) {
-        lua_session_set(L, s->io);
+        lua_session_watch(L, task_current(), s->io);
     }
 }
 
 void lua_slm_session_end(lua_State *L)
 {
-    lua_session_set(L, NULL);
+    lua_session_watch(L, NULL, NULL);
 }
 
-/* Start the grace period (once) and set the hook. The state's task must be
- * the caller, or be stopped (sched_call_while_stopped). */
-static void lua_session_arm(void *arg)
+void lua_slm_session_close(lua_State *L)
 {
-    struct lua_state_slot *slot = arg;
+    lua_session_watch(L, task_current(), NULL);
+    lua_slm_close(L);
+}
+
+/* __gc of the state's first object, so the last finalizer that lua_close()
+ * runs. Until here net_poll() can stop a finalizer that does not end; after
+ * it, lua_close() frees the state. */
+static int lua_session_last_gc(lua_State *L)
+{
+    lua_session_watch(L, NULL, NULL);
+    return 0;
+}
+
+/* Step 1. The task may be running, on any CPU: these are stores to fields
+ * that Lua reads on their own (`hook` and `hookmask` are volatile for this). */
+static void lua_session_mark(struct lua_state_slot *slot)
+{
+    lua_State *L = slot->L;
     if (slot->closed_at == 0) {
         slot->closed_at = timer_get_count() | 1u;
+        L->hook = lua_closed_hook;
+        __atomic_thread_fence(__ATOMIC_RELEASE);
+        L->hookmask = LUA_MASKCALL | LUA_MASKRET;
     }
-    lua_sethook(slot->L, lua_closed_hook, LUA_MASKCOUNT, 1);
+    /* Lua turns hooks off for each finalizer, which may not end. */
+    L->allowhook = 1;
 }
 
-/* The error for a binding that finds its session closed. It also sets the
- * hook, from the script's own task: net_poll() does not reach a task that was
- * pinned to another CPU. */
-static int lua_session_closed_error(lua_State *L)
+/* Step 2. */
+static void lua_session_trap(void *arg)
 {
-    struct lua_state_slot *slot = lua_state_slot_from_state(L);
-    if (slot && slot->session_io) {
-        irq_flags_t flags = spin_lock_irqsave(&lua_state_slots_lock);
-        lua_session_arm(slot);
-        spin_unlock_irqrestore(&lua_state_slots_lock, flags);
-    }
-    return luaL_error(L, "session closed");
-}
-
-/* slm.sleep: in slices, so that a long sleep ends with its session. */
-static void lua_session_sleep(lua_State *L, uint32_t ms)
-{
-    struct shell_session *s = shell_session_current();
-    if (!s || s->id == 0) {             /* console or Lua task: never closes */
-        task_sleep_ms(ms);
-        return;
-    }
-    const uint64_t per_ms = timer_get_frequency() / 1000u;
-    const uint64_t start = timer_get_count();
-    while (!shell_session_closed()) {
-        const uint64_t slept = (timer_get_count() - start) / per_ms;
-        if (slept >= ms) return;
-        const uint64_t left = ms - slept;
-        task_sleep_ms(left < LUA_SLEEP_SLICE_MS ? (uint32_t)left
-                                                : LUA_SLEEP_SLICE_MS);
-    }
-    (void)lua_session_closed_error(L);
+    struct lua_state_slot *slot = arg;
+    lua_sethook(slot->L, lua_closed_hook, LUA_CLOSED_MASK, 1);
 }
 
 /*
  * Runs in net_poll()'s task on CPU 0, where every remote session's task is
- * pinned too. The hook is set only while the session's task waits in this
- * CPU's run queue, with the queue locked, so that it can't run anywhere: a
- * running script would change the call list that lua_sethook() walks. The
- * script is then stopped as by a signal, and lua_sethook() may be called from
- * a signal handler. The state cannot be closed meanwhile: session_io is
- * cleared under this lock before lua_slm_close().
+ * pinned too. Step 2 needs the session's task in this CPU's run queue, and
+ * locks the queue, so that the task can't run anywhere meanwhile. The script
+ * is then stopped as by a signal, and lua_sethook() may be called from a
+ * signal handler. A state in lua_session_runs is not freed: the watch ends
+ * under this lock, at the latest in lua_session_last_gc().
  *
- * Not reached are a task that sleeps (a later poll finds it queued) and one
- * that somebody pinned to another CPU (slm.task_pin). The latter ends at its
- * next slm.try_getc() or slm.sleep().
+ * Step 2 does not reach a task that sleeps, which ends by step 1 when its C
+ * call returns, or one that somebody pinned to another CPU (slm.task_pin).
+ * The latter goes on for as long as it makes no call at all.
  *
  * Repeated on each poll: the stopped script can be just about to clear the
- * trap flag that lua_sethook() sets.
+ * trap flag that lua_sethook() sets, and each finalizer turns hooks off.
  */
 void lua_slm_poll_closed_sessions(void)
 {
@@ -1153,8 +1171,9 @@ void lua_slm_poll_closed_sessions(void)
     for (int i = 0; i < LUA_MSG_COMPONENT_CAP; i++) {
         struct lua_state_slot *slot = &lua_state_slots[i];
         struct shell_io *io = slot->session_io;
-        if (!io || io->is_open(io)) continue;
-        (void)sched_call_while_stopped(slot->session_task, lua_session_arm, slot);
+        if (!slot->session_task || (io && io->is_open(io))) continue;
+        lua_session_mark(slot);
+        (void)sched_call_while_stopped(slot->session_task, lua_session_trap, slot);
     }
     spin_unlock_irqrestore(&lua_state_slots_lock, flags);
 }
@@ -3919,7 +3938,7 @@ static int l_try_getc(lua_State *L) {
     int ch = shell_try_getc();
     if (ch < 0) {
         if (closed) {
-            return lua_session_closed_error(L);
+            return luaL_error(L, "session closed");
         }
         lua_pushnil(L);
     } else {
@@ -5388,6 +5407,15 @@ static void lua_slm_warn(void *ud, const char *msg, int tocont)
 static int lua_state_setup(lua_State *L)
 {
     bool admin = lua_toboolean(L, 1);
+
+    /* Before any other object with a finalizer: lua_close() runs them
+     * newest first (#1695). */
+    lua_newuserdatauv(L, 0, 0);
+    lua_createtable(L, 0, 1);
+    lua_pushcfunction(L, lua_session_last_gc);
+    lua_setfield(L, -2, "__gc");
+    lua_setmetatable(L, -2);
+    (void)luaL_ref(L, LUA_REGISTRYINDEX);
 
     /* Keep this message alive: lua_pcall() creates it outside its own
      * protection when an error handler fails (luaD_seterrorobj). */

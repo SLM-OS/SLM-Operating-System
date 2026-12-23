@@ -42,10 +42,15 @@ void lua_slm_close(lua_State *L);
 /**
  * Around a shell command that runs `L`: a script started from a remote
  * session is ended once that session's client is gone, even if it catches
- * every error (#1695). `end` must come before the session's io is destroyed.
+ * every error (#1695). `end`, or lua_slm_close(), must come before the
+ * session's io is destroyed.
  */
 void lua_slm_session_begin(lua_State *L);
 void lua_slm_session_end(lua_State *L);
+
+/** lua_slm_close() for the state of a session that is over: its finalizers
+ * have to end too. */
+void lua_slm_session_close(lua_State *L);
 
 /** Look for such sessions; net_poll() calls it (CPU 0). */
 void lua_slm_poll_closed_sessions(void);

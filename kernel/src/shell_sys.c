@@ -641,7 +641,9 @@ int cmd_sleep(int argc, char *argv[])
     }
 
     uint64_t before = slm_get_time_ns();
-    sleep_ms(ms);
+    if (!shell_session_sleep_ms(ms)) {
+        return 1;
+    }
     uint64_t after = slm_get_time_ns();
     uint64_t elapsed_ms = (after - before) / 1000000;
 

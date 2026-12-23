@@ -103,9 +103,10 @@ static int cmd_lua_common(int argc, char *argv[], bool admin) {
                      admin ? "lua-admin" : "lua");
     }
 
-    lua_slm_session_end(L);
     if (close_on_return) {
-        lua_slm_close(L);
+        lua_slm_close(L);       /* ends the watch too, after the finalizers */
+    } else {
+        lua_slm_session_end(L);
     }
 
     return rc;

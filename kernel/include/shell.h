@@ -170,6 +170,11 @@ bool shell_session_poll_interrupt(void);
  * on this too (#1695). */
 bool shell_session_closed(void);
 
+/* Sleep for `ms`. False if the current session's client was gone at the start
+ * or went away meanwhile; the sleep then ends within SHELL_SLEEP_SLICE_MS. */
+#define SHELL_SLEEP_SLICE_MS  100u
+bool shell_session_sleep_ms(uint32_t ms);
+
 /* Flush the current session's output, for output that must appear now. */
 void shell_flush(void);
 

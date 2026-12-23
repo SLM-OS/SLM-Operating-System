@@ -63,10 +63,19 @@ A script started from a telnet or SSH session ends when the client disconnects
 `slm.try_getc()` and `slm.sleep()` raise `session closed`, and
 `slm.read_line()` returns `nil`. After that second every Lua instruction raises
 `session closed`, so a script that catches the error, or never reads input,
-ends too. Not interrupted are a call that is running in C code (a model prompt
-ends by itself on a disconnect) and a `__gc` finalizer. A session's task that
-was pinned to a CPU other than 0 with `slm.task_pin()` ends at its next
-`slm.try_getc()` or `slm.sleep()` only.
+ends too. That holds for `__gc` and `__close` functions as well, and an
+`xpcall` message handler is not called for this error.
+
+Two limits remain:
+
+- A call that is running in C code is not interrupted; the script ends when the
+  call returns. `slm.sleep()`, the shell's `sleep` and `top`, and a model
+  prompt return soon after the disconnect. Any other command that
+  `slm.shell_exec()` started runs to its own end first, for example up to
+  60 s for `bench idle-wakes 60000`, and `slm.model_preload_wait()` waits for
+  the model or its timeout.
+- A session's task that was pinned to a CPU other than 0 with `slm.task_pin()`
+  goes on for as long as it runs a loop that calls no function.
 
 Work that should outlive the session has to run in a Lua task, started with
 `slm.task_create()` from `lua-admin`. It belongs to no session, so it goes on
