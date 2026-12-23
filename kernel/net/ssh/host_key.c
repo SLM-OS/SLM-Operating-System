@@ -135,16 +135,21 @@ static int ensure_dirs(struct lfs_mount *mnt)
     return 0;
 }
 
+#define READ_WRONG_SIZE  1
+
+/* 0: `want` bytes read. LFS_ERR_NOENT: no such file, the only result that
+ * means "no key yet" (#1609). Any other negative value: the file is there but
+ * could not be read. READ_WRONG_SIZE: it does not hold exactly `want` bytes. */
 static int read_full(struct lfs_mount *mnt, const char *path,
                      uint8_t *buf, size_t want)
 {
     int fd = littlefs_file_open(mnt, path, LFS_O_RDONLY);
-    if (fd < 0) return -1;
-    int n = littlefs_file_read(mnt, fd, buf, want);
-    littlefs_file_close(mnt, fd);
-    /* Treat any negative `n` (read error) as failure; the cast in the
-     * size-equality comparison only runs once `n` is non-negative. */
-    return (n >= 0 && (size_t)n == want) ? 0 : -1;
+    if (fd < 0) return fd;
+    int size = littlefs_file_size(mnt, fd);
+    int n = (size < 0) ? size : littlefs_file_read(mnt, fd, buf, want);
+    (void)littlefs_file_close(mnt, fd);     /* read only: nothing to write */
+    if (n < 0) return (n == LFS_ERR_NOENT) ? LFS_ERR_IO : n;
+    return ((size_t)size == want && (size_t)n == want) ? 0 : READ_WRONG_SIZE;
 }
 
 static int write_atomic(struct lfs_mount *mnt,
@@ -300,11 +305,28 @@ int host_key_load_or_generate(uint8_t priv_pub_out[HOST_KEY_RAW_BUF_LEN])
         return HOST_KEY_OK;
     }
 
-    if (read_full(mnt, HOSTKEY_FILE_LFS, priv_pub_out,
-                  HOST_KEY_RAW_BUF_LEN) == 0) {
+    int rd = read_full(mnt, HOSTKEY_FILE_LFS, priv_pub_out, HOST_KEY_RAW_BUF_LEN);
+    if (rd == 0) {
         uart_printf("[SSHD] host key: loaded from %s%s\r\n",
                     HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS);
         return HOST_KEY_OK;
+    }
+    if (rd != LFS_ERR_NOENT) {
+        /* The key is there but could not be read (or is not 64 bytes). A new
+         * key would replace it and change the server's fingerprint (#1609):
+         * refuse instead, and leave the decision to the operator. */
+        secure_zero(priv_pub_out, HOST_KEY_RAW_BUF_LEN);
+        if (rd == READ_WRONG_SIZE) {
+            uart_printf("[SSHD] host key: %s%s is not %u bytes; not replacing it "
+                        "(`sshd regenerate-host-key` makes a new key)\r\n",
+                        HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS,
+                        (unsigned)HOST_KEY_RAW_BUF_LEN);
+        } else {
+            uart_printf("[SSHD] host key: cannot read %s%s (%d); not replacing it "
+                        "(`sshd regenerate-host-key` makes a new key)\r\n",
+                        HOSTKEY_MNT_PREFIX, HOSTKEY_FILE_LFS, rd);
+        }
+        return HOST_KEY_E_LOAD;
     }
 
     /* Not present — first boot. Generate + persist. */

@@ -1,0 +1,36 @@
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+on 540
+[slm] ttft=436 ms  decode=79.098 tok/s  total=828 ms tokens=32 bytes=144 stop=max
+kv_used  : 571 / 4096
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+cpu 540
+[slm] ttft=142360 ms  decode=3.681 tok/s  total=150781 ms tokens=32 bytes=144 stop=max
+kv_used  : 571 / 4096
+540 tokens, GPU against CPU: IDENTICAL (144 and 144 characters)
+lens rc=0
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+[slm] ttft=77 ms  decode=80.125 tok/s  total=464 ms tokens=32 bytes=161 stop=max
+[slm] ttft=1581 ms  decode=0.000 tok/s  total=1581 ms tokens=1 bytes=4 stop=max
+[slm] ttft=421 ms  decode=75.432 tok/s  total=619 ms tokens=16 bytes=64 stop=max
+slm stats 0
+session 0  prompts=2  tokens_in=2559  tokens_out=17
+  ttft     : 421 ms
+  prefill  : 511 tokens, 415 ms, 1231.2 tok/s
+  decode   : 16 tokens, 198 ms total, 75.4 tok/s
+  stop     : max
+  kv_used  : 2574 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 129, tier-2 114, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+t68-gpu against 58acead1: IDENTICAL (161 and 161 characters)
+a8-gpu against 58acead1: IDENTICAL (64 and 64 characters)
+gputexts rc=0

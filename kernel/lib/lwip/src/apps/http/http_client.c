@@ -204,16 +204,19 @@ httpc_close(httpc_state_t* req, httpc_result_t result, u32_t server_response, er
   return ERR_OK;
 }
 
-/** Parse http header response line 1 */
+/** Parse http header response line 1.
+ * ERR_INPROGRESS: the line is not complete yet; ERR_VAL: it is malformed */
 static err_t
 http_parse_response_status(struct pbuf *p, u16_t *http_version, u16_t *http_status, u16_t *http_status_str_offset)
 {
   u16_t end1 = pbuf_memfind(p, "\r\n", 2, 0);
-  if (end1 != 0xFFFF) {
+  if (end1 == 0xFFFF) {
+    return ERR_INPROGRESS;
+  } else {
     /* get parts of first line */
     u16_t space1, space2;
     space1 = pbuf_memfind(p, " ", 1, 0);
-    if (space1 != 0xFFFF) {
+    if (space1 < end1) {
       if ((pbuf_memcmp(p, 0, "HTTP/", 5) == 0)  && (pbuf_get_at(p, 6) == '.')) {
         char status_num[10];
         size_t status_num_len;
@@ -225,11 +228,15 @@ http_parse_response_status(struct pbuf *p, u16_t *http_version, u16_t *http_stat
 
         /* parse http status number */
         space2 = pbuf_memfind(p, " ", 1, space1 + 1);
-        if (space2 != 0xFFFF) {
+        if (space2 < end1) {
           *http_status_str_offset = space2 + 1;
           status_num_len = space2 - space1 - 1;
         } else {
+          /* no reason phrase: a later space belongs to a header */
           status_num_len = end1 - space1 - 1;
+        }
+        if (status_num_len >= sizeof(status_num)) {
+          return ERR_VAL;
         }
         memset(status_num, 0, sizeof(status_num));
         if (pbuf_copy_partial(p, status_num, (u16_t)status_num_len, space1 + 1) == status_num_len) {
@@ -245,7 +252,8 @@ http_parse_response_status(struct pbuf *p, u16_t *http_version, u16_t *http_stat
   return ERR_VAL;
 }
 
-/** Wait for all headers to be received, return its length and content-length (if available) */
+/** Wait for all headers to be received, return its length and content-length (if available).
+ * ERR_INPROGRESS: not all received yet; ERR_VAL: the content length is malformed */
 static err_t
 http_wait_headers(struct pbuf *p, u32_t *content_length, u16_t *total_header_len)
 {
@@ -258,15 +266,22 @@ http_wait_headers(struct pbuf *p, u32_t *content_length, u16_t *total_header_len
     *total_header_len = end1 + 4;
 
     content_len_hdr = pbuf_memfind(p, "Content-Length: ", 16, 0);
-    if (content_len_hdr != 0xFFFF) {
+    if (content_len_hdr < end1) { /* a match past end1 is body data */
       u16_t content_len_line_end = pbuf_memfind(p, "\r\n", 2, content_len_hdr);
       if (content_len_line_end != 0xFFFF) {
         char content_len_num[16];
         u16_t content_len_num_len = (u16_t)(content_len_line_end - content_len_hdr - 16);
+        if (content_len_num_len >= sizeof(content_len_num)) {
+          return ERR_VAL;
+        }
         memset(content_len_num, 0, sizeof(content_len_num));
         if (pbuf_copy_partial(p, content_len_num, content_len_num_len, content_len_hdr + 16) == content_len_num_len) {
-          int len = atoi(content_len_num);
-          if ((len >= 0) && ((u32_t)len < HTTPC_CONTENT_LEN_INVALID)) {
+          /* long is 64 bits on every SLM-OS target: any value that fits the buffer fits */
+          long len = strtol(content_len_num, NULL, 10);
+          if (len >= (long)HTTPC_CONTENT_LEN_INVALID) {
+            return ERR_VAL;
+          }
+          if (len >= 0) {
             *content_length = (u32_t)len;
           }
         }
@@ -274,7 +289,7 @@ http_wait_headers(struct pbuf *p, u32_t *content_length, u16_t *total_header_len
     }
     return ERR_OK;
   }
-  return ERR_VAL;
+  return ERR_INPROGRESS;
 }
 
 /** http client tcp recv callback */
@@ -311,6 +326,9 @@ httpc_tcp_recv(void *arg, struct altcp_pcb *pcb, struct pbuf *p, err_t r)
       if (err == ERR_OK) {
         /* don't care status string */
         req->parse_state = HTTPC_PARSE_WAIT_HEADERS;
+      } else if (err != ERR_INPROGRESS) {
+        /* p is in rx_hdrs, which httpc_close frees */
+        return httpc_close(req, HTTPC_RESULT_ERR_SVR_RESP, req->rx_status, err);
       }
     }
     if (req->parse_state == HTTPC_PARSE_WAIT_HEADERS) {
@@ -334,6 +352,8 @@ httpc_tcp_recv(void *arg, struct altcp_pcb *pcb, struct pbuf *p, err_t r)
         req->rx_hdrs = NULL;
         /* go on with data */
         req->parse_state = HTTPC_PARSE_RX_DATA;
+      } else if (err != ERR_INPROGRESS) {
+        return httpc_close(req, HTTPC_RESULT_ERR_SVR_RESP, req->rx_status, err);
       }
     }
   }

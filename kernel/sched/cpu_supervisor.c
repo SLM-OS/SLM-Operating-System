@@ -8,37 +8,33 @@
  * test_isolated_core_latency cost the system 25 % of its compute
  * for the rest of the boot.
  *
- * Tier 2 (this file) closes that loop. A supervisor task on CPU 0
- * samples sched_diag[].idle_loops every second; if a secondary's
- * counter is frozen for SUPERVISOR_FROZEN_THRESHOLD samples the
- * supervisor:
+ * Tier 2 (this file) closes that loop. A supervisor task on CPU 0 looks
+ * at every secondary once a second:
  *
- *   1. Marks the CPU offline so the work-stealing path stops
- *      considering it a steal target.
- *   2. Resets the per-CPU run queue head/tail/counters so the
- *      resurrected CPU starts with a clean queue. Tasks that were
- *      sitting on the dead CPU's queue are not migrated — they are
- *      treated as collateral damage of the fault that killed the
- *      CPU. (Auto-migration would require holding the fault-time
- *      task state, which we don't.)
- *   3. Calls psci_cpu_on(mpidr, secondary_entry, cpu) to bring the
- *      core back from EL3.
- *   4. Waits up to RESURRECT_TIMEOUT_US for cpu_boot_flag[cpu] to
- *      flip, then declares success.
+ *   1. A CPU whose tick, schedule() or idle-loop count moved is alive.
+ *      The idle count alone is no sign of life: a busy CPU never idles
+ *      (#1686).
+ *   2. A CPU with no such activity for SUPERVISOR_FROZEN_THRESHOLD
+ *      samples may still be alive (a task that runs with IRQs masked), so
+ *      PSCI AFFINITY_INFO decides. Unless it says OFF, the CPU and its run
+ *      queue are left alone and one warning is printed.
+ *   3. A CPU that is OFF is restarted with PSCI CPU_ON. Its run queue is
+ *      discarded, not migrated: the fault that turned the CPU off may have
+ *      left those tasks in any state.
+ *   4. The supervisor waits up to RESURRECT_TIMEOUT_US for
+ *      cpu_boot_flag[cpu].
  *
- * Diagnostics surface via the `cpu` shell command's existing
- * `dormancy` output and a new `cpu resurrect <N>` shell command for
- * manual control (e.g. driving from integration tests).
+ * `cpu resurrect <N>` runs steps 2 to 4 by hand, for one CPU and at once.
  *
- * Pi-5-only today — Jetson and QEMU haven't had their fault
- * recovery stories validated. Auto-resurrection is gated behind
- * `CPU_AUTO_RESURRECT` (CMake option, default ON for Pi 5). Tests
- * that need to observe dormancy without auto-recovery flip it OFF.
+ * The task starts in Pi 5 production images only, because only there does
+ * a fault turn the CPU off; no build option controls it. QEMU ARM64 test
+ * kernels build the code too, and call it from test_cpu_supervisor.c.
  */
 
 #include "config.h"
 
-#if defined(PLATFORM_RASPI5)
+#if defined(PLATFORM_RASPI5) || \
+    (defined(PLATFORM_QEMU_VIRT) && defined(ENABLE_BOOT_TESTS))
 
 #include "smp.h"
 #include "sched.h"
@@ -51,46 +47,34 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* sched_diag[].idle_loops is declared in sched_diag.h (via sched.h), which
- * matches sched.c's definition (#1193: a local pointer extern here
- * against the array faulted on Pi 5). cpu_boot_flag and secondary_entry
- * are declared in smp.h. */
-
-/* PSCI return codes used here. psci_call returns the raw int; we
- * don't import the full enum. PSCI_ALREADY_ON is the discriminant
- * between "software wedge — drain alone is the recovery" and "real
- * PSCI failure — leave the CPU dead". */
-#define PSCI_SUCCESS_LOCAL          0
-#define PSCI_ALREADY_ON_LOCAL       (-4)
-
-/* Sample interval and freeze threshold. SUPERVISOR_FROZEN_THRESHOLD
- * is the number of consecutive 1-second samples a CPU's idle counter
- * must be unchanged before we declare it dormant. 6 s gives the
- * existing per-test detector (3-sample stall × ~1 s/test) a chance
- * to fire first, and matches the boot-test cycle length so a real
- * boot regression doesn't get masked by aggressive auto-recovery. */
+/* Sample interval, and how many samples in a row a CPU must show no
+ * activity before PSCI is asked. */
 #define SUPERVISOR_TICK_MS          1000u
 #define SUPERVISOR_FROZEN_THRESHOLD 6u
 #define RESURRECT_TIMEOUT_US        5000000u   /* 5 s */
 #define RESURRECT_POLL_US           100u
 
-/* Halfway warning derives from THRESHOLD / 2; that integer-division
- * is only meaningful when THRESHOLD spans at least 2 samples. With
- * threshold=1 the supervisor would resurrect on the first frozen
- * sample (no halfway distinction), and threshold=0 would resurrect
- * unconditionally — both nonsensical. Catch a future tweak that
- * accidentally lowers this. */
-_Static_assert(SUPERVISOR_FROZEN_THRESHOLD >= 2,
-    "SUPERVISOR_FROZEN_THRESHOLD must be >= 2 for the halfway warning math");
-
-/* Per-CPU dormancy state. Plain volatile (no atomic) because writers
- * are single (the supervisor task on CPU 0); cross-CPU readers are
- * informational (the `cpu` shell command). */
-static volatile uint32_t last_idle_loops[MAX_CPUS];
+/* Per-CPU dormancy state. last_activity, frozen_samples and
+ * dormancy_warnings are written by the supervisor task only, and
+ * resurrect_attempts[cpu] under rq_lock[cpu]. The rest is diagnostic. */
+static volatile uint32_t last_activity[MAX_CPUS];
 static volatile uint32_t frozen_samples[MAX_CPUS];
 static volatile uint64_t resurrect_attempts[MAX_CPUS];
 static volatile uint64_t resurrect_successes[MAX_CPUS];
 static volatile uint64_t dormancy_warnings;
+
+#if defined(CPU_SUPERVISOR_TEST_HOOKS)
+static int (*affinity_info)(uint64_t mpidr) = psci_affinity_info;
+#else
+#define affinity_info psci_affinity_info
+#endif
+
+/* Moves whenever the CPU takes a tick, schedules or idles. */
+static uint32_t cpu_activity(uint32_t cpu)
+{
+    const struct sched_diag_cpu *d = &sched_diag[cpu];
+    return d->tick + d->schedule + d->idle_loops;
+}
 
 /*
  * Wait up to `timeout_us` microseconds for `cpu_boot_flag[cpu]` to
@@ -114,6 +98,56 @@ static uint32_t wait_for_boot_flag(uint32_t cpu, uint32_t timeout_us)
     return timeout_us;
 }
 
+/* What restart_if_off() found. */
+struct restart_result {
+    int state;          /* AFFINITY_INFO answer */
+    int cpu_on;         /* CPU_ON answer, valid if state is OFF */
+};
+
+/*
+ * Start `cpu` if PSCI says it is off. Runs under rq_lock[cpu]
+ * (sched_drain_cpu_runqueue), which also keeps a second caller from
+ * restarting the CPU between this question and its CPU_ON, and holds the
+ * restarted CPU before its first look at the queue until the drain is
+ * done. Returns true if the queue belongs to a CPU that was off.
+ */
+static bool restart_if_off(uint32_t cpu, void *arg)
+{
+    struct restart_result *res = arg;
+    uint64_t mpidr = cpu_logical_map[cpu];
+
+    res->state = affinity_info(mpidr);
+    if (res->state != PSCI_AFF_OFF) {
+        return false;
+    }
+
+    /* secondary_init() sets the flags again and counts the CPU in. */
+    const bool was_online = cpu_data[cpu].online;
+    const uint32_t boot_flag = cpu_boot_flag[cpu];
+    cpu_data[cpu].online = false;
+    if (was_online) {
+        cpus_online--;
+    }
+    cpu_boot_flag[cpu] = 0;
+    /* Complete the stores above before CPU_ON, as boot_secondary does. */
+    __asm__ volatile("dsb sy" ::: "memory");
+
+    res->cpu_on = psci_cpu_on(mpidr, (uintptr_t)&secondary_entry, cpu);
+    resurrect_attempts[cpu]++;
+
+    if (res->cpu_on == PSCI_ALREADY_ON || res->cpu_on == PSCI_ON_PENDING) {
+        /* Contradicts OFF, which no other caller can have changed. Trust
+         * the answer that keeps the tasks. */
+        cpu_boot_flag[cpu] = boot_flag;
+        if (was_online) {
+            cpus_online++;
+        }
+        cpu_data[cpu].online = was_online;
+        return false;
+    }
+    return true;
+}
+
 int cpu_supervisor_resurrect(uint32_t cpu)
 {
     if (cpu == 0 || cpu >= cpu_count) {
@@ -122,89 +156,45 @@ int cpu_supervisor_resurrect(uint32_t cpu)
         return -1;
     }
 
-    INFO("cpu_supervisor: attempting resurrect of CPU %u (idle_loops=%u, "
-         "frozen %u samples)", cpu, sched_diag[cpu].idle_loops,
-         frozen_samples[cpu]);
+    /* Asked once without the queue lock, so that a CPU that is on is not
+     * disturbed, and may even hold that lock. */
+    struct restart_result res = { .state = affinity_info(cpu_logical_map[cpu]) };
+    if (res.state == PSCI_AFF_OFF) {
+        INFO("cpu_supervisor: CPU %u is off, restarting it", cpu);
+        sched_drain_cpu_runqueue(cpu, restart_if_off, &res);
+    }
 
-    /* (1) Take the CPU offline. The work-stealer reads cpu_data->online
-     * to decide whether a CPU's deque is stealable; setting this here
-     * stops a thief from racing into the run queue we're about to
-     * reset. The barrier orders the store before the drain. */
-    cpu_data[cpu].online = false;
-    smp_mb();
-
-    /* (2) Reset run queue (drains under rq_lock internally). */
-    sched_drain_cpu_runqueue(cpu);
-
-    /* (3) Reset diag counters so the dormancy detector starts fresh
-     * after the resurrection attempt. */
-    sched_diag[cpu].idle_loops = 0;
-    last_idle_loops[cpu] = 0;
-    frozen_samples[cpu]  = 0;
-
-    /* (4) Reset boot flag so the secondary's STLR is the only writer
-     * the polling loop sees. */
-    __atomic_store_n(&cpu_boot_flag[cpu], 0, __ATOMIC_RELEASE);
-    /* Complete the stores above before CPU_ON, as boot_secondary does. */
-    __asm__ volatile("dsb sy" ::: "memory");
-
-    /* (5) PSCI CPU_ON. Forward the same arguments boot_secondary uses
-     * the first time around — the secondary_entry assembly reads x0
-     * to recover its logical CPU id. */
-    uint64_t mpidr = cpu_logical_map[cpu];
-    int rc = psci_cpu_on(mpidr, (uintptr_t)&secondary_entry, cpu);
-    resurrect_attempts[cpu]++;
-
-    if (rc == PSCI_ALREADY_ON_LOCAL) {
-        /* Software wedge — CPU is alive but the scheduler stopped
-         * picking work for it (e.g. spinning in WFE without ever
-         * taking SEV). We can't psci_cpu_off from here (the CPU has
-         * to call it on itself). The drain we did earlier IS the
-         * recovery — restore online=true so the scheduler treats
-         * the CPU as a valid target again and its idle loop picks
-         * up new work on the next SEV. */
-        cpu_data[cpu].online = true;
-        smp_mb();
-        WARN("cpu_supervisor: CPU %u was ALREADY_ON (software wedge); "
-             "queue drained, online flag restored", cpu);
+    if (res.state < 0) {
+        WARN("cpu_supervisor: AFFINITY_INFO for CPU %u failed (%d); "
+             "left alone", cpu, res.state);
+        return -3;
+    }
+    if (res.state != PSCI_AFF_OFF) {
+        INFO("cpu_supervisor: CPU %u is %s, not off; left alone", cpu,
+             res.state == PSCI_AFF_ON ? "on" : "being started");
         return -2;
     }
-    if (rc != PSCI_SUCCESS_LOCAL) {
-        /* Real PSCI failure (DENIED, INVALID_PARAMETERS, NOT_PRESENT,
-         * INTERNAL_FAILURE). Leave online=false so the scheduler
-         * stops targeting the CPU. The next supervisor tick will
-         * still see the dormant counter, but won't loop forever:
-         * resurrect_attempts climbs and the operator sees the
-         * persistent WARN. A higher-level recovery (reboot, manual
-         * intervention) is the only remaining option. */
-        WARN("cpu_supervisor: psci_cpu_on(%lu, mpidr=0x%lx) returned %d — "
-             "permanent failure, CPU left offline",
-             (unsigned long)cpu, (unsigned long)mpidr, rc);
+    if (res.cpu_on == PSCI_ALREADY_ON || res.cpu_on == PSCI_ON_PENDING) {
+        WARN("cpu_supervisor: PSCI said OFF for CPU %u, then CPU_ON returned "
+             "%d; left alone", cpu, res.cpu_on);
+        return -2;
+    }
+    if (res.cpu_on != PSCI_SUCCESS) {
+        WARN("cpu_supervisor: psci_cpu_on(%u) returned %d; CPU left offline",
+             cpu, res.cpu_on);
         return -4;
     }
 
-    /* (6) Poll for cpu_boot_flag. */
-    uint32_t waited_us = wait_for_boot_flag(cpu, RESURRECT_TIMEOUT_US);
-
-    /* Whether the flag was observed or we timed out, the CPU is up
-     * (PSCI returned success). Restore online + bump successes. In
-     * the timeout case (the WARN below still calls it the
-     * "cache-incoherency fallback"), if the CPU actually isn't running,
-     * idle_loops will still be frozen on the next supervisor tick and
-     * it is resurrected again. */
-    cpu_data[cpu].online = true;
-    smp_mb();
     resurrect_successes[cpu]++;
-
+    uint32_t waited_us = wait_for_boot_flag(cpu, RESURRECT_TIMEOUT_US);
     if (waited_us < RESURRECT_TIMEOUT_US) {
         INFO("cpu_supervisor: CPU %u resurrected (boot flag set after "
              "%u us; total successes=%lu)",
              cpu, waited_us, (unsigned long)resurrect_successes[cpu]);
     } else {
-        WARN("cpu_supervisor: CPU %u did not signal online within %u us; "
-             "PSCI returned success so trusting CPU is up "
-             "(cache-incoherency fallback)",
-             cpu, RESURRECT_TIMEOUT_US);
+        /* It stays marked offline until it reaches secondary_init(). */
+        WARN("cpu_supervisor: CPU %u was started but did not signal within "
+             "%u us", cpu, RESURRECT_TIMEOUT_US);
     }
     return 0;
 }
@@ -220,40 +210,47 @@ void cpu_supervisor_get_stats(struct cpu_supervisor_stats *out)
     }
 }
 
-/*
- * Per-tick check called from the supervisor task. Snapshots
- * idle_loops, bumps the frozen counter for any CPU whose value is
- * unchanged, and triggers resurrection at the threshold. Pure
- * polling loop — no IRQ context, no spinlock-aware contortions
- * needed.
- */
+static void supervisor_seed(void)
+{
+    for (uint32_t c = 0; c < MAX_CPUS; c++) {
+        last_activity[c]  = cpu_activity(c);
+        frozen_samples[c] = 0;
+    }
+}
+
+/* One sample of every secondary. Task context. */
 static void supervisor_tick(void)
 {
     for (uint32_t c = 1; c < cpu_count; c++) {
-        uint32_t cur = sched_diag[c].idle_loops;
-        if (cur != last_idle_loops[c]) {
-            last_idle_loops[c] = cur;
-            frozen_samples[c]  = 0;
+        uint32_t cur = cpu_activity(c);
+        if (cur != last_activity[c]) {
+            last_activity[c]  = cur;
+            frozen_samples[c] = 0;
             continue;
         }
 
-        /* Counter unchanged this sample. */
-        frozen_samples[c]++;
-        if (frozen_samples[c] == SUPERVISOR_FROZEN_THRESHOLD / 2) {
-            /* Halfway to threshold — one warning per dormancy episode. */
-            WARN("cpu_supervisor: CPU %u idle counter frozen at %u for "
-                 "%u samples (will resurrect at %u)",
-                 c, cur, SUPERVISOR_FROZEN_THRESHOLD / 2,
-                 SUPERVISOR_FROZEN_THRESHOLD);
-            dormancy_warnings++;
+        uint32_t frozen = frozen_samples[c] + 1u;
+        frozen_samples[c] = frozen;
+        if (frozen < SUPERVISOR_FROZEN_THRESHOLD) {
+            continue;
         }
-        if (frozen_samples[c] >= SUPERVISOR_FROZEN_THRESHOLD) {
+
+        /* Asked again on every further sample: a CPU that is still printing
+         * its fault dump is on now and off a moment later. */
+        int state = affinity_info(cpu_logical_map[c]);
+        if (state == PSCI_AFF_OFF) {
             (void)cpu_supervisor_resurrect(c);
-            /* resurrect resets frozen_samples[c] to 0 either way. */
+            frozen_samples[c] = 0;      /* a failed start is tried again */
+        } else if (frozen == SUPERVISOR_FROZEN_THRESHOLD) {
+            WARN("cpu_supervisor: CPU %u: no tick, schedule or idle pass for "
+                 "%u samples, but it is not off (PSCI %d); left alone",
+                 c, frozen, state);
+            dormancy_warnings++;
         }
     }
 }
 
+#if defined(PLATFORM_RASPI5)
 /*
  * Supervisor task entry. Runs forever on CPU 0, sampling once per
  * SUPERVISOR_TICK_MS. Lives at TASK_PRIORITY_LOW — it's monitoring
@@ -262,11 +259,7 @@ static void supervisor_tick(void)
 static void cpu_supervisor_task_entry(void *arg)
 {
     (void)arg;
-    /* Seed `last_idle_loops` so the first sample doesn't insta-trip. */
-    for (uint32_t c = 0; c < MAX_CPUS; c++) {
-        last_idle_loops[c] = sched_diag[c].idle_loops;
-        frozen_samples[c]  = 0;
-    }
+    supervisor_seed();
 
     while (true) {
         sleep_ms(SUPERVISOR_TICK_MS);
@@ -301,13 +294,36 @@ void cpu_supervisor_start(void)
          SUPERVISOR_TICK_MS, SUPERVISOR_FROZEN_THRESHOLD);
 }
 
-#else  /* !PLATFORM_RASPI5 */
+#else
+void cpu_supervisor_start(void) {}
+#endif /* PLATFORM_RASPI5 */
+
+#if defined(CPU_SUPERVISOR_TEST_HOOKS)
+_Static_assert(SUPERVISOR_TEST_THRESHOLD == SUPERVISOR_FROZEN_THRESHOLD,
+               "tests and supervisor disagree on the threshold");
+
+void cpu_supervisor_seed_for_test(void)
+{
+    supervisor_seed();
+}
+
+void cpu_supervisor_tick_for_test(void)
+{
+    supervisor_tick();
+}
+
+void cpu_supervisor_set_affinity_info_for_test(int (*fn)(uint64_t mpidr))
+{
+    affinity_info = fn ? fn : psci_affinity_info;
+}
+#endif
+
+#else  /* not built for this platform */
 
 #include "cpu_supervisor.h"
 
-/* Stubs on non-Pi-5 platforms so the API is callable unconditionally
- * from kernel init. Jetson and QEMU have their own fault-recovery
- * stories and are tracked separately. */
+/* Stubs, so that the API is callable unconditionally from kernel init and
+ * the shell. */
 void cpu_supervisor_start(void) {}
 int  cpu_supervisor_resurrect(uint32_t cpu) { (void)cpu; return -1; }
 void cpu_supervisor_get_stats(struct cpu_supervisor_stats *out)
@@ -316,4 +332,4 @@ void cpu_supervisor_get_stats(struct cpu_supervisor_stats *out)
     *out = (struct cpu_supervisor_stats){0};
 }
 
-#endif /* PLATFORM_RASPI5 */
+#endif
