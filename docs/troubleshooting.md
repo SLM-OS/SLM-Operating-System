@@ -219,10 +219,10 @@ Sizes are per platform in `kernel/include/config.h`:
 | Task stack (`STACK_SIZE`) | 256 KB | 256 KB | 256 KB |
 
 Pools allocate 2 MB blocks and are capped at 1024 MB each. `model pools` shows
-their use; unload models after use (`model unload <name>`). An ONNX model with
-more than 2 MB of weights overruns its single weight block (#1395), and one
-with more than 12 nodes or 16 initializers is truncated instead of refused
-(#1478). The language-model registry does not use these pools; it maps the
+their use; unload models after use (`model unload <name>`). An ONNX model can
+have at most 2 MB of weights; a larger one is refused with a message that gives
+its size and the limit (#1790). One with more than 12 nodes or 16 initializers
+is truncated instead of refused (#1478). The language-model registry does not use these pools; it maps the
 GGUF file directly.
 
 ### Stack overflow during model load or inference
@@ -343,4 +343,4 @@ device link (#1328). Nothing was written. Run the same command once more after
 
 ---
 
-*Last updated: 8 December 2026*
+*Last updated: 23 December 2026*

@@ -3603,10 +3603,13 @@ static int l_model_bench(lua_State *L) {
  * `name` is omitted the model name is derived from the filename
  * (last path component, extension stripped).
  *
- * Returns the registry index (>=0) on success, -1 on any failure
- * (path too long, file not found, not a file, empty, out of memory,
- * ONNX parse error). The file buffer is freed before return regardless
- * of success — rust_model_load copies into its own registry storage.
+ * Returns the registry index (>=0) on success, -2 if the model keeps
+ * weights in a separate file, -1 on any other failure (path too long,
+ * file not found, not a file, empty, out of memory, ONNX parse error).
+ * If the loader refused the file, a second value says why, for example
+ * "weights take 3.1 MB, the limit is 2 MB per model".
+ * The file buffer is freed before return regardless of success —
+ * rust_model_load copies into its own registry storage.
  */
 static int l_model_load(lua_State *L) {
     if (!L) return 0;
@@ -3659,9 +3662,17 @@ static int l_model_load(lua_State *L) {
     }
 
     int result = rust_model_load(name, buf, (size_t)bytes_read);
+    char why[MODEL_LOAD_FAILURE_LEN] = "";
+    if (result < 0) {
+        rust_model_load_failure(buf, (size_t)bytes_read, why, sizeof(why));
+    }
     pmm_free_pages(buf, pages_needed);
 
     lua_pushinteger(L, result);
+    if (result < 0) {
+        lua_pushstring(L, why);
+        return 2;
+    }
     return 1;
 }
 
@@ -3684,6 +3695,8 @@ static int l_model_load(lua_State *L) {
  *   -2  slot empty
  *   -3  backend does not support swap (Hailo CCW; tracked in #532)
  *   -4  parse / alloc failure
+ *   -5  the new model keeps weights in a separate file
+ * With -4 and -5 a second value says why, as for slm.model_load.
  */
 static int l_model_swap(lua_State *L) {
     if (!L) return 0;
@@ -3739,9 +3752,18 @@ static int l_model_swap(lua_State *L) {
     }
 
     int rc = rust_model_swap(idx, name, buf, (size_t)bytes_read);
+    bool refused = rc == -4 || rc == -5;
+    char why[MODEL_LOAD_FAILURE_LEN] = "";
+    if (refused) {
+        rust_model_load_failure(buf, (size_t)bytes_read, why, sizeof(why));
+    }
     pmm_free_pages(buf, pages_needed);
 
     lua_pushinteger(L, rc);
+    if (refused) {
+        lua_pushstring(L, why);
+        return 2;
+    }
     return 1;
 }
 
