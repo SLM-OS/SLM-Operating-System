@@ -157,3 +157,30 @@ masked sleeper, pinned (heuristic): n=1000 before: mean=54 max=304 ns | after: m
 1692: [FILTER] [PASS] test_pi_floor_set_on_handoff_for_remaining_waiters: runs=2000 passed=2000 failed=0 ignored=0 us min=2784 avg=8977 max=43281
 1772fix: [FILTER] [PASS] test_pi_floor_set_on_handoff_for_remaining_waiters: runs=2000 passed=2000 failed=0 ignored=0 us min=2639 avg=8777 max=42688
 1772fix: [FILTER] [PASS] test_pi_floor_set_on_handoff_for_remaining_waiters: runs=2000 passed=2000 failed=0 ignored=0 us min=2999 avg=9008 max=66995
+
+== revert-post.patch with natural.patch (d275de39 + evidence), unforced, CPUQuota 60 %, WORK_STEALING=ON; state 2 is BLOCKED
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1287562 avg=1493635 max=1682928
+  natural: 0 lost, 19 stalls in 3000 runs
+     19     worker 3 not asleep after 3 s: flag=0 state=2 in_transit=0 queued_on=-1 on_sleep_queue=1
+[FILTER] [FAIL] test_lw_natural: runs=60 passed=49 failed=11 ignored=0 us min=1073685 avg=2467046 max=61031234
+  natural: 0 lost, 19 stalls in 3000 runs
+     19     worker 3 not asleep after 3 s: flag=0 state=2 in_transit=0 queued_on=-1 on_sleep_queue=1
+[FILTER] [FAIL] test_lw_natural: runs=60 passed=6 failed=54 ignored=0 us min=1172621 avg=2483535 max=60868150
+  natural: 0 lost, 38 stalls in 3000 runs
+     38     worker 3 not asleep after 3 s: flag=0 state=2 in_transit=0 queued_on=-1 on_sleep_queue=1
+[FILTER] [FAIL] test_lw_natural: runs=60 passed=13 failed=47 ignored=0 us min=1375616 avg=3548497 max=60984483
+
+== fixed, the same test, six runs
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=979207 avg=1355910 max=1710175
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=901776 avg=1239888 max=1648495
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1089265 avg=1514829 max=1889568
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=986204 avg=1273881 max=1576410
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1205258 avg=1532020 max=1782026
+  natural: 0 lost, 0 stalls in 3000 runs
+[FILTER] [PASS] test_lw_natural: runs=60 passed=60 failed=0 ignored=0 us min=1218922 avg=1501269 max=1754930

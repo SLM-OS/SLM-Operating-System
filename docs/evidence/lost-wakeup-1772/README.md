@@ -34,13 +34,15 @@ The waker is held in the window for 50 ms and killed there. The three tests are 
 | | `WORK_STEALING=ON` | `WORK_STEALING=OFF` |
 |---|---|---|
 | before, main e55f3228 | 11 lost in 2000 | 9 lost in 2000 |
-| fixed, 48db4205 | 0 lost, 0 stalls in 3000 | 0 lost, 0 stalls in 3000 |
+| only the first window closed (`revert-post.patch`) | 0 lost, 4 workers out for 60 s in 12000 | not run |
+| fixed | 0 lost, 0 workers out in 21000 | 0 lost, 0 workers out in 3000 |
 
-A stall is a worker that is not back asleep after 3 s. The version of the patch used for
-"before" (`before-tests.patch`) did not count them. They were noticed in a run with only the
-first window closed: 0 lost in 2500, but two passes took 52 s and 10 s in place of about
-1.5 s. That this was the `post()` window is inferred from the length; the log of that run was
-overwritten and is not here.
+A worker counts as out when it is not back asleep 3 s after its last loop. The version of the
+patch used for "before" (`before-tests.patch`) did not look for that. Each of the four had its
+`asleep` flag clear while the task was BLOCKED on the sleep queue, which is the state the
+`post()` window leaves. At 4 in 12000 the 3000 rounds with `WORK_STEALING=OFF` say nothing
+about this window; the 21000 with ON do (about 7 would be expected). The slowest pass of 50
+rounds took 61 s without the `post()` change and 1.9 s with it.
 
 ## How long a wake masks interrupts
 
