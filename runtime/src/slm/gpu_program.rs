@@ -3171,7 +3171,7 @@ pub(crate) mod tests {
         assert!(p.barrier_before[16]);
         // The LM head reads the final norm's output.
         assert!(p.barrier_before[p.ops.len() - 1]);
-        // Only the final norm and LM head are single-row regardless of batch.
+        // The LM head has one row in every plan.
         let last = &p.ops[p.ops.len() - 1];
         assert!(!last.batched);
         assert_eq!(last.dim[1], 151936);

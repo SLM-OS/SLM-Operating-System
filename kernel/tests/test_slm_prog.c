@@ -2831,7 +2831,8 @@ static void test_e2e_build(void)
     TEST_ASSERT_EQUAL_UINT32(SLM_PATH_PROGRAM, g.path);
     /* The embedding, two layers of 15, the final norm, the LM head. */
     TEST_ASSERT_EQUAL_UINT32(1u + 2u * 15u + 2u, g.launches);
-    TEST_ASSERT_EQUAL_UINT32(SLM_PROG_PROMPT_ROWS, g.max_batch);
+    /* Not SLM_PROG_PROMPT_ROWS: a step has at most as many rows as the context. */
+    TEST_ASSERT_EQUAL_UINT32(64u, g.max_batch);
     /* Layer: 9 barriers inside, 1 before the next one; final norm and head. */
     TEST_ASSERT_TRUE(g.barriers > 15u);
     TEST_ASSERT_TRUE(g.barriers < g.launches);

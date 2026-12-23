@@ -149,7 +149,7 @@ more prompt, of 536 tokens) was prepared but not run.
 
 **Measured for the last layer (#1744)** on jetson-nano-2, 2026-12-23: two cold
 power-on boots of `43983cbfa` against #1811, which has the same kernels and the whole
-last layer in every step. First token in ms; decode did not change (within 0.1 %):
+last layer in every step. First token in ms; decode did not change (within 0.2 %):
 
 | Model | Prompt tokens | Before | Predicted | Measured |
 |---|---|---|---|---|
@@ -289,8 +289,9 @@ users is tracked in
 **Stopping a prompt.** A stop is looked at between steps (`decoder.rs`), so it waits up
 to one step: the same times.
 
-**Memory at a small context.** The arena has room for 256 rows even when `--ctx` is
-smaller and a step can never have that many: about 13 MB unused on Qwen.
+**Memory at a small context.** A step never has more rows than `--ctx`, so the arena
+has room for the smaller of 256 and that (host test
+`a_small_context_gets_a_small_batch`).
 
 **Time to first token** on jetson-nano-2, 2026-12-23, `clocks fixed`, ms. Before:
 `4eb0b1e38`, one cold boot. After: `3f480a999`, two cold boots, which agreed to
@@ -1315,4 +1316,4 @@ CI) that fails when the drain is removed; the plan's barrier placement is `every
 in `make runtime-test`. The reasoning, and how the seed was chosen, are in
 `runtime/src/slm/fixture_check.rs`.
 
-*Last updated: 22 December 2026 (prompt steps without logits, SwiGLU and add launches, #1166)*
+*Last updated: 23 December 2026 (steps of up to 256 rows, the last layer on one row, #1744)*
