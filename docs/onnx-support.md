@@ -86,10 +86,20 @@ broadcast, including an equal element count in another shape (`[2, 3] + [3,
 | FLOAT (FP32) | 1 | Weights and activations. |
 | FLOAT16 (FP16) | 10 | Initializers converted to FP32 at load (`prepare_onnx_payload`, `runtime/src/loader/registry.rs`). |
 | INT64 | 7 | Shape tensors (Reshape targets); decoded from varints at load. |
-| INT8, UINT8, INT32 | 3, 2, 6 | Recognised by the parser; not used by the ONNX operators. |
+| INT32 | 6 | Recognised by the parser; not used by the ONNX operators. |
+| INT8, UINT8 | 3, 2 | Recognised by the parser and checked, but not handed to the engine, which reads weights as FP32: a node that uses one fails with `WeightNotFound`. The same goes for a type not in this table, whose size is not checked. |
 
 Weights may be stored as `raw_data` (field 13) or as typed `float_data` /
 `int64_data`. Inputs and outputs are FP32.
+
+**Shapes are checked at load** (#1700). The model is refused (`CorruptedData`;
+the shell prints `model load: failed to load <name> (parse error)`) when an
+initializer's data is not exactly its element count times its element size,
+when it has more than 8 dimensions or one that is negative or over 2^32 - 1, or
+when a graph input or output has a dimension or an element count over 2^32 - 1.
+An initializer for which the parser finds no data does not fail the load; a
+node that uses it fails with `WeightNotFound`. A zero or negative dimension of
+a graph input or output counts as 1.
 
 ---
 
@@ -227,4 +237,4 @@ kernel. Gemm and Conv always go straight to the CPU kernels.
 | `kernel/include/slm_ffi.h` | C declarations of the FFI |
 | `kernel/src/shell_sys.c` | The `model` shell command |
 
-*Last updated: 8 December 2026*
+*Last updated: 22 December 2026*
