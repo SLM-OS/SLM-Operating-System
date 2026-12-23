@@ -49,3 +49,14 @@ second gave 62.394. Everything else in, and the 12 texts equal #1811's.
   images; #1811's own boots gave 62.51 to 62.60. `METHOD-proof.md` compares the images directly.
 
 The board was left off, session slot cleared, 25W, `--check` output equal to before.
+
+## The boots that count (`METHOD-proof.md`): the images
+
+Written before the first of them.
+
+| | Commit | sha256 of `slmos.bin` |
+|---|---|---|
+| A | main 177729973 (#1811 and the scheduler changes #1765, #1808, #1821) | `ed44cb3c11349759aec653f693e48f64fa79dd7049876847e8874731ca327334` |
+| B | 37f9fb1ac, the PR on that main | `46fbe4fd6c793ade368e959df07d1aea6f3cd12e00b907ff410cc9de52064864` |
+
+Both: `make kernel PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON`.
