@@ -1,0 +1,14 @@
+===== 2026-12-22T19:34:39Z cmd: slm list
+slm list
+Loaded SLMs (2):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+  1    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+slmos> 
+===== end (295 B, 0.0 s, prompt)
+===== 2026-12-22T19:34:39Z cmd: slm gpu opts wfi lean
+slm gpu opts wfi lean
+ok, for the next `slm launch`
+slmos> 
+===== end (61 B, 0.0 s, prompt)

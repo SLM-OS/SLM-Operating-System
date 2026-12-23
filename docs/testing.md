@@ -318,6 +318,7 @@ independent of `PLATFORM`:
 | `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616) |
 | `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; the Makefile hands both platforms' runs to the script, checked by whole lines so an ignored exit status fails (#1630); and `make test-task-current-ri`, run with the fake QEMU, fails when its tests did not run or were ignored (#1629) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
+| `test-bpmp-mrq` | the Jetson BPMP request driver (`kernel/drivers/bpmp/mrq.c`) against a fake BPMP and clock (#1691): a reply that arrives after its request timed out is dropped and never taken as the answer to the next request, also when the request was only taken late or its doorbell failed; with a BPMP that never answers, one more caller waits and the later ones fail at once; and a caller's own time limit |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
@@ -346,14 +347,16 @@ required there, so `test-check-braces` cannot pass as SKIP).
 host and in CI: the missing-toolkit and version-pin stops, the extractor on a
 synthetic cubin, the CPU reference against the ggml goldens, and every block
 shape in the checked-in `MANIFEST.json`. The GQA HMMA kernels' shape
-(`slm_gqa_hmma_dec` (32, 8, 1), `slm_gqa_hmma_pf` (32, 4, 1)) comes from
-`slm_gqa_hmma.cu` (`__launch_bounds__(32 * warps)`, the warp in
-`threadIdx.y`) and must equal the `block_y` that `kernel/gpu/slm_prog.c`
-launches them with. When nvcc is on `PATH` or at `/usr/local/cuda/bin/nvcc`,
-it also builds every shader (about 40 s; with a toolkit other than the pinned
-12.0 it says so and sets `ALLOW_CUDA_MISMATCH=1`) and checks each manifest
-entry, block shapes included, against the build. Without nvcc the step ends
-with `real build SKIP: no nvcc ...`; CI's runners have no toolkit.
+(`slm_gqa_hmma_dec` and `_dec_hd64` (32, 8, 1), `slm_gqa_hmma_pf` and
+`_pf_hd64` (32, 4, 1)) comes from `slm_gqa_hmma.cu`
+(`__launch_bounds__(32 * warps)`, the warp in `threadIdx.y`) and must equal
+the `block_y` that `kernel/gpu/slm_prog.c` launches them with; the decode
+kernels' row limit and output dims per CTA are compared the same way. When
+nvcc is on `PATH` or at `/usr/local/cuda/bin/nvcc`, it also builds every
+shader (about 40 s; with a toolkit other than the pinned 12.0 it says so and sets
+`ALLOW_CUDA_MISMATCH=1`) and checks each manifest entry, block shapes
+included, against the build. Without nvcc the step ends with
+`real build SKIP: no nvcc ...`; CI's runners have no toolkit.
 
 Two GPU kernels can be run lane by lane on the host, each against an exact
 reference and with mutants that must fail: `make test-gqa-emu` (attention,

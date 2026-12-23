@@ -1030,9 +1030,13 @@ test-jetson-uefi-layout:
 
 # HMMA grouped-query attention (#1167, scripts/cuda/slm/slm_gqa_hmma.cu): the
 # kernel source runs lane by lane on the host against the exact reference,
-# three deliberate mutants must fail, and with nvcc the cubin must be
-# launchable by SLM-OS. No GPU needed. GQA_EMU_ARGS=--quick limits it to
-# KV lengths up to 600 (about a minute instead of about fifteen).
+# deliberate mutants must fail, and with nvcc the cubin must be launchable by
+# SLM-OS. No GPU needed. GQA_EMU_ARGS=--quick limits it to KV lengths up to
+# 600: use it while iterating. Before head dim 64 (#1488) the full run was
+# about fifteen minutes and --quick about one. Head dim 64 makes the full run
+# about 1.8 times the work; on 8 CPUs at load 6 to 28 it took 98 minutes and
+# --quick 19. Run both under nice on a shared host: they slow the timed QEMU
+# tests of `make test`.
 .PHONY: test-gqa-emu
 test-gqa-emu:
 	@bash scripts/cuda/harness/gqa-emu-test.sh $(GQA_EMU_ARGS)
@@ -1286,7 +1290,8 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
-    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg
+    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-ga10b-cg \
+    test-bpmp-mrq
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1323,6 +1328,17 @@ $(eval $(call host_c_test,test_bcm_mailbox_call,$(HOST_TEST_DIR),\
 test-bcm-mailbox: $(HOST_TEST_DIR)/test_bcm_mailbox_call
 	@echo "Running Pi 5 firmware mailbox tests..."
 	@$(HOST_TEST_DIR)/test_bcm_mailbox_call
+
+# The Jetson BPMP request driver against a fake BPMP that answers late or never
+# (#1691). The test compiles the driver into itself.
+$(eval $(call host_c_test,test_mrq_late_reply,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -DPLATFORM_JETSON_ORIN_NANO \
+    -Ikernel/include,\
+    host-tools/bpmp-mrq/test_mrq_late_reply.c))
+.PHONY: test-bpmp-mrq
+test-bpmp-mrq: $(HOST_TEST_DIR)/test_mrq_late_reply
+	@echo "Running BPMP request tests..."
+	@$(HOST_TEST_DIR)/test_mrq_late_reply
 
 # The WFE pause of the GPU completion wait (#1543): event_wait() against a
 # model of the event register, and that the Jetson's wait calls it.
