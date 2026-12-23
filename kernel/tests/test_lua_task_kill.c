@@ -2048,6 +2048,14 @@ static void test_session_closed_frees_all(void)
         "Y = setmetatable({}, { __gc = function() while true do end end }) "
         "print('go')\"";
     sc_setup();
+    /* Takes the shell lock at the end. Made now, because each round's task
+     * gets the struct of the last one, and a lock that was kept would count
+     * as its own. */
+    static volatile bool lock_free;
+    lock_free = false;
+    struct task *probe = task_create("lua-held-lock", oom_lock_probe,
+                                     (void *)&lock_free);
+    TEST_ASSERT_NOT_NULL(probe);
     struct lk_usage base;
     (void)shell_execute("touch /mnt/files/sc_held");
     lk_begin(&base);
@@ -2073,6 +2081,10 @@ static void test_session_closed_frees_all(void)
                              "a new session could not take the same (#1695)");
     TEST_ASSERT_TRUE_MESSAGE(ended == SH_ROUNDS, "the script went on (#1695)");
     TEST_ASSERT_TRUE_MESSAGE(ran == 0, "no finalizer was dropped");
+    scheduler_add_task(probe);
+    TEST_ASSERT_TRUE_MESSAGE(test_wait_flag("shell lock free", &lock_free,
+                                            TEST_WAIT_S(2)) >= 0,
+                             "the shell lock stayed held (#1695)");
 }
 
 /* A subscription made by a finalizer while its state is closed has no state
