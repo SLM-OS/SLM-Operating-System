@@ -119,6 +119,13 @@ int host_key_fingerprint(const uint8_t pub[HOST_KEY_PUB_LEN],
  * read failure during key generation does). NULL clears it.
  */
 void host_key_test_set_after_generate_hook(void (*fn)(void));
+#else
+/* Production kernels compile the test files too (the linker drops them):
+ * there the hook does nothing. */
+static inline void host_key_test_set_after_generate_hook(void (*fn)(void))
+{
+    (void)fn;
+}
 #endif
 
 #endif /* SLMOS_HOST_KEY_H */
