@@ -1,9 +1,10 @@
 #!/bin/bash
 # Tests for scripts/ci/apt_install.sh (#1549): it removes every
 # packages.microsoft.com source, in both apt formats, keeps the others, and
-# stops if one is still active. Also checks that no workflow or CI script
-# calls apt directly. Needs no root and no network: apt-get is a stub that
-# records its calls; only `update --print-uris`, which contacts nothing, goes
+# stops if one is still active; and it stops and retries an apt-get that hangs
+# (#1716). Also checks that no workflow or CI script calls apt directly. Needs
+# no root and no network: apt-get and dpkg are stubs that record their calls
+# (apt-get can hang); only `update --print-uris`, which contacts nothing, goes
 # to the real apt-get where there is one.
 set -u
 
@@ -33,6 +34,7 @@ direct_apt_calls() {
 
 mkdir -p "$WORK/bin"
 REAL_APT=$(command -v apt-get || true)
+REAL_SLEEP=$(command -v sleep)
 cat > "$WORK/bin/apt-get" <<STUB
 #!/bin/bash
 if [[ " \$* " == *" --print-uris "* ]]; then
@@ -45,15 +47,55 @@ if [[ " \$* " == *" update "* ]] && [ -s "$WORK/fail_updates" ]; then
     sed -i 1d "$WORK/fail_updates"
     exit 100
 fi
+case " \$* " in
+    *" update "*) stage=update ;;
+    *" --download-only "*) stage=download ;;
+    *)  # without a download before it, an install downloads the packages itself
+        stage=install
+        grep -q -- --download-only "$WORK/calls" || [ ! -s "$WORK/hang_download" ] || stage=download ;;
+esac
+# One line in hang_<stage> is one call that hangs. Its child ignores SIGTERM,
+# like a package script that would go on holding the dpkg lock.
+if [ -s "$WORK/hang_\$stage" ]; then
+    sed -i 1d "$WORK/hang_\$stage"
+    (trap '' TERM; echo \$BASHPID >> "$WORK/children"; exec "$REAL_SLEEP" 60) &
+    wait
+fi
+STUB
+cat > "$WORK/bin/dpkg" <<STUB
+#!/bin/bash
+echo "dpkg \$*" >> "$WORK/calls"
+STUB
+# Every package is installed, except the one named in half_installed: dpkg was
+# killed while unpacking it, and only a --reinstall repairs that.
+cat > "$WORK/bin/dpkg-query" <<STUB
+#!/bin/bash
+half=\$(cat "$WORK/half_installed" 2>/dev/null)
+[ ! -e "$WORK/unrepairable" ] && grep -q -- "--reinstall \$half" "$WORK/calls" && half=
+[[ \$* == *Eflag* ]] && { [ -z "\$half" ] || echo "reinstreq \$half"; exit 0; }
+[ -n "\$half" ] && [ "\${*: -1}" = "\$half" ] && { echo half-installed; exit 0; }
+echo installed
 STUB
 printf '#!/bin/sh\n' > "$WORK/bin/sleep"
-chmod +x "$WORK/bin/apt-get" "$WORK/bin/sleep"
+chmod +x "$WORK"/bin/*
 
-run_helper() {   # run_helper <package>...; output in $WORK/out
-    rm -f "$WORK/calls"
-    touch "$WORK/calls"
+# run_helper <package>...; output in $WORK/out. The limits are 1 s for each apt
+# call; a helper without limits is stopped after 25 s (exit code 124 or 137).
+run_helper() {
+    rm -f "$WORK/calls" "$WORK/children"
+    touch "$WORK/calls" "$WORK/children"
     PATH="$WORK/bin:$PATH" CI_APT_ETC="$WORK/apt" FAKE_URIS="${FAKE_URIS:-}" \
-        bash "$HELPER" "$@" > "$WORK/out" 2>&1
+        CI_APT_LIMITS="1 1 1" \
+        timeout -k 1 25 bash "$HELPER" "$@" > "$WORK/out" 2>&1
+}
+# The recorded calls without their leading -o options.
+calls() { sed -E 's/^(-o [^ ]+ )+//' "$WORK/calls"; }
+children_alive() {
+    local pid
+    while read -r pid; do
+        kill -0 "$pid" 2>/dev/null && return 0
+    done < "$WORK/children"
+    return 1
 }
 
 make_sources() {
@@ -119,9 +161,12 @@ check "ubuntu.sources unchanged" \
 check "both Ubuntu entries kept in the mixed .sources file" \
     test "$(grep -c '^Suites: noble-' "$WORK/apt/sources.list.d/mixed.sources")" -eq 2
 check "removed sources are printed" grep -q 'prod noble main' "$WORK/out"
-check "update, then install of the packages" \
-    test "$(sed 's/^-o [^ ]* //' "$WORK/calls")" = "update -q
+check "update, download, then install of the packages" \
+    test "$(calls)" = "update -q
+install -y -q --no-install-recommends --download-only qemu-system-arm mtools
 install -y -q --no-install-recommends qemu-system-arm mtools"
+check "dpkg gets no pty: with one it leaves the process group that is killed" \
+    not grep -qv -- '-o Dpkg::Use-Pty=0 ' "$WORK/calls"
 [ "$FAILS" -eq 0 ] || sed 's/^/    | /' "$WORK/out"
 
 echo "ci-apt: failures"
@@ -137,6 +182,46 @@ printf 'x\nx\nx\n' > "$WORK/fail_updates"
 run_helper zstd
 check "gives up after three failures" test $? -ne 0
 check "... without installing" not grep -q install "$WORK/calls"
+check "... and names the packages" grep -q 'ERROR: not installed after 3 tries: zstd' "$WORK/out"
+
+echo "ci-apt: hanging apt-get (#1716)"
+for stage in update download install; do
+    printf 'x\n' > "$WORK/hang_$stage"
+    run_helper zstd
+    check "hang in $stage: the second try succeeds" test $? -eq 0
+    check "... after dpkg --configure -a, ending in a full install" \
+        test "$(calls | sed -n '/^dpkg/,$p')" = "dpkg --configure -a
+update -q
+install -y -q --no-install-recommends --download-only zstd
+install -y -q --no-install-recommends zstd"
+    check "... and nothing of the stopped call is left running" not children_alive
+    rm -f "$WORK/hang_$stage"
+done
+# apt-get install exits 0 for a half-installed package ("already the newest
+# version"), so the helper must not take that for success.
+echo zstd > "$WORK/half_installed"
+run_helper mtools zstd
+check "a half-installed package is reinstalled" test $? -eq 0
+check "... before the second try" \
+    test "$(calls | sed -n '/^dpkg/,$p' | sed -n 2p)" = "install -y -q --reinstall zstd"
+touch "$WORK/unrepairable"
+run_helper mtools zstd
+check "... and if that does not help, the helper fails" test $? -eq 1
+rm -f "$WORK/unrepairable"
+echo other > "$WORK/half_installed"
+run_helper zstd
+check "a package that was not asked for does not fail the first try" \
+    test "$(grep -c -- --download-only "$WORK/calls")" -eq 1
+rm -f "$WORK/half_installed"
+printf 'x\nx\nx\n' > "$WORK/hang_download"
+run_helper zstd
+rc=$?
+check "every download hangs: gives up by itself" test "$rc" -eq 1
+check "... after three tries" test "$(grep -c -- --download-only "$WORK/calls")" -eq 3
+check "... without installing" not grep -q -- '--no-install-recommends zstd' "$WORK/calls"
+check "... says which call was stopped" grep -q 'stopped after 1 s: apt-get .*--download-only' "$WORK/out"
+check "... and names the packages" grep -q 'ERROR: not installed after 3 tries: zstd' "$WORK/out"
+rm -f "$WORK/hang_download"
 
 echo "ci-apt: apt only through the helper"
 cat > "$WORK/bad.yml" <<'Y'
