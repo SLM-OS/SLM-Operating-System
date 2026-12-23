@@ -791,8 +791,10 @@ void task_backoff_sleep_ms(uint32_t ms);
  *
  * Called from scheduler_tick(). Walks the sleep queue, moves every
  * task whose CNTPCT deadline is past back to TASK_READY and onto its
- * assigned CPU's run queue. Safe to call at any time; O(n) in the
- * number of sleeping tasks.
+ * assigned CPU's run queue. O(n) in the number of sleeping tasks.
+ *
+ * The caller must have interrupts masked: one that is killed and preempted
+ * between the unlock and the queueing loses the tasks it woke (#1772).
  *
  * Renamed from the no-op stub in drivers/timer.c. Backing
  * implementation lives in kernel/sched/task_sleep.c (#319).

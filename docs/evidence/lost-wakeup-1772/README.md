@@ -60,7 +60,8 @@ rounds took 61 s without the `post()` change and 1.9 s with it.
 
 With `ai_mlp`, which is not the default policy, the model picks the CPU inside the masked
 stretch. That was already so for sleeps that end by deadline and for messages. No lock is held
-there, and the order of the locks did not change.
+there, and the order of the locks did not change. `ai_ppo` and `ai_xgb` also run a model
+there and were not measured.
 
 ## Task-switch code
 

@@ -204,6 +204,10 @@ static bool sleep_leave_wait_locked(struct task *t)
     return true;
 }
 
+/* The caller must have interrupts masked, as scheduler_tick() does. Each
+ * expired task is READY on no queue from the unlock below until
+ * scheduler_wake_task() returns: a caller that is killed and preempted in
+ * between never queues it, and the task is lost (#1772). */
 void task_wake_sleepers(void)
 {
     uint64_t now = timer_get_count();
