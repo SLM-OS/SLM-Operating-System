@@ -183,6 +183,14 @@ says otherwise (#1520).
   `ssh-keygen -R "[<board-ip>]:2222"`.
 - **No rate limiting** of password guesses (scrypt at N=2^15 makes each
   guess expensive, not impossible), and no idle timeout on an open session.
+  Only a session whose client is gone ends by itself: after 60 s without
+  data from the client the server sends TCP keepalive probes, 75 s apart. A
+  client that is still there answers them and keeps its session. If the server
+  missed the disconnect of a client, a probe is answered with a reset, which
+  ends the session: about 1 to 3 minutes after the disconnect of a Linux
+  client, which first tries for a while to send its remaining data. If the
+  network is gone, the session ends when no probe has been answered, about 12
+  minutes (735 s) after the last packet from the client.
 
 ### Turning SSH off, and boot configuration
 

@@ -75,6 +75,16 @@
  * every slot. OpenSSH's LoginGraceTime defaults to 120 s. */
 #define SSHD_PREAUTH_TIMEOUT_S   60u
 
+/* TCP keepalive: silence from the client before the first probe. A client
+ * that has closed answers a probe with a reset (Linux only once it has given
+ * up on its unsent data, which can take 2 minutes). One whose network is gone
+ * does not answer, and after lwIP's 9 probes, 75 s apart, the connection
+ * ends: 735 s in all. Without it a client that is gone holds its slot for
+ * ever if its FIN never arrives. That happens without a network, and also
+ * with much input unread: while lwIP drops the segments that do not fit,
+ * Linux repeats the first of them and never gets to its FIN (#1695). */
+#define SSHD_KEEPALIVE_IDLE_MS   60000u
+
 /* ---------------------------------------------------------------- */
 /* Per-connection state                                              */
 /* ---------------------------------------------------------------- */
@@ -454,6 +464,16 @@ static void on_tcp_err(void *arg, err_t err)
     spin_unlock_irqrestore(&c->lock, flags);
 }
 
+/* Connect an accepted pcb to its slot. Call with the lwIP core lock held. */
+static void conn_wire_pcb(struct sshd_conn *c, struct tcp_pcb *pcb)
+{
+    tcp_arg(pcb,  c);
+    tcp_recv(pcb, on_tcp_recv);
+    tcp_err(pcb,  on_tcp_err);
+    ip_set_option(pcb, SOF_KEEPALIVE);
+    pcb->keep_idle = SSHD_KEEPALIVE_IDLE_MS;
+}
+
 /* ---------------------------------------------------------------- */
 /* Session task — drives wolfSSH_accept                              */
 /* ---------------------------------------------------------------- */
@@ -670,9 +690,7 @@ static err_t on_accept(void *arg, struct tcp_pcb *newpcb, err_t err)
     wolfSSH_SetIOWriteCtx(c->ssh, c);
 
     /* Wire lwIP-side TCP callbacks now. */
-    tcp_arg(newpcb,  c);
-    tcp_recv(newpcb, on_tcp_recv);
-    tcp_err(newpcb,  on_tcp_err);
+    conn_wire_pcb(c, newpcb);
 
     /* Spawn the per-conn task to drive wolfSSH_accept. */
     char name[TASK_NAME_LEN];
@@ -993,9 +1011,7 @@ void sshd_test_attach_pcb(void *handle, struct tcp_pcb *pcb)
 {
     struct sshd_conn *c = (struct sshd_conn *)handle;
     c->pcb = pcb;
-    tcp_arg(pcb,  c);
-    tcp_recv(pcb, on_tcp_recv);
-    tcp_err(pcb,  on_tcp_err);
+    conn_wire_pcb(c, pcb);
 }
 
 int sshd_test_io_recv(void *handle, void *dst, uint32_t n)

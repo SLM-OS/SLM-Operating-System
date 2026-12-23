@@ -3618,6 +3618,73 @@ static void test_sshd_close_frees_pending_chain(void)
     TEST_ASSERT_TRUE_MESSAGE(leaked < T1687_LEAK_MAX,
         "closing a session must free the chain it had not read (#1687)");
 }
+
+/* Let `s` seconds pass for the server's pcb since it last heard from the
+ * client, then run lwIP's slow timer (every 500 ms) at least twice. Returns
+ * whether the session still counts as open. */
+static bool t1695_open_after_silence(struct shell_io *io, uint32_t s)
+{
+    sys_prot_t lev = lwip_core_lock();
+    if (io->is_open(io)) {      /* or the pcb is freed */
+        t1687.server->tmr = tcp_ticks - s * 1000u / TCP_SLOW_INTERVAL;
+    }
+    lwip_core_unlock(lev);
+    t1687_poll_for(1500);
+    return io->is_open(io);
+}
+
+/* A client that is gone without a FIN, while lwIP holds data that the
+ * session refused: keepalive ends the session (#1695). It leaves a client
+ * that answers alone, and gives up after 735 s without an answer. */
+static void test_sshd_keepalive_ends_dead_session(void)
+{
+    if (!net_is_up()) {
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);
+        return;
+    }
+    /* Round 0: the client's TCP forgets the connection without a word, so
+     * the first probe gets a reset. Round 1: the client stays. */
+    bool ready[2] = { false, false };
+    bool refused = false, early = false, gone_open = true;
+    bool alive_probe = false, alive_730 = false, open_740 = true;
+    for (int round = 0; round < 2; round++) {
+        struct shell_io *io = NULL;
+        ready[round] = t1687_open() &&
+                       (io = sshd_test_io_create(t1687.slot)) != NULL;
+        if (ready[round] && round == 0) {
+            ready[0] = t1687_lost_segment_burst() && t1687_send(5000u, false);
+            /* Until the server's delayed ACK is out: sent to a client that is
+             * gone, it would get the reset before any probe. */
+            t1687_poll_for(700);
+            refused = ready[0] && t1687.server->refused_data != NULL;
+            sys_prot_t lev = lwip_core_lock();
+            tcp_abandon(t1687.client, 0);
+            lwip_core_unlock(lev);
+            early = t1695_open_after_silence(io, 50u);
+            gone_open = t1695_open_after_silence(io, 61u);
+        } else if (ready[round]) {
+            alive_probe = t1695_open_after_silence(io, 61u);
+            alive_730 = t1695_open_after_silence(io, 730u);
+            open_740 = t1695_open_after_silence(io, 740u);
+        }
+        if (io != NULL) {
+            sshd_test_io_destroy(io);
+        }
+        (void)t1687_close();
+    }
+    uart_printf("[sshd-1695] refused=%d; client gone: open after 50 s=%d, 61 s=%d; "
+                "client there: open after 61 s=%d, 730 s=%d, 740 s=%d\n",
+                refused, early, gone_open, alive_probe, alive_730, open_740);
+    TEST_ASSERT_TRUE(ready[0] && ready[1]);
+    TEST_ASSERT_TRUE_MESSAGE(refused, "lwIP must hold refused data here");
+    TEST_ASSERT_TRUE_MESSAGE(early, "ended before the first probe was due");
+    TEST_ASSERT_FALSE_MESSAGE(gone_open,
+        "a session whose client is gone must end (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(alive_probe && alive_730,
+        "a client that answers must keep its session");
+    TEST_ASSERT_FALSE_MESSAGE(open_740,
+        "a session without an answer for 735 s must end (#1695)");
+}
 #endif /* NET_SSHD */
 
 /*
@@ -3825,6 +3892,7 @@ int test_suite_net(void)
     RUN_TEST(test_sshd_rx_fin_while_pending);
     RUN_TEST(test_sshd_rx_reset_while_pending);
     RUN_TEST(test_sshd_close_frees_pending_chain);
+    RUN_TEST(test_sshd_keepalive_ends_dead_session);
 #endif
     RUN_TEST(test_lwip_core_lock_held_by_task_context_paths);
 

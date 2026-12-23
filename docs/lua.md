@@ -89,13 +89,15 @@ Four limits remain:
   the model or its timeout.
 - A session's task that was pinned to a CPU other than 0 with `slm.task_pin()`
   goes on for as long as it runs a loop that calls no function.
-- Over SSH, a script that reads no input goes on if the client left more input
-  unread than the server's 8 KB buffer and the data waiting behind it can take:
-  the server does not see the disconnect then (#1801). The session keeps one
-  of the four SSH places, also after a `kill` of its task (#1802); `sshd stop`
-  frees it, and ends all other SSH sessions.
-- A client whose network disappears sends no disconnect. A script that prints
-  nothing then goes on, over telnet and SSH (#1801).
+- Over SSH, a script that reads no input ends about 1 to 3 minutes late if the
+  client left more input unread than the server's 8 KB buffer and the data
+  waiting behind it can take. The server does not see the disconnect then,
+  until a keepalive probe is answered with a reset. A `kill` of the
+  session's task ends the script sooner, but the session keeps one of the four
+  SSH places until `sshd stop` (#1802), which ends all other SSH sessions too.
+- A client whose network disappears sends no disconnect. Over SSH, a script
+  that prints nothing then goes on for about 12 minutes, until keepalive gives
+  up ([`ssh.md`](ssh.md)). Over telnet it goes on for ever (#1801).
 
 Work that should outlive the session has to run in a Lua task, started with
 `slm.task_create()` from `lua-admin`. It belongs to no session, so it goes on
