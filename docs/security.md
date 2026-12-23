@@ -628,23 +628,41 @@ and from the #1559 branch:
 | Board | Before: median (min-max) s | After: median (min-max) s | n | Client |
 |---|---|---|---|---|
 | pi-5-2 | 1.311 (1.150-1.394) | 1.291 (1.271-1.323) | 5 | OpenSSH 9.6p1 |
-| jetson-nano-_N_ | _to be measured_ | _to be measured_ | 5 | |
+| jetson-nano-1 | 0.733 (0.694-0.746) | 0.744 (0.706-0.918) | 5 | OpenSSH 9.6p1 |
 
 Measured 23 December 2026: before = main 4e906643, after = the #1559
-branch at 9cc45ee9, both `NET_SSHD=ON`, booted cold on one test store (the
-same host key and user for both). On pi-5-2 the ARM clock was 1500 MHz
-with no throttling. Key exchange ended at a median of 0.339 s before and
-0.334 s after; most of the login is the board's scrypt password check. The
-difference is inside the run-to-run spread: no measurable login cost.
+branch at 9cc45ee9, both `NET_SSHD=ON`, each booted cold. pi-5-2 used one
+test store for both (the same host key and user), with the ARM clock at
+1500 MHz and no throttling. jetson-nano-1 booted each image through the
+session slot from a cold power-on, ran `clocks fixed` (CPU 1728, EMC 3199,
+GPU 1020 MHz, checked unchanged after each run) and generated a new
+ed25519 host key each boot. Key exchange ended at a median of 0.339 s
+before and 0.334 s after on pi-5-2, 0.308 s and 0.367 s on jetson-nano-1;
+most of the login is the board's scrypt password check. On both boards
+the login difference is inside the run-to-run spread: no measurable login
+cost.
 
-Bulk output (`lua` printing 768 KiB over the SSH session, timed on the
-client from the first byte to the next prompt, n=5) was 2346 KiB/s before
-and 2477 KiB/s after on pi-5-2, also within the spread. At about 2.4 MB/s
-that path is limited by the shell's output, not by AES, so it does not
-show the AES cost; the QEMU figures above (about half the plain-table
-speed) are the measure of that. A session that prints more than about
-1 MiB is closed by the board, on main as well (#1814), so runs stayed
-under it.
+Bulk output costs throughput on the Jetson. `lua` printing 768 KiB over
+the SSH session, timed on the client from the first byte to the next
+prompt:
+
+| Board | Before: median (min-max) KiB/s | After: median (min-max) KiB/s | n |
+|---|---|---|---|
+| pi-5-2 | 2346 (866-2559) | 2477 (2395-2553) | 5 |
+| jetson-nano-1 | 9989 (241-12626) | 4523 (167-4565) | 10 |
+
+On pi-5-2 the shell's output path, at about 2.4 MB/s, is slower than AES
+either way, so the hardening does not show. On jetson-nano-1 the shell
+path is faster and AES becomes the limit: throughput drops by about 55 %
+(the after runs are tightly grouped at 4.2-4.6 MB/s; the before runs
+spread more, with most at 9.3-12.6 MB/s), in line with the QEMU ratio
+above. This is the price of `WOLFSSL_AES_TOUCH_LINES`, which reads every
+line of each table on every lookup; it is kept, because the plain-table
+build leaks key-dependent cache lines. A faster constant-time AES (for
+example the ARMv8 Crypto Extensions, which the kernel's
+`-mgeneral-regs-only` build rules out today) would recover it. A session
+that prints more than about 1 MiB is closed by the board, on main as well
+(#1814), so runs stayed under it.
 
 ### Bootstrap gate
 
