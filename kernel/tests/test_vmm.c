@@ -926,28 +926,30 @@ static void test_user_pages_not_executable_by_kernel(void)
     vmm_destroy_user_l1(l1_pa);
 }
 
-/* #1693: the 2 MB blocks at the ends of the image are split into pages.
- * Translation has to see through that, page by page. */
+/* #1693: the 2 MB blocks in which the kernel's code, constants or writable
+ * data start are split into pages. Translation has to see through that, page
+ * by page. */
 static void test_image_edge_pages_translate(void)
 {
-    extern char _start[], __kernel_end[];
+    extern char _start[], __rodata_start[], __data_start[];
     const uint64_t edges[] = { (uint64_t)(uintptr_t)_start,
-                               (uint64_t)(uintptr_t)__kernel_end };
+                               (uint64_t)(uintptr_t)__rodata_start,
+                               (uint64_t)(uintptr_t)__data_start };
 
-    for (uint32_t i = 0; i < 2; i++) {
+    for (uint32_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++) {
         const uint64_t block = edges[i] & ~(uint64_t)(BLOCK_SIZE - 1);
         for (uint64_t va = block; va < block + BLOCK_SIZE; va += PAGE_SIZE) {
             TEST_ASSERT_TRUE(vmm_is_mapped(va));
             TEST_ASSERT_EQUAL_HEX64(va + 0x123, vmm_virt_to_phys(va + 0x123));
             TEST_ASSERT_EQUAL_HEX64(va, vmm_virt_to_phys(PA_TO_KVA(va)));
         }
-    }
-    /* A split block is not a block: it can't be unmapped as one. An image that
-     * happens to end on a 2 MB boundary has no split at its end. */
-    if ((edges[1] & (BLOCK_SIZE - 1)) != 0) {
-        TEST_ASSERT_EQUAL_HEX64(PTE_TYPE_TABLE,
-                                vmm_test_get_l2_entry(edges[1]) & PTE_TYPE_MASK);
-        TEST_ASSERT_EQUAL_INT(-1, vmm_unmap_block(edges[1] & ~(uint64_t)(BLOCK_SIZE - 1)));
+        /* A split block is not a block: it can't be unmapped as one. An edge
+         * on a 2 MB boundary splits nothing. */
+        if (edges[i] != block) {
+            TEST_ASSERT_EQUAL_HEX64(PTE_TYPE_TABLE,
+                                    vmm_test_get_l2_entry(block) & PTE_TYPE_MASK);
+            TEST_ASSERT_EQUAL_INT(-1, vmm_unmap_block(block));
+        }
     }
 }
 
