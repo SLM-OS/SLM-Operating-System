@@ -57,6 +57,8 @@ esac
 # One line in hang_<stage> is one call that hangs. Its child ignores SIGTERM,
 # like a package script that would go on holding the dpkg lock.
 if [ -s "$WORK/hang_\$stage" ]; then
+    # "slow": some bytes arrive before the call is stopped
+    [ "\$(head -1 "$WORK/hang_\$stage")" != slow ] || echo data >> "$WORK/archives/partial/zstd.deb"
     sed -i 1d "$WORK/hang_\$stage"
     (trap '' TERM; echo \$BASHPID >> "$WORK/children"; exec "$REAL_SLEEP" 60) &
     wait
@@ -84,8 +86,10 @@ chmod +x "$WORK"/bin/*
 run_helper() {
     rm -f "$WORK/calls" "$WORK/children"
     touch "$WORK/calls" "$WORK/children"
+    rm -rf "$WORK/archives"
+    mkdir -p "$WORK/archives/partial"
     PATH="$WORK/bin:$PATH" CI_APT_ETC="$WORK/apt" FAKE_URIS="${FAKE_URIS:-}" \
-        CI_APT_LIMITS="1 1 1" \
+        CI_APT_LIMITS="1 1 1" CI_APT_ARCHIVES="$WORK/archives" \
         timeout -k 1 25 bash "$HELPER" "$@" > "$WORK/out" 2>&1
 }
 # The recorded calls without their leading -o options.
@@ -182,21 +186,39 @@ printf 'x\nx\nx\n' > "$WORK/fail_updates"
 run_helper zstd
 check "gives up after three failures" test $? -ne 0
 check "... without installing" not grep -q install "$WORK/calls"
-check "... and names the packages" grep -q 'ERROR: not installed after 3 tries: zstd' "$WORK/out"
+check "... and names the packages" \
+    grep -q 'ERROR: zstd not installed: apt-get update failed 3 times' "$WORK/out"
 
 echo "ci-apt: hanging apt-get (#1716)"
-for stage in update download install; do
-    printf 'x\n' > "$WORK/hang_$stage"
+update="update -q"
+download="install -y -q --no-install-recommends --download-only zstd"
+install="install -y -q --no-install-recommends zstd"
+hang_once() {   # hang_once <stage> <expected calls>
+    echo x > "$WORK/hang_$1"
     run_helper zstd
-    check "hang in $stage: the second try succeeds" test $? -eq 0
-    check "... after dpkg --configure -a, ending in a full install" \
-        test "$(calls | sed -n '/^dpkg/,$p')" = "dpkg --configure -a
-update -q
-install -y -q --no-install-recommends --download-only zstd
-install -y -q --no-install-recommends zstd"
+    check "hang in $1: the second try succeeds" test $? -eq 0
+    check "... with the expected calls" test "$(calls)" = "$2"
     check "... and nothing of the stopped call is left running" not children_alive
-    rm -f "$WORK/hang_$stage"
-done
+    rm -f "$WORK/hang_$1"
+}
+hang_once update "$update
+$update
+$download
+$install"
+hang_once download "$update
+$download
+$download
+$install"
+hang_once install "$update
+$download
+$install
+dpkg --configure -a
+$install"
+printf 'x\nx\nx\n' > "$WORK/hang_install"
+run_helper zstd
+check "every install hangs: gives up by itself" test $? -eq 1
+check "... after three tries" test "$(calls | grep -cx -- "$install")" -eq 3
+rm -f "$WORK/hang_install"
 # apt-get install exits 0 for a half-installed package ("already the newest
 # version"), so the helper must not take that for success.
 echo zstd > "$WORK/half_installed"
@@ -211,16 +233,32 @@ rm -f "$WORK/unrepairable"
 echo other > "$WORK/half_installed"
 run_helper zstd
 check "a package that was not asked for does not fail the first try" \
-    test "$(grep -c -- --download-only "$WORK/calls")" -eq 1
+    test "$(calls | grep -cx -- "$install")" -eq 1
 rm -f "$WORK/half_installed"
-printf 'x\nx\nx\n' > "$WORK/hang_download"
+
+echo "ci-apt: slow and dead downloads (#1716)"
+downloads() { grep -c -- --download-only "$WORK/calls"; }
+printf '%s\n' slow slow slow slow slow slow slow > "$WORK/hang_download"
 run_helper zstd
-rc=$?
-check "every download hangs: gives up by itself" test "$rc" -eq 1
-check "... after three tries" test "$(grep -c -- --download-only "$WORK/calls")" -eq 3
+check "a download that needs eight tries is waited for" test $? -eq 0
+check "... with one update and one install" \
+    test "$(calls | grep -cx -e "$update" -e "$install")" -eq 2
+printf '%s\n' slow slow slow slow slow slow slow slow slow > "$WORK/hang_download"
+run_helper zstd
+check "still not there after eight: gives up by itself" test $? -eq 1
+check "... after eight tries" test "$(downloads)" -eq 8
 check "... without installing" not grep -q -- '--no-install-recommends zstd' "$WORK/calls"
 check "... says which call was stopped" grep -q 'stopped after 1 s: apt-get .*--download-only' "$WORK/out"
-check "... and names the packages" grep -q 'ERROR: not installed after 3 tries: zstd' "$WORK/out"
+check "... and names the packages" \
+    grep -q 'ERROR: zstd not installed: download not finished after 8 tries' "$WORK/out"
+printf '%s\n' slow slow slow > "$WORK/hang_download"
+run_helper --download-tries 2 zstd
+check "--download-tries 2 gives up after two" test "$? $(downloads)" = "1 2"
+printf '%s\n' x x slow x x x x > "$WORK/hang_download"
+run_helper zstd
+check "no byte in three tries in a row: gives up early" test "$? $(downloads)" = "1 6"
+check "... and says so" \
+    grep -q 'ERROR: zstd not installed: no progress in 3 download tries' "$WORK/out"
 rm -f "$WORK/hang_download"
 
 echo "ci-apt: apt only through the helper"

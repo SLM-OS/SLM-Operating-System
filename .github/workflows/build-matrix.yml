@@ -320,9 +320,10 @@ jobs:
             ~/.cargo/registry/cache
           key: rust-${{ hashFiles('rust-toolchain.toml', 'runtime/Cargo.lock') }}
           fail-on-cache-miss: true
+      # At most 24 minutes of downloading, to stay inside this job's 30 (#1716).
       - name: Packages
         run: |
-          sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}
+          sudo bash scripts/ci/apt_install.sh --download-tries 6 ${{ matrix.packages }}
       - name: make test-sched-wake PLATFORM=${{ matrix.platform }}
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
@@ -356,6 +357,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # The runner image has clang-tidy, so nothing is installed today. If that
+      # changes, the helper's download tries (32 minutes) outlast this job's
+      # timeout-minutes: raise it, or pass --download-tries (#1716).
       - name: Tools
         run: |
           command -v clang-tidy >/dev/null || {

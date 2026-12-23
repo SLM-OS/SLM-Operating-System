@@ -362,14 +362,15 @@ required on its own (`qemu-test-X86_64` is the x86-64 suite's, #1616).
 Jobs install Ubuntu packages with `sudo bash scripts/ci/apt_install.sh <package>...`,
 never with apt directly: it first removes the runner image's
 `packages.microsoft.com` sources, whose 403s failed builds that need nothing from
-them (#1549). `make test-ci-apt`, part of `host-test`, enforces this. The script
-makes up to three tries, each with a time limit for the package lists (90 s), the
-download (240 s) and the installation (120 s), because some runners download at
-60 to 220 kB/s and the 109 MB GSP firmware package then takes 8 to 29 minutes
-(#1716). A new try continues the partial download, so three tries are enough at
-about 150 kB/s or more; if they are not, the step fails with
-`apt_install: ERROR: not installed after 3 tries`, and re-running the job gives it
-another runner.
+them (#1549). `make test-ci-apt`, part of `host-test`, enforces this. Every
+apt call has a time limit, because some runners download at 60 to 220 kB/s and the
+109 MB GSP firmware package then takes 8 to 29 minutes (#1716). The package lists
+and the installation get three tries. The download gets eight tries of 4 minutes,
+each continuing the partial file, so the firmware still arrives at 60 kB/s;
+`test-sched-wake`, whose job limit is 30 minutes, passes `--download-tries 6`.
+Three download tries in a row that bring nothing end the step early. A step that
+gives up prints `apt_install: ERROR: <packages> not installed: <reason>`; re-running
+the job starts it on another runner.
 
 The quarantine script lets a known flaky test fail alone with a `::warning`
 line instead of failing the job; its list is empty (the last entry, `test_litmus_patterns_pass` for #1230, was removed once fixed).
