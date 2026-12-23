@@ -1870,6 +1870,7 @@ static void test_ram_is_not_executable_on_any_cpu(void)
 {
     /* 1 MB needs its own large mapping on most platforms; the single page is
      * likelier to come from the odd-sized memory next to the image. */
+    const size_t free_before = pmm_get_free_pages();
     exec_run.low = pmm_alloc_pages(1);
     exec_run.high = pmm_alloc_pages(256);
     exec_run.heap = rust_test_heap_box();
@@ -1924,6 +1925,11 @@ static void test_ram_is_not_executable_on_any_cpu(void)
     rust_test_heap_unbox(exec_run.heap);
     pmm_free_pages(exec_run.high, 256);
     pmm_free_pages(exec_run.low, 1);
+    /* A finished task's stack is freed a little later. The tests after this
+     * one count free pages, so wait for the last of them. */
+    for (uint32_t ms = 0; ms < 1000 && pmm_get_free_pages() < free_before; ms++) {
+        task_sleep_ms(1);
+    }
 
     TEST_ASSERT_TRUE_MESSAGE(unfinished == 0, "a CPU did not run the probe");
     TEST_ASSERT_EQUAL_UINT32(cpus_online, asked);
