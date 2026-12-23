@@ -21,17 +21,21 @@ and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU
 that SLM-OS brings up itself.
 
 **Measured results** (`docs/results.md`, campaign of 2026-12-06/07 at
-`602a5e55`, jetson-nano-1 and pi-5-2). On the Jetson, the GPU program decodes
-Qwen2.5-1.5B Q4_K_M at 53.92 tok/s, 16-19 % faster than llama.cpp CUDA and
-Ollama under JetPack 6.2.1 on the same board at identical clocks; its time to
-first token is 1.45 times llama.cpp's at a 64-token prompt and about 2.1 times
-at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs (Llama's
-RoPE pairing was fixed in #1431). The CPU forward pass is
+`602a5e55`, jetson-nano-1 and pi-5-2; the GPU speeds are from jetson-nano-2,
+2026-12-22/23, at `2f58a9ae`). On the Jetson, the GPU program decodes
+Qwen2.5-1.5B Q4_K_M at 62.63 tok/s and Llama-3.2-1B at 80.08 after a short
+prompt, 39 % and 19 % faster than llama.cpp CUDA under JetPack 6.2.1 on the same
+board at identical clocks, and it keeps 34-35 % and 19 % over llama.cpp and
+Ollama after 2048 tokens. Its first token is slower than llama.cpp's: by 38-40 %
+on Qwen and 12-14 % on Llama at 512 and 2048 prompt tokens. Its energy per token,
+from the same boots at the wall plug, is 14.5 % (Qwen) and 7.4 % (Llama) below
+llama.cpp's. The CPU forward pass is
 slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and two were 1.49 times as fast as one on `main` on [a Pi 5, five boots each](evidence/cpu-par-1170/speed-pi-5-2/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-22 (UTC),
-after the power fixes of #1543, SLM-OS uses about as much energy per token as
-llama.cpp and Ollama on the Jetson at matched clocks and idles 0.6 W below
+after the power fixes of #1543 and before those speed changes, SLM-OS used about
+as much energy per token as llama.cpp and Ollama on Qwen at matched clocks
+(jetson-nano-1) and idled 0.6 W below
 Linux there, but 2.1 W above Linux in the board's default 25W mode. On the Pi 5
 it idles 0.3 W higher than Pi OS (2026-12-15).
 
