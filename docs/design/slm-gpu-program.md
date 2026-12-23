@@ -227,8 +227,10 @@ the other GPU consumers. This is a choice, not a limit.
 rows are left. `prompt_step_rows` (`gpu_program.rs`) therefore cuts 65 rows at 64,
 and 129 to 193 at 128. No measured length is more than 1.7 ms from its best cut.
 
-**Other consumers of the channel** wait for a whole step. On Qwen one of 256 rows
-takes 120 ms at position 0 (64 rows: 37 ms) and 128 ms on average over a prompt of
+**Other consumers of the channel.** While a step is in flight the scheduler and
+eviction dispatches take their CPU fallback at once; MNIST waits for the step to end,
+with its caller's interrupt state restored. On Qwen a step of 256 rows
+takes 120 ms at position 0 (64 rows: 37 ms, 46 before #1744) and 128 ms on average over a prompt of
 2048 tokens; the last ones take longest and were not timed one by one. With
 `nvgpu cold race` beside prompts of 2048 tokens, the slowest round took 136 ms;
 all 1600 results were right. The 5 s step deadline is far off.

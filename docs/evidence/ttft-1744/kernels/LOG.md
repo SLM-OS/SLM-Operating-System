@@ -195,6 +195,57 @@ main's #1792.
   tokens and 4 ms at 2048.
 - **`slm outcheck` on D**: PASS (identical) on both models.
 
+## Points left open by the bench, closed
+
+**Rule 1, emulation.** The bench ran at 14:10; the full emulation passed only at
+14:29, so the go was provisional until then. With rows 2 and 8 added it passed again
+at 16:12: 736 source checks, all mutants fail as they must, and the compiled kernels
+have the expected registers and code size. Kernel source and test are unchanged since
+(`413c25b83`).
+
+**Rule 3, the simpler launch rule, on data it was not chosen from.** `slm gpu
+opcheck` at 64 rows, GPU time in us. Before: image `2f58a9ae` of #1715, 2026-12-22,
+which has main's matmul kernels
+(`docs/evidence/gpu-speed-1488/prompt-matmul-slmos/merged/`). After: `slmos-1/new` and
+`slmos-3/B`. One launch each, so differences of a few us mean nothing:
+
+| Shape | Qwen before | after | Llama before | after |
+|---|---|---|---|---|
+| `mm_gate` | 330 | 308, 306 | 381 | 354, 357 |
+| `mm_down`, Q6_K | 699 | 458, 453 | 607 | 520, 523 |
+| `mm_down_alt`, Q4_K | 406 | 332, 322 | 373 | 357, 360 |
+| `mm_q` | 80 | 67, 67 | 102 | 96, 97 |
+| `mm_o` | 80 | 68, 68 | 104 | 99, 100 |
+| `mm_k` | 80 | 52, 52 | 73 | 63, 64 |
+
+No shape is slower at 64 rows.
+
+**Short remainders**, first token in ms, main and boots B to E:
+
+| Tokens | Steps | Qwen main | now | Llama main | now |
+|---|---|---|---|---|---|
+| 65 | 64 + 1 | 67 | 58 | 43 | 40 |
+| 100 | 100 | 94 | 68 | 59 | 52 |
+| 129 | 128 + 1 | 112 | 84 | 70 | 64 |
+| 200 | 200 | 172 | 123 | 110 | 91 |
+
+**Why the first token beat the prediction.** METHOD-slmos-1.md took 0.86 to 1.0 of the
+bench's gain, because #1166 had reached only 0.86. The whole gain arrived: Qwen saves
+15.3 ms per 64 tokens at 512 tokens and 15.8 at 2048, the bench promised 15.4. Why
+#1166 fell short and this did not is not known.
+
+**Other users of the GPU.** While a step is in flight the scheduler and eviction
+dispatches do not wait: they take their CPU fallback at once
+(`slm_gpu_try_run_with_input`). MNIST waits with its caller's interrupt state
+restored, until the step ends or its 5 s deadline passes (`dispatch_lock_acquire`),
+and its own 2 s limit starts after that. That wait is at most one step if it gets the
+channel at the next gap: on Qwen 46 ms at 64 rows and position 0 before, 120 ms at 256
+rows now. The slowest race round (136 ms) includes the wait and the dispatches; it was
+not measured on main. What changes for the scheduler and eviction is that more of
+their dispatches in a row can fall back to the CPU; that was not counted.
+
+## The outdated test
+
 Between runs 3 and 4 the full QEMU suite found one outdated expectation that the
 filtered test runs had missed: `test_slm_prog.c` still expected unset shared memory
 fields for a Q6_K matmul of 64 rows. The kernel code was right.
