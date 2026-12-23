@@ -10,6 +10,11 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "test_net_skip.h"
+#include "arch/sys_arch.h"
+#include "lwip/apps/http_client.h"
+#include "lwip/tcp.h"
+
 static void test_parse_http_url_basic(void)
 {
     struct net_http_url url;
@@ -158,6 +163,179 @@ static void test_http_shell_accepts_max_length_destination_path(void)
     TEST_ASSERT_EQUAL_INT(-1, shell_execute(cmd));
 }
 
+/* Replies fetched with net_http_get_file from a one-shot server on
+ * 127.0.0.1 (#1683). The server holds the connection open after a reply that
+ * must be refused, so only the client can end that transfer. */
+#define HTTP_REPLY_PORT 5096u
+#define HTTP_REPLY_URL  "http://127.0.0.1:5096/f"
+#define HTTP_REPLY_DEST "/mnt/files/http_reply.bin"
+#define HTTP_REPLY_PART "/mnt/files/.http_get.part"
+#define HTTP_BODY       "hello, body\n"
+
+static struct {
+    struct tcp_pcb *conn;
+    const char *reply;
+    bool hold_open;
+} reply_srv;
+
+static void reply_srv_err(void *arg, err_t err)
+{
+    (void)arg;
+    (void)err;
+    reply_srv.conn = NULL;
+}
+
+static err_t reply_srv_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err)
+{
+    (void)arg;
+    (void)err;
+    if (p == NULL) {
+        return ERR_OK;
+    }
+    tcp_recved(pcb, p->tot_len);
+    pbuf_free(p);
+    if (reply_srv.reply != NULL) {
+        (void)tcp_write(pcb, reply_srv.reply, (u16_t)strlen(reply_srv.reply),
+                        TCP_WRITE_FLAG_COPY);
+        reply_srv.reply = NULL;
+        if (!reply_srv.hold_open) {
+            (void)tcp_shutdown(pcb, 0, 1);
+        }
+        (void)tcp_output(pcb);
+    }
+    return ERR_OK;
+}
+
+static err_t reply_srv_accept(void *arg, struct tcp_pcb *pcb, err_t err)
+{
+    (void)arg;
+    if (err != ERR_OK || pcb == NULL) {
+        return ERR_VAL;
+    }
+    reply_srv.conn = pcb;
+    tcp_recv(pcb, reply_srv_recv);
+    tcp_err(pcb, reply_srv_err);
+    return ERR_OK;
+}
+
+static int fetch_reply(const char *reply, bool hold_open,
+                       struct net_http_get_result *result)
+{
+    struct tcp_pcb *listener = NULL;
+    ip_addr_t lo;
+
+    IP_ADDR4(&lo, 127, 0, 0, 1);
+    memset(&reply_srv, 0, sizeof(reply_srv));
+    reply_srv.reply = reply;
+    reply_srv.hold_open = hold_open;
+
+    sys_prot_t lev = lwip_core_lock();
+    struct tcp_pcb *pcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+    if (pcb != NULL) {
+        if (tcp_bind(pcb, &lo, HTTP_REPLY_PORT) == ERR_OK) {
+            listener = tcp_listen(pcb);
+        }
+        if (listener != NULL) {
+            tcp_accept(listener, reply_srv_accept);
+        } else {
+            tcp_abort(pcb);
+        }
+    }
+    lwip_core_unlock(lev);
+    if (listener == NULL) {
+        return NET_E_NO_MEM;   /* no caller expects it */
+    }
+
+    const int rc = net_http_get_file(HTTP_REPLY_URL, HTTP_REPLY_DEST, NULL, result);
+
+    lev = lwip_core_lock();
+    if (reply_srv.conn != NULL) {
+        tcp_abort(reply_srv.conn);   /* also frees the port from TIME_WAIT */
+    }
+    (void)tcp_close(listener);
+    lwip_core_unlock(lev);
+    return rc;
+}
+
+static void check_reply_accepted(const char *reply)
+{
+    struct net_http_get_result result;
+    struct vfs_entry_info info;
+
+    TEST_ASSERT_EQUAL_INT(0, fetch_reply(reply, false, &result));
+    TEST_ASSERT_EQUAL_UINT32(200, result.http_status);
+    TEST_ASSERT_EQUAL_UINT32(strlen(HTTP_BODY), result.bytes_received);
+    TEST_ASSERT_EQUAL_INT(0, vfs_stat_path(HTTP_REPLY_DEST, &info));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("rm " HTTP_REPLY_DEST));
+}
+
+static void check_reply_refused(const char *reply)
+{
+    struct net_http_get_result result;
+    struct vfs_entry_info info;
+
+    TEST_ASSERT_EQUAL_INT(NET_E_GENERIC, fetch_reply(reply, true, &result));
+    TEST_ASSERT_EQUAL_INT(HTTPC_RESULT_ERR_SVR_RESP, result.httpc_result);
+    TEST_ASSERT_NOT_EQUAL(0, vfs_stat_path(HTTP_REPLY_DEST, &info));
+    TEST_ASSERT_NOT_EQUAL(0, vfs_stat_path(HTTP_REPLY_PART, &info));
+}
+
+#define SKIP_IF_NET_DOWN() do {                 \
+    if (!net_is_up()) {                         \
+        TEST_IGNORE_MESSAGE(NET_NOT_UP_SKIP);   \
+    }                                           \
+} while (0)
+
+static void test_http_reply_valid_is_stored(void)
+{
+    SKIP_IF_NET_DOWN();
+    check_reply_accepted("HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n" HTTP_BODY);
+    /* The longest fields that fit. */
+    check_reply_accepted("HTTP/1.1 000000200 OK\r\n"
+                         "Content-Length: 000000000000012\r\n\r\n" HTTP_BODY);
+    /* No reason phrase; the next space is in a header. */
+    check_reply_accepted("HTTP/1.1 200\r\nContent-Length: 12\r\n\r\n" HTTP_BODY);
+}
+
+static void test_http_malformed_status_line_is_refused(void)
+{
+    SKIP_IF_NET_DOWN();
+    check_reply_refused("HTTP/1.1 0000000200 OK\r\nContent-Length: 12\r\n\r\n" HTTP_BODY);
+}
+
+static void test_http_status_line_without_status_is_refused(void)
+{
+    SKIP_IF_NET_DOWN();
+    check_reply_refused("HTTP/1.1\r\nServer: 200 x\r\n\r\n" HTTP_BODY);
+}
+
+static void test_http_malformed_content_length_is_refused(void)
+{
+    SKIP_IF_NET_DOWN();
+    check_reply_refused("HTTP/1.1 200 OK\r\n"
+                        "Content-Length: 0000000000000012\r\n\r\n" HTTP_BODY);
+}
+
+static void test_http_content_length_out_of_range_is_refused(void)
+{
+    SKIP_IF_NET_DOWN();
+    check_reply_refused("HTTP/1.1 200 OK\r\n"
+                        "Content-Length: 4294967308\r\n\r\n" HTTP_BODY);
+}
+
+/* Header names in the body are data. */
+static void test_http_body_is_not_parsed_as_headers(void)
+{
+    struct net_http_get_result result;
+
+    SKIP_IF_NET_DOWN();
+    TEST_ASSERT_EQUAL_INT(0, fetch_reply("HTTP/1.1 200 OK\r\n\r\n"
+                                         "Content-Length: not a header\r\n",
+                                         false, &result));
+    TEST_ASSERT_EQUAL_UINT32(30, result.bytes_received);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("rm " HTTP_REPLY_DEST));
+}
+
 int test_suite_net_http(void)
 {
     UNITY_BEGIN();
@@ -171,6 +349,12 @@ int test_suite_net_http(void)
     RUN_TEST(test_http_shell_usage_and_validation);
     RUN_TEST(test_http_shell_requires_network_for_valid_request);
     RUN_TEST(test_http_shell_accepts_max_length_destination_path);
+    RUN_TEST(test_http_reply_valid_is_stored);
+    RUN_TEST(test_http_malformed_status_line_is_refused);
+    RUN_TEST(test_http_status_line_without_status_is_refused);
+    RUN_TEST(test_http_malformed_content_length_is_refused);
+    RUN_TEST(test_http_content_length_out_of_range_is_refused);
+    RUN_TEST(test_http_body_is_not_parsed_as_headers);
 
     return UNITY_END();
 }

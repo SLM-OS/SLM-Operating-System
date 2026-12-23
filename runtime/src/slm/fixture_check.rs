@@ -612,6 +612,9 @@ mod tests {
         let a = g.validate_for_inference().unwrap();
         assert_eq!(a.architecture, crate::slm::gguf::ArchKind::Llama);
         assert_eq!((a.head_dim, a.head_count, a.head_count_kv), (64, 4, 1));
+        // On a board its attention runs on the head dim 64 HMMA pair (#1488),
+        // so the fixture check there covers those kernels.
+        assert!(crate::slm::gpu_program::gqa_on_hmma(a.head_count, a.head_count_kv, a.head_dim));
         assert!(g.tensor("blk.0.attn_q.bias").is_none());
         assert!(g.tensor("output.weight").is_none());
         assert_eq!(g.tensor("token_embd.weight").unwrap().ggml_type, crate::slm::gguf::GgmlType::Q6_K);

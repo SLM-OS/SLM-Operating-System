@@ -65,7 +65,8 @@
  * call from an ISR — MRQs typically round-trip in well under 1 ms
  * (MRQ_PING is microseconds, MRQ_CLK/RESET/PG a few ms at most), but
  * the watchdog timeout is 100 ms and IRQs stay disabled for the full
- * critical section.
+ * critical section. The first call after a timeout can take 200 ms: it
+ * waits for the late reply (#1691), then for its own.
  */
 int bpmp_init(void);
 
@@ -96,7 +97,6 @@ int bpmp_clk_is_enabled(uint32_t clock_id, int *state_out);
  * clock BPMP set. Same return convention as bpmp_clk_enable.
  */
 #define BPMP_BWMGR_CLIENT_CPU_CLUSTER0 2u  /* TEGRA_ICC_BPMP_CPU_CLUSTER0 */
-#define BPMP_BWMGR_CLIENT_GPU 5u  /* TEGRA_ICC_BPMP_GPU */
 int bpmp_emc_floor_khz(uint32_t client_id, uint32_t floor_khz, uint64_t *rate_hz_out);
 
 /*

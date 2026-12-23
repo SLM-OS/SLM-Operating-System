@@ -24,10 +24,11 @@ a GGUF model (`docs/tutorials/slm-models.md`).
   `NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON`; default builds carry
   synthetic scheduler weights and no eviction models, which changes what the
   policy benches run (`docs/results.md`, "Build").
-- **Record the clocks.** On the Jetson, `cpu` prints each core's NDIV and MHz
-  and `clocks` prints the EMC and GPU rates and the EMC floor's drop counters.
-  Read both before and after a run: a figure without its clocks cannot be
-  compared with another.
+- **Fix and record the clocks.** On the Jetson, run `clocks fixed` before
+  measuring: otherwise the GPU and memory clocks are low while nothing runs, and
+  the scheduling and eviction policies on the GPU don't raise them. Read `clocks`
+  after the run too; it must still show 0 clock changes. `clocks auto` ends it.
+  A figure without its clocks cannot be compared with another.
 - **Record the commit and the board.** `docs/results.md` ties every figure to
   a manifest (image hash, board, clocks, command, date); a new measurement
   should carry the same.
@@ -159,7 +160,7 @@ Sizes per platform, from `kernel/include/config.h`:
 ## Checklist for a measurement
 
 1. Release build, flags recorded.
-2. Clocks read with `cpu` and `clocks` before and after (Jetson).
+2. `clocks fixed` before, and `clocks` read after with 0 clock changes (Jetson).
 3. One warm-up run discarded; at least five warm runs, and for SLM-OS at least
    three boots, before calling a figure a median (the rule `docs/results.md`
    uses).

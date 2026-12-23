@@ -1,0 +1,146 @@
+=== imx219 1797948735.43
+imx219
+slmos> 
+=== clocks auto 1797948735.47
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 13 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 1293 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks 1797948739.49
+clocks
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 13 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 1295 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== lua /mnt/files/camera_metrics.lua 20 imx219-0 1797948741.83
+lua /mnt/files/camera_metrics.lua 20 imx219-0
+metrics begin camera=imx219-0 n=20 reopen=no zeros=no reopen_n=5 bayer_frames=10
+metrics open phase=b2b ok=yes wall_us=327307
+metrics capture phase=b2b i=1 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=4 sof_ts=0x244d1124d40 eof_ts=0x244d2758500 wall_us=66597
+metrics capture phase=b2b i=2 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=6 sof_ts=0x244d50b5440 eof_ts=0x244d66e8c20 wall_us=66597
+metrics capture phase=b2b i=3 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=8 sof_ts=0x244d9045b40 eof_ts=0x244da679300 wall_us=66626
+metrics capture phase=b2b i=4 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=10 sof_ts=0x244dcfd6220 eof_ts=0x244de609a20 wall_us=66632
+metrics capture phase=b2b i=5 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=12 sof_ts=0x244e0f66920 eof_ts=0x244e259a120 wall_us=66631
+metrics capture phase=b2b i=6 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=14 sof_ts=0x244e4ef7040 eof_ts=0x244e652a860 wall_us=66624
+metrics capture phase=b2b i=7 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=16 sof_ts=0x244e8e87760 eof_ts=0x244ea4baf60 wall_us=66634
+metrics capture phase=b2b i=8 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=18 sof_ts=0x244ece17e60 eof_ts=0x244ee44b640 wall_us=66635
+metrics capture phase=b2b i=9 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=20 sof_ts=0x244f0da8540 eof_ts=0x244f23dbd20 wall_us=66621
+metrics capture phase=b2b i=10 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=22 sof_ts=0x244f4d38c40 eof_ts=0x244f636c480 wall_us=66623
+metrics capture phase=b2b i=11 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=24 sof_ts=0x244f8cc9380 eof_ts=0x244fa2fcb20 wall_us=66628
+metrics capture phase=b2b i=12 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=26 sof_ts=0x244fcc59a80 eof_ts=0x244fe28d280 wall_us=66634
+metrics capture phase=b2b i=13 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=28 sof_ts=0x24500bea160 eof_ts=0x2450221d960 wall_us=66612
+metrics capture phase=b2b i=14 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=30 sof_ts=0x24504b7a880 eof_ts=0x245061ae060 wall_us=66625
+metrics capture phase=b2b i=15 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=32 sof_ts=0x24508b0af80 eof_ts=0x2450a13e760 wall_us=66622
+metrics capture phase=b2b i=16 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=34 sof_ts=0x2450ca9b6a0 eof_ts=0x2450e0cee40 wall_us=66619
+metrics capture phase=b2b i=17 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=36 sof_ts=0x24510a2bda0 eof_ts=0x2451205f5a0 wall_us=66629
+metrics capture phase=b2b i=18 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=38 sof_ts=0x245149bc4c0 eof_ts=0x24515fefc80 wall_us=66622
+metrics capture phase=b2b i=19 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=40 sof_ts=0x2451894cba0 eof_ts=0x24519f80380 wall_us=66624
+metrics capture phase=b2b i=20 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=42 sof_ts=0x2451c8dd2a0 eof_ts=0x2451df10a80 wall_us=66621
+metrics summary phase=b2b n=20 success=20 status_hist=1:20 frame_id_monotonic=yes sof_eof_mean_ns=23279590 sof_eof_std_ns=40 sof_eof_mean_us=23279.6 sof_eof_std_us=0.0 sof_gap_mean_us=66651.9 capture_wall_mean_us=66623
+metrics bayer ch=R frames=10 mean=64.84 var=123.5 std=11.11 frame_mean_std=0.046 min=28 max=1023 hist=188493,316253,193,42,32,19,10,6,9,5,6,4,5,5,5,34
+metrics bayer ch=Gr frames=10 mean=64.35 var=83.2 std=9.12 frame_mean_std=0.028 min=28 max=1023 hist=206842,298083,81,26,21,11,6,4,5,3,3,4,3,3,2,24
+metrics bayer ch=Gb frames=10 mean=63.94 var=102.2 std=10.11 frame_mean_std=0.038 min=0 max=1023 hist=203203,301754,68,28,15,6,5,3,1,2,2,3,6,3,3,19
+metrics bayer ch=B frames=10 mean=63.69 var=80.6 std=8.98 frame_mean_std=0.047 min=0 max=1023 hist=215231,289799,37,11,5,4,3,2,2,3,4,1,2,1,1,14
+Lua error: [string "/mnt/files/camera_metrics.lua"]:304: attempt to call a nil value (field 'imx219_get_gain')
+Lua error: [string "/mnt/files/camera_metrics.lua"]:1: unexpected symbol near '/'
+Command returned error: -1
+slmos> 
+=== clocks 1797948741.88
+clocks
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 13 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 1296 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks fixed 1797948741.94
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 13 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 1296 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks 1797948745.95
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 13 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 1298 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== lua /mnt/files/camera_metrics.lua 20 imx219-0 1797948748.03
+lua /mnt/files/camera_metrics.lua 20 imx219-0
+metrics begin camera=imx219-0 n=20 reopen=no zeros=no reopen_n=5 bayer_frames=10
+metrics open phase=b2b ok=yes wall_us=61067
+metrics capture phase=b2b i=1 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=190 sof_ts=0x2464289dde0 eof_ts=0x24643ed13a0 wall_us=66637
+metrics capture phase=b2b i=2 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=192 sof_ts=0x2464682e500 eof_ts=0x24647e61a80 wall_us=66618
+metrics capture phase=b2b i=3 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=194 sof_ts=0x2464a7bebc0 eof_ts=0x2464bdf21a0 wall_us=66631
+metrics capture phase=b2b i=4 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=196 sof_ts=0x2464e74f300 eof_ts=0x2464fd828c0 wall_us=66632
+metrics capture phase=b2b i=5 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=198 sof_ts=0x246526dfa00 eof_ts=0x24653d13000 wall_us=66632
+metrics capture phase=b2b i=6 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=200 sof_ts=0x24656670140 eof_ts=0x24657ca3700 wall_us=66633
+metrics capture phase=b2b i=7 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=202 sof_ts=0x2465a600840 eof_ts=0x2465bc33e20 wall_us=66633
+metrics capture phase=b2b i=8 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=204 sof_ts=0x2465e590f60 eof_ts=0x2465fbc4540 wall_us=66633
+metrics capture phase=b2b i=9 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=206 sof_ts=0x24662521660 eof_ts=0x24663b54c40 wall_us=66632
+metrics capture phase=b2b i=10 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=208 sof_ts=0x246664b1dc0 eof_ts=0x24667ae53a0 wall_us=66635
+metrics capture phase=b2b i=11 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=210 sof_ts=0x2466a442480 eof_ts=0x2466ba75a80 wall_us=66630
+metrics capture phase=b2b i=12 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=212 sof_ts=0x2466e3d2be0 eof_ts=0x2466fa061a0 wall_us=66632
+metrics capture phase=b2b i=13 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=214 sof_ts=0x246723632e0 eof_ts=0x246739968e0 wall_us=66631
+metrics capture phase=b2b i=14 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=216 sof_ts=0x246762f3a00 eof_ts=0x24677927000 wall_us=66630
+metrics capture phase=b2b i=15 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=218 sof_ts=0x2467a284100 eof_ts=0x2467b8b76e0 wall_us=66628
+metrics capture phase=b2b i=16 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=220 sof_ts=0x2467e214820 eof_ts=0x2467f847e20 wall_us=66631
+metrics capture phase=b2b i=17 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=222 sof_ts=0x246821a4f60 eof_ts=0x246837d8500 wall_us=66630
+metrics capture phase=b2b i=18 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=224 sof_ts=0x24686135680 eof_ts=0x24687768c20 wall_us=66628
+metrics capture phase=b2b i=19 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=226 sof_ts=0x2468a0c5d80 eof_ts=0x2468b6f9340 wall_us=66629
+metrics capture phase=b2b i=20 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=228 sof_ts=0x2468e0564a0 eof_ts=0x2468f689aa0 wall_us=66627
+metrics summary phase=b2b n=20 success=20 status_hist=1:20 frame_id_monotonic=yes sof_eof_mean_ns=23279062 sof_eof_std_ns=38 sof_eof_mean_us=23279.1 sof_eof_std_us=0.0 sof_gap_mean_us=66651.9 capture_wall_mean_us=66631
+metrics bayer ch=R frames=10 mean=64.82 var=123.3 std=11.10 frame_mean_std=0.029 min=27 max=1023 hist=189784,314962,194,43,32,17,10,5,11,5,5,5,5,5,5,34
+metrics bayer ch=Gr frames=10 mean=64.35 var=83.0 std=9.11 frame_mean_std=0.035 min=28 max=1023 hist=206703,298220,82,27,21,11,5,6,5,2,3,4,4,2,2,23
+metrics bayer ch=Gb frames=10 mean=63.93 var=102.1 std=10.10 frame_mean_std=0.036 min=0 max=1023 hist=203870,301088,68,28,16,6,5,3,0,1,2,5,5,3,3,19
+metrics bayer ch=B frames=10 mean=63.65 var=80.5 std=8.97 frame_mean_std=0.036 min=0 max=1023 hist=217351,287679,36,11,5,4,3,2,2,4,4,1,2,0,1,14
+Lua error: [string "/mnt/files/camera_metrics.lua"]:304: attempt to call a nil value (field 'imx219_get_gain')
+Lua error: [string "/mnt/files/camera_metrics.lua"]:1: unexpected symbol near '/'
+Command returned error: -1
+slmos> 
+=== clocks 1797948748.04
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 13 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 1299 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks auto 1797948748.08
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high, about to be lowered; 0 inference(s) running, 13 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 1299 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 

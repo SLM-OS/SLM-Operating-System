@@ -1,0 +1,32 @@
+# start 2026-12-22T19:17:15Z  iperf3 -c 192.168.4.100 -t 20 -i 1 -u -b 700M -R
+Connecting to host 192.168.4.100, port 5201
+Reverse mode, remote host 192.168.4.100 is sending
+[  5] local 192.168.4.5 port 51339 connected to 192.168.4.100 port 5201
+[ ID] Interval           Transfer     Bitrate         Jitter    Lost/Total Datagrams
+[  5]   0.00-1.00   sec  83.5 MBytes   700 Mbits/sec  0.017 ms  0/60431 (0%)  
+[  5]   1.00-2.00   sec  83.5 MBytes   700 Mbits/sec  0.015 ms  0/60431 (0%)  
+[  5]   2.00-3.00   sec  83.4 MBytes   700 Mbits/sec  0.021 ms  0/60425 (0%)  
+[  5]   3.00-4.00   sec  83.4 MBytes   700 Mbits/sec  0.021 ms  0/60426 (0%)  
+[  5]   4.00-5.00   sec  83.4 MBytes   700 Mbits/sec  0.026 ms  0/60427 (0%)  
+[  5]   5.00-6.00   sec  83.4 MBytes   700 Mbits/sec  0.020 ms  0/60422 (0%)  
+[  5]   6.00-7.00   sec  83.4 MBytes   700 Mbits/sec  0.023 ms  0/60429 (0%)  
+[  5]   7.00-8.00   sec  83.4 MBytes   700 Mbits/sec  0.019 ms  0/60426 (0%)  
+[  5]   8.00-9.00   sec  83.5 MBytes   700 Mbits/sec  0.023 ms  0/60431 (0%)  
+[  5]   9.00-10.00  sec  83.4 MBytes   700 Mbits/sec  0.031 ms  0/60424 (0%)  
+[  5]  10.00-11.00  sec  83.4 MBytes   700 Mbits/sec  0.030 ms  0/60423 (0%)  
+[  5]  11.00-12.00  sec  83.5 MBytes   700 Mbits/sec  0.023 ms  0/60433 (0%)  
+[  5]  12.00-13.00  sec  83.4 MBytes   700 Mbits/sec  0.034 ms  0/60422 (0%)  
+[  5]  13.00-14.00  sec  83.4 MBytes   700 Mbits/sec  0.014 ms  0/60426 (0%)  
+[  5]  14.00-15.00  sec  83.4 MBytes   700 Mbits/sec  0.029 ms  0/60430 (0%)  
+[  5]  15.00-16.00  sec  83.4 MBytes   700 Mbits/sec  0.023 ms  0/60425 (0%)  
+[  5]  16.00-17.00  sec  83.4 MBytes   700 Mbits/sec  0.018 ms  0/60426 (0%)  
+[  5]  17.00-18.00  sec  83.4 MBytes   700 Mbits/sec  0.017 ms  0/60427 (0%)  
+[  5]  18.00-19.00  sec  83.4 MBytes   700 Mbits/sec  0.016 ms  0/60424 (0%)  
+[  5]  19.00-20.00  sec  83.5 MBytes   700 Mbits/sec  0.020 ms  0/60431 (0%)  
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Jitter    Lost/Total Datagrams
+[  5]   0.00-20.00  sec  1.63 GBytes   700 Mbits/sec  0.000 ms  0/1208559 (0%)  sender
+[  5]   0.00-20.00  sec  1.63 GBytes   700 Mbits/sec  0.020 ms  0/1208539 (0%)  receiver
+
+iperf Done.
+# rc=0 end 2026-12-22T19:17:35Z

@@ -1,0 +1,54 @@
+gqa_emu_test --hd 64 --only 'kv 4096 rows N ', one run per N, 2026-12-22
+gqa_emu_test: slm_gqa_hmma.cu, nhq 32 nhkv 8 hd 64, kv <= 4200
+  hmma_dec      kv 4096 rows 1 large           ulp max    0.51 mean 0.079 (ref -1.189e+00 got -1.189e+00) raw     2.29 abs 1.88e-03 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 4096 rows 1 large           ulp max    0.51 mean 0.079 (ref -1.189e+00 got -1.189e+00) raw     2.29 abs 1.88e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_dec_s16  kv 4096 rows 1 large           ulp max    0.51 mean 0.079 (ref -1.189e+00 got -1.189e+00) raw     2.29 abs 1.88e-03 over 0 nonfinite 0: PASS
+  hmma_dec/R    kv 4096 rows 1 large           ulp max    0.51 mean 0.079 (ref -1.189e+00 got -1.189e+00) raw     2.29 abs 1.88e-03 over 0 nonfinite 0: PASS
+  hmma_pf       kv 4096 rows 1 large           ulp max    0.51 mean 0.079 (ref -1.189e+00 got -1.189e+00) raw     2.29 abs 1.88e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 1 large           ulp max    1.21 mean 0.080 (ref +1.382e-03 got +1.400e-03) raw    19.29 abs 1.88e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf/SE    kv 4096 rows 1 large           ulp max    0.51 mean 0.079 (ref -1.189e+00 got -1.189e+00) raw     2.29 abs 1.88e-03 over 0 nonfinite 0: PASS
+  hmma_pf/RL    kv 4096 rows 1 large           ulp max    0.51 mean 0.079 (ref -1.189e+00 got -1.189e+00) raw     2.29 abs 1.88e-03 over 0 nonfinite 0: PASS
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 8 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 4 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: 0 of 8 checks failed (458752 mma emulated)
+gqa_emu_test: slm_gqa_hmma.cu, nhq 32 nhkv 8 hd 64, kv <= 4200
+  hmma_dec      kv 4096 rows 2 normal          ulp max    0.51 mean 0.236 (ref +1.856e-02 got +1.855e-02) raw     1.90 abs 4.56e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 4096 rows 2 normal          ulp max    3.09 mean 0.375 (ref +2.057e-02 got +2.052e-02) raw   121.36 abs 4.56e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_dec_s16  kv 4096 rows 2 normal          ulp max    0.51 mean 0.236 (ref +1.856e-02 got +1.855e-02) raw     1.90 abs 4.56e-04 over 0 nonfinite 0: PASS
+  hmma_dec/R    kv 4096 rows 2 normal          ulp max    0.51 mean 0.236 (ref +1.856e-02 got +1.855e-02) raw     1.90 abs 4.56e-04 over 0 nonfinite 0: PASS
+  hmma_pf       kv 4096 rows 2 normal          ulp max    0.50 mean 0.236 (ref +1.483e-01 got +1.482e-01) raw     2.16 abs 4.56e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 2 normal          ulp max    5.63 mean 0.465 (ref -1.862e-02 got -1.871e-02) raw   164.10 abs 4.56e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf/SE    kv 4096 rows 2 normal          ulp max    0.50 mean 0.236 (ref +1.483e-01 got +1.482e-01) raw     2.16 abs 4.56e-04 over 0 nonfinite 0: PASS
+  hmma_pf/RL    kv 4096 rows 2 normal          ulp max    0.50 mean 0.236 (ref +1.483e-01 got +1.482e-01) raw     2.16 abs 4.56e-04 over 0 nonfinite 0: PASS
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 8 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 4 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: 0 of 8 checks failed (458752 mma emulated)
+gqa_emu_test: slm_gqa_hmma.cu, nhq 32 nhkv 8 hd 64, kv <= 4200
+  hmma_pf       kv 4096 rows 9 opcheck         ulp max    0.50 mean 0.249 (ref +1.900e+00 got +1.900e+00) raw     0.50 abs 9.77e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 9 opcheck         ulp max    0.57 mean 0.250 (ref +1.988e+00 got +1.987e+00) raw     0.57 abs 1.03e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf/SE    kv 4096 rows 9 opcheck         ulp max    0.50 mean 0.249 (ref +1.900e+00 got +1.900e+00) raw     0.50 abs 9.77e-04 over 0 nonfinite 0: PASS
+  hmma_pf/RL    kv 4096 rows 9 opcheck         ulp max    0.50 mean 0.249 (ref +1.900e+00 got +1.900e+00) raw     0.50 abs 9.77e-04 over 0 nonfinite 0: PASS
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 8 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 4 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: 0 of 4 checks failed (540672 mma emulated)
+gqa_emu_test: slm_gqa_hmma.cu, nhq 32 nhkv 8 hd 64, kv <= 4200
+  hmma_pf       kv 4096 rows 63 flat           ulp max    0.50 mean 0.198 (ref +2.639e-02 got +2.640e-02) raw     0.90 abs 4.88e-05 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 63 flat           ulp max    2.07 mean 0.340 (ref +3.125e-02 got +3.128e-02) raw   280.84 abs 4.91e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf/SE    kv 4096 rows 63 flat           ulp max    0.50 mean 0.198 (ref +2.639e-02 got +2.640e-02) raw     0.90 abs 4.88e-05 over 0 nonfinite 0: PASS
+  hmma_pf/RL    kv 4096 rows 63 flat           ulp max    0.50 mean 0.198 (ref +2.639e-02 got +2.640e-02) raw     0.90 abs 4.88e-05 over 0 nonfinite 0: PASS
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 8 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 4 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: 0 of 4 checks failed (2868800 mma emulated)
+gqa_emu_test: slm_gqa_hmma.cu, nhq 32 nhkv 8 hd 64, kv <= 4200
+  hmma_pf       kv 4096 rows 64 large          ulp max    3.43 mean 0.094 (ref +5.824e-03 got +5.772e-03) raw    39.26 abs 1.95e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 64 large          ulp max   37.65 mean 0.103 (ref +2.557e-02 got +2.499e-02) raw   201.73 abs 2.04e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf/SE    kv 4096 rows 64 large          ulp max    3.43 mean 0.094 (ref +5.824e-03 got +5.772e-03) raw    39.26 abs 1.95e-03 over 0 nonfinite 0: PASS
+  hmma_pf/RL    kv 4096 rows 64 large          ulp max    3.43 mean 0.094 (ref +5.824e-03 got +5.772e-03) raw    39.26 abs 1.95e-03 over 0 nonfinite 0: PASS
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 8 nhkv 8 hd 64, kv <= 600
+gqa_emu_test: slm_gqa_hmma.cu, nhq 4 nhkv 1 hd 64, kv <= 600
+gqa_emu_test: 0 of 4 checks failed (2866688 mma emulated)

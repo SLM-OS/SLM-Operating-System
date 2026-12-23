@@ -1,0 +1,35 @@
+===== 2026-12-22T19:50:22Z cmd: slm list
+slm list
+Loaded SLMs (2):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+  1    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+slmos> 
+===== end (295 B, 0.0 s, prompt)
+===== 2026-12-22T19:50:22Z cmd: thermal
+thermal
+thermal (C): cpu=49.7 gpu=51.6 soc0=49.6 soc1=49.0 soc2=49.4 tj=51.2
+slmos> 
+===== end (86 B, 0.0 s, prompt)
+===== 2026-12-22T19:50:22Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 981 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (245 B, 0.0 s, prompt)
+===== 2026-12-22T19:50:22Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222170615, sha 58acead1)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)
+===== 2026-12-22T19:50:22Z cmd: nvgpu cold recover status
+nvgpu cold recover status
+recoveries: 1, channel up, epoch 1
+  0: epoch 1 why 1 level 2 rc 0 (L1 -10 L2 0) latched 1 probe_fail 0, 1594465 us after the failure, CHRAM 0x000008ce->0x000000c6 eng0 0x80012001 pbdma 0x00012001/0x00000000 GR 0x00200001 intr 0x00100000 exc 0x00000000 FECS 0x00000004/0x00000000 fault 0x00000000/0x0010408c @0x0d90c002
+slmos> 
+===== end (356 B, 0.0 s, prompt)
