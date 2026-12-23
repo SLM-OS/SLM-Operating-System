@@ -259,11 +259,15 @@ static void free_mount(struct lfs_mount *mnt)
 /* Encode/decode a handle as (index | generation << 16). The caller
  * sees a plain int; the generation component guards against stale
  * references after a close + reopen cycle that reuses the same pool
- * slot. The 16-bit generation wraps after 65536 close/reopen cycles
- * on the same slot — acceptable for any realistic workload. */
+ * slot. Only 15 bits of the generation go in: bit 31 would make the
+ * handle negative, which callers read as an error (#1707). A stale
+ * handle matches again only after exactly 32768 reuses of its slot,
+ * or a multiple of that. */
+#define HANDLE_GEN_MASK 0x7FFFu
+
 static int encode_file_handle(int idx, uint32_t gen)
 {
-    return (int)((gen & 0xFFFFu) << 16 | (idx & 0xFFFF));
+    return (int)((gen & HANDLE_GEN_MASK) << 16 | (idx & 0xFFFF));
 }
 
 static int decode_file_index(int handle) { return handle & 0xFFFF; }
@@ -274,13 +278,13 @@ static int validate_file_handle(struct lfs_mount *mnt, int handle)
     int idx = decode_file_index(handle);
     if (idx < 0 || idx >= LFS_SLM_MAX_FILES) return -1;
     if (!mnt->files[idx].in_use) return -1;
-    if ((mnt->files[idx].generation & 0xFFFF) != decode_file_gen(handle)) return -1;
+    if ((mnt->files[idx].generation & HANDLE_GEN_MASK) != decode_file_gen(handle)) return -1;
     return idx;
 }
 
 static int encode_dir_handle(int idx, uint32_t gen)
 {
-    return (int)((gen & 0xFFFFu) << 16 | (idx & 0xFFFF));
+    return (int)((gen & HANDLE_GEN_MASK) << 16 | (idx & 0xFFFF));
 }
 
 static int decode_dir_index(int handle) { return handle & 0xFFFF; }
@@ -291,7 +295,7 @@ static int validate_dir_handle(struct lfs_mount *mnt, int handle)
     int idx = decode_dir_index(handle);
     if (idx < 0 || idx >= LFS_SLM_MAX_DIRS) return -1;
     if (!mnt->dirs[idx].in_use) return -1;
-    if ((mnt->dirs[idx].generation & 0xFFFF) != decode_dir_gen(handle)) return -1;
+    if ((mnt->dirs[idx].generation & HANDLE_GEN_MASK) != decode_dir_gen(handle)) return -1;
     return idx;
 }
 
@@ -604,6 +608,16 @@ void littlefs_hold_for_test(struct lfs_mount *mnt, bool hold)
         (void)mnt_lock(mnt);
     } else {
         mnt_unlock(mnt);
+    }
+}
+
+void littlefs_set_generation_for_test(struct lfs_mount *mnt, uint32_t generation)
+{
+    for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
+        mnt->files[i].generation = generation;
+    }
+    for (int i = 0; i < LFS_SLM_MAX_DIRS; i++) {
+        mnt->dirs[i].generation = generation;
     }
 }
 #endif
@@ -935,6 +949,76 @@ int littlefs_stat_path(struct lfs_mount *mnt, const char *path,
     return err;
 }
 
+/* The next name in path that lfs_dir_find() would look up, with its length in
+ * *len: 0 at the end. It must skip what lfs_dir_find() skips: slashes, ".",
+ * and a name that a later ".." cancels. */
+static const char *path_next_name(const char *path, size_t *len)
+{
+    for (;;) {
+        path += strspn(path, "/");
+        *len = strcspn(path, "/");
+        if ((*len == 1 && path[0] == '.') ||
+            (*len == 2 && path[0] == '.' && path[1] == '.')) {
+            path += *len;
+            continue;
+        }
+
+        const char *rest = path + *len;
+        int depth = 1;
+        while (depth > 0) {
+            rest += strspn(rest, "/");
+            const size_t n = strcspn(rest, "/");
+            if (n == 0) {
+                return path;
+            }
+            depth += (n == 2 && rest[0] == '.' && rest[1] == '.') ? -1 : 1;
+            rest += n;
+        }
+        path = rest;
+    }
+}
+
+/* True when path names something below dir, however the two are spelled.
+ * LittleFS has no links, so the names decide it. */
+static bool path_is_below(const char *path, const char *dir)
+{
+    for (;;) {
+        size_t path_len;
+        size_t dir_len;
+        path = path_next_name(path, &path_len);
+        dir = path_next_name(dir, &dir_len);
+        if (dir_len == 0) {
+            return path_len != 0;
+        }
+        if (path_len != dir_len || strncmp(path, dir, dir_len) != 0) {
+            return false;
+        }
+        path += path_len;
+        dir += dir_len;
+    }
+}
+
+/* lfs_rename() does not check for a directory moved into itself: it returns 0
+ * and the directory is no longer reachable from the root (#1690). */
+static int rename_locked(struct lfs_mount *mnt,
+                         const char *oldpath, const char *newpath)
+{
+    if (mnt->frozen) {
+        return LITTLEFS_ERR_FROZEN;
+    }
+    if (path_is_below(newpath, oldpath)) {
+        struct lfs_info info;
+        const int err = lfs_stat(&mnt->lfs, oldpath, &info);
+        if (err) {
+            return err;
+        }
+        if (info.type == LFS_TYPE_DIR) {
+            return LFS_ERR_INVAL;
+        }
+    }
+    return lfs_rename(&mnt->lfs, oldpath, newpath);
+}
+
 int littlefs_rename(struct lfs_mount *mnt,
                     const char *oldpath, const char *newpath)
 {
@@ -945,8 +1029,7 @@ int littlefs_rename(struct lfs_mount *mnt,
     if (!mnt_lock(mnt)) {
         return LFS_ERR_INVAL;
     }
-    int err = mnt->frozen ? LITTLEFS_ERR_FROZEN
-            : lfs_rename(&mnt->lfs, oldpath, newpath);
+    int err = rename_locked(mnt, oldpath, newpath);
     mnt_unlock(mnt);
 
     return err;

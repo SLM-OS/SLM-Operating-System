@@ -694,6 +694,12 @@ mod test_ffi_stubs {
     #[no_mangle]
     pub extern "C" fn cpu_boost_end(_token: u32) {}
 
+    /// Host stub: `SLM_DEFAULT_THREADS` of a host build.
+    #[no_mangle]
+    pub extern "C" fn slm_default_threads() -> u32 {
+        4
+    }
+
     /// Host stubs for kill-deferred sections (#1636): nothing kills a host
     /// test thread.
     #[no_mangle]
@@ -7309,8 +7315,7 @@ const _: () = assert!(core::mem::size_of::<SlmStatsC>() == 32);
 pub struct SlmSessionInfoC {
     /// `SLM_GPU_*`: what `--gpu` asked for.
     pub gpu_mode: u32,
-    /// What `--threads` asked for. Stored; the forward path doesn't use
-    /// it until the worker pool lands.
+    /// What `--threads` asked for. A step uses at most the CPUs there are.
     pub threads: u32,
     /// Ops the tier table currently sends to the GPU; 0 under `--gpu cpu`.
     pub gpu_ops: u32,

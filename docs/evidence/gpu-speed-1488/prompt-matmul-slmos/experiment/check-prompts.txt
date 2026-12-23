@@ -1,0 +1,18 @@
+prompts-qwen.txt
+  off       L512 n=3 first token [445, 442, 442] decode median runs 2+ 61.871 texts [('11c9968c565a', '113', 'eos')]
+  off       p1   n=6 first token [63, 63, 63, 63, 63, 63] decode median runs 2+ 62.637 texts [('d30e2f934a77', '256', 'max')]
+  smcfg-all L512 n=3 first token [366, 366, 365] decode median runs 2+ 61.865 texts [('11c9968c565a', '113', 'eos')]
+  smcfg-all p1   n=6 first token [54, 54, 54, 54, 54, 54] decode median runs 2+ 62.630 texts [('d30e2f934a77', '256', 'max')]
+  off       L512 n=3 first token [443, 443, 442] decode median runs 2+ 61.855 texts [('11c9968c565a', '113', 'eos')]
+  off       p1   n=6 first token [63, 63, 63, 63, 63, 63] decode median runs 2+ 62.622 texts [('d30e2f934a77', '256', 'max')]
+  smcfg-all L512 n=3 first token [366, 366, 366] decode median runs 2+ 61.871 texts [('11c9968c565a', '113', 'eos')]
+  smcfg-all p1   n=6 first token [54, 54, 54, 54, 54, 54] decode median runs 2+ 62.617 texts [('d30e2f934a77', '256', 'max')]
+prompts-llama.txt
+  off       L512 n=3 first token [276, 275, 275] decode median runs 2+ 79.238 texts [('8d397a54504c', '177', 'eos')]
+  off       p1   n=6 first token [62, 62, 62, 62, 62, 62] decode median runs 2+ 80.073 texts [('29cd0f4c4f51', '256', 'max')]
+  smcfg-all L512 n=3 first token [230, 229, 229] decode median runs 2+ 79.256 texts [('8d397a54504c', '177', 'eos')]
+  smcfg-all p1   n=6 first token [56, 57, 57, 57, 57, 57] decode median runs 2+ 80.069 texts [('29cd0f4c4f51', '256', 'max')]
+  off       L512 n=3 first token [276, 275, 275] decode median runs 2+ 79.226 texts [('8d397a54504c', '177', 'eos')]
+  off       p1   n=6 first token [62, 62, 62, 62, 62, 62] decode median runs 2+ 80.053 texts [('29cd0f4c4f51', '256', 'max')]
+  smcfg-all L512 n=3 first token [230, 229, 229] decode median runs 2+ 79.236 texts [('8d397a54504c', '177', 'eos')]
+  smcfg-all p1   n=6 first token [56, 57, 57, 57, 57, 57] decode median runs 2+ 80.064 texts [('29cd0f4c4f51', '256', 'max')]

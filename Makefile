@@ -1041,6 +1041,14 @@ test-jetson-uefi-layout:
 test-gqa-emu:
 	@bash scripts/cuda/harness/gqa-emu-test.sh $(GQA_EMU_ARGS)
 
+# The 16-row prefill matmuls (#1166, scripts/cuda/slm/slm_mm_bs16.cu), the same
+# way: lane by lane against the exact reference, 28 mutants that must fail, and
+# the cubin's launch rules with nvcc. Several minutes on an idle host;
+# MM_BS16_EMU_ARGS=--full adds the models' full shapes.
+.PHONY: test-mm-bs16-emu
+test-mm-bs16-emu:
+	@bash scripts/cuda/harness/mm-bs16-emu-test.sh $(MM_BS16_EMU_ARGS)
+
 # The one-row Q6_K matmul for large N (#1488, scripts/cuda/slm/slm_mm_b1s.cu),
 # checked the same way: lane by lane on the host against the exact reference,
 # five deliberate mutants must fail, and with nvcc the cubin must be launchable
@@ -1244,9 +1252,18 @@ test-falcon: $(HOST_TEST_DIR)/test_falcon
 # Note -DENABLE_GA10B_FIRMWARE=1: switches the firmware accessor's
 # compile-time guard to the "embedded" branch so it references the
 # inline-asm symbols the test TU provides.
+#
+# The SLM kernel table is generated as the kernel build does it, so the test
+# of the launch descriptors covers every kernel in the manifest.
 GA10B_HOST_TEST_DIR := $(abspath $(BUILD_DIR)/host-tools)
+GA10B_HOST_GEN := $(GA10B_HOST_TEST_DIR)/generated/slm_kernels_gen.h
+$(GA10B_HOST_GEN): scripts/cuda/gen-slm-kernel-table.py scripts/cuda/slm/MANIFEST.json
+	@mkdir -p $(@D)
+	@python3 scripts/cuda/gen-slm-kernel-table.py scripts/cuda/slm/MANIFEST.json $@
+$(GA10B_HOST_TEST_DIR)/obj/test_ga10b_bringup/host-tools/gsp-harness/test_ga10b_bringup.o: $(GA10B_HOST_GEN)
 $(eval $(call host_c_test,test_ga10b_bringup,$(GA10B_HOST_TEST_DIR),\
     $(CC) -std=c11 -Wall -Wextra -O2 -g -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
+    -I$(dir $(GA10B_HOST_GEN)) \
     -D_GNU_SOURCE -DSLM_HOST_HARNESS=1 -DENABLE_GA10B_FIRMWARE=1,\
     host-tools/gsp-harness/test_ga10b_bringup.c kernel/gpu/nvidia/ga10b_bringup.c \
     kernel/gpu/nvidia/ga10b_qmd.c kernel/gpu/nvidia/ga10b_prog.c \
@@ -2560,6 +2577,7 @@ help:
 	@echo "  jetson-real-golden    Jetson image with the real-model golden for \`slm golden\` (#1165)"
 	@echo "  slm-real-golden-host  The real-model golden on the host (needs the 1.1 GB GGUF)"
 	@echo "  test-gqa-emu          HMMA GQA kernel lane by lane on the host, plus mutants (GQA_EMU_ARGS=--quick)"
+	@echo "  test-mm-bs16-emu      16-row prefill matmuls the same way (MM_BS16_EMU_ARGS=--full)"
 	@echo ""
 	@echo "Utility targets:"
 	@echo "  info           Show build configuration"

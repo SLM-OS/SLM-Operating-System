@@ -1,0 +1,22 @@
+warm clocks start ok
+warm clocks p1 before ok
+warm 1 56 60.895 256 48.7 53.2
+warm 2 55 60.891 256 52.8 54.1
+warm 3 55 60.884 256 54.0 56.1
+warm 4 55 60.883 256 55.6 56.9
+warm 5 55 60.885 256 56.5 57.6
+warm 6 55 60.881 256 57.3 58.2
+warm 7 55 60.88 256 58.1 59.2
+warm 8 55 60.887 256 58.9 59.9
+warm 9 55 60.876 256 59.8 60.9
+warm 10 55 60.874 256 60.1 60.3
+warm 11 55 60.872 256 60.5 62.0
+warm 12 55 60.869 256 61.7 62.0
+warm 13 55 60.869 256 61.2 62.7
+warm 14 55 60.867 256 62.4 62.6
+warm 15 55 60.868 256 62.4 63.3
+warm clocks p1 after ok
+outcheck PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15559 us/token
+warm clocks end ok
+warm: median of runs 2-6 60.884 tok/s clocks matched
+warm: run 1 60.895, run 15 60.868 tok/s, change -0.04 %

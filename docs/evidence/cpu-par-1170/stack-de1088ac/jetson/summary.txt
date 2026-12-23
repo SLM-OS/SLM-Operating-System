@@ -1,0 +1,127 @@
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223020301, sha de1088ac)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+    -0.05 s after boot: asks 729 729 729 729 729 729 | ran 729 729 729 729 729 729 | emc 204 gpu 306 | load 0 0 0 0 0 0 | clocks lowered | no inference, no model load and no busy CPU | hold 0
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+before: down after 1.1 s of waiting
+    +0.00 s before: asks 729 729 729 729 729 729 | ran 729 729 729 729 729 729 | emc 204 gpu 306 | load 4 0 0 0 0 0 | clocks lowered | no inference, no model load and no busy CPU | hold 0
+    +0.00 s during: asks 1728 1728 1728 1728 1728 1728 | ran 729 1689 1727 1727 1727 1728 | emc 3199 gpu 1020 | load 4 0 0 0 0 0 | clocks lowered | no inference, no model load and no busy CPU | hold 0
+    +0.57 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1727 1727 1728 | emc 3199 gpu 1020 | load 80 75 75 75 0 3 | clocks high | 1 inference(s) running | hold 0
+    +1.15 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1728 1728 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +1.72 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1728 1727 1728 1728 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +2.34 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1727 1727 1728 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +3.00 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1728 1728 1728 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +3.61 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1727 1727 1728 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +4.19 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1727 1727 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +4.77 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1728 1727 1727 1728 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +5.35 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1727 1727 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +5.93 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1727 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +6.51 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1727 1728 1727 | emc 3199 gpu 1020 | load 100 98 98 98 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +7.09 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1727 1728 1728 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +7.68 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1727 1727 1728 1727 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +8.26 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1727 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +8.85 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1728 1727 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+    +9.43 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1727 1728 1728 | emc 3199 gpu 1020 | load 100 98 98 98 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +10.00 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1728 1727 1727 | emc 3199 gpu 1020 | load 100 98 98 98 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +10.58 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1728 1728 1727 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +11.22 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1728 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +11.85 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1728 1727 1727 1728 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +12.44 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1728 1727 1727 1728 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +13.03 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1728 1727 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +13.65 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1727 1728 1728 1727 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +14.28 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1727 1727 1727 1727 | emc 3199 gpu 1020 | load 100 98 98 98 2 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +14.86 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1727 1727 1727 1727 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +15.49 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1728 1728 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +16.07 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1728 1727 1727 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +16.66 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1728 1728 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +17.25 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1728 1728 1727 1727 | emc 3199 gpu 1020 | load 100 98 98 98 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +17.88 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1727 1728 1727 1728 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +18.45 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1728 1728 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+   +19.02 s during: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1728 1728 1727 1727 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | clocks high | 1 inference(s) running; busy CPU: 0 1 2 3 | hold 1000
+prompt with polling: (9.975, 6385, 19117, 128) took 19.13 s; the lines below count from its end
+    +0.47 s after: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1727 1728 1727 1727 | emc 3199 gpu 1020 | load 25 20 20 20 0 0 | clocks high | busy CPU: 0 1 2 3 (CPU and EMC only) | hold 1000
+    +0.78 s after: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1727 1728 1728 | emc 3199 gpu 1020 | load 25 20 20 20 0 0 | clocks high | busy CPU: 0 1 2 3 (CPU and EMC only) | hold 1000
+    +1.09 s after: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1728 1727 1727 1727 1727 | emc 3199 gpu 306 | load 9 0 0 0 0 0 | clocks high until the hold ends | hold after an inference, a model load or a busy CPU | hold 1000
+    +1.40 s after: asks 1728 1728 1728 1728 1728 1728 | ran 1727 1728 1727 1727 1728 1728 | emc 3199 gpu 306 | load 9 0 0 0 0 0 | clocks high until the hold ends | hold after an inference, a model load or a busy CPU | hold 1000
+    +1.71 s after: asks 729 729 729 729 729 729 | ran 729 729 729 729 729 729 | emc 665 gpu 306 | load 7 2 2 2 0 0 | clocks lowered | no inference, no model load and no busy CPU | hold 1000
+    +2.02 s after: asks 729 729 729 729 729 729 | ran 729 729 729 729 729 729 | emc 665 gpu 306 | load 4 0 0 0 0 1 | clocks lowered | no inference, no model load and no busy CPU | hold 1000
+    +2.33 s after: asks 729 729 729 729 729 729 | ran 729 729 729 729 729 729 | emc 204 gpu 306 | load 4 0 0 0 0 1 | clocks lowered | no inference, no model load and no busy CPU | hold 1000
+after: DOWN at 2.33 s
+slm threads
+workers  : 3 alive, 3 asleep, up to 6 CPUs per step, wait=spin
+steps    : 191 threaded, 0 found the pool taken, 19018589 us in all
+loops    : 42835 shared, 272 posts taken back, 0 redone, 60710 us waiting for workers
+tasks    : 3 created, 0 failed, 697 wakes, 0 naps, 0 pools reclaimed
+caller   : 3096954 chunks
+CPU 1    : 3016183 chunks, 17899266 us working, 1047356 us waiting awake
+CPU 2    : 2990653 chunks, 17897300 us working, 1046771 us waiting awake
+CPU 3    : 2992444 chunks, 17899225 us working, 1046920 us waiting awake
+slmos> 
+prompt without polling: (10.045, 6343, 18986, 128) same text | starts with the old 64-token text: True
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 6 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 89 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+    -0.07 s 1 threads, discarded request: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1728 1728 1727 1728 1727 | emc 3199 gpu 1020 | load 100 0 0 0 0 0 | holding the clocks high | `clocks fixed` was given | hold 1000
+1 threads: tok/s [3.353, 3.353, 3.354] mean 3.353 ttft ms [18978, 18983, 18976] tokens 64, text as on 2026-12-22: [True, True, True, True]
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+    -0.08 s 4 threads, discarded request: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1727 1728 1728 | emc 3199 gpu 1020 | load 100 99 99 99 0 0 | holding the clocks high | `clocks fixed` was given | hold 1000
+4 threads: tok/s [10.066, 10.066, 10.066] mean 10.066 ttft ms [6339, 6338, 6338] tokens 64, text as on 2026-12-22: [True, True, True, True]
+[slm] session=0 backend=CPU(--gpu cpu) threads=6 sampler=greedy ctx=4096 seed=1
+    -0.31 s 6 threads, discarded request: asks 1728 1728 1728 1728 1728 1728 | ran 1728 1727 1727 1727 1728 1727 | emc 3199 gpu 1020 | load 100 99 99 99 99 99 | holding the clocks high | `clocks fixed` was given | hold 1000
+6 threads: tok/s [14.822, 14.821, 14.822] mean 14.822 ttft ms [4295, 4295, 4296] tokens 64, text as on 2026-12-22: [True, True, True, True]
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+    -0.27 s GPU program, discarded request: asks 1728 1728 1728 1728 1728 1728 | ran 1726 1727 1726 1726 1726 1727 | emc 3199 gpu 1020 | load 100 0 0 0 0 0 | holding the clocks high | `clocks fixed` was given | hold 1000
+GPU program: tok/s [62.875, 62.863, 62.877] mean 62.872 ttft ms [68, 68, 68] tokens 64, text as on 2026-12-22: [True, True, True, True]
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15291 us/token
+slmos> 
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+stop in prefill -> m] ttft=0 ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=stopped | [slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one | slmos> 
+  prompt after it: same text
+stop in decode -> 39 ms  decode=10.075 tok/s  total=8622 ms tokens=24 bytes=143 stop=stopped | [slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one | slmos> 
+  prompt after it: same text
+kill in prefill ->  happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\\n<|im_start|>assistant\\n"\r\n'
+  prompt after it: same text
+kill in decode -> m_start|>assistant\\n"\r\nVirtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means'
+  prompt after it: same text
+slm threads
+workers  : 5 alive, 5 asleep, up to 6 CPUs per step, wait=spin
+steps    : 1109 threaded, 0 found the pool taken, 97302057 us in all
+loops    : 247985 shared, 13 posts taken back, 0 redone, 365608 us waiting for workers
+tasks    : 0 created, 0 failed, 4089 wakes, 0 naps, 0 pools reclaimed
+caller   : 15632792 chunks
+CPU 1    : 15281022 chunks, 91457811 us working, 5769282 us waiting awake
+CPU 2    : 15155393 chunks, 91447240 us working, 5778249 us waiting awake
+CPU 3    : 15174155 chunks, 91451767 us working, 5771401 us waiting awake
+CPU 4    : 4495427 chunks, 23148591 us working, 2272944 us waiting awake
+CPU 5    : 4492457 chunks, 23137915 us working, 2284810 us waiting awake
+slmos> 
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 41 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 1 2 3 (CPU and EMC only)
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 270 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+auto again: down after 2.2 s
+    +0.00 s auto again: asks 729 729 729 729 729 729 | ran 729 729 729 729 729 729 | emc 204 gpu 306 | load 4 0 0 0 0 2 | clocks lowered | no inference, no model load and no busy CPU | hold 1000
+highest temperature 57.0
+DONE

@@ -7,13 +7,13 @@ engineering measurements behind the ADR. Shell verbs and the board checks are in
 the GPU up and submits work is in [`../gpu.md`](../gpu.md).
 
 **Current figures are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson)**
-(D1, the 2026-12-06/07 benchmark campaign, jetson-nano-1). Qwen2.5-1.5B
-decodes at 53.92 tok/s on the GPU program (median of 21 runs over 3 boots)
-against 45.26 for llama-server (llama.cpp `1579b025`, CUDA 12.6, all layers on
-the GPU, stock settings, median of 5), for a 64-token prompt with 256 greedy
-tokens, the same GGUF file and identical clocks (MAXN_SUPER plus
-`jetson_clocks`: GPU 1020 MHz, memory 3199 MHz). Its first token is slower:
-76 ms against 52.4 ms. Every other figure on this page is engineering
+(jetson-nano-2, 2026-12-22/23, five cold boots per side). After a short prompt
+the GPU program decodes Qwen2.5-1.5B at 62.63 tok/s and Llama-3.2-1B at 80.08,
+against 45.10 and 67.35 for llama-server (llama.cpp `1579b025`, CUDA 12.6, all
+layers on the GPU, stock settings), with 256 greedy tokens, the same GGUF files
+and identical clocks (MAXN_SUPER plus `jetson_clocks`: GPU 1020 MHz, memory
+3199 MHz). Its first token is slower: 55 ms against 52.6 ms on Qwen, 56 ms
+against 41.4 ms on Llama. Every other figure on this page is engineering
 history: a dated measurement on an older build, kept for the decision it
 supported.
 
@@ -165,7 +165,8 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 
 | Op | Decode (1 row) | Prefill, up to 8 rows | Prefill, 9 to 64 rows |
 |---|---|---|---|
-| Q4_K / Q6_K matmul, N above 256 | `_b1`; Q6_K with N of 1024 and more: `_b1s` | `_b8` | `_bs` (x in shared memory, grid ceil(N/120), block 32x8) |
+| Q6_K matmul, N above 256 | `_b1`; with N of 1024 and more: `_b1s` | `_b8` | `_bs16` (x in shared memory, grid ceil(N/(16 nw)), block 32 x nw, nw = ceil(N/256) within 4 to 8) |
+| Q4_K matmul, N above 256 | `_b1` | `_b8` | `_ahead` (x and weights in shared memory, grid ceil(N/128), block 32x8); `_bs` if the weights are not 16-byte aligned |
 | Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
@@ -188,9 +189,180 @@ the prompt's: decode is 0.1 to 0.5 % faster (table above). `scripts/cuda/harness
 under JetPack at these and larger sizes, against the CPU reference and against
 the kernels they replace, with three mutants that must fail.
 
-The `_bs` kernels use 104 (Q4_K) and 118 (Q6_K) registers and 16 KB of
-shared memory. x must be 16-byte aligned. Shaders come from
-`make oplib-shaders` with host CUDA 12.0.
+x must be 16-byte aligned. Shaders come from `make oplib-shaders` with host
+CUDA 12.0. When the operator library in use is older than a kernel in this
+table, the program takes that kernel's predecessor (`slm_gqa_w8`, `_b1`, `_bs`) and
+prints one line per session for each kind (`older_sass` in `kernel/gpu/slm_prog.c`).
+
+### Prefill matmuls with 16 rows per tile (#1166)
+
+`scripts/cuda/slm/slm_mm_bs16.cu` holds two prefill matmuls that replace those
+of `slm_mm_bs.cu`: `slm_mm_q4k_hmma_ahead` and `slm_mm_q6k_hmma_bs16`. A weight
+is `scale * n - offset`, one scale and offset per sub-block, so every output
+needs the sum of x over each sub-block. `_bs` spends one of the 16 rows of its
+weight tile on a row of ones, and all 8 warps of a CTA compute the same sums
+again. In both new kernels:
+
+- the warp that loads an x tile computes its sub-block means once per CTA and
+  leaves them in shared memory;
+- the offsets of a 256-element block are applied together after it, by one
+  mma (Q4_K) or two (Q6_K) whose 16 columns are sub-blocks;
+- the freed tile row holds a weight row, 16 per tile instead of 15.
+
+The Q4_K kernel also stages its weights and block headers in shared memory
+next to x. `cp.async` copies them two passes (128 elements of K) before the
+pass that reads them. `cp.async` moves 16 bytes at a time, so the weights must
+be 16-byte aligned; GGUF pads tensors to 32 bytes. For a tensor at any other
+address `slm_prog_op_sass` takes `_bs`, and `slm_prog_encode` refuses the new
+kernel.
+
+Each mean is stored as two FP16 values, the rounded mean and the remainder.
+One FP16 value is not enough. In the emulation, on five layers of
+Qwen2.5-1.5B with random x between about 1 and 100 in size, errors reached
+1.6e-2 of the output's RMS against a limit of 1e-3.
+
+The remainder is stored multiplied by 2^11. Without that, as first committed,
+it ran into FP16's smallest step and the error stopped shrinking with x: 3e-3
+to 4e-3 of the output's RMS at x within ±2e-4, over the limit. With it the
+kernels take any finite FP16 x. The mean is stored to within 2^-22 of itself or
+2^-36, whichever is larger. Emulated errors with FP32 outputs, K = 768,
+N = 64, B = 64:
+
+| x | `_bs` | `_ahead` (Q4_K) | `_bs16` (Q6_K) |
+|---|---|---|---|
+| ±6e-4, ±2e-4, ±2e-5; small x of one sign | 7e-7 to 1.1e-6 | 5e-7 to 7.1e-7 | 1.2e-6 to 3.0e-6 |
+| one small row among ordinary ones, against that row's own RMS | 9e-7 to 1.2e-6 | 7e-7 | 1.1e-6 |
+| near FP16's largest value, both signs or one | 9e-7 to 1.1e-6 | 7e-7 | 1.2e-6 to 3.1e-6 |
+
+The emulation computes each mma exactly. The tensor cores may round
+differently, so the board benchmark repeats these cases. On jetson-nano-2 the
+new kernels passed all 85 checks; the first version, without the 2^11, failed
+11 of them, all with small x.
+
+Real activations are larger. Over the first 128 tokens of a prompt on the CPU
+path, the smallest RMS of one row of x read by a matmul with N above 256 was
+7.4e-3 on Llama-3.2-1B (`ffn_down`, layer 0) and 6.0e-2 on Qwen2.5-1.5B
+(`ffn_down`, layer 0). Both of those are Q6_K; on the 64-row windows holding
+them, with the model's own weights, `_bs16` stayed within 4.8e-6 of a row's RMS
+(`docs/evidence/gpu-speed-1488/prompt-matmul-host/real-activations.txt`). For
+`_ahead`, one window of Llama's `attn_output` input was run the same way, with
+rows down to 1.3e-2: within 1.7e-6. On Qwen's weights it was run with random x
+only (`prompt-matmul-host-2/real-weights.txt`). One prompt per model is not a
+bound.
+
+| Kernel | Registers | Shared memory |
+|---|---|---|
+| `slm_mm_q4k_hmma_bs` | 104 | 16 KB |
+| `slm_mm_q4k_hmma_ahead` | 110 | 44 KB |
+| `slm_mm_q6k_hmma_bs` | 118 | 16 KB |
+| `slm_mm_q6k_hmma_bs16` | 110 | 24 KB |
+
+Up to 128 registers, two CTAs of 8 warps fit on an SM, 16 on the GPU. They
+need shared memory for two as well: 88 KB for `_ahead`, of the SM's 164 KB.
+44 KB per CTA is the most any kernel here takes.
+
+**Shared memory configuration.** An SM divides one memory between L1 cache and
+shared memory. Three fields of the launch descriptor (QMD) say how:
+`MIN_`, `TARGET_` and `MAX_SM_CONFIG_SHARED_MEM_SIZE`. SLM-OS left them at 0,
+and `_ahead` then ran at the times of one CTA per SM. `ga10b_prog.c` now sets
+them for launches with over 32 KB of shared memory per CTA, which is `_ahead`
+alone, by the rule of Mesa's NVK driver: 64, 132 and 164 KB. Every other
+launch keeps its descriptor unchanged. Times from `slm gpu opcheck` on
+jetson-nano-2, 64 rows, 2026-12-22, one boot of an experiment image that could
+switch the fields, two runs each way, µs:
+
+| Kernel | Model | Tensor | K | N | Fields 0 | Fields set | JetPack |
+|---|---|---|---|---|---|---|---|
+| `_ahead` | Qwen2.5-1.5B | attn_q | 1536 | 1536 | 106, 107 | 80, 80 | 80 |
+| `_ahead` | Qwen2.5-1.5B | ffn_gate | 1536 | 8960 | 446, 446 | 332, 331 | 338 |
+| `_ahead` | Qwen2.5-1.5B | ffn_down (Q4_K) | 8960 | 1536 | 550, 550 | 406, 406 | 406 |
+| `_ahead` | Llama-3.2-1B | attn_q | 2048 | 2048 | 136, 137 | 103, 103 | 104 |
+| `_ahead` | Llama-3.2-1B | ffn_gate | 2048 | 8192 | 514, 513 | 380, 381 | 388 |
+| `_ahead` | Llama-3.2-1B | ffn_down (Q4_K) | 8192 | 2048 | 504, 505 | 373, 373 | 375 |
+| `_bs16` | Qwen2.5-1.5B | ffn_down (Q6_K) | 8960 | 1536 | 700, 696 | 732, 734 | 708 |
+| `_bs16` | Llama-3.2-1B | ffn_down (Q6_K) | 8192 | 2048 | 602, 604 | 705, 702 | 624 |
+
+- Known: the fields are why `_ahead` was slower than under JetPack. With them
+  set it takes the JetPack times.
+- Inferred: with the fields at 0 an SM gives shared memory 64 KB. Two CTAs of
+  24 KB fit in that and two of 44 KB do not, which agrees with every time
+  above. No document found says what 0 means. The 32 KB limit in
+  `ga10b_prog.h` is half of it.
+- Not explained: `_bs16` gets 5 % (Qwen) and 17 % (Llama) slower at 64 rows
+  with the fields set; at 9 rows, 2 % faster and 15 % slower. It is why they
+  are not set for every launch. More shared memory
+  leaves less L1, and `_bs16` reads its weights through L1 where `_ahead`
+  stages them in shared memory; whether that is the reason was not tested.
+- Not tried: any other TARGET. By registers an SM holds two of these CTAs,
+  so 100 KB would be enough; NVK's rule counts warps only, allows three, and
+  gives 132.
+
+**Time to first token** on jetson-nano-2, ms, 2026-12-22 to 23 UTC, one boot
+per column and two in the last, median of runs 2 to 6. The last column is commit
+`2f58a9ae`, with the clock governor (#39) and #1681's stack merged in, under
+`clocks fixed`; the one before it is `4715629d`, without them:
+
+| Model | Prompt tokens | Without these kernels | Fields 0 | Predicted, fields set | Fields set | Merged, fields set |
+|---|---|---|---|---|---|---|
+| Qwen2.5-1.5B | 64 | 68 | 63 | 53 | 55 | 55, 55 |
+| Qwen2.5-1.5B | 512 | 481 | 442 | 362 | 374 | 374, 374 |
+| Qwen2.5-1.5B | 2048 | 1972 | 1820 | 1500 | 1545 | 1546, 1546 |
+| Llama-3.2-1B | 66 | 76 | 62 | 56 | 56 | 56, 56 |
+| Llama-3.2-1B | 512 | 387 | 275 | 224 | 226 | 226, 227 |
+| Llama-3.2-1B | 2048 | 1579 | 1130 | 925 | 936 | 935, 935 |
+
+With the default clocks (`clocks auto`) one Llama prompt of 512 tokens after
+10 s idle took 231 and 233 ms on the two boots, against 226 and 227 with fixed
+clocks right after it, with the same text.
+
+Decode did not change, in either clock mode. Qwen misses the prediction by about 3 %, 1.45 ms per
+64-row step; with the fields set on every launch it was faster (366 ms at 512
+tokens). An untested lead: launches with different settings may not share an
+SM, and on Qwen `attn_k` and `attn_v`, which run without a barrier next to
+`attn_q`, leave the fields at 0. Llama with the fields at 0 gained 14.0 ms per
+step where its kernel times add up to 16.3; that is unexplained too. Both are
+in #1744. Raw logs: `docs/evidence/gpu-speed-1488/prompt-matmul-slmos/`.
+
+Measured on jetson-nano-2 under JetPack (`run-mm-bs16-bench.sh`, 2026-12-22,
+GPC 1020 MHz, EMC 3199 MHz, L2 scrubbed before each launch, median of 21), at
+64 rows, and the range of the ratio over 64, 40, 24, 16 and 9 rows:
+
+| Type | K | N | `_bs` µs | New µs | Time ratio | Ratio, 9 to 64 rows |
+|---|---|---|---|---|---|---|
+| Q4_K | 1536 | 8960 | 508.4 | 338.0 | 0.66 | 0.64 to 0.66 |
+| Q4_K | 1536 | 1536 | 105.8 | 80.1 | 0.76 | 0.73 to 0.76 |
+| Q4_K | 8960 | 1536 | 569.2 | 405.6 | 0.71 | 0.68 to 0.71 |
+| Q4_K | 2048 | 8192 | 653.0 | 387.7 | 0.59 | 0.56 to 0.59 |
+| Q4_K | 2048 | 2048 | 240.8 | 104.4 | 0.43 | 0.42 to 0.43 |
+| Q4_K | 8192 | 2048 | 910.2 | 374.6 | 0.41 | 0.35 to 0.41 |
+| Q4_K | 2048 | 512 | 102.1 | 67.3 | 0.66 | 0.65 to 0.66 |
+| Q6_K | 8960 | 1536 | 865.4 | 707.5 | 0.82 | 0.74 to 0.82 |
+| Q6_K | 8192 | 2048 | 1356.6 | 624.3 | 0.46 | 0.45 to 0.46 |
+| Q6_K | 2048 | 512 | 143.7 | 121.7 | 0.85 | 0.77 to 0.85 |
+
+The new kernel was faster at all 50 points, so `slm_prog_op_sass` takes it for
+every prompt step of 9 to 64 rows with N above 256. Extrapolated: any N or K
+not in the table, and the row counts between the five timed.
+
+These matmuls take 39.0 ms of a 64-row step on Qwen2.5-1.5B (54.5 with `_bs`)
+and 26.3 ms on Llama-3.2-1B (50.3). These are sums of the medians over the
+launches of a step, not a measured step.
+
+A Q4_K kernel with 16 rows per tile but without the staged weights was tried
+first and dropped: it was 3 to 7 % slower than `_bs` at four of the seven
+Q4_K shapes at 64 rows, and `_ahead` takes 0.61 to 0.75 of its time over all
+seven shapes and five row counts. Staging the weights, loading them ahead and
+the 16th row each contributed in the trial that led to `_ahead`. Waiting for
+loads was not the main cost there. What limits the kernel now is not known.
+
+Checks: `make test-mm-bs16-emu` runs both kernels and `_bs` lane by lane on the
+host against the exact reference, the Q4_K kernel with its copies landing as
+early and as late as they may, and 28 mutants that must fail.
+
+Evidence, in `docs/evidence/gpu-speed-1488/`: `prompt-matmul-board-3` (the
+times above), `prompt-matmul-host-2`, `prompt-matmul-ahead-trial`;
+`prompt-matmul-board` and `prompt-matmul-board-2` hold the dropped kernel's
+runs.
 
 ### One-row Q6_K for large N (#1488)
 
@@ -358,9 +530,9 @@ head), 1.71 (Qwen head), 1.18 (Llama `ffn_down`), 1.22 (Qwen `ffn_down`), 1.32
 
 Up to 28 of the kernel's CTAs want shared memory on an SM at once, more than any
 earlier kernel, and SLM-OS's QMD leaves the `*_SM_CONFIG_SHARED_MEM_SIZE`
-fields at zero, which Mesa fills in. On SLM-OS that did no visible harm: the
-outputs are right and the kernel is faster than in the bench, where CUDA sets
-up the launch. Whether filling them in would change anything was not tested.
+fields at zero for it, which Mesa fills in. That does no harm: filling them in
+changed neither head by more than 2 µs (1911 to 1913 µs on Qwen2.5-1.5B, 2151
+to 2153 on Llama-3.2-1B, 2026-12-22; see "Shared memory configuration" above).
 
 Raw logs: `docs/evidence/gpu-speed-1488/lm-head-board/` (bench) and
 `lm-head-slmos/` (SLM-OS).
@@ -777,7 +949,7 @@ gives the same reason.
 |---|---|
 | `slm gpu smoke [n]` | `PASS`, n launches, ns per launch. Needs only `rmsnorm_f16_shader.sass`; no model |
 | `slm gpu opts <wfi-flush\|flush\|wfi> [lean] [profile] [simt]` | Barrier and QMD options for the next launch, to measure them. The default is `wfi lean` |
-| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size |
+| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size. `mm_down_alt` is the first `ffn_down` of the other quant type than layer 0's. `smcfg min/target/max` at the end of a line is the shared memory configuration read back from the launch's QMD, each KB / 4 + 1: `17/34/42` for the Q4_K matmuls of 9 rows and more with N above 256, `0/0/0` (unset) for every other launch (#1166) |
 | `slm gpu actdiff <handle> [layer]` | One layer's ops, GPU program against the CPU path at the last prompt position of the outcheck prompt: one line per op with max and RMS difference and cosine, `<-- DIVERGES` under cosine 0.99, and for each RoPE op which pairing the GPU applied. Ends with the first diverging op, or `no divergence` (#1431) |
 | `slm gpu profile <session>` | Time per decode step, and per kernel with `opts ... profile`. Refused while a prompt runs on that session |
 | `slm gpu inject <hang\|fault\|off>` | Make the next launch's decode program fail, to test the timeout path and the channel recovery (#1171). One launch only: the build that uses it clears it |
