@@ -607,8 +607,16 @@ entropy that matters:
 | QEMU virt (ARM64) | DTB `/chosen/rng-seed` 32 B + `kaslr-seed` 8 B (#1788; jitter-only before it) | `source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a` |
 | x86-64 | sshd is not built | — |
 
-A boot with no firmware seed is jitter-only; sshd refuses to start and to
-generate a host key on such a boot (#1648).
+A boot whose firmware seeds give fewer than 32 credited bytes (a source
+that is all zero earns no credit) is jitter-only, and SLM-OS refuses the
+work that depends on the pool (#1648, [jitter-only boots](#jitter-only-boots)):
+host-key generation returns `HOST_KEY_E_ENTROPY`, `sshd_start` returns
+`SSHD_E_ENTROPY` however it was started, and a running sshd whose boot
+is demoted later (a TRNG read failure) keeps its sessions but refuses new
+ones in `on_accept`. Pi 5 (72 credited bytes) and QEMU (40) have margin
+over the threshold; a Jetson credits exactly 32 of 32 from EFI_RNG alone
+(measured on jetson-nano-1, 23 December 2026), so it has none: a shorter
+or all-zero EFI_RNG seed would make it jitter-only.
 
 **Cost.** SSH login time, measured from the lab host with
 `scripts/ssh-handshake-time.sh` (OpenSSH client, ssh-ed25519 host key,
