@@ -803,6 +803,8 @@ static void test_rename_dir_into_itself_refused(void)
         { "d", "/d/x" },
         { "/d", "d/x" },
         { "/d/.", "/./d/./x" },
+        { "/d", "/../d/x" },             /* ".." at the root stays there */
+        { "/../d", "/d/x" },
         { "/d", "/e/../d/x" },
         { "/d/sub/..", "/d/x" },
         { "/d", "/d/sub/../x" },

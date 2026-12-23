@@ -180,7 +180,9 @@ buffer's old bytes once the card worked again: metadata then failed its CRC
 - **Rename** of a directory into itself (`mv d d/sub/x`), however the two paths
   are spelled, is refused with `LFS_ERR_INVAL` and changes nothing (#1690):
   LittleFS does not check for it and would lose the directory. A rename onto
-  itself does nothing and succeeds.
+  itself does nothing and succeeds, as long as the new path does not end in `/`
+  or `/.`: with that ending a directory gives `LFS_ERR_NOENT`, and a file gets
+  the ending as part of its name (#1752). The shell removes such endings before the call.
 - **Handles** carry a generation number, so a handle kept after its file was
   closed is refused instead of reaching whichever file now uses the slot.
 - **Locking:** each mount has its own sleeping lock (`kernel/include/fs_lock.h`,
