@@ -33,6 +33,7 @@
 #include "test_wait.h"
 #include "task.h"
 #include "sched.h"
+#include "sched_test_release.h"
 #include "smp.h"
 #include "timer.h"
 #include "spinlock.h"
@@ -3135,7 +3136,7 @@ static void nr_waiter(void *arg)
  * wake put it. Returns false if the setup failed. */
 static bool nr_wake_case(enum nr_wait how, bool pinned, int *queue, bool *ran)
 {
-    irq_flags_t flags;
+    irq_flags_t flags = 0;
     uint32_t msg = 1;
     *queue = -1;
     nr_woke = 0;
@@ -3143,40 +3144,45 @@ static bool nr_wake_case(enum nr_wait how, bool pinned, int *queue, bool *ran)
         pi_mutex_lock(&nr_mutex);
     }
     struct task *t = task_create("nr_wait", nr_waiter, (void *)(uintptr_t)how);
-    if (!t) {
-        return false;
-    }
-    if (pinned) {
+    struct sched_test_held held = sched_test_hold(t);
+    if (t && pinned) {
         task_set_affinity(t, nr_off);
     }
-    bool ok = scheduler_add_task_to_cpu(t, nr_off) == 0;
-    for (uint32_t ms = 0; ms < 200 && S3_LD(&t->state) != TASK_BLOCKED; ms++) {
+    bool ok = t && scheduler_add_task_to_cpu(t, nr_off) == 0;
+    for (uint32_t ms = 0; ok && ms < 200 && S3_LD(&t->state) != TASK_BLOCKED; ms++) {
         sleep_ms(1);
     }
-    ok = ok && test_cpu_fence_begin("wake", TEST_WAIT_S(2), &flags);
+    bool fenced = ok && test_cpu_fence_begin("wake", TEST_WAIT_S(2), &flags);
+    ok = fenced && S3_LD(&t->state) == TASK_BLOCKED;
     if (!ok) {
+        /* Nothing ended the wait: take the waiter off the mutex or the queue
+         * before the mutex is let go and the queue is destroyed. */
+        if (fenced) {
+            (void)test_cpu_fence_end(flags);
+        }
+        sched_test_release(held);
+        if (how == NR_MUTEX) {
+            pi_mutex_unlock(&nr_mutex);
+        }
         return false;
     }
-    ok = S3_LD(&t->state) == TASK_BLOCKED;
-    if (ok) {
-        t->assigned_cpu = nr_off;       /* even if a thief had run it */
-        smp_set_cpu_online(nr_off, false);
-        switch (how) {
-        case NR_SLEEP_TIMED:
-            while (timer_get_count() - nr_slept_at <
-                   timer_get_frequency() / 1000u * (NR_SLEEP_MS + 5u)) {
-                timer_busy_wait_us(100);
-            }
-            task_wake_sleepers();
-            break;
-        case NR_SLEEP_EARLY: task_sleep_wake(t); break;
-        case NR_MSG:         (void)msg_send(nr_queue, &msg, MSG_NO_WAIT); break;
-        default:             pi_mutex_unlock(&nr_mutex); break;
+    t->assigned_cpu = nr_off;           /* even if a thief had run it */
+    smp_set_cpu_online(nr_off, false);
+    switch (how) {
+    case NR_SLEEP_TIMED:
+        while (timer_get_count() - nr_slept_at <
+               timer_get_frequency() / 1000u * (NR_SLEEP_MS + 5u)) {
+            timer_busy_wait_us(100);
         }
-        *queue = sched_test_find_queued(t);
-        smp_set_cpu_online(nr_off, true);
+        task_wake_sleepers();
+        break;
+    case NR_SLEEP_EARLY: task_sleep_wake(t); break;
+    case NR_MSG:         (void)msg_send(nr_queue, &msg, MSG_NO_WAIT); break;
+    default:             pi_mutex_unlock(&nr_mutex); break;
     }
-    ok = test_cpu_fence_end(flags) && ok;
+    *queue = sched_test_find_queued(t);
+    smp_set_cpu_online(nr_off, true);
+    ok = test_cpu_fence_end(flags);
     for (uint32_t ms = 0; ms < 1000 && !nr_woke; ms++) {
         sleep_ms(1);
     }

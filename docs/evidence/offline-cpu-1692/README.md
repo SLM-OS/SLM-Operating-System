@@ -21,8 +21,9 @@ change nothing in `kernel/sched/` or `kernel/arch/`.
 
 **Result: `schedule`, `switch_to`, `sched_finish_switch`, `yield`, the run-queue helpers
 and the block and wake functions of `task.c` are the same on both boards**, apart from
-branch distances and string positions. The script exits with 1, because six entries
-differ:
+branch distances, string positions and one data address: `schedule` and `scheduler_tick`
+load the variable `reschedule_pending`, which moved by 64 bytes with the data of `smp.c`
+(third row). The script exits with 1, because six entries differ:
 
 | Entry | Why |
 |---|---|
@@ -66,7 +67,8 @@ CPUs that really do not run:
 
 | Run | What happens | Result |
 |---|---|---|
-| `ws-green-2cpu` | 4-CPU kernel, 2-CPU guest | all pass |
+| `ws-green-2cpu` | 4-CPU kernel, 2-CPU guest | the seven tests it ran pass. It did not run the `cpu_par` suite, where tests failed on this guest because they took every configured CPU for a running one |
+| [`guests`](fix-proof/guests.txt) (2026-12-23, after those tests were corrected) | 4-CPU kernel on guests with 2, 3 and 4 CPUs: the whole `cpu_par` suite and eight tests of this change | no failure. With 2 CPUs, 24 of the 41 tests are ignored, because they need three or more running CPUs; with 3 and 4, all 41 run |
 | `green-2cpu`, `all-off-2cpu` | the same, before a test's choice of CPU was corrected | `test_supervisor_restarts_cpu_that_is_off` fails in both; with the old behaviour the five new tests too |
 | `ws-dead-cpu` | CPU 3 starts and stops before it reports | WARN after 500 ms, 3 CPUs, all pass |
 | `ws-late-cpu` | CPU 3 reports after 2.5 s | WARN, then it joins. `test_cpu_that_is_off_gets_no_tasks` fails, because the CPU count changes under it |

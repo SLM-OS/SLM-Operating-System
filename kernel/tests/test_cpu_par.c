@@ -53,8 +53,11 @@ extern const uint8_t slm_golden_greedy_start[], slm_golden_greedy_end[];
 /* The CPUs of the tests that place tasks: the caller's and the worker's. */
 #define CALLER_CPU  1u
 #define WORKER_CPU  2u
+/* CPUs 0 to n - 1, running: a configured CPU may not have started (#1692). */
 #define NEED_CPUS(n) do { \
-        if (cpu_count < (n)) { TEST_IGNORE_MESSAGE("needs " #n " CPUs"); } \
+        for (uint32_t need = 0; need < (n); need++) { \
+            if (!cpu_is_online(need)) { TEST_IGNORE_MESSAGE("needs " #n " running CPUs"); } \
+        } \
     } while (0)
 
 /* ---- The loop under test ---- */
@@ -353,7 +356,7 @@ static void test_every_item_once_for_any_split(void)
     static const uint32_t sizes[] = { 0u, 1u, 2u, 3u, 5u, 31u, ITEMS };
     static const uint32_t chunks[] = { 0u, 1u, 2u, 7u, ITEMS, UINT32_MAX };
     const uint32_t max = cpu_par_max_lanes();
-    TEST_ASSERT_EQUAL_UINT32(cpu_count, max);   /* this suite runs on CPU 0 */
+    TEST_ASSERT_EQUAL_UINT32(cpus_online, max); /* this suite runs on CPU 0 */
     uint32_t salt = 0;
     for (uint32_t want = 0; want <= MAX_CPUS + 2u; want++) {
         const uint32_t lanes = cpu_par_begin(want);
@@ -376,6 +379,9 @@ static void test_all_cpus_take_part(void)
 {
     NEED_CPUS(2u);
     for (uint32_t cpu = 1; cpu < cpu_count; cpu++) {
+        if (!cpu_is_online(cpu)) {
+            continue;
+        }
         /* All asleep, so that each has to be woken: a worker that is not wakes
          * by itself only after a minute (PAR_SLEEP_MS). */
         TEST_ASSERT_TRUE(test_wait_until("workers asleep", nobody_awake, NULL,
@@ -439,7 +445,7 @@ static void test_caller_on_a_secondary(void)
     start_caller(MAX_CPUS, 6u);
     expect_caller_done(6u, true);
     const struct cpu_par_stats s = stats_now();
-    TEST_ASSERT_EQUAL_UINT32(cpu_count - 1u, caller.lanes);
+    TEST_ASSERT_EQUAL_UINT32(cpus_online - 1u, caller.lanes);
     TEST_ASSERT_EQUAL_UINT32(1u, s.loops);
     TEST_ASSERT_EQUAL_UINT32(0u, s.chunks[CALLER_CPU]);
     TEST_ASSERT_FALSE(ran_on(&board, 0u));
@@ -493,7 +499,7 @@ static void test_caller_migrates_in_a_step(void)
         TEST_ASSERT_TRUE_MESSAGE(mover.moved, "the task did not change its CPU");
         TEST_ASSERT_TRUE(mover.ok);
         TEST_ASSERT_EQUAL_UINT32(0u, mover.chunks_there);
-        TEST_ASSERT_EQUAL_UINT32(wants[i] > 2u && cpu_count > 3u ? 50u : 0u, mover.shared);
+        TEST_ASSERT_EQUAL_UINT32(wants[i] > 2u && cpus_online > 3u ? 50u : 0u, mover.shared);
     }
 }
 
@@ -644,6 +650,9 @@ static bool others_ran(void)
     }
     bool ok = true;
     for (uint32_t c = 0; c < cpu_count; c++) {
+        if (!cpu_is_online(c)) {
+            continue;
+        }
         const uint32_t ran = ticks_seen[c] - ticks[c];
         const uint64_t ms = worst[c] * 1000u / timer_get_frequency();
         uart_printf("  cpu_par long step: CPU %u other task ran %u times, idle loop "
@@ -660,6 +669,9 @@ static void test_others_run_during_a_long_step(void)
     cpu_par_reset_stats();
     for (uint32_t c = 0; c < cpu_count; c++) {
         ticks_seen[c] = 0;
+        if (!cpu_is_online(c)) {
+            continue;
+        }
         TEST_ASSERT_NOT_NULL(start_task("par_tick", ticker_entry, (void *)(uintptr_t)c, c,
                                         TASK_PRIORITY_NORMAL));
     }
@@ -883,7 +895,7 @@ static void test_worker_cpu_stops(void)
     task_sleep_ms(50);          /* the stopped task exits */
     cpu_par_cpu_back_for_test(WORKER_CPU);
     TEST_ASSERT_TRUE(ok);
-    TEST_ASSERT_EQUAL_UINT32(cpu_count - 1u, lanes);
+    TEST_ASSERT_EQUAL_UINT32(cpus_online - 1u, lanes);
     expect_pool_works(WORKER_CPU);
 }
 
@@ -963,7 +975,7 @@ static void test_caller_terminated_in_a_loop(void)
     const struct cpu_par_stats s = stats_now();
     TEST_ASSERT_EQUAL_UINT32(1u, s.reclaimed);
     TEST_ASSERT_EQUAL_UINT32(0u, s.lost);
-    TEST_ASSERT_EQUAL_UINT32(cpu_count - 1u, caller.lanes);
+    TEST_ASSERT_EQUAL_UINT32(cpus_online - 1u, caller.lanes);
 }
 
 static bool caller_gone(void *ctx)
@@ -1048,7 +1060,7 @@ static void test_caller_terminated_in_begin_and_end(void)
         start_caller(MAX_CPUS, 60u + i);
         expect_caller_done(60u + i, true);
         TEST_ASSERT_TRUE(stats_now().reclaimed == dead || point == CPU_PAR_HOLD_SPAWN);
-        TEST_ASSERT_EQUAL_UINT32(cpu_count - 1u, caller.lanes);
+        TEST_ASSERT_EQUAL_UINT32(cpus_online - 1u, caller.lanes);
         expect_pool_works(WORKER_CPU);
         /* Also the worker that the dead caller was creating is that one. */
         TEST_ASSERT_NOT_NULL(w);
