@@ -79,7 +79,7 @@ pinned models, model sessions, Hailo slots, tasks, servers and settings. A
 script that must undo such a change should do it in the first second, not in a
 finalizer.
 
-Two limits remain:
+Three limits remain:
 
 - A call that is running in C code is not interrupted; the script ends when the
   call returns. `slm.sleep()`, the shell's `sleep` and `top`, and a model
@@ -89,6 +89,10 @@ Two limits remain:
   the model or its timeout.
 - A session's task that was pinned to a CPU other than 0 with `slm.task_pin()`
   goes on for as long as it runs a loop that calls no function.
+- Over SSH, a script that reads no input goes on if the client left more input
+  unread than the server's 8 KB buffer and the data waiting behind it can take:
+  the server does not see the disconnect then. The session keeps one of the
+  four SSH places, also after a `kill` of its task.
 
 Work that should outlive the session has to run in a Lua task, started with
 `slm.task_create()` from `lua-admin`. It belongs to no session, so it goes on
