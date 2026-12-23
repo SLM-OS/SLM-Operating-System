@@ -7,8 +7,15 @@
  * the ctx and io->ctx points back at it.
  *
  * Lock discipline:
- *   - ctx->rx_lock protects rx_buf + rx_head/rx_tail + closed flag
+ *   - ctx->rx_lock protects rx_buf + rx_head/rx_tail
  *     (writers: tcp_recv cb on net_pump; readers: shell task).
+ *   - pool_lock is held for every write of in_use and session_id (test
+ *     drivers aside), so a scan under it sees no slot change hands.
+ *   - No single lock protects the closed flag. mark_closed sets it under
+ *     rx_lock, shell_io_tcp_kick under pool_lock, and ctx_alloc clears it
+ *     under pool_lock for the slot's next session. It is a volatile bool
+ *     that only goes from false to true while the slot is in use, so
+ *     readers may hold either lock or none.
  *   - ctx->tx_lock protects tx_buf + tx_head/tx_tail
  *     (writers: shell task; readers: shell_io_tcp_poll on net_pump).
  *   - The pcb pointer is only touched from net_pump context (accept,
@@ -1040,6 +1047,7 @@ static struct tcp_shell_ctx *ctx_alloc(void)
         if (!c->in_use) {
             c->in_use  = true;
             c->closed  = false;
+            c->session_id = TCP_SHELL_NO_SESSION_ID;  /* not the last one's */
             c->shell_done = false;
             c->write_degraded = false;
             c->close_reason = NULL;
@@ -1465,7 +1473,9 @@ struct shell_io *shell_io_tcp_test_open(uint32_t session_id)
         return NULL;
     }
     ctx->session = NULL;
-    ctx->session_id = session_id;
+    if (session_id != TCP_SHELL_NO_SESSION_ID) {
+        ctx->session_id = session_id;
+    }
     ctx->io.read_char = tcp_read_char;
     ctx->io.read_buf = tcp_read_buf;
     ctx->io.ctx = ctx;
@@ -1533,7 +1543,6 @@ struct shell_io *shell_io_tcp_create(struct tcp_pcb *pcb)
     ctx->peer_ip      = pcb->remote_ip.addr;
     ctx->peer_port    = pcb->remote_port;
     ctx->connected_at = sys_now();
-    ctx->session_id   = 0;      /* Populated by shell_io_tcp_attach_session. */
 
     ctx->io.read_char       = tcp_read_char;
     ctx->io.try_read_char   = tcp_try_read_char;
@@ -1596,7 +1605,11 @@ void shell_io_tcp_attach_session(struct shell_io *io, struct shell_session *s)
     if (!io) return;
     struct tcp_shell_ctx *ctx = (struct tcp_shell_ctx *)io->ctx;
     ctx->session    = s;
-    ctx->session_id = s ? s->id : 0;
+    /* From here on foreach and kick, which scan under pool_lock, find
+     * the slot. */
+    irq_flags_t flags = spin_lock_irqsave(&pool_lock);
+    ctx->session_id = s ? s->id : TCP_SHELL_NO_SESSION_ID;
+    spin_unlock_irqrestore(&pool_lock, flags);
 }
 
 void shell_io_tcp_destroy(struct shell_io *io)
@@ -1639,7 +1652,8 @@ void shell_io_tcp_foreach(tcp_session_visitor_t visitor, void *user_ctx)
          * can't flip in_use mid-read. The snapshot fields are all
          * scalars, so a consistent set comes out of the locked region. */
         irq_flags_t flags = spin_lock_irqsave(&pool_lock);
-        bool active = ctx->in_use && !ctx->closed;
+        bool active = ctx->in_use && !ctx->closed &&
+                      ctx->session_id != TCP_SHELL_NO_SESSION_ID;
         struct tcp_session_info info = {0};
         if (active) {
             info.session_id   = ctx->session_id;
@@ -1666,15 +1680,36 @@ bool shell_io_tcp_kick(uint32_t session_id)
      * land in this slot during the kick's context switch. Pool_lock
      * precedes rx_lock in the lock ordering (no path holds rx_lock
      * then grabs pool_lock), so setting `closed` directly under
-     * pool_lock is safe. `closed` is volatile, so the unlocked
-     * reader in tcp_read_char will observe the new value on its
-     * next iteration; we don't need rx_lock for the store itself
-     * (it's there to guard head/tail on the recv path, not the flag). */
+     * pool_lock is safe. `closed` is volatile, so the reader in
+     * tcp_read_char, which holds rx_lock and not pool_lock, will
+     * observe the new value on a later iteration; we don't need
+     * rx_lock for the store itself (it's there to guard head/tail on
+     * the recv path, not the flag).
+     *
+     * Slots that are already closed are passed over (#1668). A closed
+     * session keeps its slot and its id for TCP_SHELL_CLOSE_SETTLE_MS,
+     * but shell_session_free releases the id at once, so the next
+     * session often gets the same one.
+     *
+     * The first open match is the only one. A slot has no id until
+     * shell_io_tcp_attach_session writes it under pool_lock, and a new
+     * session gets an id only after the last session that had it called
+     * mark_closed and then shell_session_free. So a scan that sees the
+     * id in the new slot also sees the old slot closed.
+     *
+     * mark_closed can set `closed` during the scan, because it holds
+     * rx_lock and not pool_lock. That is harmless: while a slot is in
+     * use `closed` never goes back to false, and the slot can't change
+     * hands under pool_lock. Either it is passed over or `closed` is
+     * set twice, and the session ends in both cases. */
+    if (session_id == TCP_SHELL_NO_SESSION_ID) {
+        return false;   /* would match a slot with no session yet */
+    }
     bool kicked = false;
     irq_flags_t flags = spin_lock_irqsave(&pool_lock);
     for (uint32_t i = 0; i < MAX_TCP_SHELL_SESSIONS; i++) {
         struct tcp_shell_ctx *ctx = &ctx_pool[i];
-        if (ctx->in_use && ctx->session_id == session_id) {
+        if (ctx->in_use && !ctx->closed && ctx->session_id == session_id) {
             if (!ctx->close_reason) {
                 ctx->close_reason = "kicked";
             }
