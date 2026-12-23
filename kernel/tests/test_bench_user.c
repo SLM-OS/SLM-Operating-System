@@ -504,6 +504,24 @@ static void test_ubench_rejects_bad_args(void)
     TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(0, 0, 8, PLANNED, BENCH_MAX_SAMPLES + 1u, 100, &r));
     TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_user_ipc_run(0, 0, 8, BENCH_USER_IPC_MODES, 1, 100, &r));
     TEST_ASSERT_FALSE(bench_user_active());
+
+    /* A CPU that is not running (#1692): refused at once, not after the
+     * timeout, and usable again when it runs. */
+    const uint32_t off = cpu_last_online();
+    if (off == 0) {
+        return;
+    }
+    smp_set_cpu_online(off, false);
+    int sys = bench_user_syscall_run(off, v, 1, 1, 100, &s);
+    int client = bench_user_ipc_run(off, 0, 8, PLANNED, 1, 100, &r);
+    int server = bench_user_ipc_run(0, off, 8, PLANNED, 1, 100, &r);
+    smp_set_cpu_online(off, true);
+    int again = bench_user_syscall_run(off, v, 1, 1, 5000, &s);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, sys);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, client);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, server);
+    TEST_ASSERT_EQUAL_INT(BENCH_OK, again);
+    TEST_ASSERT_FALSE(bench_user_active());
 }
 
 /* ---- Refusals ---- */

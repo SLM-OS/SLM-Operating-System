@@ -194,7 +194,8 @@ struct bench_user_ipc_result {
  * address-space id or queue behind. BENCH_ERR_BUSY: a run of either kind is
  * active, *out is not written. BENCH_ERR_SHORT: a count, a result or a
  * payload was wrong, so the times are not a measurement. BENCH_ERR_NOTHING:
- * the two tasks did not take turns on their shared CPU.
+ * the two tasks did not take turns on their shared CPU. BENCH_ERR_OFFLINE: a
+ * CPU of the run is not running; nothing was started, *out is not written.
  *
  * That holds too if the calling task is killed during a run by the shell's
  * `kill` or Lua's slm.task_kill: a run is a kill-deferred section

@@ -965,9 +965,12 @@ static int ub_run_tasks(const struct ub_spec *spec, uint32_t n, uint32_t bytes,
         ub.proc[i].cpu = spec[i].cpu;
         ub.proc[i].task_id = t[i]->id;
     }
-    /* The server first, so that it waits when the first request comes. */
+    /* The server first, so that it waits when the first request comes. The
+     * callers have checked that the CPUs run. One that stopped since then
+     * runs nothing, whether it refuses the task here or takes it: the run
+     * times out below. */
     for (uint32_t i = n; i-- > 0;) {
-        scheduler_add_task_to_cpu(t[i], pin[i]);
+        (void)scheduler_add_task_to_cpu(t[i], pin[i]);
     }
 
     const bool finished = ub_wait_gone(t, gen, n, timeout_ms, true);
@@ -1042,6 +1045,9 @@ int bench_user_syscall_run(uint32_t cpu, enum bench_user_variant variant,
         batches > BENCH_USER_MAX_BATCHES) {
         return BENCH_ERR_ARG;
     }
+    if (!cpu_is_online(cpu)) {
+        return BENCH_ERR_OFFLINE;
+    }
     if (!ub_acquire()) {
         return BENCH_ERR_BUSY;
     }
@@ -1109,6 +1115,9 @@ int bench_user_ipc_run(uint32_t cpu_client, uint32_t cpu_server,
         !ub_len_ok(bytes, UB_MSG_MAX) || trips == 0 ||
         trips > BENCH_MAX_SAMPLES) {
         return BENCH_ERR_ARG;
+    }
+    if (!cpu_is_online(cpu_client) || !cpu_is_online(cpu_server)) {
+        return BENCH_ERR_OFFLINE;
     }
     if (!ub_acquire()) {
         return BENCH_ERR_BUSY;
@@ -1226,6 +1235,7 @@ static const char *ub_rc_str(int rc)
     case BENCH_ERR_NOTHING: return "the two tasks did not take turns";
     case BENCH_ERR_BUSY:    return "another ubench run is active";
     case BENCH_ERR_SHORT:   return "wrong count, result or payload";
+    case BENCH_ERR_OFFLINE: return "CPU is not running";
     case BENCH_USER_ERR_CPU: return "a task did not run on its stated CPU";
     default:                return "error";
     }
