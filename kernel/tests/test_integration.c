@@ -710,12 +710,13 @@ static void test_timer_running_after_boot(void)
  * Queue N unpinned tasks all onto CPU 1. Without stealing they would all
  * run on CPU 1 one after another. With stealing enabled, idle CPUs
  * should pull from CPU 1's deque and run tasks in parallel. Pass
- * criteria: all tasks complete AND at least two distinct CPUs observed
- * running them.
+ * criteria: all tasks complete AND, in at least 5 of 8 attempts, a task ran
+ * on a CPU other than CPU 1.
  * ============================================================================ */
 
 #define STEAL_TASK_COUNT 5
 static volatile uint32_t steal_cpu_recorded[STEAL_TASK_COUNT];
+static volatile uint32_t steal_cpu_mask[STEAL_TASK_COUNT];  /* bit c: ran on CPU c */
 static volatile uint32_t steal_done_count;
 
 static void steal_test_task(void *arg)
@@ -726,25 +727,24 @@ static void steal_test_task(void *arg)
         smp_mb();
     }
     /*
-     * CPU-bound arithmetic — mirrors bench stealing's workload.
+     * Hold the CPU for one tick period, without yielding. Queuing on CPU 1
+     * wakes only CPU 1; an idle CPU looks for work to steal at its next
+     * tick. With one tick period per task, tasks wait on CPU 1 for about
+     * four ticks of every other CPU. A fixed amount of work instead let a
+     * fast host finish all five between two ticks (#1747).
      *
-     * The previous implementation used delay(100000)*3 which yields
-     * under COOP_PREEMPT. Each yield calls schedule(), briefly
-     * re-queuing and re-picking the task on CPU 1, so the task is
-     * effectively "sticky" to whichever CPU started it and stealers
-     * pick up later tasks from the deque instead. That's fine for
-     * stealing in theory, but when the whole task only does ~0.3 ms
-     * of work it finishes before stealers on Pi 5 can claim their
-     * share.
-     *
-     * A pure CPU-bound loop holds the task on its owner for long
-     * enough that stealers reliably claim the other deque entries.
+     * The mask covers the whole run: a task that CPU 1 started can be
+     * preempted by the tick and stolen after that.
      */
-    volatile uint64_t x = 1;
-    for (uint64_t i = 1; i < 300000; i++) {
-        x = x * 1103515245 + 12345;
+    uint64_t hold = timer_get_frequency() / TIMER_HZ;
+    uint64_t begin = timer_get_count();
+    uint32_t mask = 0;
+    do {
+        mask |= 1U << cpu_id();
+    } while ((timer_get_count() - begin) < hold);
+    if (idx < STEAL_TASK_COUNT) {
+        steal_cpu_mask[idx] = mask;
     }
-    (void)x;
 
     irq_flags_t f = spin_lock_irqsave(&test_state.lock);
     steal_done_count++;
@@ -774,12 +774,14 @@ static void test_work_stealing_distributes_load(void)
      * The new criterion is the regression we actually care about:
      * if tasks never left the owner, stealing is broken.
      *
-     * Still run 8 attempts and require 2 successes to tolerate
-     * one-off hiccups; we still count `distinct` as a secondary
-     * diagnostic in the Pi 5 ws-diag dump.
+     * 5 of 8 attempts must succeed. With stealing broken an attempt can
+     * still succeed, because sched_rebalance_tick() moves a task now and
+     * then: on QEMU at most 1 of 8 did, and all 8 with stealing working
+     * (#1747). `distinct` is a secondary diagnostic in the Pi 5 ws-diag
+     * dump.
      */
     const int ATTEMPTS = 8;
-    const int REQUIRED_SUCCESSES = 2;
+    const int REQUIRED_SUCCESSES = 5;
     const uint32_t OWNER_CPU = 1;
     int success_count = 0;
 
@@ -794,7 +796,10 @@ static void test_work_stealing_distributes_load(void)
     }
 
     for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-        for (int i = 0; i < STEAL_TASK_COUNT; i++) steal_cpu_recorded[i] = 0;
+        for (int i = 0; i < STEAL_TASK_COUNT; i++) {
+            steal_cpu_recorded[i] = 0;
+            steal_cpu_mask[i] = 0;
+        }
         steal_done_count = 0;
         smp_mb();
 
@@ -873,7 +878,7 @@ static void test_work_stealing_distributes_load(void)
                 distinct++;
 #endif
             }
-            if (c != OWNER_CPU) {
+            if (steal_cpu_mask[i] & ~(1U << OWNER_CPU)) {
                 ran_off_owner = 1;
             }
         }
@@ -927,7 +932,7 @@ static void test_work_stealing_distributes_load(void)
     }
 
     TEST_ASSERT_MESSAGE(success_count >= REQUIRED_SUCCESSES,
-        "work stealing never moved tasks off the owner CPU in 8 attempts");
+        "work stealing moved tasks off the owner CPU in fewer than 5 of 8 attempts");
 
     /* #175: push-full counter must not advance for this workload. */
     for (uint32_t c = 0; c < cpu_count; c++) {
