@@ -242,18 +242,40 @@ and does not carry it. The first 32 round trips are not counted.
 A run prints `FAILED` and no figure if a call returned a wrong value, if a
 count differs from the number of calls made, if either program saw a wrong
 payload, if a task made a call on another CPU than the stated one, or if two
-tasks on one CPU were not both switched in once per round trip. The build of a
-`USER_BENCH=ON` image fails if a hardened call has lost its history loop, its
-index mask or its unprivileged copies (`scripts/check-ubench-code.py`).
+tasks on one CPU were not both switched in once per round trip.
+
+The build of a `USER_BENCH=ON` image fails in two cases. The first is a missing
+instruction sequence in the linked image (`scripts/check-ubench-code.py`): the
+history loop in the bench calls' common entry, the index mask in a hardened
+handler, or `LDTR`/`STTR` in one that copies. The second is a call number on the
+wrong side of the boundary from which that entry clears the history (static
+asserts in `bench_user.c`). Neither checks how many rounds the loop runs or which
+calls a trip makes; the boot tests do.
+
+**Results**, 2026-12-23: means of 5 cold boots, commit `417febf3a`, jetson-nano-1
+with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
+([all lines, spread and captures](evidence/user-bench-1673/README.md)).
+
+| Figure | Jetson | Pi 5 | Limit |
+|---|---|---|---|
+| System call, 16 / 256 bytes | 0.165 / 0.173 µs | 0.365 / 0.374 µs | 0.6 µs |
+| Round trip, one CPU, 8 / 64 / 256 bytes | 1.39 / 1.55 / 2.12 µs | 2.32 / 2.62 / 3.57 µs | 4 µs |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs | none |
+
+**Verdict: stage 1's stop rule is not hit.** Every deciding figure is within its
+limit on both boards. The tightest is the Pi 5's round trip with 256 bytes. It has
+0.43 µs left, about 0.14 µs for each of its three system calls, and the steps
+listed next still have to fit into that.
 
 **What the hardened calls leave out.** Stage 1's calls will do more, so the
 figures are a lower bound:
 
 - PAN, and a fixup for a fault on an unmapped user address;
 - speculative store bypass, if the output shows it `ALLOWED` in the kernel: ADR
-  0019 keeps it off there. The output gives `PSTATE.SSBS` for the kernel and for
-  EL0. Neither board core can read the bit directly, so the kernel's value is
-  `SCTLR_ELx.DSSBS`, which each exception entry copies into it;
+  0019 keeps it off there. It was off in all ten runs above. The output gives
+  `PSTATE.SSBS` for the kernel and for EL0. Neither board core can read the bit
+  directly, so the kernel's value is `SCTLR_ELx.DSSBS`, which each exception entry
+  copies into it;
 - a reference on the object behind the handle, against a concurrent `close`;
 - a quota check, and a check for a pending kill on the way back to EL0;
 - matching a reply to the client that asked: the bench has one client.

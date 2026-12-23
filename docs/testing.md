@@ -1161,12 +1161,17 @@ it off (`make check-build-signatures` checks both). `USER_BENCH=ON` with
 `PLATFORM=X86_64` is an error: x86-64 has no user mode. What `ubench` measures
 is in [`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubench).
 
+`BUILD_TYPE=Debug` compiles `bench_user.c` and `user_bench.c` with `-O2` as well:
+without it the EL0 programs outgrow their page, and the figures would be those of
+other code.
+
 `test_suite_bench_user` (`kernel/tests/test_bench_user.c`) checks the counts,
-the refusals of the bench system calls, the timeout paths, the kill of a caller
-in the middle of a run, and that no run leaves a task, page, address-space id or
-queue behind. It checks no latency. A lost hardening step makes no test fail, so
-the build checks the disassembly of every `USER_BENCH=ON` image for them
-(`scripts/check-ubench-code.py`).
+the number of system calls of each kind per round trip (counted in test kernels
+only), that each printed mean is that of its samples, the refusals of the bench
+system calls, the timeout paths, the kill of a caller in the middle of a run, and
+that no run leaves a task, page, address-space id or queue behind. It checks no
+latency. A lost hardening step makes no test fail, so the build checks the
+disassembly of every `USER_BENCH=ON` image for them (`scripts/check-ubench-code.py`).
 Test kernels do not register the `ubench` command, because `help.c` has no
 entry for it; the suite calls it directly.
 

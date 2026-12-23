@@ -219,7 +219,7 @@ empty again after one
 | `sleep <ms>` | All | Wait |
 | `slm ...` | All | GGUF language models (see [below](#slm)) |
 | `tasks` | All | List tasks: ID, name, state, priority, CPU, context switches |
-| `ubench [syscall\|ipc]` | ARM64, `USER_BENCH=ON` builds | Cost of a system call from EL0 and of a round trip between two EL0 tasks ([`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubench)) |
+| `ubench [syscall\|ipc]` | ARM64, `make kernel` with `USER_BENCH=ON`. Test kernels have the option on by default, but not the command | Cost of a system call from EL0 and of a round trip between two EL0 tasks ([`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubench)) |
 | `userelf` | ARM64 | Run the embedded EL0 hello program |
 | `usertest` | ARM64 | Run the EL0 smoke task |
 | `ktest <tests> [repeat]` † | Test kernels | Rerun named boot tests ([`testing.md`](testing.md#running-selected-tests-filter-and-repeat)) |

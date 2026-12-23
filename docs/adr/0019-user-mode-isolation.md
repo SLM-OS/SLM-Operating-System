@@ -6,9 +6,10 @@ the older issue this design answers.
 
 Figures marked **(measured)** come from [`../results.md`](../results.md) or
 [`../perf/context-switch.md`](../perf/context-switch.md). Figures marked
-**(estimate)** are derived in [Cost basis](#cost-basis); nothing in this ADR was
-measured for it, and SLM-OS has no figure yet for a system call or for IPC
-between user-mode tasks.
+**(estimate)** are derived in [Cost basis](#cost-basis). The cost of a system call
+from EL0 and of a round trip between two EL0 tasks was measured on 2026-12-23,
+after the first version, and is given there too; nothing else was measured for this
+ADR.
 
 **Note, 2026-12-23.** The Jetson GPU speeds and energy per token quoted here are
 the ones published when this was written. The GPU program has become faster since
@@ -128,21 +129,22 @@ map is the stronger answer, and needs the TTBR1 move that 3.2 defers.
 
 ### 2. What runs in kernel mode today, and what moves
 
-Call costs use the planning values of [Cost basis](#cost-basis): 0.35 µs for a
-system call, 2 µs for a round trip between processes on one CPU, 4 µs across CPUs.
-All are **(estimate)**.
+Call costs use the planning values of [Cost basis](#cost-basis), which are the Pi 5's
+measured figures rounded up: 0.4 µs for a system call, 2.7 µs for a round trip of up to
+64 bytes between processes on one CPU, 4.4 µs across CPUs. The costs derived from them
+are **(estimate)**.
 
 | Part, today in the kernel | Size, exposure | Moves? | Cost of moving | Benefit |
 |---|---|---|---|---|
-| **Remote shell** (telnet; SSH sessions) | One kernel task per session with all of `shell_sys.c` (12,743 lines) behind it; open to any peer | Stage 1 | About 0.7 µs per keystroke or output block (read plus write) | A network peer no longer has kernel rights. The largest gain for the least code |
-| **Model parsing, tokenizer, CPU inference** (GGUF, ONNX) | Parses a file of any origin. Example: [#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395), an ONNX model with over 2 MB of weights writes past its block | Stage 2 | One token message, 2-4 µs, against 22.8 ms per token (Pi 5, SmolLM2): 0.02 % | A bad model ends its own process |
-| **GPU inference control** (sessions, sampling) | The parser feeds dimensions and offsets to the GPU program | Stage 3; the program builder and driver stay | One system call and one message per token, about 4.4 µs against 18.5 ms: 0.02 % | The GPU path gets stage 2's containment |
-| **Lua** (`lua_slm.c`, about 124 bindings) and the remaining user verbs | A large interpreter; remote sessions lose it in stage 1 | Stage 4; `lua-admin` and hardware probes stay on the console | One system call per binding, 0.35 µs, where today it is a function call | Scripting returns to remote users, with rights |
-| **Network services**: lwIP, telnet, SSH and HTTP parsers | Parse packets before any login; SSH only with `NET_SSHD=ON` | Stage 5 | About 81,000 full frames/s at 941 Mbit/s: 16 % of a core at one round trip per frame, about 1 % with batches of 16, about 2 % per extra copy | A packet-parser bug no longer reaches the kernel |
-| **Drivers without DMA** (camera sensor over I2C, fan policy) | Small, not reachable from outside | Stage 6 | 2 µs per brokered transfer, against tens of µs or more for an I2C register write | Crash containment |
+| **Remote shell** (telnet; SSH sessions) | One kernel task per session with all of `shell_sys.c` (12,743 lines) behind it; open to any peer | Stage 1 | About 0.8 µs per keystroke or output block (read plus write) | A network peer no longer has kernel rights. The largest gain for the least code |
+| **Model parsing, tokenizer, CPU inference** (GGUF, ONNX) | Parses a file of any origin. Example, fixed in [#1799](https://github.com/SLM-OS/SLM-Operating-System/pull/1799): [#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395), an ONNX model with over 2 MB of weights was copied past its block; it is now refused | Stage 2 | One token message, 2.7-4.4 µs, against 22.8 ms per token (Pi 5, SmolLM2): 0.02 % | A bad model ends its own process |
+| **GPU inference control** (sessions, sampling) | The parser feeds dimensions and offsets to the GPU program | Stage 3; the program builder and driver stay | One system call and one message per token, about 4.8 µs against 18.5 ms: 0.03 % | The GPU path gets stage 2's containment |
+| **Lua** (`lua_slm.c`, about 124 bindings) and the remaining user verbs | A large interpreter; remote sessions lose it in stage 1 | Stage 4; `lua-admin` and hardware probes stay on the console | One system call per binding, 0.4 µs, where today it is a function call | Scripting returns to remote users, with rights |
+| **Network services**: lwIP, telnet, SSH and HTTP parsers | Parse packets before any login; SSH only with `NET_SSHD=ON` | Stage 5 | About 81,000 full frames/s at 941 Mbit/s: 22 % of a core at one round trip per frame, about 1.4 % with batches of 16, about 2 % per extra copy | A packet-parser bug no longer reaches the kernel |
+| **Drivers without DMA** (camera sensor over I2C, fan policy) | Small, not reachable from outside | Stage 6 | 2.7 µs per brokered transfer, against tens of µs or more for an I2C register write | Crash containment |
 | **DMA drivers** (NIC, xHCI, SD, camera capture) | Program devices that can write any memory they can address | Stage 6, one at a time, where DMA can be confined | As network frames above | Crash containment, and protection only with confined DMA |
 | **GPU driver and program builder** | Holds the only channel; the GPU address space holds every session's buffers | **Stays** | Moving it costs at least a round trip per step and gains little: whoever owns the channel can reach all GPU memory | - |
-| **Scheduler and eviction policies, learned ones included** | Weights compiled in, so trusted | **Stays** | A round trip per decision would be over ten times the 161 ns switch it serves | - |
+| **Scheduler and eviction policies, learned ones included** | Weights compiled in, so trusted | **Stays** | A round trip per decision would take 9 to 10 times as long as the switch it serves (measured, 8 bytes on one CPU: 1.39 µs against 161 ns on the Jetson, 2.32 µs against 234 ns on the Pi 5) | - |
 | **Serial console monitor** (`poke`, probes, `lua-admin`, benches) | Needs physical access | **Stays** | - | Lab work and bring-up keep working |
 | **File systems** (LittleFS, FAT), VFS | Parse a trusted card | **Stays** for now; access goes through handles | - | - |
 
@@ -341,12 +343,12 @@ if it touches the scheduler or task lifecycle, adds a row to
 
 | Stage | Delivers | Expected cost **(estimate)** | Needs |
 |---|---|---|---|
-| 1 | Remote shell at EL0 | About 0.7 µs per keystroke; decode and kernel-task switch unchanged; boot under 20 ms | - |
+| 1 | Remote shell at EL0 | About 0.8 µs per keystroke; decode and kernel-task switch unchanged; boot under 20 ms | - |
 | 2 | CPU models in processes; the Jetson GPU path unchanged | CPU decode at most 1 % slower; first prompt of a session about 0.35 s more without a spare process | 1 |
-| 3 | GPU models in processes | GPU decode 0.02 % expected, 0.5 % allowed; time to first token at most 1 ms more in an open session, about 20 ms (0.37 s without a spare process) for its first prompt | 2 |
-| 4 | Lua and user verbs at EL0, with user rights | 0.35 µs per binding call | 1 |
-| 5 | Network services at EL0 | 5-8 % of one core at 941 Mbit/s; throughput unchanged; ping about 10 µs more | 1 |
-| 6 | Drivers, one at a time | 2 µs per brokered call; NIC as stage 5 | 1; the NIC also 5 |
+| 3 | GPU models in processes | GPU decode 0.03 % expected, 0.5 % allowed; time to first token at most 1 ms more in an open session, about 20 ms (0.37 s without a spare process) for its first prompt | 2 |
+| 4 | Lua and user verbs at EL0, with user rights | 0.4 µs per binding call | 1 |
+| 5 | Network services at EL0 | 6-9 % of one core at 941 Mbit/s; throughput unchanged; ping about 10 µs more | 1 |
+| 6 | Drivers, one at a time | 2.7 µs per brokered call; NIC as stage 5 | 1; the NIC also 5 |
 
 **Stage 1: the remote shell outside the kernel** ([#1673](https://github.com/SLM-OS/SLM-Operating-System/issues/1673), not started). A telnet connection
 starts `rshell`, a small EL0 program, instead of a kernel shell. It has line
@@ -378,7 +380,9 @@ nothing a user sees; (d) is the visible step.
 - *Measures.* A new `ubench syscall` and `ubench ipc` give the missing figures
   ([which lines decide](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)).
 - *Stop rule.* If a system call costs over 0.6 µs or a same-CPU round trip between
-  processes over 4 µs, the tables in this ADR are redone before stage 2.
+  processes over 4 µs, the tables in this ADR are redone before stage 2. Measured on
+  2026-12-23, the slowest figures are 0.374 µs and 3.57 µs, both on the Pi 5: the rule is
+  **not hit** ([Cost basis](#cost-basis)).
 
 **Stage 2: CPU inference in a model process** ([#1674](https://github.com/SLM-OS/SLM-Operating-System/issues/1674), not started). The runtime splits
 into a kernel part (policies, model memory, router) and an inference crate (GGUF,
@@ -485,15 +489,15 @@ use the figures current when stage 3 starts
 
 | README claim **(measured)** | After all stages **(estimate)** |
 |---|---|
-| Qwen2.5-1.5B on the Jetson, 53.92 tok/s; 16-19 % faster than llama.cpp and Ollama | 53.9 tok/s: 4.4 µs on 18.5 ms is 0.02 %. At the stage 3 limit, 53.65 tok/s, the lead would be 15.6-18.5 % |
-| Where SLM-OS is behind already: Llama-3.2-1B on the Jetson (57.12 against 67.52 tok/s), time to first token, CPU decode on the Pi 5 | Slightly further behind: 0.02 % on the GPU, up to 1 % on the CPU |
+| Qwen2.5-1.5B on the Jetson, 53.92 tok/s; 16-19 % faster than llama.cpp and Ollama | 53.9 tok/s: 4.8 µs on 18.5 ms is 0.03 %. At the stage 3 limit, 53.65 tok/s, the lead would be 15.6-18.5 % |
+| Where SLM-OS is behind already: Llama-3.2-1B on the Jetson (57.12 against 67.52 tok/s), time to first token, CPU decode on the Pi 5 | Slightly further behind: 0.03 % on the GPU, up to 1 % on the CPU |
 | SmolLM2 on the Pi 5, one thread, 33.7 tok/s (43.8 since #1633) | 43.4-43.8 tok/s |
 | Time to first token, 76 ms (64-token prompt) | 76-77 ms in an open session; about 20 ms more for a session's first prompt, 0.37 s without a spare process |
 | Energy per token, 0.5458 J against llama.cpp's 0.5533 J and Ollama's 0.5506 J | 0.546 J. **This is the claim most at risk.** The lead over llama.cpp is 1.4 %; against Ollama it is 0.9 % and the README already claims no difference. A wait that polls instead of sleeping could remove it. The GPU wait therefore stays in the kernel, as it is |
 | Idle power, 9.84 W (Jetson), 3.32 W (Pi 5) | Unchanged if every service sleeps until an event; stages 1 and 5 measure it |
 | Pi 5 16.4 s to a network shell; Jetson 39.1 s to the prompt | Under 0.1 s more, below the 0.3-1.0 s spread between boots |
 | Zero-copy model load, 346 ms | The object is created in about 1 ms; the parse moves into the process and takes the same time |
-| RJ45 941 Mbit/s | Same rate, 5-8 % more of one core. Today a receive at that rate keeps the board busy for 78.6 % of one core (all tasks, as SLM-OS reports to iperf3; `docs/evidence/nic-25/slmos/c3/tuning-log.md`) |
+| RJ45 941 Mbit/s | Same rate, 6-9 % more of one core. Today a receive at that rate keeps the board busy for 78.6 % of one core (all tasks, as SLM-OS reports to iperf3; `docs/evidence/nic-25/slmos/c3/tuning-log.md`) |
 | Context switch 161 ns / 234 ns; IPC round trip 0.68 / 0.92 µs | Unchanged **for kernel tasks**. The README must label them so, and give the slower user-mode figures from stage 1 beside them |
 
 **What the README may say about isolation**, stage by stage:
@@ -520,11 +524,25 @@ written.
 | Blocking IPC round trip, kernel tasks, same CPU | 682.7 ns | 919.0 ns | measured |
 | The same across CPUs | 2.0-2.2 µs | 2.9 µs (n=3, below method) | measured |
 | Enter and leave the kernel | 0.15-0.35 µs | 0.15-0.35 µs | estimate: the exception path saves and restores an 800-byte frame, all 32 vector registers included (0.1-0.25 µs), plus the branch-history loop of 24-32 rounds (0.05-0.1 µs) |
+| - without / with the loop | 0.092 / 0.145 µs | 0.244 / 0.335 µs | **measured** (`ubench`) |
+| System call with a handle check and a copy, 16 / 256 bytes | **0.165 / 0.173 µs** | **0.365 / 0.374 µs** | **measured** (`ubench`) |
 | Switch the user table | 20-50 ns | 20-50 ns | estimate: one register write and barriers; ASIDs avoid a flush |
 | Round trip between processes, same CPU | 1.0-1.5 µs | 1.3-1.7 µs | estimate: the measured round trip plus two crossings and two table switches |
-| **Planning value**, same CPU / across CPUs | **2 µs / 4 µs** | **2 µs / 4 µs** | the estimates rounded up for handle checks and copies |
+| - 8 / 64 / 256 bytes | **1.39 / 1.55 / 2.12 µs** | **2.32 / 2.62 / 3.57 µs** | **measured** (`ubench`), with three calls (`call`, `receive`, `reply`), handle checks and copies |
+| - the same across CPUs | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs | **measured** (`ubench`) |
+| **Planning value**, same CPU / across CPUs, up to 64 bytes | **2.7 µs / 4.4 µs** | **2.7 µs / 4.4 µs** | the Pi 5's measured figures rounded up |
 
-The planning value for one system call is 0.35 µs.
+The planning value for one system call is 0.4 µs, and for a round trip of 256 bytes
+3.6 µs on one CPU and 5.6 µs across CPUs, by the same rule. The first version planned
+with estimates of 0.35, 2 and 4 µs, all of which the Pi 5 exceeds; every figure derived
+from them has been recalculated. The Jetson is faster than the planning values.
+
+The measured figures are means of 5 cold boots on jetson-nano-1 at fixed clocks and on
+pi-5-2 at its idle clock ([method and results](../benchmarks.md#user-mode-system-call-and-round-trip-ubench),
+[captures](../evidence/user-bench-1673/README.md)). They leave out PAN, the fault fixup,
+object references, quotas, the check for a pending kill and matching a reply to its
+client, so stage 1's calls will cost somewhat more. The figure closest to stage 1's stop
+rule, 256 bytes on the Pi 5, has 0.43 µs left, about 0.14 µs for each of its three calls.
 
 Other inputs:
 
@@ -532,9 +550,9 @@ Other inputs:
   40,000 acknowledgements/s the other way. A copy runs at 11,184 MiB/s measured
   (`bench shared`, a 4 KiB buffer that fits the cache); frames come from RAM, so half of
   that is assumed, and 118 MB/s then costs about 2 % of a core. Stage 5 has two batched
-  hand-overs (driver to `netd`, `netd` to the service) at about 1.5 % each,
-  acknowledgements included, and two copies at 2 %: about 7 %, given as 5-8 %.
-- **Decode.** One system call (0.35 µs) and one token message across CPUs (4 µs): 4.4 µs.
+  hand-overs (driver to `netd`, `netd` to the service) at about 2 % each,
+  acknowledgements included, and two copies at 2 %: about 8 %, given as 6-9 %.
+- **Decode.** One system call (0.4 µs) and one token message across CPUs (4.4 µs): 4.8 µs.
 - **For scale,** Linux's pipe round trip, which includes its system calls, measured
   5.5 µs on the Jetson and 2.7 µs on the Pi 5.
 
@@ -592,7 +610,9 @@ Other inputs:
 
 ## Evidence
 
-No code was written and no board was used for this ADR. Sources, read at `50548717`:
+No code was written and no board was used for the first version of this ADR; the
+user-mode figures in Cost basis were added from `docs/evidence/user-bench-1673/`. Other
+sources, read at `50548717`:
 
 - Costs: `docs/results.md`, `docs/perf/context-switch.md`,
   `docs/evidence/neon-rest-1633/README.md` (43.8 tok/s),
