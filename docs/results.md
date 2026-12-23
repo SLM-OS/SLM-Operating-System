@@ -263,7 +263,7 @@ model loaded, the clocks held high and no request running. n = 5 boots, median
   were not part of this energy measurement.
 - **Energy figures of the two boards must not be compared directly.**
   jetson-nano-1 uses about 7 % more energy per token than jetson-nano-2 with
-  llama.cpp and Ollama too: 0.5533 and 0.5506 J on Qwen at the same matched
+  llama.cpp and Ollama too: 0.5537 and 0.5511 J on Qwen at the same matched
   clocks ([Power and energy](#jetson-qwen25-15b), jetson-nano-1) against 0.5183
   and 0.5157 J here.
 
