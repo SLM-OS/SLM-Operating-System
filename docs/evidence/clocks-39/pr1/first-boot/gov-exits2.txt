@@ -1,0 +1,291 @@
+### tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  6603
+   2  idle_3           RUNNING       4    3  107
+   3  idle_4           RUNNING       4    4  78
+   4  idle_5           RUNNING       4    5  221
+   5  idle_2           RUNNING       4    2  118
+   6  idle_1           RUNNING       4    1  147
+  10  net_pump         READY         0    0  10998
+   8  fan_ctl          BLOCKED       4    5  33
+   9  cpu_boost        BLOCKED       6    5  134
+  11  shell            BLOCKED       0    0  6333
+  13  rtl_watch        BLOCKED       4    4  622
+  39  shell-tcp1       RUNNING       0    0  9
+
+slmos> 
+### kill 9
+kill 9
+Killing task 'cpu_boost' (pid=9)...
+Task terminated.
+slmos> 
+### clocks
+clocks
+  mode       auto, 30 clock changes since it was set
+  governor   KILLED, replaced within 2 s; 0 inference(s) running, 9 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 97 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+### tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  7047
+   2  idle_3           RUNNING       4    3  112
+   3  idle_4           RUNNING       4    4  80
+   4  idle_5           READY         4    5  227
+   5  idle_2           RUNNING       4    2  123
+   6  idle_1           RUNNING       4    1  153
+  10  net_pump         BLOCKED       0    0  11236
+   8  fan_ctl          RUNNING       4    5  35
+  40  cpu_boost        BLOCKED       6    5  5
+  11  shell            BLOCKED       0    0  6595
+  13  rtl_watch        BLOCKED       4    0  647
+  39  shell-tcp1       RUNNING       0    0  282
+
+slmos> 
+### clocks
+clocks
+  mode       auto, 30 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 9 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 99 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+### tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  7047
+   2  idle_3           RUNNING       4    3  112
+   3  idle_4           RUNNING       4    4  80
+   4  idle_5           RUNNING       4    5  228
+   5  idle_2           RUNNING       4    2  123
+   6  idle_1           RUNNING       4    1  153
+  10  net_pump         READY         0    0  11246
+   8  fan_ctl          BLOCKED       4    5  35
+  40  cpu_boost        BLOCKED       6    5  5
+  11  shell            BLOCKED       0    0  6595
+  13  rtl_watch        BLOCKED       4    0  648
+  39  shell-tcp1       RUNNING       0    0  293
+
+slmos> 
+### tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  7047
+   2  idle_3           RUNNING       4    3  115
+   3  idle_4           RUNNING       4    4  80
+   4  idle_5           RUNNING       4    5  230
+   5  idle_2           RUNNING       4    2  125
+   6  idle_1           RUNNING       4    1  154
+  10  net_pump         BLOCKED       0    0  11442
+   8  fan_ctl          BLOCKED       4    5  35
+  40  cpu_boost        BLOCKED       6    5  7
+  11  shell            READY         0    0  6696
+  13  rtl_watch        BLOCKED       4    3  657
+  39  shell-tcp1       RUNNING       0    0  12626
+  41  shell-tcp2       READY         0    0  12482
+
+slmos> 
+### clocks
+clocks
+  mode       auto, 32 clock changes since it was set
+  governor   clocks high; 1 inference(s) running, 10 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 99 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+### kill 41
+kill 41
+Killing task 'shell-tcp2' (pid=41)...
+Task terminated.
+slmos> 
+### clocks
+clocks
+  mode       auto, 34 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 10 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 101 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+### clocks
+clocks
+  mode       auto, 36 clock changes since it was set
+  governor   clocks high; 1 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 102 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+### tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  7816
+   2  idle_3           RUNNING       4    3  126
+   3  idle_4           RUNNING       4    4  86
+   4  idle_5           RUNNING       4    5  249
+   5  idle_2           RUNNING       4    2  138
+   6  idle_1           RUNNING       4    1  163
+  10  net_pump         READY         0    0  12047
+   8  fan_ctl          BLOCKED       4    5  38
+  40  cpu_boost        BLOCKED       6    5  20
+  11  shell            BLOCKED       0    0  7256
+  13  rtl_watch        BLOCKED       4    4  712
+  39  shell-tcp1       RUNNING       0    0  24730
+  42  shell-tcp3       READY         0    0  10924
+
+slmos> 
+### kill 40
+kill 40
+Killing task 'cpu_boost' (pid=40)...
+Task terminated.
+slmos> 
+### clocks
+clocks
+  mode       auto, 38 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 105 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+### slm list
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+slmos> 
+### clocks auto
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 105 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+### nvgpu cold check
+nvgpu cold check
+check sched: argmax=0 (AI_WEIGHTS=real: no reference)
+check eviction: PASS - row 0 score bits 0x3f2c7335 (want 0x3f2c7334, 1e-4)
+slmos> 
+### bench eviction-decide --cands 16 --iters 200
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        16         0         32
+  lru                     32        32        24         0         64
+  lfu                     32        96        38         0         96
+  arc                    480       512       482       448        512
+  slm                    704       736       696       640        736
+  xgboost               6176      6496      6214      5984       6496
+  mlp                 147008    154464    147456    146464     168256
+  cacheus             153696    156704    153912    152960     160224
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1227296 ns   p99  1460608 ns   min  1216800   max  1488384  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+### bench context
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 1376 ns   p99: 1696 ns   Max: 2304 ns
+    Mean: 268 ns (n=1000)
+    Round trip (two switches): 536 ns
+    Result: ok
+slmos> 
+### clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 107 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+### nvgpu cold check
+nvgpu cold check
+check sched: argmax=0 (AI_WEIGHTS=real: no reference)
+check eviction: PASS - row 0 score bits 0x3f2c7335 (want 0x3f2c7334, 1e-4)
+slmos> 
+### bench eviction-decide --cands 16 --iters 200
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        17         0        192
+  lru                     32        32        25         0         64
+  lfu                     32        96        36         0         96
+  arc                    480       512       481       448        544
+  slm                    704       736       695       640        736
+  xgboost               6176      6496      6211      5984       6528
+  mlp                 147296    150144    147520    146688     152000
+  cacheus             154080    156832    154265    153216     159200
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1216448 ns   p99  1233024 ns   min  1213728   max  1233120  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+### bench context
+bench context
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+### clocks auto
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high, about to be lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 107 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 

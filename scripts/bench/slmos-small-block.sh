@@ -9,7 +9,7 @@
 #          6 x (slm reset 0; p1/p2/p3, 256 tokens); slm stats 0 --gpu
 #     check: slm outcheck <handle>
 #     CPU: slm close 0; launch --gpu cpu; 6 x (slm reset 0; p1, 16 tokens)
-#          (the CPU forward is single-threaded: 256-token runs take hours);
+#          (a 256-token run on the CPU takes long, also with --threads);
 #          skipped with NOCPU=1
 #   GPUMODE (default on) picks the first launch's --gpu: SmolLM2's hidden
 #   size 576 is not a multiple of 256, so it has no GPU program and needs

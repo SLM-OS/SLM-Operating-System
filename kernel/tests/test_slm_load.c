@@ -15,6 +15,7 @@
 #include "unity.h"
 #include "../include/slm_ffi.h"
 #include "../include/pmm.h"
+#include "../include/task.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -139,6 +140,48 @@ static void test_load_rejects_non_gguf_bytes(void)
     int idx = rust_slm_load((const uint8_t *)"junk", junk, sizeof(junk));
     TEST_ASSERT_EQUAL_INT(-1, idx);
     TEST_ASSERT_EQUAL_UINT32(0u, rust_slm_count());
+}
+
+/* #1699: arrays inside each other, 12 bytes of file per level. The parser
+ * recursed once per level and ran off this task's stack into others. The
+ * outer levels claim as many elements as the file could hold, so the parser
+ * has reserved heap when it refuses, and must give it back. */
+static void test_load_rejects_deeply_nested_arrays(void)
+{
+    enum { NEST_BYTES = 64 * 1024, NEST_PAGES = NEST_BYTES / 4096, CLAIMING = 4 };
+    const uint32_t version = 3, type_array = 9;
+    const uint64_t zero = 0, one = 1;
+
+    rust_slm_test_reset();
+    uint8_t *buf = (uint8_t *)pmm_alloc_pages(NEST_PAGES);
+    TEST_ASSERT_NOT_NULL(buf);
+    memset(buf, 0, NEST_BYTES);
+
+    size_t o = 0;
+    memcpy(buf + o, "GGUF", 4);          o += 4;
+    memcpy(buf + o, &version, 4);        o += 4;
+    memcpy(buf + o, &zero, 8);           o += 8;   /* tensor count */
+    memcpy(buf + o, &one, 8);            o += 8;   /* key count */
+    memcpy(buf + o, &one, 8);            o += 8;   /* key length */
+    buf[o++] = 'k';
+    memcpy(buf + o, &type_array, 4);     o += 4;
+    for (int level = 1; o + 12 <= NEST_BYTES; level++) {
+        uint64_t len = (level <= CLAIMING) ? (NEST_BYTES - o - 12) / 12 : one;
+        memcpy(buf + o, &type_array, 4); o += 4;
+        memcpy(buf + o, &len, 8);        o += 8;
+    }
+
+    size_t heap_before = rust_heap_used_bytes();
+    int idx = rust_slm_load((const uint8_t *)"nested", buf, o);
+    size_t heap_after = rust_heap_used_bytes();
+    pmm_free_pages(buf, NEST_PAGES);
+
+    TEST_ASSERT_EQUAL_INT(-1, idx);
+    TEST_ASSERT_EQUAL_UINT32(0u, rust_slm_count());
+    TEST_ASSERT_EQUAL_INT(0, task_canary_check_all());
+    /* One claiming level reserves over 100 KB; the margin is for what
+     * other tasks allocate meanwhile. */
+    TEST_ASSERT_TRUE(heap_after < heap_before + 64u * 1024u);
 }
 
 static void test_load_handles_null_args(void)
@@ -300,6 +343,7 @@ int test_suite_slm_load(void)
     RUN_TEST(test_unload_releases_slot_for_reuse);
     RUN_TEST(test_count_tracks_active_slots);
     RUN_TEST(test_load_rejects_non_gguf_bytes);
+    RUN_TEST(test_load_rejects_deeply_nested_arrays);
     RUN_TEST(test_load_handles_null_args);
     RUN_TEST(test_get_info_rejects_empty_slot);
     RUN_TEST(test_take_pages_round_trip_and_unload);

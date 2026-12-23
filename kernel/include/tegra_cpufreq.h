@@ -42,6 +42,8 @@
 #define TEGRA234_KHZ_PER_NDIV           12800u
 #define TEGRA234_NDIV_MIN               9u      /* 115.2 MHz */
 #define TEGRA234_NDIV_MAX               135u    /* 1728 MHz  */
+#define TEGRA234_NDIV_IDLE              57u     /* 729.6 MHz: a lower one saves
+                                                 * no more power at idle (#39) */
 
 /*
  * Register id (cluster * 4 + Aff1) for a core's MPIDR, or -1 when the
@@ -96,11 +98,10 @@ uint32_t tegra234_cpufreq_sync_to_boot_cpu(void);
 /*
  * Write `ndiv` to every present core's NDIV register, CPU 0 included,
  * through the same per-core words sync_to_boot_cpu writes (the same
- * write Linux's tegra194-cpufreq makes). Diagnostic only: used to run
- * UEFI-direct boots at the clock the removed kexec entry ran at
- * (1344 MHz, NDIV 105). Returns the
- * number of cores written, or -1 if tegra234_cpufreq_pin_target refuses
- * `ndiv` (nothing is written).
+ * write Linux's tegra194-cpufreq makes). After boot only the clock governor
+ * calls it (kernel/sched/cpu_boost_tegra.c, #39), and `cpu ndiv` where no
+ * governor runs. Returns the number of cores written, or -1 if
+ * tegra234_cpufreq_pin_target refuses `ndiv` (nothing is written).
  */
 int tegra234_cpufreq_set_all(uint32_t ndiv);
 #endif

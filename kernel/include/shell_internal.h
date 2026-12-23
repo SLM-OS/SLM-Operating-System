@@ -141,7 +141,6 @@ int cmd_cdcdiag(int argc, char **argv);
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 int cmd_hspdiag(int argc, char **argv);
 int cmd_bpmp(int argc, char **argv);
-int cmd_clocks(int argc, char **argv);
 int cmd_camstate(int argc, char **argv);
 int cmd_pcietrain(int argc, char **argv);
 int cmd_c8(int argc, char **argv);
@@ -150,6 +149,15 @@ int cmd_nvcsi(int argc, char **argv);
 int cmd_rcediag(int argc, char **argv);
 int cmd_csidiag(int argc, char **argv);
 #endif
+
+/* In the Jetson's command table only; the kernel tests call it. */
+int cmd_clocks(int argc, char **argv);
+/* Says why an EMC rate is above its floor in auto mode with nothing running;
+ * "" when there is nothing to explain. */
+const char *clocks_emc_note(uint64_t hz);
+/* `cpu ndiv <n>` and the measured clock of each core, for cmd_cpu(). */
+int clocks_cpu_ndiv(int argc, char **argv);
+void clocks_print_measured(void);
 
 /* Dashboard command (shell_top.c) */
 int cmd_top(int argc, char **argv);

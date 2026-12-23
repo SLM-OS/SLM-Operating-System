@@ -26,6 +26,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use crate::kernel_ffi::BoostUse;
 use crate::sync::RtLock;
 
 use crate::inference::ops_transformer::{RopePairing, RopeTable};
@@ -87,11 +88,15 @@ pub enum ForwardPath {
 }
 
 impl ForwardPath {
-    /// Whether a prompt on this path gets the CPU clock boost (#1544). Not
-    /// [`ForwardPath::Program`], where the CPU mostly waits for the GPU; a
-    /// program that fails mid-prompt finishes on the CPU without it.
-    pub fn steps_on_cpu(self) -> bool {
-        self != ForwardPath::Program
+    /// What a prompt on this path raises the clocks as (#1544, #39). On
+    /// [`ForwardPath::Program`] the CPU mostly waits for the GPU; a program
+    /// that fails mid-prompt finishes on the CPU as the GPU prompt it began
+    /// as.
+    pub fn boost_use(self) -> BoostUse {
+        match self {
+            ForwardPath::Program => BoostUse::PromptGpu,
+            ForwardPath::PerOp | ForwardPath::Cpu => BoostUse::PromptCpu,
+        }
     }
 }
 
@@ -155,8 +160,12 @@ pub enum OpenPath {
     Deferred,
 }
 
-/// `--threads` when the operator didn't give one (spec default).
-pub const DEFAULT_THREADS: u32 = 4;
+/// `--threads` when the operator didn't give one: `SLM_DEFAULT_THREADS` in
+/// `kernel/include/config.h`, per platform.
+pub fn default_threads() -> u32 {
+    // SAFETY: returns a constant.
+    unsafe { crate::kernel_ffi::slm_default_threads() }
+}
 /// Upper bound on `--threads`. Jetson Orin Nano has six cores.
 pub const MAX_THREADS: u32 = 64;
 
@@ -235,8 +244,8 @@ pub struct Session {
     pub cpu_tokens: u64,
     /// GPU time over [`Self::gpu_tokens`], for `slm gpu`.
     pub gpu_us_per_token: u64,
-    /// What `--threads` asked for. Stored only: the forward path is
-    /// single-threaded until the worker pool lands.
+    /// What `--threads` asked for: the CPUs `forward_one` asks for each step
+    /// ([`crate::inference::par`]). The GPU program does not use it.
     pub threads: u32,
     /// Why the last prompt stopped.
     pub last_stop_reason: StopReason,
@@ -365,7 +374,7 @@ impl Session {
             gpu_tokens: 0,
             cpu_tokens: 0,
             gpu_us_per_token: 0,
-            threads: DEFAULT_THREADS,
+            threads: default_threads(),
             last_stop_reason: StopReason::None,
             pending_token: None,
             prompts_completed: 0,
@@ -1270,11 +1279,89 @@ mod tests {
         );
     }
 
+    /// Through the FFI the shell uses: the prompt registers before its first
+    /// step, so it may fail afterwards, as it does here without weights.
     #[test]
-    fn only_the_gpu_program_path_leaves_the_cpu_clock_alone() {
-        assert!(ForwardPath::Cpu.steps_on_cpu());
-        assert!(ForwardPath::PerOp.steps_on_cpu());
-        assert!(!ForwardPath::Program.steps_on_cpu());
+    fn a_prompt_raises_the_clocks_for_the_path_it_runs_on() {
+        use crate::test_ffi_stubs::fake_boost;
+        unsafe extern "C" fn stop(
+            _user: *mut core::ffi::c_void,
+            _id: u32,
+            _bytes: *const u8,
+            _len: usize,
+        ) -> i32 {
+            0
+        }
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let idx = insert(make_session()).expect("insert");
+        for (path, want) in [
+            (ForwardPath::Cpu, BoostUse::PromptCpu),
+            (ForwardPath::PerOp, BoostUse::PromptCpu),
+            (ForwardPath::Program, BoostUse::PromptGpu),
+        ] {
+            with_session(idx, |s| s.path = path).expect("slot");
+            fake_boost::clear();
+            // SAFETY: the text outlives the call; `stop` ignores `user`.
+            let _ = unsafe {
+                crate::rust_slm_prompt_ex(
+                    idx as u32,
+                    b"hi".as_ptr(),
+                    2,
+                    crate::SLM_PROMPT_RAW,
+                    1,
+                    stop,
+                    None,
+                    core::ptr::null_mut(),
+                )
+            };
+            assert_eq!(fake_boost::uses(), [want as u32], "{path:?}");
+        }
+        remove(idx).expect("remove");
+    }
+
+    /// Each way to load a model and each half of a launch, whether it
+    /// succeeds or not.
+    #[test]
+    fn a_load_and_a_launch_raise_the_clocks() {
+        use crate::test_ffi_stubs::fake_boost;
+        let _serial = TestSerialGuard::new();
+        reset_registry();
+        reset_for_tests();
+        let model = load_test_model();
+        let mut buf = vec![0u8; 8192];
+        let n = build_qwen_test_fixture(64, &mut buf).expect("fixture fits");
+        let mut junk = vec![0u8; 4096];
+        let name = b"m\0".as_ptr();
+        let check = |what: &str, ok: bool, f: &mut dyn FnMut() -> i32| {
+            fake_boost::clear();
+            assert_eq!(f() >= 0, ok, "{what}");
+            assert_eq!(fake_boost::uses(), [BoostUse::Load as u32], "{what}");
+        };
+        // SAFETY: the buffers outlive the calls; a load that fails leaves
+        // the pages with the caller.
+        unsafe {
+            check("load", true, &mut || crate::rust_slm_load(name, buf.as_ptr(), n));
+            check("failed load", false, &mut || crate::rust_slm_load(name, junk.as_ptr(), 4096));
+            check("take pages", false, &mut || {
+                crate::rust_slm_load_take_pages(name, junk.as_mut_ptr(), 1, 4096)
+            });
+            check("borrow pages", false, &mut || {
+                crate::rust_slm_load_borrow_pages(name, buf.as_ptr(), 1, 16)
+            });
+            check("onnx", false, &mut || crate::rust_model_load(name, buf.as_ptr(), 16));
+        }
+        let mut session = -1;
+        check("open", true, &mut || {
+            session = crate::rust_slm_session_open(model, 32, 0, 0.0, 0, 0.0, 1);
+            session
+        });
+        check("configure", true, &mut || {
+            crate::rust_slm_session_configure(session as u32, GpuMode::Cpu as u32, 1)
+        });
+        remove(session as usize).expect("remove");
+        reset_registry();
     }
 
     #[test]

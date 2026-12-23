@@ -150,7 +150,7 @@ pub enum LoadError {
     AllocInternal,        // allocator precondition violated
     InvalidFormat,
     ModelTooLarge,        // also: registry full and every model pinned
-    CorruptedData,        // e.g. a malformed AttributeProto
+    CorruptedData,        // e.g. an initializer whose shape and data disagree
     InvalidIndex,         // slot not active
     SwapNotSupported,     // the slot's backend cannot hot-swap
     InUse,                // a GPU program still maps the memory

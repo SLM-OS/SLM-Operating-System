@@ -345,12 +345,36 @@ llama-bench gives tg256 69.47 tok/s and pp2048 813.1 ms.
     not recorded). The firmware starts throttling at about 80 °C, so a longer
     run or a warmer room may throttle.
 - **What is left of the Pi 5 gap is work per token.** No profile of llama.cpp
-  exists to say which work. In SLM-OS's own profile, attention over the KV cache
-  takes about a quarter of a decode step, and SiLU and softmax are still scalar
-  ([#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633)).
-  SLM-OS's CPU forward pass is also single-threaded
-  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)), so
-  llama.cpp on four threads is 2.4 times faster (82.30 tok/s).
+  exists to say which work. The figures above are from before the kernels of
+  [#1633](https://github.com/SLM-OS/SLM-Operating-System/issues/1633) for
+  attention, SiLU, softmax, the norms and RoPE, with which one Pi 5 decodes at
+  43.8 tok/s instead of 33.4 ([evidence](evidence/neon-rest-1633/README.md)).
+  The SLM-OS figures are on one thread; llama.cpp on four threads is 2.4 times
+  faster (82.30 tok/s). SLM-OS can use several CPUs since
+  [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170): with two
+  threads pi-5-2 decoded at 66.15 ± 1.59 tok/s, 1.49 times the 44.25 ± 0.31 of
+  `main` with one (five cold boots each;
+  [evidence](evidence/cpu-par-1170/speed-pi-5-2/README.md)). Most of the spread
+  is delays of 0.1 s while the clock governor waits for a slow firmware reply.
+  They occur in every setting, `main` included, but were more frequent with two
+  threads on three of the five boots; the cause is not known
+  ([#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732)). Without
+  decode delays it is 68.23 against 44.50, 1.53 times. pi-5-1 gave 67.87 ± 1.14
+  against 44.35 ± 0.53, 1.53 times (four cold boots each;
+  [evidence](evidence/cpu-par-1170/pi-5-1-after-reseat/README.md)). With one
+  thread the change costs 0.5 % on pi-5-2 and 1.6 % on pi-5-1, on requests
+  without a delay. Energy is preliminary: 0.196 J per token with two
+  threads instead of 0.25, on one boot of pi-5-1 with a generic 15 W charger
+  ([evidence](evidence/cpu-par-1170/merged-pi5/README.md)); it will be measured
+  again on the official 27 W supply. Figures for three and four threads wait for
+  that supply too: in a
+  [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md) the board,
+  on a 15 W supply, reported under-voltage with them.
+- **Several CPUs on the Jetson, a check of one boot, below method:**
+  Qwen2.5-1.5B decoded at 3.35 tok/s with one thread, 5.93 with two, 10.06 with
+  four and 14.81 with six (n=3 prompts of 64 tokens each), with the same text
+  ([evidence](evidence/cpu-par-1170/jetson/README.md)). The default there is
+  still one thread. Power was not measured.
 - **No CPU prefill comparison exists** on the Jetson: the llama.cpp `-ngl 0`
   runs used the CUDA build, which offloads prompt evaluation to the GPU, so only
   their decode figures are CPU figures.

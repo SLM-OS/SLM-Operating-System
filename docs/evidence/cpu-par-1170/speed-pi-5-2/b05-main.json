@@ -1,0 +1,122 @@
+{
+ "boot": "b05-main",
+ "settings": [
+  "main"
+ ],
+ "requests": [
+  {
+   "setting": "main",
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-22T22:03:20.371Z",
+   "tok_s": 43.729,
+   "ttft_ms": 1461,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 48.8
+  },
+  {
+   "setting": "main",
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-22T22:03:27.875Z",
+   "tok_s": 44.514,
+   "ttft_ms": 1358,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 51.0
+  },
+  {
+   "setting": "main",
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-22T22:03:35.104Z",
+   "tok_s": 44.513,
+   "ttft_ms": 1461,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 51.5
+  },
+  {
+   "setting": "main",
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-22T22:03:42.465Z",
+   "tok_s": 42.96,
+   "ttft_ms": 1460,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 54.3
+  },
+  {
+   "setting": "main",
+   "n": 4,
+   "counted": true,
+   "start": "2026-12-22T22:03:50.043Z",
+   "tok_s": 44.504,
+   "ttft_ms": 1359,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 55.4
+  },
+  {
+   "setting": "main",
+   "n": 5,
+   "counted": true,
+   "start": "2026-12-22T22:03:57.273Z",
+   "tok_s": 44.498,
+   "ttft_ms": 1358,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 55.9
+  }
+ ],
+ "thermal": [
+  [
+   "before the load",
+   38.3,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "after the load",
+   41.1,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 0",
+   48.8,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 1",
+   51.0,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 2",
+   51.5,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 3",
+   54.3,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 4",
+   55.4,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 5",
+   55.9,
+   "0x0 (now: none; since boot: none)"
+  ]
+ ],
+ "sha": "4215b686",
+ "load": [
+  "ok",
+  43.5
+ ],
+ "load_at": "2026-12-22T22:02:36.677Z"
+}

@@ -1,0 +1,456 @@
+[Captured 454 lines in 42.7s, pattern 'None' matched]
+kw�su9we{u���}�ٕ�}��͵}���}�������t�test_s||_���}�ŭm�Z/�����}u_�][��}����������}ݩ�}���յuusu����}��͕�}���}���ե�?��.׵�����}��}�}�խ�����^����}������}�����_[���}�}�����t]�Uݽ}��nnz{_{ji�e_oou_}oom-�����ͽ���Օ����}��}����������}ݽɽ���}������߯��ՙ���ww.}�ѥ�����_��饽�]����}���ѹ�{�����}�����}��}���۶�m�ɹvesusseemuee����}��}�Žѕ�}��ɹt}~�u�ɭ��}͡���}�����test_worker_lua_kill,test_worker_terminated_in_a_chunk,test_worker_cpu_stops 10
+[FILTER] tests=test_every_item_once_for_any_split,test_all_cpus_take_part,test_a_failed_item_fails_the_loop,test_serial_cases_and_nesting,test_caller_on_a_secondary,test_caller_migrates_in_a_step,test_two_callers_share_one_pool,test_isolated_cpu_is_left_out,test_workers_sleep_when_idle,test_others_run_during_a_long_step,test_slow_worker_is_waited_for,test_preempted_worker_is_waited_for,test_worker_shell_kill,test_worker_lua_kill,test_worker_terminated_in_a_chunk,test_worker_cpu_stops repeat=10 source=shell index=3580
+  [ITER 1/10]  [PASS] test_every_item_once_for_any_split (1190 us)
+  [ITER 1/10]  [PASS] test_all_cpus_take_part (162 us)
+  [ITER 1/10]  [PASS] test_a_failed_item_fails_the_loop (62 us)
+  [ITER 1/10]  [PASS] test_serial_cases_and_nesting (38 us)
+  [ITER 1/10]  [PASS] test_caller_on_a_secondary (59 us)
+  [ITER 1/10]  [PASS] test_caller_migrates_in_a_step (5078 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 1/10]  [PASS] test_two_callers_share_one_pool (29972 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 1/10]  [PASS] test_isolated_cpu_is_left_out (11024 us)
+  [ITER 1/10]  [PASS] test_workers_sleep_when_idle (52049 us)
+  cpu_par long step: CPU 0 other task ran 122 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 503 ms ago
+  cpu_par long step: CPU 3 other task ran 122 times, idle loop last at most 503 ms ago
+  cpu_par long step: CPU 4 other task ran 123 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 125 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 60232 shared, 4144 posts taken back, 0 redone, 17655 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1245429 chunks
+CPU 2    : 1074604 chunks, 1099393 us working, 121846 us waiting awake
+CPU 3    : 1189822 chunks, 1098510 us working, 133992 us waiting awake
+CPU 4    : 1138840 chunks, 1087389 us working, 145232 us waiting awake
+CPU 5    : 1133577 chunks, 1090363 us working, 145731 us waiting awake
+[INFO] Task 'par_tick' (id=4324) exiting
+  [ITER 1/10]  [PASS] test_others_run_during_a_long_step (1323356 us)
+  [ITER 1/10]  [PASS] test_slow_worker_is_waited_for (1201977 us)
+  [ITER 1/10]  [PASS] test_preempted_worker_is_waited_for (1232160 us)
+Killing task 'cpu_par/2' (pid=4318)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4336) exiting
+  [ITER 1/10]  [PASS] test_worker_shell_kill (64304 us)
+[INFO] Task 'par_killer' (id=4339) exiting
+  [ITER 1/10]  [PASS] test_worker_lua_kill (53412 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 1/10]  [PASS] test_worker_terminated_in_a_chunk (8065 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 1/10]  [PASS] test_worker_cpu_stops (61082 us)
+  [ITER 2/10]  [PASS] test_every_item_once_for_any_split (1184 us)
+  [ITER 2/10]  [PASS] test_all_cpus_take_part (161 us)
+  [ITER 2/10]  [PASS] test_a_failed_item_fails_the_loop (67 us)
+  [ITER 2/10]  [PASS] test_serial_cases_and_nesting (37 us)
+  [ITER 2/10]  [PASS] test_caller_on_a_secondary (59 us)
+  [ITER 2/10]  [PASS] test_caller_migrates_in_a_step (9948 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 2/10]  [PASS] test_two_callers_share_one_pool (29923 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 2/10]  [PASS] test_isolated_cpu_is_left_out (11025 us)
+  [ITER 2/10]  [PASS] test_workers_sleep_when_idle (54655 us)
+  cpu_par long step: CPU 0 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 120 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 3 other task ran 123 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 4 other task ran 124 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 125 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 60433 shared, 6460 posts taken back, 0 redone, 17193 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1300864 chunks
+CPU 2    : 1070812 chunks, 1094642 us working, 122274 us waiting awake
+CPU 3    : 1167283 chunks, 1092358 us working, 135862 us waiting awake
+CPU 4    : 1135546 chunks, 1083433 us working, 144538 us waiting awake
+CPU 5    : 1127063 chunks, 1085348 us working, 146460 us waiting awake
+[INFO] Task 'par_tick' (id=4350) exiting
+  [ITER 2/10]  [PASS] test_others_run_during_a_long_step (1317062 us)
+  [ITER 2/10]  [PASS] test_slow_worker_is_waited_for (1201283 us)
+  [ITER 2/10]  [PASS] test_preempted_worker_is_waited_for (1227770 us)
+Killing task 'cpu_par/2' (pid=4344)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4362) exiting
+  [ITER 2/10]  [PASS] test_worker_shell_kill (68706 us)
+[INFO] Task 'par_killer' (id=4365) exiting
+  [ITER 2/10]  [PASS] test_worker_lua_kill (58995 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 2/10]  [PASS] test_worker_terminated_in_a_chunk (12488 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 2/10]  [PASS] test_worker_cpu_stops (61080 us)
+  [ITER 3/10]  [PASS] test_every_item_once_for_any_split (1180 us)
+  [ITER 3/10]  [PASS] test_all_cpus_take_part (155 us)
+  [ITER 3/10]  [PASS] test_a_failed_item_fails_the_loop (63 us)
+  [ITER 3/10]  [PASS] test_serial_cases_and_nesting (37 us)
+  [ITER 3/10]  [PASS] test_caller_on_a_secondary (58 us)
+  [ITER 3/10]  [PASS] test_caller_migrates_in_a_step (6492 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 3/10]  [PASS] test_two_callers_share_one_pool (29810 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 3/10]  [PASS] test_isolated_cpu_is_left_out (11027 us)
+  [ITER 3/10]  [PASS] test_workers_sleep_when_idle (54214 us)
+  cpu_par long step: CPU 0 other task ran 122 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 506 ms ago
+  cpu_par long step: CPU 3 other task ran 122 times, idle loop last at most 506 ms ago
+  cpu_par long step: CPU 4 other task ran 123 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 125 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 61139 shared, 8135 posts taken back, 0 redone, 17454 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1346871 chunks
+CPU 2    : 1076579 chunks, 1097928 us working, 122799 us waiting awake
+CPU 3    : 1174783 chunks, 1096369 us working, 135850 us waiting awake
+CPU 4    : 1138375 chunks, 1086183 us working, 145705 us waiting awake
+CPU 5    : 1132736 chunks, 1089257 us working, 146315 us waiting awake
+[INFO] Task 'par_tick' (id=4376) exiting
+  [ITER 3/10]  [PASS] test_others_run_during_a_long_step (1327090 us)
+  [ITER 3/10]  [PASS] test_slow_worker_is_waited_for (1206896 us)
+  [ITER 3/10]  [PASS] test_preempted_worker_is_waited_for (1237241 us)
+Killing task 'cpu_par/2' (pid=4370)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4388) exiting
+  [ITER 3/10]  [PASS] test_worker_shell_kill (64298 us)
+[INFO] Task 'par_killer' (id=4391) exiting
+  [ITER 3/10]  [PASS] test_worker_lua_kill (63412 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 3/10]  [PASS] test_worker_terminated_in_a_chunk (18064 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 3/10]  [PASS] test_worker_cpu_stops (61081 us)
+  [ITER 4/10]  [PASS] test_every_item_once_for_any_split (1183 us)
+  [ITER 4/10]  [PASS] test_all_cpus_take_part (158 us)
+  [ITER 4/10]  [PASS] test_a_failed_item_fails_the_loop (66 us)
+  [ITER 4/10]  [PASS] test_serial_cases_and_nesting (37 us)
+  [ITER 4/10]  [PASS] test_caller_on_a_secondary (57 us)
+  [ITER 4/10]  [PASS] test_caller_migrates_in_a_step (10083 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 4/10]  [PASS] test_two_callers_share_one_pool (29883 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 4/10]  [PASS] test_isolated_cpu_is_left_out (11024 us)
+  [ITER 4/10]  [PASS] test_workers_sleep_when_idle (54598 us)
+  cpu_par long step: CPU 0 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 120 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 3 other task ran 123 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 4 other task ran 124 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 125 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 60551 shared, 6448 posts taken back, 0 redone, 17349 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1305566 chunks
+CPU 2    : 1073633 chunks, 1094277 us working, 122568 us waiting awake
+CPU 3    : 1173425 chunks, 1092759 us working, 135485 us waiting awake
+CPU 4    : 1131741 chunks, 1082489 us working, 145545 us waiting awake
+CPU 5    : 1128531 chunks, 1085296 us working, 146429 us waiting awake
+[INFO] Task 'par_tick' (id=4402) exiting
+  [ITER 4/10]  [PASS] test_others_run_during_a_long_step (1317057 us)
+  [ITER 4/10]  [PASS] test_slow_worker_is_waited_for (1201210 us)
+  [ITER 4/10]  [PASS] test_preempted_worker_is_waited_for (1227766 us)
+Killing task 'cpu_par/2' (pid=4396)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4414) exiting
+  [ITER 4/10]  [PASS] test_worker_shell_kill (68714 us)
+[INFO] Task 'par_killer' (id=4417) exiting
+  [ITER 4/10]  [PASS] test_worker_lua_kill (59065 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 4/10]  [PASS] test_worker_terminated_in_a_chunk (12414 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 4/10]  [PASS] test_worker_cpu_stops (61080 us)
+  [ITER 5/10]  [PASS] test_every_item_once_for_any_split (1181 us)
+  [ITER 5/10]  [PASS] test_all_cpus_take_part (157 us)
+  [ITER 5/10]  [PASS] test_a_failed_item_fails_the_loop (69 us)
+  [ITER 5/10]  [PASS] test_serial_cases_and_nesting (37 us)
+  [ITER 5/10]  [PASS] test_caller_on_a_secondary (56 us)
+  [ITER 5/10]  [PASS] test_caller_migrates_in_a_step (7583 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 5/10]  [PASS] test_two_callers_share_one_pool (30138 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 5/10]  [PASS] test_isolated_cpu_is_left_out (11027 us)
+  [ITER 5/10]  [PASS] test_workers_sleep_when_idle (53904 us)
+  cpu_par long step: CPU 0 other task ran 122 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 507 ms ago
+  cpu_par long step: CPU 3 other task ran 122 times, idle loop last at most 507 ms ago
+  cpu_par long step: CPU 4 other task ran 123 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 125 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 61167 shared, 8148 posts taken back, 0 redone, 17439 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1344300 chunks
+CPU 2    : 1080884 chunks, 1098918 us working, 121765 us waiting awake
+CPU 3    : 1175988 chunks, 1096387 us working, 135829 us waiting awake
+CPU 4    : 1137401 chunks, 1086913 us working, 145031 us waiting awake
+CPU 5    : 1133459 chunks, 1089946 us working, 145494 us waiting awake
+[INFO] Task 'par_tick' (id=4428) exiting
+  [ITER 5/10]  [PASS] test_others_run_during_a_long_step (1327099 us)
+  [ITER 5/10]  [PASS] test_slow_worker_is_waited_for (1206897 us)
+  [ITER 5/10]  [PASS] test_preempted_worker_is_waited_for (1237240 us)
+Killing task 'cpu_par/2' (pid=4422)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4440) exiting
+  [ITER 5/10]  [PASS] test_worker_shell_kill (64299 us)
+[INFO] Task 'par_killer' (id=4443) exiting
+  [ITER 5/10]  [PASS] test_worker_lua_kill (63409 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 5/10]  [PASS] test_worker_terminated_in_a_chunk (18069 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 5/10]  [PASS] test_worker_cpu_stops (61085 us)
+  [ITER 6/10]  [PASS] test_every_item_once_for_any_split (1193 us)
+  [ITER 6/10]  [PASS] test_all_cpus_take_part (161 us)
+  [ITER 6/10]  [PASS] test_a_failed_item_fails_the_loop (65 us)
+  [ITER 6/10]  [PASS] test_serial_cases_and_nesting (37 us)
+  [ITER 6/10]  [PASS] test_caller_on_a_secondary (57 us)
+  [ITER 6/10]  [PASS] test_caller_migrates_in_a_step (11197 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 6/10]  [PASS] test_two_callers_share_one_pool (29752 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 6/10]  [PASS] test_isolated_cpu_is_left_out (11025 us)
+  [ITER 6/10]  [PASS] test_workers_sleep_when_idle (54733 us)
+  cpu_par long step: CPU 0 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 120 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 3 other task ran 123 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 4 other task ran 124 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 124 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 60616 shared, 6452 posts taken back, 0 redone, 17496 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1301795 chunks
+CPU 2    : 1076918 chunks, 1094685 us working, 122153 us waiting awake
+CPU 3    : 1177835 chunks, 1093711 us working, 134581 us waiting awake
+CPU 4    : 1133452 chunks, 1083372 us working, 144599 us waiting awake
+CPU 5    : 1129136 chunks, 1086053 us working, 145476 us waiting awake
+[INFO] Task 'par_tick' (id=4454) exiting
+  [ITER 6/10]  [PASS] test_others_run_during_a_long_step (1317062 us)
+  [ITER 6/10]  [PASS] test_slow_worker_is_waited_for (1201200 us)
+  [ITER 6/10]  [PASS] test_preempted_worker_is_waited_for (1227759 us)
+Killing task 'cpu_par/2' (pid=4448)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4466) exiting
+  [ITER 6/10]  [PASS] test_worker_shell_kill (68723 us)
+[INFO] Task 'par_killer' (id=4469) exiting
+  [ITER 6/10]  [PASS] test_worker_lua_kill (59068 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 6/10]  [PASS] test_worker_terminated_in_a_chunk (12408 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 6/10]  [PASS] test_worker_cpu_stops (61083 us)
+  [ITER 7/10]  [PASS] test_every_item_once_for_any_split (1181 us)
+  [ITER 7/10]  [PASS] test_all_cpus_take_part (162 us)
+  [ITER 7/10]  [PASS] test_a_failed_item_fails_the_loop (65 us)
+  [ITER 7/10]  [PASS] test_serial_cases_and_nesting (37 us)
+  [ITER 7/10]  [PASS] test_caller_on_a_secondary (57 us)
+  [ITER 7/10]  [PASS] test_caller_migrates_in_a_step (6396 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 7/10]  [PASS] test_two_callers_share_one_pool (29871 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 7/10]  [PASS] test_isolated_cpu_is_left_out (11027 us)
+  [ITER 7/10]  [PASS] test_workers_sleep_when_idle (54167 us)
+  cpu_par long step: CPU 0 other task ran 122 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 506 ms ago
+  cpu_par long step: CPU 3 other task ran 122 times, idle loop last at most 506 ms ago
+  cpu_par long step: CPU 4 other task ran 123 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 125 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 61182 shared, 8151 posts taken back, 0 redone, 17081 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1356341 chunks
+CPU 2    : 1075112 chunks, 1097179 us working, 123492 us waiting awake
+CPU 3    : 1173144 chunks, 1095601 us working, 136433 us waiting awake
+CPU 4    : 1137344 chunks, 1085378 us working, 146427 us waiting awake
+CPU 5    : 1131531 chunks, 1088648 us working, 146824 us waiting awake
+[INFO] Task 'par_tick' (id=4480) exiting
+  [ITER 7/10]  [PASS] test_others_run_during_a_long_step (1327093 us)
+  [ITER 7/10]  [PASS] test_slow_worker_is_waited_for (1206896 us)
+  [ITER 7/10]  [PASS] test_preempted_worker_is_waited_for (1237241 us)
+Killing task 'cpu_par/2' (pid=4474)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4492) exiting
+  [ITER 7/10]  [PASS] test_worker_shell_kill (64294 us)
+[INFO] Task 'par_killer' (id=4495) exiting
+  [ITER 7/10]  [PASS] test_worker_lua_kill (63409 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 7/10]  [PASS] test_worker_terminated_in_a_chunk (18069 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 7/10]  [PASS] test_worker_cpu_stops (61080 us)
+  [ITER 8/10]  [PASS] test_every_item_once_for_any_split (1175 us)
+  [ITER 8/10]  [PASS] test_all_cpus_take_part (159 us)
+  [ITER 8/10]  [PASS] test_a_failed_item_fails_the_loop (62 us)
+  [ITER 8/10]  [PASS] test_serial_cases_and_nesting (37 us)
+  [ITER 8/10]  [PASS] test_caller_on_a_secondary (57 us)
+  [ITER 8/10]  [PASS] test_caller_migrates_in_a_step (9719 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 8/10]  [PASS] test_two_callers_share_one_pool (29938 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 8/10]  [PASS] test_isolated_cpu_is_left_out (11025 us)
+  [ITER 8/10]  [PASS] test_workers_sleep_when_idle (54637 us)
+  cpu_par long step: CPU 0 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 120 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 3 other task ran 123 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 4 other task ran 124 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 124 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 60530 shared, 6448 posts taken back, 0 redone, 17533 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1311824 chunks
+CPU 2    : 1072105 chunks, 1094383 us working, 122559 us waiting awake
+CPU 3    : 1167301 chunks, 1092189 us working, 136272 us waiting awake
+CPU 4    : 1132916 chunks, 1082046 us working, 145982 us waiting awake
+CPU 5    : 1126734 chunks, 1085269 us working, 146453 us waiting awake
+[INFO] Task 'par_tick' (id=4506) exiting
+  [ITER 8/10]  [PASS] test_others_run_during_a_long_step (1317058 us)
+  [ITER 8/10]  [PASS] test_slow_worker_is_waited_for (1201214 us)
+  [ITER 8/10]  [PASS] test_preempted_worker_is_waited_for (1227757 us)
+Killing task 'cpu_par/2' (pid=4500)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4518) exiting
+  [ITER 8/10]  [PASS] test_worker_shell_kill (68724 us)
+[INFO] Task 'par_killer' (id=4521) exiting
+  [ITER 8/10]  [PASS] test_worker_lua_kill (59063 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 8/10]  [PASS] test_worker_terminated_in_a_chunk (12414 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 8/10]  [PASS] test_worker_cpu_stops (61079 us)
+  [ITER 9/10]  [PASS] test_every_item_once_for_any_split (1188 us)
+  [ITER 9/10]  [PASS] test_all_cpus_take_part (155 us)
+  [ITER 9/10]  [PASS] test_a_failed_item_fails_the_loop (64 us)
+  [ITER 9/10]  [PASS] test_serial_cases_and_nesting (37 us)
+  [ITER 9/10]  [PASS] test_caller_on_a_secondary (57 us)
+  [ITER 9/10]  [PASS] test_caller_migrates_in_a_step (6387 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 9/10]  [PASS] test_two_callers_share_one_pool (29795 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 9/10]  [PASS] test_isolated_cpu_is_left_out (11026 us)
+  [ITER 9/10]  [PASS] test_workers_sleep_when_idle (54766 us)
+  cpu_par long step: CPU 0 other task ran 122 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 506 ms ago
+  cpu_par long step: CPU 3 other task ran 122 times, idle loop last at most 506 ms ago
+  cpu_par long step: CPU 4 other task ran 123 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 124 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 62646 shared, 15696 posts taken back, 0 redone, 17353 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1523570 chunks
+CPU 2    : 1070832 chunks, 1090829 us working, 121778 us waiting awake
+CPU 3    : 1166683 chunks, 1088861 us working, 135133 us waiting awake
+CPU 4    : 1130198 chunks, 1078864 us working, 144910 us waiting awake
+CPU 5    : 1122733 chunks, 1081711 us working, 145714 us waiting awake
+[INFO] Task 'par_tick' (id=4532) exiting
+  [ITER 9/10]  [PASS] test_others_run_during_a_long_step (1327088 us)
+  [ITER 9/10]  [PASS] test_slow_worker_is_waited_for (1206896 us)
+  [ITER 9/10]  [PASS] test_preempted_worker_is_waited_for (1237241 us)
+Killing task 'cpu_par/2' (pid=4526)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4544) exiting
+  [ITER 9/10]  [PASS] test_worker_shell_kill (64297 us)
+[INFO] Task 'par_killer' (id=4547) exiting
+  [ITER 9/10]  [PASS] test_worker_lua_kill (63409 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 9/10]  [PASS] test_worker_terminated_in_a_chunk (18068 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 9/10]  [PASS] test_worker_cpu_stops (61079 us)
+  [ITER 10/10]  [PASS] test_every_item_once_for_any_split (1187 us)
+  [ITER 10/10]  [PASS] test_all_cpus_take_part (160 us)
+  [ITER 10/10]  [PASS] test_a_failed_item_fails_the_loop (65 us)
+  [ITER 10/10]  [PASS] test_serial_cases_and_nesting (36 us)
+  [ITER 10/10]  [PASS] test_caller_on_a_secondary (55 us)
+  [ITER 10/10]  [PASS] test_caller_migrates_in_a_step (10455 us)
+  cpu_par two callers: 300 steps with the pool, 300 without, 1200 loops shared
+  [ITER 10/10]  [PASS] test_two_callers_share_one_pool (29864 us)
+[INFO] CPU 2: isolated from general scheduling (SPIs excluded)
+[INFO] CPU 2: returned to general scheduling (SPIs restored)
+  [ITER 10/10]  [PASS] test_isolated_cpu_is_left_out (11025 us)
+  [ITER 10/10]  [PASS] test_workers_sleep_when_idle (54681 us)
+  cpu_par long step: CPU 0 other task ran 121 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 1 other task ran 120 times, idle loop last at most 0 ms ago
+  cpu_par long step: CPU 2 other task ran 122 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 3 other task ran 123 times, idle loop last at most 501 ms ago
+  cpu_par long step: CPU 4 other task ran 124 times, idle loop last at most 500 ms ago
+  cpu_par long step: CPU 5 other task ran 124 times, idle loop last at most 500 ms ago
+workers  : 5 alive, 1 asleep, up to 6 CPUs per step, wait=wfe
+steps    : 1 threaded, 0 found the pool taken, 0 us in all
+loops    : 60538 shared, 6380 posts taken back, 0 redone, 17314 us waiting for workers
+tasks    : 0 created, 0 failed, 4 wakes, 8 naps, 0 pools reclaimed
+caller   : 1311505 chunks
+CPU 2    : 1070499 chunks, 1093340 us working, 123639 us waiting awake
+CPU 3    : 1170383 chunks, 1092620 us working, 135626 us waiting awake
+CPU 4    : 1132450 chunks, 1081343 us working, 146684 us waiting awake
+CPU 5    : 1126811 chunks, 1084932 us working, 146725 us waiting awake
+[INFO] Task 'par_tick' (id=4558) exiting
+  [ITER 10/10]  [PASS] test_others_run_during_a_long_step (1316974 us)
+  [ITER 10/10]  [PASS] test_slow_worker_is_waited_for (1201121 us)
+  [ITER 10/10]  [PASS] test_preempted_worker_is_waited_for (1227656 us)
+Killing task 'cpu_par/2' (pid=4552)...
+Task terminated.
+[INFO] Task 'par_killer' (id=4570) exiting
+  [ITER 10/10]  [PASS] test_worker_shell_kill (68649 us)
+[INFO] Task 'par_killer' (id=4573) exiting
+  [ITER 10/10]  [PASS] test_worker_lua_kill (58972 us)
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 10/10]  [PASS] test_worker_terminated_in_a_chunk (12331 us)
+[cpu2] fault_dump: end, releasing the dump lock
+[WARN] cpu_par: a worker ended in a loop; the loop is done again on one CPU
+  [ITER 10/10]  [PASS] test_worker_cpu_stops (61080 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_every_item_once_for_any_split: runs=10 passed=10 failed=0 ignored=0 us min=1175 avg=1184 max=1193
+[FILTER] [PASS] test_all_cpus_take_part: runs=10 passed=10 failed=0 ignored=0 us min=155 avg=159 max=162
+[FILTER] [PASS] test_a_failed_item_fails_the_loop: runs=10 passed=10 failed=0 ignored=0 us min=62 avg=65 max=69
+[FILTER] [PASS] test_serial_cases_and_nesting: runs=10 passed=10 failed=0 ignored=0 us min=36 avg=37 max=38
+[FILTER] [PASS] test_caller_on_a_secondary: runs=10 passed=10 failed=0 ignored=0 us min=55 avg=57 max=59
+[FILTER] [PASS] test_caller_migrates_in_a_step: runs=10 passed=10 failed=0 ignored=0 us min=5078 avg=8334 max=11197
+[FILTER] [PASS] test_two_callers_share_one_pool: runs=10 passed=10 failed=0 ignored=0 us min=29752 avg=29895 max=30138
+[FILTER] [PASS] test_isolated_cpu_is_left_out: runs=10 passed=10 failed=0 ignored=0 us min=11024 avg=11025 max=11027
+[FILTER] [PASS] test_workers_sleep_when_idle: runs=10 passed=10 failed=0 ignored=0 us min=52049 avg=54240 max=54766
+[FILTER] [PASS] test_others_run_during_a_long_step: runs=10 passed=10 failed=0 ignored=0 us min=1316974 avg=1321694 max=1327099
+[FILTER] [PASS] test_slow_worker_is_waited_for: runs=10 passed=10 failed=0 ignored=0 us min=1201121 avg=1203559 max=1206897
+[FILTER] [PASS] test_preempted_worker_is_waited_for: runs=10 passed=10 failed=0 ignored=0 us min=1227656 avg=1231983 max=1237241
+[FILTER] [PASS] test_worker_shell_kill: runs=10 passed=10 failed=0 ignored=0 us min=64294 avg=66501 max=68724
+[FILTER] [PASS] test_worker_lua_kill: runs=10 passed=10 failed=0 ignored=0 us min=53412 avg=60222 max=63412
+[FILTER] [PASS] test_worker_terminated_in_a_chunk: runs=10 passed=10 failed=0 ignored=0 us min=8065 avg=14239 max=18069
+[FILTER] [PASS] test_worker_cpu_stops: runs=10 passed=10 failed=0 ignored=0 us min=61079 avg=61081 max=61085
+
+[PDW] end of ktest: checks resume=814323 exit=814323 first-run=4578 first-exit=4578 owner=1957079 early-ret=54307600
+[PDW] end of ktest: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of ktest: owner violations by site: none
+[PDW]   cpu0: resume=0/52703 exit=0/52703 first-run=0/103 first-exit=0/103 owner=0/158683 early-ret=0/50899449
+[PDW]   cpu1: resume=0/176742 exit=0/176742 first-run=0/1325 first-exit=0/1325 owner=0/409279 early-ret=0/791347
+[PDW]   cpu2: resume=0/145543 exit=0/145543 first-run=0/890 first-exit=0/890 owner=0/346060 early-ret=0/648814
+[PDW]   cpu3: resume=0/148135 exit=0/148135 first-run=0/751 first-exit=0/751 owner=0/351077 early-ret=0/658482
+[PDW]   cpu4: resume=0/144991 exit=0/144991 first-run=0/743 first-exit=0/743 owner=0/344747 early-ret=0/655893
+[PDW]   cpu5: resume=0/146209 exit=0/146209 first-run=0/766 first-exit=0/766 owner=0/347233 early-ret=0/653615
+[PDW] [PASS] no unexpected witness report
+
+[FILTER] [PASS] ktest
+slmos> 
+slmos>
