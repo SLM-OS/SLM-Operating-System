@@ -2148,6 +2148,13 @@ void vmm_init(void)
             __asm__ volatile("dc cvac, %0" :: "r"(p) : "memory");
         }
     }
+    {
+        const char *p = (const char *)l3_image_edge;
+        const char *end = p + sizeof(l3_image_edge);
+        for (; p < end; p += 64) {
+            __asm__ volatile("dc cvac, %0" :: "r"(p) : "memory");
+        }
+    }
 #endif
     __asm__ volatile("dsb sy" ::: "memory");
 
