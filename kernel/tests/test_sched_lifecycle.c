@@ -42,6 +42,8 @@
 #include "shell_internal.h"
 #include "race_points_s3.h"
 #include "lua_slm.h"
+#include "sched_policy.h"
+#include "slm_ffi.h"
 #include <stdint.h>
 #include <stdbool.h>
 
@@ -2833,6 +2835,377 @@ static void test_pi_mutex_fast_path_cost(void)
     TEST_ASSERT_TRUE(m.owner == NULL && m.locked == 0);
 }
 
+/* ----------------------------------------------------------------------------
+ * No task on a CPU that is not running (#1692).
+ *
+ * Every other CPU is held by test_cpu_fence_begin() and one is marked not
+ * running, so each placement can be read off the run queues before anything
+ * moves it. The CPU itself is fine and is marked running again before the
+ * fence ends. test_cpu_supervisor.c does it with a CPU that is really off.
+ * ---------------------------------------------------------------------------- */
+#define NR_TASKS  16u
+#define NR_NONE   0xFFu
+
+static uint32_t nr_off;         /* the CPU marked not running */
+
+static void nr_nop(void *arg)
+{
+    (void)arg;
+}
+
+/* The highest running CPU other than CPU 0, where the test task runs. */
+static bool nr_pick_cpu(void)
+{
+    nr_off = cpu_last_online();
+    return nr_off != 0 && cpu_id() == 0;
+}
+
+static uint32_t nr_policy_off(struct task *t)
+{
+    (void)t;
+    return nr_off;
+}
+
+static uint32_t nr_policy_zero(struct task *t)
+{
+    (void)t;
+    return 0;
+}
+
+static uint32_t nr_policy_range(struct task *t)
+{
+    (void)t;
+    return cpu_count;
+}
+
+static const struct sched_policy_ops nr_ops_off   = { .name = "nr_off",   .assign_cpu = nr_policy_off };
+static const struct sched_policy_ops nr_ops_zero  = { .name = "nr_zero",  .assign_cpu = nr_policy_zero };
+static const struct sched_policy_ops nr_ops_range = { .name = "nr_range", .assign_cpu = nr_policy_range };
+
+struct nr_placed {
+    uint32_t refused;       /* scheduler_add_task() != 0 */
+    uint32_t on_off;        /* queued on the CPU that is not running */
+    uint32_t nowhere;       /* on no queue */
+};
+
+/* Add NR_TASKS unpinned tasks under `policy`; every second one has a
+ * deadline, which the heuristic places by another scan. */
+static bool nr_place(const struct sched_policy_ops *policy, struct nr_placed *out)
+{
+    static struct task *t[NR_TASKS];
+    const struct sched_policy_ops *before = sched_find_policy(sched_get_policy());
+    irq_flags_t flags;
+    uint32_t made = 0;
+
+    *out = (struct nr_placed){ 0 };
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        t[i] = task_create("nr", nr_nop, NULL);
+        made += t[i] ? 1u : 0u;
+        if (t[i] && (i & 1u)) {
+            task_set_deadline(t[i], slm_get_time_ns() + 1000000000ull);
+        }
+    }
+    bool ok = made == NR_TASKS && before && sched_set_policy(policy) == 0;
+    bool fenced = ok && test_cpu_fence_begin("not running", TEST_WAIT_S(2), &flags);
+    if (fenced) {
+        smp_set_cpu_online(nr_off, false);
+        for (uint32_t i = 0; i < NR_TASKS; i++) {
+            out->refused += scheduler_add_task(t[i]) != 0 ? 1u : 0u;
+        }
+        for (uint32_t i = 0; i < NR_TASKS; i++) {
+            int q = sched_test_find_queued(t[i]);
+            out->on_off += q == (int)nr_off ? 1u : 0u;
+            out->nowhere += q < 0 ? 1u : 0u;
+            if (q >= 0) {
+                (void)sched_test_dequeue(t[i], (uint32_t)q);
+            }
+        }
+        smp_set_cpu_online(nr_off, true);
+        fenced = test_cpu_fence_end(flags);
+    }
+    if (before) {
+        (void)sched_set_policy(before);
+    }
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        if (t[i]) {
+            scheduler_terminate_task(t[i]);
+            task_destroy(t[i]);
+        }
+    }
+    return fenced;
+}
+
+static void test_not_running_cpu_gets_no_unpinned_task(void)
+{
+    static const char *const names[] = { "heuristic", "ai_mlp", "ai_ppo", "ai_xgb" };
+    static const struct sched_policy_ops *const stubs[] = {
+        &nr_ops_off, &nr_ops_zero, &nr_ops_range
+    };
+    const uint32_t n_names = sizeof(names) / sizeof(names[0]);
+    const uint32_t n_all = n_names + sizeof(stubs) / sizeof(stubs[0]);
+    uint32_t bad = 0, ran = 0;
+
+    if (!nr_pick_cpu()) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU and the test task on CPU 0");
+        return;
+    }
+    for (uint32_t i = 0; i < n_all; i++) {
+        const struct sched_policy_ops *p =
+            i < n_names ? sched_find_policy(names[i]) : stubs[i - n_names];
+        if (!p) {
+            continue;               /* the AI policies need AI_SCHED=ON */
+        }
+        struct nr_placed r;
+        bool ok = nr_place(p, &r);
+        uart_printf("  not-running %s: cpu%u off, %u tasks: refused=%u "
+                    "on_off=%u nowhere=%u%s\n", p->name, nr_off, NR_TASKS,
+                    r.refused, r.on_off, r.nowhere, ok ? "" : " SETUP FAILED");
+        bad += (!ok || r.refused || r.on_off || r.nowhere) ? 1u : 0u;
+        ran++;
+    }
+    TEST_ASSERT_TRUE(ran >= 4u);
+    TEST_ASSERT_EQUAL_UINT32(0, bad);
+}
+
+/* A pin or an explicit CPU is refused, and nothing changes; the same calls
+ * succeed once the CPU runs. */
+static void test_not_running_cpu_refuses_pin(void)
+{
+    if (!nr_pick_cpu()) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU and the test task on CPU 0");
+        return;
+    }
+    struct task *pin = task_create("nr_pin", nr_nop, NULL);
+    struct task *any = task_create("nr_any", nr_nop, NULL);
+    struct task *queued = task_create("nr_q", nr_nop, NULL);
+    TEST_ASSERT_TRUE(pin && any && queued);
+    task_set_affinity(pin, nr_off);
+    task_set_affinity(queued, 0);
+
+    irq_flags_t flags;
+    int rc[4], rc_on[4], q[4], q_on[3];
+    uint32_t aff;
+    TEST_ASSERT_TRUE(test_cpu_fence_begin("refuse", TEST_WAIT_S(2), &flags));
+    int rc_queued = scheduler_add_task(queued);
+    smp_set_cpu_online(nr_off, false);
+    rc[0] = scheduler_add_task(pin);
+    q[0] = sched_test_find_queued(pin);
+    rc[1] = scheduler_add_task_to_cpu(any, nr_off);
+    q[1] = sched_test_find_queued(any);
+    rc[2] = sched_migrate_task(queued, nr_off);
+    q[2] = sched_test_find_queued(queued);
+    rc[3] = sched_set_task_affinity(queued, nr_off);
+    q[3] = sched_test_find_queued(queued);
+    aff = queued->cpu_affinity;
+    smp_set_cpu_online(nr_off, true);
+    rc_on[0] = scheduler_add_task(pin);
+    q_on[0] = sched_test_find_queued(pin);
+    rc_on[1] = scheduler_add_task_to_cpu(any, nr_off);
+    q_on[1] = sched_test_find_queued(any);
+    rc_on[2] = sched_set_task_affinity(queued, nr_off);
+    q_on[2] = sched_test_find_queued(queued);
+    rc_on[3] = scheduler_add_task_to_cpu(NULL, nr_off);
+    struct task *all[3] = { pin, any, queued };
+    for (uint32_t i = 0; i < 3; i++) {
+        int c = sched_test_find_queued(all[i]);
+        if (c >= 0) {
+            (void)sched_test_dequeue(all[i], (uint32_t)c);
+        }
+    }
+    bool ended = test_cpu_fence_end(flags);
+    for (uint32_t i = 0; i < 3; i++) {
+        scheduler_terminate_task(all[i]);
+        task_destroy(all[i]);
+    }
+
+    uart_printf("  not-running refuse: cpu%u off: add pinned %d (q%d) add_to_cpu "
+                "%d (q%d) migrate %d (q%d) set_affinity %d (q%d aff %u); on: "
+                "%d (q%d) %d (q%d) %d (q%d)\n", nr_off, rc[0], q[0], rc[1], q[1],
+                rc[2], q[2], rc[3], q[3], aff, rc_on[0], q_on[0], rc_on[1],
+                q_on[1], rc_on[2], q_on[2]);
+    TEST_ASSERT_TRUE(ended);
+    TEST_ASSERT_EQUAL_INT(0, rc_queued);
+    for (uint32_t i = 0; i < 4; i++) {
+        TEST_ASSERT_EQUAL_INT(-1, rc[i]);
+        TEST_ASSERT_EQUAL_INT(i < 2 ? -1 : 0, q[i]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, aff);
+    for (uint32_t i = 0; i < 3; i++) {
+        TEST_ASSERT_EQUAL_INT(0, rc_on[i]);
+        TEST_ASSERT_EQUAL_INT((int)nr_off, q_on[i]);
+    }
+    TEST_ASSERT_EQUAL_INT(-1, rc_on[3]);
+}
+
+/* The rebalancer moves tasks from the busiest CPU to the emptiest: never to
+ * one that is not running, although its queue is the emptiest of all. */
+extern void sched_rebalance_tick(uint32_t cpu);
+
+static void test_not_running_cpu_gets_no_rebalanced_task(void)
+{
+    static struct task *t[NR_TASKS];
+    if (!nr_pick_cpu()) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU and the test task on CPU 0");
+        return;
+    }
+    uint32_t made = 0, on_off = 0, moved = 0, nowhere = 0, moved_on = 0;
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        t[i] = task_create("nr_reb", nr_nop, NULL);
+        made += t[i] ? 1u : 0u;
+    }
+    TEST_ASSERT_EQUAL_UINT32(NR_TASKS, made);
+    irq_flags_t flags;
+    TEST_ASSERT_TRUE(test_cpu_fence_begin("rebalance", TEST_WAIT_S(2), &flags));
+    smp_set_cpu_online(nr_off, false);
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        (void)scheduler_add_task_to_cpu(t[i], 0);
+    }
+    for (uint32_t i = 0; i < 2000; i++) {
+        sched_rebalance_tick(0);
+    }
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        int q = sched_test_find_queued(t[i]);
+        on_off += q == (int)nr_off ? 1u : 0u;
+        nowhere += q < 0 ? 1u : 0u;
+        moved += q > 0 ? 1u : 0u;
+    }
+    smp_set_cpu_online(nr_off, true);
+    /* Control: with the CPU running, the same calls do move tasks to it. */
+    for (uint32_t i = 0; i < 2000; i++) {
+        sched_rebalance_tick(0);
+    }
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        int q = sched_test_find_queued(t[i]);
+        moved_on += q == (int)nr_off ? 1u : 0u;
+        if (q >= 0) {
+            (void)sched_test_dequeue(t[i], (uint32_t)q);
+        }
+    }
+    uint32_t running = cpus_online;
+    bool ended = test_cpu_fence_end(flags);
+    for (uint32_t i = 0; i < NR_TASKS; i++) {
+        scheduler_terminate_task(t[i]);
+        task_destroy(t[i]);
+    }
+    uart_printf("  not-running rebalance: cpu%u off: moved=%u on_off=%u "
+                "nowhere=%u; on: moved to it=%u\n", nr_off, moved, on_off,
+                nowhere, moved_on);
+    TEST_ASSERT_TRUE(ended);
+    TEST_ASSERT_EQUAL_UINT32(0, on_off);
+    TEST_ASSERT_EQUAL_UINT32(0, nowhere);
+    TEST_ASSERT_TRUE_MESSAGE(running < 3u || moved > 0, "nothing was rebalanced");
+    TEST_ASSERT_TRUE_MESSAGE(moved_on > 0, "nothing moved to the running CPU");
+}
+
+/* ---- wake-ups ---- */
+
+enum nr_wait { NR_SLEEP_TIMED, NR_SLEEP_EARLY, NR_MSG, NR_MUTEX, NR_WAITS };
+#define NR_SLEEP_MS  400u
+
+static struct msg_queue *nr_queue;
+static pi_mutex_t nr_mutex;
+static volatile uint32_t nr_woke;
+static volatile uint64_t nr_slept_at;
+
+static void nr_waiter(void *arg)
+{
+    uint32_t msg = 0;
+    nr_slept_at = timer_get_count();
+    switch ((enum nr_wait)(uintptr_t)arg) {
+    case NR_SLEEP_TIMED: task_sleep_ms(NR_SLEEP_MS); break;
+    case NR_SLEEP_EARLY: task_sleep_ms(60000); break;
+    case NR_MSG:         (void)msg_recv(nr_queue, &msg, MSG_WAIT_FOREVER); break;
+    default:             pi_mutex_lock(&nr_mutex); pi_mutex_unlock(&nr_mutex); break;
+    }
+    nr_woke = 1;
+}
+
+/* A task waits, its CPU stops, then the wait ends. *queue is where the
+ * wake put it. Returns false if the setup failed. */
+static bool nr_wake_case(enum nr_wait how, bool pinned, int *queue, bool *ran)
+{
+    irq_flags_t flags;
+    uint32_t msg = 1;
+    *queue = -1;
+    nr_woke = 0;
+    if (how == NR_MUTEX) {
+        pi_mutex_lock(&nr_mutex);
+    }
+    struct task *t = task_create("nr_wait", nr_waiter, (void *)(uintptr_t)how);
+    if (!t) {
+        return false;
+    }
+    if (pinned) {
+        task_set_affinity(t, nr_off);
+    }
+    bool ok = scheduler_add_task_to_cpu(t, nr_off) == 0;
+    for (uint32_t ms = 0; ms < 200 && S3_LD(&t->state) != TASK_BLOCKED; ms++) {
+        sleep_ms(1);
+    }
+    ok = ok && test_cpu_fence_begin("wake", TEST_WAIT_S(2), &flags);
+    if (!ok) {
+        return false;
+    }
+    ok = S3_LD(&t->state) == TASK_BLOCKED;
+    if (ok) {
+        t->assigned_cpu = nr_off;       /* even if a thief had run it */
+        smp_set_cpu_online(nr_off, false);
+        switch (how) {
+        case NR_SLEEP_TIMED:
+            while (timer_get_count() - nr_slept_at <
+                   timer_get_frequency() / 1000u * (NR_SLEEP_MS + 5u)) {
+                timer_busy_wait_us(100);
+            }
+            task_wake_sleepers();
+            break;
+        case NR_SLEEP_EARLY: task_sleep_wake(t); break;
+        case NR_MSG:         (void)msg_send(nr_queue, &msg, MSG_NO_WAIT); break;
+        default:             pi_mutex_unlock(&nr_mutex); break;
+        }
+        *queue = sched_test_find_queued(t);
+        smp_set_cpu_online(nr_off, true);
+    }
+    ok = test_cpu_fence_end(flags) && ok;
+    for (uint32_t ms = 0; ms < 1000 && !nr_woke; ms++) {
+        sleep_ms(1);
+    }
+    *ran = nr_woke != 0;
+    sleep_ms(20);           /* its exit; the zombie reaper frees it */
+    return ok;
+}
+
+static void test_not_running_cpu_wakeups(void)
+{
+    static const char *const names[NR_WAITS] = { "timed sleep", "early wake",
+                                                 "message", "mutex" };
+    if (!nr_pick_cpu()) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU and the test task on CPU 0");
+        return;
+    }
+    nr_queue = msg_queue_create(2, sizeof(uint32_t));
+    nr_mutex = (pi_mutex_t)PI_MUTEX_INIT;
+    const struct sched_policy_ops *before = sched_find_policy(sched_get_policy());
+    TEST_ASSERT_TRUE(nr_queue && before);
+    /* The policy names the CPU that is not running every time. */
+    TEST_ASSERT_EQUAL_INT(0, sched_set_policy(&nr_ops_off));
+
+    uint32_t bad = 0;
+    for (uint32_t i = 0; i < 2u * NR_WAITS; i++) {
+        bool pinned = (i & 1u) != 0, ran = false;
+        int q;
+        bool ok = nr_wake_case((enum nr_wait)(i / 2u), pinned, &q, &ran);
+        /* Pinned: kept for its CPU. Unpinned: on a running one. */
+        bool right = pinned ? q == (int)nr_off : (q >= 0 && q != (int)nr_off);
+        uart_printf("  not-running wake (%s, %s): cpu%u off: queued on %d, "
+                    "ran=%u%s\n", names[i / 2u], pinned ? "pinned" : "unpinned",
+                    nr_off, q, ran ? 1u : 0u, ok ? "" : " SETUP FAILED");
+        bad += ok && right && ran ? 0u : 1u;
+    }
+    (void)sched_set_policy(before);
+    msg_queue_destroy(nr_queue);
+    TEST_ASSERT_EQUAL_UINT32(0, bad);
+}
+
 int test_suite_sched_lifecycle(void)
 {
     UnityBegin("Migration and Task Lifecycle (S3, #1241 #1147)");
@@ -2859,6 +3232,10 @@ int test_suite_sched_lifecycle(void)
     RUN_TEST(test_set_affinity_in_transit);
     RUN_TEST(test_terminate_leaves_unsettled_blocked);
     RUN_TEST(test_pi_mutex_fast_path_cost);
+    RUN_TEST(test_not_running_cpu_gets_no_unpinned_task);
+    RUN_TEST(test_not_running_cpu_refuses_pin);
+    RUN_TEST(test_not_running_cpu_gets_no_rebalanced_task);
+    RUN_TEST(test_not_running_cpu_wakeups);
 #if defined(CONFIG_RACE_INJECT)
     RUN_TEST(test_kill_before_block);
     RUN_TEST(test_migrate_blocked_hint_vs_wake);

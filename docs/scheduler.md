@@ -308,7 +308,7 @@ Policy switching is IRQ-safe: interrupts are masked during the pointer swap. If 
 
 ### Policy Bypass
 
-Tasks with explicit CPU affinity (`cpu_affinity != CPU_AFFINITY_ANY`) bypass the policy entirely and are placed directly on the specified CPU.
+Tasks with explicit CPU affinity (`cpu_affinity != CPU_AFFINITY_ANY`) bypass the policy entirely and are placed directly on the specified CPU. If that CPU is not running, the call fails and the task is not queued (#1692; [`smp.md`](smp.md), "Which CPUs get tasks").
 
 ### Adding a New Policy
 
@@ -316,6 +316,7 @@ Tasks with explicit CPU affinity (`cpu_affinity != CPU_AFFINITY_ANY`) bypass the
 2. Call `sched_register_policy()` during kernel init
 3. The policy can inspect run queue state via `sched_cpu_rq(cpu)->ready_count` etc.
 4. Use `sched_get_isolated_cores()` to avoid isolated CPUs
+5. A policy may ignore which CPUs run (`cpu_is_online()`): if it names one that does not, or an ID out of range, the scheduler asks the heuristic instead
 
 ## Run Queue Structure
 
@@ -1113,8 +1114,8 @@ so "not in transit" guarantees the re-read sees the new CPU
 (`test_migrate_same_cpu_vs_landing`).
 For a BLOCKED task the migration writes `assigned_cpu` as a hint and returns
 0. Only the pi_mutex hand-off follows the hint: it queues the waiter on
-`assigned_cpu`. Sleepers and message-queue waiters go through
-`scheduler_add_task()`, which picks the CPU again, so for them only
+`assigned_cpu` if that CPU runs. Sleepers and message-queue waiters go through
+`scheduler_wake_task()`, which picks the CPU again, so for them only
 `cpu_affinity` decides.
 Regression tests: `kernel/tests/test_sched_lifecycle.c`.
 
@@ -1139,7 +1140,7 @@ A new kind of wait needs all of these:
    it returns, take the lock and check the condition again, unless the waker
    hands the resource over as `pi_mutex_unlock()` does.
 5. **The waker:** take the lock, unlink, call `task_wake_locked()`, then
-   `scheduler_add_task()`. The add may come before the unlock (message queues)
+   `scheduler_wake_task()` (not `scheduler_add_task()`, which may refuse). The add may come before the unlock (message queues)
    or after it (sleep queue, pi_mutex): `in_transit` protects the task in
    between. Unlocking first is the better default for new code, because the
    policy's CPU choice, the steal deque and the interrupt then run outside the
@@ -1626,7 +1627,7 @@ The AI policies, their inference engine and state vector are built (see
 
 ## Cross-CPU wakeup: `smp_notify_cpu()`
 
-`scheduler_add_task_to_cpu()` calls `smp_notify_cpu(logical_cpu)`
+`enqueue_task()` calls `smp_notify_cpu(logical_cpu)`
 after enqueuing a task on another CPU's run queue so that the
 target, if it is idle (WFI or WFE on ARM64, HLT on x86-64), wakes and
 picks up the new task without waiting for its next local timer tick. The
@@ -1662,7 +1663,7 @@ Every `REBALANCE_INTERVAL_TICKS` (default 100 = 1 s at 100 Hz) on BSP,
 callback, which only the heuristic policy has (`sched_heuristic.c`; the AI
 policies set `.tick = NULL`, so no rebalance runs under them) — scans `cpu_rq(i)->ready_count` across CPUs. If the
 `(max − min)` delta exceeds `REBALANCE_IMBALANCE_MIN` (2), one
-migratable task moves from the busiest CPU to the idlest. Migration
+migratable task moves from the busiest CPU to the idlest running one. Migration
 is gated on:
 
 - `cpu_affinity == CPU_AFFINITY_ANY` — tasks pinned via explicit
@@ -1674,7 +1675,7 @@ Migration sequence:
 1. Acquire busy CPU's `rq_lock_irqsave` → walk list → dequeue → set
    `in_transit`, so a terminate waits for the enqueue (#1147).
 2. Drop busy CPU's lock.
-3. `scheduler_add_task_to_cpu(task, idle_cpu)` — which takes the
+3. `scheduler_wake_task_on(task, idle_cpu)` — which takes the
    idle CPU's lock, enqueues, calls `smp_notify_cpu(idle_cpu)`.
 
 `sched_rebalance_get_migrations()` exposes a diagnostic counter for
@@ -1698,7 +1699,8 @@ Gating:
 - `target_ready >= 2` — the policy stays authoritative under light
   load where warmth bonuses (cache affinity, deadline boost) matter.
 - Isolated CPUs are excluded from both the candidate set and the
-  average, so the override never violates `sched_isolate_core`.
+  average, so the override never violates `sched_isolate_core`. So are
+  CPUs that are not running (#1692).
 - No redirect if the least-loaded CPU is already at or above the
   target's load.
 

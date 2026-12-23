@@ -372,7 +372,7 @@ int cmd_cpu(int argc, char *argv[])
     shell_puts("  ---  ------   ------   --------  ------------\r\n");
 
     for (uint32_t i = 0; i < cpu_count; i++) {
-        bool online = (i < cpus_online);
+        bool online = cpu_is_online(i);
         bool isolated = sched_is_core_isolated(i);
         struct task *current = NULL;
 
@@ -795,6 +795,7 @@ static const char *bench_rc_str(int rc)
     case BENCH_ERR_NOTHING: return "measured nothing";
     case BENCH_ERR_BUSY:    return "another run is active";
     case BENCH_ERR_SHORT:   return "ended early (partial result)";
+    case BENCH_ERR_OFFLINE: return "CPU is not running";
     default:                return "error";
     }
 }
@@ -2908,14 +2909,19 @@ int cmd_bench(int argc, char *argv[])
             *SMP_DONE_SLOT(i) = 0;
         }
 #endif
+        uint32_t skipped = 0;           /* CPUs that are not running */
         for (uint32_t cpu = 1; cpu < cpu_count; cpu++) {
             extern void smp_test_task(void *arg);
             char name[16];
             name[0] = 's'; name[1] = 'm'; name[2] = 'p';
             name[3] = '0' + cpu; name[4] = '\0';
             struct task *t = task_create(name, smp_test_task, (void *)(uintptr_t)cpu);
-            if (t) {
-                scheduler_add_task_to_cpu(t, cpu);
+            if (t && scheduler_add_task_to_cpu(t, cpu) != 0) {
+                scheduler_terminate_task(t);
+                task_destroy(t);
+                skipped |= 1u << cpu;
+                shell_printf("  CPU %u is not running: no task\r\n", cpu);
+            } else if (t) {
                 shell_printf("  Dispatched '%s' to CPU %u\r\n", name, cpu);
             }
         }
@@ -2924,7 +2930,7 @@ int cmd_bench(int argc, char *argv[])
             int all_done = 1;
             for (uint32_t cpu = 1; cpu < cpu_count; cpu++) {
 #if defined(BENCH_CROSS_CPU)
-                if (!*SMP_DONE_SLOT(cpu))
+                if (!(skipped & (1u << cpu)) && !*SMP_DONE_SLOT(cpu))
                     { all_done = 0; break; }
 #endif
             }
@@ -2932,6 +2938,10 @@ int cmd_bench(int argc, char *argv[])
             for (volatile int d = 0; d < 1000; d++) {}
         }
         for (uint32_t cpu = 1; cpu < cpu_count; cpu++) {
+            if (skipped & (1u << cpu)) {
+                shell_printf("  CPU %u: NOT RUNNING\r\n", cpu);
+                continue;
+            }
 #if defined(BENCH_CROSS_CPU)
             uint32_t result = *SMP_DONE_SLOT(cpu);
             shell_printf("  CPU %u: %s (ran on CPU %u)\r\n", cpu,
@@ -3053,7 +3063,7 @@ int cmd_bench(int argc, char *argv[])
             }
         }
 #endif
-        if (cpu_count < 2) {
+        if (!cpu_is_online(1)) {        /* every task goes to CPU 1 */
             shell_puts("  Need at least 2 CPUs for load-imbalance test\r\n");
             return 0;
         }
@@ -7397,7 +7407,13 @@ static int nvgpu_vmrace_cmd(int argc, char *argv[])
         return -1;
     }
     t->cpu_affinity = cpu;
-    scheduler_add_task_to_cpu(t, cpu);
+    if (scheduler_add_task_to_cpu(t, cpu) != 0) {
+        scheduler_terminate_task(t);
+        task_destroy(t);
+        __atomic_store_n(&g_vmrace_running, 0u, __ATOMIC_RELEASE);
+        shell_printf("oplib vmrace: CPU %u is not running\r\n", (unsigned)cpu);
+        return -1;
+    }
     shell_printf("oplib vmrace: %u rounds on CPU %u\r\n", (unsigned)n, (unsigned)cpu);
     return 0;
 }
@@ -7475,7 +7491,13 @@ static int nvgpu_vmhold_cmd(int argc, char *argv[])
         return -1;
     }
     t->cpu_affinity = cpu;
-    scheduler_add_task_to_cpu(t, cpu);
+    if (scheduler_add_task_to_cpu(t, cpu) != 0) {
+        scheduler_terminate_task(t);
+        task_destroy(t);
+        __atomic_store_n(&g_vmhold_state, VMHOLD_IDLE, __ATOMIC_RELEASE);
+        shell_printf("oplib vmhold: CPU %u is not running\r\n", (unsigned)cpu);
+        return -1;
+    }
     shell_printf("oplib vmhold: %u ms on CPU %u\r\n", (unsigned)ms, (unsigned)cpu);
     return 0;
 }
@@ -12722,10 +12744,14 @@ int cmd_thermal(int argc, char *argv[])
             }
             /* Off CPU 0, where net_pump and the shells run: the log is
              * how a wedged CPU 0 shows up (#1093). */
-            if (cpu_count > 1) {
-                t->cpu_affinity = cpu_count - 1;
+            t->cpu_affinity = cpu_last_online();
+            if (scheduler_add_task(t) != 0) {   /* it stopped just now */
+                scheduler_terminate_task(t);
+                task_destroy(t);
+                atomic_store(&g_thermal_log_running, false);
+                shell_puts("thermal log: its CPU stopped; try again\r\n");
+                return -1;
             }
-            scheduler_add_task(t);
         }
         shell_printf("thermal log: every %u ms on the console\r\n", (unsigned)ms);
         return 0;

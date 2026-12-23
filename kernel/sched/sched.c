@@ -1287,14 +1287,12 @@ static int remove_from_cpu_queue_locked(struct task *task, uint32_t cpu)
 }
 
 /*
- * Add a task to a specific CPU's run queue.
+ * Queue a READY task on `cpu` (< cpu_count) and wake that CPU. The caller
+ * has chosen a running CPU, or knows why not (scheduler_wake_task_on).
  */
-void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
+static void enqueue_task(struct task *task, uint32_t cpu)
 {
-    if (!task || task->state != TASK_READY || cpu >= cpu_count) {
-        return;
-    }
-    /* The state check above is made before rq_lock; a READY task in a
+    /* The caller's READY check is made before rq_lock; a READY task in a
      * waker's or mover's hands is not marked TERMINATED meanwhile because
      * in_transit is set (struct task, #1241). Test hook for that window. */
     RACE_INJECT_POINT(RI_S3_ENQUEUE_CHECKED);
@@ -1353,13 +1351,46 @@ void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
     smp_notify_cpu(cpu);
 }
 
+/* `cpu` if it is running, else one the heuristic picks, which looks at
+ * running CPUs only. For unpinned tasks: a policy may name a CPU that is not
+ * running (the AI models do not know which are) or one out of range. */
+static uint32_t running_cpu_for(struct task *task, uint32_t cpu)
+{
+    return cpu_is_online(cpu) ? cpu : sched_policy_heuristic.assign_cpu(task);
+}
+
+int scheduler_add_task_to_cpu(struct task *task, uint32_t cpu)
+{
+    if (!task || task->state != TASK_READY) {
+        return -1;
+    }
+    if (!cpu_is_online(cpu)) {
+        WARN("sched: task '%s' (id %u) not started: CPU %u is not running",
+             task->name, task->id, cpu);
+        return -1;
+    }
+    enqueue_task(task, cpu);
+    return 0;
+}
+
+void scheduler_wake_task_on(struct task *task, uint32_t cpu)
+{
+    if (!task || task->state != TASK_READY || cpu >= cpu_count) {
+        return;
+    }
+    if (task->cpu_affinity == CPU_AFFINITY_ANY) {
+        cpu = running_cpu_for(task, cpu);
+    }
+    enqueue_task(task, cpu);
+}
+
 /*
  * Proactive load-balancing helper (plan §S5).
  *
- * Scans every non-isolated CPU's `ready_count` and returns the CPU
+ * Scans every running non-isolated CPU's `ready_count` and returns the CPU
  * with the smallest count. Ties broken by lower CPU id. The read
  * is racy — another CPU's `add_to_cpu_queue_locked` may be in
- * flight — but the caller's `scheduler_add_task_to_cpu` locks the
+ * flight — but the caller's `enqueue_task` locks the
  * final target's rq, so a stale read only costs a slightly-imperfect
  * placement.
  *
@@ -1380,7 +1411,7 @@ static uint32_t least_loaded_cpu(uint32_t fallback, uint32_t *out_sum,
     uint32_t sum = 0;
     uint32_t n = 0;
     for (uint32_t c = 0; c < cpu_count; c++) {
-        if (sched.isolated_cores & (1U << c)) {
+        if ((sched.isolated_cores & (1U << c)) || !cpu_is_online(c)) {
             continue;
         }
         uint32_t r = cpu_rq(c)->ready_count;
@@ -1415,9 +1446,11 @@ static void sched_balance_config_defaults(
 }
 
 /*
- * Add a task to the run queue (assigns to a CPU based on affinity/policy).
+ * Choose the CPU for a task that is about to be queued, by affinity or
+ * policy, and start its placement record.
  *
- * Tasks with explicit CPU affinity are placed on that CPU directly.
+ * Tasks with explicit CPU affinity are placed on that CPU directly, running
+ * or not: the callers differ in what they do then.
  * Tasks with CPU_AFFINITY_ANY are assigned by the active scheduling
  * policy, then passed through a proactive load-balance override
  * (plan §S5): if the policy's target queue is ≥1.5× the average
@@ -1427,12 +1460,8 @@ static void sched_balance_config_defaults(
  * already happened; this avoids creating imbalance in the first
  * place on bursty workloads like `bench stealing`.
  */
-void scheduler_add_task(struct task *task)
+static uint32_t place_task(struct task *task)
 {
-    if (!task || task->state != TASK_READY) {
-        return;
-    }
-
 #ifdef CONFIG_AI_SCHEDULER
     task->arrival_time_ns = slm_get_time_ns();
     /* -1 signals "no AI decision recorded yet" (#211). */
@@ -1450,14 +1479,15 @@ void scheduler_add_task(struct task *task)
         target_cpu = active_policy->assign_cpu(task);
 
 #ifdef CONFIG_AI_SCHEDULER
-        /* Record the policy's decision before the S5 override below
-         * potentially modifies it — the trace is meant for training
-         * the policy that just made the choice, not the
-         * post-override target. The S5 outcome is recoverable from
+        /* Record the policy's decision before the running-CPU check and
+         * the S5 override below potentially modify it — the trace is
+         * meant for training the policy that just made the choice, not
+         * the post-override target. The S5 outcome is recoverable from
          * later events anyway (the next decision's state vector
          * reflects the override). */
         sched_trace_ai_record_decision(task, active_policy->name, target_cpu);
 #endif
+        target_cpu = running_cpu_for(task, target_cpu);
 
         /* S5 proactive load-balance override. Only for unpinned tasks,
          * never to isolated CPUs, never when the target is lightly
@@ -1507,7 +1537,23 @@ void scheduler_add_task(struct task *task)
         }
     }
 
-    scheduler_add_task_to_cpu(task, target_cpu);
+    return target_cpu;
+}
+
+int scheduler_add_task(struct task *task)
+{
+    if (!task || task->state != TASK_READY) {
+        return -1;
+    }
+    return scheduler_add_task_to_cpu(task, place_task(task));
+}
+
+void scheduler_wake_task(struct task *task)
+{
+    if (!task || task->state != TASK_READY) {
+        return;
+    }
+    scheduler_wake_task_on(task, place_task(task));
 }
 
 /*
@@ -1826,7 +1872,7 @@ static void swo_diag_migrate_running(struct task *task, uint32_t target_cpu);
  * need not wait for it. */
 static int migrate_task(struct task *task, uint32_t target_cpu, bool *unqueued)
 {
-    if (!task || target_cpu >= cpu_count) {
+    if (!task || !cpu_is_online(target_cpu)) {
         return -1;
     }
 
@@ -2971,7 +3017,9 @@ void sched_rebalance_tick(uint32_t cpu)
             max_ready = ready;
             busy_cpu = i;
         }
-        if (ready < min_ready) {
+        /* Only a running CPU receives. One that stopped may still give: what
+         * waits on its queue is taken off it, as a thief would. */
+        if (ready < min_ready && cpu_is_online(i)) {
             min_ready = ready;
             idle_cpu = i;
         }
@@ -3017,7 +3065,9 @@ void sched_rebalance_tick(uint32_t cpu)
         return;
     }
 
-    /* scheduler_add_task_to_cpu handles rq_lock + smp_notify_cpu on
+    /* The candidate is in hand and must land somewhere, even if idle_cpu
+     * stops now, so it is queued as a wake-up is, which nothing refuses.
+     * scheduler_wake_task_on handles rq_lock + smp_notify_cpu on
      * the destination CPU, and add_to_cpu_queue_locked writes
      * assigned_cpu = idle_cpu under rq_lock[idle_cpu] (the only place a
      * READY task's assigned_cpu is written, kernel/CLAUDE.md, #1241).
@@ -3038,7 +3088,7 @@ void sched_rebalance_tick(uint32_t cpu)
      * thief discards the entry as stale. */
     /* Test hook: a terminate racing the rebalance (in_transit). */
     RACE_INJECT_POINT(RI_S3_REBALANCE_IN_HAND);
-    scheduler_add_task_to_cpu(candidate, idle_cpu);
+    scheduler_wake_task_on(candidate, idle_cpu);
 
     rebalance_migrations++;
 }
@@ -3876,7 +3926,7 @@ int sched_set_task_affinity(struct task *task, uint32_t cpu)
     }
 
     /* Validate CPU (CPU_AFFINITY_ANY is a special value) */
-    if (cpu != CPU_AFFINITY_ANY && cpu >= cpu_count) {
+    if (cpu != CPU_AFFINITY_ANY && !cpu_is_online(cpu)) {
         return -1;
     }
 
@@ -3890,7 +3940,7 @@ int sched_set_task_affinity(struct task *task, uint32_t cpu)
     if (task->state == TASK_READY && old_affinity != cpu) {
         uint32_t target;
         if (cpu == CPU_AFFINITY_ANY) {
-            target = active_policy->assign_cpu(task);
+            target = running_cpu_for(task, active_policy->assign_cpu(task));
         } else {
             target = cpu;
         }
