@@ -169,6 +169,7 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 | Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
+| GQA, head dim 64, whole groups (#1488) | `slm_gqa_hmma_dec_hd64` | `_hmma_dec_hd64` to 2 rows, then `_hmma_pf_hd64` | `slm_gqa_hmma_pf_hd64` |
 | GQA, other shapes (tiny test model) | `slm_gqa_w8` | `slm_gqa_w8` | `slm_gqa_w8` |
 | SwiGLU, residual add | `_w8` (block 32x8, up to 64 CTAs) | `_w8` | `_w8` |
 
@@ -449,8 +450,83 @@ first token from 75 to 70 ms; a 1900-token generation at
 near tie (#1167, PR #1178).
 
 Checks: `make test-gqa-emu` runs the kernel source lane by lane on the host
-against the exact reference (and three mutants that must fail);
-`gqa_bench --checks-only` runs the same cases on the board.
+against the exact reference, at head dims 128 and 64, and mutants that must
+fail; `gqa_bench --checks-only` (`--shape llama` for head dim 64) runs the
+same cases on the board. `run-gqa-bench.sh --prepare <dir>` makes a bundle on
+the host: it builds the kernels with the pinned nvcc 12.0, stops unless their
+code matches `MANIFEST.json`, and the board only loads them. The #1167 table
+above came from kernels compiled on the board by its own CUDA toolkit, not from the
+shipped SASS.
+
+### GQA on tensor cores at head dim 64 (#1488)
+
+Llama-3.2-1B has 32 query heads on 8 KV heads of 64 dims. Until #1488 the
+HMMA pair took head dim 128 only, so Llama ran `slm_gqa_w8`. The pair is now
+a template over the head dim. Qwen's two kernels compile to the same SASS as
+before, byte for byte; the head dim 64 pair is two more kernels at the end of
+the table, so earlier op kinds keep their numbers. An operator library
+without them falls back to `slm_gqa_w8`, and `slm_prog_encode` refuses a pair
+built for the other head dim.
+
+`_hmma_dec_hd64` takes 8 M rows (rows times group), which two rows of Llama
+fill. With half the rows of the head dim 128 tile, one CTA writes 32 output
+dims instead of 16 in 8.5 KB (8704 bytes) of shared memory, so a KV head needs two CTAs.
+`_hmma_pf_hd64` has the prefill grid and block of the head dim 128 kernel.
+
+Bytes read per layer, from the kernel sources, for T positions:
+
+| Kernel | Decode (1 row) | Prefill (64 rows) |
+|---|---|---|
+| `slm_gqa_w8`, Llama | 8192 T (K and V once per query head) | 524288 T, before the mask |
+| `_hd64` pair, Llama | 3072 T (K twice, V once) | 8192 T (four CTAs per KV head) |
+| llama.cpp flash attention, Llama | 2048 T (K and V once) | not compared: its batch is 512 rows |
+| head dim 128 pair, Qwen | 4608 T (K eight times, V once) | 6144 T |
+
+These are reads by the shaders, most of them from the L2. K and V themselves
+are 2048 T bytes per layer for Llama and 1024 T for Qwen, and that much has
+to come from DRAM once they no longer fit in the L2.
+
+Kernel times on the board (`run-gqa-bench.sh`, the shipped SASS under SD
+Linux, one cold boot, 2026-12-22, GPU 1020 MHz, memory 3199 MHz, L2 scrubbed
+before each launch, microseconds per launch, one launch per layer; decode is
+1 row, prefill 64 rows). Each figure is the median over 21 runs times the
+layers: 336 launches for Llama, 588 for Qwen. It includes the launch and the
+two events around it. For an empty kernel these take about 3.6 us with the
+decode grid, and with the prefill grid 15.4 us for Llama and 8.4 us for Qwen:
+
+| Positions | Llama decode, `_w8` | Llama decode, `_hd64` | Llama prefill, `_w8` | Llama prefill, `_hd64` | Qwen decode | Qwen prefill |
+|---|---|---|---|---|---|---|
+| 128 | 60.2 | 15.0 | 983 | 31.7 | 13.7 | 30.5 |
+| 1024 | 414 | 35.5 | 8504 | 150 | 31.5 | 137 |
+| 2048 | 819 | 57.7 | 34320 | 282 | 49.3 | 257 |
+| 4096 | 1627 | 104 | 68741 | 540 | 91.4 | 496 |
+
+All 118 checks at head dim 64 and 102 at 128 passed, and the wrong kernels
+failed. Those counts include the comparison kernels (`_p16`, `_s16`), which
+are not in the operator library. Two CTAs of 32 dims beat four of 16 at
+every length in decode (57.7 against 93.2 at 2048), so the mapping stays.
+These are kernel times under CUDA, not SLM-OS token times.
+
+On SLM-OS (jetson-nano-2, 2026-12-22, GPU 1020 MHz, memory 3199 MHz, cold
+boots). "Before" is main at 50548717, five boots; "after" is this change alone
+(58acead1, without #1710 and #1712), two boots, each the median of runs 2 to 6:
+
+| Llama prompt | First token before, ms | after | Decode before, tok/s | after |
+|---|---|---|---|---|
+| p1 | 95 | 88 | 57.86 | 62.04 |
+| 512 tokens | 747 | 459 | 50.39 | 61.54 |
+| 2048 tokens | 6214 | 1872 | 33.94 | 59.72 |
+
+With #1710 and #1712 merged in (b8727e3e, one boot), Llama gives 80.07, 79.23
+and 76.24 tok/s and 76, 387 and 1579 ms.
+
+Qwen's figures did not change with this pair. Attention per decode step fell
+from 0.544 to 0.173 ms after p1 and from 13.129 to 0.815 ms after 2048 tokens. Greedy text
+equals the CPU path's at 540 tokens and differs once at 68 and once at 2559
+tokens, both times at a near-tie (CPU top-2 margins 0.037 and 0.043) where
+`slm_gqa_w8` gives the same GPU text. Past 2048 positions the prefill kernel's
+largest error on real activations is 0.75 FP16 ULP (limit 4), above
+`slm_gqa_w8`'s 0.51. Logs and limits: `docs/evidence/gpu-speed-1488/gqa-hd64/`.
 
 ## Measurements on SLM-OS
 
@@ -599,7 +675,8 @@ Engineering history (#475, 2026-11-07, before #1167):
 - Mma issue cycles over matmul wall time, from known mma counts and the
   measured 3.44 G mma/s: 7.7 percent.
 - MAC share on tensor cores: 99.47 percent, measured while GQA was the
-  only SIMT matmul-class op; since #1167 GQA runs on HMMA for head dim 128.
+  only SIMT matmul-class op; since #1167 GQA runs on HMMA for head dim 128,
+  and since #1488 for 64.
 - On bare metal these counters are programmed through `tegra-soc-hwpm`, not
   nvgpu. Its `hwpm_dbg_regops` log lists 323 register addresses for one
   `ncu` read but no values, so SLM-OS does not read them yet.
