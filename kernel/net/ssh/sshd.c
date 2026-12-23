@@ -431,8 +431,8 @@ static err_t on_tcp_recv(void *arg, struct tcp_pcb *pcb,
      *
      * One chain at a time. While part of one waits, a further one is
      * refused: lwIP keeps it, with any FIN behind it, and offers it
-     * again. So a session that does not read holds no more than that
-     * of the packet buffers all connections share. */
+     * again. What waits here, that refused chain and lwIP's out-of-order
+     * queue together are at most one receive window of data. */
     rx_refill(c);
     if (c->rx_pending != NULL) {
         return ERR_MEM;     /* without pbuf_free: lwIP still owns p */

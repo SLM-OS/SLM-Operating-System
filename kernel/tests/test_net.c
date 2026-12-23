@@ -3529,7 +3529,11 @@ static void test_sshd_rx_second_chain_and_fin_while_pending(void)
     bool open = t1687_open();
     bool filled = open && t1687_lost_segment_burst();
     bool second = filled && t1687_send(5000u, false);
+    bool refused = false;
     if (second) {
+        /* One chain at a time: lwIP has to keep this one. */
+        t1687_poll_for(100);
+        refused = t1687.server->refused_data != NULL;
         sys_prot_t lev = lwip_core_lock();
         (void)tcp_shutdown(t1687.client, 0, 1);
         lwip_core_unlock(lev);
@@ -3541,6 +3545,7 @@ static void test_sshd_rx_second_chain_and_fin_while_pending(void)
     TEST_ASSERT_TRUE(open);
     TEST_ASSERT_TRUE(filled);
     TEST_ASSERT_TRUE(second);
+    TEST_ASSERT_TRUE_MESSAGE(refused, "a chain that comes while one waits must be refused");
     TEST_ASSERT_EQUAL_UINT32(T1687_BURST + 5000u, t1687.got);
     TEST_ASSERT_TRUE(t1687.in_order);
     TEST_ASSERT_TRUE_MESSAGE(t1687.eof, "the FIN must reach the reader after the data");
