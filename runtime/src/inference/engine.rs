@@ -1453,15 +1453,20 @@ mod tests {
         let _ = registry::unload_model(idx);
     }
 
-    type NodeHook = std::boxed::Box<dyn FnMut(usize) + Send>;
-    static BEFORE_NODE: std::sync::Mutex<Option<NodeHook>> = std::sync::Mutex::new(None);
+    type NodeHook = std::boxed::Box<dyn FnMut(usize)>;
+    std::thread_local! {
+        static BEFORE_NODE: core::cell::RefCell<Option<NodeHook>> =
+            const { core::cell::RefCell::new(None) };
+    }
 
     /// Called before each graph node: lets a test act in the middle of an
-    /// inference.
+    /// inference on its own thread.
     pub(super) fn before_node(i: usize) {
-        if let Some(f) = BEFORE_NODE.lock().unwrap().as_mut() {
-            f(i);
-        }
+        BEFORE_NODE.with_borrow_mut(|f| {
+            if let Some(f) = f {
+                f(i);
+            }
+        });
     }
 
     /// #1694: an inference keeps the graph, weights and workspace it started
@@ -1520,7 +1525,7 @@ mod tests {
             for (at, swap) in [(0, true), (1, true), (0, false), (1, false)] {
                 let idx = load(&two_steps(2.0)).expect("load");
                 let new = two_steps(5.0);
-                *BEFORE_NODE.lock().unwrap() = Some(Box::new(move |i| {
+                BEFORE_NODE.set(Some(Box::new(move |i| {
                     if i == at {
                         if swap {
                             registry::swap_model(idx, b"new", &new).expect("swap");
@@ -1529,9 +1534,9 @@ mod tests {
                         }
                         overwrite_free_blocks();
                     }
-                }));
+                })));
                 let running = infer(idx);
-                *BEFORE_NODE.lock().unwrap() = None;
+                BEFORE_NODE.set(None);
                 assert_eq!(running, Ok(6.0), "node {}, swap {}", at, swap);
                 let next = if swap { Ok(15.0) } else { Err(EngineError::ModelNotFound) };
                 assert_eq!(infer(idx), next);
