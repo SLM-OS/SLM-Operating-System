@@ -238,6 +238,7 @@ pub fn run_prompt(
 
     // Everything the prompt needs from the heap, before it changes anything.
     // What the CPU path needs after a failed GPU step comes only then.
+    let t_tokens = unsafe { slm_get_time_ns() };
     let fits = session.kv.len.saturating_add(prompt_ids.len()) <= session.max_ctx;
     let mut buffers = None;
     if fits {
@@ -248,6 +249,7 @@ pub fn run_prompt(
         }
     }
 
+    let t_buffers = unsafe { slm_get_time_ns() };
     session.state = SessionState::Decoding;
     let prefill_tokens = prompt_ids.len() as u32;
     let resident = weights_bytes
@@ -303,6 +305,7 @@ pub fn run_prompt(
 
     // 3) Sample the first post-prompt token. TTFT spans tokenization +
     //    prefill + this sample call. The decode_ns clock starts after it.
+    let t_prefill_end = unsafe { slm_get_time_ns() };
     let mut next_id = session.sampler_state.sample(&session.sampler_cfg, &mut last_logits);
     let t_first_token = unsafe { slm_get_time_ns() };
     let ttft_ns = t_first_token.saturating_sub(t_start);
@@ -368,6 +371,47 @@ pub fn run_prompt(
 
     let t_end = unsafe { slm_get_time_ns() };
     let decode_ns = t_end.saturating_sub(t_first_token);
+
+    // DIAGNOSTIC ONLY, not for main (#1744): where the first token's CPU time
+    // went, and what the scratch a GPU session no longer makes costs here.
+    {
+        let clock = || unsafe { slm_get_time_ns() };
+        let r0 = clock();
+        let rope = crate::inference::ops_transformer::RopeTable::with_factors(
+            session.arch.head_dim as usize,
+            session.max_ctx,
+            session.arch.rope_freq_base,
+            crate::inference::ops_transformer::RopePairing::for_arch(session.arch.architecture),
+            session.rope_factors.as_deref(),
+        );
+        let r1 = clock();
+        drop(rope);
+        let r2 = clock();
+        let whole = ForwardScratch::new(
+            &session.arch,
+            session.max_ctx,
+            session.vocab_size as usize,
+            session.rope_factors.as_deref(),
+        );
+        let r3 = clock();
+        drop(whole);
+        let mut l = alloc::string::String::new();
+        let _ = core::fmt::Write::write_fmt(
+            &mut l,
+            format_args!(
+                "[ttft] ns: tokens={} buffers={} first_step={} prefill_end={} first_token={} | n={} rope={} scratch={}\n\0",
+                t_tokens - t_start,
+                t_buffers - t_start,
+                t_prefill - t_start,
+                t_prefill_end - t_start,
+                ttft_ns,
+                prefill_tokens,
+                r1 - r0,
+                r3 - r2
+            ),
+        );
+        crate::kernel_ffi::print(l.as_bytes());
+    }
 
     // 5) Update session telemetry.
     Some(finish(session, prefill_tokens, decode_tokens, ttft_ns, decode_ns, reason))
