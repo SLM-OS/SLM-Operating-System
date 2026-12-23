@@ -32,11 +32,10 @@ from the same boots at the wall plug, is 14.5 % (Qwen) and 7.4 % (Llama) below
 llama.cpp's. The CPU forward pass is
 slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and two were 1.49 times as fast as one on `main` on [a Pi 5, five boots each](evidence/cpu-par-1170/speed-pi-5-2/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
-an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-22 (UTC),
-after the power fixes of #1543 and before those speed changes, SLM-OS used about
-as much energy per token as llama.cpp and Ollama on Qwen at matched clocks
-(jetson-nano-1) and idled 0.6 W below
-Linux there, but 2.1 W above Linux in the board's default 25W mode. On the Pi 5
+an SD card) and 13.65 s on the Pi 5. With the clock governor (#39) lowering its clocks, it idles at 6.6 W at the wall
+plug, 1.2 W below Linux in the board's default 25W mode, and on Qwen uses 12-13 %
+less energy per token than llama.cpp and Ollama in that mode too (jetson-nano-1,
+2026-12-23 UTC, at `af7d7d1a`). On the Pi 5
 it idles 0.3 W higher than Pi OS (2026-12-15).
 
 ```

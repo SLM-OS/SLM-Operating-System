@@ -475,6 +475,13 @@ The README's limit stays for that platform until a separate decision.
 
 ### 5. Effect on the README's claims
 
+The table uses the README's figures from before 2026-12-23. Since then the GPU
+speed changes and the clock governor (#39) lowered energy per token on that
+Jetson to 0.480 J, 12-13 % below llama.cpp and Ollama, and idle power to 6.6 W, so
+that lead is less at risk than the table says. The stop rule of stage 3 should
+use the figures current when stage 3 starts
+([results](../results.md#power-and-energy)).
+
 | README claim **(measured)** | After all stages **(estimate)** |
 |---|---|
 | Qwen2.5-1.5B on the Jetson, 53.92 tok/s; 16-19 % faster than llama.cpp and Ollama | 53.9 tok/s: 4.4 µs on 18.5 ms is 0.02 %. At the stage 3 limit, 53.65 tok/s, the lead would be 15.6-18.5 % |
