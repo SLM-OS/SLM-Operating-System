@@ -926,8 +926,12 @@ static void test_shell_mv_invalid_text(void)
         { "mv " MV_MNT "/b/d " MV_MNT "/",
           "mv: " MV_MNT ": Cannot replace the root of a mount\r\n" },
     };
-    /* After the unmount, a name that starts like the source as well. */
-    static const char gone[] = "mv " MV_MNT "/b/d " MV_MNT "/b/d2";
+    /* After the unmount: a new path that only starts like the source, and one
+     * with a '/' where the source ends. */
+    static const char *const gone[] = {
+        "mv " MV_MNT "/b/d " MV_MNT "/b/d2",
+        "mv " MV_MNT "/b/d " MV_MNT "/b/e/x",
+    };
     struct blkdev *dev = ramdisk_create("test_mv_txt", 4096, 32);
     TEST_ASSERT_NOT_NULL(dev);
     struct lfs_mount *mnt = littlefs_mount_at(MV_MNT, dev, true);
@@ -949,8 +953,10 @@ static void test_shell_mv_invalid_text(void)
         }
         /* As `shutdown` does it: LittleFS is unmounted, the VFS node stays. */
         littlefs_unmount(mnt);
-        if (!failed && !mv_says(gone, "mv: Failed (error -22)\r\n")) {
-            failed = gone;
+        for (size_t i = 0; i < sizeof(gone) / sizeof(gone[0]) && !failed; i++) {
+            if (!mv_says(gone[i], "mv: Failed (error -22)\r\n")) {
+                failed = gone[i];
+            }
         }
         shell_session_unbind(task_current());
         session->io = NULL;
