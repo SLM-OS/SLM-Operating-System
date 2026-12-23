@@ -25,8 +25,9 @@ Jetson Orin Nano Super developer kit and one Raspberry Pi 5, except the
 language-model GPU speeds, measured on a second Jetson of the same kind on
 2026-12-22 and 2026-12-23 (UTC; SLM-OS at commit `2f58a9ae`), the Pi 5 CPU-path
 and power figures dated below, and the
-Jetson power figures, measured on the first Jetson on 2026-12-22 (UTC) after the
-power fixes of [#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/1543).
+Jetson power figures, measured on the first Jetson on 2026-12-23 (UTC; SLM-OS at
+commit `af7d7d1a`, with the clock governor of
+[#39](https://github.com/SLM-OS/SLM-Operating-System/issues/39)).
 
 ## What is notable
 
@@ -96,15 +97,16 @@ power fixes of [#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/154
   three and four, the board, on a 15 W supply, reported under-voltage.
   [Source](docs/results.md#other-models-the-cpu-path-and-the-pi-5),
   [evidence](docs/evidence/cpu-clock-1544/README.md)
-- **It idles higher than Linux does by default.** On the Jetson SLM-OS idles at
-  9.8 W at the wall plug, against 7.7 W for Linux in the board's default power
-  mode, because SLM-OS never lowers its clocks. At the same clocks Linux idles
-  at 10.5 W. Decoding Qwen2.5-1.5B at matched clocks takes 0.546 J per token,
-  about level with llama.cpp (0.553 J) and Ollama (0.551 J): SLM-OS draws 16 %
-  more power and is 19 % faster than llama.cpp. With idle power subtracted it
-  uses 12 % more energy per token than either. On the Raspberry Pi 5 it idles
-  at 3.3 W against 3.0 W for Raspberry Pi OS (2026-12-15). These are whole-board
-  wall-plug readings at 2 to 3 Hz; the boards' own power sensors are not read yet
+- **It draws more power while it decodes, and on the Raspberry Pi 5 while idle.**
+  On the Jetson, decoding Qwen2.5-1.5B draws 29.6 W at the wall plug, 18-19 % more
+  than llama.cpp or Ollama at the same clocks and 32-33 % more than in Linux's
+  default power mode. It finishes sooner, so a token takes 0.480 J against 0.546 to
+  0.554 J. Idle, SLM-OS lowers its clocks and draws 6.6 W, against 7.8 W for Linux
+  in the default mode; the first prompt after an idle spell then waits about 2 ms
+  longer than with the clocks held high (n=5 cold boots). On the Raspberry Pi 5 it
+  idles at 3.3 W against 3.0 W for Raspberry Pi OS (2026-12-15). These are
+  whole-board
+  wall-plug readings at 1 to 3 Hz; the boards' own power sensors are not read yet
   ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
   [Source](docs/results.md#power-and-energy)
 - **No isolation yet.** Models, the shell and drivers run in kernel mode, and
@@ -120,7 +122,7 @@ power fixes of [#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/154
 - **Scope of the comparison.** Each comparison is on one board. Most are from one
   campaign (D1, 2026-12-06/07); the language-model GPU speeds are from another
   Jetson (2026-12-22/23, five cold boots per side), and power is from 2026-12-15
-  and, on the Jetson, 2026-12-22. llama.cpp
+  and, on the Jetson, 2026-12-23. llama.cpp
   and Ollama ran stock builds with default settings; a tuned llama.cpp might
   close part of the decode gap.
 
@@ -135,8 +137,8 @@ power fixes of [#1543](https://github.com/SLM-OS/SLM-Operating-System/issues/154
 | Llama-3.2-1B time to first token, 66 / 512 / 2048-token prompt (Jetson) | 56 ms / 226 ms / 935 ms | **llama.cpp 41.4 ms / 201.8 ms / 817 ms** | [Llama](docs/results.md#llama-32-1b-against-linux-jetson) |
 | Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
-| Wall-plug energy per token, Qwen2.5-1.5B decode, matched clocks (Jetson) | **0.546 J** | llama.cpp 0.553 J; **Ollama 0.551 J** (no difference shown between SLM-OS and Ollama) | [power](docs/results.md#power-and-energy) |
-| Wall-plug idle power at the prompt, matched clocks (Jetson) | **9.8 W** | 10.5 W (**7.7 W** in the default 25W mode) | [power](docs/results.md#power-and-energy) |
+| Wall-plug energy per token, Qwen2.5-1.5B decode (Jetson) | **0.480 J** (0.482 J with the clocks held high) | default 25W mode: llama.cpp 0.550 J, Ollama 0.546 J; matched clocks: 0.554 J, 0.551 J | [power](docs/results.md#power-and-energy) |
+| Wall-plug idle power at the prompt, no model loaded (Jetson) | **6.6 W** | 7.8 W in the default 25W mode; 10.5 W at SLM-OS's decode clocks | [power](docs/results.md#power-and-energy) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
 | Blocking IPC round trip between two CPUs (Jetson) | 2.0-2.2 µs (n=5 boots); about 10 ms before the wake interrupt of #1396 | — | [IPC](docs/results.md#cross-cpu-ipc-after-the-wake-interrupt) |
 | Learned page eviction | worse than the best simple policy on all 15 out-of-distribution workload points; better on 4 of 8 in-distribution scenarios (by 0.1-7 points, none held out), equal or worse on the rest | — | [policies](docs/results.md#learned-kernel-policies) |
