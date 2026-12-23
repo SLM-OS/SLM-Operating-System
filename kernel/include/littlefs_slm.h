@@ -158,6 +158,8 @@ void littlefs_thaw(struct lfs_mount *mnt);
 #if defined(ENABLE_BOOT_TESTS)
 /* Take or release the mount's lock, as an operation that hangs would hold it. */
 void littlefs_hold_for_test(struct lfs_mount *mnt, bool hold);
+/* Set the generation of every file and directory slot. None may be open. */
+void littlefs_set_generation_for_test(struct lfs_mount *mnt, uint32_t generation);
 #endif
 
 /* ---- File Operations ---- */

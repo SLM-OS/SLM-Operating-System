@@ -259,11 +259,15 @@ static void free_mount(struct lfs_mount *mnt)
 /* Encode/decode a handle as (index | generation << 16). The caller
  * sees a plain int; the generation component guards against stale
  * references after a close + reopen cycle that reuses the same pool
- * slot. The 16-bit generation wraps after 65536 close/reopen cycles
- * on the same slot — acceptable for any realistic workload. */
+ * slot. Only 15 bits of the generation go in: bit 31 would make the
+ * handle negative, which callers read as an error (#1707). A stale
+ * handle matches again only after exactly 32768 reuses of its slot,
+ * or a multiple of that. */
+#define HANDLE_GEN_MASK 0x7FFFu
+
 static int encode_file_handle(int idx, uint32_t gen)
 {
-    return (int)((gen & 0xFFFFu) << 16 | (idx & 0xFFFF));
+    return (int)((gen & HANDLE_GEN_MASK) << 16 | (idx & 0xFFFF));
 }
 
 static int decode_file_index(int handle) { return handle & 0xFFFF; }
@@ -274,13 +278,13 @@ static int validate_file_handle(struct lfs_mount *mnt, int handle)
     int idx = decode_file_index(handle);
     if (idx < 0 || idx >= LFS_SLM_MAX_FILES) return -1;
     if (!mnt->files[idx].in_use) return -1;
-    if ((mnt->files[idx].generation & 0xFFFF) != decode_file_gen(handle)) return -1;
+    if ((mnt->files[idx].generation & HANDLE_GEN_MASK) != decode_file_gen(handle)) return -1;
     return idx;
 }
 
 static int encode_dir_handle(int idx, uint32_t gen)
 {
-    return (int)((gen & 0xFFFFu) << 16 | (idx & 0xFFFF));
+    return (int)((gen & HANDLE_GEN_MASK) << 16 | (idx & 0xFFFF));
 }
 
 static int decode_dir_index(int handle) { return handle & 0xFFFF; }
@@ -291,7 +295,7 @@ static int validate_dir_handle(struct lfs_mount *mnt, int handle)
     int idx = decode_dir_index(handle);
     if (idx < 0 || idx >= LFS_SLM_MAX_DIRS) return -1;
     if (!mnt->dirs[idx].in_use) return -1;
-    if ((mnt->dirs[idx].generation & 0xFFFF) != decode_dir_gen(handle)) return -1;
+    if ((mnt->dirs[idx].generation & HANDLE_GEN_MASK) != decode_dir_gen(handle)) return -1;
     return idx;
 }
 
@@ -604,6 +608,16 @@ void littlefs_hold_for_test(struct lfs_mount *mnt, bool hold)
         (void)mnt_lock(mnt);
     } else {
         mnt_unlock(mnt);
+    }
+}
+
+void littlefs_set_generation_for_test(struct lfs_mount *mnt, uint32_t generation)
+{
+    for (int i = 0; i < LFS_SLM_MAX_FILES; i++) {
+        mnt->files[i].generation = generation;
+    }
+    for (int i = 0; i < LFS_SLM_MAX_DIRS; i++) {
+        mnt->dirs[i].generation = generation;
     }
 }
 #endif
