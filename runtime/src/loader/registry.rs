@@ -982,9 +982,10 @@ pub fn count() -> usize {
 }
 
 /// #1700: an initializer whose declared shape and data disagree is refused at
-/// load. The models are encoded here, one protobuf field at a time.
+/// load. The models are encoded here, one protobuf field at a time; the engine's
+/// Reshape tests use the encoder too.
 #[cfg(test)]
-mod shape_tests {
+pub(crate) mod shape_tests {
     extern crate std;
     use std::vec;
     use std::vec::Vec;
@@ -993,17 +994,17 @@ mod shape_tests {
 
     // TensorProto data fields as the parser reads them, and data types.
     const FLOAT_DATA: u64 = 4;
-    const INT64_DATA: u64 = 7;
-    const RAW_DATA: u64 = 13;
-    const FLOAT: u64 = 1;
+    pub(crate) const INT64_DATA: u64 = 7;
+    pub(crate) const RAW_DATA: u64 = 13;
+    pub(crate) const FLOAT: u64 = 1;
     const UINT8: u64 = 2;
     const INT8: u64 = 3;
-    const INT32: u64 = 6;
-    const INT64: u64 = 7;
+    pub(crate) const INT32: u64 = 6;
+    pub(crate) const INT64: u64 = 7;
     const BOOL: u64 = 9;
     const FLOAT16: u64 = 10;
 
-    fn varint(mut v: u64) -> Vec<u8> {
+    pub(crate) fn varint(mut v: u64) -> Vec<u8> {
         let mut out = Vec::new();
         while v >= 0x80 {
             out.push(v as u8 | 0x80);
@@ -1021,12 +1022,12 @@ mod shape_tests {
         [varint(field << 3 | 2), varint(b.len() as u64), b.to_vec()].concat()
     }
 
-    fn floats(v: &[f32]) -> Vec<u8> {
+    pub(crate) fn floats(v: &[f32]) -> Vec<u8> {
         v.iter().flat_map(|f| f.to_le_bytes()).collect()
     }
 
     /// An initializer; `data` is (field, bytes), or None for no data at all.
-    fn init(name: &str, ty: u64, dims: &[i64], data: Option<(u64, &[u8])>) -> Vec<u8> {
+    pub(crate) fn init(name: &str, ty: u64, dims: &[i64], data: Option<(u64, &[u8])>) -> Vec<u8> {
         let mut t: Vec<u8> = dims.iter().flat_map(|&d| int_field(1, d as u64)).collect();
         t.extend(int_field(2, ty));
         t.extend(bytes_field(8, name.as_bytes()));
@@ -1047,16 +1048,25 @@ mod shape_tests {
 
     /// One node `y = op(inputs)` over graph input `x` of shape `x_dims`.
     fn model(op: &str, inputs: &[&str], x_dims: &[i64], inits: &[Vec<u8>]) -> Vec<u8> {
+        model_of(&[node(op, inputs, "y")], x_dims, inits)
+    }
+
+    pub(crate) fn node(op: &str, inputs: &[&str], output: &str) -> Vec<u8> {
         let mut node: Vec<u8> = inputs.iter()
             .flat_map(|i| bytes_field(1, i.as_bytes())).collect();
-        node.extend(bytes_field(2, b"y"));
+        node.extend(bytes_field(2, output.as_bytes()));
         node.extend(bytes_field(4, op.as_bytes()));
-        let graph = [bytes_field(1, &node), inits.concat(),
+        bytes_field(1, &node)
+    }
+
+    /// A model of `nodes` from graph input `x` to graph output `y`.
+    pub(crate) fn model_of(nodes: &[Vec<u8>], x_dims: &[i64], inits: &[Vec<u8>]) -> Vec<u8> {
+        let graph = [nodes.concat(), inits.concat(),
                      value_info(11, "x", x_dims), value_info(12, "y", &[1, 1])].concat();
         bytes_field(7, &graph)
     }
 
-    fn load(model: &[u8]) -> Result<usize, LoadError> {
+    pub(crate) fn load(model: &[u8]) -> Result<usize, LoadError> {
         crate::mm::model_mem::ensure_pools_for_tests();
         super::init();
         load_model(b"shape_test", model)

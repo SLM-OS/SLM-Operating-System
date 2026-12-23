@@ -2481,11 +2481,17 @@ static int s3_bench_sustained(uint32_t ms, uint32_t depth, uint32_t work,
                     create_fail++;
                     break;
                 }
+                if (scheduler_add_task_to_cpu(t, 1) != 0) {
+                    scheduler_terminate_task(t);
+                    task_destroy(t);
+                    create_fail++;
+                    supply_end = now;       /* CPU 1 stopped: no more tasks */
+                    break;
+                }
                 outstanding |= (1ULL << j);
                 n_out++;
                 issued++;
                 next_slot = (j + 1) % S3_MAX_TASKS;
-                scheduler_add_task_to_cpu(t, 1);
                 last_issue = timer_get_count();
             }
         }
@@ -3102,8 +3108,9 @@ int cmd_bench(int argc, char *argv[])
             }
             struct task *t = task_create(name, s3_steal_work_task,
                                          (void *)(uintptr_t)i);
-            if (t) {
-                scheduler_add_task_to_cpu(t, 1);
+            if (t && scheduler_add_task_to_cpu(t, 1) != 0) {    /* it stopped just now */
+                scheduler_terminate_task(t);
+                task_destroy(t);
             }
         }
 

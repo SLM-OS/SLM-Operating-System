@@ -167,9 +167,11 @@ The release covers those three things only. A binding that was running when the
 task was killed does not finish, so temporary pages it had allocated stay
 allocated, and a lock other than a `pi_mutex` that it held stays held (#1500).
 
-`task_pin` returns `false` for bad arguments, and also when the pin was
-recorded but the task stayed between two run queues for 100 ms and was not
-moved (`SCHED_AFFINITY_TRANSIT_US`).
+`task_pin` and `task_migrate` return `false` for a CPU that is not running
+(#1692), and leave the task and its pin as they were. `task_pin` also returns
+`false` for other bad arguments, and when the pin was recorded but the task
+stayed between two run queues for 100 ms and was not moved
+(`SCHED_AFFINITY_TRANSIT_US`).
 
 ### Components
 
@@ -387,11 +389,13 @@ These functions exist only in builds with networking.
 | `slm.telemetryd_start([port])` | admin | Start the telemetry feed (default port 2325); status code |
 | `slm.telemetryd_stop()` | admin | `true` if it was running |
 | `slm.telemetryd_kick(id)` | admin | Close a session; `true` if found |
-| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table or `nil` |
+| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table, or `nil` and a message |
 
 `peer_ip` is an integer in network byte order. The `http_get` table has
 `{status, bytes_received, content_length, httpc_result, lwip_err,
-hash_checked, hash_verified, sha256, dest}`.
+hash_checked, hash_verified, sha256, dest}`. A `content_length` of
+`0xFFFFFFFF` means that the server gave none; only the hash then shows that
+the file is complete ([`networking.md`](networking.md#http)).
 
 ### Hailo NPU
 

@@ -310,7 +310,7 @@ The CBB firewall has per-peripheral permissions. By running at **EL2 with VHE** 
 - 6-core boot working via PSCI CPU_ON
 - Root cause of prior failure: wrong MPIDR encoding. Jetson uses dual-cluster Aff2.Aff1: 0x000, 0x100, 0x200, 0x300, 0x10200, 0x10300
 - All CPU-id resolution goes through `cpu_logical_map[]` (asm via `ARM64_GET_LOGICAL_CPU`, C via `cpu_logical_id()`); regression coverage in `kernel/tests/test_mpidr_lookup.c` (PR #647)
-- Boot flag visibility has a PSCI-success fallback; the caches are coherent (#1193), so its WARN is a failure signal
+- A secondary CPU counts as running only once it has reported in itself; a PSCI CPU_ON success alone is not enough (#1692). One that does not report within 500 ms gets a WARN and no tasks until it does; the caches are coherent (#1193), so that WARN is a failure signal
 - VHE set up on all secondary CPUs in `smp_boot.S`
 - NC memory at 0xBDE00000 (2 MB, last block of region 1 before OP-TEE) for device DMA; cross-CPU shared data is cacheable (#1193, `docs/adr/0007-cross-cpu-coherency.md`)
 - Cross-CPU task dispatch working — `bench smp` dispatches to all 6 CPUs. Under default `JETSON_HW_TICK=ON` build (PR #746/#755), secondaries WFI and wake from per-CPU PPI 26 timer IRQs and from the SGI_RESCHED that `smp_notify_cpu()` sends when work is queued to them (#1396). Under `JETSON_HW_TICK=OFF` cooperative fallback, secondaries WFE and wake from cross-CPU SEV.

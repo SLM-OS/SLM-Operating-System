@@ -841,9 +841,9 @@ set(KERNEL_SOURCES
     # (post Jetson plan P3) and the Pi 5 SECONDARY_PREEMPT=ON build both
     # link. On X86_64 the trampoline is not needed.
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/sched/preempt.c>
-    # cpu_supervisor.c body is guarded by #if defined(PLATFORM_RASPI5);
-    # always compile so the public API stubs are linked on every platform
-    # and shell commands referencing it stay platform-neutral.
+    # cpu_supervisor.c has its real body on the Pi 5 and in QEMU ARM64 test
+    # kernels, and stubs elsewhere. Always compile it, so that shell
+    # commands referencing it stay platform-neutral.
     kernel/sched/cpu_supervisor.c
     # Clocks during inference (#1544, #39): platform-neutral, only the Pi 5
     # and the Jetson install a backend.
@@ -2589,15 +2589,10 @@ endif()
 #   - Raspberry Pi 5: 3.12× speedup on bench stealing 16 real
 #     hardware after the external-lock fix (#158 closed). Default
 #     ON.
-#   - QEMU ARM64: 1.7× speedup on bench stealing — but several
-#     pre-existing integration-test assumptions (strict priority
-#     ordering, tight memory-leak thresholds) are incompatible
-#     with the more aggressive cross-CPU scheduling work-stealing
-#     produces. Default OFF for now so `make test` stays
-#     reliably green; flip explicitly with
-#     `make kernel WORK_STEALING=ON` / `make test WORK_STEALING=ON`
-#     for regression testing. Full test-harness stabilization
-#     is out of scope for S4.
+#   - QEMU ARM64: 1.7× speedup on bench stealing. Default OFF; CI's
+#     qemu-test-board-config job runs the suite with it ON (#1702).
+#     Turn it on with `make kernel WORK_STEALING=ON` /
+#     `make test WORK_STEALING=ON`.
 #   - Jetson Orin Nano: 3 consecutive clean `bench stealing 16` runs
 #     on jetson-nano-2 (20.9 ms, 2/4/4/4/1/1 distribution across all
 #     6 CPUs) after #166 was resolved by moving Jetson onto the Pi 5

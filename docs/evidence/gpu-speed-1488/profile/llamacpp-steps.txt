@@ -1,0 +1,279 @@
+## profile/llamacpp/qwen-p1-ub64-on.csv: 33 passes
+   prompt passes, busy us: 47847
+first prompt pass: 1 pass(es), 787 kernels, busy 47847 us, span 51973 us
+  matmul grid 1                  27 launches     20275 us
+  matmul grid 8                 139 launches     15833 us
+  matmul grid 37984               1 launches      2992 us
+  quantize activations          169 launches      2108 us
+  attention                      28 launches      1666 us
+  matmul fixup                  139 launches      1445 us
+  add                           139 launches      1441 us
+  RoPE                           56 launches       772 us
+  RMSNorm                        57 launches       586 us
+  matmul grid 2240                1 launches       408 us
+  KV append                      28 launches       156 us
+  matmul grid 384                 1 launches       155 us
+  embed / get_rows                2 launches        10 us
+decode (median): 28 pass(es), 538 kernels, busy 22159 us, span 22178 us
+  matmul grid 2240               28 launches     11241 us
+  matmul grid 384                84 launches      5935 us
+  matmul grid 37984               1 launches      2996 us
+  attention                      56 launches       592 us
+  matmul grid 64                 56 launches       553 us
+  quantize activations          169 launches       375 us
+  RMSNorm                        57 launches       223 us
+  RoPE                           56 launches       157 us
+  KV append                      28 launches        77 us
+  embed / get_rows                2 launches         7 us
+  add                             1 launches         2 us
+## profile/llamacpp/qwen-p1-ub512-on.csv: 33 passes
+   prompt passes, busy us: 47893
+first prompt pass: 1 pass(es), 787 kernels, busy 47893 us, span 52025 us
+  matmul grid 1                  27 launches     20278 us
+  matmul grid 8                 139 launches     15860 us
+  matmul grid 37984               1 launches      2992 us
+  quantize activations          169 launches      2112 us
+  attention                      28 launches      1674 us
+  matmul fixup                  139 launches      1452 us
+  add                           139 launches      1447 us
+  RoPE                           56 launches       761 us
+  RMSNorm                        57 launches       589 us
+  matmul grid 2240                1 launches       409 us
+  KV append                      28 launches       156 us
+  matmul grid 384                 1 launches       152 us
+  embed / get_rows                2 launches        11 us
+decode (median): 28 pass(es), 538 kernels, busy 22174 us, span 22195 us
+  matmul grid 2240               28 launches     11254 us
+  matmul grid 384                84 launches      5937 us
+  matmul grid 37984               1 launches      2999 us
+  attention                      56 launches       591 us
+  matmul grid 64                 56 launches       555 us
+  quantize activations          169 launches       374 us
+  RMSNorm                        57 launches       223 us
+  RoPE                           56 launches       156 us
+  KV append                      28 launches        77 us
+  embed / get_rows                2 launches         7 us
+  add                             1 launches         2 us
+## profile/llamacpp/qwen-L2048-ub64-on.csv: 64 passes
+   prompt passes, busy us: 44245 43029 43026 43018 44703 43493 43468 43489 45188 43981 43975 43984 45676 44472 44446 44451 46183 44930 44927 44931 46729 45444 45390 45437 47193 45902 45865 45891 47682 46382 46344 51199
+first prompt pass: 1 pass(es), 776 kernels, busy 44245 us, span 48601 us
+  matmul grid 1                  27 launches     20281 us
+  matmul grid 8                 139 launches     15742 us
+  quantize activations          166 launches      2112 us
+  attention                      28 launches      1679 us
+  matmul fixup                  139 launches      1475 us
+  add                           138 launches      1439 us
+  RoPE                           56 launches       784 us
+  RMSNorm                        55 launches       578 us
+  KV append                      28 launches       156 us
+last full prompt pass: 1 pass(es), 787 kernels, busy 51199 us, span 52481 us
+  matmul grid 1                  27 launches     20258 us
+  matmul grid 8                 139 launches     15806 us
+  attention                      28 launches      5023 us
+  matmul grid 37984               1 launches      2999 us
+  quantize activations          169 launches      2150 us
+  matmul fixup                  139 launches      1451 us
+  add                           139 launches      1428 us
+  RoPE                           56 launches       771 us
+  RMSNorm                        57 launches       584 us
+  matmul grid 2240                1 launches       409 us
+  KV append                      28 launches       155 us
+  matmul grid 384                 1 launches       155 us
+  embed / get_rows                2 launches        10 us
+decode (median): 28 pass(es), 538 kernels, busy 22987 us, span 22985 us
+  matmul grid 2240               28 launches     11245 us
+  matmul grid 384                84 launches      5940 us
+  matmul grid 37984               1 launches      2998 us
+  attention                      56 launches      1401 us
+  matmul grid 64                 56 launches       557 us
+  quantize activations          169 launches       382 us
+  RMSNorm                        57 launches       227 us
+  RoPE                           56 launches       153 us
+  KV append                      28 launches        75 us
+  embed / get_rows                2 launches         7 us
+  add                             1 launches         2 us
+## profile/llamacpp/qwen-L2048-ub512-on.csv: 36 passes
+   prompt passes, busy us: 266001 273476 280770 292543
+first prompt pass: 1 pass(es), 637 kernels, busy 266001 us, span 268963 us
+  matmul grid 4                  27 launches    130412 us
+  matmul grid 48                 83 launches     84205 us
+  quantize activations          166 launches     14073 us
+  attention                      28 launches     13304 us
+  add                           138 launches      9086 us
+  RoPE                           56 launches      5869 us
+  RMSNorm                        55 launches      4255 us
+  matmul grid 8                  56 launches      4175 us
+  KV append                      28 launches       623 us
+last full prompt pass: 1 pass(es), 648 kernels, busy 292543 us, span 293561 us
+  matmul grid 4                  27 launches    131075 us
+  matmul grid 48                 83 launches     84479 us
+  attention                      28 launches     35411 us
+  quantize activations          169 launches     14011 us
+  add                           139 launches      9058 us
+  RoPE                           56 launches      5863 us
+  RMSNorm                        57 launches      4243 us
+  matmul grid 8                  56 launches      4202 us
+  matmul grid 37984               1 launches      3004 us
+  KV append                      28 launches       622 us
+  matmul grid 2240                1 launches       407 us
+  matmul grid 384                 1 launches       155 us
+  embed / get_rows                2 launches        13 us
+decode (median): 28 pass(es), 538 kernels, busy 22937 us, span 22933 us
+  matmul grid 2240               28 launches     11250 us
+  matmul grid 384                84 launches      5953 us
+  matmul grid 37984               1 launches      2999 us
+  attention                      56 launches      1339 us
+  matmul grid 64                 56 launches       555 us
+  quantize activations          169 launches       375 us
+  RMSNorm                        57 launches       224 us
+  RoPE                           56 launches       158 us
+  KV append                      28 launches        76 us
+  embed / get_rows                2 launches         7 us
+  add                             1 launches         2 us
+## profile/llamacpp/llama-p1-ub64-on.csv: 34 passes
+   prompt passes, busy us: 30604 16451
+first prompt pass: 1 pass(es), 345 kernels, busy 30604 us, span 33651 us
+  matmul grid 1                  15 launches     13612 us
+  matmul grid 16                 47 launches     10948 us
+  quantize activations           94 launches      1276 us
+  matmul grid 8                  32 launches      1263 us
+  attention                      16 launches      1094 us
+  RoPE                           32 launches      1053 us
+  add                            30 launches       579 us
+  RMSNorm                        31 launches       376 us
+  matmul fixup                   32 launches       277 us
+  KV append                      16 launches       127 us
+last full prompt pass: 1 pass(es), 372 kernels, busy 16451 us, span 16438 us
+  matmul grid 1                  15 launches      6873 us
+  matmul grid 16                 47 launches      4321 us
+  matmul grid 32064               1 launches      2996 us
+  matmul grid 8                  32 launches       614 us
+  matmul grid 2048                1 launches       407 us
+  attention                      32 launches       319 us
+  quantize activations           97 launches       249 us
+  matmul grid 512                 1 launches       176 us
+  RMSNorm                        33 launches       121 us
+  RoPE                           32 launches       113 us
+  add                            31 launches       113 us
+  matmul fixup                   32 launches        97 us
+  KV append                      16 launches        46 us
+  embed / get_rows                2 launches         8 us
+decode (median): 28 pass(es), 310 kernels, busy 14627 us, span 14609 us
+  matmul grid 2048               16 launches      6526 us
+  matmul grid 512                48 launches      3904 us
+  matmul grid 32064               1 launches      2997 us
+  matmul grid 128                32 launches       396 us
+  attention                      32 launches       280 us
+  quantize activations           97 launches       226 us
+  RMSNorm                        33 launches       147 us
+  RoPE                           32 launches        96 us
+  KV append                      16 launches        45 us
+  embed / get_rows                2 launches         7 us
+  add                             1 launches         2 us
+## profile/llamacpp/llama-p1-ub512-on.csv: 33 passes
+   prompt passes, busy us: 38197
+first prompt pass: 1 pass(es), 356 kernels, busy 38197 us, span 41367 us
+  matmul grid 1                  15 launches     15441 us
+  matmul grid 16                 47 launches     12271 us
+  matmul grid 32064               1 launches      2998 us
+  matmul grid 8                  32 launches      1610 us
+  attention                      16 launches      1420 us
+  quantize activations           97 launches      1330 us
+  RoPE                           32 launches      1106 us
+  add                            31 launches       591 us
+  matmul grid 2048                1 launches       412 us
+  RMSNorm                        33 launches       402 us
+  matmul fixup                   32 launches       290 us
+  matmul grid 512                 1 launches       179 us
+  KV append                      16 launches       136 us
+  embed / get_rows                2 launches        12 us
+decode (median): 28 pass(es), 310 kernels, busy 14646 us, span 14629 us
+  matmul grid 2048               16 launches      6527 us
+  matmul grid 512                48 launches      3905 us
+  matmul grid 32064               1 launches      2997 us
+  matmul grid 128                32 launches       394 us
+  attention                      32 launches       296 us
+  quantize activations           97 launches       227 us
+  RMSNorm                        33 launches       149 us
+  RoPE                           32 launches        96 us
+  KV append                      16 launches        46 us
+  embed / get_rows                2 launches         8 us
+  add                             1 launches         2 us
+## profile/llamacpp/llama-L2048-ub64-on.csv: 64 passes
+   prompt passes, busy us: 30632 29997 29935 29964 31047 30417 30394 30425 31488 30845 30837 30816 31910 31262 31260 31272 32343 31680 31706 31690 32799 32142 32142 32130 33236 32584 32577 32584 33647 32985 33007 37306
+first prompt pass: 1 pass(es), 345 kernels, busy 30632 us, span 33550 us
+  matmul grid 1                  15 launches     13622 us
+  matmul grid 16                 47 launches     10969 us
+  quantize activations           94 launches      1280 us
+  matmul grid 8                  32 launches      1264 us
+  attention                      16 launches      1093 us
+  RoPE                           32 launches      1046 us
+  add                            30 launches       575 us
+  RMSNorm                        31 launches       377 us
+  matmul fixup                   32 launches       278 us
+  KV append                      16 launches       128 us
+last full prompt pass: 1 pass(es), 356 kernels, busy 37306 us, span 37877 us
+  matmul grid 1                  15 launches     13623 us
+  matmul grid 16                 47 launches     10962 us
+  attention                      16 launches      4126 us
+  matmul grid 32064               1 launches      3002 us
+  quantize activations           97 launches      1329 us
+  matmul grid 8                  32 launches      1264 us
+  RoPE                           32 launches      1048 us
+  add                            31 launches       576 us
+  matmul grid 2048                1 launches       414 us
+  RMSNorm                        33 launches       386 us
+  matmul fixup                   32 launches       259 us
+  matmul grid 512                 1 launches       179 us
+  KV append                      16 launches       128 us
+  embed / get_rows                2 launches        12 us
+decode (median): 28 pass(es), 310 kernels, busy 15394 us, span 15364 us
+  matmul grid 2048               16 launches      6535 us
+  matmul grid 512                48 launches      3907 us
+  matmul grid 32064               1 launches      2998 us
+  attention                      32 launches      1033 us
+  matmul grid 128                32 launches       398 us
+  quantize activations           97 launches       228 us
+  RMSNorm                        33 launches       144 us
+  RoPE                           32 launches        96 us
+  KV append                      16 launches        44 us
+  embed / get_rows                2 launches         7 us
+  add                             1 launches         2 us
+## profile/llamacpp/llama-L2048-ub512-on.csv: 36 passes
+   prompt passes, busy us: 194600 199967 205585 214904
+first prompt pass: 1 pass(es), 313 kernels, busy 194600 us, span 196202 us
+  matmul grid 4                  15 launches     88313 us
+  matmul grid 64                 47 launches     64937 us
+  attention                      16 launches     10537 us
+  quantize activations           94 launches      8629 us
+  RoPE                           32 launches      8483 us
+  matmul grid 16                 32 launches      5945 us
+  add                            30 launches      4199 us
+  RMSNorm                        31 launches      2904 us
+  KV append                      16 launches       653 us
+last full prompt pass: 1 pass(es), 324 kernels, busy 214904 us, span 215408 us
+  matmul grid 4                  15 launches     88314 us
+  matmul grid 64                 47 launches     64934 us
+  attention                      16 launches     27307 us
+  quantize activations           97 launches      8581 us
+  RoPE                           32 launches      8478 us
+  matmul grid 16                 32 launches      5947 us
+  add                            31 launches      4191 us
+  matmul grid 32064               1 launches      3005 us
+  RMSNorm                        33 launches      2893 us
+  KV append                      16 launches       652 us
+  matmul grid 2048                1 launches       412 us
+  matmul grid 512                 1 launches       178 us
+  embed / get_rows                2 launches        12 us
+decode (median): 28 pass(es), 310 kernels, busy 15393 us, span 15358 us
+  matmul grid 2048               16 launches      6526 us
+  matmul grid 512                48 launches      3904 us
+  matmul grid 32064               1 launches      2996 us
+  attention                      32 launches      1043 us
+  matmul grid 128                32 launches       396 us
+  quantize activations           97 launches       224 us
+  RMSNorm                        33 launches       149 us
+  RoPE                           32 launches        99 us
+  KV append                      16 launches        45 us
+  embed / get_rows                2 launches         7 us
+  add                             1 launches         2 us
