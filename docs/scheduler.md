@@ -1140,12 +1140,12 @@ A new kind of wait needs all of these:
    it returns, take the lock and check the condition again, unless the waker
    hands the resource over as `pi_mutex_unlock()` does.
 5. **The waker:** take the lock, unlink, call `task_wake_locked()`, then
-   `scheduler_wake_task()` (not `scheduler_add_task()`, which may refuse). The add may come before the unlock (message queues)
-   or after it (sleep queue, pi_mutex): `in_transit` protects the task in
-   between. Unlocking first is the better default for new code, because the
-   policy's CPU choice, the steal deque and the interrupt then run outside the
-   lock. Keep interrupts masked until the add returns (`spin_unlock()`, the add,
-   then `irq_restore()`). Otherwise a tick can preempt the waker while the task
+   `scheduler_wake_task()` (not `scheduler_add_task()`, which may refuse). The
+   call may come before the unlock (message queues) or after it (sleep queue,
+   pi_mutex): `in_transit` protects the task in between. Unlocking first is the
+   better default for new code, because the policy's CPU choice, the steal deque
+   and the interrupt then run outside the lock. Keep interrupts masked until the
+   add returns (`spin_unlock()`, the add, then `irq_restore()`). Otherwise a tick can preempt the waker while the task
    is READY on no queue, where no CPU can run it and a kill of it gives up after
    1 s. `pi_mutex_unlock()` restores interrupts before its add, so it has that
    gap. Do not touch the task after the add.

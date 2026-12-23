@@ -2978,22 +2978,23 @@ static void test_not_running_cpu_refuses_pin(void)
     struct task *pin = task_create("nr_pin", nr_nop, NULL);
     struct task *any = task_create("nr_any", nr_nop, NULL);
     struct task *queued = task_create("nr_q", nr_nop, NULL);
-    TEST_ASSERT_TRUE(pin && any && queued);
+    struct task *mig = task_create("nr_mig", nr_nop, NULL);     /* unpinned */
+    TEST_ASSERT_TRUE(pin && any && queued && mig);
     task_set_affinity(pin, nr_off);
     task_set_affinity(queued, 0);
 
     irq_flags_t flags;
-    int rc[4], rc_on[4], q[4], q_on[3];
+    int rc[4], rc_on[4], q[4], q_on[4];
     uint32_t aff;
     TEST_ASSERT_TRUE(test_cpu_fence_begin("refuse", TEST_WAIT_S(2), &flags));
-    int rc_queued = scheduler_add_task(queued);
+    int rc_queued = scheduler_add_task(queued) | scheduler_add_task_to_cpu(mig, 0);
     smp_set_cpu_online(nr_off, false);
     rc[0] = scheduler_add_task(pin);
     q[0] = sched_test_find_queued(pin);
     rc[1] = scheduler_add_task_to_cpu(any, nr_off);
     q[1] = sched_test_find_queued(any);
-    rc[2] = sched_migrate_task(queued, nr_off);
-    q[2] = sched_test_find_queued(queued);
+    rc[2] = sched_migrate_task(mig, nr_off);
+    q[2] = sched_test_find_queued(mig);
     rc[3] = sched_set_task_affinity(queued, nr_off);
     q[3] = sched_test_find_queued(queued);
     aff = queued->cpu_affinity;
@@ -3004,25 +3005,27 @@ static void test_not_running_cpu_refuses_pin(void)
     q_on[1] = sched_test_find_queued(any);
     rc_on[2] = sched_set_task_affinity(queued, nr_off);
     q_on[2] = sched_test_find_queued(queued);
-    rc_on[3] = scheduler_add_task_to_cpu(NULL, nr_off);
-    struct task *all[3] = { pin, any, queued };
-    for (uint32_t i = 0; i < 3; i++) {
+    rc_on[3] = sched_migrate_task(mig, nr_off);
+    q_on[3] = sched_test_find_queued(mig);
+    struct task *all[4] = { pin, any, queued, mig };
+    for (uint32_t i = 0; i < 4; i++) {
         int c = sched_test_find_queued(all[i]);
         if (c >= 0) {
             (void)sched_test_dequeue(all[i], (uint32_t)c);
         }
     }
     bool ended = test_cpu_fence_end(flags);
-    for (uint32_t i = 0; i < 3; i++) {
+    for (uint32_t i = 0; i < 4; i++) {
         scheduler_terminate_task(all[i]);
         task_destroy(all[i]);
     }
 
     uart_printf("  not-running refuse: cpu%u off: add pinned %d (q%d) add_to_cpu "
                 "%d (q%d) migrate %d (q%d) set_affinity %d (q%d aff %u); on: "
-                "%d (q%d) %d (q%d) %d (q%d)\n", nr_off, rc[0], q[0], rc[1], q[1],
-                rc[2], q[2], rc[3], q[3], aff, rc_on[0], q_on[0], rc_on[1],
-                q_on[1], rc_on[2], q_on[2]);
+                "%d (q%d) %d (q%d) %d (q%d) migrate %d (q%d)\n", nr_off, rc[0],
+                q[0], rc[1], q[1], rc[2], q[2], rc[3], q[3], aff, rc_on[0],
+                q_on[0], rc_on[1], q_on[1], rc_on[2], q_on[2], rc_on[3],
+                q_on[3]);
     TEST_ASSERT_TRUE(ended);
     TEST_ASSERT_EQUAL_INT(0, rc_queued);
     for (uint32_t i = 0; i < 4; i++) {
@@ -3030,16 +3033,16 @@ static void test_not_running_cpu_refuses_pin(void)
         TEST_ASSERT_EQUAL_INT(i < 2 ? -1 : 0, q[i]);
     }
     TEST_ASSERT_EQUAL_UINT32(0, aff);
-    for (uint32_t i = 0; i < 3; i++) {
+    for (uint32_t i = 0; i < 4; i++) {
         TEST_ASSERT_EQUAL_INT(0, rc_on[i]);
         TEST_ASSERT_EQUAL_INT((int)nr_off, q_on[i]);
     }
-    TEST_ASSERT_EQUAL_INT(-1, rc_on[3]);
 }
 
 /* The rebalancer moves tasks from the busiest CPU to the emptiest: never to
  * one that is not running, although its queue is the emptiest of all. */
 extern void sched_rebalance_tick(uint32_t cpu);
+extern uint64_t sched_rebalance_get_migrations(void);
 
 static void test_not_running_cpu_gets_no_rebalanced_task(void)
 {
@@ -3069,6 +3072,13 @@ static void test_not_running_cpu_gets_no_rebalanced_task(void)
         nowhere += q < 0 ? 1u : 0u;
         moved += q > 0 ? 1u : 0u;
     }
+    /* Balanced now. The empty queue of the CPU that is off must not look
+     * like an imbalance that keeps tasks moving. */
+    uint64_t settled = sched_rebalance_get_migrations();
+    for (uint32_t i = 0; i < 2000; i++) {
+        sched_rebalance_tick(0);
+    }
+    uint32_t restless = (uint32_t)(sched_rebalance_get_migrations() - settled);
     smp_set_cpu_online(nr_off, true);
     /* Control: with the CPU running, the same calls do move tasks to it. */
     for (uint32_t i = 0; i < 2000; i++) {
@@ -3088,11 +3098,12 @@ static void test_not_running_cpu_gets_no_rebalanced_task(void)
         task_destroy(t[i]);
     }
     uart_printf("  not-running rebalance: cpu%u off: moved=%u on_off=%u "
-                "nowhere=%u; on: moved to it=%u\n", nr_off, moved, on_off,
-                nowhere, moved_on);
+                "nowhere=%u then %u more moves; on: moved to it=%u\n", nr_off,
+                moved, on_off, nowhere, restless, moved_on);
     TEST_ASSERT_TRUE(ended);
     TEST_ASSERT_EQUAL_UINT32(0, on_off);
     TEST_ASSERT_EQUAL_UINT32(0, nowhere);
+    TEST_ASSERT_EQUAL_UINT32(0, restless);
     TEST_ASSERT_TRUE_MESSAGE(running < 3u || moved > 0, "nothing was rebalanced");
     TEST_ASSERT_TRUE_MESSAGE(moved_on > 0, "nothing moved to the running CPU");
 }

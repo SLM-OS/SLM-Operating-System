@@ -98,7 +98,7 @@ static void test_get_stats_null_safe(void)
 
 #if defined(CPU_SUPERVISOR_TEST_HOOKS)
 
-#define SV_CPU          (cpu_count - 1u)    /* the CPU these tests keep busy or turn off */
+#define SV_CPU          cpu_last_online()   /* the CPU these tests keep busy or turn off */
 #define SV_TASKS        2u
 #define SV_TICKS        (3u * SUPERVISOR_TEST_THRESHOLD)
 #define SV_WAIT_MS      2000u
