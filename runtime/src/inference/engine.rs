@@ -533,24 +533,21 @@ impl InferenceEngine {
         }
     }
 
-    /// Initialize the static engine for a model. Must be called with lock held.
-    ///
-    /// Uses `copy_graph_into`/`copy_weight_table_into` to avoid putting
-    /// large structs (OperatorGraph ~6KB) on the stack.
-    fn init(&mut self, model_index: usize) -> Result<(), EngineError> {
-        if !registry::copy_graph_into(model_index, &mut self.graph) {
-            return Err(EngineError::ModelNotFound);
-        }
-        if !registry::copy_weight_table_into(model_index, &mut self.weight_table) {
-            return Err(EngineError::ModelNotFound);
-        }
+    /// Take everything this engine needs from the registry: the graph and the
+    /// weight table are copied here, the rest is in the lease. Must be called
+    /// with ENGINE_LOCK held.
+    fn lease(&mut self, model_index: usize) -> Result<registry::ModelLease, EngineError> {
+        registry::ModelLease::acquire(model_index, &mut self.graph, &mut self.weight_table)
+            .ok_or(EngineError::ModelNotFound)
+    }
 
-        let weight_handle = registry::get_weights(model_index)
-            .ok_or(EngineError::ModelNotFound)?;
-        let workspace_handle = registry::get_workspace(model_index)
-            .ok_or(EngineError::ModelNotFound)?;
-
-        let weight_base = mm::get_ptr(weight_handle)
+    /// Point the engine at the leased memory. The registry is not read again:
+    /// the slot may hold another model by now (#1694). The lease must outlive
+    /// the run.
+    fn init(&mut self, lease: &registry::ModelLease) -> Result<(), EngineError> {
+        let workspace_handle = lease.workspace.as_ref()
+            .ok_or(EngineError::InternalError)?.handle();
+        let weight_base = mm::get_ptr(lease.weights.handle())
             .ok_or(EngineError::InternalError)?;
         let ws_ptr = mm::get_ptr(workspace_handle)
             .ok_or(EngineError::InternalError)?;
@@ -617,6 +614,8 @@ impl InferenceEngine {
 
         // Execute nodes in topological order
         for i in 0..self.graph.node_count {
+            #[cfg(test)]
+            tests::before_node(i);
             self.execute_node(i)?;
         }
 
@@ -1181,18 +1180,18 @@ impl InferenceEngine {
 // Public API — uses the static engine with lock
 // =============================================================================
 
-/// Detect whether the given `model_index` is a registered "mnist"
+/// Detect whether the leased model is a "mnist"
 /// model and the GPU has compute ready. When true, the MNIST graph
 /// can be dispatched whole via `gpu::run_mnist_gpu_fastpath` rather
 /// than walked op-by-op. Per the M7 plan, this is the first end-to-
 /// end Backend::Gpu integration: the per-op dispatch path lacks a
 /// general GEMM/Conv FFI today.
 ///
-/// Looks up the model's name by `model_index` (rather than asking the
+/// Goes by the leased model's name (rather than asking the
 /// registry to resolve "mnist" → index) so repeated `model_load_mnist`
 /// calls — each producing a fresh registry slot — all qualify, not
 /// just the first one.
-fn mnist_gpu_fastpath_eligible(model_index: usize) -> bool {
+fn mnist_gpu_fastpath_eligible(lease: &registry::ModelLease) -> bool {
     extern "C" {
         fn slm_gpu_inference_enabled() -> i32;
     }
@@ -1209,20 +1208,12 @@ fn mnist_gpu_fastpath_eligible(model_index: usize) -> bool {
     // Per-model toggle layered on top — flipping a single model
     // back to CPU without disturbing others is `model use-gpu
     // <name|idx> off`.
-    if !registry::gpu_dispatch_enabled(model_index) {
+    if !lease.gpu_dispatch_enabled {
         return false;
     }
 
     let caps = super::gpu::GpuCapabilities::detect();
-    if !caps.has_compute() {
-        return false;
-    }
-    let info = match registry::get_info(model_index) {
-        Some(i) => i,
-        None => return false,
-    };
-    let name_len = info.name.iter().position(|&b| b == 0).unwrap_or(info.name.len());
-    &info.name[..name_len] == b"mnist"
+    caps.has_compute() && lease.name() == b"mnist"
 }
 
 /// Run inference on a loaded model using the static engine.
@@ -1301,17 +1292,17 @@ unsafe fn run_inference_inner(
     // policies do not. Behind the lock, so there is one of these at a time.
     let _boost = kernel_ffi::CpuBoost::new(kernel_ffi::BoostUse::Onnx);
 
-    // Pin the weight block for the duration of the call. If a
-    // concurrent `unload` or `swap_model` retargets the registry slot
-    // mid-flight, the OLD weight block stays allocated until this
-    // lease drops at function exit — no torn reads, no use-after-free.
-    //
-    // The guard releases ENGINE_LOCK on Drop, so we just return.
-    let _weight_lease = match registry::WeightLease::acquire(model_index) {
-        Some(l) => l,
-        None => {
+    // SAFETY: We hold ENGINE_LOCK, exclusive access guaranteed.
+    let engine = unsafe { &mut *ENGINE.get() };
+
+    // The graph, weights and workspace of this call. A concurrent `unload`,
+    // `swap_model` or eviction leaves them alone until the lease drops at
+    // function exit, before ENGINE_LOCK is released.
+    let lease = match engine.lease(model_index) {
+        Ok(l) => l,
+        Err(e) => {
             record_error();
-            return Err(EngineError::ModelNotFound);
+            return Err(e);
         }
     };
 
@@ -1322,8 +1313,7 @@ unsafe fn run_inference_inner(
     // whole graph through the GPU MNIST pipeline. Batched dispatches always
     // take the CPU path because the GPU FFI's input slot is sized for
     // exactly one 1×1×28×28 sample.
-    let result: Result<usize, EngineError>;
-    if batch_size == 1 && mnist_gpu_fastpath_eligible(model_index) {
+    if batch_size == 1 && mnist_gpu_fastpath_eligible(&lease) {
         // Successful dispatch is the steady-state happy path; logging
         // it every iteration drowns the console at >1 inf/s. The
         // failure path is rare and operator-actionable, so it stays.
@@ -1342,14 +1332,8 @@ unsafe fn run_inference_inner(
         }
     }
 
-    // SAFETY: We hold ENGINE_LOCK, exclusive access guaranteed.
-    result = unsafe {
-        let engine = &mut *ENGINE.get();
-        match engine.init(model_index) {
-            Ok(()) => engine.run_batch(batch_size, input, input_len, output, output_len),
-            Err(e) => Err(e),
-        }
-    };
+    let result = engine.init(&lease)
+        .and_then(|()| engine.run_batch(batch_size, input, input_len, output, output_len));
 
     let elapsed = kernel_ffi::get_time_ns().saturating_sub(start);
 
@@ -1469,6 +1453,198 @@ mod tests {
         let _ = registry::unload_model(idx);
     }
 
+    type NodeHook = std::boxed::Box<dyn FnMut(usize)>;
+    std::thread_local! {
+        static BEFORE_NODE: core::cell::RefCell<Option<NodeHook>> =
+            const { core::cell::RefCell::new(None) };
+    }
+
+    /// Called before each graph node: lets a test act in the middle of an
+    /// inference on its own thread.
+    pub(super) fn before_node(i: usize) {
+        BEFORE_NODE.with_borrow_mut(|f| {
+            if let Some(f) = f {
+                f(i);
+            }
+        });
+    }
+
+    /// #1694: an inference keeps the graph, weights and workspace it started
+    /// with.
+    mod lease {
+        use super::*;
+        use crate::loader::registry::shape_tests::*;
+        use std::boxed::Box;
+        use std::vec::Vec;
+
+        /// y = x * (w * identity) * [1, 1]: 3w for x = [1, 2]. The first
+        /// product goes to the workspace.
+        fn two_steps(w: f32) -> Vec<u8> {
+            model_of(&[node("MatMul", &["x", "w"], "a"), node("MatMul", &["a", "v"], "y")],
+                     &[1, 2],
+                     &[init("w", FLOAT, &[2, 2], Some((RAW_DATA, &floats(&[w, 0.0, 0.0, w])))),
+                       init("v", FLOAT, &[2, 1], Some((RAW_DATA, &floats(&[1.0, 1.0]))))])
+        }
+
+        fn infer(idx: usize) -> Result<f32, EngineError> {
+            let (x, mut y) = ([1.0f32, 2.0], [0.0f32; 2]);
+            // SAFETY: both arrays are live and sized as passed.
+            unsafe { run_inference(idx, x.as_ptr(), 2, y.as_mut_ptr(), 2) }.map(|_| y[0])
+        }
+
+        /// Free and shared blocks of both pools, and the evictable ones.
+        fn pools() -> [usize; 5] {
+            let (w, ws) = (mm::weight_pool_stats(), mm::workspace_pool_stats());
+            #[cfg(feature = "ai_eviction")]
+            let evictable = mm::model_mem::count_evictable_blocks();
+            #[cfg(not(feature = "ai_eviction"))]
+            let evictable = 0;
+            [w.free_blocks, w.shared_blocks, ws.free_blocks, ws.shared_blocks, evictable]
+        }
+
+        /// Overwrite every free block of both pools, as other models would.
+        fn overwrite_free_blocks() {
+            let w: Vec<_> = (0..mm::weight_pool_stats().free_blocks)
+                .map(|_| mm::alloc_weights(1).expect("alloc")).collect();
+            let ws: Vec<_> = (0..mm::workspace_pool_stats().free_blocks)
+                .map(|_| mm::alloc_workspace(1).expect("alloc")).collect();
+            for h in w.into_iter().chain(ws) {
+                let p = mm::get_ptr(h).expect("ptr") as *mut f32;
+                // SAFETY: a block is 2 MB, and this one was just allocated.
+                unsafe { core::slice::from_raw_parts_mut(p, 4096).fill(-7.0) };
+                mm::free(h).expect("free");
+            }
+        }
+
+        /// Swap or unload the model before node 0 or 1 of its own inference.
+        #[test]
+        fn a_running_inference_keeps_its_model() {
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let before = pools();
+            for (at, swap) in [(0, true), (1, true), (0, false), (1, false)] {
+                let idx = load(&two_steps(2.0)).expect("load");
+                let new = two_steps(5.0);
+                BEFORE_NODE.set(Some(Box::new(move |i| {
+                    if i == at {
+                        if swap {
+                            registry::swap_model(idx, b"new", &new).expect("swap");
+                        } else {
+                            registry::unload_model(idx).expect("unload");
+                        }
+                        overwrite_free_blocks();
+                    }
+                })));
+                let running = infer(idx);
+                BEFORE_NODE.set(None);
+                assert_eq!(running, Ok(6.0), "node {}, swap {}", at, swap);
+                let next = if swap { Ok(15.0) } else { Err(EngineError::ModelNotFound) };
+                assert_eq!(infer(idx), next);
+                assert_eq!(registry::unload_model(idx).is_ok(), swap);
+                assert_eq!(pools(), before, "the old blocks went back");
+            }
+        }
+
+        /// Another thread swaps the model and overwrites free blocks during
+        /// inferences. Ends on counts, so a slow host only takes longer.
+        #[test]
+        fn a_swap_from_another_thread() {
+            use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+            const COUNT: usize = 300;   // about 6 s if both threads share one CPU
+            static STOP: AtomicBool = AtomicBool::new(false);
+            static SWAPS: AtomicUsize = AtomicUsize::new(0);
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let before = pools();
+            let idx = load(&two_steps(2.0)).expect("load");
+            let swapper = std::thread::spawn(move || {
+                while !STOP.load(SeqCst) {
+                    let w = if SWAPS.load(SeqCst) % 2 == 0 { 5.0 } else { 2.0 };
+                    registry::swap_model(idx, b"m", &two_steps(w)).expect("swap");
+                    SWAPS.fetch_add(1, SeqCst);
+                    // Only with blocks to spare: a full pool evicts idle models.
+                    let mut blocks = Vec::new();
+                    for _ in 0..4 {
+                        if mm::weight_pool_stats().free_blocks > 8 {
+                            blocks.push(mm::alloc_weights(1).expect("alloc"));
+                        }
+                        if mm::workspace_pool_stats().free_blocks > 8 {
+                            blocks.push(mm::alloc_workspace(1).expect("alloc"));
+                        }
+                    }
+                    for h in blocks {
+                        let p = mm::get_ptr(h).expect("ptr") as *mut f32;
+                        // SAFETY: a block is 2 MB, and this one was just allocated.
+                        unsafe { core::slice::from_raw_parts_mut(p, 4096).fill(-7.0) };
+                        mm::free(h).expect("free");
+                    }
+                }
+            });
+            BEFORE_NODE.set(Some(Box::new(|_| std::thread::yield_now())));
+            let (mut old, mut new, mut wrong) = (0, 0, None);
+            while wrong.is_none() && !swapper.is_finished()
+                && old.min(new).min(SWAPS.load(SeqCst)) < COUNT {
+                match infer(idx) {
+                    Ok(6.0) => old += 1,
+                    Ok(15.0) => new += 1,
+                    other => wrong = Some(other),
+                }
+            }
+            BEFORE_NODE.set(None);
+            STOP.store(true, SeqCst);
+            swapper.join().expect("swapper");
+            assert_eq!(wrong, None, "after {} good runs", old + new);
+            registry::unload_model(idx).expect("unload");
+            assert_eq!(pools(), before, "blocks leaked");
+        }
+
+        /// A swap between the lease and `init`: name, graph and both blocks
+        /// are still those of the leased model.
+        #[test]
+        fn a_lease_is_of_one_model() {
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let idx = registry::load_model(b"mnist", MNIST).expect("load");
+            let blocks = [registry::get_weights(idx), registry::get_workspace(idx)]
+                .map(|h| h.and_then(mm::get_ptr).expect("ptr"));
+            let mut e = Box::new(InferenceEngine::empty());
+            let lease = e.lease(idx).expect("lease");
+            registry::swap_model(idx, b"other", &two_steps(1.0)).expect("swap");
+            e.init(&lease).expect("init");
+            assert_eq!(lease.name(), b"mnist");
+            assert_eq!(e.graph.node_count, 12);
+            assert_eq!(e.weight_base, blocks[0] as *const u8);
+            assert_eq!(e.workspace.alloc(1, 1), blocks[1]);
+            drop(lease);
+            registry::unload_model(idx).expect("unload");
+        }
+
+        /// A good run, an error in a node, an empty slot, and a workspace that
+        /// was evicted earlier: no pin or reference stays behind.
+        #[test]
+        fn every_way_out_releases_the_lease() {
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let good = load(&two_steps(2.0)).expect("load");
+            let bad = load(&model_of(&[node("Transpose", &["x"], "y")], &[1, 2],
+                                     &[init("w", FLOAT, &[1], Some((RAW_DATA, &floats(&[1.0]))))]))
+                .expect("load");
+            let evicted = load(&two_steps(2.0)).expect("load");
+            mm::free(registry::get_workspace(evicted).expect("workspace")).expect("free");
+            let before = pools();
+            for (idx, want) in [(good, Ok(6.0)),
+                                (bad, Err(EngineError::UnsupportedOp)),
+                                (registry::MAX_MODELS - 1, Err(EngineError::ModelNotFound)),
+                                (evicted, Err(EngineError::InternalError))] {
+                assert_eq!(infer(idx), want);
+                assert_eq!(pools(), before, "model {}", idx);
+            }
+            for idx in [good, bad, evicted] {
+                registry::unload_model(idx).expect("unload");
+            }
+        }
+    }
+
     /// #1727: Reshape targets, and tensors without elements.
     mod reshape {
         extern crate std;
@@ -1497,7 +1673,8 @@ mod tests {
             let x: Vec<f32> = (1..=len).map(|v| v as f32).collect();
             let mut out = vec![0.0f32; 64];
             let mut e = Box::new(InferenceEngine::empty());
-            e.init(idx).expect("init");
+            let lease = e.lease(idx).expect("lease");
+            e.init(&lease).expect("init");
             let r = e.run_batch(batch, x.as_ptr(), len, out.as_mut_ptr(), out.len()).map(|n| {
                 let y = e.resolve(&TensorName::from_bytes(b"y")).expect("y");
                 (y.shape[..y.ndim as usize].to_vec(), out[..n].to_vec())
@@ -1706,6 +1883,44 @@ mod tests {
                 e.bind(n.inputs[1], Tensor::new(v.as_ptr(), b));
                 assert_eq!(e.exec_matmul_gpu(&n), Err(want), "{:?} {:?}", a, b);
             }
+        }
+
+        /// #1098: Conv refuses a weight, bias or input that does not fit the
+        /// others. Each of these models passes the loader.
+        #[test]
+        fn conv_checks_its_inputs() {
+            // Values 1, 2, 3, ... so that a filter read at the wrong place shows.
+            let count = |name: &str, dims: &[i64]| {
+                let v: Vec<f32> = (1..=dims.iter().product::<i64>()).map(|i| i as f32).collect();
+                init(name, FLOAT, dims, Some((RAW_DATA, &floats(&v))))
+            };
+            // x is [1, 2, 2, 2] = 1..8; `e` has five dimensions and no elements.
+            let conv = |inputs: &[&str], w: &[i64], b: &[i64], e: &[i64]| {
+                let nodes = [node("Reshape", &["s", "t"], "e"), node("Conv", inputs, "y")];
+                run(&nodes, &[1, 2, 2, 2], 1, &[count("s", &[]), target(e), count("w", w), count("b", b)])
+            };
+            let refused = Err(EngineError::ShapeMismatch);
+            let (xw, xwb) = (&["x", "w"][..], &["x", "w", "b"][..]);
+            let none = &[-1i64, 1, 1, 1, 1][..];
+
+            let plain = Ok((vec![1, 2, 1, 1], vec![204.0, 492.0]));
+            let biased = Ok((vec![1, 2, 1, 1], vec![205.0, 494.0]));
+            assert_eq!(conv(xw, &[2, 2, 2, 2], &[1], none), plain);
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[2], none), biased);
+            // Further dimensions of 1, the bias's shape and extra bias values
+            // are ignored.
+            assert_eq!(conv(xwb, &[2, 2, 2, 2, 1], &[1, 2, 1, 1], none), biased);
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[3], none), biased);
+
+            // Before #1098: [204, 492], the second filter read from the end of
+            // the first. Its own values give 636.
+            assert_eq!(conv(xw, &[2, 3, 2, 2], &[1], none), refused, "too many channels");
+            assert_eq!(conv(xw, &[2, 1, 2, 2], &[1], none), refused, "too few channels");
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[1], none), refused, "short bias");
+            assert_eq!(conv(&["x", "e"], &[1], &[1], &[2, 2, 2, 2, -1]), refused, "empty weight");
+            assert_eq!(conv(&["e", "w"], &[2, 2, 2, 2], &[1], &[1, 2, 2, 2, -1]), refused, "empty input");
+            // An output without elements reads nothing, so this still runs.
+            assert_eq!(conv(&["e", "w"], &[2, 1, 2, 2], &[1], &[-1, 2, 2, 2]), Ok((vec![0, 2, 1, 1], vec![])));
         }
 
         /// A target with the batch size written in does not fit a larger batch,

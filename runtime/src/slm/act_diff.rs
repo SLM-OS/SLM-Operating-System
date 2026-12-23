@@ -75,7 +75,8 @@ fn print(line: &str) {
 /// The CPU path's intermediates of `layer` at the last of `ids`.
 pub fn cpu_capture(model: u32, layer: usize, ids: &[u32]) -> Result<ActCapture, &'static str> {
     let mut s = Session::open_with(model, ACTDIFF_CTX, Sampler::Greedy, 0, OpenPath::Cpu).ok_or("session open")?;
-    let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref());
+    let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref())
+        .ok_or("out of memory for the CPU scratch")?;
     scratch.capture = Some(ActCapture::new(layer, ids.len() - 1));
     for &t in ids {
         registry::with_loaded_slm(model as usize, |slm| forward_one(&mut s, slm, t, &mut scratch))

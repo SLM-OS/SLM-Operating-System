@@ -152,6 +152,8 @@ struct BlockSlot {
     // Allocator bookkeeping.
     state: BlockState,
     refcount: u16,
+    /// How many of the references are pins (`BlockPin`): in use right now.
+    pins: u16,
     generation: u8,
     size_blocks: u8,    // Contiguous blocks (for future multi-block alloc)
     owner_task: u32,
@@ -181,6 +183,7 @@ impl BlockSlot {
         Self {
             state: BlockState::Free,
             refcount: 0,
+            pins: 0,
             generation: 0,
             size_blocks: 0,
             owner_task: 0,
@@ -198,14 +201,15 @@ impl BlockSlot {
     }
 
     /// True when the eviction path may reclaim this slot: allocated
-    /// and not pinned by extra references (`refcount <= 1`, the M6
-    /// policy filter). `gpu_mapped` is deliberately NOT a filter: it
-    /// is a soft cost feature the policies weigh (features.rs), and
-    /// the real GPU weight path pins through a `WeightLease` (refcount
-    /// 2) rather than the flag (#1066).
+    /// without extra references (`refcount <= 1`, the M6 policy filter)
+    /// and not pinned. The pin counts on its own: after a swap or an
+    /// unload it is the only reference left (#1694). `gpu_mapped` is
+    /// deliberately NOT a filter: it is a soft cost feature the policies
+    /// weigh (features.rs), and the real GPU weight path pins through a
+    /// `WeightLease` rather than the flag (#1066).
     #[cfg(feature = "ai_eviction")]
     fn is_evictable(&self) -> bool {
-        self.state != BlockState::Free && self.refcount <= 1
+        self.state != BlockState::Free && self.refcount <= 1 && self.pins == 0
     }
 
     /// Clear eviction-tracking fields when the slot goes back to the free list.
@@ -339,6 +343,7 @@ impl MemoryPool {
         // Actually free the block
         block.state = BlockState::Free;
         block.refcount = 0;
+        block.pins = 0;
         block.generation = block.generation.wrapping_add(1);
         block.owner_task = 0;
         block.clear_tracking();
@@ -367,6 +372,22 @@ impl MemoryPool {
 
         // Return new handle (same as input for now)
         Ok(handle)
+    }
+
+    /// Add a reference that also keeps the block from being evicted.
+    fn pin(&mut self, handle: ModelHandle) -> Result<(), AllocError> {
+        self.share(handle)?;
+        let slot = self.slot_mut(handle)?;
+        slot.pins = slot.pins.saturating_add(1);
+        Ok(())
+    }
+
+    /// Take back one `pin`. A block that was freed since, or has no pin, is
+    /// left alone.
+    fn unpin(&mut self, handle: ModelHandle) -> Result<(), AllocError> {
+        let slot = self.slot_mut(handle)?;
+        slot.pins = slot.pins.checked_sub(1).ok_or(AllocError::InvalidHandle)?;
+        self.free(handle)
     }
 
     /// Get pointer for a block.
@@ -1077,6 +1098,46 @@ pub fn share(handle: ModelHandle) -> Result<ModelHandle, AllocError> {
 /// Alias for `free()` - decrements refcount, frees if it reaches 0.
 pub fn unshare(handle: ModelHandle) -> Result<(), AllocError> {
     free(handle)
+}
+
+/// Keeps one block allocated, and safe from eviction, until it is dropped.
+/// For whoever reads or writes the block through a raw pointer: `share` alone
+/// doesn't stop the eviction of a block whose other references are gone.
+pub struct BlockPin(ModelHandle);
+
+impl BlockPin {
+    /// Pin the block. An error if it is not allocated any more.
+    pub fn new(handle: ModelHandle) -> Result<Self, AllocError> {
+        with_pool(handle, |pool| pool.pin(handle)).map(|()| Self(handle))
+    }
+
+    pub fn handle(&self) -> ModelHandle {
+        self.0
+    }
+}
+
+impl Drop for BlockPin {
+    fn drop(&mut self) {
+        // Fails only if the pools were rebuilt since; nothing is left to undo.
+        let _ = with_pool(self.0, |pool| pool.unpin(self.0));
+    }
+}
+
+/// Run `f` on the pool of `handle`, under LOCK.
+fn with_pool<T>(handle: ModelHandle, f: impl FnOnce(&mut MemoryPool) -> Result<T, AllocError>)
+                -> Result<T, AllocError> {
+    if !is_initialized() {
+        return Err(AllocError::NotInitialized);
+    }
+    let _g = LOCK.lock_irqsave();
+    // SAFETY: LOCK held — exclusive access to pool statics.
+    unsafe {
+        match handle.pool_id {
+            POOL_WEIGHT => f(&mut *addr_of_mut!(WEIGHT_POOL)),
+            POOL_WORKSPACE => f(&mut *addr_of_mut!(WORKSPACE_POOL)),
+            _ => Err(AllocError::InvalidHandle),
+        }
+    }
 }
 
 /// Get raw pointer to model memory.
@@ -1891,6 +1952,55 @@ mod eviction_tests {
         free(h0b).expect("drop the share");
         free(h0).expect("free h0");
         free(h2).expect("free h2");
+    }
+
+    /// #1694: a block that only an inference still holds, because
+    /// `swap_model` or `unload_model` gave up the registry's reference,
+    /// is in use and must not be evicted.
+    #[test]
+    fn block_held_by_a_lease_alone_is_not_evicted() {
+        let _s = TestSerialGuard::new();
+        let _p = TestPools::new(4, 4);
+        let h0 = alloc_weights(BLOCK_SIZE).expect("alloc h0");
+        let p0 = get_ptr(h0).expect("h0 ptr");
+        let lease = BlockPin::new(h0).expect("lease h0");
+        free(h0).expect("the registry's reference goes");
+        let h1 = alloc_weights(BLOCK_SIZE).expect("alloc h1");
+
+        // h1 has the later access time, so LRU would take h0.
+        let h2 = alloc_weights(BLOCK_SIZE).expect("h1 is evicted");
+        assert_eq!(get_ptr(lease.handle()), Some(p0), "the leased block was evicted");
+        assert!(get_ptr(h1).is_none());
+
+        // With h2 in use as well there is nothing to evict.
+        let lease2 = BlockPin::new(h2).expect("lease h2");
+        assert_eq!(alloc_weights(BLOCK_SIZE).err(), Some(AllocError::OutOfMemory));
+        assert_eq!(count_evictable_blocks(), 0);
+
+        drop(lease);
+        assert_eq!(weight_pool_stats().free_blocks, 1, "h0 is freed with its lease");
+        drop(lease2);
+        assert_eq!(count_evictable_blocks(), 1, "h2 can be evicted again");
+        free(h2).expect("free h2");
+    }
+
+    /// A pin that outlives its block, which takes one `free` too many, does
+    /// nothing to the next block in the slot.
+    #[test]
+    fn a_stale_pin_leaves_the_next_block_alone() {
+        let _s = TestSerialGuard::new();
+        let _p = TestPools::new(4, 4);
+        let h0 = alloc_weights(BLOCK_SIZE).expect("alloc h0");
+        let pin = BlockPin::new(h0).expect("pin h0");
+        free(h0).expect("first free");
+        free(h0).expect("second free");
+        let h1 = alloc_weights(BLOCK_SIZE).expect("alloc h1");
+        assert_eq!(h1.block_index, h0.block_index);
+        assert_eq!(BlockPin::new(h0).err(), Some(AllocError::StaleHandle));
+        assert_eq!(count_evictable_blocks(), 1, "h1 is not pinned");
+        drop(pin);
+        assert!(get_ptr(h1).is_some());
+        free(h1).expect("free h1");
     }
 
     fn handle_bits(h: ModelHandle) -> u32 {

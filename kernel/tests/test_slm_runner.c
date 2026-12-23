@@ -116,11 +116,11 @@ static void test_slm_runner_setup_fails_without_model(void)
 /*
  * Once a synthetic GGUF is loaded, setup_session must open a real
  * session and return its id (>= 0). The runner's production defaults
- * (max_ctx=4096) allocate a ~117 MB KV cache for the Qwen2.5-1.5B
- * fixture, which overflows the 1 MB Rust heap the test harness gives
- * us. The small-ctx variant keeps the allocation under a few KB while
- * still exercising the same setup path (count-gate +
- * rust_slm_session_open).
+ * (max_ctx=4096) need a ~117 MB KV cache for the Qwen2.5-1.5B
+ * fixture, which the test kernel's Rust heap (RUST_HEAP_MB) can't
+ * hold, so the open would fail. The small-ctx variant keeps the
+ * allocation small while still exercising the same setup path
+ * (count-gate + rust_slm_session_open).
  */
 static void test_slm_runner_setup_succeeds_after_load(void)
 {
@@ -1356,6 +1356,38 @@ static void test_no_model_and_bad_handle_answer_on_the_bus(void)
     bus_end();
 }
 
+/* A context whose KV cache doesn't fit the Rust heap: /slm/done says so, the
+ * runner stays up, and one started with a smaller context answers (#1698). */
+static void test_no_room_for_the_kv_cache_answers_on_the_bus(void)
+{
+    /* 28 KB a position at the fixture's trained context. */
+    if (rust_heap_size_bytes() >= 32768ull * 28672u) {
+        TEST_IGNORE_MESSAGE("the largest KV cache fits this heap");
+    }
+    bus_begin_no_model();
+    SCRIPT(1, 'k');
+    int model_idx = -1;
+    runner_load_fixture(&model_idx);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(
+        "slm runner start --sampler greedy --ctx 32768 --max 1"));
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("slm ask hi"));
+    ASSERT_OUTPUT("rc=-1 err=open-failed");
+    slm_runner_status_t st;
+    slm_runner_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT32(1u, st.running);
+    SlmSessionInfoC info;
+    TEST_ASSERT_EQUAL_INT(-1, rust_slm_session_info(0, &info));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm runner stop"));
+
+    TEST_ASSERT_GREATER_OR_EQUAL(0, bus_load_fixture("cli"));
+    bcap_clear();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(
+        "slm runner start --sampler greedy --ctx 256 --max 1"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm ask hi"));
+    ASSERT_OUTPUT("rc=0 stop=max");
+    bus_end();
+}
+
 /* The runner uses the most recently loaded model: not slot 0, not the highest
  * slot. A reload of the session's slot gets a new session. */
 static void test_runner_uses_most_recently_loaded_model(void)
@@ -1633,6 +1665,7 @@ int test_suite_slm_runner(void)
     RUN_BUS_TEST(test_runner_restart);
     RUN_BUS_TEST(test_each_prompt_is_a_fresh_conversation);
     RUN_BUS_TEST(test_no_model_and_bad_handle_answer_on_the_bus);
+    RUN_BUS_TEST(test_no_room_for_the_kv_cache_answers_on_the_bus);
     RUN_BUS_TEST(test_runner_uses_most_recently_loaded_model);
     RUN_BUS_TEST(test_runner_handle_pins_the_slot);
     RUN_BUS_TEST(test_runner_honours_session_options);
