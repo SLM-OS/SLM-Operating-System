@@ -5621,9 +5621,9 @@ pub extern "C" fn rust_model_share_weights(index: u32) -> i32 {
 }
 
 /// Atomically swap the weights and graph at a registry slot with a
-/// new ONNX payload. In-flight inferences holding a `WeightLease`
-/// continue against the OLD weights until they finish; subsequent
-/// inferences see the NEW weights.
+/// new ONNX payload. In-flight inferences hold a `ModelLease` and
+/// continue with the OLD graph, weights and workspace until they
+/// finish; subsequent inferences see the NEW model.
 ///
 /// Returns:
 ///  * `0`  on success
@@ -5681,9 +5681,9 @@ pub unsafe extern "C" fn rust_model_swap(
 ///  * happy path: load A → swap to A under a different name; verify
 ///    new metadata is visible and the underlying weight handle
 ///    differs from the pre-swap one
-///  * lease-protects-old-weights: hold a `WeightLease` across a swap;
-///    confirm the OLD handle still resolves to a non-NULL pointer
-///    AFTER the swap (because the lease keeps refcount > 0)
+///  * lease-protects-old-blocks: hold a `ModelLease` across a swap;
+///    confirm the OLD weights and workspace are still allocated AFTER
+///    the swap, and freed when the lease drops
 ///  * slot identity preserved: pin a slot, swap, verify pin stays
 ///    and `gpu_dispatch_enabled` is unaffected
 #[no_mangle]
@@ -5758,22 +5758,18 @@ pub extern "C" fn rust_model_swap_test() -> i32 {
     };
     print_test_result(b"swap: pre-test load mnist\0", true);
 
-    // Capture the pre-swap weight handle by sharing it. Hold this
-    // lease across the swap and check below that the OLD pointer is
-    // still valid after the swap completes.
-    //
-    // Weights only — workspace has no analogous lease. The engine
-    // writes scratch into the workspace block, but it doesn't hold a
-    // raw pointer to it across `run_inference` boundaries the way it
-    // does for weights. So `mm::free(old_workspace)` inside
-    // `swap_model` is allowed to take effect immediately. If a future
-    // change ever stashes a workspace pointer past `run_inference`,
-    // a parallel `WorkspaceLease` will need to land too.
-    let pre_lease = loader::registry::WeightLease::acquire(slot_idx);
-    let pre_ok = pre_lease.is_some();
-    print_test_result(b"swap: pre-swap WeightLease acquire\0", pre_ok);
+    // Lease the model as an inference does. Hold the lease across the
+    // swap and check below that the OLD weights and workspace are still
+    // allocated after the swap completes (#1694).
+    let mut graph = alloc::boxed::Box::new(loader::graph::OperatorGraph::EMPTY);
+    let mut table = alloc::boxed::Box::new(loader::graph::WeightTable::EMPTY);
+    let pre_lease = loader::registry::ModelLease::acquire(slot_idx, &mut graph, &mut table);
+    let pre_ok = pre_lease.as_ref().map_or(false, |l| l.workspace.is_some());
+    print_test_result(b"swap: pre-swap ModelLease acquire\0", pre_ok);
     if !pre_ok { failures += 1; }
-    let pre_handle = pre_lease.as_ref().map(|l| l.handle());
+    let pre_handle = pre_lease.as_ref().map(|l| l.weights.handle());
+    let pre_workspace = pre_lease.as_ref()
+        .and_then(|l| l.workspace.as_ref()).map(|p| p.handle());
     let pre_ptr = pre_handle.and_then(|h| mm::get_ptr(h));
     let pre_ptr_ok = pre_ptr.is_some();
     print_test_result(b"swap: pre-swap pointer non-null\0", pre_ptr_ok);
@@ -5824,15 +5820,14 @@ pub extern "C" fn rust_model_swap_test() -> i32 {
         if !still_pinned { failures += 1; }
     }
 
-    // After-swap: the OLD weight pointer (pinned by `pre_lease`) is
-    // STILL valid, because the lease holds a refcount on the OLD
-    // weight block. This is the core safety property of the design.
-    {
-        let still_valid = match pre_handle {
-            Some(h) => mm::get_ptr(h).is_some(),
-            None => false,
-        };
-        print_test_result(b"swap: pre-swap pointer still valid (lease pin)\0", still_valid);
+    // After-swap: the OLD blocks are STILL allocated, because `pre_lease`
+    // pins them. This is the core safety property of the design.
+    for (what, handle) in [
+        (&b"swap: old weights still allocated (lease pin)\0"[..], pre_handle),
+        (&b"swap: old workspace still allocated (lease pin)\0"[..], pre_workspace),
+    ] {
+        let still_valid = handle.and_then(mm::get_ptr).is_some();
+        print_test_result(what, still_valid);
         if !still_valid { failures += 1; }
     }
 
@@ -5849,10 +5844,14 @@ pub extern "C" fn rust_model_swap_test() -> i32 {
         if !distinct { failures += 1; }
     }
 
-    // Drop pre-swap lease (releases refcount on OLD block; the
-    // model_mem allocator will then deallocate it on the next pool
-    // pass). This also serves as the cleanup for the test.
+    // The OLD blocks are freed with the last lease on them.
     drop(pre_lease);
+    {
+        let freed = pre_handle.map_or(false, |h| mm::get_ptr(h).is_none())
+            && pre_workspace.map_or(false, |h| mm::get_ptr(h).is_none());
+        print_test_result(b"swap: old blocks freed with the lease\0", freed);
+        if !freed { failures += 1; }
+    }
 
     // Cleanup: unpin and unload.
     let _ = loader::registry::unpin_model(slot_idx);
