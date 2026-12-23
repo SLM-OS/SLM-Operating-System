@@ -1252,9 +1252,18 @@ test-falcon: $(HOST_TEST_DIR)/test_falcon
 # Note -DENABLE_GA10B_FIRMWARE=1: switches the firmware accessor's
 # compile-time guard to the "embedded" branch so it references the
 # inline-asm symbols the test TU provides.
+#
+# The SLM kernel table is generated as the kernel build does it, so the test
+# of the launch descriptors covers every kernel in the manifest.
 GA10B_HOST_TEST_DIR := $(abspath $(BUILD_DIR)/host-tools)
+GA10B_HOST_GEN := $(GA10B_HOST_TEST_DIR)/generated/slm_kernels_gen.h
+$(GA10B_HOST_GEN): scripts/cuda/gen-slm-kernel-table.py scripts/cuda/slm/MANIFEST.json
+	@mkdir -p $(@D)
+	@python3 scripts/cuda/gen-slm-kernel-table.py scripts/cuda/slm/MANIFEST.json $@
+$(GA10B_HOST_TEST_DIR)/obj/test_ga10b_bringup/host-tools/gsp-harness/test_ga10b_bringup.o: $(GA10B_HOST_GEN)
 $(eval $(call host_c_test,test_ga10b_bringup,$(GA10B_HOST_TEST_DIR),\
     $(CC) -std=c11 -Wall -Wextra -O2 -g -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
+    -I$(dir $(GA10B_HOST_GEN)) \
     -D_GNU_SOURCE -DSLM_HOST_HARNESS=1 -DENABLE_GA10B_FIRMWARE=1,\
     host-tools/gsp-harness/test_ga10b_bringup.c kernel/gpu/nvidia/ga10b_bringup.c \
     kernel/gpu/nvidia/ga10b_qmd.c kernel/gpu/nvidia/ga10b_prog.c \

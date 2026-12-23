@@ -259,9 +259,42 @@ bound.
 
 Up to 128 registers, two CTAs of 8 warps fit on an SM, 16 on the GPU. They
 need shared memory for two as well: 88 KB for `_ahead`, of the SM's 164 KB.
-44 KB per CTA is the most any kernel here takes. SLM-OS sets only the launch
-descriptor's SHARED_MEMORY_SIZE; whether an SM then runs two of these CTAs at
-once under SLM-OS is not shown until a board run.
+44 KB per CTA is the most any kernel here takes.
+
+**Shared memory configuration.** An SM divides one memory between L1 cache and
+shared memory. Three fields of the launch descriptor (QMD) say how:
+`MIN_`, `TARGET_` and `MAX_SM_CONFIG_SHARED_MEM_SIZE`. SLM-OS left them at 0,
+and `_ahead` then ran at the times of one CTA per SM. `ga10b_prog.c` now sets
+them for launches with over 32 KB of shared memory per CTA, which is `_ahead`
+alone, by the rule of Mesa's NVK driver: 64, 132 and 164 KB. Every other
+launch keeps its descriptor unchanged. Times from `slm gpu opcheck` on
+jetson-nano-2, 64 rows, 2026-12-22, one boot of an experiment image that could
+switch the fields, two runs each way, µs:
+
+| Kernel | Model | Tensor | K | N | Fields 0 | Fields set | JetPack |
+|---|---|---|---|---|---|---|---|
+| `_ahead` | Qwen2.5-1.5B | attn_q | 1536 | 1536 | 106, 107 | 80, 80 | 80 |
+| `_ahead` | Qwen2.5-1.5B | ffn_gate | 1536 | 8960 | 446, 446 | 332, 331 | 338 |
+| `_ahead` | Qwen2.5-1.5B | ffn_down (Q4_K) | 8960 | 1536 | 550, 550 | 406, 406 | 406 |
+| `_ahead` | Llama-3.2-1B | attn_q | 2048 | 2048 | 136, 137 | 103, 103 | 104 |
+| `_ahead` | Llama-3.2-1B | ffn_gate | 2048 | 8192 | 514, 513 | 380, 381 | 388 |
+| `_ahead` | Llama-3.2-1B | ffn_down (Q4_K) | 8192 | 2048 | 504, 505 | 373, 373 | 375 |
+| `_bs16` | Qwen2.5-1.5B | ffn_down (Q6_K) | 8960 | 1536 | 700, 696 | 732, 734 | 708 |
+| `_bs16` | Llama-3.2-1B | ffn_down (Q6_K) | 8192 | 2048 | 602, 604 | 705, 702 | 624 |
+
+- Known: the fields are why `_ahead` was slower than under JetPack. With them
+  set it takes the JetPack times.
+- Inferred: with the fields at 0 an SM gives shared memory 64 KB. Two CTAs of
+  24 KB fit in that and two of 44 KB do not, which agrees with every time
+  above. No document found says what 0 means. The 32 KB limit in
+  `ga10b_prog.h` is half of it.
+- Not explained: `_bs16` gets 5 % (Qwen) and 17 % (Llama) slower with the
+  fields set. It is why they are not set for every launch. More shared memory
+  leaves less L1, and `_bs16` reads its weights through L1 where `_ahead`
+  stages them in shared memory; whether that is the reason was not tested.
+- Not tried: any other TARGET. By registers an SM holds two of these CTAs,
+  so 100 KB would be enough; NVK's rule counts warps only, allows three, and
+  gives 132.
 
 Measured on jetson-nano-2 under JetPack (`run-mm-bs16-bench.sh`, 2026-12-22,
 GPC 1020 MHz, EMC 3199 MHz, L2 scrubbed before each launch, median of 21), at
@@ -470,9 +503,9 @@ head), 1.71 (Qwen head), 1.18 (Llama `ffn_down`), 1.22 (Qwen `ffn_down`), 1.32
 
 Up to 28 of the kernel's CTAs want shared memory on an SM at once, more than any
 earlier kernel, and SLM-OS's QMD leaves the `*_SM_CONFIG_SHARED_MEM_SIZE`
-fields at zero, which Mesa fills in. On SLM-OS that did no visible harm: the
-outputs are right and the kernel is faster than in the bench, where CUDA sets
-up the launch. Whether filling them in would change anything was not tested.
+fields at zero for it, which Mesa fills in. That does no harm: filling them in
+changed neither head by more than 2 µs (1911 to 1913 µs on Qwen2.5-1.5B, 2151
+to 2153 on Llama-3.2-1B, 2026-12-22; see "Shared memory configuration" above).
 
 Raw logs: `docs/evidence/gpu-speed-1488/lm-head-board/` (bench) and
 `lm-head-slmos/` (SLM-OS).
@@ -889,7 +922,7 @@ gives the same reason.
 |---|---|
 | `slm gpu smoke [n]` | `PASS`, n launches, ns per launch. Needs only `rmsnorm_f16_shader.sass`; no model |
 | `slm gpu opts <wfi-flush\|flush\|wfi> [lean] [profile] [simt]` | Barrier and QMD options for the next launch, to measure them. The default is `wfi lean` |
-| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size |
+| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size. `mm_down_alt` is the first `ffn_down` of the other quant type than layer 0's. `smcfg min/target/max` at the end of a line is the shared memory configuration read back from the launch's QMD, each KB / 4 + 1: `17/34/42` for the Q4_K matmuls of 9 rows and more with N above 256, `0/0/0` (unset) for every other launch (#1166) |
 | `slm gpu actdiff <handle> [layer]` | One layer's ops, GPU program against the CPU path at the last prompt position of the outcheck prompt: one line per op with max and RMS difference and cosine, `<-- DIVERGES` under cosine 0.99, and for each RoPE op which pairing the GPU applied. Ends with the first diverging op, or `no divergence` (#1431) |
 | `slm gpu profile <session>` | Time per decode step, and per kernel with `opts ... profile`. Refused while a prompt runs on that session |
 | `slm gpu inject <hang\|fault\|off>` | Make the next launch's decode program fail, to test the timeout path and the channel recovery (#1171). One launch only: the build that uses it clears it |

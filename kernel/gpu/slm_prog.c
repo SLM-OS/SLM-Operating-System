@@ -1494,6 +1494,20 @@ uint32_t slm_prog_profile(int32_t h, uint32_t shape, uint64_t *ns, uint32_t cap)
     return n;
 }
 
+uint32_t slm_prog_sm_config(int32_t h, uint32_t shape, uint32_t idx)
+{
+    if (!session_ops(h)) return UINT32_MAX;
+    struct prog_shape *ps = shape_of(&g_sessions[h], shape);
+    if (!ps || idx >= ps->p.n_launches) return UINT32_MAX;
+    const uint32_t *q = ga10b_prog_qmd(&ps->p, idx);
+    const uint32_t mask = 0x3Fu;    /* all three fields are 6 bits in one word */
+    return ((q[GA10B_QMD_MIN_SM_CONFIG_SMEM_LO / 32u] >> (GA10B_QMD_MIN_SM_CONFIG_SMEM_LO % 32u)) & mask) |
+           (((q[GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO / 32u] >>
+              (GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO % 32u)) & mask) << 8) |
+           (((q[GA10B_QMD_MAX_SM_CONFIG_SMEM_LO / 32u] >>
+              (GA10B_QMD_MAX_SM_CONFIG_SMEM_LO % 32u)) & mask) << 16);
+}
+
 static bool sass_present(const struct slm_prog_backend *be, uint32_t sass)
 {
     uint64_t va = 0;

@@ -2032,6 +2032,40 @@ static void test_profile_reads_without_the_lock(void)
     pmm_free_pages(w, wp);
 }
 
+/* #1166: the 44 KB matmul's launch gets the shared memory configuration, and
+ * loses it when the launch becomes another kernel's, as opcheck does. Every
+ * kernel's bits: test_prog_sm_config_per_kernel in
+ * host-tools/gsp-harness/test_ga10b_bringup.c. */
+static void test_sm_config_of_the_44kb_matmul(void)
+{
+    fake_up();
+    uint32_t wp;
+    void *w = alloc_weights(&wp);
+    TEST_ASSERT_NOT_NULL(w);
+    struct slm_prog_open_out o;
+    open_built(w, &o);
+    TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 0));
+
+    struct slm_prog_op op = {
+        .kernel = SLM_PROG_K_MM_Q4K, .rows = 64, .dim = { 1536, 8960 },
+        .ptr = { 0x100, 0x200, 0x300 },
+    };
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
+    TEST_ASSERT_EQUAL_HEX32(17u | (34u << 8) | (42u << 16), slm_prog_sm_config(o.handle, 0, 0));
+    TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 1));
+    op.kernel = SLM_PROG_K_MM_Q6K;      /* 24 KB */
+    TEST_ASSERT_EQUAL_INT(0, slm_prog_update(o.handle, 0, 0, &op));
+    TEST_ASSERT_EQUAL_HEX32(0, slm_prog_sm_config(o.handle, 0, 0));
+
+    /* No such launch, shape or session. */
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(o.handle, 0, 2));
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(o.handle, 7, 0));
+    slm_prog_close(o.handle);
+    TEST_ASSERT_EQUAL_HEX32(UINT32_MAX, slm_prog_sm_config(o.handle, 0, 0));
+    fake_down();
+    pmm_free_pages(w, wp);
+}
+
 /* Review suggestion: the step deadline counted the time submit spent waiting
  * for the dispatch lock, so a step queued behind another GPU consumer could
  * time out (and kill its session) with the GPU never late. */
@@ -2920,6 +2954,7 @@ int test_suite_slm_prog(void)
     RUN_TEST(test_two_sessions_never_overlap);
     RUN_TEST(test_cache_ops_never_skipped_while_another_step_runs);
     RUN_TEST(test_profile_reads_without_the_lock);
+    RUN_TEST(test_sm_config_of_the_44kb_matmul);
     RUN_TEST(test_deadline_starts_at_the_doorbell);
     RUN_TEST(test_prog_barrier_cap);
     RUN_TEST(test_kernel_lookup_and_batch);

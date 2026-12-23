@@ -186,7 +186,47 @@ int ga10b_prog_init(struct ga10b_prog *p, const struct ga10b_prog_mem *pb,
     return GA10B_PROG_OK;
 }
 
-/* Fill the QMD: ga10b_qmd_pool_prepare's field set, plus the lean option. */
+/* Shared memory sizes an SM of GA10B can be set to, in KB, and the warps it
+ * holds: ~/slmos-ref/mesa/mesa-nouveau_device.c:132-137, 175-203. */
+static const uint8_t sm_smem_kb[] = { 0, 8, 16, 32, 64, 100, 132, 164 };
+#define SM_SMEM_MAX_KB 164u
+#define SM_WARPS       48u
+
+/* The QMD value of the smallest size holding `bytes` (at most the largest):
+ * KB / 4 + 1, gv100_smem_size_to_hw in ~/slmos-ref/mesa/mesa-nak_qmd.rs:358. */
+static uint32_t sm_smem_hw(uint32_t bytes)
+{
+    size_t i = 0;
+    while (sm_smem_kb[i] < SM_SMEM_MAX_KB && sm_smem_kb[i] * 1024u < bytes) {
+        i++;
+    }
+    return sm_smem_kb[i] / 4u + 1u;
+}
+
+/* NVK's rule (mesa-nak_qmd.rs:365-412): MIN holds one CTA, TARGET as many as
+ * the SM's warps allow and its shared memory can hold, MAX is the largest.
+ * Registers can allow fewer CTAs; the rule does not look at them. */
+static void write_sm_config(uint32_t *q, const struct ga10b_prog_launch *l)
+{
+    uint32_t bytes = l->smem_size_bytes;
+    uint32_t warps = (l->block_x * l->block_y * l->block_z + 31u) / 32u;
+    if (bytes > SM_SMEM_MAX_KB * 1024u || warps == 0u || warps > SM_WARPS) {
+        return;
+    }
+    uint32_t ctas = SM_WARPS / warps;
+    if (ctas > SM_SMEM_MAX_KB * 1024u / bytes) {    /* bytes is over 32 KB */
+        ctas = SM_SMEM_MAX_KB * 1024u / bytes;
+    }
+    ga10b_qmd_set_bits(q, GA10B_QMD_MIN_SM_CONFIG_SMEM_HI, GA10B_QMD_MIN_SM_CONFIG_SMEM_LO,
+                       sm_smem_hw(bytes));
+    ga10b_qmd_set_bits(q, GA10B_QMD_TARGET_SM_CONFIG_SMEM_HI, GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO,
+                       sm_smem_hw(bytes * ctas));
+    ga10b_qmd_set_bits(q, GA10B_QMD_MAX_SM_CONFIG_SMEM_HI, GA10B_QMD_MAX_SM_CONFIG_SMEM_LO,
+                       SM_SMEM_MAX_KB / 4u + 1u);
+}
+
+/* Fill the QMD: ga10b_qmd_pool_prepare's field set, plus the lean option and
+ * the shared memory configuration of a launch that needs it. */
 static void write_qmd(const struct ga10b_prog *p, uint32_t idx, const struct ga10b_prog_launch *l)
 {
     uint32_t *q = ga10b_prog_qmd(p, idx);
@@ -200,6 +240,9 @@ static void write_qmd(const struct ga10b_prog *p, uint32_t idx, const struct ga1
                        GA10B_QMD_SHADER_LOCAL_MEM_LOW_SIZE_LO, l->slm_size_bytes);
     ga10b_qmd_set_bits(q, GA10B_QMD_BARRIER_COUNT_HI, GA10B_QMD_BARRIER_COUNT_LO,
                        l->barrier_count);
+    if (l->smem_size_bytes > GA10B_PROG_SMEM_UNCONFIGURED) {
+        write_sm_config(q, l);
+    }
     if (p->flags & GA10B_PROG_F_LEAN_QMD) {
         static const unsigned off[] = {
             GA10B_QMD_INVALIDATE_TEXTURE_HEADER_CACHE_BIT,

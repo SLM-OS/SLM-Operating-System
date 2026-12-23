@@ -153,6 +153,7 @@ extern "C" {
     fn slm_prog_run_marked(h: i32, shape: u32, stats: *mut RunStats, ns: *mut u64, cap: u32) -> i32;
     fn slm_prog_max_batch(simt: bool) -> u32;
     fn slm_prog_profile(h: i32, shape: u32, ns: *mut u64, cap: u32) -> u32;
+    fn slm_prog_sm_config(h: i32, shape: u32, idx: u32) -> u32;
 }
 
 // ---------------------------------------------------------------------------
@@ -2262,12 +2263,17 @@ impl OpCheck {
     }
 
     fn report(&self, name: &str, op: &ProgOp, max_m: i32, rms_m: i32, over: u32, gpu_ns: u64, verdict: &str) {
+        // SAFETY: plain query of the program's one launch; no step of it runs.
+        let sm = unsafe { slm_prog_sm_config(self.h, 0, 0) };
         let mut line = String::new();
         let _ = write!(
             line,
-            "[opcheck] {name} rows={} {verdict}: max {max_m} rms {rms_m} milli, {over} over, gpu {} us\n\0",
+            "[opcheck] {name} rows={} {verdict}: max {max_m} rms {rms_m} milli, {over} over, gpu {} us, smcfg {}/{}/{}\n\0",
             op.rows,
-            gpu_ns / 1000
+            gpu_ns / 1000,
+            sm & 0xFF,
+            (sm >> 8) & 0xFF,
+            (sm >> 16) & 0xFF
         );
         crate::kernel_ffi::print(line.as_bytes());
     }
@@ -2394,6 +2400,7 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
     let simt_flag = if simt { MM_SIMT } else { 0 };
 
     let l0 = d.layers[0];
+    let other_down = d.layers.iter().find(|l| l.down.kernel as u32 != l0.down.kernel as u32);
     let fill_a = |n: usize| move |c: &OpCheck| c.write_u16s(a_off, n, 0x1234);
 
     for rows in [1usize, 2, 9, 63, ROWS] {
@@ -2412,6 +2419,11 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
         mm(&mut c, "mm_k", &l0.k, hidden, nkv * hd, true, rows);
         mm(&mut c, "mm_gate", &l0.gate, hidden, inter, true, rows);
         mm(&mut c, "mm_down", &l0.down, inter, hidden, true, rows);
+        // Q4_K_M files mix types: half the ffn_down are Q6_K, half Q4_K, and
+        // layer 0 has only one of them.
+        if let Some(l) = other_down {
+            mm(&mut c, "mm_down_alt", &l.down, inter, hidden, true, rows);
+        }
         mm(&mut c, "mm_o", &l0.o, nq * hd, hidden, true, rows);
 
         let op = ProgOp {
@@ -2754,6 +2766,10 @@ pub mod soft {
     #[no_mangle]
     extern "C" fn slm_prog_update(h: i32, shape: u32, idx: u32, op: *const ProgOp) -> i32 {
         slm_prog_patch(h, shape, idx, op)
+    }
+    #[no_mangle]
+    extern "C" fn slm_prog_sm_config(_h: i32, _shape: u32, _idx: u32) -> u32 {
+        0
     }
     #[no_mangle]
     extern "C" fn slm_prog_clean(_h: i32, _p: *const u8, _len: usize) {}
