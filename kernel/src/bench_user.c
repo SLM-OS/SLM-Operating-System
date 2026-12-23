@@ -967,8 +967,8 @@ static int ub_run_tasks(const struct ub_spec *spec, uint32_t n, uint32_t bytes,
     }
     /* The server first, so that it waits when the first request comes. The
      * callers have checked that the CPUs run. One that stopped since then
-     * runs nothing, whether it refuses the task here or takes it: the run
-     * times out below. */
+     * runs nothing, whether the task is refused here or queued: the run times
+     * out below and stays held, with a [WARN]. */
     for (uint32_t i = n; i-- > 0;) {
         (void)scheduler_add_task_to_cpu(t[i], pin[i]);
     }
