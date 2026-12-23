@@ -8,7 +8,7 @@ slmos>
 ===== 2026-12-07T08:15:20Z cmd: ifconfig
 ifconfig
 eth0: flags=UP,DHCP(bound),DEFAULT
-     ether 2c:cf:67:ca:a0:b5
+     ether <mac>
      inet 192.168.4.97  netmask 255.255.255.0
      gateway 192.168.4.1
 slmos> 

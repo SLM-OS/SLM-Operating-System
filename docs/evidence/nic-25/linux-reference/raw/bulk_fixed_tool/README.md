@@ -11,7 +11,7 @@ Link 1000 Mb/s full duplex (`ethtool.txt`).
 Setup as in `tools/final_linux_run.sh`: Wi-Fi off, the USB CDC-ECM
 adapter unmanaged and down, so the DUT is reachable only through the
 RJ45; the server's ARP entry for 192.168.4.93 is the RJ45 MAC
-3c:6d:66:b5:49:08 (`neigh.txt`, `setup.txt`). Protocol and commands as
+<mac> (`neigh.txt`, `setup.txt`). Protocol and commands as
 in the `bulk` and `bulk_back` stages of `tools/net_bench.sh`, but with
 the tool and a fresh 1 GiB `/dev/urandom` file (sha256
 a6c70cb4...b8b3cdf) in a private directory on both hosts. `dut-serve`
