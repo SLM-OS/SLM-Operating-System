@@ -54,8 +54,26 @@ at 3f611ce3c. "Before" is `main` 69667443. The files are in `series/`.
 
 The figures are in the row of [`context-switch.md`](../../perf/context-switch.md). They
 come from one boot per side. The files hold the parts of the console and telnet output
-that belong to each check, not whole boot logs. `main` changed after the series (#1792,
-#1793); these results do not cover that.
+that belong to each check, not whole boot logs.
+
+### Second series
+
+`main` then took #1792 and #1793, which change `kernel_main`, `rng_init` and `dtb.c`. That
+is boot code, so the full series was repeated the same day on 5ab2e260: the same three
+changes on `main` 514ae3f0, with the scheduler code of 5bdb352b. The files are in
+`series-2/`.
+
+| Check | pi-5-2 | jetson-nano-1 |
+|---|---|---|
+| Cold boots, all with firmware-seeded entropy | 10 of 10 | 10 of 10 |
+| The nine CPU-off tests, 10 runs each | all pass | not run |
+| The three kill tests of #1772, 20 runs each | all pass | all pass |
+| #1731: `test_set_affinity_in_transit` and `test_set_affinity_held_up` | 10 of 10 runs each | 20 of 20 runs each |
+| `bench context` / `ipc same` / `ipc cross`, mean | 234.8 / 940.8 / 2934 ns | 161.7 / 689.0 / 2087 ns |
+| Interrupts masked per wake of an unpinned sleeper, default policy, before → now, mean (longest now) | 0.27 → 0.90 us (1.70) | 0.42 → 1.29 us (2.05) |
+| The same with `ai_mlp` | 0.24 → 40.9 us (48.6) | 0.22 → 31.3 us (52.3) |
+
+The longer load tests were not repeated, because the scheduler code is the same.
 
 ## Fix-proof
 

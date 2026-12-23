@@ -1,0 +1,187 @@
+[FILTER] tests=test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker,test_set_affinity_in_transit,test_set_affinity_held_up repeat=20 source=build index=3757
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 1/20]  [PASS] test_set_affinity_in_transit (412454 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 1/20]  [PASS] test_set_affinity_held_up (611427 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+Type 'hel  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+slmos>   s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 2/20]  [PASS] test_set_affinity_in_transit (412463 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 2/20]  [PASS] test_set_affinity_held_up (611419 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 3/20]  [PASS] test_set_affinity_in_transit (412475 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 3/20]  [PASS] test_set_affinity_held_up (611423 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 4/20]  [PASS] test_set_affinity_in_transit (412464 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 4/20]  [PASS] test_set_affinity_held_up (611418 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100001 (10 ticks) setup_fail=0 cpus=6
+  [ITER 5/20]  [PASS] test_set_affinity_in_transit (412475 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 5/20]  [PASS] test_set_affinity_held_up (611419 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100001 (10 ticks) setup_fail=0 cpus=6
+  [ITER 6/20]  [PASS] test_set_affinity_in_transit (412467 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 6/20]  [PASS] test_set_affinity_held_up (611416 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 7/20]  [PASS] test_set_affinity_in_transit (412475 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 7/20]  [PASS] test_set_affinity_held_up (611418 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 8/20]  [PASS] test_set_affinity_in_transit (412459 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 8/20]  [PASS] test_set_affinity_held_up (611423 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 9/20]  [PASS] test_set_affinity_in_transit (412449 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 9/20]  [PASS] test_set_affinity_held_up (611415 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 10/20]  [PASS] test_set_affinity_in_transit (412465 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 10/20]  [PASS] test_set_affinity_held_up (611419 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100001 (10 ticks) setup_fail=0 cpus=6
+  [ITER 11/20]  [PASS] test_set_affinity_in_transit (412455 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 11/20]  [PASS] test_set_affinity_held_up (611416 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 12/20]  [PASS] test_set_affinity_in_transit (412468 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 12/20]  [PASS] test_set_affinity_held_up (611419 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 13/20]  [PASS] test_set_affinity_in_transit (412465 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 13/20]  [PASS] test_set_affinity_held_up (611421 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 14/20]  [PASS] test_set_affinity_in_transit (412458 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 14/20]  [PASS] test_set_affinity_held_up (611418 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100001 (10 ticks) setup_fail=0 cpus=6
+  [ITER 15/20]  [PASS] test_set_affinity_in_transit (412461 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 15/20]  [PASS] test_set_affinity_held_up (611418 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100001 (10 ticks) setup_fail=0 cpus=6
+  [ITER 16/20]  [PASS] test_set_affinity_in_transit (412455 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 16/20]  [PASS] test_set_affinity_held_up (611417 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 17/20]  [PASS] test_set_affinity_in_transit (412456 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 17/20]  [PASS] test_set_affinity_held_up (611417 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100001 (10 ticks) setup_fail=0 cpus=6
+  [ITER 18/20]  [PASS] test_set_affinity_in_transit (412466 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 18/20]  [PASS] test_set_affinity_held_up (611419 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100002 (10 ticks) setup_fail=0 cpus=6
+  [ITER 19/20]  [PASS] test_set_affinity_in_transit (412455 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 19/20]  [PASS] test_set_affinity_held_up (611414 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  s3-r3 affinity-transit: late=50 claimed_moved=0 rc_bad=0 gave_up_early=0 landed_late=0 never=3 never_rc0=0 never_slow=0 never_max_us=100001 (10 ticks) setup_fail=0 cpus=6
+  [ITER 20/20]  [PASS] test_set_affinity_in_transit (412467 us)
+  affinity held up: iterations=6 hits=6 late=0 early=0 gave_up=0 not_moved=0 setup_fail=0
+  [ITER 20/20]  [PASS] test_set_affinity_held_up (611417 us)
+  kill-waker sleep: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  kill-waker mutex: rounds=4 killed_in_window=3 lost=0 mutex_stuck=0 setup_fail=0
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+  caller killed at a wake: in_window=1 kill rc=0 worker back=1
+[FILTER] Summary
+[FILTER] [PASS] test_kill_waker_of_sleeper: runs=20 passed=20 failed=0 ignored=0 us min=204273 avg=204275 max=204280
+[FILTER] [PASS] test_kill_waker_of_mutex_waiter: runs=20 passed=20 failed=0 ignored=0 us min=204278 avg=204283 max=204287
+[FILTER] [PASS] test_caller_killed_while_it_wakes_a_worker: runs=20 passed=20 failed=0 ignored=0 us min=163406 avg=170469 max=175430
+[FILTER] [PASS] test_set_affinity_in_transit: runs=20 passed=20 failed=0 ignored=0 us min=412449 avg=412463 max=412475
+[FILTER] [PASS] test_set_affinity_held_up: runs=20 passed=20 failed=0 ignored=0 us min=611414 avg=611419 max=611427
