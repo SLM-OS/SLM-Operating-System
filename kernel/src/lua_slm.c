@@ -216,7 +216,8 @@ static void lua_msg_drain(lua_State *L);
  * the sleep so any pending subscriber fires. A message published
  * mid-sleep will fire when sleep() returns (worst-case latency:
  * `ms`). Scripts that need tighter subscriber responsiveness should
- * yield more often instead of a single long sleep.
+ * yield more often instead of a single long sleep. Called from a
+ * callback, slm.sleep only sleeps and drains nothing (#1697).
  */
 static int l_sleep(lua_State *L) {
     if (!L) return 0;
@@ -928,6 +929,7 @@ struct lua_state_slot {
     uint8_t active;
     uint8_t warn_on;                    /* lua_slm_warn: warn("@on") */
     uint8_t warn_cont;                  /* lua_slm_warn: inside a message */
+    uint8_t draining;                   /* lua_msg_drain is running (#1697) */
     struct lua_task_ctx *ctx;           /* Lua task owning the state, or NULL */
 };
 
@@ -987,6 +989,7 @@ static struct lua_state_slot *lua_state_slot_alloc(struct lua_task_ctx *ctx)
             slot->component_idx = LUA_MSG_COMPONENT_BASE + i;
             slot->warn_on = 0;
             slot->warn_cont = 0;
+            slot->draining = 0;         /* set if killed in a callback */
             slot->ctx = ctx;
             if (ctx) ctx->slot = slot;
             lua_state_count++;
@@ -1034,15 +1037,34 @@ static int lua_msg_topic_matches(const struct lua_msg_sub *sub, const char *topi
     return 1;
 }
 
+/* lua_msg_drain()'s protected call: (callback, topic, data), the last two
+ * as C strings in light userdata, because lua_pushstring() can raise. */
+static int lua_msg_call(lua_State *L)
+{
+    lua_pushstring(L, (const char *)lua_touserdata(L, 2));
+    lua_replace(L, 2);
+    lua_pushstring(L, (const char *)lua_touserdata(L, 3));
+    lua_replace(L, 3);
+    lua_call(L, 2, 0);
+    return 0;
+}
+
 /* Drain pending router messages for the Lua subscriber pool and invoke
  * matching callbacks on the given state. Safe to call at any yield point;
  * any error raised by a callback is swallowed (logged to UART) so one
- * bad subscriber cannot wedge the drain loop. */
+ * bad subscriber cannot wedge the drain loop.
+ *
+ * Does nothing when called from a callback (#1697). The message is not
+ * acknowledged until its callbacks have returned, so a nested drain would
+ * get it again, and would free the mailbox that `data` points into.
+ * Nothing here may raise a Lua error outside lua_pcall(): it would leave
+ * `draining` set, and the state would get no more messages. */
 static void lua_msg_drain(lua_State *L)
 {
-    if (!L) return;
-    int component_idx = lua_state_component_idx(L);
-    if (component_idx < 0) return;
+    struct lua_state_slot *slot = lua_state_slot_from_state(L);
+    if (!slot || slot->draining) return;
+    int component_idx = slot->component_idx;
+    slot->draining = 1;
 
     /* The drain cap bounds work done per yield/sleep/read_line so a
      * flooded router mailbox cannot starve the main Lua thread. PR #217
@@ -1089,15 +1111,16 @@ static void lua_msg_drain(lua_State *L)
                 continue;
             }
 
+            lua_pushcfunction(L, lua_msg_call);
             lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
             if (!lua_isfunction(L, -1)) {
-                lua_pop(L, 1);
+                lua_pop(L, 2);
                 continue;
             }
-            lua_pushstring(L, topic_buf);
-            lua_pushstring(L, data);
-            if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
-                const char *err = lua_tostring(L, -1);
+            lua_pushlightuserdata(L, topic_buf);
+            lua_pushlightuserdata(L, (void *)(uintptr_t)data);
+            if (lua_pcall(L, 3, 0, 0) != LUA_OK) {
+                const char *err = lua_error_text(L);
                 shell_printf("[lua msg_subscribe] callback error: %s\n",
                             err ? err : "(unknown)");
                 lua_pop(L, 1);
@@ -1106,6 +1129,7 @@ static void lua_msg_drain(lua_State *L)
 
         msg_router_ack(component_idx);
     }
+    slot->draining = 0;
 }
 
 /**
@@ -4018,7 +4042,7 @@ static int l_telemetryd_kick(lua_State *L) {
 /**
  * slm.http_get(url, dest) — fetch one HTTP resource into the VFS.
  * Requires networking to already be initialized and usable.
- * Returns a result table on success, nil on any error.
+ * Returns a result table on success, nil and a message on any error.
  */
 static int l_http_get(lua_State *L) {
     if (!L) return 0;
@@ -4031,16 +4055,26 @@ static int l_http_get(lua_State *L) {
 
     if (shell_resolve_path(path, resolved, sizeof(resolved)) < 0) {
         lua_pushnil(L);
-        return 1;
+        lua_pushliteral(L, "destination path too long");
+        return 2;
     }
     if (!net_is_up() || net_get_info(&info) != 0 || !info.link_up ||
         (info.dhcp_enabled && info.dhcp_status == NET_DHCP_PENDING)) {
         lua_pushnil(L);
-        return 1;
+        lua_pushliteral(L, "network not ready");
+        return 2;
     }
-    if (net_http_get_file(url, resolved, expected_sha256, &result) != 0) {
+    const int rc = net_http_get_file(url, resolved, expected_sha256, &result);
+    if (rc != 0) {
+        const char *reason = net_http_failure_reason(&result);
         lua_pushnil(L);
-        return 1;
+        if (reason) {
+            lua_pushstring(L, reason);
+        } else {
+            lua_pushfstring(L, "fetch failed (rc=%d status=%d result=%d lwip=%d)", rc,
+                            (int)result.http_status, result.httpc_result, result.lwip_err);
+        }
+        return 2;
     }
 
     lua_createtable(L, 0, 8);

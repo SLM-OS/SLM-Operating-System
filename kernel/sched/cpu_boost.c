@@ -207,6 +207,8 @@ static bool throttle_done;
 #if defined(ENABLE_BOOT_TESTS)
 static _Atomic uint64_t test_now;       /* 0: the timer */
 static uint32_t test_cpu = MAX_CPUS;    /* the only CPU looked at, if below */
+static uint32_t test_busy_starts;       /* busy periods since the last reset */
+static uint32_t test_busy_start_cpus;   /* the CPUs that began the last one */
 
 static uint64_t time_now(void)
 {
@@ -445,6 +447,10 @@ static bool busy_rule_is_over_locked(uint32_t busy, uint64_t now, bool others)
             boost.busy_hold_ms = !again ? boost.cfg->hold_ms :
                                  twice < BUSY_HOLD_MAX_MS ? twice : BUSY_HOLD_MAX_MS;
             boost.busy_period = true;
+#if defined(ENABLE_BOOT_TESTS)
+            test_busy_starts++;
+            test_busy_start_cpus = busy;
+#endif
         }
         boost.busy_at = now;
         return false;
@@ -1262,6 +1268,8 @@ bool cpu_boost_reset_for_test(void)
     const uint32_t last_token = boost.last_token;
     memset(&boost, 0, sizeof(boost));
     boost.last_token = last_token;      /* an old token must stay unknown */
+    test_busy_starts = 0;
+    test_busy_start_cpus = 0;
     spin_unlock_irqrestore(&boost_lock, flags);
     throttle_done = false;
     memset(watch, 0, sizeof(watch));
@@ -1282,6 +1290,15 @@ void cpu_boost_step_for_test(uint64_t now)
 {
     test_now = now;
     governor_step();
+}
+
+uint32_t cpu_boost_busy_starts_for_test(uint32_t *last_cpus)
+{
+    irq_flags_t flags = spin_lock_irqsave(&boost_lock);
+    const uint32_t starts = test_busy_starts;
+    *last_cpus = test_busy_start_cpus;
+    spin_unlock_irqrestore(&boost_lock, flags);
+    return starts;
 }
 
 bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now, bool was_busy)

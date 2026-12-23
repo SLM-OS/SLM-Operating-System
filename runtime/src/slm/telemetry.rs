@@ -572,6 +572,8 @@ impl Telemetry {
         o.prefill_ns = self.prefill_ns.load(Relaxed);
         o.decode_tokens = self.decode_tokens.load(Relaxed);
         o.decode_ns = self.decode_ns.load(Relaxed);
+        #[cfg(test)]
+        tests::mid_copy();
 
         let n = self.itl_count.load(Relaxed);
         o.itl_count = n;
@@ -861,41 +863,89 @@ mod tests {
         assert!(l.finish().is_some());
     }
 
+    std::thread_local! {
+        static MID_COPY: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    /// Called by `read_into` between `decode_ns` and `itl_count`: runs what
+    /// this thread left in `MID_COPY`, once.
+    pub(super) fn mid_copy() {
+        if let Some(f) = MID_COPY.with(|m| m.borrow_mut().take()) {
+            f();
+        }
+    }
+
     /// A reader on another thread during writes gets consistent snapshots or
     /// says otherwise, and the writer finishes however hard the reader reads.
     #[test]
     fn concurrent_reader_sees_coherent_pairs_and_never_stops_the_writer() {
         use std::sync::atomic::AtomicBool;
-        use std::sync::Arc;
+        use std::sync::{mpsc, Arc};
+        use std::time::{Duration, Instant};
+        // Hang guard: every wait below ends with the event it is for.
+        const GUARD: Duration = Duration::from_secs(120);
         let t = Arc::new(Telemetry::new(1, 1 << 20));
-        let stop = Arc::new(AtomicBool::new(false));
+        t.prompt_begin(2, 0, 0);
+
+        // A write in the middle of a copy: the writer gets through while the
+        // reader is stopped there, and the reader sees that it must retry.
+        let (in_copy, at_copy) = mpsc::channel();
+        let (written, on_written) = mpsc::channel();
         let reader = {
-            let (t, stop) = (t.clone(), stop.clone());
+            let t = t.clone();
             std::thread::spawn(move || {
-                let mut good = 0u64;
+                let (tx, rx) = mpsc::channel();
+                MID_COPY.with(|m| {
+                    *m.borrow_mut() = Some(Box::new(move || {
+                        in_copy.send(()).unwrap();
+                        tx.send(on_written.recv_timeout(GUARD).is_ok()).unwrap();
+                    }))
+                });
+                let s = t.snapshot(0);
+                (rx.recv().unwrap(), s.consistent, s.itl_count, s.decode_ns)
+            })
+        };
+        at_copy.recv_timeout(GUARD).expect("the reader started no copy");
+        t.decode_step(1, 1, 1);
+        let _ = written.send(());
+        let (writer_done, consistent, count, ns) = reader.join().unwrap();
+        assert!(writer_done, "a reader in the middle of a copy stopped the writer");
+        assert_eq!((consistent, count, ns), (1, 1, 1), "retried after the write");
+
+        // The same without arranging where they meet.
+        const STEPS: u64 = 200_000;
+        let stop = Arc::new(AtomicBool::new(false));
+        let good = Arc::new(AtomicU64::new(0));
+        let reader = {
+            let (t, stop, good) = (t.clone(), stop.clone(), good.clone());
+            std::thread::spawn(move || {
                 while !stop.load(Relaxed) {
                     let s = t.snapshot(0);
                     if s.consistent == 1 {
                         // The writer below moves these together.
                         assert_eq!(s.itl_count, s.decode_ns);
-                        good += 1;
+                        good.fetch_add(1, Relaxed);
                     }
                 }
-                good
             })
         };
-        t.prompt_begin(2, 0, 0);
-        for i in 1..=200_000u64 {
+        let start = Instant::now();
+        for i in 2..=STEPS {
             t.decode_step(1, i, 1);
-            // Give the reader a chance on a loaded host; the coherence
-            // assertion above is what this test is about.
-            if i % 1024 == 0 {
-                std::thread::yield_now();
+            // Pause until the reader has got a consistent copy: with no write
+            // under way its next one is, however late the host runs it.
+            if i % (STEPS / 8) == 0 {
+                let before = good.load(Relaxed);
+                while good.load(Relaxed) == before && !reader.is_finished() && start.elapsed() < GUARD {
+                    std::thread::yield_now();
+                }
             }
         }
         stop.store(true, Relaxed);
-        assert!(reader.join().unwrap() > 0, "no consistent read at all");
-        assert_eq!(t.snapshot(0).itl_count, 200_000);
+        reader.join().unwrap();
+        assert!(good.load(Relaxed) >= 8, "no consistent read while the writer paused");
+        assert_eq!(t.snapshot(0).itl_count, STEPS);
     }
 
     /// #1641: a writer killed in the middle of a write leaves the count odd.

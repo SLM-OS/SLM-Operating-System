@@ -812,6 +812,10 @@ static int cmd_http(int argc, char *argv[])
                      result.httpc_result,
                      result.lwip_err,
                      result.sha256_hex[0] ? result.sha256_hex : "(none)");
+        const char *reason = net_http_failure_reason(&result);
+        if (reason) {
+            shell_printf("http: %s\n", reason);
+        }
         return -1;
     }
 
@@ -820,6 +824,10 @@ static int cmd_http(int argc, char *argv[])
                  resolved,
                  (unsigned long)result.http_status,
                  result.sha256_hex);
+    if (result.content_length == NET_HTTP_CONTENT_LEN_UNKNOWN && !result.hash_checked) {
+        shell_printf("http: the server gave no length, so a cut-off file cannot be ruled out; "
+                     "check the sha256\n");
+    }
     return 0;
 }
 
