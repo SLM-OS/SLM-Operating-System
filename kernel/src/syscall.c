@@ -390,6 +390,9 @@ void syscall_dispatch(struct trap_frame *frame)
 {
     uint64_t sysno = frame->x8;
 
+#if defined(CONFIG_USER_BENCH) && defined(ENABLE_BOOT_TESTS)
+    bench_user_saw(sysno);
+#endif
     if (sysno >= SYS_MAX) {
 #if defined(CONFIG_USER_BENCH)
         if (bench_user_syscall(sysno, frame)) {     /* `ubench` (#1673) */

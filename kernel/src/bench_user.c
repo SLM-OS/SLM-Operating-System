@@ -106,7 +106,11 @@ static struct {
     struct bench_user_probe *probes;
     uint32_t n_probes;
     uint32_t next_probe;
-    uint32_t made[SYS_UB_LIMIT - SYS_UB_BASE];  /* calls of each number */
+    uint32_t made[2][SYS_UB_LIMIT + 1u];    /* each task's calls of each number */
+    uint32_t cpus_seen[2];
+    uint32_t calls_so_far;                  /* of both, except SYS_UB_MARK */
+    uint32_t n_marks;                       /* time stamps in `marks` */
+    struct bench_user_stamp marks[UB_STAMPS];
     struct bench_user_work work;
 #endif
 } ub;
@@ -143,9 +147,61 @@ uint32_t bench_user_runs_started(void)
     return ub_runs_started;
 }
 
-uint32_t bench_user_calls_made(uint32_t sysno)
+void (*bench_user_test_run_done)(void);
+void (*bench_user_test_on_verdict)(uint64_t total_ns, uint64_t n);
+uint32_t bench_user_test_default;
+
+void bench_user_saw(uint64_t sysno)
 {
-    return __atomic_load_n(&ub.made[sysno - SYS_UB_BASE], __ATOMIC_ACQUIRE);
+    const struct task *t = task_current();
+    for (uint32_t who = 0; t && t->id != 0 && who < 2; who++) {
+        if (ub.proc[who].task_id == t->id) {
+            const uint64_t nr = sysno < SYS_UB_LIMIT ? sysno : SYS_UB_LIMIT;
+            (void)__atomic_fetch_add(&ub.made[who][nr], 1, __ATOMIC_RELAXED);
+            (void)__atomic_fetch_or(&ub.cpus_seen[who], 1u << cpu_id(), __ATOMIC_RELAXED);
+            if (sysno != SYS_UB_MARK) {
+                (void)__atomic_fetch_add(&ub.calls_so_far, 1, __ATOMIC_RELAXED);
+            }
+            return;
+        }
+    }
+}
+
+uint32_t bench_user_calls_made(uint32_t who, uint32_t sysno)
+{
+    return __atomic_load_n(&ub.made[who][sysno], __ATOMIC_ACQUIRE);
+}
+
+uint32_t bench_user_cpus_seen(uint32_t who)
+{
+    return __atomic_load_n(&ub.cpus_seen[who], __ATOMIC_ACQUIRE);
+}
+
+const struct bench_user_stamp *bench_user_stamps(uint32_t *n)
+{
+    *n = ub.n_marks;
+    return ub.marks;
+}
+
+/* The counter, not read earlier or later than the code around it says. */
+static uint64_t ub_count_in_order(void)
+{
+    __asm__ volatile("isb" : : : "memory");
+    const uint64_t now = timer_get_count();
+    __asm__ volatile("isb" : : : "memory");
+    return now;
+}
+
+/* Only one task of a run takes time stamps. */
+static void ub_note_stamp(uint32_t what, uint64_t before, uint64_t taken)
+{
+    if (ub.n_marks < UB_STAMPS) {
+        ub.marks[ub.n_marks++] = (struct bench_user_stamp){
+            .before = before, .taken = taken, .after = ub_count_in_order(),
+            .what = what,
+            .calls = __atomic_load_n(&ub.calls_so_far, __ATOMIC_RELAXED),
+        };
+    }
 }
 
 struct bench_user_work bench_user_work_done(void)
@@ -376,6 +432,9 @@ static int64_t ub_sys_null(struct trap_frame *f)
 
 static int64_t ub_sys_mark(struct trap_frame *f)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    const uint64_t before = ub_count_in_order();
+#endif
     const uint64_t now = timer_get_count();
     if (!ub_caller()) {
         return UB_E_CALLER;
@@ -383,6 +442,9 @@ static int64_t ub_sys_mark(struct trap_frame *f)
     if (ub.stop) {
         return UB_E_STOP;
     }
+#if defined(ENABLE_BOOT_TESTS)
+    ub_note_stamp((uint32_t)f->x0, before, now);
+#endif
     if (f->x0 == UB_MARK_BEGIN) {
         ub.t0 = now;
     } else if (f->x0 == UB_MARK_END_EMPTY) {
@@ -421,6 +483,9 @@ static int64_t ub_sys_planned(struct trap_frame *f)
     }
     void *obj;
     uint64_t buf[UB_MSG_WORDS];
+#if defined(ENABLE_BOOT_TESTS)
+    memset(buf, 0, sizeof(buf));    /* no words of the call before this one */
+#endif
     const uint64_t len = f->x2;
     int64_t rc = ub_handle_get(p, f->x0, UB_T_STREAM, UB_R_WRITE, &obj);
     if (rc != 0) {
@@ -434,13 +499,22 @@ static int64_t ub_sys_planned(struct trap_frame *f)
         return rc;
     }
     ub.calls++;
-    /* Shows the EL0 side that its bytes arrived. */
+#if defined(ENABLE_BOOT_TESTS)
+    for (uint64_t w = 0; w < len / 8u; w++) {
+        UB_COUNT(planned_right, buf[w] == UB_PATTERN(UB_SYSCALL_I, w));
+    }
+#endif
+    /* Shows the EL0 side that its first and last word arrived; test kernels
+     * check the others above. */
     return (int64_t)((buf[0] ^ buf[len / 8u - 1u]) & (uint64_t)INT64_MAX);
 }
 
 static inline __attribute__((always_inline))
 int64_t ub_call(struct trap_frame *f, bool hardened)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    const uint64_t before = ub_count_in_order();
+#endif
     const uint64_t now = timer_get_count();
     struct ub_proc *p = ub_caller();
     if (!p) {
@@ -476,6 +550,7 @@ int64_t ub_call(struct trap_frame *f, bool hardened)
     }
     ub.requests = i + 1u;
 #if defined(ENABLE_BOOT_TESTS)
+    ub_note_stamp((uint32_t)f->x8, before, now);
     if ((bench_user_test_faults & BENCH_USER_T_BAD_REQUEST) && i == UB_FAULT_AT) {
         m.data[len / 8u - 1u] ^= 1u;
     }
@@ -692,9 +767,6 @@ bool bench_user_syscall(uint64_t sysno, struct trap_frame *frame)
     if (i >= SYS_UB_LIMIT - SYS_UB_BASE) {
         return false;
     }
-#if defined(ENABLE_BOOT_TESTS)
-    (void)__atomic_fetch_add(&ub.made[i], 1, __ATOMIC_RELAXED);
-#endif
     /* Linux clears the history in the vector, before any C code. The cost is
      * the same here, and the other calls stay as they are. */
     if (i >= SYS_UB_HARDENED - SYS_UB_BASE) {
@@ -740,6 +812,9 @@ static bool ub_acquire(void)
     ub_runs_started++;
     ub.probes = NULL;
     memset(ub.made, 0, sizeof(ub.made));
+    memset(ub.cpus_seen, 0, sizeof(ub.cpus_seen));
+    ub.calls_so_far = 0;
+    ub.n_marks = 0;
     memset(&ub.work, 0, sizeof(ub.work));
 #endif
     return true;
@@ -747,6 +822,11 @@ static bool ub_acquire(void)
 
 static void ub_release(void)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    if (bench_user_test_run_done) {
+        bench_user_test_run_done();
+    }
+#endif
     if (!ub.stuck) {
         __atomic_store_n(&ub.active, 0, __ATOMIC_RELEASE);
     }
@@ -1189,9 +1269,21 @@ static void ub_print_rule(void)
 /* On the total, not on the printed mean, which is cut to tenths of a ns. */
 static void ub_print_verdict(uint64_t total_ns, uint64_t n, uint32_t limit_ns)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    if (bench_user_test_on_verdict) {
+        bench_user_test_on_verdict(total_ns, n);
+    }
+#endif
     shell_printf("    [stop rule] limit %lu ns: %s\r\n", (unsigned long)limit_ns,
                  bench_user_mean_within(total_ns, n, limit_ns) ? "within" : "OVER");
 }
+
+#if defined(ENABLE_BOOT_TESTS)
+void bench_user_test_verdict(uint64_t total_ns, uint64_t n, uint32_t limit_ns)
+{
+    ub_print_verdict(total_ns, n, limit_ns);
+}
+#endif
 
 static int ubench_syscall(uint32_t cpu, uint32_t calls)
 {
@@ -1329,19 +1421,26 @@ static bool ub_arg(int argc, char *argv[], int i, uint32_t def, uint32_t *out)
 int cmd_ubench(int argc, char *argv[])
 {
     const uint32_t default_cpu = cpu_count > 1 ? 1u : 0u;
+    uint32_t default_calls = UBENCH_CALLS;
+    uint32_t default_trips = UBENCH_TRIPS;
+#if defined(ENABLE_BOOT_TESTS)
+    if (bench_user_test_default != 0) {     /* 1000 takes too long under QEMU */
+        default_calls = default_trips = bench_user_test_default;
+    }
+#endif
     if (argc == 1) {
         ub_print_rule();
-        int rc = ubench_syscall(default_cpu, UBENCH_CALLS);
-        rc |= ubench_ipc(false, UBENCH_TRIPS, 0);
+        int rc = ubench_syscall(default_cpu, default_calls);
+        rc |= ubench_ipc(false, default_trips, 0);
         if (cpu_count > 1) {
-            rc |= ubench_ipc(true, UBENCH_TRIPS, 0);
+            rc |= ubench_ipc(true, default_trips, 0);
         }
         return rc;
     }
     if (strcmp(argv[1], "syscall") == 0) {
         uint32_t cpu, calls;
         if (argc > 4 || !ub_arg(argc, argv, 2, default_cpu, &cpu) ||
-            !ub_arg(argc, argv, 3, UBENCH_CALLS, &calls) || cpu >= cpu_count ||
+            !ub_arg(argc, argv, 3, default_calls, &calls) || cpu >= cpu_count ||
             calls == 0 || calls > BENCH_USER_MAX_CALLS) {
             return ubench_usage();
         }
@@ -1353,7 +1452,7 @@ int cmd_ubench(int argc, char *argv[])
         const bool same = argc <= 2 || strcmp(argv[2], "same") == 0;
         uint32_t trips, bytes;
         if (argc > 5 || (!cross && !same) || (cross && cpu_count < 2) ||
-            !ub_arg(argc, argv, 3, UBENCH_TRIPS, &trips) ||
+            !ub_arg(argc, argv, 3, default_trips, &trips) ||
             !ub_arg(argc, argv, 4, 0, &bytes) || trips == 0 ||
             trips > BENCH_MAX_SAMPLES ||
             (argc > 4 && !ub_len_ok(bytes, UB_MSG_MAX))) {

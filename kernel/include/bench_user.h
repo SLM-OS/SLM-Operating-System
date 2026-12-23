@@ -93,6 +93,7 @@
 
 /* Payload word w of request i; the reply is its complement. */
 #define UB_PATTERN(i, w)    ((((uint64_t)(i) + 1u) << 8) | (uint64_t)(w))
+#define UB_SYSCALL_I        7u      /* the i of every SYS_UB_PLANNED payload */
 
 /* ---- Kernel interface ---- */
 
@@ -240,7 +241,36 @@ extern volatile uint32_t bench_user_test_killed;    /* tasks ended by task_kill 
 bool bench_user_active(void);
 uint32_t bench_user_history_rounds(void);           /* of the next hardened call */
 uint32_t bench_user_runs_started(void);             /* since boot */
-uint32_t bench_user_calls_made(uint32_t sysno);     /* of a bench number, since the last run began */
+
+/* What the last run really did, kept until the next one begins. None of it is
+ * read back from the arguments of the run or from its result. */
+
+/* Called for every system call, where it is dispatched. */
+void bench_user_saw(uint64_t sysno);
+/* Calls of this number that the client or only task (who 0) or the server
+ * (who 1) made. SYS_UB_LIMIT stands for every number from there on. */
+uint32_t bench_user_calls_made(uint32_t who, uint32_t sysno);
+uint32_t bench_user_cpus_seen(uint32_t who);        /* bit n: a call was made on CPU n */
+
+/* One time stamp of a run: SYS_UB_MARK, or the entry of a client's `call`. */
+struct bench_user_stamp {
+    uint64_t before;    /* the counter, read just before the stamp... */
+    uint64_t taken;     /* ...the stamp itself... */
+    uint64_t after;     /* ...and read after it */
+    uint32_t what;      /* UB_MARK_*, or the number of the `call` */
+    uint32_t calls;     /* both tasks' calls so far, except SYS_UB_MARK */
+};
+const struct bench_user_stamp *bench_user_stamps(uint32_t *n);
+
+/* Called at the end of each run, whatever came of it, if not NULL. */
+extern void (*bench_user_test_run_done)(void);
+/* If not 0: the calls per batch and the round trips `ubench` takes when none
+ * are given, instead of 1000. */
+extern uint32_t bench_user_test_default;
+/* Prints the [stop rule] line. */
+void bench_user_test_verdict(uint64_t total_ns, uint64_t n, uint32_t limit_ns);
+/* Called with what each such line is about to be decided on, if not NULL. */
+extern void (*bench_user_test_on_verdict)(uint64_t total_ns, uint64_t n);
 
 /* The hardening steps done since the last run began, each counted where it is
  * done. */
@@ -249,6 +279,7 @@ struct bench_user_work {
     uint64_t lookups;               /* handles found good */
     uint64_t ldtr_in, sttr_out;     /* bytes copied with LDTR, with STTR */
     uint64_t plain_in, plain_out;   /* bytes the plain calls copied */
+    uint64_t planned_right;         /* words SYS_UB_PLANNED found right after its copy */
 };
 struct bench_user_work bench_user_work_done(void);
 #endif

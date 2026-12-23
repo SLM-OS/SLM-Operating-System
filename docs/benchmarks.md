@@ -249,12 +249,21 @@ instruction sequence in the linked image (`scripts/check-ubench-code.py`): the
 history loop in the bench calls' common entry, the index mask in a hardened
 handler, or `LDTR`/`STTR` in one that copies. The second is a call number on the
 wrong side of the boundary from which that entry clears the history (static
-asserts in `bench_user.c`). Both look at the code only. The boot tests count what a
-run does, for every line of the output, against numbers written out in the test: the
-calls of each bench system call, the rounds the history loop ran, the handle
-lookups, and the bytes copied with `LDTR`, with `STTR` and by the plain calls. The
-counters exist in test kernels only. `SYS_YIELD` is the exception: the test shows
-that its line makes none of the bench calls, not that it makes `SYS_YIELD`.
+asserts in `bench_user.c`). Both look at the code only.
+
+The boot tests run `ubench` and compare every line with a figure with the run made for
+it, using numbers written out in the test:
+
+- the system calls each program made, by number, and the CPUs it made them on;
+- the rounds the history loop ran, the handle lookups, and the bytes copied with
+  `LDTR`, with `STTR` and by the plain calls;
+- the calls between the two time stamps of each batch: all of them in a timed batch,
+  none in an empty one; and between the first and the last stamp of the round trips;
+- the mean, minimum, median, p99, maximum and stamping error, worked out again from
+  the time stamps, and the verdict on the whole mean.
+
+The counters exist in test kernels only. The clock speed in the `runs at` line is not
+compared, and neither is the number of times that tasks on two CPUs were switched in.
 
 **Results**, 2026-12-23: means of 5 cold boots, commit `417febf3a`, jetson-nano-1
 with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz

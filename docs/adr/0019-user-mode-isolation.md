@@ -645,7 +645,8 @@ sources, read at `50548717`:
 
 ## What would overturn this
 
-- Stage 1 measures a system call or a round trip above its stop rule.
+- Stage 1 measures a system call or a round trip above its stop rule, on the Jetson with
+  `clocks fixed`.
 - A core used by a supported board reports CSV3 as 0, or a speculative read of kernel
   memory from a process is shown on a board with stage 1's steps in place: then the
   TTBR1 move and a kernel map without process memory come first.

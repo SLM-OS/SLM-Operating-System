@@ -167,22 +167,84 @@ static void check_ssb(enum bench_user_ssb kernel, enum bench_user_ssb el0)
 #endif
 }
 
-/*
- * The printed mean (total time / n) against the samples (lat, each cut to a
- * whole ns, their mean cut again), where one sample holds per_sample figures.
- * lat->mean_ns is therefore low by less than 2 ns, and the mean by less than a
- * tenth of a ns.
- */
-static void check_mean(uint64_t mean_ns_x10, uint64_t per_sample,
-                       const struct bench_lat_stats *lat)
+/* ---- What the last run did ----
+ *
+ * Read from what test kernels record while a run goes on (bench_user.h), and
+ * compared with numbers written out here. The figures are worked out again
+ * from the time stamps, by other code than the bench's. */
+
+struct figures {
+    uint64_t total_ns;                      /* converted as a whole */
+    uint64_t min_ns, p50_ns, p99_ns, max_ns;    /* of the samples */
+    uint64_t stamp_ns;                      /* median empty batch */
+};
+
+static uint64_t counter_hz(void)
 {
-    const uint64_t low = mean_ns_x10 * per_sample;
-    const uint64_t high = low + per_sample;
-    TEST_ASSERT_TRUE_MESSAGE(high > lat->min_ns * 10u, "mean below the minimum");
-    TEST_ASSERT_TRUE_MESSAGE(low < (lat->max_ns + 1u) * 10u, "mean above the maximum");
-    TEST_ASSERT_TRUE_MESSAGE(high > lat->mean_ns * 10u &&
-                             low < (lat->mean_ns + 2u) * 10u,
-                             "mean is not that of the samples");
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    return hz;
+}
+
+static uint64_t ns_of(uint64_t ticks)
+{
+    return ticks * 1000000000u / counter_hz();      /* no overflow below 5 minutes */
+}
+
+static void sort(uint64_t *v, uint32_t n)
+{
+    for (uint32_t i = 1; i < n; i++) {
+        for (uint32_t j = i; j > 0 && v[j - 1u] > v[j]; j--) {
+            const uint64_t t = v[j];
+            v[j] = v[j - 1u];
+            v[j - 1u] = t;
+        }
+    }
+}
+
+/* Sorts the ticks. Percentile p is sample n * p / 100, counted from 0. */
+static void figures_from(uint64_t *ticks, uint32_t n, struct figures *f)
+{
+    uint64_t total = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        total += ticks[i];
+    }
+    sort(ticks, n);
+    f->total_ns = ns_of(total);
+    f->min_ns = ns_of(ticks[0]);
+    f->p50_ns = ns_of(ticks[n / 2u]);
+    f->p99_ns = ns_of(ticks[n * 99u / 100u]);
+    f->max_ns = ns_of(ticks[n - 1u]);
+}
+
+static void check_stamp(const struct bench_user_stamp *s, uint32_t what)
+{
+    TEST_ASSERT_EQUAL_UINT32(what, s->what);
+    TEST_ASSERT_TRUE_MESSAGE(s->before <= s->taken && s->taken <= s->after,
+                             "a time stamp is not the counter's value at its call");
+}
+
+struct call_count {
+    uint32_t nr, want;
+};
+
+/* The task made these calls and no others, and all of them on this CPU. */
+static void check_calls(uint32_t who, uint32_t cpu, const struct call_count *c,
+                        uint32_t n)
+{
+    for (uint32_t nr = 0; nr <= SYS_UB_LIMIT; nr++) {
+        uint32_t want = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            want += c[i].nr == nr ? c[i].want : 0u;
+        }
+        TEST_ASSERT_EQUAL_UINT32(want, bench_user_calls_made(who, nr));
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u << cpu, bench_user_cpus_seen(who));
+}
+
+static void check_calls_none(uint32_t who)
+{
+    TEST_ASSERT_EQUAL_UINT32(0, bench_user_cpus_seen(who));     /* set at every call */
 }
 
 /* Rounds of Linux's branch-history loop per hardened call, written out here
@@ -205,74 +267,146 @@ static void check_work(uint64_t hardened_calls, uint64_t lookups,
     TEST_ASSERT_EQUAL_UINT64(plain_each_way, w.plain_out);
 }
 
-/* The server's and the client's system calls, warm-up included: each trip
- * takes one `call` and the server's one or two; the server's last wait ends
- * the run. Every trip copies the payload in twice (request, reply) and out
- * twice. */
-static void check_calls_per_trip(enum bench_user_ipc_mode mode, uint32_t trips,
-                                 uint32_t bytes)
+/* The stamps of an IPC run, and the figures they give. A trip is timed from
+ * one `call` to the next, from the 33rd on. In between lie that `call` and the
+ * server's calls: one, or `reply` and `receive`, of which the last may come
+ * just before or just after the client's next `call`. */
+static void check_trip_stamps(uint32_t call_nr, bool separate, uint32_t trips,
+                              struct figures *f)
 {
-    const bool separate = mode == BENCH_USER_IPC_SEPARATE;
-    const bool combined = mode == BENCH_USER_IPC_COMBINED;
-    const bool plain = mode == BENCH_USER_IPC_PLAIN;
-    const struct { uint32_t nr, want; } c[] = {
-        { SYS_UB_CALL,             plain ? 0u : trips },
-        { SYS_UB_RECEIVE,          separate ? trips + 1u : 0u },
-        { SYS_UB_REPLY,            separate ? trips : 0u },
-        { SYS_UB_REPLY_WAIT,       combined ? trips + 1u : 0u },
-        { SYS_UB_CALL_PLAIN,       plain ? trips : 0u },
-        { SYS_UB_REPLY_WAIT_PLAIN, plain ? trips + 1u : 0u },
-    };
-    uint32_t all = 0;
-    for (uint32_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
-        const uint32_t made = bench_user_calls_made(c[i].nr);
-        TEST_ASSERT_EQUAL_UINT32(c[i].want, made);
-        all += made;
+    static uint64_t ticks[200];
+    uint32_t n;
+    const struct bench_user_stamp *s = bench_user_stamps(&n);
+    TEST_ASSERT_TRUE(trips != 0 && trips <= 200u);
+    TEST_ASSERT_EQUAL_UINT32(32u + trips + 1u, n);
+    for (uint32_t i = 0; i < n; i++) {
+        check_stamp(&s[i], call_nr);
     }
-    TEST_ASSERT_EQUAL_UINT32((separate ? 3u : 2u) * trips + 1u, all);
+    for (uint32_t i = 0; i < trips; i++) {
+        const struct bench_user_stamp *from = &s[32u + i];
+        const uint32_t calls = from[1].calls - from[0].calls;
+        TEST_ASSERT_TRUE_MESSAGE(from[0].after <= from[1].before, "stamps out of order");
+        TEST_ASSERT_TRUE_MESSAGE(separate ? calls >= 2u && calls <= 4u : calls == 2u,
+                                 "wrong number of calls in a timed round trip");
+        ticks[i] = from[1].taken - from[0].taken;
+    }
+    const uint32_t all = s[32u + trips].calls - s[32].calls;
+    TEST_ASSERT_TRUE_MESSAGE(separate ? all + 1u >= 3u * trips && all <= 3u * trips + 1u
+                                      : all == 2u * trips,
+                             "wrong number of calls in the timed round trips");
+    figures_from(ticks, trips, f);
+}
+
+/* The last run made this many timed round trips, and 33 others. Each takes
+ * one `call` and the server's one or two; the server's last wait ends the
+ * run. Every trip copies the payload in twice (request, reply) and out twice. */
+static void check_ipc_run(enum bench_user_ipc_mode mode, uint32_t bytes,
+                          uint32_t client, uint32_t server, uint32_t timed,
+                          struct figures *f)
+{
+    const uint32_t trips = 32u + timed + 1u;
     const uint64_t copied = 2ull * trips * bytes;
-    if (plain) {
+    const struct call_count c[] = {
+        { mode == BENCH_USER_IPC_PLAIN ? SYS_UB_CALL_PLAIN : SYS_UB_CALL, trips },
+        { SYS_UB_DONE, 1 },
+    };
+    const struct call_count s[] = {
+        { SYS_UB_DONE, 1 },
+        { mode == BENCH_USER_IPC_SEPARATE ? SYS_UB_RECEIVE :
+          mode == BENCH_USER_IPC_COMBINED ? SYS_UB_REPLY_WAIT :
+          SYS_UB_REPLY_WAIT_PLAIN, trips + 1u },
+        { SYS_UB_REPLY, trips },
+    };
+    check_calls(0, client, c, 2);
+    check_calls(1, server, s, mode == BENCH_USER_IPC_SEPARATE ? 3 : 2);
+    if (mode == BENCH_USER_IPC_PLAIN) {
         check_work(0, 0, 0, 0, copied);
     } else {
-        check_work(all, all, copied, copied, 0);
+        const uint32_t calls = (mode == BENCH_USER_IPC_SEPARATE ? 3u : 2u) * trips + 1u;
+        check_work(calls, calls, copied, copied, 0);
     }
+    check_trip_stamps(c[0].nr, mode == BENCH_USER_IPC_SEPARATE, timed, f);
 }
 
 /* What each line of `ubench syscall` stands for. Written out here: the
  * bench's own table is what is checked. */
 static const struct {
-    uint32_t nr;        /* 0: SYS_YIELD, which is no bench number */
+    uint32_t nr;
     uint32_t hardened;  /* 1: clears the history */
     uint32_t bytes;     /* copied in, after a handle lookup */
+    const char *line;   /* how its line begins */
 } sys_want[] = {
-    [BENCH_USER_NULL]        = { SYS_UB_NULL,     0, 0 },
-    [BENCH_USER_NULL_BHB]    = { SYS_UB_NULL_BHB, 1, 0 },
-    [BENCH_USER_PLANNED_16]  = { SYS_UB_PLANNED,  1, 16 },
-    [BENCH_USER_PLANNED_256] = { SYS_UB_PLANNED,  1, 256 },
-    [BENCH_USER_YIELD]       = { 0,               0, 0 },
+    [BENCH_USER_NULL]        = { SYS_UB_NULL,     0, 0,
+                                 "  null (today's path)       mean " },
+    [BENCH_USER_NULL_BHB]    = { SYS_UB_NULL_BHB, 1, 0,
+                                 "  + branch history cleared  mean " },
+    [BENCH_USER_PLANNED_16]  = { SYS_UB_PLANNED,  1, 16,
+                                 "  + handle, 16 bytes in     mean " },
+    [BENCH_USER_PLANNED_256] = { SYS_UB_PLANNED,  1, 256,
+                                 "  + handle, 256 bytes in    mean " },
+    [BENCH_USER_YIELD]       = { SYS_YIELD,       0, 0,
+                                 "  SYS_YIELD, none ready     mean " },
 };
 _Static_assert(sizeof(sys_want) / sizeof(sys_want[0]) == BENCH_USER_VARIANTS,
                "a variant without an expectation");
 
-/* The run made `made` calls of this variant's number, each with all its
- * steps, and no other call than the time stamps and the one that ends it. */
-static void check_syscalls_made(uint32_t v, uint32_t made, uint32_t batches)
+/* The stamps of a system-call run, and the figures they give: 16 pairs with
+ * nothing between them, then the timed batches with every call between. */
+static void check_batch_stamps(uint32_t calls, uint32_t batches, struct figures *f)
 {
-    for (uint32_t nr = SYS_UB_BASE; nr < SYS_UB_LIMIT; nr++) {
-        const uint32_t want = nr == sys_want[v].nr ? made :
-                              nr == SYS_UB_MARK ? 2u * (16u + batches) :
-                              nr == SYS_UB_DONE ? 1u : 0u;
-        TEST_ASSERT_EQUAL_UINT32(want, bench_user_calls_made(nr));
+    static uint64_t ticks[200], empty[16];
+    uint32_t n;
+    const struct bench_user_stamp *s = bench_user_stamps(&n);
+    TEST_ASSERT_TRUE(batches != 0 && batches <= 200u);
+    TEST_ASSERT_EQUAL_UINT32(2u * (16u + batches), n);
+    for (uint32_t b = 0; b < 16u + batches; b++) {
+        const struct bench_user_stamp *begin = &s[2u * b], *end = begin + 1;
+        const uint64_t t = end->taken - begin->taken;
+        check_stamp(begin, UB_MARK_BEGIN);
+        check_stamp(end, b < 16u ? UB_MARK_END_EMPTY : UB_MARK_END);
+        TEST_ASSERT_TRUE_MESSAGE(begin->after <= end->before, "stamps out of order");
+        TEST_ASSERT_EQUAL_UINT32(b < 16u ? 0u : calls, end->calls - begin->calls);
+        if (b < 16u) {
+            empty[b] = t;
+        } else {
+            ticks[b - 16u] = t;
+        }
     }
-    check_work((uint64_t)sys_want[v].hardened * made, sys_want[v].bytes ? made : 0u,
-               (uint64_t)sys_want[v].bytes * made, 0, 0);
+    figures_from(ticks, batches, f);
+    sort(empty, 16);
+    f->stamp_ns = ns_of(empty[8]);
 }
 
-static void test_ubench_limit_is_on_the_whole_mean(void)
+/* The last run made this variant's calls, each with all its steps, and no
+ * other call than the time stamps and the one that ends it. */
+static void check_syscall_run(uint32_t v, uint32_t cpu, uint32_t calls,
+                              uint32_t batches, struct figures *f)
 {
-    /* 600.000005 ns prints as 600.0 and is over a limit of 600. */
-    TEST_ASSERT_TRUE(bench_user_mean_within(600u * 200000ull, 200000, 600));
-    TEST_ASSERT_FALSE(bench_user_mean_within(600u * 200000ull + 1u, 200000, 600));
+    const uint32_t made = calls * batches;
+    const struct call_count c[] = {
+        { sys_want[v].nr, made },
+        { SYS_UB_MARK, 2u * (16u + batches) },
+        { SYS_UB_DONE, 1 },
+    };
+    check_calls(0, cpu, c, 3);
+    check_calls_none(1);
+    check_work((uint64_t)sys_want[v].hardened * made, sys_want[v].bytes ? made : 0u,
+               (uint64_t)sys_want[v].bytes * made, 0, 0);
+    /* Every word, not only the two that the program itself checks. */
+    TEST_ASSERT_EQUAL_UINT64((uint64_t)sys_want[v].bytes / 8u * made,
+                             bench_user_work_done().planned_right);
+    check_batch_stamps(calls, batches, f);
+}
+
+/* The result agrees with the figures worked out from the stamps. */
+static void check_stats(const struct figures *f, uint64_t total_ns,
+                        const struct bench_lat_stats *lat)
+{
+    TEST_ASSERT_EQUAL_UINT64(f->total_ns, total_ns);
+    TEST_ASSERT_EQUAL_UINT64(f->min_ns, lat->min_ns);
+    TEST_ASSERT_EQUAL_UINT64(f->p50_ns, lat->p50_ns);
+    TEST_ASSERT_EQUAL_UINT64(f->p99_ns, lat->p99_ns);
+    TEST_ASSERT_EQUAL_UINT64(f->max_ns, lat->max_ns);
 }
 
 static void test_ubench_syscall_makes_every_call(void)
@@ -291,13 +425,13 @@ static void test_ubench_syscall_makes_every_call(void)
         TEST_ASSERT_EQUAL_UINT64(0u, r.bad_returns);
         TEST_ASSERT_EQUAL_UINT32(0u, r.wrong_cpu);
         check_ssb(r.ssb_kernel, r.ssb_el0);
-        TEST_ASSERT_TRUE(r.mean_ns_x10 > 0);
-        TEST_ASSERT_TRUE(r.stamp_ns > 0);
-        TEST_ASSERT_TRUE(r.batch.min_ns <= r.batch.p50_ns);
-        TEST_ASSERT_TRUE(r.batch.p50_ns <= r.batch.max_ns);
-        check_mean(r.mean_ns_x10, calls, &r.batch);
         TEST_ASSERT_EQUAL_UINT32(ROUNDS, r.bhb_rounds);     /* as printed */
-        check_syscalls_made(v, 500u, batches);
+        struct figures f = {0};
+        check_syscall_run(v, bench_cpu(), calls, batches, &f);
+        check_stats(&f, r.total_ns, &r.batch);
+        TEST_ASSERT_EQUAL_UINT64(f.total_ns * 10u / 500u, r.mean_ns_x10);
+        TEST_ASSERT_EQUAL_UINT64(f.stamp_ns, r.stamp_ns);
+        TEST_ASSERT_TRUE(r.mean_ns_x10 > 0);
     }
 }
 
@@ -321,11 +455,11 @@ static void check_ipc(uint32_t server_cpu)
         TEST_ASSERT_EQUAL_UINT32(calls, r.server_received);
         TEST_ASSERT_EQUAL_INT64(0, r.status[0]);
         TEST_ASSERT_EQUAL_INT64(0, r.status[1]);
+        struct figures f = {0};
+        check_ipc_run(mode, sizes[i / modes], bench_cpu(), server_cpu, 40, &f);
+        check_stats(&f, r.total_ns, &r.lat);
+        TEST_ASSERT_EQUAL_UINT64(f.total_ns * 10u / 40u, r.mean_ns_x10);
         TEST_ASSERT_TRUE(r.mean_ns_x10 > 0);
-        TEST_ASSERT_TRUE(r.lat.min_ns <= r.lat.p50_ns);
-        TEST_ASSERT_TRUE(r.lat.p50_ns <= r.lat.max_ns);
-        check_mean(r.mean_ns_x10, 1, &r.lat);
-        check_calls_per_trip(mode, calls, sizes[i / modes]);
         if (server_cpu == bench_cpu()) {
             TEST_ASSERT_TRUE_MESSAGE(r.switches[0] >= calls && r.switches[1] >= calls,
                                      "the two tasks did not take turns");
@@ -633,10 +767,8 @@ static int run_verb(int argc, const char *a1, const char *a2, const char *a3,
     return cmd_ubench(argc, argv);
 }
 
-static void test_ubench_verb(void)
+static void check_verb_refuses(void)
 {
-    TEST_ASSERT_EQUAL_INT(0, run_verb(4, "syscall", "0", "20", NULL));
-    TEST_ASSERT_EQUAL_INT(0, run_verb(5, "ipc", "same", "20", "64"));
     TEST_ASSERT_EQUAL_INT(1, run_verb(2, "nonsense", NULL, NULL, NULL));
     TEST_ASSERT_EQUAL_INT(1, run_verb(3, "syscall", "99", NULL, NULL));
     TEST_ASSERT_EQUAL_INT(1, run_verb(4, "syscall", "0", "0", NULL));
@@ -645,11 +777,12 @@ static void test_ubench_verb(void)
     TEST_ASSERT_EQUAL_INT(1, run_verb(5, "ipc", "same", "20", "264"));
 }
 
-/* ---- Verdict lines ---- */
+/* ---- What the command prints ---- */
 
 static struct {
-    char   buf[6144];
+    char   buf[8192];
     size_t len;
+    char  *next;        /* the first line not compared yet */
 } out;
 
 static int out_read(struct shell_io *io)
@@ -678,10 +811,10 @@ static bool out_is_open(struct shell_io *io)
     return true;
 }
 
-/* run_verb() with its output in `out`. */
-static int run_verb_captured(int argc, const char *a1, const char *a2, const char *a3)
+/* From here to capture_end(), what this task prints goes to `out`. */
+static struct shell_session *capture_begin(void)
 {
-    struct shell_io io;
+    static struct shell_io io;
     memset(&io, 0, sizeof(io));
     io.read_char = out_read;
     io.try_read_char = out_read;
@@ -690,18 +823,58 @@ static int run_verb_captured(int argc, const char *a1, const char *a2, const cha
     io.close = out_nothing;
     io.is_open = out_is_open;
     memset(&out, 0, sizeof(out));
+    out.next = out.buf;
     struct shell_session *s = shell_session_alloc();
-    if (!s) {
-        return -1;
+    if (s) {
+        s->io = &io;
+        shell_session_bind(task_current(), s);
     }
-    s->io = &io;
-    shell_session_bind(task_current(), s);
-    const int rc = run_verb(argc, a1, a2, a3, NULL);
+    return s;
+}
+
+static void capture_end(struct shell_session *s)
+{
     shell_session_unbind(task_current());
     s->io = NULL;
     shell_session_free(s);
-    return rc;
 }
+
+/* The rest of the next line of `out`, without its "\r\n", if it begins with
+ * `start`. Otherwise shows both and returns NULL. */
+static const char *line_after(const char *start)
+{
+    char *line = out.next;
+    char *end = line;
+    while (*end != '\0' && *end != '\n') {
+        end++;
+    }
+    if (*end == '\n' && end > line && end[-1] == '\r') {
+        out.next = end + 1;
+        end[-1] = '\0';
+        if (strncmp(line, start, strlen(start)) == 0) {
+            return line + strlen(start);
+        }
+    }
+    uart_printf("[ubench] printed:  \"%s\"\n         expected: \"%s\"\n", line, start);
+    return NULL;
+}
+
+/* The next line begins with this; *rest is what follows. */
+#define EXPECT_START(rest, ...) \
+    do { \
+        static char want_[256]; \
+        (void)uart_snprintf(want_, sizeof(want_), __VA_ARGS__); \
+        (rest) = line_after(want_); \
+        TEST_ASSERT_NOT_NULL(rest); \
+    } while (0)
+
+/* The next line is this. */
+#define EXPECT_LINE(...) \
+    do { \
+        const char *rest_; \
+        EXPECT_START(rest_, __VA_ARGS__); \
+        TEST_ASSERT_EQUAL_STRING("", rest_); \
+    } while (0)
 
 /* The unsigned number at p, and where it ends. */
 static uint64_t number_at(const char *p, const char **end)
@@ -714,63 +887,292 @@ static uint64_t number_at(const char *p, const char **end)
     return v;
 }
 
-/* The figure lines `labels`, in this order and no others, are each followed
- * by a verdict with this limit that agrees with the mean printed above it. */
-static void check_verdicts(const char *const *labels, uint32_t n, uint64_t limit)
+/* The runs a command has to make, one for each line with a figure, in the
+ * order of the lines. Each run is checked against its entry as it ends, and
+ * leaves the figures that its line has to show. */
+struct want_run {
+    bool     ipc;
+    uint32_t which;             /* enum bench_user_variant or bench_user_ipc_mode */
+    uint32_t bytes;             /* round trips */
+    uint32_t cpu, server_cpu;
+    uint32_t count;             /* calls per batch, or timed round trips */
+    struct figures f;
+};
+
+static struct {
+    struct want_run run[24];
+    uint32_t n;
+    uint32_t made;              /* runs that have ended */
+    uint32_t shown;             /* lines compared */
+} verb;
+
+static void note_run(void)
 {
-    static const char rule[] = "    [stop rule] limit ";
-    const char *figure = NULL;
-    uint32_t seen = 0;
-    for (char *line = out.buf; *line != '\0';) {
-        char *next = line;
-        while (*next != '\0' && *next != '\n') {
-            next++;
-        }
-        if (*next == '\n') {
-            *next++ = '\0';
-        }
-        if (strncmp(line, rule, sizeof(rule) - 1u) != 0) {
-            figure = line;
-            line = next;
-            continue;
-        }
-        TEST_ASSERT_TRUE_MESSAGE(seen < n, "more [stop rule] lines than expected");
-        TEST_ASSERT_NOT_NULL(figure);
-        TEST_ASSERT_TRUE_MESSAGE(strncmp(figure, labels[seen], strlen(labels[seen])) == 0,
-                                 figure);
-        const char *p;
-        TEST_ASSERT_EQUAL_UINT64(limit, number_at(line + sizeof(rule) - 1u, &p));
-        const bool within = strncmp(p, " ns: within", 11) == 0;
-        TEST_ASSERT_TRUE_MESSAGE(within || strncmp(p, " ns: OVER", 9) == 0, line);
-        const char *mean = strstr(figure, "mean ");
-        TEST_ASSERT_NOT_NULL(mean);
-        const uint64_t whole = number_at(mean + 5, &p);
-        TEST_ASSERT_TRUE_MESSAGE(within ? whole <= limit : whole >= limit, line);
-        seen++;
-        line = next;
+    TEST_ASSERT_TRUE_MESSAGE(verb.made < verb.n, "more runs than expected");
+    struct want_run *w = &verb.run[verb.made++];
+    if (w->ipc) {
+        check_ipc_run((enum bench_user_ipc_mode)w->which, w->bytes, w->cpu,
+                      w->server_cpu, w->count, &w->f);
+    } else {
+        check_syscall_run(w->which, w->cpu, w->count, 200, &w->f);
     }
-    TEST_ASSERT_EQUAL_UINT32(n, seen);
 }
 
-/* ADR 0019's stop rule: 0.6 us for the two calls with a handle, 4 us for a
- * same-CPU round trip with `receive` and `reply` at every size. */
-static void test_ubench_stop_rule_lines(void)
+/* A verdict is on the run just made: all its time, and all its figures. */
+static void note_verdict(uint64_t total_ns, uint64_t n)
 {
-    static const char *const calls[] = {
-        "  + handle, 16 bytes in ", "  + handle, 256 bytes in ",
+    TEST_ASSERT_TRUE(verb.made > 0);
+    const struct want_run *w = &verb.run[verb.made - 1u];
+    TEST_ASSERT_EQUAL_UINT64(w->f.total_ns, total_ns);
+    TEST_ASSERT_EQUAL_UINT64(w->ipc ? w->count : w->count * 200u, n);
+}
+
+static void want_syscalls(uint32_t cpu, uint32_t calls)
+{
+    static const uint32_t order[] = {
+        BENCH_USER_NULL, BENCH_USER_NULL_BHB, BENCH_USER_PLANNED_16,
+        BENCH_USER_PLANNED_256, BENCH_USER_YIELD,
     };
-    static const char *const trips[] = {
-        "    8 bytes, receive + reply ", "   64 bytes, receive + reply ",
-        "  256 bytes, receive + reply ",
-    };
-    TEST_ASSERT_EQUAL_INT(0, run_verb_captured(4, "syscall", "0", "20"));
-    check_verdicts(calls, 2, 600);
-    TEST_ASSERT_EQUAL_INT(0, run_verb_captured(4, "ipc", "same", "20"));
-    check_verdicts(trips, 3, 4000);
-    if (cpu_count > 1) {
-        TEST_ASSERT_EQUAL_INT(0, run_verb_captured(4, "ipc", "cross", "20"));
-        check_verdicts(NULL, 0, 0);
+    for (uint32_t i = 0; i < 5; i++) {
+        verb.run[verb.n++] = (struct want_run){
+            .which = order[i], .cpu = cpu, .count = calls };
     }
+}
+
+static void want_trips(uint32_t client, uint32_t server, uint32_t trips, uint32_t bytes)
+{
+    static const uint32_t order[] = {
+        BENCH_USER_IPC_SEPARATE, BENCH_USER_IPC_COMBINED, BENCH_USER_IPC_PLAIN,
+    };
+    for (uint32_t i = 0; i < 3; i++) {
+        verb.run[verb.n++] = (struct want_run){
+            .ipc = true, .which = order[i], .bytes = bytes, .cpu = client,
+            .server_cpu = server, .count = trips };
+    }
+}
+
+/* A number of tenths as "%lu.%lu" takes it. */
+#define TENTHS(x10)     (unsigned long)((x10) / 10u), (unsigned long)((x10) % 10u)
+
+static void expect_rule(void)
+{
+    const char *rest;
+    EXPECT_LINE("Lines marked [stop rule] decide ADR 0019's stage 1: every mean must be"
+                " within its limit.");
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    EXPECT_START(rest, "They count only under `clocks fixed` ");
+#elif defined(PLATFORM_RASPI5)
+    EXPECT_START(rest, "They count at the Pi 5's idle clock, 1500 MHz");
+#else
+    EXPECT_START(rest, "On this platform they decide nothing");
+#endif
+}
+
+/* The speed is bench_cpu_mhz()'s, which test_bench_kernel.c tests. */
+static void expect_cpu(uint32_t cpu)
+{
+    const char *rest;
+    char period[64];
+    EXPECT_START(rest, "  CPU %lu runs at ", (unsigned long)cpu);
+    (void)number_at(rest, &rest);
+    (void)uart_snprintf(period, sizeof(period), " MHz; counter period %lu ns",
+                        (unsigned long)(1000000000u / counter_hz()));
+    TEST_ASSERT_EQUAL_STRING(period, rest);
+}
+
+static void expect_ssb(uint32_t cpu)
+{
+    const char *rest;
+    EXPECT_START(rest, "  CPU %lu speculative store bypass: ", (unsigned long)cpu);
+#if !defined(PLATFORM_JETSON_ORIN_NANO) && !defined(PLATFORM_RASPI5)
+    TEST_ASSERT_EQUAL_STRING("off (SSBS=0) in the kernel, off (SSBS=0) at EL0", rest);
+#endif
+}
+
+static void expect_verdict(const struct want_run *w, uint64_t figures, uint64_t limit)
+{
+    EXPECT_LINE("    [stop rule] limit %lu ns: %s", (unsigned long)limit,
+                w->f.total_ns <= figures * limit ? "within" : "OVER");
+}
+
+/* ADR 0019's stop rule: 0.6 us for each of the two calls with a handle. */
+static void expect_syscalls(uint32_t cpu, uint32_t calls)
+{
+    EXPECT_LINE("System call from EL0 and back, %lu calls per batch, 200 batches,"
+                " ns per call:", (unsigned long)calls);
+    expect_cpu(cpu);
+    for (uint32_t i = 0; i < 5; i++) {
+        const struct want_run *w = &verb.run[verb.shown++];
+        const struct figures *f = &w->f;
+        const uint64_t all = calls * 200u;
+        EXPECT_LINE("%s%lu.%lu  min %lu.%lu  p50 %lu.%lu  p99 %lu.%lu  max %lu.%lu"
+                    "  stamping +%lu.%lu  (%lu calls)", sys_want[w->which].line,
+                    TENTHS(f->total_ns * 10u / all), TENTHS(f->min_ns * 10u / calls),
+                    TENTHS(f->p50_ns * 10u / calls), TENTHS(f->p99_ns * 10u / calls),
+                    TENTHS(f->max_ns * 10u / calls),
+                    TENTHS((f->stamp_ns * 10u + calls - 1u) / calls), (unsigned long)all);
+        if (i == 0) {
+            expect_ssb(cpu);
+        } else if (i == 1) {
+            EXPECT_LINE("    (history loop: %lu rounds, dsb nsh, isb; in every line below"
+                        " but SYS_YIELD)", (unsigned long)ROUNDS);
+        } else if (i == 2 || i == 3) {
+            expect_verdict(w, all, 600);
+        }
+    }
+}
+
+/* And 4 us for a round trip on one CPU with `receive` and `reply`, at every
+ * size. */
+static void expect_trips(uint32_t client, uint32_t server, uint32_t trips, uint32_t lines)
+{
+    static const char *const how[] = {
+        "receive + reply   mean ", "reply_wait        mean ", "reply_wait, plain mean ",
+    };
+    EXPECT_LINE("Round trip between two EL0 tasks, client CPU %lu, server CPU %lu, %lu"
+                " round trips, ns:", (unsigned long)client, (unsigned long)server,
+                (unsigned long)trips);
+    expect_cpu(client);
+    if (server != client) {
+        expect_cpu(server);
+    }
+    EXPECT_LINE("  receive + reply: the server's calls as planned, three system calls a"
+                " trip.");
+    EXPECT_LINE("  reply_wait: both in one, two a trip; plain: and nothing hardened. To"
+                " compare.");
+    for (uint32_t i = 0; i < lines; i++) {
+        const struct want_run *w = &verb.run[verb.shown++];
+        const struct figures *f = &w->f;
+        const char *rest;
+        EXPECT_START(rest, "  %3lu bytes, %s%lu.%lu  min %lu  p50 %lu  p99 %lu  max %lu"
+                     "  (n=%lu, switched in ", (unsigned long)w->bytes, how[i % 3u],
+                     TENTHS(f->total_ns * 10u / trips), (unsigned long)f->min_ns,
+                     (unsigned long)f->p50_ns, (unsigned long)f->p99_ns,
+                     (unsigned long)f->max_ns, (unsigned long)trips);
+        const uint64_t client_in = number_at(rest, &rest);
+        TEST_ASSERT_EQUAL_INT('/', *rest);
+        const uint64_t server_in = number_at(rest + 1, &rest);
+        TEST_ASSERT_EQUAL_STRING(")", rest);
+        if (server == client) {
+            TEST_ASSERT_TRUE(client_in >= 32u + trips + 1u);
+            TEST_ASSERT_TRUE(server_in >= 32u + trips + 1u);
+            if (i % 3u == 0) {
+                expect_verdict(w, trips, 4000);
+            }
+        }
+    }
+    expect_ssb(client);
+    if (server != client) {
+        expect_ssb(server);
+    }
+}
+
+/* Runs the command, which has to make exactly the runs in `verb`. */
+static void run_wanted(int argc, const char *a1, const char *a2, const char *a3,
+                       const char *a4)
+{
+    struct shell_session *s = capture_begin();
+    TEST_ASSERT_NOT_NULL(s);
+    bench_user_test_run_done = note_run;
+    bench_user_test_on_verdict = note_verdict;
+    const int rc = run_verb(argc, a1, a2, a3, a4);
+    bench_user_test_run_done = NULL;
+    bench_user_test_on_verdict = NULL;
+    capture_end(s);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_UINT32(verb.n, verb.made);
+}
+
+static void expect_end(void)
+{
+    TEST_ASSERT_EQUAL_STRING("", out.next);
+    TEST_ASSERT_EQUAL_UINT32(verb.n, verb.shown);
+}
+
+/* Every line of `ubench`, against what the run under it did. */
+static void test_ubench_prints_what_ran(void)
+{
+    if (cpu_count < 3) {
+        TEST_IGNORE_MESSAGE("needs 3 CPUs");
+    }
+    static const uint32_t sizes[] = { 8, 64, 256 };
+    memset(&verb, 0, sizeof(verb));
+    want_syscalls(1, 150);
+    for (uint32_t i = 0; i < 3; i++) {
+        want_trips(1, 1, 150, sizes[i]);
+    }
+    for (uint32_t i = 0; i < 3; i++) {
+        want_trips(1, 2, 150, sizes[i]);
+    }
+    bench_user_test_default = 150;
+    run_wanted(1, NULL, NULL, NULL, NULL);
+    bench_user_test_default = 0;
+    expect_rule();
+    expect_syscalls(1, 150);
+    expect_trips(1, 1, 150, 9);
+    expect_trips(1, 2, 150, 9);
+    expect_end();
+}
+
+static void test_ubench_arguments_choose_what_runs(void)
+{
+    check_verb_refuses();
+
+    memset(&verb, 0, sizeof(verb));
+    want_syscalls(0, 20);
+    run_wanted(4, "syscall", "0", "20", NULL);
+    expect_rule();
+    expect_syscalls(0, 20);
+    expect_end();
+
+    memset(&verb, 0, sizeof(verb));
+    want_trips(bench_cpu(), bench_cpu(), 30, 40);
+    run_wanted(5, "ipc", "same", "30", "40");
+    expect_rule();
+    expect_trips(bench_cpu(), bench_cpu(), 30, 3);
+    expect_end();
+
+    if (cpu_count > 2) {
+        memset(&verb, 0, sizeof(verb));
+        want_trips(1, 2, 30, 256);
+        run_wanted(5, "ipc", "cross", "30", "256");
+        expect_trips(1, 2, 30, 3);
+        expect_end();
+    }
+}
+
+/* Just below, at and just above each limit, for one figure and for the mean
+ * of many: 600.000005 ns prints as 600.0 and is over a limit of 600. */
+static void test_ubench_verdict_at_the_limit(void)
+{
+    static const struct {
+        uint64_t total_ns, n;
+        uint32_t limit;
+        const char *line;
+    } c[] = {
+        {       599,      1,  600, "    [stop rule] limit 600 ns: within" },
+        {       600,      1,  600, "    [stop rule] limit 600 ns: within" },
+        {       601,      1,  600, "    [stop rule] limit 600 ns: OVER" },
+        { 119999999, 200000,  600, "    [stop rule] limit 600 ns: within" },
+        { 120000000, 200000,  600, "    [stop rule] limit 600 ns: within" },
+        { 120000001, 200000,  600, "    [stop rule] limit 600 ns: OVER" },
+        {      3999,      1, 4000, "    [stop rule] limit 4000 ns: within" },
+        {      4000,      1, 4000, "    [stop rule] limit 4000 ns: within" },
+        {      4001,      1, 4000, "    [stop rule] limit 4000 ns: OVER" },
+        {   3999999,   1000, 4000, "    [stop rule] limit 4000 ns: within" },
+        {   4000000,   1000, 4000, "    [stop rule] limit 4000 ns: within" },
+        {   4000001,   1000, 4000, "    [stop rule] limit 4000 ns: OVER" },
+    };
+    struct shell_session *s = capture_begin();
+    TEST_ASSERT_NOT_NULL(s);
+    for (uint32_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        bench_user_test_verdict(c[i].total_ns, c[i].n, c[i].limit);
+    }
+    capture_end(s);
+    for (uint32_t i = 0; i < sizeof(c) / sizeof(c[0]); i++) {
+        EXPECT_LINE("%s", c[i].line);
+    }
+    TEST_ASSERT_EQUAL_STRING("", out.next);
 }
 
 int test_suite_bench_user(void)
@@ -781,7 +1183,6 @@ int test_suite_bench_user(void)
     RUN_TEST(test_ubench_syscall_makes_every_call);
     RUN_TEST(test_ubench_ipc_same_cpu);
     RUN_TEST(test_ubench_ipc_cross_cpu);
-    RUN_TEST(test_ubench_limit_is_on_the_whole_mean);
     RUN_TEST(test_ubench_rejects_bad_args);
     RUN_TEST(test_ubench_calls_refuse_bad_arguments);
     RUN_TEST(test_ubench_calls_refuse_other_tasks);
@@ -791,8 +1192,9 @@ int test_suite_bench_user(void)
     RUN_TEST(test_ubench_second_run_is_busy);
     RUN_TEST(test_ubench_killed_caller_cleans_up);
     RUN_TEST(test_ubench_repeated_runs_leak_nothing);
-    RUN_TEST(test_ubench_verb);
-    RUN_TEST(test_ubench_stop_rule_lines);
+    RUN_TEST(test_ubench_prints_what_ran);
+    RUN_TEST(test_ubench_arguments_choose_what_runs);
+    RUN_TEST(test_ubench_verdict_at_the_limit);
 
     return UnityEnd();
 }

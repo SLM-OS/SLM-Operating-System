@@ -55,7 +55,7 @@ void user_bench_syscall_main(void *arg)
     uint64_t bad = 0;
 
     for (uint32_t w = 0; w < UB_MSG_WORDS; w++) {
-        buf[w] = UB_PATTERN(7, w);
+        buf[w] = UB_PATTERN(UB_SYSCALL_I, w);
     }
     /* The handler returns first word ^ last word of what it copied. */
     const int64_t expect = len ? (int64_t)(buf[0] ^ buf[len / 8u - 1u]) : 0;
