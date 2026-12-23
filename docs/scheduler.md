@@ -1102,11 +1102,13 @@ moves or one on no queue (#1241). For a READY task that is on no queue
 (another mover's dequeue done, its enqueue not yet) it writes nothing and
 returns 1, "not moved"; `sched_set_task_affinity` retries for up to
 `SCHED_AFFINITY_TRANSIT_US` (100 ms) so a pinned task does not stay where
-a thief put it, and returns 1 if the task was still in transit then. A
-READY task on no queue with `in_transit` clear is held by its owner (created
-and not queued yet, or removed by it): `sched_set_task_affinity` records the
-affinity and returns 0 at once, since the owner's enqueue places the task by
-it (`test_set_affinity_updates_field`).
+a thief put it, and returns 1 if the task was still in transit then. The
+last attempt starts after the 100 ms, so a caller that was itself held up
+does not give up on a task that has landed meanwhile (#1731). A READY task
+on no queue with `in_transit` clear is held by its owner (created and not
+queued yet, or removed by it): `sched_set_task_affinity` records the affinity
+and returns 0 at once, since the owner's enqueue places the task by it
+(`test_set_affinity_updates_field`).
 When the snapshot already names the target CPU, the migration reads
 `in_transit` (acquire) before it re-reads `assigned_cpu`: a mover landing the
 task elsewhere writes `assigned_cpu` and then clears the flag with release,
