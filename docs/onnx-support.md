@@ -36,7 +36,7 @@ the graph, which is why the limits below are small.
 | Relu | runs | |
 | Softmax | runs | Along the last axis. |
 | Reshape | runs | Target shape from an int64 initializer (see [Reshape targets](#reshape-targets)). |
-| Flatten | runs | To `[first dimension, rest]`. A tensor without elements is refused (see [Reshape targets](#reshape-targets)). |
+| Flatten | runs | To `[first dimension, rest]`. A first dimension of 0 is refused (see [Reshape targets](#reshape-targets)). |
 | Conv | runs | 2-D, NCHW. `strides`, `pads`, `auto_pad` honoured (see [Conv / MaxPool attributes](#conv--maxpool-attributes)). |
 | MaxPool | runs | 2-D. `kernel_shape` and `strides` honoured; a node with neither runs as 2x2 / stride 2. |
 | Shape, Constant, Cast, Unsqueeze | skipped | No work at run time; their values must already be in the weight table. |
@@ -81,20 +81,29 @@ broadcast, including an equal element count in another shape (`[2, 3] + [3,
 
 The target follows the ONNX rules: `0` copies the input's dimension at the same
 place, and one `-1` is inferred. The `allowzero` attribute is ignored. The
-inference fails (`ShapeMismatch`, `ShapeOverflow` or `UnsupportedOp`) when the
-target is not INT64, has more than 8 dimensions, more than one `-1`, a `-1` that
-does not divide evenly, a `0` beyond the input's dimensions, another negative
-value, or a dimension or product that is too large (#1727).
+inference fails when the target is not INT64 (`ShapeMismatch`), or has another
+negative value or a dimension or product that is too large (`ShapeOverflow`)
+(#1727).
 
-In two cases the engine flattens to `[first dimension, rest]` instead: the
-target is not bound (no second input, or no data the parser can read), or it is
-valid but holds another element count. The second lets a model whose target has
-the batch size written in run with a larger batch.
+The engine is more lenient than ONNX, which requires the target to hold exactly
+the input's elements. It flattens to `[first dimension, rest]` instead of
+failing when:
 
-Reshape and Flatten refuse a tensor without elements (`ShapeMismatch`), and with
-it every scalar: the engine counts no elements in a tensor without dimensions.
-Before #1727 a scalar reshaped to `[-1, 5]` became `[0, 5]`, and Flatten divided
-by that 0 and halted the kernel.
+- the target holds another element count,
+- its `-1` does not divide evenly,
+- it has no dimensions or more than 8, or
+- it is not bound (no second input, or no data the parser can read).
+
+The first two let a model whose target was written for one batch size run with
+another. Two more targets that ONNX forbids are accepted: a `0` beyond the
+input's dimensions counts as 1, and of several `-1` the last is inferred and the
+others count as 1.
+
+The engine counts no elements in a tensor without dimensions, so a scalar
+reshaped or flattened gives a tensor without elements, not one value as in ONNX.
+Flatten refuses a tensor whose first dimension is 0 (`ShapeMismatch`). Before
+#1727 a scalar reshaped to `[-1, 5]` became `[0, 5]`, and Flatten divided by that
+0 and halted the kernel.
 
 ---
 
