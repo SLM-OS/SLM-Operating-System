@@ -180,7 +180,7 @@ board.
 | `write <path> <content>` | All | Write a file, replacing it. Up to 4095 bytes; `\n`, `\t`, `\xNN` and similar escapes work |
 | `xget-bin <path> [skip]` | All | Binary download (see [File transfer](#file-transfer)) |
 | `xput ...` | All | Framed upload |
-| `xput-bin <path> <total>` | All | Binary upload |
+| `xput-bin <path> <total> [<have> <checksum>]` | All | Binary upload |
 
 Commands that write work only inside a LittleFS mount, which means
 `/mnt/files`. On the Pi 5 that volume is on the SD card and a closed file
@@ -436,7 +436,7 @@ Details: [`components.md`](components.md).
 | `scripts/tools/slm-put.py` | Upload from the host; drives the commands below ([`deploy/slm-put.md`](deploy/slm-put.md)) |
 | `scripts/tools/slm-modelctl.py` | Upload and activate policy models ([`deploy/slm-modelctl.md`](deploy/slm-modelctl.md)) |
 | `xput begin\|resume\|chunk\|status\|finish\|abort` | Framed, checked upload on any session, the serial console included |
-| `xput-bin <path> <total>` | Raw upload. The board answers `XPUT-BIN ready offset=<n>`, the host sends the bytes with each 0xFF doubled, and the board ends with `XPUT-BIN done`. A partial file is resumed. One upload at a time |
+| `xput-bin <path> <total> [<have> <checksum>]` | Raw upload. The board answers `XPUT-BIN ready offset=<n>`, the host sends the bytes from `<n>` on with each 0xFF doubled, and the board ends with `XPUT-BIN done`. The bytes go to `<path>.xput-tmp`, which replaces `<path>` when all have arrived; the mount needs room for both. One upload at a time |
 | `xget-bin <path> [skip]` | Raw download, on network sessions only |
 | `put` | Small files as hex |
 | `http get` | The board downloads a file itself |
@@ -445,9 +445,20 @@ A command that writes a file reports success only after the file is closed,
 because LittleFS writes the end of it then (#1579). If the card refuses that,
 the command prints `Not saved, closing the file failed` and returns an error;
 the file then usually holds what it held before. A failed `xput finish` ends the
-upload session; `xput resume` or `begin` starts a new one. `xput-bin` ends with
-`XPUT-BIN err received=<n> reason=close`, where `<n>` counts only the bytes that
-were there before the upload.
+upload session; `xput resume` or `begin` starts a new one.
+
+`xput-bin` ends a failed upload with `XPUT-BIN err received=<n> reason=<why>`.
+`<path>` then still holds the old file, or none if there was none. After a lost
+connection (`closed`, `stall`), `<path>.xput-tmp` keeps the `<n>` bytes that
+arrived. After a refused write (`write`, a full card for example; `close`,
+`rename`) it is removed and `<n>` is 0.
+
+An upload goes on from `<path>.xput-tmp` only if the command names its size
+(`<have>`) and the FNV-1a checksum of that many bytes, in decimal, and both
+match. Otherwise the board answers `offset=0` and starts over (#1706). A
+`.xput-tmp` file that no later upload picks up stays until `rm`. The name
+`<path>.xput-tmp` is reserved for uploads: any file there is replaced, and a
+directory there makes the upload fail.
 
 ### gpu (ARM64)
 
@@ -752,7 +763,8 @@ A plain `nc` client shows the 12 negotiation bytes as garbage and then works.
 
 A command whose table entry has `mutates = true` (marked † above) runs under one
 priority-inheriting mutex, so two sessions cannot change global state at the
-same time. Other commands do not wait for it.
+same time. Other commands do not wait for it: two sessions can run `write`,
+`append`, `put` or `xput` at once, each with a buffer of its own (#1703).
 
 The lock is released while a command waits for input (`slm stream`, `slm xload`,
 `slm.read_line()` under `lua-admin`), so another session's command can run

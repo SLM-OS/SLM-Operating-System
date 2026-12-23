@@ -1,0 +1,1026 @@
+===== 2026-12-22T15:24:51.104Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222134350, sha 66006021-dirty)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end 2026-12-22T15:24:51.107Z
+===== 2026-12-22T15:24:51.107Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b69680 val[0]=0x3a1
+    0       929     90131  128817        46033
+    1       948      1929      42        44651
+    2       948      1927      36        44652
+    3       948      1923      32        44650
+    4       948      1920      24        44651
+    5       948      1930      37        44655
+  timer_handler_count: 4863
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0     48008         2        20    240002         0
+    1      1914         6         6      9039         0
+    2      1914         2         6      8616         0
+    3      1910         3        14      9491         0
+    4      1906         2        13      9507         0
+    5      1913         4        14      9527         0
+  CPU 0 TTBR0: 0x80b37000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end 2026-12-22T15:24:51.152Z
+===== 2026-12-22T15:24:51.152Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-22T15:24:51.167Z
+===== 2026-12-22T15:24:51.167Z cmd: thermal
+thermal
+thermal (C): cpu=44.3 gpu=45.6 soc0=44.4 soc1=43.6 soc2=44.2 tj=45.7
+slmos> 
+===== end 2026-12-22T15:24:51.170Z
+===== 2026-12-22T15:24:51.373Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 351 ms
+slmos> 
+===== end 2026-12-22T15:24:51.747Z
+===== 2026-12-22T15:24:51.747Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end 2026-12-22T15:24:51.945Z
+===== 2026-12-22T15:24:52.016Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:24:52.033Z
+===== 2026-12-22T15:24:52.033Z cmd: thermal
+thermal
+thermal (C): cpu=44.3 gpu=45.8 soc0=44.6 soc1=43.7 soc2=44.2 tj=45.8
+slmos> 
+===== end 2026-12-22T15:24:52.035Z
+===== 2026-12-22T15:24:52.036Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=78 ms  decode=53.455 tok/s  total=4848 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:24:56.896Z
+===== 2026-12-22T15:24:56.896Z cmd: thermal
+thermal
+thermal (C): cpu=46.9 gpu=50.1 soc0=46.2 soc1=45.0 soc2=46.8 tj=50.1
+slmos> 
+===== end 2026-12-22T15:24:56.898Z
+===== 2026-12-22T15:24:56.968Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:24:56.984Z
+===== 2026-12-22T15:24:56.985Z cmd: thermal
+thermal
+thermal (C): cpu=46.6 gpu=49.0 soc0=46.3 soc1=45.1 soc2=46.6 tj=49.0
+slmos> 
+===== end 2026-12-22T15:24:56.987Z
+===== 2026-12-22T15:24:56.987Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.439 tok/s  total=4849 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:25:01.840Z
+===== 2026-12-22T15:25:01.840Z cmd: thermal
+thermal
+thermal (C): cpu=48.4 gpu=52.0 soc0=47.5 soc1=46.3 soc2=48.1 tj=52.0
+slmos> 
+===== end 2026-12-22T15:25:01.843Z
+===== 2026-12-22T15:25:01.869Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:01.886Z
+===== 2026-12-22T15:25:01.886Z cmd: thermal
+thermal
+thermal (C): cpu=48.1 gpu=50.7 soc0=47.5 soc1=46.3 soc2=48.0 tj=50.7
+slmos> 
+===== end 2026-12-22T15:25:01.888Z
+===== 2026-12-22T15:25:01.888Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.542 tok/s  total=4840 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:25:06.747Z
+===== 2026-12-22T15:25:06.747Z cmd: thermal
+thermal
+thermal (C): cpu=49.6 gpu=52.5 soc0=48.5 soc1=47.3 soc2=49.3 tj=52.7
+slmos> 
+===== end 2026-12-22T15:25:06.750Z
+===== 2026-12-22T15:25:06.836Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:06.857Z
+===== 2026-12-22T15:25:06.857Z cmd: thermal
+thermal
+thermal (C): cpu=49.2 gpu=51.5 soc0=48.5 soc1=47.4 soc2=49.0 tj=51.5
+slmos> 
+===== end 2026-12-22T15:25:06.860Z
+===== 2026-12-22T15:25:06.860Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.666 tok/s  total=4829 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:25:11.709Z
+===== 2026-12-22T15:25:11.709Z cmd: thermal
+thermal
+thermal (C): cpu=50.5 gpu=54.0 soc0=49.6 soc1=48.4 soc2=50.2 tj=54.0
+slmos> 
+===== end 2026-12-22T15:25:11.712Z
+===== 2026-12-22T15:25:11.738Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:11.757Z
+===== 2026-12-22T15:25:11.757Z cmd: thermal
+thermal
+thermal (C): cpu=50.3 gpu=53.2 soc0=49.6 soc1=48.6 soc2=50.2 tj=53.2
+slmos> 
+===== end 2026-12-22T15:25:11.760Z
+===== 2026-12-22T15:25:11.760Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.656 tok/s  total=4829 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:25:16.608Z
+===== 2026-12-22T15:25:16.608Z cmd: thermal
+thermal
+thermal (C): cpu=51.5 gpu=55.1 soc0=50.6 soc1=49.6 soc2=51.3 tj=55.1
+slmos> 
+===== end 2026-12-22T15:25:16.611Z
+===== 2026-12-22T15:25:16.643Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:16.658Z
+===== 2026-12-22T15:25:16.658Z cmd: thermal
+thermal
+thermal (C): cpu=51.5 gpu=54.4 soc0=50.6 soc1=49.5 soc2=51.3 tj=54.4
+slmos> 
+===== end 2026-12-22T15:25:16.662Z
+===== 2026-12-22T15:25:16.662Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.637 tok/s  total=4831 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:25:21.509Z
+===== 2026-12-22T15:25:21.509Z cmd: thermal
+thermal
+thermal (C): cpu=52.5 gpu=56.0 soc0=51.5 soc1=50.4 soc2=52.3 tj=56.0
+slmos> 
+===== end 2026-12-22T15:25:21.513Z
+===== 2026-12-22T15:25:21.542Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:21.557Z
+===== 2026-12-22T15:25:21.557Z cmd: thermal
+thermal
+thermal (C): cpu=52.5 gpu=55.5 soc0=51.6 soc1=50.5 soc2=52.1 tj=55.5
+slmos> 
+===== end 2026-12-22T15:25:21.559Z
+===== 2026-12-22T15:25:21.559Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=567 ms  decode=53.033 tok/s  total=2698 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-22T15:25:24.262Z
+===== 2026-12-22T15:25:24.262Z cmd: thermal
+thermal
+thermal (C): cpu=53.0 gpu=56.9 soc0=52.1 soc1=51.1 soc2=52.6 tj=56.9
+slmos> 
+===== end 2026-12-22T15:25:24.265Z
+===== 2026-12-22T15:25:24.358Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:24.372Z
+===== 2026-12-22T15:25:24.372Z cmd: thermal
+thermal
+thermal (C): cpu=52.7 gpu=55.5 soc0=52.0 soc1=51.0 soc2=52.5 tj=55.5
+slmos> 
+===== end 2026-12-22T15:25:24.376Z
+===== 2026-12-22T15:25:24.376Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=567 ms  decode=53.103 tok/s  total=2695 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-22T15:25:27.082Z
+===== 2026-12-22T15:25:27.082Z cmd: thermal
+thermal
+thermal (C): cpu=53.3 gpu=56.9 soc0=52.5 soc1=51.5 soc2=53.0 tj=56.9
+slmos> 
+===== end 2026-12-22T15:25:27.085Z
+===== 2026-12-22T15:25:27.165Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:27.178Z
+===== 2026-12-22T15:25:27.178Z cmd: thermal
+thermal
+thermal (C): cpu=53.1 gpu=55.9 soc0=52.4 soc1=51.5 soc2=52.9 tj=55.9
+slmos> 
+===== end 2026-12-22T15:25:27.181Z
+===== 2026-12-22T15:25:27.181Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=567 ms  decode=53.062 tok/s  total=2697 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-22T15:25:29.890Z
+===== 2026-12-22T15:25:29.890Z cmd: thermal
+thermal
+thermal (C): cpu=53.6 gpu=57.4 soc0=53.0 soc1=52.1 soc2=53.5 tj=57.4
+slmos> 
+===== end 2026-12-22T15:25:29.893Z
+===== 2026-12-22T15:25:30.018Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:30.033Z
+===== 2026-12-22T15:25:30.033Z cmd: thermal
+thermal
+thermal (C): cpu=53.3 gpu=56.1 soc0=52.9 soc1=52.1 soc2=53.1 tj=56.1
+slmos> 
+===== end 2026-12-22T15:25:30.035Z
+===== 2026-12-22T15:25:30.035Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=567 ms  decode=53.095 tok/s  total=2695 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-22T15:25:32.749Z
+===== 2026-12-22T15:25:32.749Z cmd: thermal
+thermal
+thermal (C): cpu=53.9 gpu=57.6 soc0=53.2 soc1=52.3 soc2=53.8 tj=57.6
+slmos> 
+===== end 2026-12-22T15:25:32.752Z
+===== 2026-12-22T15:25:32.839Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:32.855Z
+===== 2026-12-22T15:25:32.855Z cmd: thermal
+thermal
+thermal (C): cpu=53.8 gpu=56.5 soc0=53.3 soc1=52.4 soc2=53.6 tj=56.5
+slmos> 
+===== end 2026-12-22T15:25:32.859Z
+===== 2026-12-22T15:25:32.859Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=567 ms  decode=53.081 tok/s  total=2695 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-22T15:25:35.560Z
+===== 2026-12-22T15:25:35.560Z cmd: thermal
+thermal
+thermal (C): cpu=54.3 gpu=58.2 soc0=53.5 soc1=52.9 soc2=54.2 tj=58.2
+slmos> 
+===== end 2026-12-22T15:25:35.562Z
+===== 2026-12-22T15:25:35.588Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:35.605Z
+===== 2026-12-22T15:25:35.605Z cmd: thermal
+thermal
+thermal (C): cpu=54.3 gpu=57.3 soc0=53.6 soc1=52.8 soc2=54.0 tj=57.3
+slmos> 
+===== end 2026-12-22T15:25:35.608Z
+===== 2026-12-22T15:25:35.608Z cmd: @prompt:L512.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status<|im_end|>\n<|im_start|>assistant\n"
+SLM-OS is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs small language models on the CPU and as a GPU command stream on an Ampere GPU. The platform is chosen at build time and has different linker scripts for each platform. Work stealing is enabled for X86_64, RASPI5, and JETSON_ORIN_NANO, and disabled for QEMU_VIRT. The platform abstraction layer is described in docs/platform-abstraction.md.
+[slm] ttft=567 ms  decode=53.095 tok/s  total=2695 ms tokens=113 bytes=490 stop=eos
+slmos> 
+===== end 2026-12-22T15:25:38.319Z
+===== 2026-12-22T15:25:38.319Z cmd: thermal
+thermal
+thermal (C): cpu=54.6 gpu=58.3 soc0=54.0 soc1=53.2 soc2=54.5 tj=58.3
+slmos> 
+===== end 2026-12-22T15:25:38.321Z
+===== 2026-12-22T15:25:38.348Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:38.361Z
+===== 2026-12-22T15:25:38.361Z cmd: thermal
+thermal
+thermal (C): cpu=54.7 gpu=57.5 soc0=54.0 soc1=53.2 soc2=54.5 tj=57.5
+slmos> 
+===== end 2026-12-22T15:25:38.363Z
+===== 2026-12-22T15:25:38.363Z cmd: @prompt:L2048.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: a<|im_end|>\n<|im_start|>assistant\n"
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs on four platforms: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, and X86_64. The platform abstraction layer is described in docs/platform-abstraction.md, and per-platform defaults that change behavior are described in ADRs. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the
+[slm] ttft=2324 ms  decode=50.932 tok/s  total=7331 ms tokens=256 bytes=1265 stop=max
+slmos> 
+===== end 2026-12-22T15:25:45.702Z
+===== 2026-12-22T15:25:45.702Z cmd: thermal
+thermal
+thermal (C): cpu=55.7 gpu=59.5 soc0=54.9 soc1=54.1 soc2=55.5 tj=59.5
+slmos> 
+===== end 2026-12-22T15:25:45.704Z
+===== 2026-12-22T15:25:45.733Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:45.746Z
+===== 2026-12-22T15:25:45.746Z cmd: thermal
+thermal
+thermal (C): cpu=55.5 gpu=58.7 soc0=55.0 soc1=54.2 soc2=55.3 tj=58.7
+slmos> 
+===== end 2026-12-22T15:25:45.748Z
+===== 2026-12-22T15:25:45.748Z cmd: @prompt:L2048.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: a<|im_end|>\n<|im_start|>assistant\n"
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs on four platforms: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, and X86_64. The platform abstraction layer is described in docs/platform-abstraction.md, and per-platform defaults that change behavior are described in ADRs. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the
+[slm] ttft=2324 ms  decode=50.937 tok/s  total=7330 ms tokens=256 bytes=1265 stop=max
+slmos> 
+===== end 2026-12-22T15:25:53.094Z
+===== 2026-12-22T15:25:53.094Z cmd: thermal
+thermal
+thermal (C): cpu=56.6 gpu=59.9 soc0=55.6 soc1=54.9 soc2=56.2 tj=59.9
+slmos> 
+===== end 2026-12-22T15:25:53.096Z
+===== 2026-12-22T15:25:53.123Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:25:53.140Z
+===== 2026-12-22T15:25:53.140Z cmd: thermal
+thermal
+thermal (C): cpu=56.2 gpu=59.5 soc0=55.7 soc1=54.9 soc2=56.1 tj=59.5
+slmos> 
+===== end 2026-12-22T15:25:53.143Z
+===== 2026-12-22T15:25:53.143Z cmd: @prompt:L2048.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: a<|im_end|>\n<|im_start|>assistant\n"
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs on four platforms: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, and X86_64. The platform abstraction layer is described in docs/platform-abstraction.md, and per-platform defaults that change behavior are described in ADRs. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the
+[slm] ttft=2325 ms  decode=50.928 tok/s  total=7332 ms tokens=256 bytes=1265 stop=max
+slmos> 
+===== end 2026-12-22T15:26:00.485Z
+===== 2026-12-22T15:26:00.486Z cmd: thermal
+thermal
+thermal (C): cpu=57.2 gpu=60.9 soc0=56.3 soc1=55.5 soc2=56.9 tj=60.9
+slmos> 
+===== end 2026-12-22T15:26:00.531Z
+===== 2026-12-22T15:26:00.619Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:00.631Z
+===== 2026-12-22T15:26:00.631Z cmd: thermal
+thermal
+thermal (C): cpu=56.8 gpu=59.4 soc0=56.3 soc1=55.6 soc2=56.6 tj=59.4
+slmos> 
+===== end 2026-12-22T15:26:00.635Z
+===== 2026-12-22T15:26:00.635Z cmd: @prompt:L2048.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: a<|im_end|>\n<|im_start|>assistant\n"
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs on four platforms: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, and X86_64. The platform abstraction layer is described in docs/platform-abstraction.md, and per-platform defaults that change behavior are described in ADRs. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the
+[slm] ttft=2325 ms  decode=50.919 tok/s  total=7333 ms tokens=256 bytes=1265 stop=max
+slmos> 
+===== end 2026-12-22T15:26:07.980Z
+===== 2026-12-22T15:26:07.980Z cmd: thermal
+thermal
+thermal (C): cpu=57.6 gpu=61.5 soc0=57.0 soc1=56.2 soc2=57.5 tj=61.3
+slmos> 
+===== end 2026-12-22T15:26:07.983Z
+===== 2026-12-22T15:26:08.069Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:08.082Z
+===== 2026-12-22T15:26:08.082Z cmd: thermal
+thermal
+thermal (C): cpu=57.4 gpu=60.2 soc0=57.0 soc1=56.3 soc2=57.2 tj=60.2
+slmos> 
+===== end 2026-12-22T15:26:08.086Z
+===== 2026-12-22T15:26:08.086Z cmd: @prompt:L2048.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: a<|im_end|>\n<|im_start|>assistant\n"
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs on four platforms: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, and X86_64. The platform abstraction layer is described in docs/platform-abstraction.md, and per-platform defaults that change behavior are described in ADRs. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the
+[slm] ttft=2325 ms  decode=50.910 tok/s  total=7334 ms tokens=256 bytes=1265 stop=max
+slmos> 
+===== end 2026-12-22T15:26:15.443Z
+===== 2026-12-22T15:26:15.443Z cmd: thermal
+thermal
+thermal (C): cpu=58.2 gpu=61.5 soc0=57.6 soc1=56.8 soc2=57.9 tj=61.5
+slmos> 
+===== end 2026-12-22T15:26:15.461Z
+===== 2026-12-22T15:26:15.542Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:15.561Z
+===== 2026-12-22T15:26:15.561Z cmd: thermal
+thermal
+thermal (C): cpu=57.9 gpu=60.8 soc0=57.4 soc1=56.6 soc2=57.7 tj=60.8
+slmos> 
+===== end 2026-12-22T15:26:15.564Z
+===== 2026-12-22T15:26:15.564Z cmd: @prompt:L2048.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSummarize the following document in five sentences.\n\nOverview of the system as it stands on main in November 2026 (written against commit 8ec0e330). This page names the parts and how they connect, and links to the subsystem documents for the detail. Decisions and their reasons are in the ADRs (docs/adr/README.md). Every source and document path below exists on main at 8ec0e330, except docs/adr/README.md and ADRs 0009 to 0017, which were added together with this rewrite; issue, PR and commit numbers point at the change that established the behaviour described. --- SLM-OS is a bare-metal operating system written in C (kernel, drivers, shell) and no_std Rust (inference and policy runtime). It boots on four platforms, runs a preemptive SMP scheduler with work stealing, and treats the scheduling and eviction policies as swappable modules, several of them learned models. It runs small language models from GGUF files on the CPU and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU that SLM-OS brings up itself. --- The platform is chosen at build time (PLATFORM in Makefile and CMakeLists.txt: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, X86_64). Each has its own linker script in kernel/; cmake/ has two toolchain files, toolchain-aarch64-none-elf.cmake (shared by the three ARM64 platforms) and toolchain-x86_64-none-elf.cmake. Per-platform defaults that change behaviour: Work stealing (ENABLE_WORK_STEALING) is ON for X86_64, RASPI5 and JETSON_ORIN_NANO and OFF for QEMU_VIRT (CMakeLists.txt, #59). The reason Pi 5 and Jetson stay at EL2 is in ADR 0009: on Jetson the CBB firewall admits UARTC, the GIC and the timer only from EL2, and on Pi 5 interrupt delivery to NS-EL1 does not work (comment in the Pi 5 block of boot.S). The platform abstraction layer is described in docs/platform-abstraction.md; per-capability status by platform is in docs/fact-sheets/. --- All ARM64 platforms enter kernel/arch/arm64/boot.S. Code before the primary_cpu label runs first: UEFI detection, an early UART mark, and the Pi 5 and Jetson EL2/VHE setup blocks. The first instruction at primary_cpu masks all exceptions (msr daifset, #0xF, so nothing the previous boot stage left pending is taken before VBAR is set) before stack, BSS and FPU setup; then boot.S calls kernel_main in kernel/src/main.c. x86-64 enters through kernel/arch/x86_64/trampoline32.S (Multiboot2) or bzimage_entry.S (Linux bzImage protocol) and reaches entry64.S. Jetson: UEFI direct only (ADR 0018). A UEFI-direct boot starts from firmware state, so SLM-OS brings up every block it uses on every boot: it powers XUSB through BPMP (kernel/drivers/usb/xhci/xusb_t234_cold.c, kernel/gpu/nvidia/ga10b_cold.c, called from main.c, #1088, #1092), asks BPMP for an EMC bandwidth floor (kernel/drivers/emc_hold.c, #1161), and receives GGUF models read through the firmware's file protocols (kernel/arch/arm64/efi_model.c, kernel/src/boot_models.c, ADR 0002). slmos_boot_source (kernel/include/boot_source.h) records the entry: BOOT_SOURCE_UEFI when the EFI stub ran, BOOT_SOURCE_DIRECT for QEMU -kernel, the Pi 5 firmware and x86-64 Multiboot2. On Jetson, kernel_main calls jetson_refuse_unsupported_entry() right after uart_init(), before dtb_parse; it checks boot_entry_supported(), and anything but UEFI prints the banner, then unsupported entry: Jetson boots UEFI-direct only (boot source: ...); halting, and halts with DAIF masked (make check-jetson-entry-order keeps the check there). The kexec-from-Linux path that ADR 0010 kept beside UEFI-direct was removed by ADR 0018 (#1252). x86-64 kexec. The kexec variants exist so that SLM-OS inherits GPU state from a Linux boot: after a Linux-to-SLM-OS kexec, SEC2 is unlocked, which the GSP bring-up needs (docs/x86-64-gpu-inference-status.md, section 0). They stay as a lab-only GPU research harness until #185 is answered; GRUB Multiboot2 is the supported x86-64 path (ADR 0018). Initialisation order in kernel_main (kernel/src/main.c): UART, VMM and PMM, the NC DMA block (ncmem_init, Pi 5 and Jetson), GIC and timer, SMP (smp_init), VFS, block devices and littlefs, the Rust heap and rust_init(), platform devices (on Jetson: BPMP, fan, GPU), the scheduler, IPC, the main task, the shell task (shell_start(), called unconditionally), then scheduler_start(0). The main task runs the test harness when ENABLE_BOOT_TESTS is defined and otherwise calls task_exit() (main_task_func). Detail: docs/boot-sequence.md, docs/jetson-boot.md. --- - Physical: buddy allocator, kernel/mm/pmm.c (firmware /memreserve/ ranges honoured; see kernel/CLAUDE.md, \"Buddy Allocator\"). - Virtual: kernel/mm/vmm.c, kernel/arch/arm64/mmu.S; per-task EL0 address spaces for ELF user tasks (kernel/src/elf_user.c). Detail: docs/mmu.md, docs/memory-map.md. - Kernel buffers: kernel/mm/kbuf.c. - Model memory: Rust allocator for weights and workspaces, runtime/src/mm/model_mem.rs, with a weight cache (runtime/src/mm/weight_cache.rs) and pluggable eviction (below). Detail: docs/model-memory.md. CPU-shared state (run queues, task table, current_task, steal deques, sched_diag[], boot and init flags, preemption state) lives in ordinary Normal Write-Back Inner Shareable memory on every platform, protected by ordinary spinlocks, with ordering by barriers and acquire/release. There is no CPU-to-CPU cache maintenance on shared state. One boot-time set/way loop remains: with SETWAY_INVAL=ON (the default, CMakeLists.txt, their MMU comes on. This has been the design since PR #1225 (commit 98e17440, 2026-11-11, \"Remove the CPU-sharing NC axis on Pi 5 and Jetson\"). From April 2026 until then, Pi 5 and Jetson kept that state in a Non-Cacheable block (PLATFORM_HAS_NC_MEMORY) with hand-written cache maintenance, on the belief that firmware left CPUECTLR_EL1.SMPEN clear and the private L2s incoherent. The coherency gauntlet (#1193) measured coherence across all CPUs on both boards, including between the Jetson clusters, and found that neither core has an SMPEN bit; ADR 0007 (docs/adr/0007-cross-cpu-coherency.md) records the evidence and the decision. ADR 0007 measured the cost of the NC placement at, for example, 2,318 ns against 105 ns per context switch on Pi 5. What remains non-cacheable: a 2 MB block per board (kernel/mm/ncmem.c, kernel/include/ncmem.h, PLATFORM_HAS_NC_REGION; Pi 5 0xFFE00000, Jetson 0xBDE00000) used only for device DMA buffers (xHCI, MACB, CDC-ECM, USB bounce buffers, camera RCE) and the Pi 5 IRQ diagnostic slots. kernel/include/cache.h helpers are for DMA, page tables and the caches-off secondary_mmu_ reads only. Two checks hold the line: kernel/tests/test_nc_axis.c (placement) and scripts/check-cpu-cache-maint.py (run by make test; rejects cache maintenance in scheduler, task, SMP, IPC, kprintf and spinlock code). Rules: kernel/CLAUDE.md, \"Cross-CPU Coherency\" and \"Non-Cacheable DMA Memory\". The old design is described under docs/archive/coherency-gauntlet/. --- - Core: kernel/sched/sched.c, task.c, smp.c, preempt.c, task_sleep.c. Per-CPU run queues (struct cpu_runqueue) with separate rq_lock[] arrays; work stealing through per-CPU deques (steal_deque.c, steal_deque_lock[]). Secondary CPUs start through PSCI CPU_ON (kernel/arch/arm64/smp_boot.S); CPU ids resolve through cpu_logical_map[] (kernel/include/smp.h) and cpu_logical_id() (kernel/include/preempt.h), which handles the Jetson two-cluster MPIDR layout. - Preemption: a<|im_end|>\n<|im_start|>assistant\n"
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction policies. It runs on four platforms: QEMU_VIRT, RASPI5, JETSON_ORIN_NANO, and X86_64. The platform abstraction layer is described in docs/platform-abstraction.md, and per-platform defaults that change behavior are described in ADRs. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the platform abstraction layer is described in docs/platform-abstraction.md. The platform is chosen at build time, and the
+[slm] ttft=2325 ms  decode=50.908 tok/s  total=7334 ms tokens=256 bytes=1265 stop=max
+slmos> 
+===== end 2026-12-22T15:26:22.913Z
+===== 2026-12-22T15:26:22.913Z cmd: thermal
+thermal
+thermal (C): cpu=58.7 gpu=62.1 soc0=57.9 soc1=57.1 soc2=58.5 tj=62.1
+slmos> 
+===== end 2026-12-22T15:26:22.915Z
+===== 2026-12-22T15:26:23.002Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:23.015Z
+===== 2026-12-22T15:26:23.015Z cmd: thermal
+thermal
+thermal (C): cpu=58.6 gpu=61.2 soc0=58.0 soc1=57.1 soc2=58.3 tj=61.2
+slmos> 
+===== end 2026-12-22T15:26:23.017Z
+===== 2026-12-22T15:26:23.017Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.631 tok/s  total=4832 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:26:27.856Z
+===== 2026-12-22T15:26:27.856Z cmd: thermal
+thermal
+thermal (C): cpu=59.1 gpu=62.7 soc0=58.2 soc1=57.5 soc2=58.8 tj=62.7
+slmos> 
+===== end 2026-12-22T15:26:27.859Z
+===== 2026-12-22T15:26:27.941Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:27.953Z
+===== 2026-12-22T15:26:27.954Z cmd: thermal
+thermal
+thermal (C): cpu=58.8 gpu=61.4 soc0=58.2 soc1=57.5 soc2=58.7 tj=61.4
+slmos> 
+===== end 2026-12-22T15:26:27.957Z
+===== 2026-12-22T15:26:27.957Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.632 tok/s  total=4832 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:26:32.796Z
+===== 2026-12-22T15:26:32.796Z cmd: thermal
+thermal
+thermal (C): cpu=59.4 gpu=63.0 soc0=58.6 soc1=57.8 soc2=59.3 tj=63.0
+slmos> 
+===== end 2026-12-22T15:26:32.800Z
+===== 2026-12-22T15:26:32.882Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:32.895Z
+===== 2026-12-22T15:26:32.895Z cmd: thermal
+thermal
+thermal (C): cpu=59.2 gpu=61.7 soc0=58.5 soc1=57.8 soc2=59.0 tj=61.7
+slmos> 
+===== end 2026-12-22T15:26:32.899Z
+===== 2026-12-22T15:26:32.899Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.617 tok/s  total=4833 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:26:37.737Z
+===== 2026-12-22T15:26:37.737Z cmd: thermal
+thermal
+thermal (C): cpu=59.8 gpu=63.3 soc0=58.8 soc1=58.1 soc2=59.5 tj=63.3
+slmos> 
+===== end 2026-12-22T15:26:37.741Z
+===== 2026-12-22T15:26:37.771Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:37.786Z
+===== 2026-12-22T15:26:37.787Z cmd: thermal
+thermal
+thermal (C): cpu=59.5 gpu=62.4 soc0=59.0 soc1=58.1 soc2=59.4 tj=62.4
+slmos> 
+===== end 2026-12-22T15:26:37.790Z
+===== 2026-12-22T15:26:37.790Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.611 tok/s  total=4833 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:26:42.633Z
+===== 2026-12-22T15:26:42.634Z cmd: thermal
+thermal
+thermal (C): cpu=60.0 gpu=63.7 soc0=59.1 soc1=58.4 soc2=59.7 tj=63.7
+slmos> 
+===== end 2026-12-22T15:26:42.636Z
+===== 2026-12-22T15:26:42.709Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:42.723Z
+===== 2026-12-22T15:26:42.723Z cmd: thermal
+thermal
+thermal (C): cpu=59.5 gpu=62.4 soc0=59.1 soc1=58.4 soc2=59.5 tj=62.4
+slmos> 
+===== end 2026-12-22T15:26:42.767Z
+===== 2026-12-22T15:26:42.767Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.638 tok/s  total=4831 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:26:47.606Z
+===== 2026-12-22T15:26:47.606Z cmd: thermal
+thermal
+thermal (C): cpu=60.1 gpu=64.0 soc0=59.5 soc1=58.6 soc2=59.9 tj=64.0
+slmos> 
+===== end 2026-12-22T15:26:47.612Z
+===== 2026-12-22T15:26:47.638Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:47.653Z
+===== 2026-12-22T15:26:47.653Z cmd: thermal
+thermal
+thermal (C): cpu=60.2 gpu=62.9 soc0=59.4 soc1=58.7 soc2=59.8 tj=62.9
+slmos> 
+===== end 2026-12-22T15:26:47.655Z
+===== 2026-12-22T15:26:47.656Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.633 tok/s  total=4831 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:26:52.502Z
+===== 2026-12-22T15:26:52.502Z cmd: thermal
+thermal
+thermal (C): cpu=60.3 gpu=63.7 soc0=59.5 soc1=59.0 soc2=60.0 tj=63.7
+slmos> 
+===== end 2026-12-22T15:26:52.509Z
+===== 2026-12-22T15:26:52.591Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:52.602Z
+===== 2026-12-22T15:26:52.602Z cmd: thermal
+thermal
+thermal (C): cpu=60.1 gpu=62.8 soc0=59.5 soc1=58.8 soc2=60.0 tj=62.8
+slmos> 
+===== end 2026-12-22T15:26:52.603Z
+===== 2026-12-22T15:26:52.603Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.631 tok/s  total=4832 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:26:57.444Z
+===== 2026-12-22T15:26:57.444Z cmd: thermal
+thermal
+thermal (C): cpu=60.8 gpu=64.1 soc0=59.8 soc1=59.0 soc2=60.4 tj=64.1
+slmos> 
+===== end 2026-12-22T15:26:57.447Z
+===== 2026-12-22T15:26:57.528Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:26:57.544Z
+===== 2026-12-22T15:26:57.544Z cmd: thermal
+thermal
+thermal (C): cpu=60.5 gpu=63.0 soc0=59.8 soc1=59.0 soc2=60.2 tj=63.0
+slmos> 
+===== end 2026-12-22T15:26:57.546Z
+===== 2026-12-22T15:26:57.547Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.635 tok/s  total=4831 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:27:02.386Z
+===== 2026-12-22T15:27:02.386Z cmd: thermal
+thermal
+thermal (C): cpu=60.8 gpu=64.4 soc0=60.1 soc1=59.3 soc2=60.6 tj=64.4
+slmos> 
+===== end 2026-12-22T15:27:02.390Z
+===== 2026-12-22T15:27:02.419Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:27:02.432Z
+===== 2026-12-22T15:27:02.432Z cmd: thermal
+thermal
+thermal (C): cpu=60.9 gpu=63.8 soc0=60.1 soc1=59.4 soc2=60.5 tj=63.8
+slmos> 
+===== end 2026-12-22T15:27:02.439Z
+===== 2026-12-22T15:27:02.439Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.616 tok/s  total=4833 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:27:07.277Z
+===== 2026-12-22T15:27:07.277Z cmd: thermal
+thermal
+thermal (C): cpu=61.0 gpu=64.7 soc0=60.2 soc1=59.6 soc2=60.9 tj=64.7
+slmos> 
+===== end 2026-12-22T15:27:07.278Z
+===== 2026-12-22T15:27:07.370Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:27:07.382Z
+===== 2026-12-22T15:27:07.382Z cmd: thermal
+thermal
+thermal (C): cpu=61.0 gpu=63.4 soc0=60.2 soc1=59.5 soc2=60.7 tj=63.4
+slmos> 
+===== end 2026-12-22T15:27:07.384Z
+===== 2026-12-22T15:27:07.384Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.629 tok/s  total=4832 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:27:12.251Z
+===== 2026-12-22T15:27:12.251Z cmd: thermal
+thermal
+thermal (C): cpu=61.4 gpu=64.1 soc0=60.5 soc1=59.7 soc2=60.9 tj=64.1
+slmos> 
+===== end 2026-12-22T15:27:12.267Z
+===== 2026-12-22T15:27:12.377Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:27:12.493Z
+===== 2026-12-22T15:27:12.493Z cmd: thermal
+thermal
+thermal (C): cpu=60.9 gpu=63.2 soc0=60.4 soc1=59.8 soc2=60.5 tj=63.2
+slmos> 
+===== end 2026-12-22T15:27:12.504Z
+===== 2026-12-22T15:27:12.504Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.612 tok/s  total=4833 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:27:17.356Z
+===== 2026-12-22T15:27:17.356Z cmd: thermal
+thermal
+thermal (C): cpu=61.4 gpu=64.7 soc0=60.6 soc1=59.9 soc2=61.1 tj=64.7
+slmos> 
+===== end 2026-12-22T15:27:17.359Z
+===== 2026-12-22T15:27:17.389Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:27:17.410Z
+===== 2026-12-22T15:27:17.410Z cmd: thermal
+thermal
+thermal (C): cpu=61.5 gpu=64.0 soc0=60.6 soc1=59.9 soc2=61.1 tj=64.0
+slmos> 
+===== end 2026-12-22T15:27:17.413Z
+===== 2026-12-22T15:27:17.413Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.623 tok/s  total=4832 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:27:22.257Z
+===== 2026-12-22T15:27:22.257Z cmd: thermal
+thermal
+thermal (C): cpu=61.5 gpu=64.8 soc0=60.8 soc1=60.1 soc2=61.4 tj=64.8
+slmos> 
+===== end 2026-12-22T15:27:22.260Z
+===== 2026-12-22T15:27:22.287Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:27:22.300Z
+===== 2026-12-22T15:27:22.300Z cmd: thermal
+thermal
+thermal (C): cpu=61.4 gpu=64.2 soc0=60.9 soc1=60.0 soc2=61.1 tj=64.2
+slmos> 
+===== end 2026-12-22T15:27:22.303Z
+===== 2026-12-22T15:27:22.303Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.609 tok/s  total=4834 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:27:27.147Z
+===== 2026-12-22T15:27:27.147Z cmd: thermal
+thermal
+thermal (C): cpu=61.7 gpu=65.2 soc0=60.8 soc1=60.1 soc2=61.6 tj=65.2
+slmos> 
+===== end 2026-12-22T15:27:27.149Z
+===== 2026-12-22T15:27:27.178Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:27:27.190Z
+===== 2026-12-22T15:27:27.190Z cmd: thermal
+thermal
+thermal (C): cpu=61.8 gpu=64.6 soc0=60.8 soc1=60.1 soc2=61.4 tj=64.6
+slmos> 
+===== end 2026-12-22T15:27:27.192Z
+===== 2026-12-22T15:27:27.192Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.627 tok/s  total=4832 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:27:32.037Z
+===== 2026-12-22T15:27:32.037Z cmd: thermal
+thermal
+thermal (C): cpu=61.8 gpu=65.3 soc0=61.1 soc1=60.3 soc2=61.6 tj=65.3
+slmos> 
+===== end 2026-12-22T15:27:32.040Z
+===== 2026-12-22T15:27:32.071Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-22T15:27:32.086Z
+===== 2026-12-22T15:27:32.086Z cmd: thermal
+thermal
+thermal (C): cpu=61.7 gpu=64.5 soc0=61.0 soc1=60.2 soc2=61.6 tj=64.5
+slmos> 
+===== end 2026-12-22T15:27:32.089Z
+===== 2026-12-22T15:27:32.089Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=77 ms  decode=53.635 tok/s  total=4831 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-22T15:27:36.927Z
+===== 2026-12-22T15:27:36.927Z cmd: thermal
+thermal
+thermal (C): cpu=62.0 gpu=65.5 soc0=61.1 soc1=60.4 soc2=61.8 tj=65.5
+slmos> 
+===== end 2026-12-22T15:27:36.930Z

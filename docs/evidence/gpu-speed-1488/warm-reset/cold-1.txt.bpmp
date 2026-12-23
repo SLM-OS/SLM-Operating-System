@@ -1,0 +1,1770 @@
+===== 2026-12-22T15:31:51.865Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:31:51.999Z
+===== 2026-12-22T15:31:51.999Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1013706752
+
+slmos> 
+===== end 2026-12-22T15:31:52.004Z
+===== 2026-12-22T15:31:52.004Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191910400
+
+slmos> 
+===== end 2026-12-22T15:31:52.051Z
+===== 2026-12-22T15:31:52.051Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:31:52.066Z
+===== 2026-12-22T15:31:52.067Z cmd: clocks debug clk/gpusysclk/rate
+clocks debug clk/gpusysclk/rate
+  clk/gpusysclk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:31:52.070Z
+===== 2026-12-22T15:31:52.070Z cmd: clocks debug clk/gpusysclk/pto_counter
+clocks debug clk/gpusysclk/pto_counter
+  clk/gpusysclk/pto_counter rc=0: 1013055488
+
+slmos> 
+===== end 2026-12-22T15:31:52.075Z
+===== 2026-12-22T15:31:52.075Z cmd: clocks debug clk/nafll_gpc0/rate
+clocks debug clk/nafll_gpc0/rate
+  clk/nafll_gpc0/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:31:52.120Z
+===== 2026-12-22T15:31:52.120Z cmd: clocks debug clk/nafll_gpc0/pto_counter
+clocks debug clk/nafll_gpc0/pto_counter
+  clk/nafll_gpc0/pto_counter rc=0: 1013377024
+
+slmos> 
+===== end 2026-12-22T15:31:52.138Z
+===== 2026-12-22T15:31:52.138Z cmd: clocks debug clk/gpc0clk/parent
+clocks debug clk/gpc0clk/parent
+  clk/gpc0clk/parent rc=0: nafll_gpc0
+
+slmos> 
+===== end 2026-12-22T15:31:52.141Z
+===== 2026-12-22T15:31:52.141Z cmd: clocks debug clk/emc/rate
+clocks debug clk/emc/rate
+  clk/emc/rate rc=0: 3199000000
+
+slmos> 
+===== end 2026-12-22T15:31:52.145Z
+===== 2026-12-22T15:31:52.145Z cmd: clocks debug adc/gpu_adc/state
+clocks debug adc/gpu_adc/state
+  adc/gpu_adc/state rc=0: 1
+
+slmos> 
+===== end 2026-12-22T15:31:52.190Z
+===== 2026-12-22T15:31:52.190Z cmd: clocks debug powergate/gpu/state
+clocks debug powergate/gpu/state
+  powergate/gpu/state rc=0: 1
+
+slmos> 
+===== end 2026-12-22T15:31:52.208Z
+===== 2026-12-22T15:31:52.208Z cmd: clocks debug soctherm/gpu_throt_status
+clocks debug soctherm/gpu_throt_status
+  soctherm/gpu_throt_status rc=0: 0
+
+slmos> 
+===== end 2026-12-22T15:31:52.211Z
+===== 2026-12-22T15:31:52.211Z cmd: clocks debug soctherm/cpu_throt_status
+clocks debug soctherm/cpu_throt_status
+  soctherm/cpu_throt_status rc=0: 0
+
+slmos> 
+===== end 2026-12-22T15:31:52.215Z
+===== 2026-12-22T15:31:52.215Z cmd: clocks debug cvc/status
+clocks debug cvc/status
+  cvc/status rc=0: mode: SW EDVD
+PRAIL0 CFCV
+PRAIL0 SW req	0x00 (disabled)
+PRAIL0 HW req	0x2c (enabled)
+PRAIL0 VTGT	0x2c
+PRAIL0 VACK	0x2c
+PRAIL1 CFCV
+PRAIL1 SW req	0x00 (disabled)
+PRAIL1 HW req	0x2c (enabled)
+PRAIL1 VTGT	0x2c
+PRAIL1 VACK	0x2c
+PRAIL2 CFOV
+PRAIL2 SW req	0x00 (disabled)
+PRAIL2 HW req	0x00 (disabled)
+PRAIL2 VTGT	0x00
+PRAIL2 VACK	0x00
+
+slmos> 
+===== end 2026-12-22T15:31:52.261Z
+===== 2026-12-22T15:31:52.816Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:31:52.830Z
+===== 2026-12-22T15:31:52.830Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1012850688
+
+slmos> 
+===== end 2026-12-22T15:31:52.834Z
+===== 2026-12-22T15:31:52.834Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191891968
+
+slmos> 
+===== end 2026-12-22T15:31:52.838Z
+===== 2026-12-22T15:31:52.838Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:31:52.882Z
+===== 2026-12-22T15:31:54.383Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:31:54.401Z
+===== 2026-12-22T15:31:54.401Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1002602496
+
+slmos> 
+===== end 2026-12-22T15:31:54.405Z
+===== 2026-12-22T15:31:54.405Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191846912
+
+slmos> 
+===== end 2026-12-22T15:31:54.409Z
+===== 2026-12-22T15:31:54.409Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 781250
+
+slmos> 
+===== end 2026-12-22T15:31:54.453Z
+===== 2026-12-22T15:31:57.776Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:31:57.792Z
+===== 2026-12-22T15:31:57.792Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1013348352
+
+slmos> 
+===== end 2026-12-22T15:31:57.796Z
+===== 2026-12-22T15:31:57.796Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191883776
+
+slmos> 
+===== end 2026-12-22T15:31:57.800Z
+===== 2026-12-22T15:31:57.800Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:31:57.846Z
+===== 2026-12-22T15:31:59.347Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:31:59.361Z
+===== 2026-12-22T15:31:59.362Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1008840704
+
+slmos> 
+===== end 2026-12-22T15:31:59.366Z
+===== 2026-12-22T15:31:59.366Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191863296
+
+slmos> 
+===== end 2026-12-22T15:31:59.371Z
+===== 2026-12-22T15:31:59.371Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 762500
+
+slmos> 
+===== end 2026-12-22T15:31:59.418Z
+===== 2026-12-22T15:32:02.715Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:02.732Z
+===== 2026-12-22T15:32:02.732Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016963072
+
+slmos> 
+===== end 2026-12-22T15:32:02.738Z
+===== 2026-12-22T15:32:02.738Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191896064
+
+slmos> 
+===== end 2026-12-22T15:32:02.742Z
+===== 2026-12-22T15:32:02.742Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:32:02.745Z
+===== 2026-12-22T15:32:04.246Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:04.262Z
+===== 2026-12-22T15:32:04.262Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1009096704
+
+slmos> 
+===== end 2026-12-22T15:32:04.266Z
+===== 2026-12-22T15:32:04.266Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191877632
+
+slmos> 
+===== end 2026-12-22T15:32:04.271Z
+===== 2026-12-22T15:32:04.271Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:04.274Z
+===== 2026-12-22T15:32:07.651Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:07.664Z
+===== 2026-12-22T15:32:07.664Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016539136
+
+slmos> 
+===== end 2026-12-22T15:32:07.668Z
+===== 2026-12-22T15:32:07.668Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191844864
+
+slmos> 
+===== end 2026-12-22T15:32:07.675Z
+===== 2026-12-22T15:32:07.675Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:32:07.678Z
+===== 2026-12-22T15:32:09.179Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:09.184Z
+===== 2026-12-22T15:32:09.184Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016535040
+
+slmos> 
+===== end 2026-12-22T15:32:09.189Z
+===== 2026-12-22T15:32:09.189Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191902208
+
+slmos> 
+===== end 2026-12-22T15:32:09.194Z
+===== 2026-12-22T15:32:09.194Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:32:09.197Z
+===== 2026-12-22T15:32:12.538Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:12.553Z
+===== 2026-12-22T15:32:12.553Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016596480
+
+slmos> 
+===== end 2026-12-22T15:32:12.599Z
+===== 2026-12-22T15:32:12.599Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191867392
+
+slmos> 
+===== end 2026-12-22T15:32:12.614Z
+===== 2026-12-22T15:32:12.614Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:12.661Z
+===== 2026-12-22T15:32:14.162Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:14.187Z
+===== 2026-12-22T15:32:14.187Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1008592896
+
+slmos> 
+===== end 2026-12-22T15:32:14.204Z
+===== 2026-12-22T15:32:14.204Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191891968
+
+slmos> 
+===== end 2026-12-22T15:32:14.250Z
+===== 2026-12-22T15:32:14.250Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 756250
+
+slmos> 
+===== end 2026-12-22T15:32:14.263Z
+===== 2026-12-22T15:32:17.521Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:17.533Z
+===== 2026-12-22T15:32:17.533Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016098816
+
+slmos> 
+===== end 2026-12-22T15:32:17.579Z
+===== 2026-12-22T15:32:17.579Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191885824
+
+slmos> 
+===== end 2026-12-22T15:32:17.592Z
+===== 2026-12-22T15:32:17.592Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:32:17.595Z
+===== 2026-12-22T15:32:19.095Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:19.108Z
+===== 2026-12-22T15:32:19.108Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1008455680
+
+slmos> 
+===== end 2026-12-22T15:32:19.113Z
+===== 2026-12-22T15:32:19.113Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191894016
+
+slmos> 
+===== end 2026-12-22T15:32:19.117Z
+===== 2026-12-22T15:32:19.117Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:19.121Z
+===== 2026-12-22T15:32:22.454Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:22.469Z
+===== 2026-12-22T15:32:22.469Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016295424
+
+slmos> 
+===== end 2026-12-22T15:32:22.474Z
+===== 2026-12-22T15:32:22.474Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191863296
+
+slmos> 
+===== end 2026-12-22T15:32:22.522Z
+===== 2026-12-22T15:32:22.522Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:22.535Z
+===== 2026-12-22T15:32:24.035Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:24.049Z
+===== 2026-12-22T15:32:24.049Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1007517696
+
+slmos> 
+===== end 2026-12-22T15:32:24.054Z
+===== 2026-12-22T15:32:24.054Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191869440
+
+slmos> 
+===== end 2026-12-22T15:32:24.059Z
+===== 2026-12-22T15:32:24.059Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:24.063Z
+===== 2026-12-22T15:32:25.267Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:25.284Z
+===== 2026-12-22T15:32:25.284Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016178688
+
+slmos> 
+===== end 2026-12-22T15:32:25.332Z
+===== 2026-12-22T15:32:25.332Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191906304
+
+slmos> 
+===== end 2026-12-22T15:32:25.345Z
+===== 2026-12-22T15:32:25.345Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:25.349Z
+===== 2026-12-22T15:32:26.849Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:26.864Z
+===== 2026-12-22T15:32:26.865Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1006950400
+
+slmos> 
+===== end 2026-12-22T15:32:26.914Z
+===== 2026-12-22T15:32:26.914Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191883776
+
+slmos> 
+===== end 2026-12-22T15:32:26.928Z
+===== 2026-12-22T15:32:26.928Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 775000
+
+slmos> 
+===== end 2026-12-22T15:32:26.932Z
+===== 2026-12-22T15:32:28.073Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:28.090Z
+===== 2026-12-22T15:32:28.090Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016127488
+
+slmos> 
+===== end 2026-12-22T15:32:28.096Z
+===== 2026-12-22T15:32:28.096Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191920640
+
+slmos> 
+===== end 2026-12-22T15:32:28.143Z
+===== 2026-12-22T15:32:28.143Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 781250
+
+slmos> 
+===== end 2026-12-22T15:32:28.161Z
+===== 2026-12-22T15:32:29.661Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:29.675Z
+===== 2026-12-22T15:32:29.676Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1008263168
+
+slmos> 
+===== end 2026-12-22T15:32:29.682Z
+===== 2026-12-22T15:32:29.682Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191869440
+
+slmos> 
+===== end 2026-12-22T15:32:29.685Z
+===== 2026-12-22T15:32:29.685Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 793750
+
+slmos> 
+===== end 2026-12-22T15:32:29.689Z
+===== 2026-12-22T15:32:30.883Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:30.895Z
+===== 2026-12-22T15:32:30.895Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015912448
+
+slmos> 
+===== end 2026-12-22T15:32:30.900Z
+===== 2026-12-22T15:32:30.900Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191902208
+
+slmos> 
+===== end 2026-12-22T15:32:30.904Z
+===== 2026-12-22T15:32:30.904Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:32:30.908Z
+===== 2026-12-22T15:32:32.408Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:32.418Z
+===== 2026-12-22T15:32:32.418Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1007937536
+
+slmos> 
+===== end 2026-12-22T15:32:32.465Z
+===== 2026-12-22T15:32:32.465Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191902208
+
+slmos> 
+===== end 2026-12-22T15:32:32.480Z
+===== 2026-12-22T15:32:32.480Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 756250
+
+slmos> 
+===== end 2026-12-22T15:32:32.484Z
+===== 2026-12-22T15:32:33.635Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:33.651Z
+===== 2026-12-22T15:32:33.651Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016141824
+
+slmos> 
+===== end 2026-12-22T15:32:33.656Z
+===== 2026-12-22T15:32:33.656Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191896064
+
+slmos> 
+===== end 2026-12-22T15:32:33.660Z
+===== 2026-12-22T15:32:33.660Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:33.664Z
+===== 2026-12-22T15:32:35.164Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:35.183Z
+===== 2026-12-22T15:32:35.183Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1009043456
+
+slmos> 
+===== end 2026-12-22T15:32:35.187Z
+===== 2026-12-22T15:32:35.187Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191869440
+
+slmos> 
+===== end 2026-12-22T15:32:35.236Z
+===== 2026-12-22T15:32:35.236Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:35.252Z
+===== 2026-12-22T15:32:36.387Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:36.402Z
+===== 2026-12-22T15:32:36.402Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015873536
+
+slmos> 
+===== end 2026-12-22T15:32:36.406Z
+===== 2026-12-22T15:32:36.406Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191926784
+
+slmos> 
+===== end 2026-12-22T15:32:36.411Z
+===== 2026-12-22T15:32:36.411Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:36.414Z
+===== 2026-12-22T15:32:37.915Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:37.924Z
+===== 2026-12-22T15:32:37.924Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1007939584
+
+slmos> 
+===== end 2026-12-22T15:32:37.930Z
+===== 2026-12-22T15:32:37.930Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191922688
+
+slmos> 
+===== end 2026-12-22T15:32:37.934Z
+===== 2026-12-22T15:32:37.934Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 762500
+
+slmos> 
+===== end 2026-12-22T15:32:37.938Z
+===== 2026-12-22T15:32:39.139Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:39.152Z
+===== 2026-12-22T15:32:39.152Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016008704
+
+slmos> 
+===== end 2026-12-22T15:32:39.158Z
+===== 2026-12-22T15:32:39.158Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191920640
+
+slmos> 
+===== end 2026-12-22T15:32:39.206Z
+===== 2026-12-22T15:32:39.206Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:39.222Z
+===== 2026-12-22T15:32:40.722Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:40.735Z
+===== 2026-12-22T15:32:40.735Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1010401280
+
+slmos> 
+===== end 2026-12-22T15:32:40.739Z
+===== 2026-12-22T15:32:40.739Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191871488
+
+slmos> 
+===== end 2026-12-22T15:32:40.786Z
+===== 2026-12-22T15:32:40.786Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:40.803Z
+===== 2026-12-22T15:32:46.590Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:46.602Z
+===== 2026-12-22T15:32:46.602Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015808000
+
+slmos> 
+===== end 2026-12-22T15:32:46.608Z
+===== 2026-12-22T15:32:46.608Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191894016
+
+slmos> 
+===== end 2026-12-22T15:32:46.612Z
+===== 2026-12-22T15:32:46.612Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:32:46.616Z
+===== 2026-12-22T15:32:48.116Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:48.133Z
+===== 2026-12-22T15:32:48.133Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1010542592
+
+slmos> 
+===== end 2026-12-22T15:32:48.137Z
+===== 2026-12-22T15:32:48.137Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191877632
+
+slmos> 
+===== end 2026-12-22T15:32:48.142Z
+===== 2026-12-22T15:32:48.142Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:48.145Z
+===== 2026-12-22T15:32:53.979Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:53.993Z
+===== 2026-12-22T15:32:53.993Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015920640
+
+slmos> 
+===== end 2026-12-22T15:32:53.998Z
+===== 2026-12-22T15:32:53.998Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191906304
+
+slmos> 
+===== end 2026-12-22T15:32:54.003Z
+===== 2026-12-22T15:32:54.003Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:54.007Z
+===== 2026-12-22T15:32:55.507Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:32:55.523Z
+===== 2026-12-22T15:32:55.524Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1010255872
+
+slmos> 
+===== end 2026-12-22T15:32:55.529Z
+===== 2026-12-22T15:32:55.529Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191855104
+
+slmos> 
+===== end 2026-12-22T15:32:55.533Z
+===== 2026-12-22T15:32:55.534Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:32:55.537Z
+===== 2026-12-22T15:33:01.369Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:01.384Z
+===== 2026-12-22T15:33:01.384Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016031232
+
+slmos> 
+===== end 2026-12-22T15:33:01.389Z
+===== 2026-12-22T15:33:01.389Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191937024
+
+slmos> 
+===== end 2026-12-22T15:33:01.393Z
+===== 2026-12-22T15:33:01.394Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 793750
+
+slmos> 
+===== end 2026-12-22T15:33:01.396Z
+===== 2026-12-22T15:33:02.896Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:02.914Z
+===== 2026-12-22T15:33:02.914Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1009309696
+
+slmos> 
+===== end 2026-12-22T15:33:02.921Z
+===== 2026-12-22T15:33:02.922Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191873536
+
+slmos> 
+===== end 2026-12-22T15:33:02.927Z
+===== 2026-12-22T15:33:02.927Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 781250
+
+slmos> 
+===== end 2026-12-22T15:33:02.930Z
+===== 2026-12-22T15:33:08.765Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:08.784Z
+===== 2026-12-22T15:33:08.784Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015980032
+
+slmos> 
+===== end 2026-12-22T15:33:08.789Z
+===== 2026-12-22T15:33:08.789Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191920640
+
+slmos> 
+===== end 2026-12-22T15:33:08.794Z
+===== 2026-12-22T15:33:08.794Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:33:08.798Z
+===== 2026-12-22T15:33:10.299Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:10.314Z
+===== 2026-12-22T15:33:10.314Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1010575360
+
+slmos> 
+===== end 2026-12-22T15:33:10.319Z
+===== 2026-12-22T15:33:10.319Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191902208
+
+slmos> 
+===== end 2026-12-22T15:33:10.323Z
+===== 2026-12-22T15:33:10.324Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 781250
+
+slmos> 
+===== end 2026-12-22T15:33:10.327Z
+===== 2026-12-22T15:33:16.219Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:16.235Z
+===== 2026-12-22T15:33:16.235Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1016043520
+
+slmos> 
+===== end 2026-12-22T15:33:16.241Z
+===== 2026-12-22T15:33:16.241Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191885824
+
+slmos> 
+===== end 2026-12-22T15:33:16.290Z
+===== 2026-12-22T15:33:16.290Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:33:16.306Z
+===== 2026-12-22T15:33:17.807Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:17.819Z
+===== 2026-12-22T15:33:17.820Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1009213440
+
+slmos> 
+===== end 2026-12-22T15:33:17.823Z
+===== 2026-12-22T15:33:17.824Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191896064
+
+slmos> 
+===== end 2026-12-22T15:33:17.868Z
+===== 2026-12-22T15:33:17.868Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 756250
+
+slmos> 
+===== end 2026-12-22T15:33:17.886Z
+===== 2026-12-22T15:33:23.671Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:23.688Z
+===== 2026-12-22T15:33:23.688Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015691264
+
+slmos> 
+===== end 2026-12-22T15:33:23.692Z
+===== 2026-12-22T15:33:23.692Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191941120
+
+slmos> 
+===== end 2026-12-22T15:33:23.699Z
+===== 2026-12-22T15:33:23.699Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:33:23.703Z
+===== 2026-12-22T15:33:25.203Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:25.218Z
+===== 2026-12-22T15:33:25.218Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1007990784
+
+slmos> 
+===== end 2026-12-22T15:33:25.223Z
+===== 2026-12-22T15:33:25.223Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191939072
+
+slmos> 
+===== end 2026-12-22T15:33:25.228Z
+===== 2026-12-22T15:33:25.228Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 775000
+
+slmos> 
+===== end 2026-12-22T15:33:25.231Z
+===== 2026-12-22T15:33:28.562Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:28.577Z
+===== 2026-12-22T15:33:28.577Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015535616
+
+slmos> 
+===== end 2026-12-22T15:33:28.582Z
+===== 2026-12-22T15:33:28.582Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191922688
+
+slmos> 
+===== end 2026-12-22T15:33:28.586Z
+===== 2026-12-22T15:33:28.586Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 781250
+
+slmos> 
+===== end 2026-12-22T15:33:28.633Z
+===== 2026-12-22T15:33:30.133Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:30.147Z
+===== 2026-12-22T15:33:30.148Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1007378432
+
+slmos> 
+===== end 2026-12-22T15:33:30.152Z
+===== 2026-12-22T15:33:30.152Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191973888
+
+slmos> 
+===== end 2026-12-22T15:33:30.156Z
+===== 2026-12-22T15:33:30.156Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:33:30.202Z
+===== 2026-12-22T15:33:33.502Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:33.518Z
+===== 2026-12-22T15:33:33.518Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015797760
+
+slmos> 
+===== end 2026-12-22T15:33:33.523Z
+===== 2026-12-22T15:33:33.523Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191891968
+
+slmos> 
+===== end 2026-12-22T15:33:33.528Z
+===== 2026-12-22T15:33:33.528Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:33:33.535Z
+===== 2026-12-22T15:33:35.036Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:35.052Z
+===== 2026-12-22T15:33:35.052Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1006876672
+
+slmos> 
+===== end 2026-12-22T15:33:35.057Z
+===== 2026-12-22T15:33:35.057Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191891968
+
+slmos> 
+===== end 2026-12-22T15:33:35.103Z
+===== 2026-12-22T15:33:35.103Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:33:35.118Z
+===== 2026-12-22T15:33:38.443Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:38.458Z
+===== 2026-12-22T15:33:38.459Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015420928
+
+slmos> 
+===== end 2026-12-22T15:33:38.463Z
+===== 2026-12-22T15:33:38.463Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191963648
+
+slmos> 
+===== end 2026-12-22T15:33:38.468Z
+===== 2026-12-22T15:33:38.468Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:33:38.514Z
+===== 2026-12-22T15:33:40.015Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:40.019Z
+===== 2026-12-22T15:33:40.019Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1008541696
+
+slmos> 
+===== end 2026-12-22T15:33:40.063Z
+===== 2026-12-22T15:33:40.063Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191889920
+
+slmos> 
+===== end 2026-12-22T15:33:40.078Z
+===== 2026-12-22T15:33:40.078Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 775000
+
+slmos> 
+===== end 2026-12-22T15:33:40.123Z
+===== 2026-12-22T15:33:43.422Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:43.439Z
+===== 2026-12-22T15:33:43.439Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015691264
+
+slmos> 
+===== end 2026-12-22T15:33:43.486Z
+===== 2026-12-22T15:33:43.486Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191934976
+
+slmos> 
+===== end 2026-12-22T15:33:43.498Z
+===== 2026-12-22T15:33:43.498Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:33:43.501Z
+===== 2026-12-22T15:33:45.002Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:45.018Z
+===== 2026-12-22T15:33:45.019Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1008449536
+
+slmos> 
+===== end 2026-12-22T15:33:45.065Z
+===== 2026-12-22T15:33:45.065Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191967744
+
+slmos> 
+===== end 2026-12-22T15:33:45.078Z
+===== 2026-12-22T15:33:45.078Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 781250
+
+slmos> 
+===== end 2026-12-22T15:33:45.083Z
+===== 2026-12-22T15:33:48.363Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:48.380Z
+===== 2026-12-22T15:33:48.380Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015543808
+
+slmos> 
+===== end 2026-12-22T15:33:48.426Z
+===== 2026-12-22T15:33:48.426Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191965696
+
+slmos> 
+===== end 2026-12-22T15:33:48.439Z
+===== 2026-12-22T15:33:48.439Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:33:48.443Z
+===== 2026-12-22T15:33:49.943Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:49.958Z
+===== 2026-12-22T15:33:49.959Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1006985216
+
+slmos> 
+===== end 2026-12-22T15:33:49.963Z
+===== 2026-12-22T15:33:49.963Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191975936
+
+slmos> 
+===== end 2026-12-22T15:33:49.968Z
+===== 2026-12-22T15:33:49.968Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 775000
+
+slmos> 
+===== end 2026-12-22T15:33:49.972Z
+===== 2026-12-22T15:33:53.303Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:53.321Z
+===== 2026-12-22T15:33:53.321Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015269376
+
+slmos> 
+===== end 2026-12-22T15:33:53.368Z
+===== 2026-12-22T15:33:53.368Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191928832
+
+slmos> 
+===== end 2026-12-22T15:33:53.381Z
+===== 2026-12-22T15:33:53.381Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:33:53.385Z
+===== 2026-12-22T15:33:54.886Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:54.899Z
+===== 2026-12-22T15:33:54.899Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1007984640
+
+slmos> 
+===== end 2026-12-22T15:33:54.906Z
+===== 2026-12-22T15:33:54.906Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191898112
+
+slmos> 
+===== end 2026-12-22T15:33:54.910Z
+===== 2026-12-22T15:33:54.910Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 762500
+
+slmos> 
+===== end 2026-12-22T15:33:54.913Z
+===== 2026-12-22T15:33:58.247Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:58.260Z
+===== 2026-12-22T15:33:58.260Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015265280
+
+slmos> 
+===== end 2026-12-22T15:33:58.265Z
+===== 2026-12-22T15:33:58.265Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191900160
+
+slmos> 
+===== end 2026-12-22T15:33:58.269Z
+===== 2026-12-22T15:33:58.270Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:33:58.273Z
+===== 2026-12-22T15:33:59.774Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:33:59.785Z
+===== 2026-12-22T15:33:59.785Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1006008320
+
+slmos> 
+===== end 2026-12-22T15:33:59.789Z
+===== 2026-12-22T15:33:59.789Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191930880
+
+slmos> 
+===== end 2026-12-22T15:33:59.793Z
+===== 2026-12-22T15:33:59.793Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:33:59.838Z
+===== 2026-12-22T15:34:03.137Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:03.150Z
+===== 2026-12-22T15:34:03.150Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015420928
+
+slmos> 
+===== end 2026-12-22T15:34:03.154Z
+===== 2026-12-22T15:34:03.154Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191957504
+
+slmos> 
+===== end 2026-12-22T15:34:03.200Z
+===== 2026-12-22T15:34:03.200Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 787500
+
+slmos> 
+===== end 2026-12-22T15:34:03.214Z
+===== 2026-12-22T15:34:04.714Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:04.728Z
+===== 2026-12-22T15:34:04.728Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1006286848
+
+slmos> 
+===== end 2026-12-22T15:34:04.732Z
+===== 2026-12-22T15:34:04.732Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191906304
+
+slmos> 
+===== end 2026-12-22T15:34:04.737Z
+===== 2026-12-22T15:34:04.737Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 762500
+
+slmos> 
+===== end 2026-12-22T15:34:04.741Z
+===== 2026-12-22T15:34:08.076Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:08.090Z
+===== 2026-12-22T15:34:08.090Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015304192
+
+slmos> 
+===== end 2026-12-22T15:34:08.094Z
+===== 2026-12-22T15:34:08.094Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191896064
+
+slmos> 
+===== end 2026-12-22T15:34:08.146Z
+===== 2026-12-22T15:34:08.146Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 775000
+
+slmos> 
+===== end 2026-12-22T15:34:08.158Z
+===== 2026-12-22T15:34:09.659Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:09.672Z
+===== 2026-12-22T15:34:09.672Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015408640
+
+slmos> 
+===== end 2026-12-22T15:34:09.676Z
+===== 2026-12-22T15:34:09.676Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191975936
+
+slmos> 
+===== end 2026-12-22T15:34:09.721Z
+===== 2026-12-22T15:34:09.721Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 762500
+
+slmos> 
+===== end 2026-12-22T15:34:09.734Z
+===== 2026-12-22T15:34:13.027Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:13.040Z
+===== 2026-12-22T15:34:13.040Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015472128
+
+slmos> 
+===== end 2026-12-22T15:34:13.044Z
+===== 2026-12-22T15:34:13.044Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191918592
+
+slmos> 
+===== end 2026-12-22T15:34:13.051Z
+===== 2026-12-22T15:34:13.051Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:34:13.058Z
+===== 2026-12-22T15:34:14.559Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:14.573Z
+===== 2026-12-22T15:34:14.574Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1006143488
+
+slmos> 
+===== end 2026-12-22T15:34:14.578Z
+===== 2026-12-22T15:34:14.578Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191947264
+
+slmos> 
+===== end 2026-12-22T15:34:14.583Z
+===== 2026-12-22T15:34:14.583Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:34:14.587Z
+===== 2026-12-22T15:34:17.926Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:17.940Z
+===== 2026-12-22T15:34:17.940Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015285760
+
+slmos> 
+===== end 2026-12-22T15:34:17.945Z
+===== 2026-12-22T15:34:17.945Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191945216
+
+slmos> 
+===== end 2026-12-22T15:34:17.952Z
+===== 2026-12-22T15:34:17.952Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:34:17.956Z
+===== 2026-12-22T15:34:19.456Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:19.468Z
+===== 2026-12-22T15:34:19.468Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1006923776
+
+slmos> 
+===== end 2026-12-22T15:34:19.473Z
+===== 2026-12-22T15:34:19.473Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191898112
+
+slmos> 
+===== end 2026-12-22T15:34:19.477Z
+===== 2026-12-22T15:34:19.477Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:34:19.524Z
+===== 2026-12-22T15:34:22.820Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:22.834Z
+===== 2026-12-22T15:34:22.834Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015490560
+
+slmos> 
+===== end 2026-12-22T15:34:22.838Z
+===== 2026-12-22T15:34:22.838Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191939072
+
+slmos> 
+===== end 2026-12-22T15:34:22.884Z
+===== 2026-12-22T15:34:22.885Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:34:22.901Z
+===== 2026-12-22T15:34:24.401Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:24.414Z
+===== 2026-12-22T15:34:24.415Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1005387776
+
+slmos> 
+===== end 2026-12-22T15:34:24.419Z
+===== 2026-12-22T15:34:24.419Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191926784
+
+slmos> 
+===== end 2026-12-22T15:34:24.466Z
+===== 2026-12-22T15:34:24.466Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 762500
+
+slmos> 
+===== end 2026-12-22T15:34:24.481Z
+===== 2026-12-22T15:34:27.765Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:27.781Z
+===== 2026-12-22T15:34:27.781Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015560192
+
+slmos> 
+===== end 2026-12-22T15:34:27.828Z
+===== 2026-12-22T15:34:27.828Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191965696
+
+slmos> 
+===== end 2026-12-22T15:34:27.842Z
+===== 2026-12-22T15:34:27.842Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:34:27.887Z
+===== 2026-12-22T15:34:29.388Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:29.405Z
+===== 2026-12-22T15:34:29.405Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1006462976
+
+slmos> 
+===== end 2026-12-22T15:34:29.412Z
+===== 2026-12-22T15:34:29.412Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191955456
+
+slmos> 
+===== end 2026-12-22T15:34:29.459Z
+===== 2026-12-22T15:34:29.460Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 775000
+
+slmos> 
+===== end 2026-12-22T15:34:29.474Z
+===== 2026-12-22T15:34:32.748Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:32.762Z
+===== 2026-12-22T15:34:32.762Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1015545856
+
+slmos> 
+===== end 2026-12-22T15:34:32.768Z
+===== 2026-12-22T15:34:32.768Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191910400
+
+slmos> 
+===== end 2026-12-22T15:34:32.773Z
+===== 2026-12-22T15:34:32.773Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:34:32.777Z
+===== 2026-12-22T15:34:34.277Z cmd: clocks debug clk/gpc0clk/rate
+clocks debug clk/gpc0clk/rate
+  clk/gpc0clk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:34.291Z
+===== 2026-12-22T15:34:34.292Z cmd: clocks debug clk/gpc0clk/pto_counter
+clocks debug clk/gpc0clk/pto_counter
+  clk/gpc0clk/pto_counter rc=0: 1007208448
+
+slmos> 
+===== end 2026-12-22T15:34:34.296Z
+===== 2026-12-22T15:34:34.296Z cmd: clocks debug clk/emc/pto_counter
+clocks debug clk/emc/pto_counter
+  clk/emc/pto_counter rc=0: 3191928832
+
+slmos> 
+===== end 2026-12-22T15:34:34.301Z
+===== 2026-12-22T15:34:34.301Z cmd: clocks debug adc/gpu_adc/uv
+clocks debug adc/gpu_adc/uv
+  adc/gpu_adc/uv rc=0: logic: 768750
+
+slmos> 
+===== end 2026-12-22T15:34:34.304Z
+===== 2026-12-22T15:34:37.682Z cmd: clocks debug clk/gpusysclk/rate
+clocks debug clk/gpusysclk/rate
+  clk/gpusysclk/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:37.695Z
+===== 2026-12-22T15:34:37.695Z cmd: clocks debug clk/gpusysclk/pto_counter
+clocks debug clk/gpusysclk/pto_counter
+  clk/gpusysclk/pto_counter rc=0: 1015121920
+
+slmos> 
+===== end 2026-12-22T15:34:37.742Z
+===== 2026-12-22T15:34:37.742Z cmd: clocks debug clk/nafll_gpc0/rate
+clocks debug clk/nafll_gpc0/rate
+  clk/nafll_gpc0/rate rc=0: 1020000000
+
+slmos> 
+===== end 2026-12-22T15:34:37.755Z
+===== 2026-12-22T15:34:37.756Z cmd: clocks debug clk/nafll_gpc0/pto_counter
+clocks debug clk/nafll_gpc0/pto_counter
+  clk/nafll_gpc0/pto_counter rc=0: 1015173120
+
+slmos> 
+===== end 2026-12-22T15:34:37.804Z
+===== 2026-12-22T15:34:37.804Z cmd: clocks debug clk/gpc0clk/parent
+clocks debug clk/gpc0clk/parent
+  clk/gpc0clk/parent rc=0: nafll_gpc0
+
+slmos> 
+===== end 2026-12-22T15:34:37.817Z
+===== 2026-12-22T15:34:37.817Z cmd: clocks debug clk/emc/rate
+clocks debug clk/emc/rate
+  clk/emc/rate rc=0: 3199000000
+
+slmos> 
+===== end 2026-12-22T15:34:37.820Z
+===== 2026-12-22T15:34:37.821Z cmd: clocks debug adc/gpu_adc/state
+clocks debug adc/gpu_adc/state
+  adc/gpu_adc/state rc=0: 1
+
+slmos> 
+===== end 2026-12-22T15:34:37.825Z
+===== 2026-12-22T15:34:37.825Z cmd: clocks debug powergate/gpu/state
+clocks debug powergate/gpu/state
+  powergate/gpu/state rc=0: 1
+
+slmos> 
+===== end 2026-12-22T15:34:37.828Z
+===== 2026-12-22T15:34:37.828Z cmd: clocks debug soctherm/gpu_throt_status
+clocks debug soctherm/gpu_throt_status
+  soctherm/gpu_throt_status rc=0: 0
+
+slmos> 
+===== end 2026-12-22T15:34:37.833Z
+===== 2026-12-22T15:34:37.833Z cmd: clocks debug soctherm/cpu_throt_status
+clocks debug soctherm/cpu_throt_status
+  soctherm/cpu_throt_status rc=0: 0
+
+slmos> 
+===== end 2026-12-22T15:34:37.837Z
+===== 2026-12-22T15:34:37.837Z cmd: clocks debug cvc/status
+clocks debug cvc/status
+  cvc/status rc=0: mode: SW EDVD
+PRAIL0 CFCV
+PRAIL0 SW req	0x00 (disabled)
+PRAIL0 HW req	0x2c (enabled)
+PRAIL0 VTGT	0x2c
+PRAIL0 VACK	0x2c
+PRAIL1 CFCV
+PRAIL1 SW req	0x00 (disabled)
+PRAIL1 HW req	0x2c (enabled)
+PRAIL1 VTGT	0x2c
+PRAIL1 VACK	0x2c
+PRAIL2 CFOV
+PRAIL2 SW req	0x00 (disabled)
+PRAIL2 HW req	0x00 (disabled)
+PRAIL2 VTGT	0x00
+PRAIL2 VACK	0x00
+
+slmos> 
+===== end 2026-12-22T15:34:37.883Z
