@@ -1,0 +1,117 @@
+started 2026-12-22T10:43:15Z, power-on just before
+2026-12-22T10:45:15Z
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100922, sha 50548717)
+staged image:   none
+active kernel:  kernel_2712.img (8043360 bytes)
+slmos>
+before the load: 35.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+LOAD ok after 38.5 s, 35.6 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+session=0 backend=CPU(--gpu cpu) threads=1(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+before: 35.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+K=1  decode tok/s [44.735, 44.745, 44.727, 44.738, 44.734] mean 44.74 sd 0.01 median 44.73 ttft ms [1446, 1447, 1344, 1343, 1343] tokens 256 texts identical
+during: 42.7 C, 2400.0 MHz, 0x0 (now: none; since boot: none)
+after each: ['40.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '40.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '41.6 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '40.0 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '41.6 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '41.1 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '42.7 C, 1500.0 MHz, 0x0 (now: none; since boot: none)']
+after: 42.2 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+end: 42.2 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100922, sha 50548717)
+staged image:   none
+active kernel:  kernel_2712.img (8043360 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=1(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+before: 40.5 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+K=1  decode tok/s [44.729, 44.735, 44.726, 44.721, 44.72] mean 44.73 sd 0.01 median 44.73 ttft ms [1346, 1346, 1345, 1345, 1450] tokens 256 texts identical
+during: 43.8 C, 2400.0 MHz, 0x0 (now: none; since boot: none)
+after each: ['42.2 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '43.3 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '42.2 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '42.7 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '43.8 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '42.7 C, 1500.0 MHz, 0x0 (now: none; since boot: none)', '43.3 C, 1500.0 MHz, 0x0 (now: none; since boot: none)']
+after: 42.2 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+end: 42.7 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222100922, sha 50548717)
+staged image:   none
+active kernel:  kernel_2712.img (8043360 bytes)
+slmos>
+session=0 backend=CPU(--gpu cpu) threads=1(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+K=1  window 2026-12-22T10:47:45.178Z 2026-12-22T10:49:04.251Z 79.1 s, 11 prompts, 2816 tokens, decode 42.681..44.752 mean 44.33
+after: 43.3 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+slm threads
+slm: unknown verb 'threads'
+Usage: slm <verb> [args]
+  load   <path>                  Load a GGUF model from VFS
+  xload  <name> <total>          Stream-load a GGUF over telnet (no LittleFS round-trip)
+  list                           List loaded SLMs
+  info   <handle>                Show model metadata
+  unload <handle>                Unload a model
+  launch <handle> [opts]         Open a session (--ctx --sampler --temp --topk --topp --seed --gpu --threads)
+  prompt <session> [--raw] [--max N] "<text>"  Run a prompt (Ctrl-C stops it)
+  stream <session> [--raw] [--max N]  Read a prompt from UART
+  stop   <session>               Stop a running prompt from another session
+  reset  <session>               Reset KV cache
+  close  <session>               Close a session
+  status                         One-line summary
+  stats  <session> [--verbose] [--gpu] [--power] [--profile [on|off]] [--follow [ms]]
+                                 Per-session telemetry, live during a prompt
+  gpu                            GPU dispatch state
+  gpu ops [reset]                Backend each per-op hybrid op ran
+  outcheck <handle>              GPU program vs CPU, 16 greedy tokens
+  trace <start [n]|stop|status|save <path>|clear>
+                                 record weight/KV accesses of the forward pass
+  runner start|stop|status       The slm-runner bus service
+  ask    [--timeout S] "<text>"  Ask slm-runner over the message bus
+Command returned error: -1
+slmos> 
+end: 43.8 C, 1500.0 MHz, 0x0 (now: none; since boot: none)
+idle from 2026-12-22T10:49:04.553560Z
+idle to 2026-12-22T10:50:29.562402Z

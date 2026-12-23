@@ -1845,7 +1845,7 @@ can and cannot see).
 
 **Audit** (every per-CPU array found on those paths, and the per-CPU
 arrays next to them, at the commit that introduced the rule; the #1396
-arrays were added later):
+and #1170 arrays were added later):
 
 | Array | Declared | Element, before → after | Written by | Read from other CPUs (poll?) | Decision |
 |---|---|---|---|---|---|
@@ -1878,6 +1878,7 @@ arrays were added later):
 | `gicr_cpu_base[]`, `spi_excluded_by[][]`, `spi_forced_cpu0_by[][]` | `kernel/drivers/gic.c` | 8 B / bitmap rows | boot; core isolation calls | no | Not padded: not written on the scheduler, steal, wake or tick path |
 | `dump_line_start[]`, `dump_uart_held[]`, `dump_entry[]` | `kernel/src/fault_dump.c` | 1 B / 1 B / small | the dumping CPU | no | Not padded: fault path only |
 | `smp_done_wb[]` | `kernel/src/shell_sys.c` | 4 B | each `bench smp` worker once per run | the shell polls it during `bench smp` | Not padded: bench harness, not a scheduler path. Its false sharing ends when the workers finish |
+| `workers[]` (#1170) | `kernel/src/cpu_par.c` | `struct par_worker`, 128 B, aligned | first line (`state`, `asleep`, `lane`, `id`): the task that holds the pool, and the worker; second line (counters): the worker only | yes, a poll: the worker reads its `state` for the next loop, and the holder reads it until the worker is done | **Padded** (struct aligned, `CACHE_LINE_ASSERT_PADDED`): one worker's hand-over takes no line from another, and its counters none from the polled word |
 | `tracer_percpu[]` (AI trace ring) | `kernel/sched/ai/sched_trace_ai.c` | 64 B header + ring | owner | readers on demand | Already padded by hand (`_hdrpad`) |
 | `sc_restored[]`, `sc_saved[]`, `sc_owner[]` (`SWITCH_CHECK` only) | `kernel/sched/switch_check.c` | 4 B, indexed by task slot | the CPUs switching that task | no | Not per-CPU (per task); debug option; not padded |
 
@@ -1895,6 +1896,66 @@ so the kernel was left as measured:
 
 Standalone `spinlock_t` objects were not audited beyond these three; the
 rule above covers per-CPU arrays only.
+
+## Loops split over the CPUs (#1170)
+
+`kernel/src/cpu_par.c` runs one loop on several CPUs. The SLM forward pass on
+the CPU uses it for its matmul rows and attention heads
+(`runtime/src/inference/par.rs`). A task claims the pool for one decode step
+(`cpu_par_begin(K)`), runs any number of loops (`cpu_par_for`) and releases it
+(`cpu_par_end`). It uses the scheduler's public calls only.
+
+- **Lanes.** The caller is lane 0 and works too. Every other lane is a worker
+  task pinned to one secondary CPU, priority NORMAL, default stack, IRQs as
+  for any task (on, except on the secondaries of a cooperative build). CPU 0
+  has no worker: the shells and `net_pump` live there. A step gets at most the
+  online CPUs, without the caller's own, isolated ones
+  (`sched_isolate_core`) and ones lost to a fault. Workers are created by the
+  first loop that is shared and stay, asleep, until a kill.
+- **Split.** Every lane takes chunks from one atomic counter, so a slow or
+  preempted lane takes fewer. An item is computed whole by one lane.
+- **When a loop returns,** no worker can touch its memory any more. A worker
+  that has not started is told not to; one that has is waited for.
+- **Waiting.** Within a step a worker polls for the next loop for up to 500 µs,
+  yielding every 50 µs, and then sleeps. Outside a step it sleeps. After 500 ms
+  without its CPU reaching the idle loop it sleeps for a tick, so that a task of
+  lower priority on that CPU runs too. (The Pi 5 CPU supervisor does not take a
+  busy CPU for dead any more, #1686.) `slm threads
+  wait wfe` makes it poll in WFE instead. With two threads on a Pi 5 the two
+  showed no difference in speed or energy
+  ([one boot](evidence/cpu-par-1170/merged-pi5/README.md); the energy is
+  preliminary, on a 15 W charger), and with four on a
+  Jetson none in speed ([one boot](evidence/cpu-par-1170/jetson/README.md)).
+- **Other tasks on a worker's CPU.** One of priority NORMAL takes turns with
+  the worker, a higher one runs first. A lower one gets little while a prompt
+  runs: the tick of sleep above and any gap longer than 500 µs. The shells,
+  `net_pump` and the CPU supervisor are lower, but run on CPU 0.
+- **FP state** needs nothing special: the context switch and the trap frame save
+  q0-q31, FPCR and FPSR, and every task has FPCR 0.
+- **Work stealing** does not affect workers: a pinned task is never stolen. An
+  unpinned caller can be. The worker of the CPU it moves to gets no more loops
+  while the caller is there.
+- **One pool.** A second task that asks for it meanwhile runs its loops alone.
+  So does a caller with IRQs masked, which includes tasks on the secondaries of
+  a cooperative build (`JETSON_HW_TICK=OFF`).
+
+| Event | Result |
+|---|---|
+| Worker slow, preempted or descheduled | The caller waits, yielding and then sleeping between looks, for as long as it takes |
+| `kill` or `slm.task_kill` of a worker | Waits for the chunk (`kill_defer.h`), then the task ends. After 5 s (#1641) it is ended in the chunk, as by raw `task_kill()`. The next step creates it again |
+| Worker ended by raw `task_kill()` in a chunk | Seen from its slot (generation, or TERMINATED and on no CPU). The caller does the whole loop again |
+| Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
+| Prompt stopped, disconnected or killed | Acts between two steps, with the pool free. A kill that has waited 5 s ends the prompt by force (#1641), as in the next row |
+| Caller ended in a step, by a forced kill or raw `task_kill()` | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool. It waits 1 s at most, and once up to 1 s more to kill a worker left on the queue of a stopped CPU. If a worker is still in a chunk then, this step and later ones run on the caller's CPU alone until that worker is done, with one WARN |
+| `slm unload` after that | Stops the loop and waits in the same way before it frees the model's pages (`cpu_par_stop_dead_loop()`). If a worker is still in a chunk after 2 s, the pages are kept until a reboot, with a WARN |
+| No memory or task slot for a worker | One WARN; the loops run on the CPUs that have one. Tried again after 2 s |
+| Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs until it is killed, which takes 5 s. Later prompts run on one CPU |
+| A CPU stops while it holds its own `rq_lock` | Every CPU that needs that run queue spins, with or without a prompt |
+
+A loop done again must give the same bytes, so a loop function stores its
+outputs, never adds to them, and no output overlaps an input. What it reads and
+writes is not on the caller's stack. The contract is in
+`kernel/include/cpu_par.h`; tests: `kernel/tests/test_cpu_par.c`.
 
 ## Work stealing
 

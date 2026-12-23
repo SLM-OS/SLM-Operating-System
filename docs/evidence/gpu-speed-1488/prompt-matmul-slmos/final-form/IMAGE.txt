@@ -1,0 +1,7 @@
+git sha: 4715629d (kernel status shows it), branch perf/1166-prompt-matmul, local, not pushed.
+         The branch has one later commit, docs only.
+flags:   PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON
+Not in:  main after 2aadb859 (#1718, #1728, #1722, #1730). To be rebuilt after the merge, with the
+         golden image. Compile check, not meant for the board unless main says so.
+
+0e50bfa5c93dc6162aafcd759bf9d378903e87f6e28862604bcad23fd026c51f  slmos.bin  9915904 bytes

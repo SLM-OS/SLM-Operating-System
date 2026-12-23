@@ -1,0 +1,12 @@
+PR:      #1715, branch perf/1166-prompt-matmul
+git sha: 66a6f450c9f80e6510ea74a34f840a63e0ecf516 (kernel status shows 66a6f450), local, not pushed
+flags:   PLATFORM=JETSON_ORIN_NANO NET_SSHD=ON AI_WEIGHTS=real EVICTION_MODELS=ON (the baseline's)
+         slmos-golden.bin also SLM_REAL_GOLDEN=ON and SLM_GPU_GOLDEN=ON
+main:    2aadb859, with #1711's head 7a767e1c merged in (#1710, #1711, #1712).
+         Not in it: #1718 (BPMP replies) and #39's clock governor. No `clocks fixed`.
+shaders: CUDA 12.0; all 36 SLM kernels match scripts/cuda/slm/MANIFEST.json
+
+9fb7840255e7a18910d766a2eff8a9a7c4c0c5dcd7dbeb8ca933c6f4695f32a3  slmos.bin         9915904 bytes
+5fa6a29d15a4b22cdd9274c56d06ed3a7691246e8f91d68e6845119dbe9a702e  slmos-golden.bin  14372352 bytes
+
+If the branch head changes when origin/main is merged, these are rebuilt from the new head.

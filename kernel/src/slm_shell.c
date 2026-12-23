@@ -23,6 +23,8 @@
  *   slm status               — model count + session count summary
  *   slm stats <s> [opts]     — rust_slm_telemetry pretty-print; live during a prompt
  *   slm gpu                  — per-op tier + dispatch counters
+ *   slm threads [reset | wait spin|wfe]
+ *                            — the CPU workers behind --threads (cpu_par.h)
  *   slm runner start|stop|status — the slm-runner component (slm_runner.c)
  *   slm ask [--timeout S] "<text>"
  *                            — publish on /slm/prompt, print the reply from
@@ -38,6 +40,7 @@
 
 #include "slm_shell.h"
 #include "cpu_boost.h"
+#include "cpu_par.h"
 #include "shell.h"
 #include "shell_internal.h"
 #include "uart.h"
@@ -698,7 +701,7 @@ static int slm_unload(int argc, char *argv[])
  *
  * Default sampler: TopKTopP (per the spec). Defaults match the spec
  * "demo" example: ctx=2048, temp=0.7, topk=40, topp=0.9, seed=1,
- * gpu=auto, threads=4.
+ * gpu=auto; threads=SLM_DEFAULT_THREADS (config.h, per platform).
  */
 /* Print the truth about where this session's ops run: the --gpu mode, and
  * for anything but cpu, how many ops the tier table sends to the GPU and how
@@ -729,6 +732,76 @@ static void slm_print_backend(uint32_t sid, uint32_t gpu_mode)
                      (unsigned long)info.gpu_ops,
                      (unsigned long)info.gpu_tensors);
     }
+}
+
+/* `--threads`, and what of it can take effect: the GPU program does not use
+ * CPU threads, and a step never gets more CPUs than there are. */
+static void slm_print_threads(uint32_t sid, uint32_t threads)
+{
+    SlmSessionGpuC g;
+    const uint32_t max = cpu_par_max_lanes();
+    shell_printf("%lu", (unsigned long)threads);
+    if (rust_slm_session_gpu_info(sid, &g) == 0 && g.path == SLM_PATH_PROGRAM) {
+        shell_puts("(not used by the GPU program)");
+    } else if (threads > max) {
+        shell_printf("(%lu CPU%s available)", (unsigned long)max, max == 1u ? "" : "s");
+    }
+}
+
+/*
+ * `slm threads`: what the worker pool of the CPU forward pass did (#1170),
+ * over all sessions since the boot or the last reset. `wait` picks how a
+ * worker waits between the loops of a step, for measuring the two.
+ */
+static int slm_threads(int argc, char *argv[])
+{
+    if (argc == 3 && strcmp(argv[2], "reset") == 0) {
+        cpu_par_reset_stats();
+        return 0;
+    }
+    if (argc == 4 && strcmp(argv[2], "wait") == 0 &&
+        (strcmp(argv[3], "spin") == 0 || strcmp(argv[3], "wfe") == 0)) {
+        if (!cpu_par_set_wait(argv[3][0] == 'w' ? CPU_PAR_WAIT_WFE : CPU_PAR_WAIT_SPIN)) {
+            shell_puts("slm threads: this build has no WFE wait\r\n");
+            return -1;
+        }
+        return 0;
+    }
+    if (argc != 2) {
+        shell_puts("Usage: slm threads [reset | wait spin|wfe]\r\n");
+        return -1;
+    }
+    struct cpu_par_stats s;
+    cpu_par_get_stats(&s);
+    shell_printf("workers  : %lu alive, %lu asleep, up to %lu CPUs per step, wait=%s\r\n",
+                 (unsigned long)s.workers, (unsigned long)s.asleep,
+                 (unsigned long)cpu_par_max_lanes(),
+                 s.wait_mode == CPU_PAR_WAIT_WFE ? "wfe" : "spin");
+    if (s.lost_cpus != 0) {
+        shell_printf("lost CPUs: mask 0x%lx (a fault; out of the pool until a reboot)\r\n",
+                     (unsigned long)s.lost_cpus);
+    }
+    shell_printf("steps    : %lu threaded, %lu found the pool taken, %llu us in all\r\n",
+                 (unsigned long)s.steps, (unsigned long)s.busy,
+                 (unsigned long long)(s.step_ns / 1000u));
+    shell_printf("loops    : %lu shared, %lu posts taken back, %lu redone, "
+                 "%llu us waiting for workers\r\n",
+                 (unsigned long)s.loops, (unsigned long)s.revoked, (unsigned long)s.lost,
+                 (unsigned long long)(s.join_ns / 1000u));
+    shell_printf("tasks    : %lu created, %lu failed, %lu wakes, %lu naps, "
+                 "%lu pools reclaimed\r\n",
+                 (unsigned long)s.spawned, (unsigned long)s.spawn_failures,
+                 (unsigned long)s.wakes, (unsigned long)s.naps,
+                 (unsigned long)s.reclaimed);
+    shell_printf("caller   : %llu chunks\r\n", (unsigned long long)s.chunks[0]);
+    for (uint32_t c = 1; c < MAX_CPUS; c++) {
+        if (s.chunks[c] == 0 && s.wait_ns[c] == 0) continue;
+        shell_printf("CPU %lu    : %llu chunks, %llu us working, %llu us waiting awake\r\n",
+                     (unsigned long)c, (unsigned long long)s.chunks[c],
+                     (unsigned long long)(s.run_ns[c] / 1000u),
+                     (unsigned long long)(s.wait_ns[c] / 1000u));
+    }
+    return 0;
 }
 
 /*
@@ -896,11 +969,9 @@ static int slm_launch(int argc, char *argv[])
                                                       "?";
     shell_printf("[slm] session=%ld ", (long)sid);
     slm_print_backend((uint32_t)sid, gpu_mode);
-    /* The worker pool isn't here yet: the forward path runs on one core
-     * whatever --threads says, so the banner shouldn't imply otherwise. */
-    shell_printf(" threads=%lu(stored; forward is single-threaded) "
-                 "sampler=%s ctx=%lu",
-                 (unsigned long)threads, sname, (unsigned long)max_ctx);
+    shell_puts(" threads=");
+    slm_print_threads((uint32_t)sid, threads);
+    shell_printf(" sampler=%s ctx=%lu", sname, (unsigned long)max_ctx);
     if (sampler_kind != SLM_SAMPLER_GREEDY) {
         shell_puts(" temp=");
         print_f32_3(temperature);
@@ -1709,8 +1780,9 @@ static int slm_stats(int argc, char *argv[])
         rust_slm_session_info(sid, &info) == 0) {
         shell_puts("  ");
         slm_print_backend(sid, info.gpu_mode);
-        shell_printf("\r\n  threads  : %lu (stored; forward is "
-                     "single-threaded)\r\n", (unsigned long)info.threads);
+        shell_puts("\r\n  threads  : ");
+        slm_print_threads(sid, info.threads);
+        shell_puts("\r\n");
     }
     return 0;
 }
@@ -2256,6 +2328,7 @@ static void slm_print_usage(void)
                "                                 Per-session telemetry, live during a prompt\r\n");
     shell_puts("  gpu                            GPU dispatch state\r\n");
     shell_puts("  gpu ops [reset]                Backend each per-op hybrid op ran\r\n");
+    shell_puts("  threads [reset|wait spin|wfe]  What the CPU workers behind --threads did\r\n");
 #ifdef SLM_REAL_GOLDEN
     shell_puts("  golden <handle> [batch] [drop-bias]\r\n"
                "                                 Real-model golden on the GPU program\r\n");
@@ -2428,6 +2501,7 @@ int cmd_slm(int argc, char *argv[])
     if (strcmp(verb, "status") == 0) return slm_status();
     if (strcmp(verb, "stats")  == 0) return slm_stats(argc, argv);
     if (strcmp(verb, "gpu")    == 0) return slm_gpu(argc, argv);
+    if (strcmp(verb, "threads") == 0) return slm_threads(argc, argv);
     /* Same: they wait on a task, and the task can need the shell to run. */
     if (strcmp(verb, "runner") == 0) return slm_runner_verb(argc, argv);
     if (strcmp(verb, "ask")    == 0) return slm_ask(argc, argv);
