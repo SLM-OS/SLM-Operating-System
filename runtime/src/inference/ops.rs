@@ -295,6 +295,19 @@ pub fn conv2d(
     if out.num_elements() != batch * c_out * h_out * w_out {
         return Err(EngineError::ShapeMismatch);
     }
+    if out.num_elements() == 0 {
+        return Ok(());
+    }
+
+    // The loops index the weight by the input's channels, the bias by the
+    // output's, and both tensors by their first four dimensions only (#1098).
+    // An empty kernel does not read the input. More elements than needed are
+    // never read out of bounds, so they are not refused.
+    if !covers(weight, &[c_out, c_in, kh, kw])
+        || bias.map_or(false, |b| !covers(b, &[c_out]))
+        || (kh > 0 && kw > 0 && !covers(input, &[batch, c_in, h_in, w_in])) {
+        return Err(EngineError::ShapeMismatch);
+    }
 
     // im2col buffer size: c_in * kh * kw columns, h_out * w_out rows
     let col_rows = c_in * kh * kw;

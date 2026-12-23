@@ -1708,6 +1708,41 @@ mod tests {
             }
         }
 
+        /// #1098: Conv refuses a weight, bias or input that does not fit the
+        /// others. Each of these models passes the loader.
+        #[test]
+        fn conv_checks_its_inputs() {
+            let ones = |name: &str, dims: &[i64]| {
+                let n = dims.iter().product::<i64>() as usize;
+                init(name, FLOAT, dims, Some((RAW_DATA, &floats(&vec![1.0; n]))))
+            };
+            // x is [1, 2, 2, 2] = 1..8; `e` has five dimensions and no elements.
+            let conv = |inputs: &[&str], w: &[i64], b: &[i64], e: &[i64]| {
+                let nodes = [node("Reshape", &["s", "t"], "e"), node("Conv", inputs, "y")];
+                run(&nodes, &[1, 2, 2, 2], 1, &[ones("s", &[]), target(e), ones("w", w), ones("b", b)])
+            };
+            let refused = Err(EngineError::ShapeMismatch);
+            let (xw, xwb) = (&["x", "w"][..], &["x", "w", "b"][..]);
+            let none = &[-1i64, 1, 1, 1, 1][..];
+
+            let good = |b: f32| Ok((vec![1, 2, 1, 1], vec![36.0 + b; 2]));
+            assert_eq!(conv(xw, &[2, 2, 2, 2], &[1], none), good(0.0));
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[2], none), good(1.0));
+            // Further dimensions of 1 are ignored, and so is the bias's shape.
+            assert_eq!(conv(xwb, &[2, 2, 2, 2, 1], &[1, 2, 1, 1], none), good(1.0));
+
+            // More channels or bias values than needed ran before #1098 too.
+            assert_eq!(conv(xw, &[2, 3, 2, 2], &[1], none), good(0.0));
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[3], none), good(1.0));
+
+            assert_eq!(conv(xw, &[2, 1, 2, 2], &[1], none), refused, "too few channels");
+            assert_eq!(conv(xwb, &[2, 2, 2, 2], &[1], none), refused, "short bias");
+            assert_eq!(conv(&["x", "e"], &[1], &[1], &[2, 2, 2, 2, -1]), refused, "empty weight");
+            assert_eq!(conv(&["e", "w"], &[2, 2, 2, 2], &[1], &[1, 2, 2, 2, -1]), refused, "empty input");
+            // An output without elements reads nothing, so this still runs.
+            assert_eq!(conv(&["e", "w"], &[2, 1, 2, 2], &[1], &[-1, 2, 2, 2]), Ok((vec![0, 2, 1, 1], vec![])));
+        }
+
         /// A target with the batch size written in does not fit a larger batch,
         /// and a target the parser found no data for is not bound. Both give
         /// `[batch, features]`; batched MNIST depends on the first.

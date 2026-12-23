@@ -67,6 +67,10 @@ Until #1086 these attributes were ignored (stride 1, pad 0, every pool 2x2 /
 stride 2). The ONNX-zoo MNIST model still produced a 16x4x4 tensor for its
 MatMul, so its logits were silently wrong.
 
+Conv fails with `ShapeMismatch` when the weight has fewer elements than the input's
+channels need, or the bias fewer than one value per output channel (#1098). Extra
+weight channels or bias values are not refused.
+
 ### Add broadcasting
 
 `Add` broadcasts like NumPy / ONNX: same shape, a scalar, a trailing-axis bias,
@@ -103,9 +107,8 @@ The engine counts no elements in a tensor without dimensions, so a scalar
 reshaped or flattened gives a tensor without elements, not one value as in ONNX.
 Flatten refuses a tensor whose first dimension is 0 (`ShapeMismatch`). Before
 #1727 a scalar reshaped to `[-1, 5]` became `[0, 5]`, and Flatten divided by that
-0 and halted the kernel. MatMul, Gemm and MaxPool refuse an input that has fewer
-elements than the dimensions they use (`ShapeMismatch`). Conv does not check this
-yet ([#1098](https://github.com/SLM-OS/SLM-Operating-System/issues/1098), open).
+0 and halted the kernel. MatMul, Gemm, MaxPool and Conv refuse an input that has
+fewer elements than the dimensions they use (`ShapeMismatch`).
 
 ---
 
