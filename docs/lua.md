@@ -109,7 +109,7 @@ are in both `lua` and `lua-admin`, "admin" ones only in `lua-admin`.
 | `slm.ipc_stats()` | safe | `{queue_count, buffer_count, msgs_sent, msgs_recv}` |
 | `slm.sleep(ms)` | safe | Sleep; dispatches pending message callbacks before and after |
 | `slm.yield()` | safe | Yield the CPU; dispatches pending message callbacks |
-| `slm.shell_exec(cmd)` | admin | Run a shell command line; returns its status |
+| `slm.shell_exec(cmd)` | admin | Run a shell command line; returns its status (-1 on failure, such as an `slm launch` whose KV cache doesn't fit) |
 
 Constants, generated from `version.txt` and git at build time:
 
