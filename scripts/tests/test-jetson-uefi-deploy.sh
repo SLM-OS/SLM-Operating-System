@@ -25,7 +25,25 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/../jetson-uefi-deploy.sh"
 T=$(mktemp -d)
-trap 'kill "${READER:-0}" 2>/dev/null; rm -rf "$T"' EXIT
+# The script under test runs in a session of its own, so that all of it can be
+# ended before the log's reader: a stub blocks for good on a FIFO nobody reads.
+RUN=
+READER=
+end_run() {
+    [ -n "$RUN" ] || return 0
+    kill -KILL "$RUN" 2>/dev/null   # in case it has not got as far as setsid
+    wait "$RUN" 2>/dev/null
+    while pkill -KILL -s "$RUN"; do :; done
+    RUN=
+}
+end_reader() {
+    [ -n "$READER" ] || return 0
+    kill -KILL "$READER" 2>/dev/null
+    wait "$READER" 2>/dev/null
+}
+trap 'end_run; end_reader; rm -rf "$T"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 fails=0
 ok()   { echo "  ok   $*"; }
 fail() { echo "  FAIL $*"; fails=$((fails + 1)); }
@@ -86,16 +104,25 @@ printf '#!/usr/bin/env bash\necho "scp-call" >> "$T_LOG"\ncp "$1" "${2#root@*:}"
 # drop_caches is a FIFO. Every stub logs through it as well, so the log has
 # the order of the writes, however late its reader runs (#1735). The script
 # writes a bare number. `<>`: with a reader that opens it again after each
-# writer, a write just before the close would be lost.
+# writer, a write just before the close would be lost. If this test was killed
+# with no chance to clean up, the reader does that once the log is quiet.
 mkfifo "$T/drop"
-( while read -r l; do
-      [ -z "${READER_DELAY:-}" ] || sleep "$READER_DELAY"    # for checking this test
-      case "$l" in [0-9]*) l="drop_caches $l" ;; esac
-      echo "$l" >> "$LOG"
+( trap - EXIT INT TERM
+  while :; do
+      if read -r -t 1 l; then
+          [ -z "${READER_DELAY:-}" ] || sleep "$READER_DELAY"    # for checking this test
+          case "$l" in [0-9]*) l="drop_caches $l" ;; esac
+          echo "$l" >> "$LOG"
+      elif ! kill -0 $$ 2>/dev/null; then
+          RUN=$(cat "$T/run" 2>/dev/null)
+          end_run
+          rm -rf "$T"
+          exit
+      fi
   done <> "$T/drop" ) &
 READER=$!
 
-export T_LOG="$T/drop" T_DIR="$T" PATH="$T/bin:$PATH"
+export TMPDIR="$T" T_LOG="$T/drop" T_DIR="$T" PATH="$T/bin:$PATH"
 export JUD_SSH="bash $T/sshshim" JUD_SCP="bash $T/scpshim" JUD_RTMP="$T/rtmp" JUD_DROP_CACHES="$T/drop"
 export WAIT_SECS=5 ESP_DEV="$T/nvme0n1p2"
 # The board's waits, near zero here: the reboot delay after "rebooting"
@@ -135,7 +162,10 @@ logged() {  # <regex>: wait for the line; 60 s is a hang guard
     done
 }
 run() {
-    "$SCRIPT" "$@" > "$T/out" 2>&1; rc=$?
+    setsid "$SCRIPT" "$@" > "$T/out" 2>&1 < /dev/null &
+    RUN=$!
+    echo "$RUN" > "$T/run"
+    wait "$RUN"; rc=$?
     ! grep -q "rebooting" "$T/out" || logged '^systemctl reboot'
     ! grep -q "powering off" "$T/out" || logged '^systemctl poweroff'   # --no-reboot (#1539)
     echo SYNC > "$T/drop"
