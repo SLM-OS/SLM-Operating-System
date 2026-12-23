@@ -227,6 +227,7 @@ A boot that reaches `slmos>` may print these and still pass. Compare the message
 | `PHY auto-negotiate timed out — no link`, then `Failed to initialize network driver: cdns-macb` | pi-5-1, which has no Ethernet carrier | #1393 |
 | `PMM: free of 4 pages at 0x... rejected: page 0x... is not allocated` | test kernel only, once, just before `[PASS] test_free_rejects_range_holding_a_free_page` | #1623 |
 | `[slm] gguf parse: bad magic` | test kernel only, on the same line as `[PASS] test_load_rejects_non_gguf_bytes` or `[PASS] test_take_pages_caller_frees_on_failure` | #1623 |
+| `[gguf] metadata arrays nested too deep, max levels =4`, `[gguf]   at file offset =85`, then `[slm] gguf parse: unknown meta type tag` | test kernel only, once each, before the stack inventory and `[PASS] test_load_rejects_deeply_nested_arrays` | #1623 |
 | `[slm] gguf parse: bad magic`, then `slm load: failed to parse /boot/models/<name>.gguf` | test kernel only, on a board with a model under `/boot/models`, just before `[PASS] test_slm_load_is_zero_copy_and_unload_keeps_pages` | #1623 |
 | `Failed to start DHCP client on <interface>` (`eth0` on a Pi 5, `usb0` on a Jetson) | test kernel only, just before `[PASS] test_net_dhcp_start_failure_clears_pending_state` | #1623 |
 

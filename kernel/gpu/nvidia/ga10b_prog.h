@@ -91,6 +91,14 @@ enum ga10b_prog_barrier {
 #define GA10B_PROG_F_MARKS     (1u << 3)  /* second pushbuffer with marks */
 #define GA10B_PROG_F_CUT       (1u << 4)  /* second pushbuffer that ends at the cut */
 
+/* A launch with more shared memory per CTA than this gets the QMD's
+ * *_SM_CONFIG_SHARED_MEM_SIZE fields; every other launch leaves them at 0
+ * (#1166). With them at 0 an SM ran one CTA of 44 KB at a time, and with them
+ * set two. The value is half of 64 KB, what an SM then seems to give shared
+ * memory: an inference from launch times, no document found says it. Not set
+ * for all launches because the 24 KB kernel got slower with them. */
+#define GA10B_PROG_SMEM_UNCONFIGURED 32768u
+
 /* One region of GPU-visible memory. */
 struct ga10b_prog_mem {
     uint8_t *cpu;

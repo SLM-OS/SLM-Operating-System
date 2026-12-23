@@ -19,7 +19,7 @@ registry and the message router.
 | `kernel/include/slm_ffi.h` | Most of the boundary, both directions, with a contract comment on each function |
 | `kernel/include/slm_prog.h` | GPU programs for language models (`slm_prog_*`, [ADR 0003](adr/0003-slm-gpu-graph.md)) |
 | `kernel/include/slm_runner.h` | Message-router additions and session sequence numbers used by `slm-runner` |
-| `kernel/include/cpu_boost.h` | CPU clock boost around SLM prompts |
+| `kernel/include/cpu_boost.h` | Clock boost around SLM prompts and, on the Jetson, ONNX inference |
 | `kernel/include/component.h` | Component registry |
 | `kernel/include/admin_telemetry.h` | Telemetry hooks the eviction code calls |
 | `kernel/src/slm_ffi.c` | C implementations |
@@ -197,7 +197,7 @@ calls it and returns 42, or a negative value if it failed.
   `rust_slm_session_gpu_profile`, model load and unload run in one too
   (#1641). Where even a raw `task_kill()` must be covered, the kernel records
   the task and its generation and checks from another task that it still
-  exists: `cpu_boost_begin()` / `cpu_boost_end()` (the `CpuBoost` guard,
+  exists: `cpu_boost_begin_for()` / `cpu_boost_end()` (the `CpuBoost` guard,
   `kernel/sched/cpu_boost.c`) work this way.
 - **Forced kills.** The kill waits 5 s (`KILL_DEFER_WAIT_MS`), or 20 s in a
   section that can go longer between two polls (a prompt on a session that is

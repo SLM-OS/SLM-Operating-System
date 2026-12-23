@@ -1,0 +1,1099 @@
+=== 2026-12-23T00:28:25.138Z {"port_name": "pi-5-2", "timeout": 90, "until_pattern": "slmos>"}
+[Captured 218 lines in 14.5s, pattern 'slmos>' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261223001013 (987b1fa7)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x326858
+  .data:   0x808000 - 0x82cb18
+  .bss:    0x830000 - 0x2ba0e00
+  End:     0x2ba5000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x94f000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0x4000000000070d (covers VA 0x0)
+  L1[1]: 0x4000004000070d (covers VA 0x40000000)
+  L1[2]: 0x4000008000070d (covers VA 0x80000000)
+  L1[3]: 0x94b003 (covers VA 0xc0000000)
+  L1[64]: 0x94e003 (covers VA 0x1000000000)
+  L1[65]: 0x94d003 (covers VA 0x1040000000)
+  L1[110]: 0x94a003 (covers VA 0x1b80000000)
+  L1[124]: 0x94c003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79986 bytes) is clear of every free block (heap starts 0x2ba5000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2ba5000 - 0xffe00000
+  Total pages:     1036891 (4147564 KB)
+  Free pages:      1035847 (4143388 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11173 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  2 (   16 KB): 1 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 2 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 4 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6155 us; 0 changed, 0 restored in the first 4 KB (hash 0x732c532a639545bb -> 0x732c532a639545bb)
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] /tmp/claude-1000/s/414305107188/scratchpad/wt/1686-cand/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+[INFO] Mounted LittleFS on 'filesstore0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: filesstore0)
+[INFO] Registered block device: filesstore0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO]   /mnt/files is on the SD card (0:/slmstore/files.lfs, 32 MB)
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[INFO] cpu_supervisor: started (sample 1000 ms, threshold 6 samples)
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'cpu_boost'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+Lua 5.4 scripting initialized
+Preloading 'mnist' in background (slot 0, task 'preload_0')
+[boot] Started 1 model preload(s) from /mnt/files/preload.conf
+[INFO] Initializing network subsystem...
+[INFO] lwIP 2.2.0 initialized
+[INFO] Initializing Cadence MACB/GEM driver (Pi 5 RP1)...
+[INFO]   ETH IP base:  0x1f00100000
+[INFO]   MACB IRQ:     166 (MIP0 vec 6 → SPI 134)
+[INFO]   Descriptor rings:  NC memory (tx=0xffe01000 rx=0xffe01080)
+[INFO]   Cadence MACB/GEM: idnum=0x0007 rev=0x0 fab=0x109
+[INFO]   Released PHY reset via GPIO 32
+[INFO]   PHY @addr 1: ID1=0x600d ID2=0x84a2
+[INFO]   Waiting for PHY auto-negotiate / link up...
+[INFO]   PHY link up (BMSR=0x796d after 30×100 ms)
+[INFO]   Negotiated: 1000 Mbps full-duplex (LPA=0xc5e1 STAT1000=0x3800)
+[INFO]   MAC from DTB: 2c:cf:67:ca:a0:b5 (bootloader-patched local-mac-address; EEPROM predates 2025-05-08 mailbox-tag support)
+[INFO]   MAC address: 2c:cf:67:ca:a0:b5
+[INFO]   MACB IRQ 166 armed via MIP0 vec 6 (SPI 134)
+[INFO] MACB driver: network operational (polled + IRQ)
+[INFO] Network interface initialized: eth0 (cdns-macb)
+[INFO]   MAC: 2c:cf:67:ca:a0:b5
+[INFO] Network configured: eth0 IP=10.0.2.15 GW=10.0.2.2 Mask=255.255.255.0
+[INFO] DHCP client started on eth0 (at boot)
+[INFO] DHCP auto-start armed on eth0 (timeout 10000 ms)
+[INFO] net: default route via eth0 (gw 10.0.2.2)
+[TCPSH] Listening on 0.0.0.0:2323 (unauthenticated — trusted networks only)
+[TELNETD] autostart: listening on port 2323
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
+
+=== 2026-12-23T00:28:30.072Z {"port_name": "pi-5-2", "data": "bench context 1 1000", "capture_until": "slmos>", "capture_timeout": 20}
+[Captured 12 lines in 0.0s, pattern 'None' matched]
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 222 ns   p50: 240 ns   p95: 241 ns   p99: 241 ns   Max: 1018 ns
+    Mean: 234 ns (n=1000)
+    Round trip (two switches): 468 ns
+    Result: ok
+slmos>
+slmos>
+
+=== 2026-12-23T00:29:22.248Z {"port_name": "pi-5-2", "data": "lua-admin -e \"for _,n in ipairs({'A','B'}) do local f=load(\\\"local t0=slm.uptime() local t,c=t0,0 while t-t0<40000 do c=c+1 if slm.uptime()-t>=2000 then t=slm.uptime() slm.print('BUSY \\\"..n..\\\"',(t-t0)//1000,slm.cpu_id(),c) end end slm.print('END \\\"..n..\\\"')\\\") slm.task_pin(slm.task_create('busy'..n,f),2) end\"", "capture_until": "NO-SUCH-TEXT", "capture_timeout": 50}
+[Captured 44 lines in 50.0s, timeout]
+lua-admin -e "for _,n in ipairs({'A','B'}) do local f=load(\"local t0=slm.uptime() local t,c=t0,0 while t-t0<40000 do c=c+1 if slm.uptime()-t>=2000 then t=slm.uptime() slm.print('BUSY \"..n..\"',(t-t0)//1000,slm.cpu_id(),c) end end slm.print('END \"..n..\"')\") slm.task_pin(slm.task_create('busy'..n,f),2) end"
+slmos>
+slmos> BUSY A	2	2	9967641
+BUSY B	2	2	9476336
+BUSY A	4	2	19939531
+BUSY B	4	2	18954227
+BUSY A	6	2	29911739
+BUSY B	6	2	28431534
+BUSY A	8	2	39882653
+BUSY B	8	2	37910524
+BUSY A	10	2	49853509
+BUSY B	10	2	47389434
+BUSY A	12	2	59824545
+BUSY B	12	2	56868230
+BUSY A	14	2	69795573
+BUSY B	14	2	66346912
+BUSY A	16	2	79766337
+BUSY B	16	2	75825876
+BUSY A	18	2	89737985
+BUSY B	18	2	85303826
+BUSY A	20	2	99708909
+BUSY B	20	2	94782485
+BUSY A	22	2	109679714
+BUSY B	22	2	104261522
+BUSY A	24	2	119651189
+BUSY B	24	2	113739456
+BUSY A	26	2	129622410
+BUSY B	26	2	123217906
+BUSY A	28	2	139593873
+BUSY B	28	2	132695924
+BUSY A	30	2	149565498
+BUSY B	30	2	142173562
+BUSY A	32	2	159536970
+BUSY B	32	2	151651355
+BUSY A	34	2	169509775
+BUSY B	34	2	161127823
+BUSY A	36	2	179482483
+BUSY B	36	2	170604380
+BUSY A	38	2	189454384
+BUSY B	38	2	180081598
+BUSY A	40	2	199425959
+END A
+BUSY B	40	2	189587312
+END B
+
+=== 2026-12-23T00:29:22.751Z {"port_name": "pi-5-2", "data": "cpu", "capture_until": "slmos>", "capture_timeout": 10}
+[Captured 59 lines in 0.2s, pattern 'None' matched]
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x981680 val[0]=0x17a7
+    0      6055  45862452  45867431        43692
+    1      6094     13194    2011        49786
+    2      6094      8192    8003        45787
+    3      6095     12191       0        49787
+  timer_handler_count: 23307
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  45853546         0         1  137556407         0
+    1     12195         1         0     35931         0
+    2      4198         0         0     10431         0
+    3     12197         0         1     33659         0
+  CPU 0 TTBR0: 0x94f000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x2000040
+  PL011 RIS:   0x40  MIS: 0x40
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos>
+slmos>
+
+=== 2026-12-23T00:30:17.510Z {"port_name": "pi-5-2", "data": "lua-admin -e \"for _,n in ipairs({'A','B'}) do local f=load(\\\"local t0=slm.uptime() local t,c=t0,0 while t-t0<40000 do c=c+1 if slm.uptime()-t>=2000 then t=slm.uptime() slm.print('BUSY \\\"..n..\\\"',(t-t0)//1000,slm.cpu_id(),c) end end slm.print('END \\\"..n..\\\"')\\\") slm.task_pin(slm.task_create('busy'..n,f),2) end\"", "capture_until": "NO-SUCH-TEXT", "capture_timeout": 50}
+[Captured 44 lines in 50.0s, timeout]
+lua-admin -e "for _,n in ipairs({'A','B'}) do local f=load(\"local t0=slm.uptime() local t,c=t0,0 while t-t0<40000 do c=c+1 if slm.uptime()-t>=2000 then t=slm.uptime() slm.print('BUSY \"..n..\"',(t-t0)//1000,slm.cpu_id(),c) end end slm.print('END \"..n..\"')\") slm.task_pin(slm.task_create('busy'..n,f),2) end"
+slmos>
+slmos> BUSY A	2	2	9996764
+BUSY B	2	2	10001212
+BUSY A	4	2	19999042
+BUSY B	4	2	20004835
+BUSY A	6	2	30001559
+BUSY B	6	2	30008729
+BUSY A	8	2	40004161
+BUSY B	8	2	40012635
+BUSY A	10	2	50006501
+BUSY B	10	2	50016271
+BUSY A	12	2	60008935
+BUSY B	12	2	60020130
+BUSY A	14	2	70011546
+BUSY B	14	2	70023739
+BUSY A	16	2	80014021
+BUSY B	16	2	80027425
+BUSY A	18	2	90016344
+BUSY B	18	2	90031191
+BUSY A	20	2	100018886
+BUSY B	20	2	100035064
+BUSY A	22	2	110021689
+BUSY B	22	2	110038818
+BUSY A	24	2	120024157
+BUSY B	24	2	120042335
+BUSY A	26	2	130026905
+BUSY B	26	2	130046434
+BUSY A	28	2	140029375
+BUSY B	28	2	140049964
+BUSY A	30	2	150031682
+BUSY B	30	2	150053637
+BUSY A	32	2	160033966
+BUSY B	32	2	160057306
+BUSY A	34	2	170036559
+BUSY B	34	2	170060912
+BUSY A	36	2	180038980
+BUSY B	36	2	180064623
+BUSY A	38	2	190041540
+BUSY B	38	2	190068284
+BUSY A	40	2	200043964
+END A
+BUSY B	40	2	200141573
+END B
+
+=== 2026-12-23T00:31:07.797Z {"port_name": "pi-5-2", "data": "lua-admin -e \"for _,n in ipairs({'A','B'}) do local f=load(\\\"local t0=slm.uptime() local t,c=t0,0 while t-t0<40000 do c=c+1 if slm.uptime()-t>=2000 then t=slm.uptime() slm.print('BUSY \\\"..n..\\\"',(t-t0)//1000,slm.cpu_id(),c) end end slm.print('END \\\"..n..\\\"')\\\") slm.task_pin(slm.task_create('busy'..n,f),2) end\"", "capture_until": "NO-SUCH-TEXT", "capture_timeout": 50}
+[Captured 44 lines in 50.0s, timeout]
+lua-admin -e "for _,n in ipairs({'A','B'}) do local f=load(\"local t0=slm.uptime() local t,c=t0,0 while t-t0<40000 do c=c+1 if slm.uptime()-t>=2000 then t=slm.uptime() slm.print('BUSY \"..n..\"',(t-t0)//1000,slm.cpu_id(),c) end end slm.print('END \"..n..\"')\") slm.task_pin(slm.task_create('busy'..n,f),2) end"
+slmos>
+slmos> BUSY A	2	2	9966211
+BUSY B	2	2	9499136
+BUSY A	4	2	19941612
+BUSY B	4	2	19000234
+BUSY A	6	2	29916687
+BUSY B	6	2	28501909
+BUSY A	8	2	39892061
+BUSY B	8	2	38003387
+BUSY A	10	2	49867387
+BUSY B	10	2	47504913
+BUSY A	12	2	59842535
+BUSY B	12	2	57006494
+BUSY A	14	2	69817931
+BUSY B	14	2	66507780
+BUSY A	16	2	79793171
+BUSY B	16	2	76009272
+BUSY A	18	2	89768399
+BUSY B	18	2	85510521
+BUSY A	20	2	99743611
+BUSY B	20	2	95012105
+BUSY A	22	2	109718973
+BUSY B	22	2	104513547
+BUSY A	24	2	119694789
+BUSY B	24	2	114014285
+BUSY A	26	2	129670284
+BUSY B	26	2	123515393
+BUSY A	28	2	139645767
+BUSY B	28	2	133016894
+BUSY A	30	2	149621081
+BUSY B	30	2	142518182
+BUSY A	32	2	159596269
+BUSY B	32	2	152019712
+BUSY A	34	2	169571779
+BUSY B	34	2	161521225
+BUSY A	36	2	179546884
+BUSY B	36	2	171022775
+BUSY A	38	2	189522282
+BUSY B	38	2	180524190
+BUSY A	40	2	199497599
+END A
+BUSY B	40	2	190053646
+END B
+
+=== 2026-12-23T00:31:15.810Z {"port_name": "pi-5-2", "data": "lua-admin -e \"for _,n in ipairs({'A','B'}) do local f=load(\\\"local t0=slm.uptime() local t,c=t0,0 while t-t0<40000 do c=c+1 if slm.uptime()-t>=2000 then t=slm.uptime() slm.print('BUSY \\\"..n..\\\"',(t-t0)//1000,slm.cpu_id(),c) end end slm.print('END \\\"..n..\\\"')\\\") slm.task_pin(slm.task_create('busy'..n,f),2) end\"", "capture_until": "BUSY B", "capture_timeout": 10}
+[Captured 4 lines in 2.0s, pattern 'None' matched]
+lua-admin -e "for _,n in ipairs({'A','B'}) do local f=load(\"local t0=slm.uptime() local t,c=t0,0 while t-t0<40000 do c=c+1 if slm.uptime()-t>=2000 then t=slm.uptime() slm.print('BUSY \"..n..\"',(t-t0)//1000,slm.cpu_id(),c) end end slm.print('END \"..n..\"')\") slm.task_pin(slm.task_create('busy'..n,f),2) end"
+slmos>
+slmos> BUSY A	2	2	9472396
+BUSY B	2	2	9492957
+
+=== 2026-12-23T00:32:06.113Z {"port_name": "pi-5-2", "data": "cpu resurrect 2", "capture_until": "NO-SUCH-TEXT", "capture_timeout": 50}
+[Captured 45 lines in 50.0s, timeout]
+cpu resurrect 2
+[INFO] cpu_supervisor: CPU 2 is on, not off; left alone
+cpu resurrect 2: rc=-2
+Command returned error: -2
+slmos>
+slmos> BUSY A	4	2	18945047
+BUSY B	4	2	18986902
+BUSY A	6	2	28421110
+BUSY B	6	2	28482816
+BUSY A	8	2	37897107
+BUSY B	8	2	37978534
+BUSY A	10	2	47370376
+BUSY B	10	2	47473087
+BUSY A	12	2	56846210
+BUSY B	12	2	56968977
+BUSY A	14	2	66321879
+BUSY B	14	2	66464669
+BUSY A	16	2	75797870
+BUSY B	16	2	75960359
+BUSY A	18	2	85273787
+BUSY B	18	2	85456071
+BUSY A	20	2	94746234
+BUSY B	20	2	94949779
+BUSY A	22	2	104222023
+BUSY B	22	2	104445715
+BUSY A	24	2	113697927
+BUSY B	24	2	113941330
+BUSY A	26	2	123173965
+BUSY B	26	2	123437135
+BUSY A	28	2	132649440
+BUSY B	28	2	132932513
+BUSY A	30	2	142125290
+BUSY B	30	2	142428178
+BUSY A	32	2	151598780
+BUSY B	32	2	151922630
+BUSY A	34	2	161072164
+BUSY B	34	2	161416987
+BUSY A	36	2	170548177
+BUSY B	36	2	170912585
+BUSY A	38	2	180023886
+BUSY B	38	2	180408294
+BUSY A	40	2	189499707
+END A
+BUSY B	40	2	189995399
+END B
+
+=== 2026-12-23T00:32:06.523Z {"port_name": "pi-5-2", "data": "cpu", "capture_until": "slmos>", "capture_timeout": 10}
+[Captured 59 lines in 0.2s, pattern 'None' matched]
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x981680 val[0]=0x57a1
+    0     22433  176776697  176795056        43692
+    1     22473     45954    2011        66167
+    2     22473     28962   32012        50172
+    3     22474     44950       0        66167
+  timer_handler_count: 82818
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  176744385         0         4  530216601         0
+    1     44955         1         2    124659         0
+    2     12962         0         0     34837         0
+    3     44956         0         2    122732         0
+  CPU 0 TTBR0: 0x94f000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x2000040
+  PL011 RIS:   0x40  MIS: 0x40
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos>
+slmos>
+
+=== 2026-12-23T00:32:16.124Z {"port_name": "pi-5-2", "data": "shutdown", "capture_timeout": 6}
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+=== 2026-12-23T00:36:38.058Z {"port_name": "pi-5-2", "data": "kernel status", "capture_until": "slmos>", "capture_timeout": 10}
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223001013, sha 987b1fa7)
+staged image:   none
+active kernel:  kernel_2712.img (8047456 bytes)
+slmos>
+slmos
+
+=== 2026-12-23T00:36:45.082Z {"port_name": "pi-5-2", "data": "shutdown", "capture_timeout": 6}
+[Captured 4 lines in 6.0s, timeout]
+shutdown
+shutdown: /mnt/files is saved on the SD card
+[INFO] Unmounted LittleFS from 'filesstore0'
+Powering off. To start the board again: cut the power, then power on.
+
+=== 2026-12-23T00:38:26.886Z {"port_name": "pi-5-2", "timeout": 240, "until_pattern": "All test suites passed|test\\(s\\) failed|suites? failed|PANIC"}
+[Captured 506 lines in 65.6s, pattern 'All test suites passed|test\(s\) failed|suites? failed|PANIC' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261223001151 (987b1fa7)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x35fff8
+  .data:   0x97a000 - 0x9a22f8
+  .bss:    0x9b0000 - 0x2da2190
+  End:     0x2da7000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xacf000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0x4000000000070d (covers VA 0x0)
+  L1[1]: 0x4000004000070d (covers VA 0x40000000)
+  L1[2]: 0x4000008000070d (covers VA 0x80000000)
+  L1[3]: 0xacb003 (covers VA 0xc0000000)
+  L1[64]: 0xace003 (covers VA 0x1000000000)
+  L1[65]: 0xacd003 (covers VA 0x1040000000)
+  L1[110]: 0xaca003 (covers VA 0x1b80000000)
+  L1[124]: 0xacc003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79986 bytes) is clear of every free block (heap starts 0x2da7000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2da7000 - 0xffe00000
+  Total pages:     1036377 (4145508 KB)
+  Free pages:      1035333 (4141332 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11687 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  2 (   16 KB): 1 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 2 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 3 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6148 us; 0 changed, 0 restored in the first 4 KB (hash 0x55767821b4258127 -> 0x55767821b4258127)
+[oplib] embedded blob: 32 B, op_count=0
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] /tmp/claude-1000/s/414305107188/scratchpad/wt/1686-cand/kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_supervisor_leaves_busy_cpu_alone,test_supervisor_asks_psci_before_restart,test_resurrect_refuses_cpu_that_is_on,test_resurrect_needs_psci_off,test_resurrect_rechecks_under_queue_lock,test_resurrect_already_on_keeps_queue,test_supervisor_restarts_cpu_that_is_off repeat=10 source=build index=3569
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 1/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1189125 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 1/10]  [PASS] test_supervisor_asks_psci_before_restart (826992 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 1/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (236611 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 1/10]  [PASS] test_resurrect_needs_psci_off (2089137 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 1/10]  [PASS] test_resurrect_rechecks_under_queue_lock (245517 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 1/10]  [PASS] test_resurrect_already_on_keeps_queue (249999 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=1)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 1/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (495453 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 2/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1188745 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 2/10]  [PASS] test_supervisor_asks_psci_before_restart (831363 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 2/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (243326 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 2/10]  [PASS] test_resurrect_needs_psci_off (2080302 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 2/10]  [PASS] test_resurrect_rechecks_under_queue_lock (247465 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 2/10]  [PASS] test_resurrect_already_on_keeps_queue (249998 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=2)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 2/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (485451 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 3/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1188757 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 3/10]  [PASS] test_supervisor_asks_psci_before_restart (821366 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 3/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (236608 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 3/10]  [PASS] test_resurrect_needs_psci_off (2098982 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 3/10]  [PASS] test_resurrect_rechecks_under_queue_lock (241837 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 3/10]  [PASS] test_resurrect_already_on_keeps_queue (255382 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=3)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 3/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (483721 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 4/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1182946 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 4/10]  [PASS] test_supervisor_asks_psci_before_restart (833272 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 4/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (241228 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 4/10]  [PASS] test_resurrect_needs_psci_off (2103513 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 4/10]  [PASS] test_resurrect_rechecks_under_queue_lock (247026 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 4/10]  [PASS] test_resurrect_already_on_keeps_queue (249998 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=4)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 4/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (478677 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 5/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1185529 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 5/10]  [PASS] test_supervisor_asks_psci_before_restart (841629 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 5/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (241229 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 5/10]  [PASS] test_resurrect_needs_psci_off (2084727 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 5/10]  [PASS] test_resurrect_rechecks_under_queue_lock (248096 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 5/10]  [PASS] test_resurrect_already_on_keeps_queue (249999 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=5)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 5/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (485450 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 6/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1188759 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 6/10]  [PASS] test_supervisor_asks_psci_before_restart (821367 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 6/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (243319 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 6/10]  [PASS] test_resurrect_needs_psci_off (2102271 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 6/10]  [PASS] test_resurrect_rechecks_under_queue_lock (243746 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 6/10]  [PASS] test_resurrect_already_on_keeps_queue (246819 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=6)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 6/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (480377 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 7/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1188888 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 7/10]  [PASS] test_supervisor_asks_psci_before_restart (827024 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 7/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (241231 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 7/10]  [PASS] test_resurrect_needs_psci_off (2105283 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 7/10]  [PASS] test_resurrect_rechecks_under_queue_lock (247026 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 7/10]  [PASS] test_resurrect_already_on_keeps_queue (249999 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=7)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 7/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (477211 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 8/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1186999 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 8/10]  [PASS] test_supervisor_asks_psci_before_restart (841363 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 8/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (247172 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 8/10]  [PASS] test_resurrect_needs_psci_off (2077101 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 8/10]  [PASS] test_resurrect_rechecks_under_queue_lock (243749 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 8/10]  [PASS] test_resurrect_already_on_keeps_queue (255382 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=8)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 8/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (484894 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 9/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1188897 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 9/10]  [PASS] test_supervisor_asks_psci_before_restart (827023 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 9/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (241228 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 9/10]  [PASS] test_resurrect_needs_psci_off (2104065 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 9/10]  [PASS] test_resurrect_rechecks_under_queue_lock (247026 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 9/10]  [PASS] test_resurrect_already_on_keeps_queue (249999 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=9)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 9/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (488423 us)
+[SV] busy: idle passes=0 most frozen=0 psci calls=0 attempts=0 progressing=2 of 2
+  [ITER 10/10]  [PASS] test_supervisor_leaves_busy_cpu_alone (1185790 us)
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 0); left alone
+[SV] held, ticks: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 10/10]  [PASS] test_supervisor_asks_psci_before_restart (811274 us)
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] held, manual: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 10/10]  [PASS] test_resurrect_refuses_cpu_that_is_on (248290 us)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI 2); left alone
+[SV] ON_PENDING: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: AFFINITY_INFO for CPU 3 failed (-6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+[WARN] cpu_supervisor: CPU 3: no tick, schedule or idle pass for 6 samples, but it is not off (PSCI -6); left alone
+[SV] INTERNAL_FAILURE: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 10/10]  [PASS] test_resurrect_needs_psci_off (2091886 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 is on, not off; left alone
+[SV] stale OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=0
+  [ITER 10/10]  [PASS] test_resurrect_rechecks_under_queue_lock (245280 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: PSCI said OFF for CPU 3, then CPU_ON returned -4; left alone
+[SV] false OFF: queued 2->2 ready 2->2 online 1->1 cpus_online 4->4 boot_flag 0x44->0x44 progressing=2 of 2 attempts=1
+  [ITER 10/10]  [PASS] test_resurrect_already_on_keeps_queue (250701 us)
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=10)
+[SV] off: psci 0->1->0 after 6 ticks, still queued=0, progressing=2 of 2, online=1 cpus_online 4->4
+  [ITER 10/10]  [PASS] test_supervisor_restarts_cpu_that_is_off (482915 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_supervisor_leaves_busy_cpu_alone: runs=10 passed=10 failed=0 ignored=0 us min=1182946 avg=1187444 max=1189125
+[FILTER] [PASS] test_supervisor_asks_psci_before_restart: runs=10 passed=10 failed=0 ignored=0 us min=811274 avg=828267 max=841629
+[FILTER] [PASS] test_resurrect_refuses_cpu_that_is_on: runs=10 passed=10 failed=0 ignored=0 us min=236608 avg=242024 max=248290
+[FILTER] [PASS] test_resurrect_needs_psci_off: runs=10 passed=10 failed=0 ignored=0 us min=2077101 avg=2093727 max=2105283
+[FILTER] [PASS] test_resurrect_rechecks_under_queue_lock: runs=10 passed=10 failed=0 ignored=0 us min=241837 avg=245677 max=248096
+[FILTER] [PASS] test_resurrect_already_on_keeps_queue: runs=10 passed=10 failed=0 ignored=0 us min=246819 avg=250827 max=255382
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=10 passed=10 failed=0 ignored=0 us min=477211 avg=484257 max=495453
+
+[PDW] end of run: checks resume=64696 exit=64696 first-run=305 first-exit=305 owner=169554 early-ret=33097762
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/2379 exit=0/2379 first-run=0/2 first-exit=0/2 owner=0/15526 early-ret=0/33074923
+[PDW]   cpu1: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/10882 early-ret=0/10880
+[PDW]   cpu2: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/10882 early-ret=0/10880
+[PDW]   cpu3: resume=0/62317 exit=0/62317 first-run=0/301 first-exit=0/301 owner=0/132264 early-ret=0/1079
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+
+=== 2026-12-23T00:38:36.393Z {"port_name": "pi-5-2", "data": "shutdown", "capture_timeout": 6}
+[Captured 9 lines in 6.0s, timeout]
+shutdown
+[INFO] sdhci: probing emmc2 @ 0x1000fff000 (HC version=0x1002, caps=0x55eec832)
+[INFO] sdhci: card type = SDHC/SDXC (block-addressed)
+[INFO] sdhci: card RCA=0x00010000
+[INFO] sdhci: card capacity = 61069312 blocks (29819 MB)
+[INFO] sdhci: emmc2 ready (61069312 blocks @ 512 bytes)
+shutdown: /mnt/files is a RAM disk, its files do not survive this
+[INFO] Unmounted LittleFS from 'ramdisk0'
+Powering off. To start the board again: cut the power, then power on.

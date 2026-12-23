@@ -79,6 +79,10 @@ remote session, which keeps its globals until the session closes.
   The heap holds at most 21845 blocks; `test_lua_heap_release_time` measures
   the pass on a heap split that far: about 0.15 ms on a Pi 5 (pi-5-2,
   2026-12-16), 0.4 to 2.1 ms in QEMU on a loaded host.
+  There is no quota per state, so one session's script can use up the heap.
+  Another session's `lua` or `lua-admin` then fails with an error such as
+  `Failed to create Lua state: not enough memory`, and its shell goes on
+  (#1696).
 - **No language-model functions.** `slm prompt`, `slm load` and the other
   language-model commands have no binding; `slm.shell_exec("slm ...")` on the
   admin surface runs them, with the output going to the shell session. The
@@ -195,8 +199,23 @@ A topic is at most 15 characters and a payload at most 511 bytes. A topic that
 ends in `*` subscribes to every topic with that prefix, for example
 `"tel.*"`. Callbacks don't run concurrently with the script: they run inside
 `msg_drain`, `yield`, `sleep`, `read_line` and `try_getc`. A callback error is
-logged and the next message is handled. All Lua states together can hold 32
-subscriptions (`LUA_MSG_MAX_SUBS`).
+logged and the next message is handled. If the Lua heap is too full to pass a
+message to a callback, that callback misses it, with the same log line. All Lua
+states together can hold 32 subscriptions (`LUA_MSG_MAX_SUBS`).
+
+A callback may call any of these functions, `yield` and `sleep` included. They
+do their own work, but deliver nothing: no other callback of the same script
+runs until the current one has returned (#1697). Messages that arrive meanwhile
+wait and are delivered next, unless the callback runs longer than the 5 s that a
+publisher waits for room in the mailbox: then its message is dropped and not
+counted. It follows that:
+
+- a callback must not wait for a message that another callback receives; that
+  wait never ends;
+- a message is acknowledged when its last callback has returned, so a callback
+  that sleeps keeps the publisher waiting too;
+- a callback that publishes to its own topic does not get that message, and the
+  returned number does not count it: the mailbox still holds the current one.
 
 `msg_publish` waits for every other subscriber: up to 5 s for room in its
 mailbox and up to 5 s for its acknowledgement. It does not wait for a

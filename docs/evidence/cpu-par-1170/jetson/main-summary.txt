@@ -1,0 +1,12 @@
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222162102, sha c62cbab3)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+--gpu cpu, default: tok/s [3.359, 3.358, 3.357] mean 3.358 ttft ms [18953, 18951, 18954] tokens 64 texts identical | first image: same text
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+--gpu on: tok/s [53.845, 53.838, 53.836] mean 53.840 ttft ms [77, 77, 77] tokens 64 texts identical | first image: same text
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 17958 us/token
+slmos> 
+RC=0

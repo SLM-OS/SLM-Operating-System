@@ -199,6 +199,7 @@ static int l_tasks(lua_State *L) {
 /* Defined with the state management at the end of the file. */
 struct lua_task_ctx;
 static lua_State *lua_slm_newstate_mode(bool admin, struct lua_task_ctx *ctx);
+static const char *lua_error_text(lua_State *L);
 
 /* Forward-declared: defined alongside the msg_subscribe machinery
  * further down the file (#207). */
@@ -215,7 +216,8 @@ static void lua_msg_drain(lua_State *L);
  * the sleep so any pending subscriber fires. A message published
  * mid-sleep will fire when sleep() returns (worst-case latency:
  * `ms`). Scripts that need tighter subscriber responsiveness should
- * yield more often instead of a single long sleep.
+ * yield more often instead of a single long sleep. Called from a
+ * callback, slm.sleep only sleeps and drains nothing (#1697).
  */
 static int l_sleep(lua_State *L) {
     if (!L) return 0;
@@ -927,6 +929,7 @@ struct lua_state_slot {
     uint8_t active;
     uint8_t warn_on;                    /* lua_slm_warn: warn("@on") */
     uint8_t warn_cont;                  /* lua_slm_warn: inside a message */
+    uint8_t draining;                   /* lua_msg_drain is running (#1697) */
     struct lua_task_ctx *ctx;           /* Lua task owning the state, or NULL */
 };
 
@@ -986,6 +989,7 @@ static struct lua_state_slot *lua_state_slot_alloc(struct lua_task_ctx *ctx)
             slot->component_idx = LUA_MSG_COMPONENT_BASE + i;
             slot->warn_on = 0;
             slot->warn_cont = 0;
+            slot->draining = 0;         /* set if killed in a callback */
             slot->ctx = ctx;
             if (ctx) ctx->slot = slot;
             lua_state_count++;
@@ -1033,15 +1037,34 @@ static int lua_msg_topic_matches(const struct lua_msg_sub *sub, const char *topi
     return 1;
 }
 
+/* lua_msg_drain()'s protected call: (callback, topic, data), the last two
+ * as C strings in light userdata, because lua_pushstring() can raise. */
+static int lua_msg_call(lua_State *L)
+{
+    lua_pushstring(L, (const char *)lua_touserdata(L, 2));
+    lua_replace(L, 2);
+    lua_pushstring(L, (const char *)lua_touserdata(L, 3));
+    lua_replace(L, 3);
+    lua_call(L, 2, 0);
+    return 0;
+}
+
 /* Drain pending router messages for the Lua subscriber pool and invoke
  * matching callbacks on the given state. Safe to call at any yield point;
  * any error raised by a callback is swallowed (logged to UART) so one
- * bad subscriber cannot wedge the drain loop. */
+ * bad subscriber cannot wedge the drain loop.
+ *
+ * Does nothing when called from a callback (#1697). The message is not
+ * acknowledged until its callbacks have returned, so a nested drain would
+ * get it again, and would free the mailbox that `data` points into.
+ * Nothing here may raise a Lua error outside lua_pcall(): it would leave
+ * `draining` set, and the state would get no more messages. */
 static void lua_msg_drain(lua_State *L)
 {
-    if (!L) return;
-    int component_idx = lua_state_component_idx(L);
-    if (component_idx < 0) return;
+    struct lua_state_slot *slot = lua_state_slot_from_state(L);
+    if (!slot || slot->draining) return;
+    int component_idx = slot->component_idx;
+    slot->draining = 1;
 
     /* The drain cap bounds work done per yield/sleep/read_line so a
      * flooded router mailbox cannot starve the main Lua thread. PR #217
@@ -1088,15 +1111,16 @@ static void lua_msg_drain(lua_State *L)
                 continue;
             }
 
+            lua_pushcfunction(L, lua_msg_call);
             lua_rawgeti(L, LUA_REGISTRYINDEX, ref);
             if (!lua_isfunction(L, -1)) {
-                lua_pop(L, 1);
+                lua_pop(L, 2);
                 continue;
             }
-            lua_pushstring(L, topic_buf);
-            lua_pushstring(L, data);
-            if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
-                const char *err = lua_tostring(L, -1);
+            lua_pushlightuserdata(L, topic_buf);
+            lua_pushlightuserdata(L, (void *)(uintptr_t)data);
+            if (lua_pcall(L, 3, 0, 0) != LUA_OK) {
+                const char *err = lua_error_text(L);
                 shell_printf("[lua msg_subscribe] callback error: %s\n",
                             err ? err : "(unknown)");
                 lua_pop(L, 1);
@@ -1105,6 +1129,7 @@ static void lua_msg_drain(lua_State *L)
 
         msg_router_ack(component_idx);
     }
+    slot->draining = 0;
 }
 
 /**
@@ -2152,7 +2177,7 @@ static void lua_task_entry(void *arg)
         if (luaL_loadbuffer(L, (const char *)ctx->bytecode, ctx->bytecode_len,
                             ctx->name) != LUA_OK ||
             lua_pcall(L, 0, 0, 0) != LUA_OK) {
-            const char *err = lua_tostring(L, -1);
+            const char *err = lua_error_text(L);
             shell_printf("[lua task %s] error: %s\n",
                         ctx->name, err ? err : "(unknown)");
         }
@@ -5158,6 +5183,7 @@ void lua_slm_init(void) {
 
 #if defined(ENABLE_BOOT_TESTS)
 void (*volatile lua_slm_alloc_hook_for_test)(void);
+bool (*volatile lua_slm_alloc_fail_for_test)(void);
 #endif
 
 /* lua_Alloc on the shared heap; ud is the state's owner tag, so a killed
@@ -5165,6 +5191,12 @@ void (*volatile lua_slm_alloc_hook_for_test)(void);
 static void *lua_slm_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 {
     (void)osize;
+#if defined(ENABLE_BOOT_TESTS)
+    /* Lua relies on a shrink never failing. For a new block osize is a type
+     * tag, not a size. */
+    bool (*fail)(void) = lua_slm_alloc_fail_for_test;
+    if (fail && nsize != 0 && (!ptr || nsize > osize) && fail()) return NULL;
+#endif
     void *p = lua_heap_realloc(ptr, nsize, (uint32_t)(uintptr_t)ud);
 #if defined(ENABLE_BOOT_TESTS)
     void (*hook)(void) = lua_slm_alloc_hook_for_test;
@@ -5201,6 +5233,64 @@ static void lua_slm_warn(void *ud, const char *msg, int tocont)
     slot->warn_cont = tocont ? 1 : 0;
 }
 
+/* Outside a protected call a Lua error, a failed allocation included, ends
+ * the calling task (lua_slm_panic, then abort()), and what the task holds
+ * stays held: for lua-admin the shell lock (#1696). So everything here and
+ * in lua_shell.c that can allocate runs under lua_pcall. */
+
+/* lua_pcall body: open the libraries. Argument: the admin flag. */
+static int lua_state_setup(lua_State *L)
+{
+    bool admin = lua_toboolean(L, 1);
+
+    /* Keep this message alive: lua_pcall() creates it outside its own
+     * protection when an error handler fails (luaD_seterrorobj). */
+    lua_pushliteral(L, "error in error handling");
+    (void)luaL_ref(L, LUA_REGISTRYINDEX);
+
+    /* Open safe standard libraries */
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    lua_pop(L, 1);
+
+    luaL_requiref(L, "table", luaopen_table, 1);
+    lua_pop(L, 1);
+
+    luaL_requiref(L, "string", luaopen_string, 1);
+    lua_pop(L, 1);
+
+    luaL_requiref(L, "math", luaopen_math, 1);
+    lua_pop(L, 1);
+
+    /* Open SLM library. `slm` defaults to the concurrent-safe surface;
+     * admin states explicitly opt into the global mutator bindings. */
+    lua_push_slm_library(L, admin);
+    lua_setglobal(L, "slm");
+
+    /* Replace print with our version */
+    lua_pushcfunction(L, l_print);
+    lua_setglobal(L, "print");
+    return 0;
+}
+
+static int lua_error_to_string(lua_State *L)
+{
+    (void)lua_tostring(L, 1);
+    return 1;
+}
+
+/* The error message on top of the stack, or NULL if it is not a string or a
+ * number. Safe outside a protected call, where lua_tostring() is not:
+ * converting a number (error(42)) allocates. */
+static const char *lua_error_text(lua_State *L)
+{
+    if (lua_type(L, -1) == LUA_TNUMBER) {
+        lua_pushcfunction(L, lua_error_to_string);
+        lua_insert(L, -2);
+        (void)lua_pcall(L, 1, 1, 0);    /* leaves the text or its own error */
+    }
+    return lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : NULL;
+}
+
 /* `ctx`: the Lua task the state belongs to, or NULL. */
 static lua_State *lua_slm_newstate_mode(bool admin, struct lua_task_ctx *ctx) {
     if (!lua_initialized) {
@@ -5224,28 +5314,14 @@ static lua_State *lua_slm_newstate_mode(bool admin, struct lua_task_ctx *ctx) {
     slot->L = L;
     *(struct lua_state_slot **)lua_getextraspace(L) = slot;
 
-    /* Open safe standard libraries */
-    luaL_requiref(L, "_G", luaopen_base, 1);
-    lua_pop(L, 1);
-
-    luaL_requiref(L, "table", luaopen_table, 1);
-    lua_pop(L, 1);
-
-    luaL_requiref(L, "string", luaopen_string, 1);
-    lua_pop(L, 1);
-
-    luaL_requiref(L, "math", luaopen_math, 1);
-    lua_pop(L, 1);
-
-    /* Open SLM library. `slm` defaults to the concurrent-safe surface;
-     * admin states explicitly opt into the global mutator bindings. */
-    lua_push_slm_library(L, admin);
-    lua_setglobal(L, "slm");
-
-    /* Replace print with our version */
-    lua_pushcfunction(L, l_print);
-    lua_setglobal(L, "print");
-
+    lua_pushcfunction(L, lua_state_setup);
+    lua_pushboolean(L, admin);
+    if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
+        const char *msg = lua_error_text(L);
+        shell_printf("Failed to create Lua state: %s\n", msg ? msg : "(unknown)");
+        lua_slm_close(L);
+        return NULL;
+    }
     return L;
 }
 
@@ -5284,7 +5360,7 @@ int lua_slm_dostring(lua_State *L, const char *script) {
     int saved_top = lua_gettop(L);
     int status = luaL_dostring(L, script);
     if (status != LUA_OK) {
-        const char *msg = lua_tostring(L, -1);
+        const char *msg = lua_error_text(L);
         shell_printf("Lua error: %s\n", msg ? msg : "(unknown)");
     }
     /* Restore stack to caller's view regardless of outcome: luaL_dostring
@@ -5339,7 +5415,7 @@ int lua_slm_dofile(lua_State *L, const char *filename) {
         status = lua_pcall(L, 0, LUA_MULTRET, 0);
     }
     if (status != LUA_OK) {
-        const char *msg = lua_tostring(L, -1);
+        const char *msg = lua_error_text(L);
         shell_printf("Lua error: %s\n", msg ? msg : "(unknown)");
     }
     lua_settop(L, saved_top);
@@ -5348,10 +5424,7 @@ int lua_slm_dofile(lua_State *L, const char *filename) {
 }
 
 const char *lua_slm_geterror(lua_State *L) {
-    if (lua_gettop(L) > 0 && lua_isstring(L, -1)) {
-        return lua_tostring(L, -1);
-    }
-    return NULL;
+    return lua_gettop(L) > 0 ? lua_error_text(L) : NULL;
 }
 
 /* ============================================================================

@@ -26,8 +26,8 @@ Qwen2.5-1.5B Q4_K_M at 53.92 tok/s, 16-19 % faster than llama.cpp CUDA and
 Ollama under JetPack 6.2.1 on the same board at identical clocks; its time to
 first token is 1.45 times llama.cpp's at a 64-token prompt and about 2.1 times
 at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs (Llama's
-RoPE pairing was fixed in #1431), and the CPU forward pass is
-single-threaded (#1170) and slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock). SLM-OS reaches its
+RoPE pairing was fixed in #1431). The CPU forward pass is
+slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and two were 1.49 times as fast as one on `main` on [a Pi 5, five boots each](evidence/cpu-par-1170/speed-pi-5-2/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-22 (UTC),
 after the power fixes of #1543, SLM-OS uses about as much energy per token as
@@ -112,8 +112,8 @@ it powers XUSB through BPMP (`kernel/drivers/usb/xhci/xusb_t234_cold.c`,
 #25), clocks the camera I2C controller (`tegra_i2c_cam_boot_hook()`,
 #1235), runs the GPU cold bring-up (`ga10b_cold_run()` in
 `kernel/gpu/nvidia/ga10b_cold.c`, called from `main.c`, #1088, #1092), asks
-BPMP for an EMC bandwidth floor (`kernel/drivers/emc_hold.c`, #1161), and
-receives GGUF models read through the firmware's file protocols
+BPMP for an EMC bandwidth floor (`kernel/drivers/emc_hold.c`, #1161; after
+boot the clock governor sets it, #39), and receives GGUF models read through the firmware's file protocols
 (`kernel/arch/arm64/efi_model.c`, `kernel/src/boot_models.c`, ADR 0002).
 `slmos_boot_source` (`kernel/include/boot_source.h`) records the entry:
 `BOOT_SOURCE_UEFI` when the EFI stub ran, `BOOT_SOURCE_DIRECT` for QEMU
@@ -397,7 +397,8 @@ ownership and opaque handles are in `docs/ffi.md`; crate conventions in
   the CPU (ADR 0003, note of 2026-12-04). Qwen2.5-1.5B and Llama-3.2-1B
   have working programs (Llama since #1431), and a model whose
   hidden size is not a multiple of 256 (SmolLM2-135M) gets no program and
-  runs on the CPU. The CPU forward pass is single-threaded (#1170). Measured
+  runs on the CPU. The CPU forward pass splits its matmuls and attention over
+  `--threads` CPUs (#1170, `kernel/src/cpu_par.c`). Measured
   figures: `docs/results.md`. Detail: `docs/design/slm-gpu-program.md`,
   `docs/design/slm-integration.md`.
 - **ONNX.** `runtime/src/loader/` and `runtime/src/inference/`.
@@ -483,6 +484,8 @@ BPMP IPC (`kernel/drivers/bpmp/`), Tegra PCIe C8
 (`kernel/drivers/pcie/pcie_tegra194.c`), CPU frequency sync to CPU 0's
 NDIV (`kernel/drivers/tegra_cpufreq.c`, #1053, #26), fan control
 (`kernel/drivers/tegra_fan.c`, #1105), EMC floor (`emc_hold.c`, #1161),
+CPU, GPU and EMC clock scaling (`kernel/sched/cpu_boost.c` with
+`cpu_boost_tegra.c`, #39; [clock governor](jetson-bringup.md#clock-governor-39)),
 camera RCE and IMX219 (`kernel/drivers/camrtc/`, `kernel/drivers/camera/`),
 GPIO and I2C. Board notes and solved hardware issues are in the project
 `CLAUDE.md`, "Jetson Hardware"; `docs/jetson-boot.md`,
@@ -543,8 +546,8 @@ build with lockdep on (above). At `602a5e55` the ARM64 suite held 119 suites
 and 2,870 tests, x86-64 76 suites and 1,771 tests (`docs/results.md`). CI is
 a GitHub Actions workflow on pull requests to `main`, nightly and by hand
 (#1251): its build cells build every platform × option and only report, and
-its `qemu-test` job runs `make test` (QEMU ARM64, default, `NET_SSHD=ON` and
-`STEAL_RACES=ON`; QEMU x86-64 since #1616), where a test failure fails the run (#1375); `test-sched-wake` gates the
+its `qemu-test` job runs `make test` (QEMU ARM64, default, `NET_SSHD=ON`,
+`STEAL_RACES=ON` and, since #1702, `AI_SCHED=ON WORK_STEALING=ON`; QEMU x86-64 since #1616), where a test failure fails the run (#1375); `test-sched-wake` gates the
 forced cross-CPU wake tests the same way (#1396). The fuller local sweep is `/ci`
 (`.claude/commands/ci.md`). Hardware verification stays in lab sessions,
 through labctl. The test kernel takes a test filter and a

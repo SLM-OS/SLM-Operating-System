@@ -15,12 +15,14 @@
 #include "bench_kernel.h"
 #include "config.h"
 #include "ipc.h"
+#include "pmu.h"
 #include "sched.h"
 #include "sched_diag.h"
 #include "slm_ffi.h"        /* slm_get_time_ns */
 #include "smp.h"
 #include "spinlock.h"
 #include "task.h"
+#include "timer.h"
 #include <stddef.h>
 
 /* ---- statistics ---- */
@@ -109,6 +111,70 @@ static void reap_unfinished(struct task *t, volatile uint32_t *done)
         task_destroy(t);
     }
 }
+
+/* ---- CPU clock ---- */
+
+#if !defined(PLATFORM_X86_64)
+#define MHZ_WINDOW_US   2000u
+#define MHZ_TIMEOUT_MS  100u        /* in 1 ms sleeps, which last up to a tick */
+
+static struct {
+    volatile uint32_t active;
+    volatile uint32_t done;
+    volatile uint32_t mhz;
+} mhz_run;
+
+/* Both counters go on through an interrupt or another task on this CPU: the
+ * cycle counter stops only while the CPU waits in idle, and this task keeps it
+ * out of there. Each pair of reads has to be one moment, so IRQs are off. */
+static void mhz_task(void *arg)
+{
+    (void)arg;
+    if (pmu_is_ready()) {
+        const uint64_t hz = timer_get_frequency();
+        irq_flags_t f = irq_save();
+        const uint64_t c0 = pmu_read_cycles();
+        const uint64_t t0 = timer_get_count();
+        irq_restore(f);
+        timer_busy_wait_us(MHZ_WINDOW_US);
+        f = irq_save();
+        const uint64_t c1 = pmu_read_cycles();
+        const uint64_t t1 = timer_get_count();
+        irq_restore(f);
+        /* An ONNX profile on this CPU resets the counter in between. */
+        if (c1 > c0 && t1 > t0) {
+            mhz_run.mhz = (uint32_t)((c1 - c0) * hz / (t1 - t0) / 1000000u);
+        }
+    }
+    __atomic_store_n(&mhz_run.done, 1, __ATOMIC_RELEASE);
+}
+
+uint32_t bench_cpu_mhz(uint32_t cpu)
+{
+    if (cpu >= cpu_count || __atomic_exchange_n(&mhz_run.active, 1, __ATOMIC_ACQ_REL)) {
+        return 0;
+    }
+    uint32_t mhz = 0;
+    mhz_run.done = 0;
+    mhz_run.mhz = 0;
+    struct task *t = create_pinned("cpu_mhz", mhz_task, NULL, cpu);
+    if (t != NULL) {
+        scheduler_add_task_to_cpu(t, cpu);
+        if (wait_flag(&mhz_run.done, MHZ_TIMEOUT_MS)) {
+            mhz = mhz_run.mhz;
+        }
+        reap_unfinished(t, &mhz_run.done);
+    }
+    __atomic_store_n(&mhz_run.active, 0, __ATOMIC_RELEASE);
+    return mhz;
+}
+#else
+uint32_t bench_cpu_mhz(uint32_t cpu)
+{
+    (void)cpu;
+    return 0;
+}
+#endif
 
 /* ---- context ---- */
 

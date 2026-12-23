@@ -1,0 +1,20 @@
+off so far 75.0 s; boot_test adds its 5 s off
+21:46:55
+off so far 75.0 s; boot_test adds its 5 s off
+21:50:22
+off so far 75.0 s; boot_test adds its 5 s off
+21:54:39
+off so far 75.0 s; boot_test adds its 5 s off
+21:58:46
+off so far 75.0 s; boot_test adds its 5 s off
+22:02:12
+off so far 75.0 s; boot_test adds its 5 s off
+22:05:33
+off so far 75.0 s; boot_test adds its 5 s off
+22:09:42
+off so far 75.0 s; boot_test adds its 5 s off
+22:13:53
+off so far 75.0 s; boot_test adds its 5 s off
+22:17:16
+off so far 75.0 s; boot_test adds its 5 s off
+22:20:37

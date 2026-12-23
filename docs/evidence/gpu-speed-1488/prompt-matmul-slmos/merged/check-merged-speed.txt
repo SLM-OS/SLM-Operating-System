@@ -1,0 +1,13 @@
+boot 1 qwen  p1        55 ms, 4715629d 55: PASS
+boot 1 qwen  L512     374 ms, 4715629d 374: PASS
+boot 1 qwen  L2048   1546 ms, 4715629d 1545: PASS
+boot 1 llama p1        56 ms, 4715629d 56: PASS
+boot 1 llama L512     226 ms, 4715629d 226: PASS
+boot 1 llama L2048    935 ms, 4715629d 936: PASS
+boot 2 qwen  p1        55 ms, 4715629d 55: PASS
+boot 2 qwen  L512     374 ms, 4715629d 374: PASS
+boot 2 qwen  L2048   1546 ms, 4715629d 1545: PASS
+boot 2 llama p1        56 ms, 4715629d 56: PASS
+boot 2 llama L512     227 ms, 4715629d 226: PASS
+boot 2 llama L2048    935 ms, 4715629d 936: PASS
+check_merged speed: PASS

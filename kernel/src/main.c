@@ -932,7 +932,7 @@ void kernel_main(void *dtb)
     cpu_supervisor_start();
 #if defined(PLATFORM_RASPI5)
     /* 2.4 GHz while SLM prompts run (#1544). Same gate: an extra task. */
-    (void)cpu_boost_start(&cpu_boost_mailbox_ops);
+    (void)cpu_boost_start(&cpu_boost_pi5_config);
 #endif
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     /* Fan control loop (#1105). Same gate as the supervisor: test
@@ -944,6 +944,18 @@ void kernel_main(void *dtb)
             WARN("fan: control task not started - fan stays at its boot level");
         } else {
             WARN("fan: driver not initialised - SLM-OS is not driving the fan");
+        }
+    }
+    /* GPU and memory clocks low from 1 s after the scheduler starts, and up
+     * while inference runs (#39). Boot ran at the high ones, and they stay
+     * there without the governor. */
+    {
+        const struct cpu_boost_config *clocks = cpu_boost_tegra_config();
+        if (clocks == NULL) {
+            WARN("cpu_boost: no answer from BPMP - the clocks stay as they are");
+        } else if (cpu_boost_start(clocks) == 0) {
+            INFO("cpu_boost: governor on CPU %u, %u clock domains",
+                 clocks->cpu, clocks->count);
         }
     }
 #endif
