@@ -1,7 +1,7 @@
 # A killed waker must not lose the task it wakes (#1772)
 
-Everything here was run in QEMU or read from built images on 2026-12-23. Nothing was
-measured on a board. `fix-proof/runs.txt` has the lines of each run.
+Everything here was run in QEMU or read from built images on 2026-12-23, except the results
+marked as board results. `fix-proof/runs.txt` has the lines of each QEMU run.
 
 Two windows were closed. In both, a task that was killed, and then preempted by the tick,
 left a wake undone.
@@ -25,6 +25,10 @@ The waker is held in the window for 50 ms and killed there. The three tests are 
 
 `post-window.patch` measured the third window before it was closed: the worker was out for
 60 s, 2 of 2.
+
+**Board result:** the three tests passed 20 of 20 runs each on pi-5-2 and on jetson-nano-1,
+with 5bdb352b (this fix, #1692 and #1731). Captures:
+[`offline-cpu-1692/series/`](../offline-cpu-1692/series/), `*-kill-tests.txt`.
 
 ## Unforced
 
@@ -62,6 +66,18 @@ With `ai_mlp`, which is not the default policy, the model picks the CPU inside t
 stretch. That was already so for sleeps that end by deadline and for messages. No lock is held
 there, and the order of the locks did not change. `ai_ppo` and `ai_xgb` also run a model
 there and were not measured.
+
+**Board result**, in microseconds, mean (longest) of 3 × 1000 wakes on pi-5-2 at 1500 MHz and
+on jetson-nano-1 (`*-masked.txt` in the same folder):
+
+| Wake | Pi 5 before | Pi 5 now | Jetson before | Jetson now |
+|---|---|---|---|---|
+| sleeper, pinned | 0.26 (0.30) | 0.55 (0.74) | 0.22 (0.29) | 0.47 (0.54) |
+| sleeper, any CPU | 0.27 (0.31) | 0.90 (1.85) | 0.42 (0.86) | 1.29 (1.98) |
+| mutex waiter | 0.30 (0.41) | 0.71 (1.20) | 0.40 (0.90) | 0.99 (2.11) |
+| sleeper, any CPU, policy `ai_mlp` | 0.27 (0.30) | 40.8 (50.4) | 0.22 (0.29) | 31.3 (53.5) |
+
+#1796 would shorten the last row: queue the task on its last CPU instead of asking the policy.
 
 ## Task-switch code
 
