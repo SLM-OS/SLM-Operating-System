@@ -1162,8 +1162,11 @@ it off (`make check-build-signatures` checks both). `USER_BENCH=ON` with
 is in [`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubench).
 
 `test_suite_bench_user` (`kernel/tests/test_bench_user.c`) checks the counts,
-the refusals of the bench system calls, the timeout paths and that no run
-leaves a task, page, address-space id or queue behind. It checks no latency.
+the refusals of the bench system calls, the timeout paths, the kill of a caller
+in the middle of a run, and that no run leaves a task, page, address-space id or
+queue behind. It checks no latency. A lost hardening step makes no test fail, so
+the build checks the disassembly of every `USER_BENCH=ON` image for them
+(`scripts/check-ubench-code.py`).
 Test kernels do not register the `ubench` command, because `help.c` has no
 entry for it; the suite calls it directly.
 

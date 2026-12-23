@@ -74,7 +74,7 @@ other registers keep their values.
 with the task's name and returns -1.
 
 Kernels built with `USER_BENCH=ON` (ARM64 test kernels, and production images
-only on request) also answer the numbers `0x100` to `0x109`, which belong to
+only on request) also answer the numbers `0x100` to `0x10b`, which belong to
 the `ubench` command
 ([`../benchmarks.md`](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)).
 They are not an interface for programs: all but the two empty calls (`0x100`,

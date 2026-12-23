@@ -1553,6 +1553,12 @@ if(USER_BENCH)
     if(ENABLE_BOOT_TESTS)
         target_sources(slmos.elf PRIVATE kernel/tests/test_bench_user.c)
     endif()
+    # Fails the build if the measured calls lost a hardening step.
+    string(REGEX REPLACE "objcopy" "objdump" USER_BENCH_OBJDUMP "${CMAKE_OBJCOPY}")
+    add_custom_command(TARGET slmos.elf POST_BUILD
+        COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/check-ubench-code.py"
+                --objdump "${USER_BENCH_OBJDUMP}" $<TARGET_FILE:slmos.elf>
+        VERBATIM)
 endif()
 
 if(LOCKDEP)

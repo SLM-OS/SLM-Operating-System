@@ -189,8 +189,21 @@ ubench syscall [cpu] [calls per batch]        default CPU 1, 1000 calls, 200 bat
 ubench ipc [same|cross] [round-trips] [bytes] default same, 1000, and 8, 64 and 256 bytes
 ```
 
-On a Jetson, `clocks fixed` comes first (see [Common conditions](#common-conditions)).
 `same` runs both tasks on CPU 1, `cross` the server on CPU 2, as `bench ipc` does.
+
+**What decides stage 1's stop rule.** These means, marked `[stop rule]` in the
+output, must all be within their limit on both boards:
+
+| Figure | Lines | Limit |
+|---|---|---|
+| System call | `+ handle, 16 bytes in` and `+ handle, 256 bytes in` | 0.6 µs (600 ns) |
+| Round trip, `same` | `receive + reply` at 8, 64 and 256 bytes | 4 µs (4000 ns) |
+
+*Clock condition.* On a Jetson the figures count only under `clocks fixed`, with
+`clocks` read before and after (see [Common conditions](#common-conditions)). The
+Pi 5 has no such mode: its figures count at its idle clock, 1500 MHz, which
+`runs at` in the output has to confirm. The other lines are there to compare
+and decide nothing.
 
 **System call.** An EL0 task makes the calls in batches; the kernel reads the
 counter in one call before and one call after each batch.
@@ -199,7 +212,7 @@ counter in one call before and one call after each batch.
 |---|---|
 | `null` | Enters the kernel, is dispatched and returns: today's path |
 | `+ branch history cleared` | The same, plus the loop Linux runs on kernel entry (24 rounds on Cortex-A76, 32 on Cortex-A78AE, `dsb nsh`, `isb`) and a masked call number |
-| `+ handle, 16 bytes in` | The same, plus a handle lookup (bounds, index mask, type, right), a range check and a 16-byte copy with `LDTR` |
+| `+ handle, 16 bytes in` | The same, plus a check of the calling task, a handle lookup (bounds, index mask, generation, type, right), a range check and a 16-byte copy with `LDTR` |
 | `+ handle, 256 bytes in` | The same with 256 bytes |
 | `SYS_YIELD, none ready` | Today's yield when no other task is ready |
 
@@ -207,12 +220,20 @@ The timed period holds the calls plus one stamping call, so the figure is high
 by at most the printed `stamping +` value: the median of 16 empty batches
 divided by the calls per batch. Timer interrupts are not masked and count.
 
-**Round trip.** `call` sends a request and waits for the reply in one system
-call; `reply_wait` replies and waits for the next request in one. A round trip
-is therefore two system calls, two messages through the kernel's queues
-(`msg_send`, `msg_recv`) and, on one CPU, two task switches with a change of
-user page table. `hardened` clears the branch history on every entry, looks up
-a handle and copies with `LDTR`/`STTR`; `plain` does none of these. Each sample
+**Round trip.** The client's `call` sends a request and waits for the reply in
+one system call. A round trip is two messages through the kernel's queues
+(`msg_send`, `msg_recv`), on one CPU at least two task switches with a change of
+user page table, and the system calls:
+
+| Line | The server's calls | System calls per trip |
+|---|---|---|
+| `receive + reply` | `receive` and `reply`, as ADR 0019 (3.3) plans them | 3 |
+| `reply_wait` | both in one call: what combining them would save | 2 |
+| `reply_wait, plain` | the same with no call hardened, the client's included: what the hardening costs | 2 |
+
+A hardened call clears the branch history on entry, looks up a handle and copies
+with `LDTR`/`STTR`. With `receive + reply` the client can run between the
+server's two calls; its next request then waits in the queue. Each sample
 is the time from one `call` entry to the next, so it includes the two programs
 filling and checking the payload, and one counter read. The error of a single
 sample is one counter period (printed); the mean is taken over the whole run
@@ -220,12 +241,25 @@ and does not carry it. The first 32 round trips are not counted.
 
 A run prints `FAILED` and no figure if a call returned a wrong value, if a
 count differs from the number of calls made, if either program saw a wrong
-payload, or if two tasks on one CPU were not both switched in once per round
-trip.
+payload, if a task made a call on another CPU than the stated one, or if two
+tasks on one CPU were not both switched in once per round trip. The build of a
+`USER_BENCH=ON` image fails if a hardened call has lost its history loop, its
+index mask or its unprivileged copies (`scripts/check-ubench-code.py`).
 
-Not included, because stage 1 has not built them: a fault fixup for unmapped
-user addresses, and PAN. The queue copies messages byte by byte, which shows at
-256 bytes.
+**What the hardened calls leave out.** Stage 1's calls will do more, so the
+figures are a lower bound:
+
+- PAN, and a fixup for a fault on an unmapped user address;
+- speculative store bypass, if the output shows it `ALLOWED` in the kernel: ADR
+  0019 keeps it off there. The output gives `PSTATE.SSBS` for the kernel and for
+  EL0. Neither board core can read the bit directly, so the kernel's value is
+  `SCTLR_ELx.DSSBS`, which each exception entry copies into it;
+- a reference on the object behind the handle, against a concurrent `close`;
+- a quota check, and a check for a pending kill on the way back to EL0;
+- matching a reply to the client that asked: the bench has one client.
+
+The caller and CPU checks are the bench's own and cost a little that stage 1's
+calls may not. The queue copies messages byte by byte, which shows at 256 bytes.
 
 ### Shared Buffer Throughput (`bench shared`)
 

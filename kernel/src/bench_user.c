@@ -6,6 +6,8 @@
  *
  * One run at a time. A run owns one or two EL0 tasks pinned to their CPUs at
  * TASK_PRIORITY_HIGH; the handlers answer those tasks only (ub_caller()).
+ * scripts/check-ubench-code.py checks the hardening steps in every image built
+ * with USER_BENCH=ON: a step lost in an edit would make the figures too good.
  *
  * User memory: a range must lie in the user window, and the hardened calls
  * then use LDTR/STTR, which are checked with EL0's permissions. There is no
@@ -17,6 +19,7 @@
 #include "bench_user.h"
 #include "debug.h"
 #include "ipc.h"
+#include "kill_defer.h"
 #include "sched.h"
 #include "shell.h"
 #include "shell_internal.h"
@@ -44,6 +47,7 @@ enum ub_type { UB_T_NONE, UB_T_STREAM, UB_T_CHANNEL };
 struct ub_handle {
     uint8_t type;
     uint8_t rights;
+    uint32_t gen;
     void   *obj;
 };
 
@@ -65,6 +69,9 @@ struct ub_channel {
 
 struct ub_proc {
     volatile uint32_t task_id;      /* 0: no task */
+    uint32_t cpu;                   /* where the result says it runs */
+    uint32_t wrong_cpu;             /* its calls seen on another one */
+    enum bench_user_ssb ssb_kernel, ssb_el0;
     struct ub_handle handles[UB_HANDLES];
     struct msg_queue *peer_waits_on;    /* where this task's end is announced */
     volatile uint32_t done;
@@ -81,7 +88,6 @@ static struct {
     volatile uint32_t active;
     volatile uint32_t stop;
     bool     stuck;                 /* a task could not be ended: never reused */
-    uint32_t bhb_rounds;
     struct ub_proc proc[2];         /* client (or only task), server */
     struct ub_channel chan;
     /* System-call runs. */
@@ -103,10 +109,28 @@ static struct {
 #endif
 } ub;
 
+/* Rounds of the history loop. Never 0, which the loop would count down from
+ * 2^64: any task can make a hardened call, also before the first run, and the
+ * loop comes before the caller is checked. ub_acquire() sets the core's own
+ * number, 24 or 32. */
+#define UB_BHB_ROUNDS_MAX   32u
+static uint32_t ub_bhb_rounds = UB_BHB_ROUNDS_MAX;
+
 #if defined(ENABLE_BOOT_TESTS)
 volatile uint32_t bench_user_test_faults;
 volatile uint32_t bench_user_test_killed;
+static uint32_t ub_runs_started;
 #define UB_FAULT_AT     5u          /* the request or reply that is changed */
+
+uint32_t bench_user_history_rounds(void)
+{
+    return ub_bhb_rounds;
+}
+
+uint32_t bench_user_runs_started(void)
+{
+    return ub_runs_started;
+}
 
 bool bench_user_active(void)
 {
@@ -118,9 +142,9 @@ bool bench_user_active(void)
 
 /* Linux's __mitigate_spectre_bhb_loop, with the barrier it uses on cores
  * without SB (arch/arm64/include/asm/assembler.h). */
-static inline void ub_clear_branch_history(void)
+static inline __attribute__((always_inline)) void ub_clear_branch_history(void)
 {
-    uint64_t n = ub.bhb_rounds;
+    uint64_t n = ub_bhb_rounds;
     __asm__ volatile(
         "1: b    . + 4\n"
         "   subs %0, %0, #1\n"
@@ -140,7 +164,35 @@ static uint32_t ub_bhb_rounds_for_this_cpu(void)
     const uint32_t implementer = (uint32_t)(midr >> 24) & 0xFFu;
     const uint32_t part = (uint32_t)(midr >> 4) & 0xFFFu;
     const bool cortex_a76 = implementer == 0x41u && part == 0xD0Bu;
-    return cortex_a76 ? 24u : 32u;  /* Cortex-A78AE (0xD42): 32 */
+    return cortex_a76 ? 24u : UB_BHB_ROUNDS_MAX;    /* Cortex-A78AE (0xD42): 32 */
+}
+
+/*
+ * PSTATE.SSBS in a handler on this CPU and at EL0 below it (f->spsr).
+ * ID_AA64PFR1_EL1.SSBS (bits 7:4) says whether the bit exists (1) and whether
+ * MRS can read it (2). Both board cores report 1; the handler's value is then
+ * SCTLR_ELx.DSSBS, which every exception entry copies into it. SCTLR_EL1
+ * names SCTLR_EL2 on the boards (E2H), as the kernel's level needs.
+ */
+static void ub_note_ssb(struct ub_proc *p, const struct trap_frame *f)
+{
+    uint64_t pfr1;
+    uint64_t v;
+    __asm__ volatile("mrs %0, id_aa64pfr1_el1" : "=r"(pfr1));
+    const uint32_t ssbs = (uint32_t)(pfr1 >> 4) & 0xFu;
+    if (ssbs == 0) {
+        p->ssb_kernel = p->ssb_el0 = BENCH_USER_SSB_UNKNOWN;
+        return;
+    }
+    if (ssbs == 1) {
+        __asm__ volatile("mrs %0, sctlr_el1" : "=r"(v));
+        v >>= 44;                                               /* DSSBS */
+    } else {
+        __asm__ volatile("mrs %0, s3_3_c4_c2_6" : "=r"(v));     /* SSBS */
+        v >>= 12;
+    }
+    p->ssb_kernel = (v & 1u) ? BENCH_USER_SSB_ALLOWED : BENCH_USER_SSB_OFF;
+    p->ssb_el0 = ((f->spsr >> 12) & 1u) ? BENCH_USER_SSB_ALLOWED : BENCH_USER_SSB_OFF;
 }
 
 /* All ones if i < n, else 0, also under speculation (Linux's
@@ -156,15 +208,20 @@ static inline uint64_t ub_index_mask(uint64_t i, uint64_t n)
     return mask;
 }
 
-static inline int64_t ub_handle_get(struct ub_proc *p, uint64_t h, uint8_t type,
-                                    uint8_t right, void **obj)
+static inline __attribute__((always_inline))
+int64_t ub_handle_get(struct ub_proc *p, uint64_t h, uint8_t type,
+                      uint8_t right, void **obj)
 {
-    if (h >= UB_HANDLES) {
+    const uint64_t i = UB_HANDLE_INDEX(h);
+    if (i >= UB_HANDLES) {
         return UB_E_HANDLE;
     }
-    const struct ub_handle *e = &p->handles[h & ub_index_mask(h, UB_HANDLES)];
+    const struct ub_handle *e = &p->handles[i & ub_index_mask(i, UB_HANDLES)];
     if (e->type == UB_T_NONE) {
         return UB_E_HANDLE;
+    }
+    if (e->gen != (uint32_t)(h >> 32)) {
+        return UB_E_STALE;
     }
     if (e->type != type) {
         return UB_E_TYPE;
@@ -188,8 +245,8 @@ static inline bool ub_len_ok(uint64_t len, uint32_t max)
 }
 
 /* len is a multiple of 8 and fits the kernel buffer (ub_len_ok). */
-static inline int64_t ub_copy_in(uint64_t *dst, uint64_t va, uint64_t len,
-                                 bool hardened)
+static inline __attribute__((always_inline))
+int64_t ub_copy_in(uint64_t *dst, uint64_t va, uint64_t len, bool hardened)
 {
     if (!ub_user_range_ok(va, len)) {
         return UB_E_PTR;
@@ -216,8 +273,8 @@ static inline int64_t ub_copy_in(uint64_t *dst, uint64_t va, uint64_t len,
     return 0;
 }
 
-static inline int64_t ub_copy_out(uint64_t va, const uint64_t *src, uint64_t len,
-                                  bool hardened)
+static inline __attribute__((always_inline))
+int64_t ub_copy_out(uint64_t va, const uint64_t *src, uint64_t len, bool hardened)
 {
     if (!ub_user_range_ok(va, len)) {
         return UB_E_PTR;
@@ -246,13 +303,17 @@ static inline int64_t ub_copy_out(uint64_t va, const uint64_t *src, uint64_t len
 
 /* ---- System calls ---- */
 
-/* The run's record of the calling task, or NULL if it is no bench task. */
+/* The run's record of the calling task, or NULL if it is no bench task. Also
+ * notes a call made on another CPU than the run states. */
 static inline struct ub_proc *ub_caller(void)
 {
     const struct task *t = task_current();
     if (t && t->id != 0) {
         for (uint32_t i = 0; i < 2; i++) {
             if (ub.proc[i].task_id == t->id) {
+                if (cpu_id() != ub.proc[i].cpu) {
+                    ub.proc[i].wrong_cpu++;
+                }
                 return &ub.proc[i];
             }
         }
@@ -298,7 +359,8 @@ static int64_t ub_sys_mark(struct trap_frame *f)
     return 0;
 }
 
-/* Ends the calling bench task without SYS_EXIT's console line. */
+/* Records how the calling bench task ended and ends it. task_exit() prints its
+ * usual console line, after the last time stamp. */
 static int64_t ub_sys_done(struct trap_frame *f)
 {
     struct ub_proc *p = ub_caller();
@@ -308,6 +370,7 @@ static int64_t ub_sys_done(struct trap_frame *f)
     p->status = (int64_t)f->x0;
     p->count = f->x1;
     p->switches = (uint32_t)task_current()->switches;
+    ub_note_ssb(p, f);
     ub_post_stop(p->peer_waits_on);
     __atomic_store_n(&p->done, 1, __ATOMIC_RELEASE);
     task_exit();
@@ -395,6 +458,59 @@ int64_t ub_call(struct trap_frame *f, bool hardened)
     return rc != 0 ? rc : (int64_t)m.len;
 }
 
+/* Finds the server's channel. The plain call has no handle to look up. */
+static inline __attribute__((always_inline))
+int64_t ub_server_channel(struct ub_proc *p, uint64_t h, bool hardened,
+                          struct ub_channel **ch)
+{
+    void *obj = &ub.chan;
+    int64_t rc = hardened ? ub_handle_get(p, h, UB_T_CHANNEL, UB_R_RECV, &obj) : 0;
+    *ch = obj;
+    return rc;
+}
+
+/* Copies a reply of len bytes in and sends it. `m` is scratch space. */
+static inline __attribute__((always_inline))
+int64_t ub_send_reply(const struct ub_proc *p, struct ub_channel *ch,
+                      struct ub_msg *m, uint64_t va, uint64_t len, bool hardened)
+{
+    int64_t rc = ub_copy_in(m->data, va, len, hardened);
+    if (rc != 0) {
+        return rc;
+    }
+    m->len = (uint32_t)len;
+    m->sender = p->task_id;
+#if defined(ENABLE_BOOT_TESTS)
+    if ((bench_user_test_faults & BENCH_USER_T_BAD_REPLY) &&
+        ub.received == UB_FAULT_AT) {
+        m->data[len / 8u - 1u] ^= 1u;
+    }
+    if (bench_user_test_faults & BENCH_USER_T_DROP_REPLY) {
+        return 0;
+    }
+#endif
+    return msg_send(ch->rep, m, MSG_WAIT_FOREVER) == IPC_OK ? 0 : UB_E_IPC;
+}
+
+/* Waits for a request and copies it out: its length, or an error. */
+static inline __attribute__((always_inline))
+int64_t ub_take_request(struct ub_channel *ch, struct ub_msg *m, uint64_t va,
+                        uint64_t cap, bool hardened)
+{
+    if (msg_recv(ch->req, m, MSG_WAIT_FOREVER) != IPC_OK) {
+        return UB_E_IPC;
+    }
+    if (m->len == UB_LEN_STOP) {
+        return UB_E_STOP;
+    }
+    if (m->len > cap) {
+        return UB_E_SIZE;
+    }
+    ub.received++;
+    int64_t rc = ub_copy_out(va, m->data, m->len, hardened);
+    return rc != 0 ? rc : (int64_t)m->len;
+}
+
 static inline __attribute__((always_inline))
 int64_t ub_reply_wait(struct trap_frame *f, bool hardened)
 {
@@ -402,55 +518,67 @@ int64_t ub_reply_wait(struct trap_frame *f, bool hardened)
     if (!p) {
         return UB_E_CALLER;
     }
-    void *obj = &ub.chan;
-    if (hardened) {
-        int64_t rc = ub_handle_get(p, f->x0, UB_T_CHANNEL, UB_R_RECV, &obj);
-        if (rc != 0) {
-            return rc;
-        }
+    struct ub_channel *ch;
+    int64_t rc = ub_server_channel(p, f->x0, hardened, &ch);
+    if (rc != 0) {
+        return rc;
     }
-    struct ub_channel *ch = obj;
     const uint64_t len = f->x2;     /* 0: nothing to reply to yet */
-    const uint64_t cap = f->x4;
     if (len != 0 && !ub_len_ok(len, ch->max)) {
         return UB_E_SIZE;
     }
-    if (!ub_user_range_ok(f->x3, cap)) {
-        return UB_E_PTR;
+    if (!ub_user_range_ok(f->x3, f->x4)) {
+        return UB_E_PTR;            /* before the reply is sent */
     }
     struct ub_msg m;
-    int64_t rc;
     if (len != 0) {
-        rc = ub_copy_in(m.data, f->x1, len, hardened);
+        rc = ub_send_reply(p, ch, &m, f->x1, len, hardened);
         if (rc != 0) {
             return rc;
         }
-        m.len = (uint32_t)len;
-        m.sender = p->task_id;
-        bool send = true;
-#if defined(ENABLE_BOOT_TESTS)
-        if ((bench_user_test_faults & BENCH_USER_T_BAD_REPLY) &&
-            ub.received == UB_FAULT_AT) {
-            m.data[len / 8u - 1u] ^= 1u;
-        }
-        send = !(bench_user_test_faults & BENCH_USER_T_DROP_REPLY);
-#endif
-        if (send && msg_send(ch->rep, &m, MSG_WAIT_FOREVER) != IPC_OK) {
-            return UB_E_IPC;
-        }
     }
-    if (msg_recv(ch->req, &m, MSG_WAIT_FOREVER) != IPC_OK) {
-        return UB_E_IPC;
+    return ub_take_request(ch, &m, f->x3, f->x4, hardened);
+}
+
+/*
+ * The two calls ADR 0019 plans for a server. A client that runs between them
+ * sends its next request into the queue, where `receive` finds it: nothing is
+ * lost, and as the client waits for each reply, at most one request is there.
+ */
+static int64_t ub_sys_receive(struct trap_frame *f)
+{
+    struct ub_proc *p = ub_caller();
+    if (!p) {
+        return UB_E_CALLER;
     }
-    if (m.len == UB_LEN_STOP) {
-        return UB_E_STOP;
+    struct ub_channel *ch;
+    int64_t rc = ub_server_channel(p, f->x0, true, &ch);
+    if (rc != 0) {
+        return rc;
     }
-    if (m.len > cap) {
+    if (!ub_user_range_ok(f->x1, f->x2)) {
+        return UB_E_PTR;            /* before a request is taken */
+    }
+    struct ub_msg m;
+    return ub_take_request(ch, &m, f->x1, f->x2, true);
+}
+
+static int64_t ub_sys_reply(struct trap_frame *f)
+{
+    struct ub_proc *p = ub_caller();
+    if (!p) {
+        return UB_E_CALLER;
+    }
+    struct ub_channel *ch;
+    int64_t rc = ub_server_channel(p, f->x0, true, &ch);
+    if (rc != 0) {
+        return rc;
+    }
+    if (!ub_len_ok(f->x2, ch->max)) {
         return UB_E_SIZE;
     }
-    ub.received++;
-    rc = ub_copy_out(f->x3, m.data, m.len, hardened);
-    return rc != 0 ? rc : (int64_t)m.len;
+    struct ub_msg m;
+    return ub_send_reply(p, ch, &m, f->x1, f->x2, true);
 }
 
 static int64_t ub_sys_call(struct trap_frame *f)
@@ -508,6 +636,8 @@ static const ub_handler_t ub_table[SYS_UB_LIMIT - SYS_UB_BASE] = {
     [SYS_UB_PLANNED - SYS_UB_BASE]          = ub_sys_planned,
     [SYS_UB_CALL - SYS_UB_BASE]             = ub_sys_call,
     [SYS_UB_REPLY_WAIT - SYS_UB_BASE]       = ub_sys_reply_wait,
+    [SYS_UB_RECEIVE - SYS_UB_BASE]          = ub_sys_receive,
+    [SYS_UB_REPLY - SYS_UB_BASE]            = ub_sys_reply,
 };
 
 bool bench_user_syscall(uint64_t sysno, struct trap_frame *frame)
@@ -539,9 +669,15 @@ struct ub_spec {
     uint32_t     cpu;
 };
 
+/* Takes the run, in a kill-deferred section: a `kill` of the calling task then
+ * waits until ub_release(), which may end the task instead of returning. */
 static bool ub_acquire(void)
 {
+    if (!kill_defer_enter()) {
+        return false;               /* the caller is being killed */
+    }
     if (__atomic_exchange_n(&ub.active, 1, __ATOMIC_ACQ_REL)) {
+        kill_defer_exit();
         return false;
     }
     ub.stop = 0;
@@ -550,8 +686,9 @@ static bool ub_acquire(void)
     ub.n_batches = 0;
     ub.requests = 0;
     ub.received = 0;
-    ub.bhb_rounds = ub_bhb_rounds_for_this_cpu();
+    ub_bhb_rounds = ub_bhb_rounds_for_this_cpu();
 #if defined(ENABLE_BOOT_TESTS)
+    ub_runs_started++;
     ub.probes = NULL;
 #endif
     return true;
@@ -562,6 +699,7 @@ static void ub_release(void)
     if (!ub.stuck) {
         __atomic_store_n(&ub.active, 0, __ATOMIC_RELEASE);
     }
+    kill_defer_exit();
 }
 
 /* True once the task's slot is free. Reclaims a finished task here rather
@@ -575,8 +713,9 @@ static bool ub_task_gone(struct task *t, uint32_t gen)
     return __atomic_load_n(&t->generation, __ATOMIC_ACQUIRE) != gen;
 }
 
+/* False at timeout_ms, or earlier if stop_on_kill and this task is to end. */
 static bool ub_wait_gone(struct task *const t[2], const uint32_t gen[2],
-                         uint32_t n, uint32_t timeout_ms)
+                         uint32_t n, uint32_t timeout_ms, bool stop_on_kill)
 {
     const uint64_t t0 = timer_get_count();
     const uint64_t limit = (uint64_t)timeout_ms * timer_get_frequency() / 1000u;
@@ -590,7 +729,8 @@ static bool ub_wait_gone(struct task *const t[2], const uint32_t gen[2],
         if (all) {
             return true;
         }
-        if (timer_get_count() - t0 >= limit) {
+        if (timer_get_count() - t0 >= limit ||
+            (stop_on_kill && kill_defer_requested())) {
             return false;
         }
         task_sleep_ms(1);
@@ -599,17 +739,26 @@ static bool ub_wait_gone(struct task *const t[2], const uint32_t gen[2],
 
 static void ub_proc_setup(struct ub_proc *p, bool server)
 {
+    const uint32_t gen = UB_HANDLE_GEN;
     memset(p, 0, sizeof(*p));
-    p->handles[UB_H_STREAM] = (struct ub_handle){ UB_T_STREAM, UB_R_WRITE, &ub };
-    p->handles[UB_H_READONLY] = (struct ub_handle){ UB_T_STREAM, UB_R_READ, &ub };
+    p->handles[UB_HANDLE_INDEX(UB_H_STREAM)] =
+        (struct ub_handle){ UB_T_STREAM, UB_R_WRITE, gen, &ub };
+    p->handles[UB_HANDLE_INDEX(UB_H_READONLY)] =
+        (struct ub_handle){ UB_T_STREAM, UB_R_READ, gen, &ub };
     if (server) {
-        p->handles[UB_H_SERVER] =
-            (struct ub_handle){ UB_T_CHANNEL, UB_R_RECV, &ub.chan };
+        p->handles[UB_HANDLE_INDEX(UB_H_SERVER)] =
+            (struct ub_handle){ UB_T_CHANNEL, UB_R_RECV, gen, &ub.chan };
         p->peer_waits_on = ub.chan.rep;
     } else {
-        p->handles[UB_H_CLIENT] =
-            (struct ub_handle){ UB_T_CHANNEL, UB_R_CALL, &ub.chan };
+        p->handles[UB_HANDLE_INDEX(UB_H_CLIENT)] =
+            (struct ub_handle){ UB_T_CHANNEL, UB_R_CALL, gen, &ub.chan };
         p->peer_waits_on = ub.chan.req;
+#if defined(ENABLE_BOOT_TESTS)
+        if (ub.probes) {
+            p->handles[UB_HANDLE_INDEX(UB_H_PROBE)] =
+                (struct ub_handle){ UB_T_CHANNEL, UB_R_RECV, gen, &ub.chan };
+        }
+#endif
     }
 }
 
@@ -636,6 +785,13 @@ static int ub_run_tasks(const struct ub_spec *spec, uint32_t n, uint32_t bytes,
 {
     struct task *t[2] = { NULL, NULL };
     uint32_t gen[2] = { 0, 0 };
+    uint32_t pin[2] = { spec[0].cpu, n == 2 ? spec[1].cpu : 0u };
+#if defined(ENABLE_BOOT_TESTS)
+    if (bench_user_test_faults & BENCH_USER_T_WRONG_CPU) {
+        pin[0] = (pin[0] + 1u) % cpu_count;
+        pin[1] = (pin[1] + 1u) % cpu_count;
+    }
+#endif
 
     if (n == 2) {
         ub.chan.max = bytes;
@@ -663,15 +819,16 @@ static int ub_run_tasks(const struct ub_spec *spec, uint32_t n, uint32_t bytes,
             return BENCH_ERR_NOMEM;
         }
         gen[i] = t[i]->generation;
-        task_set_affinity(t[i], spec[i].cpu);
+        task_set_affinity(t[i], pin[i]);
+        ub.proc[i].cpu = spec[i].cpu;
         ub.proc[i].task_id = t[i]->id;
     }
     /* The server first, so that it waits when the first request comes. */
     for (uint32_t i = n; i-- > 0;) {
-        scheduler_add_task_to_cpu(t[i], spec[i].cpu);
+        scheduler_add_task_to_cpu(t[i], pin[i]);
     }
 
-    const bool finished = ub_wait_gone(t, gen, n, timeout_ms);
+    const bool finished = ub_wait_gone(t, gen, n, timeout_ms, true);
     if (!finished) {
         bool wake = true;
 #if defined(ENABLE_BOOT_TESTS)
@@ -682,7 +839,7 @@ static int ub_run_tasks(const struct ub_spec *spec, uint32_t n, uint32_t bytes,
             ub_post_stop(ub.chan.req);
             ub_post_stop(ub.chan.rep);
         }
-        if (!ub_wait_gone(t, gen, n, UB_GRACE_MS)) {
+        if (!ub_wait_gone(t, gen, n, UB_GRACE_MS, false)) {
             for (uint32_t i = 0; i < n; i++) {
                 int rc = task_kill(t[i], gen[i]);
                 (void)rc;
@@ -693,7 +850,7 @@ static int ub_run_tasks(const struct ub_spec *spec, uint32_t n, uint32_t bytes,
 #endif
             }
         }
-        if (!ub_wait_gone(t, gen, n, UB_REAP_MS)) {
+        if (!ub_wait_gone(t, gen, n, UB_REAP_MS, false)) {
             WARN("ubench: a user task could not be ended; ubench is off until"
                  " the next boot");
             ub.stuck = true;        /* its queues stay too: it may hold them */
@@ -747,7 +904,7 @@ int bench_user_syscall_run(uint32_t cpu, enum bench_user_variant variant,
         return BENCH_ERR_BUSY;
     }
     *out = (struct bench_user_sys_result){ .cpu = cpu, .calls = calls,
-                                           .bhb_rounds = ub.bhb_rounds };
+                                           .bhb_rounds = ub_bhb_rounds };
     const struct ub_spec spec = {
         .name = "ubench_sys",
         .entry = user_bench_syscall_main,
@@ -774,6 +931,9 @@ int bench_user_syscall_run(uint32_t cpu, enum bench_user_variant variant,
     out->calls_seen = ub.calls;
     out->bad_returns = p->done ? (uint64_t)p->status : 0;
     out->stamp_ns = empty.p50_ns;
+    out->wrong_cpu = p->wrong_cpu;
+    out->ssb_kernel = p->ssb_kernel;
+    out->ssb_el0 = p->ssb_el0;
     if (n > 0) {
         out->mean_ns_x10 = total * 10u / ((uint64_t)n * calls);
     }
@@ -787,16 +947,22 @@ int bench_user_syscall_run(uint32_t cpu, enum bench_user_variant variant,
     if (rc != BENCH_OK) {
         return rc;
     }
+    if (out->wrong_cpu != 0) {
+        return BENCH_USER_ERR_CPU;
+    }
     return whole && counted && right ? BENCH_OK : BENCH_ERR_SHORT;
 }
 
 /* ---- IPC run ---- */
 
 int bench_user_ipc_run(uint32_t cpu_client, uint32_t cpu_server,
-                       uint32_t bytes, bool hardened, uint32_t trips,
-                       uint32_t timeout_ms, struct bench_user_ipc_result *out)
+                       uint32_t bytes, enum bench_user_ipc_mode mode,
+                       uint32_t trips, uint32_t timeout_ms,
+                       struct bench_user_ipc_result *out)
 {
+    const bool hardened = mode != BENCH_USER_IPC_PLAIN;
     if (!out || cpu_client >= cpu_count || cpu_server >= cpu_count ||
+        (uint32_t)mode >= BENCH_USER_IPC_MODES ||
         !ub_len_ok(bytes, UB_MSG_MAX) || trips == 0 ||
         trips > BENCH_MAX_SAMPLES) {
         return BENCH_ERR_ARG;
@@ -806,16 +972,17 @@ int bench_user_ipc_run(uint32_t cpu_client, uint32_t cpu_server,
     }
     *out = (struct bench_user_ipc_result){
         .cpu_client = cpu_client, .cpu_server = cpu_server, .bytes = bytes,
-        .hardened = hardened, .bhb_rounds = hardened ? ub.bhb_rounds : 0u,
+        .mode = mode, .bhb_rounds = hardened ? ub_bhb_rounds : 0u,
     };
     /* The last call only ends the last timed period. */
     const uint32_t calls = UB_WARMUP_TRIPS + trips + 1u;
     const uint64_t arg = (uint64_t)calls | (uint64_t)bytes << 16;
     const uint64_t nr_call = hardened ? SYS_UB_CALL : SYS_UB_CALL_PLAIN;
-    const uint64_t nr_reply = hardened ? SYS_UB_REPLY_WAIT : SYS_UB_REPLY_WAIT_PLAIN;
+    const uint64_t nr_server = mode == BENCH_USER_IPC_SEPARATE ? SYS_UB_RECEIVE :
+                               hardened ? SYS_UB_REPLY_WAIT : SYS_UB_REPLY_WAIT_PLAIN;
     const struct ub_spec spec[2] = {
         { "ubench_client", user_bench_client_main, arg | nr_call << 32, cpu_client },
-        { "ubench_server", user_bench_server_main, arg | nr_reply << 32, cpu_server },
+        { "ubench_server", user_bench_server_main, arg | nr_server << 32, cpu_server },
     };
     int rc = ub_run_tasks(spec, 2, bytes, timeout_ms);
     if (rc == BENCH_ERR_NOMEM || ub.stuck) {
@@ -835,10 +1002,13 @@ int bench_user_ipc_run(uint32_t cpu_client, uint32_t cpu_server,
     out->round_trips = n;
     out->requests = ub.requests;
     out->server_received = ub.received;
-    out->switches[0] = c->switches;
-    out->switches[1] = s->switches;
-    out->status[0] = c->status;
-    out->status[1] = s->status;
+    for (uint32_t i = 0; i < 2; i++) {
+        out->switches[i] = ub.proc[i].switches;
+        out->status[i] = ub.proc[i].status;
+        out->wrong_cpu[i] = ub.proc[i].wrong_cpu;
+        out->ssb_kernel[i] = ub.proc[i].ssb_kernel;
+        out->ssb_el0[i] = ub.proc[i].ssb_el0;
+    }
     if (n > 0) {
         out->mean_ns_x10 = total * 10u / n;
     }
@@ -852,10 +1022,16 @@ int bench_user_ipc_run(uint32_t cpu_client, uint32_t cpu_server,
     if (rc != BENCH_OK) {
         return rc;
     }
+    if (out->wrong_cpu[0] != 0 || out->wrong_cpu[1] != 0) {
+        return BENCH_USER_ERR_CPU;
+    }
     if (!whole) {
         return BENCH_ERR_SHORT;
     }
-    /* On one CPU every round trip also switches each task in once. */
+    /* On one CPU every round trip also switches each task in once, however
+     * many calls the server makes: the reply needs the server to run after
+     * the request was sent, the next request needs the client to run after
+     * the reply. */
     if (cpu_client == cpu_server &&
         (out->switches[0] < calls || out->switches[1] < calls)) {
         return BENCH_ERR_NOTHING;
@@ -906,6 +1082,7 @@ static const char *ub_rc_str(int rc)
     case BENCH_ERR_NOTHING: return "the two tasks did not take turns";
     case BENCH_ERR_BUSY:    return "another ubench run is active";
     case BENCH_ERR_SHORT:   return "wrong count, result or payload";
+    case BENCH_USER_ERR_CPU: return "a task did not run on its stated CPU";
     default:                return "error";
     }
 }
@@ -925,9 +1102,47 @@ static void ub_print_cpu(uint32_t cpu)
                  (unsigned long)(1000000000ULL / hz));
 }
 
+static const char *ub_ssb_str(enum bench_user_ssb s)
+{
+    switch (s) {
+    case BENCH_USER_SSB_OFF:     return "off (SSBS=0)";
+    case BENCH_USER_SSB_ALLOWED: return "ALLOWED (SSBS=1)";
+    default:                     return "not known (no PSTATE.SSBS)";
+    }
+}
+
+static void ub_print_ssb(uint32_t cpu, enum bench_user_ssb kernel,
+                         enum bench_user_ssb el0)
+{
+    shell_printf("  CPU %lu speculative store bypass: %s in the kernel, %s at EL0\r\n",
+                 (unsigned long)cpu, ub_ssb_str(kernel), ub_ssb_str(el0));
+}
+
+/* What the figures need to count for ADR 0019's stop rule. */
+static void ub_print_rule(void)
+{
+    shell_printf("Lines marked [stop rule] decide ADR 0019's stage 1: every mean must be"
+                 " within its limit.\r\n");
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+    shell_printf("They count only under `clocks fixed` (`clocks` shows it, before and"
+                 " after).\r\n");
+#elif defined(PLATFORM_RASPI5)
+    shell_printf("They count at the Pi 5's idle clock, 1500 MHz: see `runs at` below.\r\n");
+#else
+    shell_printf("On this platform they decide nothing: only a board's figures count.\r\n");
+#endif
+}
+
+static void ub_print_verdict(uint64_t mean_ns_x10, uint32_t limit_ns)
+{
+    shell_printf("    [stop rule] limit %lu ns: %s\r\n", (unsigned long)limit_ns,
+                 mean_ns_x10 <= (uint64_t)limit_ns * 10u ? "within" : "OVER");
+}
+
 static int ubench_syscall(uint32_t cpu, uint32_t calls)
 {
     int worst = 0;
+    bool ssb_shown = false;
     shell_printf("System call from EL0 and back, %lu calls per batch, %lu"
                  " batches, ns per call:\r\n", (unsigned long)calls,
                  (unsigned long)UBENCH_BATCHES);
@@ -955,17 +1170,30 @@ static int ubench_syscall(uint32_t cpu, uint32_t calls)
                          " line below but SYS_YIELD)\r\n",
                          (unsigned long)r.bhb_rounds);
         }
+        if (v == BENCH_USER_PLANNED_16 || v == BENCH_USER_PLANNED_256) {
+            ub_print_verdict(r.mean_ns_x10, BENCH_USER_SYSCALL_LIMIT_NS);
+        }
+        if (!ssb_shown) {
+            ub_print_ssb(cpu, r.ssb_kernel, r.ssb_el0);
+            ssb_shown = true;
+        }
     }
     return worst;
 }
 
+/* *r is written unless another run is active. */
 static int ubench_ipc_one(uint32_t a, uint32_t b, uint32_t trips, uint32_t bytes,
-                          bool hardened)
+                          enum bench_user_ipc_mode mode,
+                          struct bench_user_ipc_result *out)
 {
-    struct bench_user_ipc_result r;
-    int rc = bench_user_ipc_run(a, b, bytes, hardened, trips, UBENCH_TIMEOUT_MS, &r);
-    shell_printf("  %3lu bytes, %-9s", (unsigned long)bytes,
-                 hardened ? "hardened" : "plain");
+    static const char *const names[BENCH_USER_IPC_MODES] = {
+        [BENCH_USER_IPC_SEPARATE] = "receive + reply",
+        [BENCH_USER_IPC_COMBINED] = "reply_wait",
+        [BENCH_USER_IPC_PLAIN]    = "reply_wait, plain",
+    };
+    int rc = bench_user_ipc_run(a, b, bytes, mode, trips, UBENCH_TIMEOUT_MS, out);
+    const struct bench_user_ipc_result r = *out;
+    shell_printf("  %3lu bytes, %-18s", (unsigned long)bytes, names[mode]);
     if (rc != BENCH_OK) {
         shell_printf("FAILED: %s\r\n", ub_rc_str(rc));
         if (rc != BENCH_ERR_BUSY) {
@@ -984,6 +1212,9 @@ static int ubench_ipc_one(uint32_t a, uint32_t b, uint32_t trips, uint32_t bytes
                  (unsigned long)r.lat.p99_ns, (unsigned long)r.lat.max_ns,
                  (unsigned long)r.round_trips, (unsigned long)r.switches[0],
                  (unsigned long)r.switches[1]);
+    if (mode == BENCH_USER_IPC_SEPARATE && a == b) {
+        ub_print_verdict(r.mean_ns_x10, BENCH_USER_ROUND_TRIP_LIMIT_NS);
+    }
     return 0;
 }
 
@@ -1002,13 +1233,22 @@ static int ubench_ipc(bool cross, uint32_t trips, uint32_t bytes)
     if (a != b) {
         ub_print_cpu(b);
     }
+    shell_printf("  receive + reply: the server's calls as planned, three system calls a"
+                 " trip.\r\n  reply_wait: both in one, two a trip; plain: and nothing"
+                 " hardened. To compare.\r\n");
+    struct bench_user_ipc_result r = {0};
     for (uint32_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
         const uint32_t size = bytes ? bytes : sizes[i];
-        worst |= ubench_ipc_one(a, b, trips, size, true);
-        worst |= ubench_ipc_one(a, b, trips, size, false);
+        for (uint32_t m = 0; m < BENCH_USER_IPC_MODES; m++) {
+            worst |= ubench_ipc_one(a, b, trips, size, (enum bench_user_ipc_mode)m, &r);
+        }
         if (bytes) {
             break;
         }
+    }
+    ub_print_ssb(a, r.ssb_kernel[0], r.ssb_el0[0]);
+    if (a != b) {
+        ub_print_ssb(b, r.ssb_kernel[1], r.ssb_el0[1]);
     }
     return worst;
 }
@@ -1036,6 +1276,7 @@ int cmd_ubench(int argc, char *argv[])
 {
     const uint32_t default_cpu = cpu_count > 1 ? 1u : 0u;
     if (argc == 1) {
+        ub_print_rule();
         int rc = ubench_syscall(default_cpu, UBENCH_CALLS);
         rc |= ubench_ipc(false, UBENCH_TRIPS, 0);
         if (cpu_count > 1) {
@@ -1050,6 +1291,7 @@ int cmd_ubench(int argc, char *argv[])
             calls == 0 || calls > BENCH_USER_MAX_CALLS) {
             return ubench_usage();
         }
+        ub_print_rule();
         return ubench_syscall(cpu, calls);
     }
     if (strcmp(argv[1], "ipc") == 0) {
@@ -1062,6 +1304,9 @@ int cmd_ubench(int argc, char *argv[])
             trips > BENCH_MAX_SAMPLES ||
             (argc > 4 && !ub_len_ok(bytes, UB_MSG_MAX))) {
             return ubench_usage();
+        }
+        if (!cross) {
+            ub_print_rule();
         }
         return ubench_ipc(cross, trips, bytes);
     }

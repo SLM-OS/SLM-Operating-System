@@ -17,10 +17,14 @@
  *                interval is N calls plus one stamping call, so the error is
  *                that call / N; an empty batch (N = 0) measures it.
  *   round trip   Client: one `call` (send, then wait for the reply). Server:
- *                one `reply_wait` (reply, then wait for the next). One sample
- *                is one client period: `call` entry to the next `call` entry,
- *                so it holds both system calls whole, both context switches
- *                (same CPU), and both ends' payload fill and check at EL0.
+ *                `receive` and `reply`, as ADR 0019 section 3.3 plans them:
+ *                three system calls. For comparison also with the server's
+ *                two in one, `reply_wait`. One sample is one client period:
+ *                `call` entry to the next `call` entry, so it holds all the
+ *                system calls whole, both context switches (same CPU), and
+ *                both ends' payload fill and check at EL0.
+ *
+ * What the hardened calls leave out is listed in docs/benchmarks.md.
  *
  * This header is shared with the EL0 programs (kernel/src/user_bench.c).
  */
@@ -47,7 +51,9 @@
 #define SYS_UB_PLANNED          (SYS_UB_BASE + 7)   /* (handle, buf, len): checked copy in */
 #define SYS_UB_CALL             (SYS_UB_BASE + 8)   /* (handle, req, len, reply, cap) */
 #define SYS_UB_REPLY_WAIT       (SYS_UB_BASE + 9)   /* (handle, reply, len, req, cap) */
-#define SYS_UB_LIMIT            (SYS_UB_BASE + 10)
+#define SYS_UB_RECEIVE          (SYS_UB_BASE + 10)  /* (handle, req, cap) */
+#define SYS_UB_REPLY            (SYS_UB_BASE + 11)  /* (handle, reply, len) */
+#define SYS_UB_LIMIT            (SYS_UB_BASE + 12)
 
 /* `which` of SYS_UB_MARK. */
 #define UB_MARK_BEGIN       0
@@ -64,13 +70,20 @@
 #define UB_E_STOP       -7      /* the run is over */
 #define UB_E_IPC        -8      /* the message queue failed */
 #define UB_E_PAYLOAD    -9      /* EL0 only: a payload was not the expected one */
+#define UB_E_STALE      -10     /* handle of an earlier use of its table entry */
 
-/* Handles every bench task gets. */
-#define UB_H_STREAM     1       /* stream, may write */
-#define UB_H_CLIENT     2       /* channel, may call */
-#define UB_H_SERVER     3       /* channel, may receive */
-#define UB_H_READONLY   4       /* stream, may not write */
-#define UB_HANDLES      64      /* table size */
+/* A handle is a table index (low 32 bits) and the generation of the entry it
+ * was given for (high 32 bits). */
+#define UB_HANDLES          64      /* table size */
+#define UB_HANDLE_GEN       3u      /* of every entry; no run reuses one */
+#define UB_HANDLE(i, gen)   (((uint64_t)(gen) << 32) | (uint64_t)(i))
+#define UB_HANDLE_INDEX(h)  ((uint32_t)(h))
+
+/* Handles of a bench task. */
+#define UB_H_STREAM     UB_HANDLE(1, UB_HANDLE_GEN)     /* stream, may write */
+#define UB_H_CLIENT     UB_HANDLE(2, UB_HANDLE_GEN)     /* channel, may call */
+#define UB_H_SERVER     UB_HANDLE(3, UB_HANDLE_GEN)     /* channel, may receive */
+#define UB_H_READONLY   UB_HANDLE(4, UB_HANDLE_GEN)     /* stream, may not write */
 
 #define UB_MSG_MAX      256u    /* bytes; ADR 0019's channel limit */
 #define UB_MSG_WORDS    (UB_MSG_MAX / 8u)
@@ -108,6 +121,29 @@ enum bench_user_variant {
     BENCH_USER_VARIANTS
 };
 
+/* How the server of a round trip answers. */
+enum bench_user_ipc_mode {
+    BENCH_USER_IPC_SEPARATE,    /* `receive` and `reply`: ADR 0019's calls */
+    BENCH_USER_IPC_COMBINED,    /* `reply_wait`: both in one call */
+    BENCH_USER_IPC_PLAIN,       /* `reply_wait`, and no call is hardened */
+    BENCH_USER_IPC_MODES
+};
+
+/* Whether a load may speculatively pass an older store to the same address
+ * (PSTATE.SSBS). */
+enum bench_user_ssb {
+    BENCH_USER_SSB_UNKNOWN,     /* no PSTATE.SSBS: the firmware decides */
+    BENCH_USER_SSB_OFF,         /* SSBS = 0: not allowed */
+    BENCH_USER_SSB_ALLOWED,     /* SSBS = 1 */
+};
+
+/* ADR 0019's stop rule for stage 1: the redesign limits. */
+#define BENCH_USER_SYSCALL_LIMIT_NS     600u    /* PLANNED_16 and PLANNED_256 */
+#define BENCH_USER_ROUND_TRIP_LIMIT_NS  4000u   /* SEPARATE, one CPU, every size */
+
+/* A task ran on another CPU than its result names. Beside BENCH_ERR_*. */
+#define BENCH_USER_ERR_CPU      -100
+
 #define BENCH_USER_MAX_CALLS    10000u  /* per batch */
 #define BENCH_USER_MAX_BATCHES  BENCH_MAX_SAMPLES
 
@@ -120,6 +156,8 @@ struct bench_user_sys_result {
     uint64_t calls_seen;        /* counted by the handler; 0 for SYS_YIELD */
     uint64_t bad_returns;       /* calls whose result was not the expected one */
     uint64_t stamp_ns;          /* median empty batch: the error of one batch */
+    uint32_t wrong_cpu;         /* system calls seen on another CPU than `cpu` */
+    enum bench_user_ssb ssb_kernel, ssb_el0;
     uint64_t mean_ns_x10;       /* per call, in tenths of a ns */
     struct bench_lat_stats batch;   /* ns per batch of `calls` */
 };
@@ -128,23 +166,34 @@ struct bench_user_ipc_result {
     uint32_t cpu_client;
     uint32_t cpu_server;
     uint32_t bytes;
-    bool     hardened;
+    enum bench_user_ipc_mode mode;
     uint32_t bhb_rounds;        /* 0 when not hardened */
     uint32_t round_trips;       /* timed */
     uint32_t requests;          /* `call`s entered, warm-up included */
     uint32_t server_received;   /* requests the server took */
     uint32_t switches[2];       /* times the client and the server were switched in */
+    uint32_t wrong_cpu[2];      /* their system calls seen on another CPU */
+    enum bench_user_ssb ssb_kernel[2], ssb_el0[2];
     int64_t  status[2];         /* 0, or the UB_E_* each ended with */
     uint64_t mean_ns_x10;       /* total time / round trips, in tenths of a ns */
     struct bench_lat_stats lat; /* ns per round trip */
 };
 
 /*
- * Both return a BENCH_* code and leave no task, page, address-space id or
- * queue behind. BENCH_ERR_BUSY: a run of either kind is active, *out is not
- * written. BENCH_ERR_SHORT: a count, a result or a payload was wrong, so the
- * times are not a measurement. BENCH_ERR_NOTHING: the two tasks did not take
- * turns on their shared CPU.
+ * Both return a BENCH_* code or BENCH_USER_ERR_CPU, and leave no task, page,
+ * address-space id or queue behind. BENCH_ERR_BUSY: a run of either kind is
+ * active, *out is not written. BENCH_ERR_SHORT: a count, a result or a
+ * payload was wrong, so the times are not a measurement. BENCH_ERR_NOTHING:
+ * the two tasks did not take turns on their shared CPU.
+ *
+ * That holds too if the calling task is killed during a run by the shell's
+ * `kill` or Lua's slm.task_kill: a run is a kill-deferred section
+ * (kill_defer.h), which ends early and cleans up first. It does not hold
+ *   - after a plain task_kill() of the caller, or a deferred kill that ran
+ *     out of time (KILL_DEFER_WAIT_MS): the run stays active and its queues
+ *     stay allocated until the next boot;
+ *   - if the kernel cannot end one of the EL0 tasks: a [WARN] line says so,
+ *     with the same effect.
  */
 int bench_user_syscall_run(uint32_t cpu, enum bench_user_variant variant,
                            uint32_t calls, uint32_t batches,
@@ -153,10 +202,14 @@ int bench_user_syscall_run(uint32_t cpu, enum bench_user_variant variant,
 
 /* bytes: a multiple of 8, 8 to UB_MSG_MAX. trips: 1 to BENCH_MAX_SAMPLES. */
 int bench_user_ipc_run(uint32_t cpu_client, uint32_t cpu_server,
-                       uint32_t bytes, bool hardened, uint32_t trips,
-                       uint32_t timeout_ms, struct bench_user_ipc_result *out);
+                       uint32_t bytes, enum bench_user_ipc_mode mode,
+                       uint32_t trips, uint32_t timeout_ms,
+                       struct bench_user_ipc_result *out);
 
 #if defined(ENABLE_BOOT_TESTS)
+/* Channel, may receive: given to the probing task, for the server's calls. */
+#define UB_H_PROBE      UB_HANDLE(5, UB_HANDLE_GEN)
+
 /* One system call made at EL0 by a bench task, and what it returned. */
 struct bench_user_probe {
     uint64_t nr;
@@ -172,9 +225,12 @@ int bench_user_probe_run(struct bench_user_probe *probes, uint32_t n,
 #define BENCH_USER_T_NO_STOP        2u  /* a timed-out run does not wake its tasks */
 #define BENCH_USER_T_BAD_REQUEST    4u  /* the last word of one request changes */
 #define BENCH_USER_T_BAD_REPLY      8u  /* the last word of one reply changes */
+#define BENCH_USER_T_WRONG_CPU      16u /* the tasks are pinned one CPU further on */
 extern volatile uint32_t bench_user_test_faults;
 extern volatile uint32_t bench_user_test_killed;    /* tasks ended by task_kill */
 bool bench_user_active(void);
+uint32_t bench_user_history_rounds(void);           /* of the next hardened call */
+uint32_t bench_user_runs_started(void);             /* since boot */
 #endif
 
 #endif /* BENCH_USER_H */

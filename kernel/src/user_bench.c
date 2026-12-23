@@ -111,7 +111,9 @@ void user_bench_client_main(void *arg)
     ub_done(status, i);
 }
 
-/* Server: answers until the run is over. Same arg as the client. */
+/* Server: answers until the run is over. Same arg as the client; the call
+ * number is the one it waits with: a combined reply and wait, or
+ * SYS_UB_RECEIVE, and then it answers with SYS_UB_REPLY. */
 void user_bench_server_main(void *arg) USER_BENCH_SECTION;
 void user_bench_server_main(void *arg)
 {
@@ -124,10 +126,13 @@ void user_bench_server_main(void *arg)
     int64_t status = 0;
     uint64_t len = 0;           /* no reply before the first request */
     uint64_t i = 0;
+    const bool separate = nr == SYS_UB_RECEIVE;
 
     while (status == 0) {
-        int64_t r = ub_sys(nr, UB_H_SERVER, (uint64_t)(uintptr_t)rep, len,
-                           (uint64_t)(uintptr_t)req, bytes);
+        int64_t r = separate
+            ? ub_sys(nr, UB_H_SERVER, (uint64_t)(uintptr_t)req, bytes, 0, 0)
+            : ub_sys(nr, UB_H_SERVER, (uint64_t)(uintptr_t)rep, len,
+                     (uint64_t)(uintptr_t)req, bytes);
         if (r == UB_E_STOP) {
             break;
         }
@@ -144,6 +149,10 @@ void user_bench_server_main(void *arg)
         }
         len = bytes;
         i++;
+        if (separate && status == 0) {
+            status = ub_sys(SYS_UB_REPLY, UB_H_SERVER, (uint64_t)(uintptr_t)rep,
+                            len, 0, 0);
+        }
     }
     ub_done(status, i);
 }

@@ -375,7 +375,8 @@ nothing a user sees; (d) is the visible step.
   DTB, boot models, PCIe windows) in place before it. Forged, stale, wrong-type and
   insufficient-right handles are refused, and each limit is run to exhaustion while
   the console keeps working. A second prompt and an overlong one are refused.
-- *Measures.* A new `bench syscall` and `bench ipc user` give the missing figures.
+- *Measures.* A new `ubench syscall` and `ubench ipc` give the missing figures
+  ([which lines decide](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)).
 - *Stop rule.* If a system call costs over 0.6 µs or a same-CPU round trip between
   processes over 4 µs, the tables in this ADR are redone before stage 2.
 
@@ -619,4 +620,4 @@ No code was written and no board was used for this ADR. Sources, read at `505487
 - The owner decides that SLM-OS runs only on trusted networks with trusted models: then
   stage 1 alone, or telnet off by default, is enough.
 
-*Last updated: 22 December 2026*
+*Last updated: 23 December 2026*
