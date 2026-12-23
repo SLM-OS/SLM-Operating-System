@@ -46,8 +46,9 @@ the evidence.
   coverage. The repeat boots' other windows are marked `void`. No boot failed.
 - **2026-12-23 06:31 and 06:57, two more meter gaps** of 13.1 s and 6.6 s after the
   other task had stopped its watch. The second is the cause of the 89.1 % above.
-- **Order of the entries.** The entries were written during the session, except that
-  the last two were added after it. The folder was first committed after the last
+- **Order of the entries.** The entries were written during the session, except
+  "the repeats", "two more meter gaps" and the ones from here on, which were added
+  after it. The folder was first committed after the last
   window, so the git history does not show when each was written; `raw/calls.jsonl`
   has the times of the repeat boots.
 - **Check with every covered window.** With the voided windows counted too where
