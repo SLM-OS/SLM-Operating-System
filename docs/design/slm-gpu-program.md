@@ -245,11 +245,25 @@ and 129 to 193 at 128. No measured length is more than 1.7 ms from its best cut.
 
 **Other consumers of the channel.** While a step is in flight the scheduler and
 eviction dispatches take their CPU fallback at once; MNIST waits for the step to end,
-with its caller's interrupt state restored. On Qwen a step of 256 rows
-takes 120 ms at position 0 (64 rows: 37 ms, 46 before #1744) and 128 ms on average over a prompt of
-2048 tokens; the last ones take longest and were not timed one by one. With
-`nvgpu cold race` beside prompts of 2048 tokens, the slowest round took 136 ms;
-all 1600 results were right. The 5 s step deadline is far off.
+with its caller's interrupt state restored, so a caller that comes with interrupts
+masked spins masked for that long. On Qwen the longest step takes, in ms:
+
+| | 64 rows, before #1744 | 256 rows |
+|---|---|---|
+| At position 0 (measured) | 46 | 120 |
+| Mean over a prompt of 2048 tokens (measured) | 48 | 128 |
+| Last step of that prompt (derived: linear in the position, plus the LM head) | about 53 | about 138 |
+
+With `nvgpu cold race` beside prompts of 2048 tokens, the slowest round took 136 ms;
+all 1600 results were right. The 5 s step deadline is far off. The cost to the other
+users is tracked in
+[#1815](https://github.com/SLM-OS/SLM-Operating-System/issues/1815).
+
+**Stopping a prompt.** A stop is looked at between steps (`decoder.rs`), so it waits up
+to one step: the same times.
+
+**Memory at a small context.** The arena has room for 256 rows even when `--ctx` is
+smaller and a step can never have that many: about 13 MB unused on Qwen.
 
 **Time to first token** on jetson-nano-2, 2026-12-23, `clocks fixed`, ms. Before:
 `4eb0b1e38`, one cold boot. After: `3f480a999`, two cold boots, which agreed to
@@ -287,11 +301,28 @@ those of before.
 
 **Accuracy.** Every kernel stays within the limit of `slm gpu opcheck` (0.002 of
 the value plus 0.03, unchanged) at 1, 2, 9, 63, 64, 65, 129 and 256 rows on both
-models. It is less exact than before on Qwen's `attn_k` (`mm_k`): the largest
-error is 0.25, where `_b8` had 0.001. Under that limit an error of 0.25 is
-possible only for a value above 110, and FP16 values from 256 to 512 are 0.25
-apart, so this is probably one rounding step on a few large values. The RMS error
-there is 0.002 to 0.005.
+models, but most matmuls are less exact than before. Largest error over the row counts
+both builds ran (1, 2, 9, 63, 64), against the exact reference:
+
+| Launch | Qwen before | after | Llama before | after |
+|---|---|---|---|---|
+| `mm_k` | 0.001 | 0.250 | 0.007 | 0.015 |
+| `mm_q` | 0.007 | 0.031 | 0.007 | 0.015 |
+| `mm_down_alt` | 0.007 | 0.015 | 0.007 | 0.007 |
+| `mm_gate` | 0.003 | 0.007 | 0.003 | 0.007 |
+| `mm_down` | 0.003 | 0.007 | 0.003 | 0.003 |
+| `mm_o` | 0.007 | 0.007 | 0.001 | 0.003 |
+
+At 65 to 256 rows none is larger, except Llama's `mm_down` with 0.007 at 256. An error
+of 0.25 passes the limit only on a value above 110, where FP16 values are at least
+0.0625 apart (0.25 from 256 on). Whether it is one FP16 step is not shown: opcheck
+does not print the value.
+
+The FP32 outputs, before that rounding, had a largest error of 4.1e-5 of the output's
+RMS for Q4_K (2.4e-6 before) and 2.2e-5 for Q6_K (2.6e-6), limit 1e-3
+(`jetpack-1/r2-bench.log`). The goldens against the exact reference, limit 0.1, in
+batch form: `slm gpu golden` 0.026 (0.022 before), `slm golden` 0.036 (0.032). Fed one
+token at a time they are unchanged, 0.021 and 0.036.
 
 Checks: `make test-mm-pf-emu` runs the kernels lane by lane on the host with 28
 mutants that must fail. Evidence and the runs' plans, written before them:
