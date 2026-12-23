@@ -5,8 +5,8 @@
  "date_utc": "2026-12-07T10:22:25Z",
  "files": {
   "extras-boot2.txt": {
-   "bytes": 9032,
-   "sha256": "b5405a3fb3c2f0c5cd9d999fa747a4771873e34412d72d9b103ac32ffe7bb4be"
+   "bytes": 9023,
+   "sha256": "68a559eb39253d0ab2465578aeac86fb599d152c3f019e42945e048aaeebb2ab"
   },
   "iperf-srv-boot2.txt": {
    "bytes": 690,
@@ -133,12 +133,12 @@
    "sha256": "50f63a251daf7de3dc2d9c3eb52756f7097ee254bad61e66735dbac0d11d7b62"
   },
   "qwen-boot2.txt": {
-   "bytes": 129464,
-   "sha256": "6fde38348f3879d0f9b1631b6a074988b39fb2be97f5c3888222d095f6dbae16"
+   "bytes": 129149,
+   "sha256": "5db439178f24786c1d7db8377b1f552c0daae4add31bc3aed2ada8582eacd355"
   },
   "smol-boot2.txt": {
-   "bytes": 8690,
-   "sha256": "bab788d998d846a75ccb1b4636cf4efb5e12c86cc6fa892ee05f34f42cc18907"
+   "bytes": 8636,
+   "sha256": "94e52fa1b89e251cac540d90c84d586075d47fc1bcd7e8cd1888d8b06578f00e"
   }
  },
  "model_sha256": [

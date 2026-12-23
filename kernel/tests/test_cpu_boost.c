@@ -1876,6 +1876,28 @@ static void test_jet_failed_respawn_is_tried_again(void)
     TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
 }
 
+/* The governor's CPU is not running: refused, and tried again (#1692). */
+static void test_jet_respawn_waits_for_its_cpu(void)
+{
+    if (!cpu_is_online(1)) {
+        TEST_IGNORE_MESSAGE("needs a second CPU");
+        return;
+    }
+    setup_jet();                /* its governor is pinned to CPU 1 */
+    kill_governor();
+    smp_set_cpu_online(1, false);
+    cpu_boost_keepalive();
+    const bool refused = cpu_boost_governor_for_test() == NULL;
+    smp_set_cpu_online(1, true);
+    cpu_boost_keepalive();
+    TEST_ASSERT_TRUE(refused);
+    TEST_ASSERT_NOT_NULL(cpu_boost_governor_for_test());
+    const uint32_t token = begin_jet(CPU_BOOST_PROMPT_GPU);
+    TEST_ASSERT_TRUE(token != 0u);
+    cpu_boost_end(token);
+    TEST_ASSERT_TRUE(cpu_boost_reset_for_test());
+}
+
 /* A prompt that finds the clocks low wakes the governor, whose next look is a
  * minute away here. */
 static void test_jet_does_not_wait_for_the_next_look(void)
@@ -3119,25 +3141,24 @@ static void test_busy_cpu_clock_modes(void)
     teardown_busy();
 }
 
-/* `clocks` while CPU 2 is busy; returns the load it printed for that CPU. A CPU
- * that took fewer than two ticks in a window is not measured (`-`) and so not
- * busy, and a loaded host does that to a virtual CPU: then look again. */
+/* `clocks` while CPU 2 is busy; returns the load it printed for that CPU, 0 for
+ * none. Looks again while that is under 90 %: the CPU's last idle wait counts in
+ * the window it ends in, which can then show less and still be busy, and a CPU
+ * that took fewer than two ticks in a window, as on a loaded host, is not
+ * measured (`-`). */
 static uint32_t run_clocks_busy(const uint32_t rates[3])
 {
     uint32_t load2 = 0;
-    bool measured = false;
-    for (uint32_t i = 0; i < 100u && !measured && wait_rates(rates); i++) {
+    for (uint32_t i = 0; i < 100u && load2 < 90u && wait_rates(rates); i++) {
         quiet_sleep_ms(20);
         (void)run_clocks(NULL, NULL);
         /* The third number; the first is CPU 0, this test's own. */
         const char *load_line = strstr(clocks_out, "  cpu load   ");
         uint32_t spaces = 0;
-        measured = true;
+        load2 = 0;
         for (const char *p = load_line; p != NULL && *p != '\0' && *p != '%'; p++) {
             spaces += *p == ' ' ? 1u : 0u;      /* it follows the 8th */
-            if (spaces == 8u && *p == '-') {
-                measured = false;
-            } else if (spaces == 8u && *p >= '0' && *p <= '9') {
+            if (spaces == 8u && *p >= '0' && *p <= '9') {
                 load2 = load2 * 10u + (uint32_t)(*p - '0');
             }
         }
@@ -3179,6 +3200,10 @@ static void test_busy_clocks_command_says_why(void)
         rose = wait_rates(CPU_EMC_HIGH);
     }
     const uint32_t load2 = run_clocks_busy(CPU_EMC_HIGH);
+    if (load2 < 90u || load2 > 100u) {
+        uart_printf("  load of CPU 2 read as %u from:\n", load2);
+        uart_puts(clocks_out);
+    }
     const bool busy = strstr(clocks_out, "busy CPU: 2 (CPU and EMC only)") != NULL &&
                       strstr(clocks_out, "governor   clocks high;") != NULL;
     const uint32_t token = cpu_boost_begin_for(CPU_BOOST_PROMPT_GPU);
@@ -3279,6 +3304,7 @@ int test_suite_cpu_boost(void)
     RUN_TEST(test_jet_killed_governor_is_replaced);
     RUN_TEST(test_jet_keepalive_waits_for_the_first_governor);
     RUN_TEST(test_jet_failed_respawn_is_tried_again);
+    RUN_TEST(test_jet_respawn_waits_for_its_cpu);
     RUN_TEST(test_jet_does_not_wait_for_the_next_look);
     RUN_TEST(test_jet_onnx_inference_is_a_holder);
     RUN_TEST(test_jet_gpu_checks_are_holders);

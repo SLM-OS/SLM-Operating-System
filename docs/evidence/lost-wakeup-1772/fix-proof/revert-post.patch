@@ -1,0 +1,20 @@
+diff --git a/kernel/src/cpu_par.c b/kernel/src/cpu_par.c
+index 6a6459055..68aab66be 100644
+--- a/kernel/src/cpu_par.c
++++ b/kernel/src/cpu_par.c
+@@ -776,7 +776,6 @@ static uint32_t post(uint32_t max)
+         /* Whoever takes `asleep` owes the wake. With interrupts on, an owner
+          * killed in between never sends it, and as `asleep` is 0 no later one
+          * does: the worker is missing until PAR_SLEEP_MS is over (#1772). */
+-        const irq_flags_t flags = irq_save();
+         if (__atomic_exchange_n(&w->asleep, 0u, __ATOMIC_SEQ_CST) != 0 &&
+             !task_never_runs(w->id)) {
+             RACE_INJECT_POINT(RI_S3_PAR_WAKE);
+@@ -785,7 +784,6 @@ static uint32_t post(uint32_t max)
+              * task gets one early wake, which sleepers must stand anyway. */
+             task_sleep_wake(task_of(w->id));
+         }
+-        irq_restore(flags);
+     }
+     return mask;
+ }

@@ -1,0 +1,15 @@
+./kernel/drivers/bcm_mailbox.c.obj: 0 lines differ once string offsets are masked
+./kernel/drivers/pcie/pcie_bcm2712.c.obj: 0 lines differ once string offsets are masked
+./kernel/ipc/pi_mutex.c.obj: 348 lines differ once string offsets are masked
+./kernel/lib/lwip/src/apps/http/http_client.c.obj: 0 lines differ once string offsets are masked
+./kernel/lib/lwip/src/core/altcp_tcp.c.obj: 0 lines differ once string offsets are masked
+./kernel/lib/lwip/src/core/ipv4/dhcp.c.obj: 0 lines differ once string offsets are masked
+./kernel/lib/lwip/src/core/ipv4/icmp.c.obj: 0 lines differ once string offsets are masked
+./kernel/lib/lwip/src/core/ipv4/ip4.c.obj: 0 lines differ once string offsets are masked
+./kernel/lib/lwip/src/core/tcp_out.c.obj: 0 lines differ once string offsets are masked
+./kernel/lib/lwip/src/core/timeouts.c.obj: 0 lines differ once string offsets are masked
+./kernel/lib/lwip/src/netif/ethernet.c.obj: 0 lines differ once string offsets are masked
+./kernel/sched/smp.c.obj: 0 lines differ once string offsets are masked
+./kernel/sched/task.c.obj: 0 lines differ once string offsets are masked
+./kernel/sched/task_sleep.c.obj: 86 lines differ once string offsets are masked
+./kernel/src/cpu_par.c.obj: 578 lines differ once string offsets are masked

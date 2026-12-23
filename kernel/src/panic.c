@@ -161,6 +161,12 @@ void panic(const char *fmt, ...)
     __asm__ volatile("msr daifset, #0xF");
 #endif
 
+    /* Only this CPU halts below; the others keep running. Take it out of
+     * placement (#1692). CPU 0 is left out as in handle_page_fault(). */
+    if (cpu_id() != 0) {
+        smp_set_cpu_online(cpu_id(), false);
+    }
+
     /* One dump at a time, every line tagged with this CPU (fault_dump.h). */
     (void)fault_dump_begin();
 

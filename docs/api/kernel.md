@@ -170,14 +170,20 @@ int scheduler_is_initialized(void);
 Return nonzero if `scheduler_init()` has completed.
 
 ```c
-void scheduler_add_task(struct task *task);
+int scheduler_add_task(struct task *task);
 ```
-Queue a ready task. The active policy selects the CPU unless the task is pinned. This hands the task over: it may run, and even finish, before the call returns, so read anything needed from it (such as its ID) first.
+Queue a ready task. The active policy selects the CPU unless the task is pinned. Returns 0, or -1 if the task is pinned to a CPU that is not running (or is not ready): it is then on no queue and still belongs to the caller, which can free it with `scheduler_terminate_task()` and `task_destroy()`. An unpinned ready task is always queued. Success hands the task over: it may run, and even finish, before the call returns, so read anything needed from it (such as its ID) first.
 
 ```c
-void scheduler_add_task_to_cpu(struct task *task, uint32_t cpu);
+int scheduler_add_task_to_cpu(struct task *task, uint32_t cpu);
 ```
-Add a ready task directly to a specific CPU's run queue.
+Add a ready task directly to a specific CPU's run queue. Returns 0, or -1 as above if that CPU is not running.
+
+```c
+void scheduler_wake_task(struct task *task);
+void scheduler_wake_task_on(struct task *task, uint32_t cpu);
+```
+Queue a task that was just woken. These never refuse: an unpinned task goes to a running CPU, a pinned one to its own CPU's queue even if that CPU is off ([`../smp.md`](../smp.md), "Which CPUs get tasks").
 
 ```c
 void scheduler_remove_task(struct task *task);

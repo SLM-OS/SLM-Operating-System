@@ -97,6 +97,7 @@ void sleep_us(uint64_t us);
  *
  * Called from scheduler_tick() on every timer interrupt.
  * Moves expired tasks from the sleep queue back to the run queue.
+ * The caller must have interrupts masked (see task_wake_sleepers(), #1772).
  */
 void timer_wake_sleepers(void);
 

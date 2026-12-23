@@ -1,0 +1,21 @@
+[FILTER] tests=test_not_running_cpu_gets_no_unpinned_task,test_not_running_cpu_refuses_pin,test_not_running_cpu_gets_no_rebalanced_task,test_not_running_cpu_wakeups,test_cpu_that_is_off_gets_no_tasks,test_supervisor_restarts_cpu_that_is_off,test_benches_refuse_cpu_that_is_not_running,test_jet_respawn_waits_for_its_cpu,test_worker_refused_by_its_cpu repeat=10 source=build index=3720
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[FILTER] Summary
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=10 passed=10 failed=0 ignored=0 us min=138159 avg=138160 max=138162
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=10 passed=10 failed=0 ignored=0 us min=26129 avg=26233 max=26303
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=10 passed=10 failed=0 ignored=0 us min=8767 avg=8768 max=8768
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=10 passed=10 failed=0 ignored=0 us min=1078022 avg=1090821 max=1097761
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=10 passed=10 failed=0 ignored=0 us min=267321 avg=268452 max=277939
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=10 passed=10 failed=0 ignored=0 us min=485761 avg=489152 max=495766
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=10 passed=10 failed=0 ignored=0 us min=4842 avg=5409 max=5477
+[FILTER] [PASS] test_jet_respawn_waits_for_its_cpu: runs=10 passed=10 failed=0 ignored=0 us min=75774 avg=75999 max=76123
+[FILTER] [PASS] test_worker_refused_by_its_cpu: runs=10 passed=10 failed=0 ignored=0 us min=2112117 avg=2112175 max=2112217
