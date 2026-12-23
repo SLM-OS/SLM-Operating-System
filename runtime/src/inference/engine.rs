@@ -1545,6 +1545,59 @@ mod tests {
             }
         }
 
+        /// Another thread swaps the model and overwrites free blocks during
+        /// inferences. Ends on counts, so a slow host only takes longer.
+        #[test]
+        fn a_swap_from_another_thread() {
+            use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+            const COUNT: usize = 300;   // about 6 s if both threads share one CPU
+            static STOP: AtomicBool = AtomicBool::new(false);
+            static SWAPS: AtomicUsize = AtomicUsize::new(0);
+            crate::mm::model_mem::ensure_pools_for_tests();
+            registry::init();
+            let before = pools();
+            let idx = load(&two_steps(2.0)).expect("load");
+            let swapper = std::thread::spawn(move || {
+                while !STOP.load(SeqCst) {
+                    let w = if SWAPS.load(SeqCst) % 2 == 0 { 5.0 } else { 2.0 };
+                    registry::swap_model(idx, b"m", &two_steps(w)).expect("swap");
+                    SWAPS.fetch_add(1, SeqCst);
+                    // Only with blocks to spare: a full pool evicts idle models.
+                    let mut blocks = Vec::new();
+                    for _ in 0..4 {
+                        if mm::weight_pool_stats().free_blocks > 8 {
+                            blocks.push(mm::alloc_weights(1).expect("alloc"));
+                        }
+                        if mm::workspace_pool_stats().free_blocks > 8 {
+                            blocks.push(mm::alloc_workspace(1).expect("alloc"));
+                        }
+                    }
+                    for h in blocks {
+                        let p = mm::get_ptr(h).expect("ptr") as *mut f32;
+                        // SAFETY: a block is 2 MB, and this one was just allocated.
+                        unsafe { core::slice::from_raw_parts_mut(p, 4096).fill(-7.0) };
+                        mm::free(h).expect("free");
+                    }
+                }
+            });
+            BEFORE_NODE.set(Some(Box::new(|_| std::thread::yield_now())));
+            let (mut old, mut new, mut wrong) = (0, 0, None);
+            while wrong.is_none() && !swapper.is_finished()
+                && old.min(new).min(SWAPS.load(SeqCst)) < COUNT {
+                match infer(idx) {
+                    Ok(6.0) => old += 1,
+                    Ok(15.0) => new += 1,
+                    other => wrong = Some(other),
+                }
+            }
+            BEFORE_NODE.set(None);
+            STOP.store(true, SeqCst);
+            swapper.join().expect("swapper");
+            assert_eq!(wrong, None, "after {} good runs", old + new);
+            registry::unload_model(idx).expect("unload");
+            assert_eq!(pools(), before, "blocks leaked");
+        }
+
         /// A swap between the lease and `init`: name, graph and both blocks
         /// are still those of the leased model.
         #[test]
