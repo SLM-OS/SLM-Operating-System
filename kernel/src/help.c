@@ -976,6 +976,8 @@ static const struct help_entry help_entries[] = {
         "Downloads one file over plain HTTP into a mounted filesystem path.\n"
         "Only http:// URLs are supported in this first cut. When a SHA-256\n"
         "hex digest is provided, the download is rejected unless it matches.\n"
+        "Requests are HTTP/1.0, and a chunked reply is refused. If the server\n"
+        "gives no length, only the SHA-256 shows that the file is complete.\n"
         "\n"
         "Examples:\n"
         "  http get http://10.0.2.2:8080/blob.bin /mnt/files/blob.bin\n"
