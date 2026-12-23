@@ -1012,8 +1012,18 @@ static const FLASH_QUALIFIER word32 rcon[] = {
 };
 #endif
 
+/* SLM-OS (#1559), not upstream: WOLFSSL_AES_TOUCH_LINES reads one word
+ * per cache line of a table, which hides the index only if the table
+ * starts on a line boundary; otherwise it spans one more line and the
+ * lines touched depend on the index's low bits. Align the lookup tables
+ * to SLMOS_AES_TABLE_ALIGN (64, the Cortex-A76/A78AE line).
+ * scripts/check-wolfcrypt-harden.sh --elf checks the linked image. */
+#ifndef SLMOS_AES_TABLE_ALIGN
+    #define SLMOS_AES_TABLE_ALIGN 64
+#endif
+
 #ifndef WOLFSSL_AES_SMALL_TABLES
-static const FLASH_QUALIFIER word32 Te[4][256] = {
+static const FLASH_QUALIFIER word32 Te[4][256] XALIGNED(SLMOS_AES_TABLE_ALIGN) = {
 {
     0xc66363a5U, 0xf87c7c84U, 0xee777799U, 0xf67b7b8dU,
     0xfff2f20dU, 0xd66b6bbdU, 0xde6f6fb1U, 0x91c5c554U,
@@ -1281,7 +1291,7 @@ static const FLASH_QUALIFIER word32 Te[4][256] = {
 };
 
 #if defined(HAVE_AES_DECRYPT) && !defined(WOLFSSL_SILABS_SE_ACCEL)
-static const FLASH_QUALIFIER word32 Td[4][256] = {
+static const FLASH_QUALIFIER word32 Td[4][256] XALIGNED(SLMOS_AES_TABLE_ALIGN) = { /* SLM-OS #1559 */
 {
     0x51f4a750U, 0x7e416553U, 0x1a17a4c3U, 0x3a275e96U,
     0x3bab6bcbU, 0x1f9d45f1U, 0xacfa58abU, 0x4be30393U,
@@ -1555,7 +1565,7 @@ static const FLASH_QUALIFIER word32 Td[4][256] = {
 #if (defined(HAVE_AES_CBC) && !defined(WOLFSSL_DEVCRYPTO_CBC) && \
                               !defined(WOLFSSL_SILABS_SE_ACCEL)) || \
     defined(WOLFSSL_AES_DIRECT)
-static const FLASH_QUALIFIER byte Td4[256] =
+static const FLASH_QUALIFIER byte Td4[256] XALIGNED(SLMOS_AES_TABLE_ALIGN) = /* SLM-OS #1559 */
 {
     0x52U, 0x09U, 0x6aU, 0xd5U, 0x30U, 0x36U, 0xa5U, 0x38U,
     0xbfU, 0x40U, 0xa3U, 0x9eU, 0x81U, 0xf3U, 0xd7U, 0xfbU,
@@ -1596,7 +1606,7 @@ static const FLASH_QUALIFIER byte Td4[256] =
 #define GETBYTE(x, y) (word32)((byte)((x) >> (8 * (y))))
 
 #ifdef WOLFSSL_AES_SMALL_TABLES
-static const byte Tsbox[256] = {
+static const byte Tsbox[256] XALIGNED(SLMOS_AES_TABLE_ALIGN) = { /* SLM-OS #1559 */
     0x63U, 0x7cU, 0x77U, 0x7bU, 0xf2U, 0x6bU, 0x6fU, 0xc5U,
     0x30U, 0x01U, 0x67U, 0x2bU, 0xfeU, 0xd7U, 0xabU, 0x76U,
     0xcaU, 0x82U, 0xc9U, 0x7dU, 0xfaU, 0x59U, 0x47U, 0xf0U,

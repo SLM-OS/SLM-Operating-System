@@ -344,32 +344,104 @@ only what that file defines. Since #1559 it defines:
 
 | Option | What it covers | Code it guards in this build |
 |---|---|---|
-| `TFM_TIMING_RESISTANT` | Constant-time big-integer arithmetic | None linked: no RSA or DH |
+| `WOLFSSL_AES_TOUCH_LINES`, `WC_CACHE_LINE_SZ 64` | Every AES table lookup reads one word from each 64-byte line of the table and keeps the wanted one by mask | AES: every SSH packet (GCM counter blocks, CTR, the GCM key H) and the key schedule |
+| `WC_NO_HARDEN` and `WC_NO_CACHE_RESISTANT` left undefined | On `sp_int` (`WOLFSSL_SP_MATH_ALL`), the pair selects the constant-time, constant-address modular exponentiation; `WC_NO_CACHE_RESISTANT` undefined also compiles `aes.c`'s masked lookups at all | Exponentiation: none reachable (see below); AES: as above |
+| `TFM_TIMING_RESISTANT` | Constant-time fast-math (`USE_FAST_MATH`) and RSA non-blocking mode; `sp_int.c` never tests it | None: no fast-math, `NO_RSA` |
 | `ECC_TIMING_RESISTANT` | Constant-time NIST-curve scalar multiplication | None: `NO_ECC` |
 | `WC_RSA_BLINDING` | RSA private-key blinding (draws from the RNG) | None: `NO_RSA` |
-| `WC_NO_CACHE_RESISTANT` left undefined | Cache-resistant table reads in `aes.c`; constant-address selects in `sp_int.c`, `wolfmath.c`, `coding.c` | AES (the SSH cipher) |
 
-`WC_NO_HARDEN` is no longer defined. The first sshd commit (358d6358,
-#893) set it with the comment "defer constant-time hardening to #199e
-audit", and no reason for it is on record (not image size, the RNG, or
-speed). It selected the variable-time `sp_exptmod_nct` in `sp_int.c` and
-silenced `settings.h`'s harden warning. In this configuration that code was
-linked but unreachable: the only caller of `sp_exptmod_ex` is the
-Miller-Rabin test, which nothing outside `sp_int.c` calls, so SSH logins
-ran the same code with or without it. The three options above guard no
-linked code today either. They are required so that enabling RSA, DH or
-the NIST curves later cannot bring in the unhardened variants. Removing
-`WC_NO_HARDEN` adds 1,456 bytes of text to the QEMU NET_SSHD=ON image (the
-constant-time exponentiation, inlined).
+**AES.** libwolfcrypt is built with `-mgeneral-regs-only`, so the ARMv8
+AES instructions are not used and AES is wolfSSL's software T-table code.
+Without an option, each round reads `Te[i][state byte]`: which cache line
+it touches depends on key and data. Leaving `WC_NO_CACHE_RESISTANT`
+undefined alone only adds a prefetch of the tables before each block
+(`PreFetchTe`), which does not stop the round reads from being
+secret-indexed. `WOLFSSL_AES_TOUCH_LINES` replaces every lookup, in the
+rounds and the key schedule, with a masked read of one word from each of
+the table's 16 lines (`GetTable`, `GetTable_Multi`, `XorTable_Multi` in
+`aes.c`), so the set of lines touched is the same for every index.
+`WC_CACHE_LINE_SZ` is set to 64, the data cache line of the Cortex-A76
+(Pi 5) and Cortex-A78AE (Orin); wolfSSL's AArch64 default of 32 would
+double the reads. The masking hides the index only if each table starts on
+a line boundary, which the vendored `aes.c` did not guarantee (`Te` sat 24
+bytes past a line in the `origin/main` Pi 5 and Jetson images, and 8 bytes
+past one in a QEMU test image); an SLM-OS patch in `aes.c`
+(marked `SLM-OS (#1559)`) aligns `Te`, `Td`, `Td4` and `Tsbox` to 64
+bytes.
 
-`kernel/lib/wolfcrypt/slmos_harden.h` stops the build with an `#error` if
-any of this is undone: `WC_NO_HARDEN` or `WC_NO_CACHE_RESISTANT` defined,
-one of the three options missing, or the Hash-DRBG or its seed hook
-(`CUSTOM_RAND_GENERATE_SEED`) gone. It is compiled into libwolfcrypt
-(`slmos_harden_check.c`), so a NET_SSHD=ON image can't be built without
-it, and by `make check-wolfcrypt-harden` in every `make test`, with a
-self-test that feeds it the settings from before #1559 and one mutation
-per requirement.
+`WC_AES_BITSLICED` was the other candidate: a table-free bitsliced AES
+that computes `BS_WORD_SIZE` blocks at once. TOUCH_LINES was chosen
+because it keeps wolfSSL's default AES code path (the same rounds, key
+schedule and GCM glue, with only the table read swapped), works with any
+block count (SSH's GCM encrypts one counter block at a time under
+`GCM_SMALL`), and needs no extra mode (`HAVE_AES_ECB`); measured figures
+for both are below.
+
+Cost on QEMU (TCG, a sense of scale only; the AES-GCM suite's throughput
+test, AES-256-GCM encrypt of 256 KiB, 5 runs each):
+
+| Build | KiB/s, median (min-max) |
+|---|---|
+| Plain tables (before) | 555 (518-568) |
+| `WOLFSSL_AES_TOUCH_LINES` (chosen) | 270 (266-273) |
+| `WC_AES_BITSLICED` with `HAVE_AES_ECB` (not chosen) | 75 (73-75) |
+
+All three pass the known-answer tests below, and both options compile with
+the Pi 5 and Jetson library flags. Bitsliced is 3.6 times slower than
+TOUCH_LINES here because each single-block call computes a full
+`BS_WORD_SIZE`-block batch. The disassembled TOUCH_LINES lookups have no
+data-dependent branches: only fixed 16-iteration loop back-edges and the
+public round-count check. The boards' handshake cost is measured below.
+
+**Exponentiation.** `WC_NO_HARDEN` is no longer defined. The first sshd
+commit (358d6358, #893) set it with the comment "defer constant-time
+hardening to #199e audit", and no reason for it is on record (not image
+size, the RNG, or speed). It selected the variable-time `sp_exptmod_nct` in
+`sp_int.c` and silenced `settings.h`'s harden warning. In this
+configuration that code was linked but unreachable: the only caller of
+`sp_exptmod_ex` is the Miller-Rabin test, which nothing outside `sp_int.c`
+calls, so SSH logins ran the same code with or without it. On `sp_int`
+the guard against the variable-time exponentiation is "`WC_NO_HARDEN` not
+defined", which the build check enforces. `TFM_TIMING_RESISTANT`,
+`ECC_TIMING_RESISTANT` and `WC_RSA_BLINDING` guard no compiled code: they
+are required so that a later switch to fast-math, or enabling RSA, DH or
+the NIST curves, cannot bring in the unhardened variants.
+
+Image size (`.text`, NET_SSHD=ON production images, `origin/main` 3155bdf4
+to the #1559 branch):
+
+| Platform | Before | After | Delta |
+|---|---|---|---|
+| RASPI5 | 3,081,120 | 3,083,616 | +2,496 |
+| JETSON_ORIN_NANO | 3,316,640 | 3,319,136 | +2,496 |
+
+By object: `sp_int.c` +1,440 (the constant-time exponentiation),
+`wolfmath.c` +184 (`mp_rand`, for blinding), `aes.c` −488 (TOUCH_LINES
+drops the table prefetch); the rest is the new AES-GCM test suite, since
+test files are linked into the images.
+
+**Build check.** `kernel/lib/wolfcrypt/slmos_harden.h` stops the build with
+an `#error` if any of this is undone: `WC_NO_HARDEN`,
+`WC_NO_CACHE_RESISTANT`, `WC_NO_RNG` or `CUSTOM_RAND_GENERATE_BLOCK` (which
+would replace the Hash-DRBG's output) defined; `WOLFSSL_AES_TOUCH_LINES`,
+one of the three options, `HAVE_HASHDRBG` or the seed hook
+`CUSTOM_RAND_GENERATE_SEED` missing; or `WC_CACHE_LINE_SZ` other than 64.
+It is compiled into libwolfcrypt (`slmos_harden_check.c`, with the
+library's compile line), so in a NET_SSHD=ON build it sees what
+`user_settings.h`, `settings.h` and the library-wide compile flags define;
+a define added to one other wolfCrypt source file's compile line alone is
+outside its view. `make check-wolfcrypt-harden` runs the same check in
+every `make test`, with a self-test that feeds it the settings from before
+#1559 and one mutation per requirement. Every NET_SSHD=ON link also runs
+`scripts/check-wolfcrypt-harden.sh --elf` on `slmos.elf`, which fails (and
+deletes the image) unless the AES tables sit on 64-byte boundaries.
+NET_SSHD=OFF builds and x86-64 compile no wolfCrypt, so none of this
+applies to them.
+
+`kernel/tests/test_wolf_aes_gcm.c` (NET_SSHD=ON test kernels) runs NIST
+GCM test cases 2, 4, 14 and 16 (AES-128 and AES-256, with and without
+AAD) through `wc_AesGcmEncrypt` and `wc_AesGcmDecrypt`, a tampered-tag
+rejection, and the throughput figure above.
 
 Open, and not covered by these options: AES-GCM is built with
 `GCM_SMALL`, whose GHASH multiply branches on the bits of the key H, a

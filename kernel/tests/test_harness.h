@@ -269,6 +269,10 @@ int test_suite_passwd(void);
  * realloc / double-free regression + magic-stamp violation. */
 int test_suite_wolf_heap(void);
 
+/* AES-GCM known answers (NIST GCM test cases 2, 4, 14, 16) and an
+ * encrypt-rate print, through the hardened wolfCrypt (#1559). */
+int test_suite_wolf_aes_gcm(void);
+
 /* /etc/sshd.conf parser (#199c/#199e sshd_autostart.c) — decimal /
  * bool / line parsers in isolation. */
 int test_suite_sshd_autostart(void);

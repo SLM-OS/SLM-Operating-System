@@ -1312,6 +1312,9 @@ set(TEST_SOURCES
     # Dedicated wolfssl heap tests (wolf_heap.c) — alloc / free /
     # realloc paths + magic-stamp + double-free regression.
     kernel/tests/test_wolf_heap.c
+    # AES-GCM known answers + throughput through the hardened wolfCrypt
+    # (#1559). Same TU-level NET_SSHD gate.
+    kernel/tests/test_wolf_aes_gcm.c
     # /etc/sshd.conf parser tests (sshd_autostart.c) — decimal / bool
     # / line parsers exercised in isolation via the test-hook header.
     kernel/tests/test_sshd_autostart.c
@@ -2967,6 +2970,19 @@ target_link_options(slmos.elf PRIVATE
 )
 # -lgcc must come after object files (provides __popcountdi2 etc.)
 target_link_libraries(slmos.elf PRIVATE gcc)
+
+# #1559: WOLFSSL_AES_TOUCH_LINES hides AES table indices only if the tables
+# start on 64-byte lines (aes.c aligns them). Check the linked image; on a
+# failure delete it so the next build relinks instead of keeping it.
+if(ENABLE_NETWORKING AND NET_SSHD AND NOT PLATFORM STREQUAL "X86_64")
+    add_custom_command(
+        TARGET slmos.elf POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E env NM_ARM64=${CMAKE_NM}
+                bash ${CMAKE_SOURCE_DIR}/scripts/check-wolfcrypt-harden.sh --elf slmos.elf
+                || (${CMAKE_COMMAND} -E rm -f slmos.elf && false)
+        COMMENT "Checking wolfCrypt AES table alignment (#1559)"
+    )
+endif()
 
 # Create binary image from ELF (for booting)
 add_custom_command(
