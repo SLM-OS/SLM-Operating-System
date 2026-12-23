@@ -716,6 +716,7 @@ impl InferenceEngine {
                 match entry.shape.elem_type {
                     ElemType::Float16 => Tensor::new_fp16(raw_ptr as *const u16, &dims[..ndim]),
                     ElemType::Int64 => Tensor::new_int64(raw_ptr as *const i64, &dims[..ndim]),
+                    ElemType::Int32 => Tensor::new_int32(raw_ptr as *const i32, &dims[..ndim]),
                     _ => Tensor::new(raw_ptr as *const f32, &dims[..ndim]),
                 }
             };
@@ -761,6 +762,15 @@ impl InferenceEngine {
     /// be duplicated. The body is exactly what `execute_node` did
     /// before #56.
     fn dispatch_node(&mut self, node: &GraphNode) -> Result<(), EngineError> {
+        // These compute in FP32 and would take an integer's bits for a float
+        // (#1726). The others only pass a tensor on, or read it as a shape.
+        if matches!(node.op_type, OpType::MatMul | OpType::Gemm | OpType::Conv | OpType::Add
+                                  | OpType::Relu | OpType::Softmax | OpType::MaxPool)
+            && node.inputs[..node.input_count as usize].iter()
+                .any(|name| self.resolve(name).is_ok_and(|t| t.is_integer()))
+        {
+            return Err(EngineError::ShapeMismatch);
+        }
         match node.op_type {
             OpType::Reshape => self.exec_reshape(node),
             OpType::MatMul => {
@@ -1835,6 +1845,58 @@ mod tests {
             for t in [init("t", INT64, &[], Some((RAW_DATA, &int64s(&[24])))),
                       init("t", FLOAT, &[], Some((RAW_DATA, &floats(&[24.0]))))] {
                 assert_eq!(reshape_x(&[2, 3, 4], t), Ok(vec![2, 12]));
+            }
+        }
+
+        /// #1726: the arithmetic operators read FP32. Integer data used to pass
+        /// for it and gave a wrong result; it is refused in every position, also
+        /// when a Reshape passes it on. FP32 in the same place runs.
+        #[test]
+        fn integer_operands_are_refused() {
+            let x4 = &[1i64, 1, 2, 2][..];
+            for (op, inputs, x_dims, dims) in [
+                ("MatMul", &["x", "w"][..], &[1i64, 2][..], &[2i64, 1][..]),
+                ("MatMul", &["w", "x"], &[1, 2], &[2, 1]),
+                ("Gemm", &["x", "f", "w"], &[1, 2], &[1]),
+                ("Gemm", &["x", "w"], &[1, 2], &[2, 1]),
+                ("Add", &["x", "w"], &[1, 2], &[2]),
+                ("Add", &["w", "x"], &[1, 2], &[2]),
+                ("Relu", &["w"], &[1, 2], &[1, 2]),
+                ("Softmax", &["w"], &[1, 2], &[1, 2]),
+                ("MaxPool", &["w"], &[1, 2], &[1, 1, 2, 2]),
+                ("Conv", &["x", "w"], x4, &[1, 1, 2, 2]),
+                ("Conv", &["w", "c"], x4, &[1, 1, 2, 2]),
+                ("Conv", &["x", "c", "w"], x4, &[1]),
+            ] {
+                let n: i64 = dims.iter().product();
+                let i32s: Vec<u8> = (1..=n as i32).flat_map(|v| v.to_le_bytes()).collect();
+                let i64s = int64s(&(1..=n).collect::<Vec<_>>());
+                let list: Vec<u8> = (1..=n as u64).flat_map(varint).collect();
+                let f: Vec<f32> = (1..=n).map(|v| v as f32).collect();
+                let result = |ty, field, data: &[u8], pass: &str| {
+                    let one = |name, dims: &[i64]| {
+                        let n = dims.iter().product::<i64>() as usize;
+                        init(name, FLOAT, dims, Some((RAW_DATA, &floats(&vec![1.0; n]))))
+                    };
+                    let inits = [init("w", ty, dims, Some((field, data))), target(dims),
+                                 one("f", &[2, 1]), one("c", &[1, 1, 2, 2])];
+                    if pass.is_empty() {
+                        return run(&[node(op, inputs, "y")], x_dims, 1, &inits);
+                    }
+                    // `w` reaches the operator through `pass`, with its own shape.
+                    let through: Vec<&str> =
+                        inputs.iter().map(|&i| if i == "w" { "p" } else { i }).collect();
+                    run(&[node(pass, &["w", "t"], "p"), node(op, &through, "y")], x_dims, 1, &inits)
+                };
+                for pass in ["", "Reshape"] {
+                    let what = std::format!("{} {:?} {}", op, inputs, pass);
+                    assert!(result(FLOAT, RAW_DATA, &floats(&f), pass).is_ok(), "{}", what);
+                    for (ty, field, data) in [(INT32, RAW_DATA, &i32s), (INT64, RAW_DATA, &i64s),
+                                              (INT64, INT64_DATA, &list)] {
+                        assert_eq!(result(ty, field, data, pass), Err(EngineError::ShapeMismatch),
+                                   "{} type {} field {}", what, ty, field);
+                    }
+                }
             }
         }
 

@@ -15,6 +15,8 @@ pub enum TensorElemType {
     Int8 = 2,
     /// Shape data (a Reshape target), not for arithmetic.
     Int64 = 3,
+    /// Not used by any operator.
+    Int32 = 4,
 }
 
 /// Quantization parameters for INT8 tensors.
@@ -114,6 +116,19 @@ impl Tensor {
         t
     }
 
+    /// Create an INT32 tensor.
+    pub fn new_int32(data: *const i32, shape: &[u32]) -> Self {
+        let mut t = Self::new(data as *const f32, shape);
+        t.elem_type = TensorElemType::Int32;
+        t
+    }
+
+    /// Whether this tensor holds INT32 or INT64 data, which no operator can
+    /// compute with. Quantized INT8 is not meant.
+    pub fn is_integer(&self) -> bool {
+        matches!(self.elem_type, TensorElemType::Int32 | TensorElemType::Int64)
+    }
+
     /// Whether this tensor holds INT64 data.
     pub fn is_int64(&self) -> bool {
         self.elem_type == TensorElemType::Int64
@@ -144,7 +159,7 @@ impl Tensor {
     /// Size in bytes.
     pub fn size_bytes(&self) -> usize {
         let elem_size = match self.elem_type {
-            TensorElemType::Float32 => 4,
+            TensorElemType::Float32 | TensorElemType::Int32 => 4,
             TensorElemType::Float16 => 2,
             TensorElemType::Int8 => 1,
             TensorElemType::Int64 => 8,

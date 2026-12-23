@@ -119,8 +119,9 @@ fewer elements than the dimensions they use (`ShapeMismatch`).
 |---|---|---|
 | FLOAT (FP32) | 1 | Weights and activations. |
 | FLOAT16 (FP16) | 10 | Initializers converted to FP32 at load (`prepare_onnx_payload`, `runtime/src/loader/registry.rs`). |
-| INT64 | 7 | Shape tensors (Reshape targets); decoded from varints at load. |
+| INT64 | 7 | Shape tensors (Reshape targets); `int64_data` is decoded from varints at load. |
 | INT32 | 6 | Recognised by the parser; not used by the ONNX operators. |
+| INT64 or INT32 as an operand | | MatMul, Gemm, Conv, Add, Relu, Softmax and MaxPool compute in FP32 and refuse it (`ShapeMismatch`). Before #1726 they took its bits for FP32 values and gave a wrong result. |
 | INT8, UINT8 | 3, 2 | Recognised by the parser and checked, but not handed to the engine, which reads weights as FP32: a node that uses one fails with `WeightNotFound`. The same goes for a type not in this table, whose size is not checked. |
 
 Weights may be stored as `raw_data` (field 9) or as typed `float_data` /
