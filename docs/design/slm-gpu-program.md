@@ -298,19 +298,24 @@ switch the fields, two runs each way, µs:
   gives 132.
 
 **Time to first token** on jetson-nano-2, ms, 2026-12-22 to 23 UTC, one boot
-per column, median of runs 2 to 6. The last column is commit `4715629d`, from
-before main was merged in again:
+per column and two in the last, median of runs 2 to 6. The last column is commit
+`2f58a9ae`, with the clock governor (#39) and #1681's stack merged in, under
+`clocks fixed`; the one before it is `4715629d`, without them:
 
-| Model | Prompt tokens | Without these kernels | Fields 0 | Predicted, fields set | Fields set |
-|---|---|---|---|---|---|
-| Qwen2.5-1.5B | 64 | 68 | 63 | 53 | 55 |
-| Qwen2.5-1.5B | 512 | 481 | 442 | 362 | 374 |
-| Qwen2.5-1.5B | 2048 | 1972 | 1820 | 1500 | 1545 |
-| Llama-3.2-1B | 66 | 76 | 62 | 56 | 56 |
-| Llama-3.2-1B | 512 | 387 | 275 | 224 | 226 |
-| Llama-3.2-1B | 2048 | 1579 | 1130 | 925 | 936 |
+| Model | Prompt tokens | Without these kernels | Fields 0 | Predicted, fields set | Fields set | Merged, fields set |
+|---|---|---|---|---|---|---|
+| Qwen2.5-1.5B | 64 | 68 | 63 | 53 | 55 | 55, 55 |
+| Qwen2.5-1.5B | 512 | 481 | 442 | 362 | 374 | 374, 374 |
+| Qwen2.5-1.5B | 2048 | 1972 | 1820 | 1500 | 1545 | 1546, 1546 |
+| Llama-3.2-1B | 66 | 76 | 62 | 56 | 56 | 56, 56 |
+| Llama-3.2-1B | 512 | 387 | 275 | 224 | 226 | 226, 227 |
+| Llama-3.2-1B | 2048 | 1579 | 1130 | 925 | 936 | 935, 935 |
 
-Decode did not change. Qwen misses the prediction by about 3 %, 1.45 ms per
+With the default clocks (`clocks auto`) one Llama prompt of 512 tokens after
+10 s idle took 231 and 233 ms on the two boots, against 226 and 227 with fixed
+clocks right after it, with the same text.
+
+Decode did not change, in either clock mode. Qwen misses the prediction by about 3 %, 1.45 ms per
 64-row step; with the fields set on every launch it was faster (366 ms at 512
 tokens). An untested lead: launches with different settings may not share an
 SM, and on Qwen `attn_k` and `attn_v`, which run without a barrier next to
