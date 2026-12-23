@@ -721,7 +721,7 @@ The filter comes from the first of these that is set:
 
 | Source | Syntax | Notes |
 |--------|--------|-------|
-| Kernel command line (`/chosen/bootargs`, ARM64) | `slmos.test=<a,b> slmos.test_repeat=<N>` | Pi 5 `cmdline.txt`. Tokens may sit anywhere in the line. QEMU boots the ELF with no device tree (`DTB parsing failed`), and x86-64 reads no command line: use the build-time filter there. |
+| Kernel command line (`/chosen/bootargs`, ARM64) | `slmos.test=<a,b> slmos.test_repeat=<N>` | Pi 5 `cmdline.txt`. Tokens may sit anywhere in the line. On QEMU ARM64, `-append "slmos.test=..."` on a hand-run QEMU command line: QEMU writes it into its DTB, which the kernel copies from address 0 since #1788 (`source=cmdline`); `make test` passes no `-append`. x86-64 reads no command line: use the build-time filter there. |
 | Build time | `make kernel-test TEST_FILTER=<a,b> TEST_REPEAT=<N>` (also `make test ...`) | Baked into the image; used when the command line has no `slmos.test=`. The flags are part of the build signature, so a later build without them re-configures and drops the filter. |
 | Shell of a boot-test kernel | `ktest <a,b> [N]` | After the boot run has finished (hardware only; QEMU exits after the run). |
 
