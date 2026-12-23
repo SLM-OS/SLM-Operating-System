@@ -2261,9 +2261,10 @@ static void start_busy_task(bool yields)
  * hold, whether the task ended or was killed in the middle of a look. `round`:
  * how many busy periods came right before this one. Each doubles the hold.
  *
- * Judges nothing and sets `disturbed` if a CPU with nothing to do was found busy
- * (#1759), and does nothing once that is set. Only the wait instruction counts
- * as idle, so a virtual CPU that the host takes away outside of it has a load.
+ * Judges nothing and sets `disturbed` if a CPU with nothing to do began a busy
+ * period since setup_busy() (#1759), and does nothing once that is set. Only the
+ * wait instruction counts as idle, so a virtual CPU that the host takes away
+ * outside of it has a load, which raises the clocks and doubles the next hold.
  * The same can shorten the time to the rise, which is not checked here:
  * test_busy_window() has the length of a window, on counts of its own. */
 static bool disturbed;
@@ -2289,31 +2290,37 @@ static void check_busy(uint32_t round, bool yields, bool kill, const char *what)
     } else {
         spin.run = false;
     }
+    const bool fell = wait_rates(ALL_LOW);
+    const struct cpu_boost_status end = status();
+    const uint32_t all_sets = jet_sets;
+    uint32_t start_cpus;
+    const uint32_t starts = cpu_boost_busy_starts_for_test(&start_cpus);
     TEST_ASSERT_TRUE_MESSAGE(rose, what);
-    if (too_soon || (s.busy_cpus & ~(1u << BUSY_CPU)) != 0) {
-        uart_printf("  %s: disturbed, busy CPUs 0x%x%s\n", what, s.busy_cpus,
-                    too_soon ? ", up before the task" : "");
+    if (too_soon || starts != round + 1u || start_cpus != 1u << BUSY_CPU) {
+        uart_printf("  %s: disturbed, %u busy periods, the last from CPUs 0x%x%s\n", what,
+                    starts, start_cpus, too_soon ? ", up before the task" : "");
         disturbed = true;
         return;
     }
-    TEST_ASSERT_EQUAL_HEX32(1u << BUSY_CPU, s.busy_cpus);
+    /* Others may count as well by now: the lower threshold holds. */
+    TEST_ASSERT_TRUE_MESSAGE((s.busy_cpus & 1u << BUSY_CPU) != 0, what);
     TEST_ASSERT_EQUAL_UINT32(0u, s.holders);
     TEST_ASSERT_TRUE_MESSAGE(stayed, what);
     TEST_ASSERT_EQUAL_UINT32(2u, sets);
     TEST_ASSERT_EQUAL_UINT32(CPUS, jet_order[0]);
     TEST_ASSERT_EQUAL_UINT32(EMC, jet_order[1]);
 
-    TEST_ASSERT_TRUE_MESSAGE(wait_rates(ALL_LOW), what);
+    TEST_ASSERT_TRUE_MESSAGE(fell, what);
     /* The hold counts from the last look that found it busy. */
-    TEST_ASSERT_TRUE_MESSAGE(status().busy_hold_ms == hold_ms, what);
+    TEST_ASSERT_TRUE_MESSAGE(end.busy_hold_ms == hold_ms, what);
     TEST_ASSERT_TRUE_MESSAGE(ms_between(t1, jet[EMC].set_at) >=
                              hold_ms - BUSY_PERIOD_MS - 20u, what);
-    TEST_ASSERT_EQUAL_UINT32(4u, jet_sets);
+    TEST_ASSERT_EQUAL_UINT32(4u, all_sets);
     TEST_ASSERT_EQUAL_UINT32(EMC, jet_order[2]);
     TEST_ASSERT_EQUAL_UINT32(CPUS, jet_order[3]);
-    TEST_ASSERT_EQUAL_HEX32(0u, status().busy_cpus);
+    TEST_ASSERT_EQUAL_HEX32(0u, end.busy_cpus);
     TEST_ASSERT_EQUAL_UINT32(1u, jet[GPU].sets);        /* the lowering after boot */
-    TEST_ASSERT_EQUAL_UINT32(0u, status().warnings);
+    TEST_ASSERT_EQUAL_UINT32(0u, end.warnings);
 }
 
 /* With the governor task and real time; the rest of the rule is simulated
