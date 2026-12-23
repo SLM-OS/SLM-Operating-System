@@ -340,10 +340,9 @@ void pi_mutex_unlock(pi_mutex_t *mutex)
 
         spin_unlock_irqrestore(&mutex->guard, flags);
 
-        /* Re-add the woken task to the run queue so the scheduler can
-         * dispatch it. scheduler_add_task_to_cpu handles NC memory
-         * visibility and cross-CPU notification. */
-        scheduler_add_task_to_cpu(best, best->assigned_cpu);
+        /* Re-add the woken task to the run queue it ran from, or to another
+         * CPU's if that CPU stopped and the task is not pinned to it. */
+        scheduler_wake_task_on(best, best->assigned_cpu);
     } else {
         /* No waiters — just release. */
         mutex->owner = NULL;

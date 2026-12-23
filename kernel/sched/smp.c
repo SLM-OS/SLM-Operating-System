@@ -179,11 +179,11 @@ int cpu_logical_id(uint64_t mpidr)
  * Callers (all release the target's rq_lock just before the call; each
  * needs the target, if idle, to run schedule() promptly, and nothing
  * more: none needs the target preempted when it is busy):
- *   - scheduler_add_task_to_cpu() (sched.c): new task placement, and
- *     through scheduler_add_task() every wake path that re-queues a
+ *   - enqueue_task() (sched.c): new tasks (scheduler_add_task*), and
+ *     through scheduler_wake_task* every wake path that re-queues a
  *     blocked task: IPC wake (ipc.c), task_wake_sleepers (task_sleep.c),
- *     pi_mutex hand-off (pi_mutex.c), cpu_supervisor, load balancing
- *     (sched_balance_tick via scheduler_add_task_to_cpu).
+ *     pi_mutex hand-off (pi_mutex.c); and load balancing
+ *     (sched_rebalance_tick).
  *   - sched_reposition_task() (sched.c): a queued task moved forward;
  *     an idle target re-picks.
  *   - sched_migrate_task() (sched.c): a task moved onto target_cpu.
@@ -346,6 +346,8 @@ int psci_affinity_info(uint64_t target_mpidr)
  */
 void psci_cpu_off(void)
 {
+    /* No task may be placed here from now on (#1692). */
+    smp_set_cpu_online(cpu_id(), false);
     psci_call(PSCI_CPU_OFF, 0, 0, 0);
 
     /* Should not return, but loop if it does */
@@ -535,11 +537,11 @@ void secondary_init(uint32_t logical_cpu_id)
 
     /* Signal the primary CPU that we're online. The store-release
      * (STLR) orders cpu_data[].online and everything before it ahead of
-     * the flag that boot_secondary polls with a load-acquire. */
-    cpu_data[logical_cpu_id].online = true;
+     * the flag that boot_secondary polls with a load-acquire. From here on
+     * tasks may be queued to this CPU; scheduler_start() below finds them. */
+    smp_set_cpu_online(logical_cpu_id, true);
     __atomic_store_n(&cpu_boot_flag[logical_cpu_id], 1, __ATOMIC_RELEASE);
     __asm__ volatile("dsb sy" ::: "memory");
-    cpus_online++;
 
     /* No INFO print: the boot handshake above already confirms the
      * CPU is online, and CPU 0 is printing the boot log. */
@@ -608,14 +610,7 @@ static int boot_secondary(uint32_t cpu)
         return ret;
     }
 
-    /*
-     * Wait for the CPU to come online.
-     * Timeout after ~100ms to avoid hanging if something goes wrong.
-     */
-    /*
-     * Wait for secondary CPU to signal via boot flag.
-     * The flag is a separate volatile uint32_t for reliable cross-core visibility.
-     */
+    /* Wait up to 500 ms for the secondary's boot flag. */
     for (volatile int timeout = 0; timeout < 5000; timeout++) {
         if (__atomic_load_n(&cpu_boot_flag[cpu], __ATOMIC_ACQUIRE)) {
             return PSCI_SUCCESS;
@@ -624,19 +619,12 @@ static int boot_secondary(uint32_t cpu)
         timer_busy_wait_us(100);
     }
 
-    /* PSCI CPU_ON succeeded but the boot flag never became visible.
-     * The caches are coherent (#1193), so this means the secondary did
-     * not reach secondary_init in time; the fallback still counts it as
-     * online, and the WARN text predates #1193. Treat the WARN as a
-     * failure signal.
-     *
-     * `ret` is unconditionally PSCI_SUCCESS at this point (the
-     * non-success branch above returns early at line 437-441). The
-     * timeout-fail branch that previously sat below this fallback
-     * was unreachable; it has been removed. */
-    WARN("CPU %u: boot flag not visible (cache incoherency) — assuming online", cpu);
-    cpu_data[cpu].online = true;
-    return PSCI_SUCCESS;
+    /* The secondary did not reach secondary_init() in time. It is not
+     * counted as running, so no task is queued to it (#1692); if it does get
+     * there later, it marks itself online. */
+    WARN("CPU %u: started but did not report within 500 ms; it gets no tasks "
+         "until it does", cpu);
+    return PSCI_ON_PENDING;
 }
 
 /*
@@ -811,8 +799,6 @@ static int smp_run_tests(void)
  */
 void smp_init(void)
 {
-    uint32_t booted = 0;
-
     INFO("SMP: initializing");
     /* #1193 build switch: print only when switched off, so the default
      * build is unchanged and a board log shows which variant booted. */
@@ -862,13 +848,10 @@ void smp_init(void)
 
     /* Boot secondary CPUs via PSCI CPU_ON */
     for (uint32_t cpu = 1; cpu < cpu_count; cpu++) {
-        if (boot_secondary(cpu) == PSCI_SUCCESS) {
-            booted++;
-        }
+        (void)boot_secondary(cpu);      /* prints why, if it fails */
     }
 
-    INFO("SMP: %u/%u secondary CPUs online", booted, cpu_count - 1);
-    cpus_online = 1 + booted;  /* Set from primary's count, not secondary writes */
+    INFO("SMP: %u/%u secondary CPUs online", cpus_online - 1, cpu_count - 1);
     INFO("SMP: total %u CPUs active", cpus_online);
 
 #if defined(PLATFORM_JETSON_ORIN_NANO)

@@ -101,6 +101,30 @@ static void test_ctx_run_rejects_bad_args(void)
     TEST_ASSERT_EQUAL_INT(BENCH_ERR_ARG, bench_ctx_run(0, 10, 100, NULL));
 }
 
+/* #1692: at once and with a reason, not a timeout; and usable afterwards. */
+static void test_benches_refuse_cpu_that_is_not_running(void)
+{
+    const uint32_t cpu = cpu_last_online();
+    if (cpu == 0) {
+        TEST_IGNORE_MESSAGE("needs a secondary CPU");
+        return;
+    }
+    struct bench_ctx_result c;
+    struct bench_ipc_result p;
+    smp_set_cpu_online(cpu, false);
+    int ctx = bench_ctx_run(cpu, 10, 100, &c);
+    int ipc_a = bench_ipc_run(cpu, 0, 10, 100, &p);
+    int ipc_b = bench_ipc_run(0, cpu, 10, 100, &p);
+    uint32_t mhz = bench_cpu_mhz(cpu);
+    smp_set_cpu_online(cpu, true);
+    int again = bench_ctx_run(cpu, 10, 2000, &c);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, ctx);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, ipc_a);
+    TEST_ASSERT_EQUAL_INT(BENCH_ERR_OFFLINE, ipc_b);
+    TEST_ASSERT_EQUAL_UINT32(0, mhz);
+    TEST_ASSERT_EQUAL_INT(BENCH_OK, again);
+}
+
 /* ---- irq ---- */
 
 static void check_irq_on(uint32_t cpu)
@@ -226,6 +250,7 @@ int test_suite_bench_kernel(void)
 
     RUN_TEST(test_ctx_run_times_real_switches);
     RUN_TEST(test_ctx_run_rejects_bad_args);
+    RUN_TEST(test_benches_refuse_cpu_that_is_not_running);
 
     RUN_TEST(test_irq_run_times_ticks_on_cpu0);
     RUN_TEST(test_irq_run_times_ticks_on_last_cpu);

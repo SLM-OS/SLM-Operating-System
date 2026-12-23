@@ -91,7 +91,7 @@ long long test_wait_us_between(uint64_t a, uint64_t b);
  * where the scheduler placed an unpinned task must therefore look while no
  * other CPU can run sched_try_steal(). The fence gives that guarantee:
  *
- *   test_cpu_fence_begin() creates one spinner task per CPU while the
+ *   test_cpu_fence_begin() creates one spinner task per running CPU while the
  *   caller's IRQs are still enabled (task_create allocates and may wait),
  *   then masks IRQs on the caller (so it can neither be preempted nor
  *   moved, and its own tick cannot run the rebalancer) and queues on
@@ -128,9 +128,9 @@ long long test_wait_us_between(uint64_t a, uint64_t b);
  * released exits without reporting or spinning when it finally runs; begin
  * counts only reports tagged with its own epoch.
  *
- * Platforms: used and tested by the ARM64 scheduler suite (QEMU virt, 4
- * CPUs). It compiles on x86-64 (the spin hint is `pause`) but no x86-64
- * test calls it, so it is untested there.
+ * Platforms: tested by the ARM64 scheduler suite (QEMU virt, 4 CPUs) and
+ * used on ARM64 and x86-64 by the not-running-CPU tests in
+ * test_sched_lifecycle.c (#1692).
  */
 bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
                           irq_flags_t *flags);

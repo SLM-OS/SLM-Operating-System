@@ -672,7 +672,12 @@ static bool coh_remote_start(struct coh_remote *r, uint32_t cpu, task_entry_t fn
     r->id = t->id;
     r->gen = t->generation;
     task_set_affinity(t, cpu);
-    scheduler_add_task_to_cpu(t, cpu);
+    if (scheduler_add_task_to_cpu(t, cpu) != 0) {
+        scheduler_terminate_task(t);
+        task_destroy(t);
+        r->t = NULL;
+        return false;
+    }
     return true;
 }
 

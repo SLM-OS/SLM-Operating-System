@@ -1,0 +1,733 @@
+== green-ai
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=203816 avg=203816 max=203816
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=9503 avg=9503 max=9503
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=28448 avg=28448 max=28448
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1078212 avg=1078212 max=1078212
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=266827 avg=266827 max=266827
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=488871 avg=488871 max=488871
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=6943 avg=6943 max=6943
+== all-off
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=1 cpus_online 4->4->4, unpinned ran=15 of 16, pinned add=0 queued=3; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=5 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=3 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=4 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=4 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=7 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=3 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=16 on_off=0 nowhere=16
+  not-running refuse: cpu3 off: add pinned 0 (q3) add_to_cpu 0 (q3) migrate 0 (q3) set_affinity 0 (q3 aff 3); on: 0 (q3) 0 (q3) 0 (q-1) migrate 0 (q-1)
+  not-running rebalance: cpu3 off: moved=11 on_off=1 nowhere=0; on: moved to it=1
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [FAIL] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=0 failed=1 ignored=0 us min=228060 avg=228060 max=228060
+[FILTER] [FAIL] test_not_running_cpu_refuses_pin: runs=1 passed=0 failed=1 ignored=0 us min=5960 avg=5960 max=5960
+[FILTER] [FAIL] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=0 failed=1 ignored=0 us min=20180 avg=20180 max=20180
+[FILTER] [FAIL] test_not_running_cpu_wakeups: runs=1 passed=0 failed=1 ignored=0 us min=1067334 avg=1067334 max=1067334
+[FILTER] [FAIL] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=0 failed=1 ignored=0 us min=11662413 avg=11662413 max=11662413
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=514605 avg=514605 max=514605
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=7090 avg=7090 max=7090
+== policy
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=16 on_off=0 nowhere=16
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=16 on_off=0 nowhere=16
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 3, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [FAIL] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=0 failed=1 ignored=0 us min=324634 avg=324634 max=324634
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=17648 avg=17648 max=17648
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=37913 avg=37913 max=37913
+[FILTER] [FAIL] test_not_running_cpu_wakeups: runs=1 passed=0 failed=1 ignored=0 us min=1044831 avg=1044831 max=1044831
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=260719 avg=260719 max=260719
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=480464 avg=480464 max=480464
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=18581 avg=18581 max=18581
+== s5
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=1 on_off=0 nowhere=1
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=13 on_off=0 nowhere=13
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=1 on_off=0 nowhere=1
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=1 on_off=0 nowhere=1
+  not-running nr_off: cpu3 off, 16 tasks: refused=1 on_off=0 nowhere=1
+  not-running nr_zero: cpu3 off, 16 tasks: refused=13 on_off=0 nowhere=13
+  not-running nr_range: cpu3 off, 16 tasks: refused=1 on_off=0 nowhere=1
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [FAIL] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=0 failed=1 ignored=0 us min=265609 avg=265609 max=265609
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=17023 avg=17023 max=17023
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=35572 avg=35572 max=35572
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1054692 avg=1054692 max=1054692
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=244707 avg=244707 max=244707
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=502779 avg=502779 max=502779
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=7345 avg=7345 max=7345
+== heur
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=12 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running nr_off: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [FAIL] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=0 failed=1 ignored=0 us min=232226 avg=232226 max=232226
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=14496 avg=14496 max=14496
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=42756 avg=42756 max=42756
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1047456 avg=1047456 max=1047456
+[FILTER] [FAIL] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=0 failed=1 ignored=0 us min=13140126 avg=13140126 max=13140126
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=474976 avg=474976 max=474976
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=14736 avg=14736 max=14736
+== refuse-add
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=0 queued=3; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned 0 (q3) add_to_cpu 0 (q3) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=2
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=140138 avg=140138 max=140138
+[FILTER] [FAIL] test_not_running_cpu_refuses_pin: runs=1 passed=0 failed=1 ignored=0 us min=10855 avg=10855 max=10855
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=31488 avg=31488 max=31488
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1083610 avg=1083610 max=1083610
+[FILTER] [FAIL] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=0 failed=1 ignored=0 us min=248249 avg=248249 max=248249
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=511761 avg=511761 max=511761
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=6733 avg=6733 max=6733
+== migrate
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate 0 (q3) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=211921 avg=211921 max=211921
+[FILTER] [FAIL] test_not_running_cpu_refuses_pin: runs=1 passed=0 failed=1 ignored=0 us min=16534 avg=16534 max=16534
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=43913 avg=43913 max=43913
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1099301 avg=1099301 max=1099301
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=262992 avg=262992 max=262992
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=481049 avg=481049 max=481049
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=8478 avg=8478 max=8478
+== affinity
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity 0 (q0 aff 3); on: 0 (q3) 0 (q3) 0 (q0) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=144106 avg=144106 max=144106
+[FILTER] [FAIL] test_not_running_cpu_refuses_pin: runs=1 passed=0 failed=1 ignored=0 us min=9545 avg=9545 max=9545
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=26229 avg=26229 max=26229
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1051743 avg=1051743 max=1051743
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=256392 avg=256392 max=256392
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=493237 avg=493237 max=493237
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=9786 avg=9786 max=9786
+== rebalance
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=12 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=187218 avg=187218 max=187218
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=4710 avg=4710 max=4710
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=23765 avg=23765 max=23765
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1096497 avg=1096497 max=1096497
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=259936 avg=259936 max=259936
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=482316 avg=482316 max=482316
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=12395 avg=12395 max=12395
+== wake-refused
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on -1, ran=0
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on -1, ran=0
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on -1, ran=0
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=201504 avg=201504 max=201504
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=9568 avg=9568 max=9568
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=28862 avg=28862 max=28862
+[FILTER] [FAIL] test_not_running_cpu_wakeups: runs=1 passed=0 failed=1 ignored=0 us min=14552701 avg=14552701 max=14552701
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=278773 avg=278773 max=278773
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=511701 avg=511701 max=511701
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=17476 avg=17476 max=17476
+== cpu-off-flag
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=1 cpus_online 4->4->4, unpinned ran=15 of 16, pinned add=0 queued=3; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=225256 avg=225256 max=225256
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=10167 avg=10167 max=10167
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=27054 avg=27054 max=27054
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1068629 avg=1068629 max=1068629
+[FILTER] [FAIL] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=0 failed=1 ignored=0 us min=12496247 avg=12496247 max=12496247
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=511042 avg=511042 max=511042
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=27860 avg=27860 max=27860
+== wake-on
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=137197 avg=137197 max=137197
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=8771 avg=8771 max=8771
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=37592 avg=37592 max=37592
+[FILTER] [FAIL] test_not_running_cpu_wakeups: runs=1 passed=0 failed=1 ignored=0 us min=1100202 avg=1100202 max=1100202
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=251037 avg=251037 max=251037
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=504031 avg=504031 max=504031
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=6542 avg=6542 max=6542
+== heur-deadline
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running nr_off: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=7 on_off=0 nowhere=7
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [FAIL] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=0 failed=1 ignored=0 us min=310793 avg=310793 max=310793
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=9559 avg=9559 max=9559
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=41135 avg=41135 max=41135
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1111383 avg=1111383 max=1111383
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=271789 avg=271789 max=271789
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=489578 avg=489578 max=489578
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=10879 avg=10879 max=10879
+== bench
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0 then 0 more moves; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=249981 avg=249981 max=249981
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=13018 avg=13018 max=13018
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=41366 avg=41366 max=41366
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1047909 avg=1047909 max=1047909
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=258659 avg=258659 max=258659
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=490001 avg=490001 max=490001
+[FILTER] [FAIL] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=0 failed=1 ignored=0 us min=1358701 avg=1358701 max=1358701
+== green-2cpu
+[INFO] SMP: initializing
+[INFO] SMP: 1/3 secondary CPUs online
+[INFO] SMP: total 2 CPUs active
+[SV] no tasks while off: cpu1 online=0 cpus_online 2->1->2, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu1 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q1) 0 (q1) 0 (q1) migrate 0 (q1)
+  not-running rebalance: cpu1 off: moved=0 on_off=0 nowhere=0; on: moved to it=8
+  not-running wake (timed sleep, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (timed sleep, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (early wake, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (early wake, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (message, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (message, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (mutex, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (mutex, pinned): cpu1 off: queued on 1, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=152110 avg=152110 max=152110
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=3457 avg=3457 max=3457
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=14360 avg=14360 max=14360
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1040601 avg=1040601 max=1040601
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=268559 avg=268559 max=268559
+[FILTER] [FAIL] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=0 failed=1 ignored=0 us min=12384551 avg=12384551 max=12384551
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=8733 avg=8733 max=8733
+== all-off-2cpu
+[INFO] SMP: initializing
+[INFO] SMP: 1/3 secondary CPUs online
+[INFO] SMP: total 2 CPUs active
+[SV] no tasks while off: cpu1 online=1 cpus_online 2->2->2, unpinned ran=11 of 16, pinned add=0 queued=1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu1 off, 16 tasks: refused=0 on_off=4 nowhere=0
+  not-running ai_mlp: cpu1 off, 16 tasks: refused=0 on_off=8 nowhere=0
+  not-running ai_ppo: cpu1 off, 16 tasks: refused=0 on_off=4 nowhere=0
+  not-running ai_xgb: cpu1 off, 16 tasks: refused=0 on_off=4 nowhere=0
+  not-running nr_off: cpu1 off, 16 tasks: refused=0 on_off=8 nowhere=0
+  not-running nr_zero: cpu1 off, 16 tasks: refused=0 on_off=5 nowhere=0
+  not-running nr_range: cpu1 off, 16 tasks: refused=16 on_off=0 nowhere=16
+  not-running refuse: cpu1 off: add pinned 0 (q1) add_to_cpu 0 (q1) migrate 0 (q1) set_affinity 0 (q1 aff 1); on: 0 (q1) 0 (q1) 0 (q-1) migrate 0 (q-1)
+  not-running rebalance: cpu1 off: moved=10 on_off=2 nowhere=0; on: moved to it=2
+  not-running wake (timed sleep, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (timed sleep, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (early wake, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (early wake, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (message, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (message, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (mutex, unpinned): cpu1 off: queued on 1, ran=1
+  not-running wake (mutex, pinned): cpu1 off: queued on 1, ran=1
+[FILTER] [FAIL] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=0 failed=1 ignored=0 us min=106166 avg=106166 max=106166
+[FILTER] [FAIL] test_not_running_cpu_refuses_pin: runs=1 passed=0 failed=1 ignored=0 us min=4171 avg=4171 max=4171
+[FILTER] [FAIL] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=0 failed=1 ignored=0 us min=13907 avg=13907 max=13907
+[FILTER] [FAIL] test_not_running_cpu_wakeups: runs=1 passed=0 failed=1 ignored=0 us min=1061864 avg=1061864 max=1061864
+[FILTER] [FAIL] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=0 failed=1 ignored=0 us min=20674428 avg=20674428 max=20674428
+[FILTER] [FAIL] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=0 failed=1 ignored=0 us min=12397556 avg=12397556 max=12397556
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=6578 avg=6578 max=6578
+== ws-green
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0 then 0 more moves; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=227271 avg=227271 max=227271
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=21456 avg=21456 max=21456
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=80728 avg=80728 max=80728
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1090431 avg=1090431 max=1090431
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=272014 avg=272014 max=272014
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=518167 avg=518167 max=518167
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=9854 avg=9854 max=9854
+== ws-all-off
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=1 cpus_online 4->4->4, unpinned ran=16 of 16, pinned add=0 queued=3; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=5 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=4 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=4 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=4 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=7 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=3 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=16 on_off=0 nowhere=16
+  not-running refuse: cpu3 off: add pinned 0 (q3) add_to_cpu 0 (q3) migrate 0 (q3) set_affinity 0 (q3 aff 3); on: 0 (q3) 0 (q3) 0 (q-1) migrate 0 (q-1)
+  not-running rebalance: cpu3 off: moved=11 on_off=1 nowhere=0 then 0 more moves; on: moved to it=1
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [FAIL] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=0 failed=1 ignored=0 us min=255823 avg=255823 max=255823
+[FILTER] [FAIL] test_not_running_cpu_refuses_pin: runs=1 passed=0 failed=1 ignored=0 us min=10916 avg=10916 max=10916
+[FILTER] [FAIL] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=0 failed=1 ignored=0 us min=49346 avg=49346 max=49346
+[FILTER] [FAIL] test_not_running_cpu_wakeups: runs=1 passed=0 failed=1 ignored=0 us min=1075591 avg=1075591 max=1075591
+[FILTER] [FAIL] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=0 failed=1 ignored=0 us min=255762 avg=255762 max=255762
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=486038 avg=486038 max=486038
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=14602 avg=14602 max=14602
+== ws-rebalance
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=12 on_off=0 nowhere=0 then 20 more moves; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=147397 avg=147397 max=147397
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=6555 avg=6555 max=6555
+[FILTER] [FAIL] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=0 failed=1 ignored=0 us min=54540 avg=54540 max=54540
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1073108 avg=1073108 max=1073108
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=246478 avg=246478 max=246478
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=489305 avg=489305 max=489305
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=13160 avg=13160 max=13160
+== ws-green-2cpu
+[INFO] SMP: initializing
+[INFO] SMP: 1/3 secondary CPUs online
+[INFO] SMP: total 2 CPUs active
+[SV] no tasks while off: cpu1 online=0 cpus_online 2->1->2, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu1 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q1) 0 (q1) 0 (q1) migrate 0 (q1)
+  not-running rebalance: cpu1 off: moved=0 on_off=0 nowhere=0 then 0 more moves; on: moved to it=8
+  not-running wake (timed sleep, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (timed sleep, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (early wake, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (early wake, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (message, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (message, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (mutex, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (mutex, pinned): cpu1 off: queued on 1, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=162827 avg=162827 max=162827
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=4058 avg=4058 max=4058
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=19210 avg=19210 max=19210
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1053033 avg=1053033 max=1053033
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=274699 avg=274699 max=274699
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=497045 avg=497045 max=497045
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=6800 avg=6800 max=6800
+== ws-late-cpu
+[INFO] SMP: initializing
+[WARN] CPU 3: started but did not report within 500 ms; it gets no tasks until it does
+[INFO] SMP: 2/3 secondary CPUs online
+[INFO] SMP: total 3 CPUs active
+[SV] no tasks while off: cpu2 online=0 cpus_online 3->2->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu3 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu3 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q3) 0 (q3) 0 (q3) migrate 0 (q3)
+  not-running rebalance: cpu3 off: moved=11 on_off=0 nowhere=0 then 0 more moves; on: moved to it=4
+  not-running wake (timed sleep, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (early wake, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (early wake, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (message, unpinned): cpu3 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu3 off: queued on 3, ran=1
+  not-running wake (mutex, unpinned): cpu3 off: queued on 2, ran=1
+  not-running wake (mutex, pinned): cpu3 off: queued on 3, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=229999 avg=229999 max=229999
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=16116 avg=16116 max=16116
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=23483 avg=23483 max=23483
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1066597 avg=1066597 max=1066597
+[FILTER] [FAIL] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=0 failed=1 ignored=0 us min=275186 avg=275186 max=275186
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=501169 avg=501169 max=501169
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=8942 avg=8942 max=8942
+== ws-dead-cpu
+[INFO] SMP: initializing
+[WARN] CPU 3: started but did not report within 500 ms; it gets no tasks until it does
+[INFO] SMP: 2/3 secondary CPUs online
+[INFO] SMP: total 3 CPUs active
+[SV] no tasks while off: cpu2 online=0 cpus_online 3->2->3, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  not-running heuristic: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu2 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q2) 0 (q2) 0 (q2) migrate 0 (q2)
+  not-running rebalance: cpu2 off: moved=8 on_off=0 nowhere=0 then 0 more moves; on: moved to it=5
+  not-running wake (timed sleep, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (early wake, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (early wake, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (message, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (mutex, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (mutex, pinned): cpu2 off: queued on 2, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=184089 avg=184089 max=184089
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=9115 avg=9115 max=9115
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=39865 avg=39865 max=39865
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1125671 avg=1125671 max=1125671
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=246174 avg=246174 max=246174
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=482403 avg=482403 max=482403
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=7863 avg=7863 max=7863
+== ws-fault
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+[cpu3] ***       PAGE FAULT          ***
+  not-running fault: cpu3 online=0 cpus_online=3
+  not-running heuristic: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_mlp: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_ppo: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running ai_xgb: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running refuse: cpu2 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q2) 0 (q2) 0 (q2) migrate 0 (q2)
+  not-running rebalance: cpu2 off: moved=8 on_off=0 nowhere=0 then 0 more moves; on: moved to it=5
+  not-running wake (timed sleep, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (early wake, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (early wake, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (message, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (mutex, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (mutex, pinned): cpu2 off: queued on 2, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=531012 avg=531012 max=531012
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=14679 avg=14679 max=14679
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=67132 avg=67132 max=67132
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1141817 avg=1141817 max=1141817
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=1 passed=1 failed=0 ignored=0 us min=264992 avg=264992 max=264992
+[FILTER] [PASS] test_supervisor_restarts_cpu_that_is_off: runs=1 passed=1 failed=0 ignored=0 us min=494203 avg=494203 max=494203
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=11018 avg=11018 max=11018
+== governor
+[INFO] SMP: initializing
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+[FILTER] [FAIL] test_jet_respawn_waits_for_its_cpu: runs=1 passed=0 failed=1 ignored=0 us min=70635 avg=70635 max=70635
+== exp-arm-panic
+[cpu3] ***      KERNEL PANIC         ***
+  not-running died: cpu3 online=0 cpus_online 4->3
+  not-running heuristic: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu2 off, 16 tasks: refused=0 on_off=0 nowhere=0
+[WARN] sched: task 'nr_pin' (id 86) not started: CPU 2 is not running
+[WARN] sched: task 'nr_any' (id 87) not started: CPU 2 is not running
+  not-running refuse: cpu2 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q2) 0 (q2) 0 (q2) migrate 0 (q2)
+  not-running rebalance: cpu2 off: moved=8 on_off=0 nowhere=0 then 0 more moves; on: moved to it=5
+  not-running wake (timed sleep, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (timed sleep, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (early wake, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (early wake, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (message, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (message, pinned): cpu2 off: queued on 2, ran=1
+  not-running wake (mutex, unpinned): cpu2 off: queued on 1, ran=1
+  not-running wake (mutex, pinned): cpu2 off: queued on 2, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=540798 avg=540798 max=540798
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=12838 avg=12838 max=12838
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=7280 avg=7280 max=7280
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1054567 avg=1054567 max=1054567
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=7134 avg=7134 max=7134
+== exp-x86-dead.qemu
+[SMP] 4 CPUs detected (BSP APIC ID 0)
+[SMP] Trampoline copied to 0x8000 (206 bytes)
+[SMP] Booting CPU 1 (APIC ID 1)...
+[SMP] CPU 1: online (APIC ID 1)
+[SMP] Booting CPU 2 (APIC ID 2)...
+[SMP] CPU 2: online (APIC ID 2)
+[SMP] Booting CPU 3 (APIC ID 3)...
+[SMP] CPU 3: SIPI timeout (APIC ID 77)
+[WARN] CPU 3 did not start; it gets no tasks
+[SMP] 3/4 CPUs online
+  not-running died: cpu2 online=0 cpus_online 3->2
+  not-running heuristic: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_off: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_zero: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+  not-running nr_range: cpu1 off, 16 tasks: refused=0 on_off=0 nowhere=0
+[WARN] sched: task 'nr_pin' (id 81) not started: CPU 1 is not running
+[WARN] sched: task 'nr_any' (id 82) not started: CPU 1 is not running
+  not-running refuse: cpu1 off: add pinned -1 (q-1) add_to_cpu -1 (q-1) migrate -1 (q0) set_affinity -1 (q0 aff 0); on: 0 (q1) 0 (q1) 0 (q1) migrate 0 (q1)
+  not-running rebalance: cpu1 off: moved=0 on_off=0 nowhere=0 then 0 more moves; on: moved to it=8
+  not-running wake (timed sleep, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (timed sleep, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (early wake, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (early wake, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (message, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (message, pinned): cpu1 off: queued on 1, ran=1
+  not-running wake (mutex, unpinned): cpu1 off: queued on 0, ran=1
+  not-running wake (mutex, pinned): cpu1 off: queued on 1, ran=1
+[FILTER] [PASS] test_not_running_cpu_gets_no_unpinned_task: runs=1 passed=1 failed=0 ignored=0 us min=519729 avg=519729 max=519729
+[FILTER] [PASS] test_not_running_cpu_refuses_pin: runs=1 passed=1 failed=0 ignored=0 us min=4236 avg=4236 max=4236
+[FILTER] [PASS] test_not_running_cpu_gets_no_rebalanced_task: runs=1 passed=1 failed=0 ignored=0 us min=5935 avg=5935 max=5935
+[FILTER] [PASS] test_not_running_cpu_wakeups: runs=1 passed=1 failed=0 ignored=0 us min=1002627 avg=1002627 max=1002627
+[FILTER] [PASS] test_benches_refuse_cpu_that_is_not_running: runs=1 passed=1 failed=0 ignored=0 us min=7333 avg=7333 max=7333
