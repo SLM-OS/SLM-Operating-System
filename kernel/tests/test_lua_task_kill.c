@@ -78,6 +78,7 @@
 #define LUAI_MAXSTACK 15000
 #include "../lib/lua/src/lua.h"
 #include "../lib/lua/src/lauxlib.h"
+#include "../lib/lua/src/ldo.h"         /* luaD_pcall, wrapped below */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -2127,6 +2128,249 @@ static void test_session_closed_lua_task_goes_on(void)
     lk_end("session_closed_lua_task", 1, 0, 0, &base);
 }
 
+/*
+ * net_poll() while the state of a closed session is being closed. The watch
+ * must end before the lua_State is freed, at whatever point the poll runs.
+ *
+ * Polls are forced before and after each free, and before each finalizer. The
+ * latter is in GCTM(), after it turned hooks off and before Lua looks for a
+ * call hook: a poll there turns them on, so the finalizer's call is hooked.
+ * The closing task has another CPU poll and waits for it, so that the poll
+ * does step 1 only, as when net_pump runs while the task does. A poll in the
+ * task itself does both steps.
+ */
+#define CP_EVERY_STEP  UINT32_MAX
+#define CP_NO_STEP     (UINT32_MAX - 1u)
+#define CP_STRIDE      8u               /* 1 tries each step alone: 3 s */
+#define CP_STRESS      200u             /* closes; more with TEST_REPEAT */
+
+static struct task *volatile cp_task;   /* polls are forced in this task */
+static uint32_t cp_at;                  /* at this step, or CP_* */
+static uint32_t cp_step;
+static uint32_t cp_outlived;            /* watched after the free */
+static uint32_t cp_c_finalizers, cp_lua_finalizers, cp_loops_done;
+
+static bool cp_remote;                  /* have cp_poller() poll */
+static volatile bool cp_on_request;     /* it polls only when asked */
+static volatile uint32_t cp_asked, cp_polls;
+static volatile bool cp_stop, cp_poller_ended;
+
+static void cp_poller(void *arg)
+{
+    (void)arg;
+    while (!cp_stop) {
+        if (cp_on_request &&
+            __atomic_load_n(&cp_asked, __ATOMIC_ACQUIRE) == cp_polls) {
+            lk_relax();
+            continue;
+        }
+        lua_slm_poll_closed_sessions();
+        __atomic_store_n(&cp_polls, cp_polls + 1u, __ATOMIC_RELEASE);
+        for (uint32_t i = 0; !cp_on_request && i < (cp_polls & 63u); i++) {
+            lk_relax();
+        }
+    }
+    __atomic_store_n(&cp_poller_ended, true, __ATOMIC_RELEASE);
+}
+
+/* On another CPU than the caller, which must not move. */
+static bool cp_poller_start(bool on_request)
+{
+    cp_on_request = on_request;
+    cp_asked = cp_polls = 0;
+    cp_stop = cp_poller_ended = false;
+    struct task *t = task_create("lua-poller", cp_poller, NULL);
+    if (!t) {
+        return false;
+    }
+    task_set_affinity(t, cpu_id() == 1u ? 0u : 1u);
+    scheduler_add_task(t);
+    return true;
+}
+
+static bool cp_poller_stop(void)
+{
+    cp_stop = true;
+    return test_wait_flag("lua poller", &cp_poller_ended, 5000000u) >= 0;
+}
+
+static void cp_poll(void)
+{
+    if (cp_at == CP_EVERY_STEP || cp_at == cp_step) {
+        if (cp_remote) {
+            const uint32_t n = cp_asked + 1u;
+            __atomic_store_n(&cp_asked, n, __ATOMIC_RELEASE);
+            while (__atomic_load_n(&cp_polls, __ATOMIC_ACQUIRE) != n) {
+                lk_relax();
+            }
+        } else {
+            lua_slm_poll_closed_sessions();
+        }
+    }
+    cp_step++;
+}
+
+static void cp_free_hook(bool state_freed)
+{
+    if (cp_task != task_current()) {
+        return;
+    }
+    if (state_freed && lua_slm_session_watches_for_test() != 0) {
+        cp_outlived++;                  /* a poll would write to freed memory */
+        return;
+    }
+    cp_poll();
+}
+
+int __real_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
+                      ptrdiff_t ef);
+int __wrap_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
+                      ptrdiff_t ef);
+int __wrap_luaD_pcall(lua_State *L, Pfunc func, void *u, ptrdiff_t oldtop,
+                      ptrdiff_t ef)
+{
+    if (cp_task && cp_task == task_current()) {
+        cp_poll();
+    }
+    return __real_luaD_pcall(L, func, u, oldtop, ef);
+}
+
+static int cp_c_finalizer(lua_State *L)
+{
+    (void)L;
+    cp_c_finalizers++;
+    return 0;
+}
+
+static int cp_lua_finalizer(lua_State *L)
+{
+    (void)L;
+    cp_lua_finalizers++;
+    return 0;
+}
+
+static int cp_loop_done(lua_State *L)
+{
+    (void)L;
+    cp_loops_done++;
+    return 0;
+}
+
+/* A state with a C finalizer, two in Lua, and with `loop` one that takes
+ * seconds. Closed like the REPL's state when its session is over. */
+static bool cp_close_one(bool loop, uint32_t at)
+{
+    lua_State *L = lua_slm_newstate();
+    if (!L) {
+        return false;
+    }
+    lua_register(L, "c_finalizer", cp_c_finalizer);
+    lua_register(L, "lua_finalizer", cp_lua_finalizer);
+    lua_register(L, "loop_done", cp_loop_done);
+    const bool ok = luaL_dostring(L,
+        "A = setmetatable({}, { __gc = c_finalizer }) "
+        "B = setmetatable({}, { __gc = function() lua_finalizer() end }) "
+        "C = setmetatable({}, { __gc = function() pcall(lua_finalizer) end })")
+        == LUA_OK && (!loop || luaL_dostring(L,
+        "D = setmetatable({}, { __gc = function() "
+        "for i = 1, 100000000 do end loop_done() end })") == LUA_OK);
+    cp_step = 0;
+    cp_at = at;
+    cp_task = at == CP_NO_STEP ? NULL : task_current();
+    lua_slm_session_close(L);
+    cp_task = NULL;
+    return ok;
+}
+
+static void cp_begin(void)
+{
+    cp_c_finalizers = cp_lua_finalizers = cp_loops_done = cp_outlived = 0;
+    lua_slm_free_hook_for_test = cp_free_hook;
+    lua_slm_close_grace_ms_for_test = 0;    /* the hook raises at once */
+}
+
+static void cp_end(void)
+{
+    cp_task = NULL;
+    cp_remote = false;
+    lua_slm_free_hook_for_test = NULL;
+    lua_slm_close_grace_ms_for_test = 1000;
+}
+
+static void test_session_closed_poll_in_close(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    struct lk_usage base;
+    lk_begin(&base);
+    cp_begin();
+    /* At every step, by the task itself and by another CPU. The finalizers
+     * get the hook before they start. */
+    bool ok = cp_close_one(true, CP_EVERY_STEP);
+    uint32_t left = lua_slm_session_watches_for_test() != 0;
+    cp_remote = cp_poller_start(true);
+    TEST_ASSERT_TRUE(cp_remote);
+    ok = cp_close_one(true, CP_EVERY_STEP) && ok;
+    left += lua_slm_session_watches_for_test() != 0;
+    const uint32_t steps = cp_step;
+    const uint32_t all_c = cp_c_finalizers, all_loops = cp_loops_done;
+    /* At one step only: all of the first and last, and some between, where
+     * lua_close() frees one object after the other. */
+    uint32_t closes = 2;
+    for (uint32_t at = 0; at < steps;
+         at += (at < 16u || at + 32u > steps) ? 1u : CP_STRIDE) {
+        ok = cp_close_one(false, at) && ok;
+        left += lua_slm_session_watches_for_test() != 0;
+        closes++;
+        lua_slm_poll_closed_sessions();
+    }
+    const uint32_t c_runs = cp_c_finalizers;
+    ok = cp_poller_stop() && ok;
+    cp_end();
+    uart_printf("  session-closed poll in close: steps=%u closes=%u outlived=%u "
+                "left=%u c_finalizers=%u loops_done=%u\n", steps, closes,
+                cp_outlived, left, c_runs, all_loops);
+    lk_end("session_closed_poll", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_TRUE_MESSAGE(steps > 4u, "no poll was forced");
+    TEST_ASSERT_TRUE_MESSAGE(cp_outlived == 0 && left == 0,
+                             "a state was watched after it was freed (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(all_c == 2u && c_runs == closes,
+                             "the hook replaced a C finalizer's call (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(all_loops == 0, "a long finalizer was not ended");
+}
+
+/* The same with nothing forced: another CPU polls all the time. */
+static void test_session_closed_poll_stress(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2 CPUs");
+    }
+    struct lk_usage base;
+    lk_begin(&base);
+    cp_begin();
+    bool ok = cp_poller_start(false);
+    TEST_ASSERT_TRUE(ok);
+    uint32_t left = 0;
+    for (uint32_t i = 0; i < CP_STRESS; i++) {
+        ok = cp_close_one(false, CP_NO_STEP) && ok;
+        left += lua_slm_session_watches_for_test() != 0;
+    }
+    const bool ended = cp_poller_stop();
+    const uint32_t c_runs = cp_c_finalizers, cut = 2u * CP_STRESS - cp_lua_finalizers;
+    cp_end();
+    uart_printf("  session-closed poll stress: closes=%u polls=%u left=%u "
+                "c_finalizers=%u lua_finalizers_ended=%u\n", CP_STRESS, cp_polls,
+                left, c_runs, cut);
+    lk_end("session_closed_stress", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE(ok && ended);
+    TEST_ASSERT_TRUE_MESSAGE(left == 0, "a state was watched after it was "
+                                        "freed (#1695)");
+    TEST_ASSERT_TRUE_MESSAGE(c_runs == CP_STRESS, "a C finalizer did not run");
+    TEST_ASSERT_TRUE_MESSAGE(cut != 0, "no poll met a closing state");
+}
+
 int test_suite_lua_task_kill(void)
 {
     UNITY_BEGIN();
@@ -2177,6 +2421,12 @@ int test_suite_lua_task_kill(void)
     lk_close_all();
     RUN_TEST(test_lua_callback_oom);
     cb_unbind();
+    lk_close_all();
+    RUN_TEST(test_session_closed_poll_in_close);
+    cp_end();
+    lk_close_all();
+    RUN_TEST(test_session_closed_poll_stress);
+    cp_end();
     lk_close_all();
     RUN_TEST(test_session_closed_error);
     RUN_TEST(test_session_closed_only_that_one);

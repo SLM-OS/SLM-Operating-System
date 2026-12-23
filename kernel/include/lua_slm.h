@@ -110,6 +110,11 @@ extern void (*volatile lua_slm_alloc_hook_for_test)(void);
 /* Called before each allocation of a new or larger block; true makes it fail
  * (#1696). NULL for none. */
 extern bool (*volatile lua_slm_alloc_fail_for_test)(void);
+/* Called before and after each free; `state_freed`: that was the lua_State
+ * itself (#1695). NULL for none. */
+extern void (*volatile lua_slm_free_hook_for_test)(bool state_freed);
+extern volatile uint32_t lua_slm_close_grace_ms_for_test;
+int lua_slm_session_watches_for_test(void);
 #endif
 
 /* ============================================================================

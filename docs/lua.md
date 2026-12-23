@@ -63,8 +63,9 @@ A script started from a telnet or SSH session ends when the client disconnects
 `slm.try_getc()` and `slm.sleep()` raise `session closed`, and
 `slm.read_line()` returns `nil`. After that second every Lua instruction raises
 `session closed`, so a script that catches the error, or never reads input,
-ends too. That holds for `__gc` and `__close` functions as well, and an
-`xpcall` message handler is not called for this error.
+ends too. That holds for `__gc` and `__close` functions as well. An `xpcall`
+message handler gets the error that `slm.try_getc()` or `slm.sleep()` raises in
+the first second, but not the later one.
 
 Two limits remain:
 
