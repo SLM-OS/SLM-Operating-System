@@ -117,7 +117,9 @@ for i in $(seq 1 "$N"); do
     kill -TERM -- "-$pid" 2> /dev/null; wait "$pid" 2> /dev/null; pid=""
     sleep 0.2   # let the stderr time-stamper finish
 
-    hostkey="$(grep -m1 -o 'Server host key: .*' "$err" | sed 's/^Server host key: //')"
+    # OpenSSH ends its -v lines with CR LF: drop the CR and trailing blanks.
+    hostkey="$(grep -m1 -o 'Server host key: .*' "$err" | tr -d '\r' \
+        | sed 's/^Server host key: //; s/[[:space:]]*$//')"
     if [ "$status" = ok ] && [ "${hostkey%% *}" != ssh-ed25519 ]; then
         status="host key is '${hostkey:-none}', not ssh-ed25519"
     fi

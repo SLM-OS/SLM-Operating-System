@@ -23,7 +23,7 @@ cat > "$tmp/bin/ssh" <<'EOF'
 key="${STUB_KEY:-ssh-ed25519 SHA256:STUBKEY}"
 echo "debug1: Connecting to host [127.0.0.1] port 2222." >&2
 sleep 0.05; echo "debug1: Connection established." >&2
-sleep 0.05; echo "debug1: Server host key: $key" >&2
+sleep 0.05; printf 'debug1: Server host key: %s\r\n' "$key" >&2   # CR LF, as OpenSSH -v
 sleep 0.05; echo "debug1: SSH2_MSG_NEWKEYS received" >&2
 sleep 0.10; echo "Authenticated to 127.0.0.1 ([127.0.0.1]:2222) using \"password\"." >&2
 if [ "${STUB_MODE:-ok}" = ok ]; then
