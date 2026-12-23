@@ -10,6 +10,11 @@ Figures marked **(measured)** come from [`../results.md`](../results.md) or
 measured for it, and SLM-OS has no figure yet for a system call or for IPC
 between user-mode tasks.
 
+**Note, 2026-12-23.** The Jetson GPU speeds and energy per token quoted here are
+the ones published when this was written. The GPU program has become faster since
+([current figures](../results.md#language-model-inference-against-linux-jetson)),
+so stage 3's stop rule needs a new base, measured when that stage starts.
+
 ## Context
 
 The README's largest limit is "No isolation yet": models, the shell and drivers
