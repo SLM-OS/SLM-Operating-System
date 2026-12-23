@@ -235,7 +235,8 @@ all 1600 results were right. The 5 s step deadline is far off.
 
 **Time to first token** on jetson-nano-2, 2026-12-23, `clocks fixed`, ms. Before:
 `4eb0b1e38`, one cold boot. After: `3f480a999`, two cold boots, which agreed to
-3 ms at 2048 tokens and to 1 ms elsewhere:
+3 ms at 2048 tokens and to 1 ms elsewhere. Two more boots after merging main
+(`3ec050bf3`) gave the same times to 5 ms and 1 ms:
 
 | Model | Prompt tokens | Before | After |
 |---|---|---|---|

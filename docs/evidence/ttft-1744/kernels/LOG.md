@@ -181,3 +181,20 @@ Plan and bars: METHOD-slmos-3.md. Images of `3f480a999`: golden
 
 Each board image needed one trip through SD Linux. Afterwards the session slot was
 cleared, SD Linux was at 25W, and the board was left off.
+
+## Repeat after merging main, 2026-12-23 (`slmos-4/`)
+
+Plan: METHOD-slmos-4.md. Image of `3ec050bf3` (sha256 `55465b1b75039e45`), which has
+main's #1792.
+
+- **Boots D and E**: both reached the prompt in 43 and 38 s of capture with no
+  `[ERROR]` line, and `tools/check_boot.py` reports every bar met. Clocks fixed, 0
+  changes.
+- First token: Qwen 45 to 46, 252 to 253, and 1037 to 1038 (D) or 1033 to 1034 ms (E);
+  Llama 50, 188 to 189, and 781 to 782 ms. As expected, within 1 ms of B and C to 512
+  tokens and 4 ms at 2048.
+- **`slm outcheck` on D**: PASS (identical) on both models.
+
+Between runs 3 and 4 the full QEMU suite found one outdated expectation that the
+filtered test runs had missed: `test_slm_prog.c` still expected unset shared memory
+fields for a Q6_K matmul of 64 rows. The kernel code was right.
