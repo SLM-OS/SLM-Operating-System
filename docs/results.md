@@ -134,7 +134,7 @@ three runtimes:
 | Qwen2.5-1.5B | 64 | 77 [77-77] | 55 [55-55] | **52.6** [52.6-53.0] | 59.6 [59.3-59.7] | -29 % | +4.5 to +6.4 % | not claimed: within the timing difference |
 | Qwen2.5-1.5B | 512 | 567 [567-567] | 374 [374-374] | **271.7** [271.3-272.3] | 280.2 [279.8-280.4] | -34 % | +38 % | +33 % |
 | Qwen2.5-1.5B | 2048 | 2325 [2317-2326] | 1546 [1546-1547] | **1107.2** [1105.7-1110.3] | 1124.5 [1123.4-1127.0] | -34 % | +40 % | +37 % |
-| Llama-3.2-1B | 66 | 95 [95-95] | 56 [56-56] | **41.4** [41.3-41.5] | 47.6 [47.5-48.0] | -41 % | +35 % | +18 % |
+| Llama-3.2-1B | 66 | 95 [95-95] | 56 [56-56] | **41.4** [41.3-41.5] | 47.6 [47.5-48.0] | -41 % | +35 to +38 % | +18 to +20 % |
 | Llama-3.2-1B | 512 | 747 [747-747] | 226 [226-227] | **201.8** [201.6-201.9] | 210.9 [208.7-212.8] | -70 % | +12 % | +7.2 % |
 | Llama-3.2-1B | 2048 | 6214 [6191-6215] | 935 [935-936] | **817.1** [816.4-817.4] | 840.3 [836.4-857.2] | -85 % | +14 % | +11 % |
 
@@ -178,8 +178,8 @@ tokens 158 / 161 / 256, and 256 each on the others.
   4.13 s against 5.71 s on the short prompt and 5.87 s against 6.94 s at 2048
   tokens; Llama 3.24 s against 3.83 s and 4.28 s against 4.81 s. **For short
   answers llama.cpp is ahead, at every prompt length.** SLM-OS catches up after
-  this many tokens beyond the first: Qwen 1, 17 and 74 at 64, 512 and 2048 prompt
-  tokens; Llama 6, 10 and 46 at 66, 512 and 2048.
+  this many tokens beyond the first: Qwen less than one, 17 and 74 at 64, 512 and
+  2048 prompt tokens; Llama 6, 10 and 46 at 66, 512 and 2048.
 - **Output is unchanged.** On every run of every boot SLM-OS wrote the same text,
   byte for byte, as the "before" build. `slm outcheck` (16 greedy tokens of the
   GPU program against SLM-OS's CPU path) passed for both models on all five boots.
@@ -216,7 +216,8 @@ tokens 158 / 161 / 256, and 256 each on the others.
   ([Qwen][m-jl], [Llama][m-jl32b], jetson-nano-1). It was not run again, so
   SLM-OS's lead over it is that much smaller than the lead shown here.
 - **Linux's default 25W mode was not measured again.** In D1, on jetson-nano-1,
-  Qwen decoded there at 40.93 (llama.cpp) and 41.25 tok/s (Ollama), with a TTFT of
+  Qwen decoded there at 40.93 (llama.cpp) and 41.08 tok/s (Ollama; D1 published
+  41.25, which counts the first token as well, unlike all other figures here), with a TTFT of
   60.3 / 302.9 / 1225.2 ms and 80.3 / 361.3 / 1307.0 ms at 64 / 512 / 2048 tokens
   ([manifest][m-jl25]).
 - **Ollama keeps a prompt cache no option turns off.** Every timed Ollama
@@ -262,10 +263,9 @@ model loaded, the clocks held high and no request running. n = 5 boots, median
   were not part of this energy measurement.
 - **Energy figures of the two boards must not be compared directly.**
   jetson-nano-1 uses about 7 % more energy per token than jetson-nano-2 with
-  llama.cpp and Ollama too: 0.554 and 0.551 J on Qwen against 0.518 and 0.516 J
-  here (jetson-nano-1's figures are from the separate pull request for
-  [#39](https://github.com/SLM-OS/SLM-Operating-System/issues/39)). The Jetson
-  figures under [Power and energy](#power-and-energy) are from jetson-nano-1.
+  llama.cpp and Ollama too: 0.5533 and 0.5506 J on Qwen at the same matched
+  clocks ([Power and energy](#jetson-qwen25-15b), jetson-nano-1) against 0.5183
+  and 0.5157 J here.
 
 ### Default clock mode
 
