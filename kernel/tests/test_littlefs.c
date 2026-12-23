@@ -19,6 +19,9 @@
 #include "../include/vfs.h"
 #include "../include/pmm.h"
 #include "../include/shell.h"
+#include "../include/shell_io.h"
+#include "../include/shell_session.h"
+#include "../include/task.h"
 #include "../include/uart.h"
 #include <stdint.h>
 #include <string.h>
@@ -885,9 +888,71 @@ static void test_rename_not_into_itself_unchanged(void)
     ramdisk_destroy(dev);
 }
 
-/* #1690 through the shell, on a mount of its own: relative paths, and a move
- * to a path that is below the source only on another mount. */
+/* The mount of the #1690 shell tests. */
 #define MV_MNT "/mnt/t1690"
+
+static char mv_out[256];
+static size_t mv_out_len;
+
+static void mv_out_write(struct shell_io *io, const char *buf, size_t len)
+{
+    (void)io;
+    for (size_t i = 0; i < len && mv_out_len + 1 < sizeof(mv_out); i++) {
+        mv_out[mv_out_len++] = buf[i];
+    }
+    mv_out[mv_out_len] = '\0';
+}
+
+/* The text for every way to LFS_ERR_INVAL that a user can type. */
+static void test_shell_mv_invalid_text(void)
+{
+    static const char *const cases[][2] = {
+        { "mv " MV_MNT "/b/d " MV_MNT "/b/d/sub/x", MV_MNT "/b/d" },
+        { "mv " MV_MNT " " MV_MNT "/x", MV_MNT },
+        { "mv " MV_MNT " " MV_MNT, MV_MNT },
+        { "mv " MV_MNT "/b/d " MV_MNT "/", MV_MNT "/b/d" },
+    };
+    struct blkdev *dev = ramdisk_create("test_mv_txt", 4096, 32);
+    TEST_ASSERT_NOT_NULL(dev);
+    struct lfs_mount *mnt = littlefs_mount_at(MV_MNT, dev, true);
+    TEST_ASSERT_NOT_NULL(mnt);
+    bool made = littlefs_mkdir(mnt, "/b") == 0 && tree_1690_make(mnt, "/b");
+
+    struct shell_session *session = shell_session_alloc();
+    struct shell_io io;
+    const char *failed = session ? NULL : "no session";
+    memset(&io, 0, sizeof(io));
+    io.write = mv_out_write;
+    if (session) {
+        session->io = &io;
+        shell_session_bind(task_current(), session);
+        for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]) && !failed; i++) {
+            char want[200];
+            snprintf(want, sizeof(want),
+                     "mv: %s: Invalid move (a directory cannot go into itself; "
+                     "a mount root cannot be moved or replaced)\r\n", cases[i][1]);
+            mv_out_len = 0;
+            mv_out[0] = '\0';
+            if (shell_execute(cases[i][0]) != -1 || strcmp(mv_out, want) != 0 ||
+                !tree_1690_intact(mnt, "/b")) {
+                failed = cases[i][0];
+            }
+        }
+        shell_session_unbind(task_current());
+        session->io = NULL;
+        shell_session_free(session);
+    }
+
+    const char *sub = NULL;
+    (void)vfs_unmount(vfs_lookup_mount(MV_MNT, &sub));
+    littlefs_unmount(mnt);
+    ramdisk_destroy(dev);
+
+    TEST_ASSERT_TRUE(made);
+    TEST_ASSERT_TRUE_MESSAGE(failed == NULL, failed);
+}
+
+/* #1690 through the shell: relative paths, and a move to another mount. */
 static void test_shell_mv_dir_into_itself(void)
 {
     static const char *const refused[] = {
@@ -1231,6 +1296,7 @@ int test_suite_littlefs(void)
     RUN_TEST(test_rename_dir_into_itself_refused);
     RUN_TEST(test_rename_not_into_itself_unchanged);
     RUN_TEST(test_shell_mv_dir_into_itself);
+    RUN_TEST(test_shell_mv_invalid_text);
     RUN_TEST(test_truncate_through_mount);
     RUN_TEST(test_append_through_mount);
     RUN_TEST(test_stale_handle_rejected);

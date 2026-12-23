@@ -1501,6 +1501,10 @@ int cmd_mv(int argc, char *argv[])
     if (err < 0) {
         if (err == LFS_ERR_NOENT) {
             shell_printf("mv: %s: No such file or directory\r\n", src_resolved);
+        } else if (err == LFS_ERR_INVAL) {
+            /* Also for a mount root, and for a mount that just went away. */
+            shell_printf("mv: %s: Invalid move (a directory cannot go into itself; "
+                         "a mount root cannot be moved or replaced)\r\n", src_resolved);
         } else {
             shell_printf("mv: Failed (error %d)\r\n", err);
         }
