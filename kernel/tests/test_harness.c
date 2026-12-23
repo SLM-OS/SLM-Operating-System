@@ -251,6 +251,7 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_coop_preempt);
     RUN_SUITE(test_suite_cpu_supervisor);
     RUN_SUITE(test_suite_mpidr_lookup);
+    RUN_SUITE(test_suite_event_wait);
     RUN_SUITE(test_suite_pmu);
 #endif
 #if !defined(PLATFORM_X86_64) && !defined(PLATFORM_RASPI5)
@@ -288,12 +289,14 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_shell);
     RUN_SUITE(test_suite_shell_session);
     RUN_SUITE(test_suite_shell_history);
-#if defined(CONFIG_PD_WITNESS)
+/* This file is in production images too, which have no test_pd_witness.c or
+ * test_lockdep.c: the seeded suites need ENABLE_BOOT_TESTS as well (#1701). */
+#if defined(CONFIG_PD_WITNESS) && defined(ENABLE_BOOT_TESTS)
     /* Seeded witness violations (#1287): the gate in test_harness_finish
      * fails the run on any report outside them. */
     RUN_SUITE(test_suite_pd_witness);
 #endif
-#if defined(CONFIG_LOCKDEP)
+#if defined(CONFIG_LOCKDEP) && defined(ENABLE_BOOT_TESTS)
     /* Seeded lockdep violations first (#1365 L2): every other suite then
      * runs with the checks armed, and test_suite_lockdep_final fails on
      * any report outside these seeded tests. */
@@ -401,6 +404,11 @@ static int harness_run_suites(void)
     /* A killed prompt gives back its gate, session, registry lock and heap
      * (#1636). */
     RUN_SUITE(test_suite_prompt_kill);
+    /* A shell reader with no input lets its CPU idle (#1543). */
+    RUN_SUITE(test_suite_input_wait);
+    /* The loops of a decode step on several CPUs (#1170). Leaves the worker
+     * tasks behind, asleep. */
+    RUN_SUITE(test_suite_cpu_par);
 #endif
     /* SLM GPU dispatch counter FFI tests — outside the !X86_64 gate
      * because the suite calls only `slm_runtime_dispatch_stats` /
@@ -489,7 +497,7 @@ static int harness_run_suites(void)
 #if !defined(PLATFORM_X86_64)
     RUN_SUITE(test_suite_integration);
 #endif
-#if defined(CONFIG_LOCKDEP)
+#if defined(CONFIG_LOCKDEP) && defined(ENABLE_BOOT_TESTS)
     RUN_SUITE(test_suite_lockdep_final);
 #endif
 

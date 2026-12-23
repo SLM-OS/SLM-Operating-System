@@ -49,16 +49,26 @@ This page absorbs the former `performance.md` and
   and are not affected.
 - **Clocks.** Jetson: CPU 1728 MHz on every core, EMC 3199 MHz, GPU 1020 MHz,
   read with `cpu` and `clocks`. These equal Linux's fastest stock mode,
-  MAXN_SUPER plus `jetson_clocks`. Pi 5: CPU 2400 MHz on Pi OS. SLM-OS leaves
+  MAXN_SUPER plus `jetson_clocks`. Since #39 SLM-OS runs at them only during
+  inference; model loads get the CPU and EMC clocks at once and work that fills a
+  CPU gets them after 0.5 to 1 s, so a benchmark sets them with `clocks fixed`
+  first; that includes the scheduling and eviction policies on the GPU, which
+  don't raise its clock. Pi 5: CPU 2400 MHz on Pi OS. SLM-OS leaves
   the Pi 5 at the firmware's setting, 1500 MHz when read with `mboxclk 3` on
   2026-12-19 ([evidence](evidence/neon-decode-1544/README.md)), except while an
   SLM prompt runs, when it asks for 2400 MHz
   ([CPU clock](pi5-baremetal-status.md#cpu-clock)). Anything else measured
   during a prompt runs at that clock too. SLM-OS rows here that say 2.4 GHz
   assumed the maximum and did not read it.
+- **Cold boots for GPU benchmarks.** A GPU speed or energy benchmark runs on a cold
+  power-on boot, not after a reset out of SD Linux, and sets the clocks with
+  `clocks fixed` and reads them back with `clocks` before each series. Some boots
+  after a warm reset decoded 3-10 % slower on jetson-nano-1; the cause is not known
+  ([#1541](https://github.com/SLM-OS/SLM-Operating-System/issues/1541),
+  [results](results.md#benchmark-from-cold-power-on-boots-only-1541)).
 - **Boards.** jetson-nano-1 (Jetson Orin Nano Super developer kit, 8 GB),
-  pi-5-2 (Raspberry Pi 5, 8 GB). One board per platform: `results.md` states
-  the board-to-board spread that is known (about 0.5 % on Jetson decode).
+  pi-5-2 (Raspberry Pi 5, 8 GB), and jetson-nano-2 (same kit) for the
+  language-model GPU speeds. Each comparison is on one board.
 - **Statistics.** Median of warm runs with [min-max] and n; the first run of
   each series is discarded. Figures below the quotability rule are marked
   **[below method]** in `results.md` and are observations only.
@@ -86,8 +96,8 @@ the Linux side is HTTP wall time from request to first streamed token.
 manifests), the same prompts with matching token counts, greedy decoding, the
 same 256-token cap and 4096 context, and identical clocks.
 **What does not match:** TTFT is an in-kernel stamp on SLM-OS and HTTP wall
-time on Linux, which works against Linux (a like-for-like stamp would widen
-SLM-OS's TTFT gap slightly); Ollama keeps a prompt cache
+time on Linux, which works against Linux (measured alike, SLM-OS's TTFT gap would
+be wider, by 1 to 7 ms against llama-server and 4 to 17 ms against Ollama); Ollama keeps a prompt cache
 that no option disables, so each timed Ollama request followed an unload and a
 one-token warm-up; and the Linux runtimes ran stock settings, not tuned ones.
 
@@ -98,14 +108,15 @@ board, `slm outcheck <handle>` compares the GPU program's 16 greedy tokens
 with SLM-OS's own CPU path, and `slm gpu opcheck <handle>` checks each GPU
 operator against an exact reference.
 
-**Two models have D1-method GPU results.** Qwen2.5-1.5B from D1 itself;
-Llama-3.2-1B from a run with the same method on 2026-12-08, after its GPU
-output was fixed ([#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431))
-and its RMSNorm epsilon read from the GGUF
-([#1468](https://github.com/SLM-OS/SLM-Operating-System/issues/1468)): 57.12 tok/s
-decode against llama.cpp's 67.52
-([`results.md`](results.md#llama-32-1b-against-linux-jetson)). D1's own Llama GPU
-captures predate the fix and support no claim. SmolLM2-135M has no GPU program (its hidden size, 576, is not a
+**Two models have GPU results,** Qwen2.5-1.5B and Llama-3.2-1B. Both were
+measured on jetson-nano-2 on 2026-12-22/23, over five cold boots per side
+([`results.md`](results.md#language-model-inference-against-linux-jetson);
+[method and raw data](evidence/gpu-speed-1488/README.md)). They replace D1's Qwen
+figures and the Llama figures of 2026-12-08; only the Llama ones came from warm
+resets. D1's own
+Llama GPU captures predate the fix of
+[#1431](https://github.com/SLM-OS/SLM-Operating-System/issues/1431) and support no
+claim. SmolLM2-135M has no GPU program (its hidden size, 576, is not a
 multiple of 256), so `--gpu auto` runs it on the CPU.
 
 The GPU program's own engineering measurements (kernel choices, the
@@ -370,7 +381,7 @@ Scheduler policies, all runtime-selectable (`docs/scheduler.md`):
 | `ai_mlp` | `slm-os-scheduler-ai` MLP, 108 → 256 → 256 → 128 → 42 | weights compiled in from C sources | argmax over 42 actions; can run on the Jetson GPU (`gpu use sched on`) |
 | `ai_ppo` | PPO actor, same shape | synthetic weights only | argmax over 42 actions |
 | `ai_xgb` | XGBoost cascade (`core`, `priority`, `preempt` classifiers) | runtime blob (`.smb`), never in the image | cascade of three classifiers |
-| `ai_hailo` | the MLP compiled for the Hailo-8L | HEF | NPU path frozen ([ADR 0017](adr/0017-hailo-path.md)) |
+| `ai_hailo` | the MLP compiled for the Hailo-8L | HEF | [shelved](hailo.md) |
 
 The MLP's C weight sources are about 3 MB of text; the weights themselves are
 132,010 FP32 parameters (528,040 bytes, `results.md`).

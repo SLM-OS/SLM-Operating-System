@@ -1,0 +1,10 @@
+===== 2026-12-22T19:34:09Z cmd: slm gpu inject hang
+slm gpu inject hang
+next `slm launch`: decode hangs
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-22T19:34:09Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)

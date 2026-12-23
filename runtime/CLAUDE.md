@@ -46,6 +46,7 @@ runtime/
         ├── mathf.rs     # No-libm scalar math (#141 workaround)
         ├── ops.rs       # Conv2D, MatMul, LayerNorm, GELU, ...
         ├── ops_transformer.rs # Transformer op kernels for the SLM decoder
+        ├── par.rs       # Rows and heads on several CPUs (#1170)
         ├── quant.rs     # Dequantizers, Q8_K activations, Q4_K row dot
         ├── quant_dot.rs # Q5_0, Q8_0 and Q6_K row dots, Q8_0 activations
         ├── fp16.rs      # Bulk FP16 conversion, attention dot and weighted sum
@@ -71,6 +72,7 @@ runtime/
 | `inference::ops` | NEON/SSE inference kernels — matmul, conv2d, layernorm, GELU, ... | Complete |
 | `inference::engine` | Top-level `Engine::run` op dispatch | Complete |
 | `inference::gpu` | GPU capability detection, op placement, MNIST GPU fast path via `slm_gpu_*` FFI | Partial (`gpu_execute_matmul` is a stub returning `NotReady`) |
+| `inference::par` | Rows and heads of a decode step on several CPUs (#1170) | Complete |
 | `inference::gpu_slm` | SLM decoder GPU backend over the operator library (cold-channel GA10B) | Wired (M6.A; HMMA, M6.B, deferred) |
 | `slm` | GGUF, tokenizer, forward pass, KV cache, sessions, GPU program (`docs/design/slm-gpu-program.md`) | Complete |
 | `mm::eviction` | Pluggable eviction policies for the model allocator | Complete |
@@ -236,6 +238,19 @@ let _g = LOCK.lock_yielding();      // task context only: spins, yield()s, then 
 | `lock_irqsave` | masked | short sections with no allocation, reachable from IRQs-off code |
 | `try_lock` | unchanged | a caller that must not wait (an IRQs-off reader of a long-held lock) |
 | `lock_yielding` | unchanged (on) | sections that allocate or run long; task context only |
+
+A guard does not drop when its task is killed (`panic = "abort"`, no
+unwinding). `lock_yielding` therefore records the holder's task token
+(`kernel_ffi::task_token()`: slot and generation) in the lock word, and
+`take_over_gone()` takes the lock over only when that task no longer exists
+(#1641). The caller must then repair what the dead holder may have left
+half-changed: `slm::registry` empties a slot whose `SlotWrite` was open. Only
+`slm::registry` and the prompt gate (`ffi_cb::HOLDER`) are recovered this
+way. Running in `kernel_ffi::kill_deferred` only delays a kill: after the
+bound the task is stopped where it is, and any other `lock_yielding` lock it
+holds then stays held, with its waiters asleep for ever. No SLM section takes
+another one today; a new one needs its own recovery in
+`rust_slm_recover_killed()`.
 
 `lock_yielding` yields 16 times (`SLEEP_AFTER_YIELDS`), then sleeps 1 ms
 per attempt: the scheduler is strict priority per CPU, so a waiter that
@@ -625,8 +640,17 @@ SDOTs. So a loop that matters is written like this:
   does FP or saturating arithmetic: on AArch64 the option covers FPSR as well
   as NZCV.
 - A scalar reference (`*_scalar`) defines the result bit for bit: products
-  rounded before they are added (`fmul` + `fadd`, never `fmla`) and a fixed
-  order of additions. Other architectures run the reference.
+  rounded before they are added and a fixed order of additions. Other
+  architectures run the reference. In NEON that means `fmul` + `fadd`. `fmla`
+  is allowed only where every product is exact in F32, so that there is nothing
+  to round: both factors widened from FP16 (at most 22 significant bits,
+  `neon_kv_dot3`), or one of them a 6-bit weight (`neon_dot_q6_k`). The
+  kernel's comment says why. The wrapper takes the FP16 values themselves or
+  documents that its input must hold FP16 values.
+- `exp` is `vec_ops::exp_scalar`, a polynomial that NEON can match: within
+  1 ULP of `libm::expf` where the result is a normal number, and 0 where it
+  would be subnormal. A change to it needs the exhaustive host test
+  `exp_is_close_to_libm_for_every_input` (ignored by default).
 - A safe wrapper checks every length before it passes pointers. Weights come
   from a file.
 - A self-test called from `rust_run_tests` compares the two and returns how
@@ -653,7 +677,8 @@ the rustc-LLVM f16 soften-operand crash on `x86_64-unknown-none`:
   GELU's actual input range.
 
 **`libm::roundf` and `libm::expf` are still allowed** — empirically
-those don't trigger the f16 soften crash. If they ever do, the
+those don't trigger the f16 soften crash (the SLM decoder uses
+`vec_ops::exp_scalar` instead, for its NEON kernels). If they ever do, the
 same `mathf` pattern applies: write a scalar replacement and swap
 the call sites in `ops.rs` and the matching reference in `lib.rs`
 test code so bit-equality stays preserved.
@@ -666,6 +691,28 @@ and the x86-64 disk boot output.
 Issue **#141** (closed 2026-04-16) was fixed by this workaround; it
 can be removed once the upstream LLVM legalizer fix lands or libm 0.2
 splits its f16 paths.
+
+---
+
+## Splitting an SLM op over the CPUs (#1170)
+
+`inference::par` runs independent items of an op (matmul rows, attention heads)
+on the CPUs that `forward_one` claimed for the step. The pool is C
+(`kernel/src/cpu_par.c`, `docs/scheduler.md` "Loops split over the CPUs"). A new
+op uses it by implementing the unsafe trait `par::Job`, whose contract must hold
+at every call site:
+
+- an item is computed whole by one lane, so the result has the same bits for any
+  number of threads: never sum across items;
+- outputs are stored, never added to, and overlap no input, because every item
+  is done again after a worker was lost;
+- scratch memory is per lane (`par::lanes()` parts);
+- nothing the job points to is on the caller's stack: pass a kernel as a `fn`
+  pointer and slices by value, not a closure that borrows locals;
+- no lock, allocation, sleep or nested `par::run`.
+
+`par::with_threads_for_test` runs an op split down to single items in host
+tests, on real threads.
 
 ---
 

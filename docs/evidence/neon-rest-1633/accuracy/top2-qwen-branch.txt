@@ -1,0 +1,65 @@
+prompt 64 tokens
+T 0 "Virtual" 24.1428 | "###" 21.0716 | margin 3.0712
+T 1 " memory" 30.2139 | " Memory" 27.1000 | margin 3.1139
+T 2 " is" 28.1108 | " allows" 25.2819 | margin 2.8289
+T 3 " a" 30.9291 | " an" 27.8275 | margin 3.1016
+T 4 " memory" 26.6170 | " technique" 26.1216 | margin 0.4953
+T 5 " management" 30.3206 | "-management" 24.9083 | margin 5.4123
+T 6 " technique" 31.5168 | " scheme" 28.8959 | margin 2.6209
+T 7 " that" 29.2334 | " used" 28.8828 | margin 0.3506
+T 8 " allows" 28.3958 | " enables" 25.3064 | margin 3.0894
+T 9 " an" 31.6830 | " a" 27.1530 | margin 4.5299
+T 10 " operating" 34.3060 | " Operating" 26.1284 | margin 8.1776
+T 11 " system" 35.1436 | "\n" 23.8910 | margin 11.2526
+T 12 " to" 31.5007 | " (" 26.3875 | margin 5.1133
+T 13 " give" 26.2736 | " provide" 24.3276 | margin 1.9460
+T 14 " every" 30.5444 | " each" 28.9944 | margin 1.5500
+T 15 " process" 32.6101 | " program" 27.9898 | margin 4.6202
+T 16 " its" 31.0924 | " a" 27.1215 | margin 3.9710
+T 17 " own" 31.8380 | " private" 22.4881 | margin 9.3499
+T 18 " private" 28.9759 | " virtual" 25.3791 | margin 3.5968
+T 19 " address" 30.6153 | " memory" 23.9747 | margin 6.6406
+T 20 " space" 35.8831 | " spaces" 25.3127 | margin 10.5704
+T 21 "." 29.1205 | "," 28.7866 | margin 0.3339
+T 22 " This" 28.1557 | " In" 26.9424 | margin 1.2133
+T 23 " means" 28.8593 | " is" 26.9140 | margin 1.9453
+T 24 " that" 34.8657 | " each" 28.1411 | margin 6.7246
+T 25 " each" 30.0356 | " a" 26.7779 | margin 3.2577
+T 26 " process" 33.8521 | " program" 30.4120 | margin 3.4401
+T 27 " has" 29.5422 | " can" 28.6381 | margin 0.9040
+T 28 " its" 33.2211 | " a" 29.2939 | margin 3.9272
+T 29 " own" 32.4281 | " unique" 25.0035 | margin 7.4246
+T 30 " set" 27.5000 | " separate" 24.4467 | margin 3.0533
+T 31 " of" 34.9756 | " or" 21.6303 | margin 13.3453
+T 32 " virtual" 27.2581 | " memory" 26.9746 | margin 0.2835
+T 33 " addresses" 28.7923 | " memory" 28.1955 | margin 0.5968
+T 34 "," 29.2989 | " that" 29.1001 | margin 0.1989
+T 35 " which" 28.8773 | " and" 26.5335 | margin 2.3438
+T 36 " are" 28.4192 | " can" 26.8053 | margin 1.6139
+T 37 " mapped" 24.7900 | " not" 23.6873 | margin 1.1027
+T 38 " to" 31.9458 | " onto" 27.0160 | margin 4.9298
+T 39 " physical" 27.8710 | " the" 25.4333 | margin 2.4377
+T 40 " addresses" 30.5532 | " memory" 28.7600 | margin 1.7932
+T 41 " using" 28.0039 | " in" 27.3867 | margin 0.6172
+T 42 " a" 26.5704 | " the" 25.4122 | margin 1.1582
+T 43 " technique" 24.7756 | " process" 24.3347 | margin 0.4409
+T 44 " called" 34.1059 | " known" 30.5201 | margin 3.5858
+T 45 " page" 23.8664 | " paging" 23.6764 | margin 0.1900
+T 46 " tables" 20.8891 | " table" 20.4622 | margin 0.4269
+T 47 "." 30.4526 | ".\n\n" 29.3809 | margin 1.0717
+T 48 " The" 26.4104 | " When" 25.0607 | margin 1.3497
+T 49 " hardware" 26.5229 | " page" 26.4546 | margin 0.0683
+T 50 " and" 25.9881 | " is" 23.2110 | margin 2.7771
+T 51 " kernel" 31.0874 | " the" 29.9800 | margin 1.1075
+T 52 " work" 27.6366 | " handle" 24.7461 | margin 2.8906
+T 53 " together" 34.2535 | " in" 28.4443 | margin 5.8091
+T 54 " to" 33.8438 | " in" 28.5970 | margin 5.2467
+T 55 " manage" 27.9578 | " implement" 27.7452 | margin 0.2126
+T 56 " the" 30.4740 | " this" 30.3270 | margin 0.1469
+T 57 " virtual" 28.1014 | " mapping" 26.8149 | margin 1.2865
+T 58 " memory" 30.0150 | " address" 28.0392 | margin 1.9758
+T 59 " and" 23.7917 | " space" 23.6264 | margin 0.1652
+T 60 " ensure" 26.6035 | " keep" 24.5758 | margin 2.0277
+T 61 " that" 29.5131 | " efficient" 25.5253 | margin 3.9878
+T 62 " each" 28.1387 | " processes" 27.5954 | margin 0.5433
+T 63 " process" 35.5044 | " program" 29.6315 | margin 5.8729

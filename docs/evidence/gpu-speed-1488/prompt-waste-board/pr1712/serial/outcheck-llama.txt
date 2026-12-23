@@ -1,0 +1,7 @@
+[Captured 6 lines in 11.9s, pattern 'closed: reason' matched]
+[slm] outcheck GPU program: [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4340 3560 3298 5341 6527 606 5989 6893 1855 2976 5438 6194 217 5970 4980 1475
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3489 at 10383 rms(d)=0.0727 rms(cpu)=2.3466 cos=0.999522 (n=128256)
+[INFO] Task 'shell-tcp1' (id=16) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-

@@ -259,11 +259,9 @@ Code comments cite third-party sources as `~/slmos-ref/<vendor>/<file>`, a
 local reference tree outside the repository. It is not needed to build; see
 [`getting-started.md`](getting-started.md#reference-cache).
 
-### Hailo compiler (frozen)
+### Hailo compiler (shelved)
 
-The Pi 5 Hailo NPU path is frozen (ADR 0017): it still builds, but is not
-developed further. Its compiler setup (Hailo Dataflow Compiler 3.33.1 on
-Python 3.10) is in [`hailo-toolchain.md`](hailo-toolchain.md).
+Not needed: the Hailo work is shelved ([`hailo.md`](hailo.md)).
 
 ### Jetson models and `/mnt/files`
 

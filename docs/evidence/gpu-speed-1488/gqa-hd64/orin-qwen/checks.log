@@ -1,0 +1,147 @@
+gqa_bench: Orin, 8 SMs, L2 2048 KB, CUDA 12060
+shape qwen: nhq 12 nhkv 2 hd 128, 28 layers
+kernel slm_gqa_w8    slm_gqa_w8 from ops.cubin: regs 40 smem 8256 max threads 1024
+kernel hmma_dec      slm_gqa_hmma_dec from hmma.cubin: regs 122 smem 13312 max threads 256
+kernel hmma_dec_p16  slm_gqa_hmma_dec_p16 from variants.cubin: regs 121 smem 13312 max threads 256
+kernel hmma_pf       slm_gqa_hmma_pf from hmma.cubin: regs 182 smem 16384 max threads 128
+kernel hmma_pf_p16   slm_gqa_hmma_pf_p16 from variants.cubin: regs 182 smem 16384 max threads 128
+
+checks against the exact reference (gqa_check.h), qwen shape:
+  slm_gqa_w8    opcheck rows 1                 ulp max    0.50 mean 0.251 (ref +2.343e+00 got +2.342e+00) raw     0.50 abs 9.75e-04 over 0 nonfinite 0: PASS
+  hmma_dec      opcheck rows 1                 ulp max    0.50 mean 0.251 (ref +2.343e+00 got +2.342e+00) raw     0.50 abs 9.75e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  opcheck rows 1                 ulp max    0.61 mean 0.252 (ref +1.618e+00 got +1.617e+00) raw     0.61 abs 1.06e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       opcheck rows 1                 ulp max    0.50 mean 0.251 (ref +2.343e+00 got +2.342e+00) raw     0.50 abs 9.75e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   opcheck rows 1                 ulp max    0.71 mean 0.253 (ref +7.819e-01 got +7.822e-01) raw     0.71 abs 1.06e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    opcheck rows 2                 ulp max    0.50 mean 0.249 (ref +1.366e+00 got +1.366e+00) raw     0.50 abs 9.76e-04 over 0 nonfinite 0: PASS
+  hmma_dec      opcheck rows 2                 ulp max    0.50 mean 0.249 (ref +2.290e+00 got +2.291e+00) raw     0.50 abs 9.76e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  opcheck rows 2                 ulp max    0.61 mean 0.250 (ref +1.618e+00 got +1.617e+00) raw     0.61 abs 1.06e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       opcheck rows 2                 ulp max    0.50 mean 0.249 (ref +2.290e+00 got +2.291e+00) raw     0.50 abs 9.76e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   opcheck rows 2                 ulp max    0.71 mean 0.251 (ref +7.819e-01 got +7.822e-01) raw     0.71 abs 1.06e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    opcheck rows 9                 ulp max    0.50 mean 0.251 (ref +9.324e-01 got +9.321e-01) raw     0.50 abs 9.77e-04 over 0 nonfinite 0: PASS
+  hmma_pf       opcheck rows 9                 ulp max    0.50 mean 0.251 (ref +1.549e+00 got +1.549e+00) raw     0.50 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   opcheck rows 9                 ulp max    0.79 mean 0.253 (ref +9.483e-01 got +9.487e-01) raw     0.79 abs 1.10e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    opcheck rows 63                ulp max    0.51 mean 0.249 (ref +4.432e-01 got +4.431e-01) raw     0.51 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf       opcheck rows 63                ulp max    0.50 mean 0.249 (ref +8.762e-01 got +8.765e-01) raw     0.50 abs 9.80e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   opcheck rows 63                ulp max    0.79 mean 0.251 (ref +9.483e-01 got +9.487e-01) raw     0.79 abs 1.15e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    opcheck rows 64                ulp max    0.51 mean 0.249 (ref +4.432e-01 got +4.431e-01) raw     0.51 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf       opcheck rows 64                ulp max    0.50 mean 0.249 (ref +8.762e-01 got +8.765e-01) raw     0.50 abs 9.80e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   opcheck rows 64                ulp max    0.79 mean 0.251 (ref +9.483e-01 got +9.487e-01) raw     0.79 abs 1.15e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 512 rows 1 opcheck          ulp max    0.50 mean 0.254 (ref +1.813e+00 got +1.812e+00) raw     0.50 abs 9.69e-04 over 0 nonfinite 0: PASS
+  hmma_dec      kv 512 rows 1 opcheck          ulp max    0.50 mean 0.254 (ref +1.813e+00 got +1.812e+00) raw     0.50 abs 9.69e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 512 rows 1 opcheck          ulp max    0.55 mean 0.254 (ref +1.986e+00 got +1.986e+00) raw     0.55 abs 1.01e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 512 rows 1 opcheck          ulp max    0.51 mean 0.254 (ref +1.711e+00 got +1.711e+00) raw     0.51 abs 9.87e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 512 rows 1 opcheck          ulp max    0.56 mean 0.254 (ref +1.946e+00 got +1.945e+00) raw     0.56 abs 1.04e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 512 rows 2 flat             ulp max    0.50 mean 0.228 (ref +8.060e-02 got +8.063e-02) raw     0.63 abs 1.22e-04 over 0 nonfinite 0: PASS
+  hmma_dec      kv 512 rows 2 flat             ulp max    0.50 mean 0.228 (ref -6.142e-02 got -6.140e-02) raw     0.80 abs 1.22e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 512 rows 2 flat             ulp max    3.43 mean 0.471 (ref +2.563e-02 got +2.557e-02) raw   486.81 abs 1.34e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 512 rows 2 flat             ulp max    0.50 mean 0.228 (ref -5.388e-02 got -5.386e-02) raw     3.80 abs 1.22e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 512 rows 2 flat             ulp max    4.16 mean 0.492 (ref -2.489e-02 got -2.483e-02) raw   563.72 abs 1.40e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 512 rows 9 large            ulp max    1.69 mean 0.082 (ref -2.205e-02 got -2.208e-02) raw     7.83 abs 1.94e-03 over 0 nonfinite 0: PASS
+  hmma_pf       kv 512 rows 9 large            ulp max    3.31 mean 0.082 (ref -2.205e-02 got -2.200e-02) raw    10.17 abs 1.94e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 512 rows 9 large            ulp max    6.54 mean 0.086 (ref +5.968e-02 got +5.948e-02) raw    12.49 abs 1.94e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 512 rows 63 normal          ulp max    0.56 mean 0.244 (ref -2.258e-02 got -2.257e-02) raw     4.76 abs 1.63e-03 over 0 nonfinite 0: PASS
+  hmma_pf       kv 512 rows 63 normal          ulp max    0.59 mean 0.244 (ref +2.498e-02 got +2.499e-02) raw    13.24 abs 1.63e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 512 rows 63 normal          ulp max   13.09 mean 0.488 (ref +5.948e-03 got +5.749e-03) raw  1128.46 abs 1.63e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 512 rows 64 opcheck         ulp max    0.50 mean 0.250 (ref +7.468e-01 got +7.466e-01) raw     0.50 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf       kv 512 rows 64 opcheck         ulp max    0.52 mean 0.250 (ref +4.860e-01 got +4.858e-01) raw     0.52 abs 9.96e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 512 rows 64 opcheck         ulp max    0.68 mean 0.251 (ref +1.857e+00 got +1.856e+00) raw     0.68 abs 1.19e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 1 flat            ulp max    0.50 mean 0.215 (ref -2.436e-02 got -2.435e-02) raw     0.52 abs 5.96e-05 over 0 nonfinite 0: PASS
+  hmma_dec      kv 2048 rows 1 flat            ulp max    0.50 mean 0.215 (ref -2.436e-02 got -2.435e-02) raw     0.63 abs 5.96e-05 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 2048 rows 1 flat            ulp max    2.23 mean 0.395 (ref -2.319e-02 got -2.322e-02) raw    62.16 abs 7.76e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 2048 rows 1 flat            ulp max    0.52 mean 0.215 (ref -2.734e-02 got -2.733e-02) raw     2.87 abs 5.96e-05 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 1 flat            ulp max    1.85 mean 0.394 (ref -1.607e-02 got -1.604e-02) raw   210.87 abs 5.96e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 2 large           ulp max    1.81 mean 0.094 (ref +1.307e-02 got +1.310e-02) raw   162.65 abs 1.90e-03 over 0 nonfinite 0: PASS
+  hmma_dec      kv 2048 rows 2 large           ulp max    2.69 mean 0.094 (ref +1.307e-02 got +1.303e-02) raw   232.35 abs 1.90e-03 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 2048 rows 2 large           ulp max    2.69 mean 0.094 (ref +1.307e-02 got +1.303e-02) raw   232.35 abs 1.90e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 2048 rows 2 large           ulp max    2.69 mean 0.094 (ref +1.307e-02 got +1.303e-02) raw   232.35 abs 1.90e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 2 large           ulp max    7.06 mean 0.112 (ref -1.657e-02 got -1.646e-02) raw   232.35 abs 1.90e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 9 normal          ulp max    0.51 mean 0.239 (ref -1.739e-02 got -1.738e-02) raw     2.19 abs 8.15e-04 over 0 nonfinite 0: PASS
+  hmma_pf       kv 2048 rows 9 normal          ulp max    0.58 mean 0.240 (ref +2.642e-02 got +2.641e-02) raw    13.97 abs 8.15e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 9 normal          ulp max    7.69 mean 0.469 (ref +2.169e-02 got +2.158e-02) raw   557.97 abs 8.15e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 63 opcheck        ulp max    0.50 mean 0.250 (ref +1.998e+00 got +1.997e+00) raw     0.50 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf       kv 2048 rows 63 opcheck        ulp max    0.57 mean 0.252 (ref +3.474e+00 got +3.473e+00) raw     0.57 abs 1.11e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 63 opcheck        ulp max    0.68 mean 0.252 (ref +1.691e+00 got +1.690e+00) raw     0.68 abs 1.17e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 64 flat           ulp max    0.50 mean 0.206 (ref +2.474e-02 got +2.475e-02) raw     1.05 abs 6.10e-05 over 0 nonfinite 0: PASS
+  hmma_pf       kv 2048 rows 64 flat           ulp max    0.53 mean 0.206 (ref -3.088e-02 got -3.087e-02) raw     5.90 abs 6.18e-05 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 64 flat           ulp max    2.60 mean 0.403 (ref +2.968e-02 got +2.972e-02) raw   386.99 abs 8.14e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 4096 rows 1 large           ulp max    0.52 mean 0.051 (ref -5.611e-02 got -5.609e-02) raw     0.52 abs 1.17e-03 over 0 nonfinite 0: PASS
+  hmma_dec      kv 4096 rows 1 large           ulp max    0.49 mean 0.051 (ref -3.679e+00 got -3.680e+00) raw     0.49 abs 1.17e-03 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 4096 rows 1 large           ulp max    0.49 mean 0.051 (ref -3.679e+00 got -3.680e+00) raw     0.49 abs 1.17e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 4096 rows 1 large           ulp max    0.49 mean 0.051 (ref -3.679e+00 got -3.680e+00) raw     0.49 abs 1.17e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 1 large           ulp max    2.05 mean 0.054 (ref +2.734e-02 got +2.731e-02) raw     2.45 abs 1.17e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 4096 rows 2 normal          ulp max    0.50 mean 0.239 (ref -2.831e-02 got -2.831e-02) raw     1.68 abs 4.27e-04 over 0 nonfinite 0: PASS
+  hmma_dec      kv 4096 rows 2 normal          ulp max    0.51 mean 0.239 (ref +1.752e-02 got +1.752e-02) raw     2.92 abs 4.27e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 4096 rows 2 normal          ulp max    2.82 mean 0.374 (ref -2.246e-02 got -2.251e-02) raw   175.08 abs 4.27e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 4096 rows 2 normal          ulp max    0.58 mean 0.241 (ref +5.150e-02 got +5.148e-02) raw    22.92 abs 4.27e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 2 normal          ulp max    4.78 mean 0.484 (ref -3.651e-03 got -3.578e-03) raw   363.92 abs 4.27e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 4096 rows 9 opcheck         ulp max    0.50 mean 0.251 (ref +1.625e+00 got +1.625e+00) raw     0.50 abs 9.76e-04 over 0 nonfinite 0: PASS
+  hmma_pf       kv 4096 rows 9 opcheck         ulp max    0.63 mean 0.259 (ref +1.906e+00 got +1.905e+00) raw     0.63 abs 1.23e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 9 opcheck         ulp max    0.69 mean 0.258 (ref +1.700e+00 got +1.699e+00) raw     0.69 abs 1.24e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 4096 rows 63 flat           ulp max    0.50 mean 0.193 (ref +1.920e-02 got +1.921e-02) raw     1.20 abs 6.08e-05 over 0 nonfinite 0: PASS
+  hmma_pf       kv 4096 rows 63 flat           ulp max    0.55 mean 0.194 (ref -3.021e-02 got -3.020e-02) raw    11.62 abs 6.13e-05 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 63 flat           ulp max    1.91 mean 0.336 (ref +2.717e-02 got +2.715e-02) raw   267.74 abs 7.40e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 4096 rows 64 large          ulp max    2.73 mean 0.102 (ref -2.729e-02 got -2.733e-02) raw    44.35 abs 2.66e-03 over 0 nonfinite 0: PASS
+  hmma_pf       kv 4096 rows 64 large          ulp max    2.63 mean 0.102 (ref +2.365e-02 got +2.361e-02) raw    73.65 abs 2.66e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 4096 rows 64 large          ulp max   18.81 mean 0.112 (ref +1.748e-02 got +1.720e-02) raw   138.06 abs 2.66e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 1 opcheck         ulp max    0.50 mean 0.255 (ref +8.469e-01 got +8.467e-01) raw     0.50 abs 9.74e-04 over 0 nonfinite 0: PASS
+  hmma_dec      kv 2048 rows 1 opcheck         ulp max    0.51 mean 0.255 (ref +1.924e+00 got +1.924e+00) raw     0.51 abs 9.81e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 2048 rows 1 opcheck         ulp max    0.51 mean 0.255 (ref +1.614e+00 got +1.613e+00) raw     0.51 abs 9.74e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 2048 rows 1 opcheck         ulp max    0.57 mean 0.256 (ref +3.130e+00 got +3.129e+00) raw     0.57 abs 1.11e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 1 opcheck         ulp max    0.61 mean 0.256 (ref +1.859e+00 got +1.858e+00) raw     0.61 abs 1.11e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 64 opcheck        ulp max    0.50 mean 0.250 (ref +1.791e+00 got +1.790e+00) raw     0.50 abs 9.78e-04 over 0 nonfinite 0: PASS
+  hmma_pf       kv 2048 rows 64 opcheck        ulp max    0.57 mean 0.252 (ref +3.474e+00 got +3.473e+00) raw     0.57 abs 1.11e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 64 opcheck        ulp max    0.67 mean 0.252 (ref +1.691e+00 got +1.690e+00) raw     0.67 abs 1.17e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 1 flat            ulp max    0.50 mean 0.215 (ref -2.436e-02 got -2.435e-02) raw     0.52 abs 5.96e-05 over 0 nonfinite 0: PASS
+  hmma_dec      kv 2048 rows 1 flat            ulp max    0.50 mean 0.215 (ref -2.436e-02 got -2.435e-02) raw     0.63 abs 5.96e-05 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 2048 rows 1 flat            ulp max    2.23 mean 0.395 (ref -2.319e-02 got -2.322e-02) raw    62.16 abs 7.76e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 2048 rows 1 flat            ulp max    0.52 mean 0.215 (ref -2.734e-02 got -2.733e-02) raw     2.87 abs 5.96e-05 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 1 flat            ulp max    1.85 mean 0.394 (ref -1.607e-02 got -1.604e-02) raw   210.87 abs 5.96e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 64 flat           ulp max    0.50 mean 0.206 (ref +2.474e-02 got +2.475e-02) raw     1.05 abs 6.10e-05 over 0 nonfinite 0: PASS
+  hmma_pf       kv 2048 rows 64 flat           ulp max    0.53 mean 0.206 (ref -3.088e-02 got -3.087e-02) raw     5.90 abs 6.18e-05 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 64 flat           ulp max    2.60 mean 0.403 (ref +2.968e-02 got +2.972e-02) raw   386.99 abs 8.14e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 1 large           ulp max    0.52 mean 0.088 (ref +3.224e-01 got +3.225e-01) raw     0.66 abs 1.86e-03 over 0 nonfinite 0: PASS
+  hmma_dec      kv 2048 rows 1 large           ulp max    0.52 mean 0.088 (ref +2.865e-02 got +2.866e-02) raw     0.52 abs 1.86e-03 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 2048 rows 1 large           ulp max    0.52 mean 0.088 (ref +2.865e-02 got +2.866e-02) raw     0.52 abs 1.86e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 2048 rows 1 large           ulp max    0.52 mean 0.088 (ref +2.865e-02 got +2.866e-02) raw     0.52 abs 1.86e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 1 large           ulp max    0.53 mean 0.089 (ref +9.118e-03 got +9.109e-03) raw     3.66 abs 1.86e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 64 large          ulp max    2.46 mean 0.085 (ref -2.775e-03 got -2.737e-03) raw    49.78 abs 3.34e-03 over 0 nonfinite 0: PASS
+  hmma_pf       kv 2048 rows 64 large          ulp max    2.96 mean 0.085 (ref -6.774e-03 got -6.729e-03) raw    75.78 abs 3.34e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 64 large          ulp max   18.34 mean 0.094 (ref +1.218e-02 got +1.190e-02) raw   145.68 abs 3.34e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 1 normal          ulp max    0.51 mean 0.244 (ref +1.688e-02 got +1.688e-02) raw     0.66 abs 2.35e-04 over 0 nonfinite 0: PASS
+  hmma_dec      kv 2048 rows 1 normal          ulp max    0.52 mean 0.244 (ref +2.236e-02 got +2.237e-02) raw     1.04 abs 2.35e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 2048 rows 1 normal          ulp max    4.27 mean 0.406 (ref +2.764e-02 got +2.771e-02) raw   222.66 abs 2.35e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 2048 rows 1 normal          ulp max    0.57 mean 0.245 (ref -1.882e-02 got -1.883e-02) raw     4.34 abs 2.35e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 1 normal          ulp max    5.40 mean 0.489 (ref -1.669e-02 got -1.677e-02) raw   185.53 abs 2.35e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2048 rows 64 normal         ulp max    0.51 mean 0.240 (ref -2.340e-02 got -2.341e-02) raw     2.97 abs 9.73e-04 over 0 nonfinite 0: PASS
+  hmma_pf       kv 2048 rows 64 normal         ulp max    0.61 mean 0.241 (ref +1.760e-02 got +1.761e-02) raw    22.31 abs 9.73e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2048 rows 64 normal         ulp max   10.01 mean 0.477 (ref -3.099e-02 got -3.084e-02) raw  1558.69 abs 9.73e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 1 rows 1                    ulp max    0.00 mean 0.000 (ref +0.000e+00 got +0.000e+00) raw     0.00 abs 0.00e+00 over 0 nonfinite 0: PASS
+  hmma_dec      kv 1 rows 1                    ulp max    0.00 mean 0.000 (ref +0.000e+00 got +0.000e+00) raw     0.00 abs 0.00e+00 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 1 rows 1                    ulp max    0.00 mean 0.000 (ref +0.000e+00 got +0.000e+00) raw     0.00 abs 0.00e+00 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 1 rows 1                    ulp max    0.00 mean 0.000 (ref +0.000e+00 got +0.000e+00) raw     0.00 abs 0.00e+00 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 1 rows 1                    ulp max    0.00 mean 0.000 (ref +0.000e+00 got +0.000e+00) raw     0.00 abs 0.00e+00 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 17 rows 1                   ulp max    0.50 mean 0.250 (ref +4.381e-02 got +4.382e-02) raw     0.50 abs 9.30e-04 over 0 nonfinite 0: PASS
+  hmma_dec      kv 17 rows 1                   ulp max    0.50 mean 0.250 (ref -3.615e-02 got -3.613e-02) raw     0.50 abs 9.30e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 17 rows 1                   ulp max   14.02 mean 0.587 (ref -2.182e-02 got -2.203e-02) raw    56.47 abs 1.04e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 17 rows 1                   ulp max    0.50 mean 0.250 (ref -3.615e-02 got -3.613e-02) raw     0.50 abs 9.30e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 17 rows 1                   ulp max   14.02 mean 0.584 (ref -2.182e-02 got -2.203e-02) raw    54.47 abs 1.04e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    kv 2047 rows 1 flat            ulp max    0.50 mean 0.222 (ref +9.842e-02 got +9.839e-02) raw     0.66 abs 5.52e-05 over 0 nonfinite 0: PASS
+  hmma_dec      kv 2047 rows 1 flat            ulp max    0.50 mean 0.222 (ref -2.163e-02 got -2.162e-02) raw     1.43 abs 5.52e-05 over 0 nonfinite 0: PASS
+  hmma_dec_p16  kv 2047 rows 1 flat            ulp max    2.02 mean 0.381 (ref +2.918e-02 got +2.914e-02) raw   200.57 abs 5.52e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       kv 2047 rows 1 flat            ulp max    0.52 mean 0.222 (ref -1.820e-02 got -1.819e-02) raw     3.66 abs 5.52e-05 over 0 nonfinite 0: PASS
+  hmma_pf_p16   kv 2047 rows 1 flat            ulp max    1.96 mean 0.400 (ref +1.645e-02 got +1.642e-02) raw   353.57 abs 6.92e-05 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    rows 2 pos 100,7               ulp max    0.50 mean 0.251 (ref +9.872e-02 got +9.875e-02) raw     0.83 abs 9.57e-04 over 0 nonfinite 0: PASS
+  hmma_dec      rows 2 pos 100,7               ulp max    0.50 mean 0.251 (ref -3.812e-01 got -3.811e-01) raw     0.55 abs 9.57e-04 over 0 nonfinite 0: PASS
+  hmma_dec_p16  rows 2 pos 100,7               ulp max   11.76 mean 0.447 (ref -1.768e-02 got -1.750e-02) raw   320.17 abs 1.05e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  hmma_pf       rows 2 pos 100,7               ulp max    0.50 mean 0.251 (ref -3.812e-01 got -3.811e-01) raw     0.55 abs 9.57e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   rows 2 pos 100,7               ulp max   11.76 mean 0.492 (ref -1.768e-02 got -1.750e-02) raw   320.17 abs 1.05e-03 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    rows 9 random pos < 2000       ulp max    0.51 mean 0.239 (ref -2.642e-02 got -2.643e-02) raw     2.84 abs 9.43e-04 over 0 nonfinite 0: PASS
+  hmma_pf       rows 9 random pos < 2000       ulp max    0.56 mean 0.240 (ref -2.924e-02 got -2.924e-02) raw    18.04 abs 9.43e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   rows 9 random pos < 2000       ulp max   11.62 mean 0.485 (ref +2.868e-02 got +2.850e-02) raw   700.08 abs 9.43e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    rows 64 all pos 1000           ulp max    0.51 mean 0.242 (ref -1.597e-02 got -1.596e-02) raw     2.15 abs 9.69e-04 over 0 nonfinite 0: PASS
+  hmma_pf       rows 64 all pos 1000           ulp max    0.59 mean 0.242 (ref -2.094e-02 got -2.094e-02) raw    12.79 abs 9.69e-04 over 0 nonfinite 0: PASS
+  hmma_pf_p16   rows 64 all pos 1000           ulp max   11.43 mean 0.481 (ref +2.846e-02 got +2.829e-02) raw  1093.38 abs 9.84e-04 over 0 nonfinite 0: PASS (opcheck rule)
+  slm_gqa_w8    rows 63 decreasing pos         ulp max    2.93 mean 0.091 (ref -5.750e-03 got -5.795e-03) raw    70.90 abs 3.56e-03 over 0 nonfinite 0: PASS
+  hmma_pf       rows 63 decreasing pos         ulp max    3.77 mean 0.092 (ref -1.370e-02 got -1.364e-02) raw    48.13 abs 3.56e-03 over 0 nonfinite 0: PASS
+  hmma_pf_p16   rows 63 decreasing pos         ulp max   18.20 mean 0.099 (ref +2.675e-02 got +2.702e-02) raw    70.12 abs 3.56e-03 over 0 nonfinite 0: PASS (opcheck rule)
+checks: 0 of 102 HMMA checks failed; slm_gqa_w8 failed 0 (not counted)

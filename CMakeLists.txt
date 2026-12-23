@@ -759,6 +759,8 @@ set(KERNEL_SOURCES
     # without Linux (#1088). Driven by `nvgpu cold`.
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cold.c>
     $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_gr_init_table.c>
+    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cg.c>
+    $<$<STREQUAL:${PLATFORM},JETSON_ORIN_NANO>:kernel/gpu/nvidia/ga10b_cg_table.c>
     # Per-dispatch QMDV03_00 encoder (issue #558 fix): built on every
     # platform below (pure code; the cold MNIST pipeline and its unit
     # tests use it).
@@ -843,9 +845,10 @@ set(KERNEL_SOURCES
     # always compile so the public API stubs are linked on every platform
     # and shell commands referencing it stay platform-neutral.
     kernel/sched/cpu_supervisor.c
-    # CPU clock during SLM prompts (#1544): platform-neutral, only the Pi 5
-    # installs a backend.
+    # Clocks during inference (#1544, #39): platform-neutral, only the Pi 5
+    # and the Jetson install a backend.
     kernel/sched/cpu_boost.c
+    kernel/sched/cpu_boost_tegra.c
 
     # ==========================================================================
     # Inter-Process Communication
@@ -997,6 +1000,8 @@ set(KERNEL_SOURCES
     kernel/src/shell_clocks.c
     kernel/src/shell_exec.c
     kernel/src/kill_defer.c
+    kernel/src/cpu_par.c
+    kernel/src/input_wait.c
     kernel/src/shell_component.c
     kernel/src/shell_top.c
     # NOTE: kernel/src/slm_shell.c is built as a separate static
@@ -1230,6 +1235,8 @@ set(TEST_SOURCES
     kernel/tests/test_lua_task_kill.c
     kernel/tests/test_cpu_boost.c
     kernel/tests/test_prompt_kill.c
+    kernel/tests/test_cpu_par.c
+    kernel/tests/test_input_wait.c
     kernel/tests/test_model_engine.c
     kernel/tests/test_gpu.c
     kernel/tests/test_vfs.c
@@ -1387,6 +1394,7 @@ set(TEST_SOURCES
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_coop_preempt.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_cpu_supervisor.c>
     $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_mpidr_lookup.c>
+    $<$<NOT:$<STREQUAL:${PLATFORM},X86_64>>:kernel/tests/test_event_wait.c>
     # UEFI-direct relocation decision (#26) — same platforms as efi_stub.c
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_efi_reloc.c>
     $<$<AND:$<NOT:$<STREQUAL:${PLATFORM},RASPI5>>,$<NOT:$<STREQUAL:${PLATFORM},X86_64>>>:kernel/tests/test_boot_models.c>
@@ -1889,13 +1897,20 @@ elseif(OPLIB_SASS_FILES)
     set(OPLIB_BLOB_FINAL "${CMAKE_BINARY_DIR}/operator_library.bin")
     set(OPLIB_MANIFEST
         "${CMAKE_SOURCE_DIR}/scripts/cuda/operator_library/MANIFEST.json")
+    # SASS that is not what slm/MANIFEST.json describes stops a Jetson build.
+    # Other platforms never launch it, and nothing rebuilds it for them after a
+    # branch switch, so they leave it out with a warning.
+    set(OPLIB_STALE_OPT "--omit-stale")
+    if(PLATFORM STREQUAL "JETSON_ORIN_NANO")
+        set(OPLIB_STALE_OPT "")
+    endif()
     add_custom_command(
         OUTPUT  "${OPLIB_BLOB_FINAL}"
         COMMAND ${CMAKE_COMMAND} -E echo
                 "[gen] operator_library.bin (auto-detected SASS)"
         COMMAND python3
                 "${CMAKE_SOURCE_DIR}/scripts/build-operator-library.py"
-                --skip-missing
+                --skip-missing ${OPLIB_STALE_OPT}
                 --slm-manifest "${CMAKE_SOURCE_DIR}/scripts/cuda/slm/MANIFEST.json"
                 "${OPLIB_MANIFEST}"
                 "${OPLIB_BLOB_FINAL}"
@@ -2574,15 +2589,10 @@ endif()
 #   - Raspberry Pi 5: 3.12× speedup on bench stealing 16 real
 #     hardware after the external-lock fix (#158 closed). Default
 #     ON.
-#   - QEMU ARM64: 1.7× speedup on bench stealing — but several
-#     pre-existing integration-test assumptions (strict priority
-#     ordering, tight memory-leak thresholds) are incompatible
-#     with the more aggressive cross-CPU scheduling work-stealing
-#     produces. Default OFF for now so `make test` stays
-#     reliably green; flip explicitly with
-#     `make kernel WORK_STEALING=ON` / `make test WORK_STEALING=ON`
-#     for regression testing. Full test-harness stabilization
-#     is out of scope for S4.
+#   - QEMU ARM64: 1.7× speedup on bench stealing. Default OFF; CI's
+#     qemu-test-board-config job runs the suite with it ON (#1702).
+#     Turn it on with `make kernel WORK_STEALING=ON` /
+#     `make test WORK_STEALING=ON`.
 #   - Jetson Orin Nano: 3 consecutive clean `bench stealing 16` runs
 #     on jetson-nano-2 (20.9 ms, 2/4/4/4/1/1 distribution across all
 #     6 CPUs) after #166 was resolved by moving Jetson onto the Pi 5

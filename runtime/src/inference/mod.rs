@@ -25,10 +25,19 @@ pub mod gpu;
 pub mod fp16;
 
 #[cfg(feature = "slm")]
+pub mod kv_attn;
+
+#[cfg(feature = "slm")]
+pub mod vec_ops;
+
+#[cfg(feature = "slm")]
 pub mod quant;
 
 #[cfg(feature = "slm")]
 pub mod quant_dot;
+
+#[cfg(feature = "slm")]
+pub mod par;
 
 #[cfg(feature = "slm")]
 pub mod ops_transformer;

@@ -55,8 +55,29 @@ void *slm_alloc_pages(size_t count)
     return pmm_alloc_pages(count);
 }
 
+#if defined(ENABLE_BOOT_TESTS)
+static size_t watched_size;
+static uint32_t watched_frees;
+
+void slm_watch_frees_for_test(size_t count)
+{
+    __atomic_store_n(&watched_size, count, __ATOMIC_RELAXED);
+    __atomic_store_n(&watched_frees, 0u, __ATOMIC_RELEASE);
+}
+
+uint32_t slm_watched_frees_for_test(void)
+{
+    return __atomic_load_n(&watched_frees, __ATOMIC_ACQUIRE);
+}
+#endif
+
 void slm_free_pages(void *addr, size_t count)
 {
+#if defined(ENABLE_BOOT_TESTS)
+    if (count == __atomic_load_n(&watched_size, __ATOMIC_RELAXED)) {
+        __atomic_fetch_add(&watched_frees, 1u, __ATOMIC_ACQ_REL);
+    }
+#endif
     /* The Rust `kernel_ffi::free_pages` shim calls this with the
      * exact pointer that was handed to it. Two producers feed those
      * pointers today:
@@ -311,6 +332,11 @@ bool slm_task_runs_masked(void)
      * or CPU_AFFINITY_ANY can move it to a CPU that would have
      * unmasked it. Set by task_entry_trampoline; never on x86-64. */
     return task_runs_masked(task_current());
+}
+
+uint32_t slm_default_threads(void)
+{
+    return SLM_DEFAULT_THREADS;
 }
 
 /*
@@ -1427,14 +1453,15 @@ int slm_gpu_channel_recover(uint32_t why, uint64_t t_timeout_ns)
     uart_printf("[gpu] channel %s: level %d (L1 %d, L2 %d), %llu us after the failure "
                 "(recovery %llu us), epoch %u; CHRAM 0x%08x->0x%08x GR_STATUS 0x%08x "
                 "GR_INTR 0x%08x EXC 0x%08x FECS mb0 0x%08x mb6 0x%08x MMU fault 0x%08x/0x%08x "
-                "PBDMA intr 0x%08x\n",
+                "PBDMA intr 0x%08x; clock gating: %u rewritten, %u differ\n",
                 rc == 0 ? "recovered" : "DEAD (GPU consumers stay on the CPU)", r.level,
                 r.l1_rc, r.l2_rc,
                 (unsigned long long)((t1 - e->t_timeout_ns) / 1000u),
                 (unsigned long long)((t1 - t0) / 1000u), (unsigned)epoch, (unsigned)r.chram,
                 (unsigned)r.chram_after, (unsigned)r.gr_status, (unsigned)r.gr_intr,
                 (unsigned)r.gr_exception, (unsigned)r.fecs_mb0, (unsigned)r.fecs_mb6,
-                (unsigned)r.fault_status, (unsigned)r.fault_info, (unsigned)r.pbdma_intr0);
+                (unsigned)r.fault_status, (unsigned)r.fault_info, (unsigned)r.pbdma_intr0,
+                (unsigned)r.cg_written, (unsigned)r.cg_differ);
     return rc == 0 ? 0 : -1;
 }
 

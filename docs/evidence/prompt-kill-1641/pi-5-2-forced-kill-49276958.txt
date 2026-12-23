@@ -1,0 +1,112 @@
+PASS the prompt is held READY on the hog's CPU ['  20  shell-tcp7       READY         0    2  26868', '  21  hog              RUNNING       7    2  1']
+PASS killed by force in 5.06 s
+PASS after the 5 s bound 
+PASS the task is gone 
+PASS the session asks for a reload 'slm prompt 0 --max 4 "Hi"\n\nslm prompt: session 0 needs a reload: the task that used it was killed (slm close 0, then slm launch)\nCommand returned error: -1\nslmos>'
+PASS a prompt runs after close and launch 'slm prompt 0 --max 4 "Hi"\nHello! How can\n[slm] ttft=483 ms  decode=17.385 tok/s  total=656 ms tokens=4 bytes=14 stop=max\nslmos>'
+PASS the ARM clock is back at 1500 MHz 
+ALL PASS
+rc 0
+
+=== kernel status 1797911154.46
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222033753, sha 49276958)
+staged image:   none
+active kernel:  kernel_2712.img (8035168 bytes)
+slmos> 
+=== slm status before 1797911154.48
+slm status
+models=1 sessions=1 (run `slm gpu` for per-op tier state)
+slmos> 
+=== thermal, prompt running 1797911156.12
+thermal
+SoC temperature: 50.4 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=11 restores=10 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== hold the prompt (task 20) 1797911156.28
+lua-admin -e "local h=slm.task_create('hog', function() local e=slm.uptime()+9000 while slm.uptime()<e do end end) slm.task_set_priority(h,7) slm.sleep(30) local c for _,t in ipairs(slm.tasks()) do if t.id==h then c=t.cpu end end print('hog', h, 'cpu', c, slm.task_pin(h,c), slm.task_pin(20,c))"
+hog	21	cpu	2	true	true
+slmos> 
+=== tasks, prompt held 1797911156.39
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  0
+   2  idle_1           RUNNING       4    1  3
+   3  idle_2           READY         4    2  1
+   4  idle_3           RUNNING       4    3  1
+   7  cpu_boost        BLOCKED       6    0  564
+   6  cpu_supervisor   BLOCKED       2    0  278
+   8  net_pump         BLOCKED       0    0  32031
+   9  shell            READY         0    0  131893629
+  19  shell-tcp1       RUNNING       0    0  82836
+  20  shell-tcp7       READY         0    2  26868
+  21  hog              RUNNING       7    2  1
+
+slmos> 
+=== kill 20 (5.06 s) 1797911161.45
+kill 20
+Killing task 'shell-tcp7' (pid=20)...
+Task killed by force: it did not stop in time, so its SLM prompt did not clean up. Its memory is lost until a reboot; `slm status` names a session that needs a reload
+slmos> 
+=== next prompt on the lost session 1797911161.50
+slm prompt 0 --max 4 "Hi"
+
+slm prompt: session 0 needs a reload: the task that used it was killed (slm close 0, then slm launch)
+Command returned error: -1
+slmos> 
+=== slm status after 1797911161.55
+slm status
+models=1 sessions=1 (run `slm gpu` for per-op tier state)
+slm status: session 0 needs a reload: the task that used it was killed (slm close 0, then slm launch)
+slmos> 
+=== thermal after 1797911161.66
+thermal
+SoC temperature: 51.5 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=11 restores=10 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+=== slm close 1797911161.69
+slm close 0
+Closed session 0
+slmos> 
+=== slm launch 1797911161.79
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+=== prompt after the reload 1797911162.53
+slm prompt 0 --max 4 "Hi"
+Hello! How can
+[slm] ttft=483 ms  decode=17.385 tok/s  total=656 ms tokens=4 bytes=14 stop=max
+slmos> 
+=== thermal at the end 1797911162.74
+thermal
+SoC temperature: 52.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=12 restores=12 killed prompts=1 failed raises=0 failed restores=0
+slmos> 
+=== mem at the end 1797911162.78
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     4147572 KB (1036893 pages)
+  Used:      1221260 KB (305315 pages)
+  Free:      2926312 KB (731578 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     262144 KB
+  Used:      196085 KB (75%)
+  Free:      66058 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 

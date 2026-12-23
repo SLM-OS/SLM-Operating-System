@@ -1,0 +1,34 @@
+##### 2026-12-22T00:41:43.123Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222002022, sha e57c0e1a)
+staged image:   none
+active kernel:  kernel_2712.img (8039032 bytes)
+slmos> 
+##### 2026-12-22T00:41:43.132Z net status
+net status
+Network: UP
+  Default route: eth0
+  Interface: eth0
+    IP Address: <board>
+    Link: connected
+    DHCP bound at: 7.488648 s (boot clock)
+    Link changes: up=0 down=0 replayed=0 driver_events=0 dhcp_restarts=0 last_ms=0
+    RX 24 pkts 2379 bytes (dropped 0)  TX 11 pkts 1444 bytes (errors 0, ring-full retries 0, no-carrier drops 0)
+slmos> 
+##### 2026-12-22T00:41:43.212Z thermal
+thermal
+SoC temperature: 24.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-22T00:41:43.222Z slm list
+slm list
+No SLMs loaded.
+slmos> 
+##### 2026-12-22T00:42:23.394Z slm load /mnt/files/smol.gguf
+slm load /mnt/files/smol.gguf
+slm load: failed to read /mnt/files/smol.gguf
+Command returned error: -1
+slmos> 

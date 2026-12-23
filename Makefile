@@ -1030,12 +1030,32 @@ test-jetson-uefi-layout:
 
 # HMMA grouped-query attention (#1167, scripts/cuda/slm/slm_gqa_hmma.cu): the
 # kernel source runs lane by lane on the host against the exact reference,
-# three deliberate mutants must fail, and with nvcc the cubin must be
-# launchable by SLM-OS. No GPU needed. GQA_EMU_ARGS=--quick limits it to
-# KV lengths up to 600 (about a minute instead of about fifteen).
+# deliberate mutants must fail, and with nvcc the cubin must be launchable by
+# SLM-OS. No GPU needed. GQA_EMU_ARGS=--quick limits it to KV lengths up to
+# 600: use it while iterating. Before head dim 64 (#1488) the full run was
+# about fifteen minutes and --quick about one. Head dim 64 makes the full run
+# about 1.8 times the work; on 8 CPUs at load 6 to 28 it took 98 minutes and
+# --quick 19. Run both under nice on a shared host: they slow the timed QEMU
+# tests of `make test`.
 .PHONY: test-gqa-emu
 test-gqa-emu:
 	@bash scripts/cuda/harness/gqa-emu-test.sh $(GQA_EMU_ARGS)
+
+# The 16-row prefill matmuls (#1166, scripts/cuda/slm/slm_mm_bs16.cu), the same
+# way: lane by lane against the exact reference, 28 mutants that must fail, and
+# the cubin's launch rules with nvcc. Several minutes on an idle host;
+# MM_BS16_EMU_ARGS=--full adds the models' full shapes.
+.PHONY: test-mm-bs16-emu
+test-mm-bs16-emu:
+	@bash scripts/cuda/harness/mm-bs16-emu-test.sh $(MM_BS16_EMU_ARGS)
+
+# The one-row Q6_K matmul for large N (#1488, scripts/cuda/slm/slm_mm_b1s.cu),
+# checked the same way: lane by lane on the host against the exact reference,
+# five deliberate mutants must fail, and with nvcc the cubin must be launchable
+# by SLM-OS. No GPU needed; about a minute.
+.PHONY: test-mm-b1s-emu
+test-mm-b1s-emu:
+	@bash scripts/cuda/harness/mm-b1s-emu-test.sh
 
 # The real-model golden (#1165). The 1.1 GB Qwen2.5-1.5B GGUF is too big for
 # CI, so the check runs on hardware: this builds a Jetson image with the
@@ -1232,9 +1252,18 @@ test-falcon: $(HOST_TEST_DIR)/test_falcon
 # Note -DENABLE_GA10B_FIRMWARE=1: switches the firmware accessor's
 # compile-time guard to the "embedded" branch so it references the
 # inline-asm symbols the test TU provides.
+#
+# The SLM kernel table is generated as the kernel build does it, so the test
+# of the launch descriptors covers every kernel in the manifest.
 GA10B_HOST_TEST_DIR := $(abspath $(BUILD_DIR)/host-tools)
+GA10B_HOST_GEN := $(GA10B_HOST_TEST_DIR)/generated/slm_kernels_gen.h
+$(GA10B_HOST_GEN): scripts/cuda/gen-slm-kernel-table.py scripts/cuda/slm/MANIFEST.json
+	@mkdir -p $(@D)
+	@python3 scripts/cuda/gen-slm-kernel-table.py scripts/cuda/slm/MANIFEST.json $@
+$(GA10B_HOST_TEST_DIR)/obj/test_ga10b_bringup/host-tools/gsp-harness/test_ga10b_bringup.o: $(GA10B_HOST_GEN)
 $(eval $(call host_c_test,test_ga10b_bringup,$(GA10B_HOST_TEST_DIR),\
     $(CC) -std=c11 -Wall -Wextra -O2 -g -Ihost-tools/gsp-harness -Ikernel/gpu/nvidia \
+    -I$(dir $(GA10B_HOST_GEN)) \
     -D_GNU_SOURCE -DSLM_HOST_HARNESS=1 -DENABLE_GA10B_FIRMWARE=1,\
     host-tools/gsp-harness/test_ga10b_bringup.c kernel/gpu/nvidia/ga10b_bringup.c \
     kernel/gpu/nvidia/ga10b_qmd.c kernel/gpu/nvidia/ga10b_prog.c \
@@ -1244,8 +1273,25 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 	@echo "Running GA10B bringup tests..."
 	@$(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 
+# GA10B clock gating (#1543): the register table against nvgpu's groups, and
+# ga10b_cg.c on a simulated register file. With the nvgpu power-on trace in
+# the local reference library the table is compared with it write by write.
+# The second test checks the call sites in Jetson-only code.
+GA10B_NVGPU_TRACE ?= $(HOME)/slmos-ref/derivatives/nvgpu-traces/ga10b-r36.4.7-cold-poweron-2026-11-03.trace
+$(eval $(call host_c_test,test_ga10b_cg,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -g -Ikernel/gpu/nvidia,\
+    host-tools/gsp-harness/test_ga10b_cg.c kernel/gpu/nvidia/ga10b_cg.c \
+    kernel/gpu/nvidia/ga10b_cg_table.c kernel/gpu/nvidia/ga10b_gr_init_table.c))
+.PHONY: test-ga10b-cg
+test-ga10b-cg: export GA10B_NVGPU_TRACE := $(GA10B_NVGPU_TRACE)
+test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
+	@echo "Running GA10B clock-gating tests..."
+	@$(HOST_TEST_DIR)/test_ga10b_cg
+	@python3 scripts/tests/test-ga10b-cg-wiring.py
+
 # `make test` runs the cheap host unit tests (#1470): the GA10B host tests
-# (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing), the VBIOS,
+# (pushbuffer drains #1345/#1371, QMD layout, ACR plumbing; clock gating
+# #1543), the VBIOS,
 # firmware-wrapper, GSP-RM bring-up, Falcon, Jetson GSP platform shim and
 # RPC ring tests, the GSP firmware extraction script's failure modes, the
 # brace checker's own tests, the CI apt helper's (#1549), the CI build-cell
@@ -1259,9 +1305,10 @@ test-ga10b-bringup: $(GA10B_HOST_TEST_DIR)/test_ga10b_bringup
 # platform's `make test`. test-oplib-shaders runs in `make test` too, its
 # real shader build only when nvcc is present (test-oplib-shaders-if-nvcc);
 # test-jetson-uefi-layout needs a Jetson build make test doesn't produce.
-HOST_UNIT_TESTS := test-ga10b-bringup test-vbios test-nvfw test-bringup \
+HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
-    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict
+    test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg \
+    test-clock-governor test-bpmp-mrq
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1285,6 +1332,12 @@ test-ci-cells:
 test-verdict:
 	@bash scripts/tests/test-test-verdict.sh
 
+# The host-wide limit on make test's QEMU runs (scripts/qemu-slot.sh,
+# TEST_CONCURRENCY), with a fake QEMU and a lock directory of its own.
+.PHONY: test-qemu-slot
+test-qemu-slot:
+	@bash scripts/tests/test-qemu-slot.sh
+
 # The Pi 5 firmware mailbox driver against a fake firmware that answers late,
 # never or with another request's word (#1280). The test compiles the driver
 # into itself. -no-pie: the driver takes buffer addresses below 1 GB only.
@@ -1298,6 +1351,39 @@ $(eval $(call host_c_test,test_bcm_mailbox_call,$(HOST_TEST_DIR),\
 test-bcm-mailbox: $(HOST_TEST_DIR)/test_bcm_mailbox_call
 	@echo "Running Pi 5 firmware mailbox tests..."
 	@$(HOST_TEST_DIR)/test_bcm_mailbox_call
+
+# The Jetson BPMP request driver against a fake BPMP that answers late or never
+# (#1691). The test compiles the driver into itself.
+$(eval $(call host_c_test,test_mrq_late_reply,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -DPLATFORM_JETSON_ORIN_NANO \
+    -Ikernel/include,\
+    host-tools/bpmp-mrq/test_mrq_late_reply.c))
+.PHONY: test-bpmp-mrq
+test-bpmp-mrq: $(HOST_TEST_DIR)/test_mrq_late_reply
+	@echo "Running BPMP request tests..."
+	@$(HOST_TEST_DIR)/test_mrq_late_reply
+
+# The Jetson's clock table for the governor (#39) against a fake BPMP: which
+# clock each domain sets, and what counts as a failure.
+$(eval $(call host_c_test,test_cpu_boost_tegra,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O1 -g \
+    -DPLATFORM_JETSON_ORIN_NANO -Ikernel/include,\
+    host-tools/clock-governor/test_cpu_boost_tegra.c))
+.PHONY: test-clock-governor
+test-clock-governor: $(HOST_TEST_DIR)/test_cpu_boost_tegra
+	@echo "Running clock governor (Jetson backend) tests..."
+	@$(HOST_TEST_DIR)/test_cpu_boost_tegra
+
+# The WFE pause of the GPU completion wait (#1543): event_wait() against a
+# model of the event register, and that the Jetson's wait calls it.
+$(eval $(call host_c_test,test_event_wait,$(HOST_TEST_DIR),\
+    $(CC) -std=c2x -Wall -Wextra -Werror -O2 -Ikernel/include,\
+    host-tools/event-wait/test_event_wait.c))
+.PHONY: test-event-wait
+test-event-wait: $(HOST_TEST_DIR)/test_event_wait
+	@echo "Running event-wait tests..."
+	@$(HOST_TEST_DIR)/test_event_wait
+	@python3 scripts/tests/test-gpu-wait-wiring.py
 
 # Each kernel's configure rule must wait for the Rust build (#1144).
 .PHONY: test-build-order
@@ -1779,6 +1865,12 @@ QEMU_CPU_LIMIT := 200%
 # On hosts without a user systemd session (containers, macOS, WSL, many SSH
 # environments), fall back to launching QEMU directly.
 QEMU_GUARD := $(shell if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope -q true >/dev/null 2>&1; then printf '%s' "systemd-run --user --scope -q -p MemoryMax=$(QEMU_MEM_LIMIT) -p CPUQuota=$(QEMU_CPU_LIMIT)"; fi)
+# At most this many `make test` QEMU runs at once on this host, over all
+# worktrees; the others wait, with a message, before their timeout starts.
+# 0 = no limit. $(QEMU_SLOT) goes first in a recipe line that starts QEMU, and
+# that line's shell then holds the slot (scripts/qemu-slot.sh).
+TEST_CONCURRENCY ?= 2
+QEMU_SLOT = TEST_CONCURRENCY='$(TEST_CONCURRENCY)'; . ./scripts/qemu-slot.sh
 
 # Build kernel with ENABLE_BOOT_TESTS (runs tests at boot and exits)
 .PHONY: kernel-test
@@ -2157,7 +2249,8 @@ ifeq ($(PLATFORM),X86_64)
 	@echo 'set default=0' >> $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub/grub.cfg
 	@echo 'menuentry "SLM-OS Tests" { multiboot2 /boot/kernel.elf; boot; }' >> $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub/grub.cfg
 	@grub-mkrescue -o $(KERNEL_TEST_ISO) $(KERNEL_TEST_BUILD_DIR)/iso 2>/dev/null
-	@$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
+	@$(QEMU_SLOT); \
+	$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) \
 		-cpu $(QEMU_CPU) \
 		-smp cores=$(QEMU_CORES) \
@@ -2169,7 +2262,8 @@ ifeq ($(PLATFORM),X86_64)
 		> $(TEST_OUTPUT) 2>&1; \
 	bash scripts/test-verdict.sh $$? 1 $(TEST_OUTPUT) $(TEST_TIMEOUT)
 else
-	@$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
+	@$(QEMU_SLOT); \
+	$(QEMU_GUARD) timeout $(TEST_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) \
 		-cpu $(QEMU_CPU) \
 		-smp cores=$(QEMU_CORES) \
@@ -2256,7 +2350,8 @@ ifeq ($(PLATFORM),X86_64)
 	    > $(KERNEL_TEST_BUILD_DIR)/iso/boot/grub/grub.cfg
 	@grub-mkrescue -o $(KERNEL_TEST_ISO) $(KERNEL_TEST_BUILD_DIR)/iso 2>/dev/null
 endif
-	@$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
+	@$(QEMU_SLOT); \
+	$(QEMU_GUARD) timeout $(SCHED_WAKE_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -smp cores=$(QEMU_CORES) \
 		-m $(QEMU_TEST_MEMORY) -nographic \
 		-accel tcg,tb-size=128 -nic none $(SW_QEMU_ARGS) \
@@ -2330,7 +2425,8 @@ ifneq ($(PLATFORM),QEMU_VIRT)
 	@echo "test-files-persist runs on PLATFORM=QEMU_VIRT only"; exit 1
 else
 	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(FILES_PERSIST_BUILD_DIR)
-	@QEMU_GUARD="$(QEMU_GUARD)" bash scripts/test-files-persist.sh \
+	@$(QEMU_SLOT); \
+	QEMU_GUARD="$(QEMU_GUARD)" bash scripts/test-files-persist.sh \
 	    $(FILES_PERSIST_BUILD_DIR)/slmos.elf $(FILES_PERSIST_TIMEOUT)
 endif
 
@@ -2341,9 +2437,12 @@ endif
 # under the usual QEMU guards. In the default suite (RACE_INJECT=OFF) the
 # tcm test is a smoke test only: nothing holds the window open. ARM64 only
 # (test_scheduler.c is not built on x86-64). It reconfigures
-# build/kernel-test; the next make test reconfigures it back.
+# build/kernel-test; the next make test reconfigures it back. The verdict is
+# make test's (scripts/test-verdict.sh, #1629); an ignored test fails too.
 .PHONY: test-task-current-ri
 TASK_CURRENT_RI_REPEAT ?= 20
+TASK_CURRENT_RI_TIMEOUT := 900
+TASK_CURRENT_RI_LOG = $(BUILD_DIR)/test-task-current-ri.log
 TASK_CURRENT_RI_TESTS = test_task_current_after_tick_and_migration,test_wake_during_switch_out_tc_forced,test_wake_during_switch_out_tc_witness,test_sleep_queue_slot_reuse_after_misread,test_wake_in_flight_skips_exited_task
 test-task-current-ri:
 ifeq ($(PLATFORM),X86_64)
@@ -2351,7 +2450,7 @@ ifeq ($(PLATFORM),X86_64)
 else
 	$(MAKE) kernel-test RACE_INJECT=ON WORK_STEALING=ON SWO_DIAG=ON \
 		TEST_FILTER=$(TASK_CURRENT_RI_TESTS) TEST_REPEAT=$(TASK_CURRENT_RI_REPEAT)
-	@$(QEMU_GUARD) timeout 900 $(QEMU) \
+	@$(QEMU_GUARD) timeout $(TASK_CURRENT_RI_TIMEOUT) $(QEMU) \
 		-machine $(QEMU_MACHINE) \
 		-cpu $(QEMU_CPU) \
 		-smp cores=$(QEMU_CORES) \
@@ -2359,14 +2458,12 @@ else
 		-nographic \
 		-semihosting \
 		-kernel $(KERNEL_TEST_ELF) \
-		> $(BUILD_DIR)/test-task-current-ri.log 2>&1; \
-	QEMU_EXIT=$$?; \
-	grep -aF "[FILTER] [" $(BUILD_DIR)/test-task-current-ri.log; \
-	if [ $$QEMU_EXIT -eq 0 ]; then \
-		echo "PASSED - task_current() forcing tests"; \
-	else \
-		echo "FAILED (exit $$QEMU_EXIT) - see $(BUILD_DIR)/test-task-current-ri.log"; \
-		exit 1; \
+		> $(TASK_CURRENT_RI_LOG) 2>&1; rc=$$?; \
+	grep -aF "[FILTER] [" $(TASK_CURRENT_RI_LOG); \
+	bash scripts/test-verdict.sh $$rc 0 $(TASK_CURRENT_RI_LOG) $(TASK_CURRENT_RI_TIMEOUT)
+	@# An ignored test leaves the suite's all-passed line in place.
+	@if grep -aq "\[FILTER\].*ignored=[1-9]" $(TASK_CURRENT_RI_LOG); then \
+		echo "FAILED - ignored tests, see $(TASK_CURRENT_RI_LOG)"; exit 1; \
 	fi
 endif
 
@@ -2480,6 +2577,7 @@ help:
 	@echo "  jetson-real-golden    Jetson image with the real-model golden for \`slm golden\` (#1165)"
 	@echo "  slm-real-golden-host  The real-model golden on the host (needs the 1.1 GB GGUF)"
 	@echo "  test-gqa-emu          HMMA GQA kernel lane by lane on the host, plus mutants (GQA_EMU_ARGS=--quick)"
+	@echo "  test-mm-bs16-emu      16-row prefill matmuls the same way (MM_BS16_EMU_ARGS=--full)"
 	@echo ""
 	@echo "Utility targets:"
 	@echo "  info           Show build configuration"

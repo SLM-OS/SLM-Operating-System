@@ -1,0 +1,4 @@
+===== 2026-12-22T19:34:06Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)

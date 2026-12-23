@@ -1,0 +1,52 @@
+## hi + lo pair, as committed
+  bs16     q4k K 1536 N 64 B 64 nw 4 mean f32             max_err 3.70e-05 (1.1e-06 of rms) at b 55 n 37, 0 over: PASS
+  bs16     q4k K 1536 N 64 B 64 nw 4 spike f32            max_err 9.04e-04 (1.4e-06 of rms) at b 4 n 4, 0 over: PASS
+  bs16     q6k K 1536 N 64 B 64 nw 4 mean f32             max_err 2.93e-05 (3.6e-06 of rms) at b 61 n 41, 0 over: PASS
+  bs16     q6k K 1536 N 64 B 64 nw 4 spike f32            max_err 1.77e-03 (1.4e-06 of rms) at b 24 n 36, 0 over: PASS
+  bs16     q4k K 8960 N 32 B 64 nw 4 plain f32            max_err 5.67e-06 (2.7e-06 of rms) at b 3 n 17, 0 over: PASS
+  bs16     q6k K 8960 N 32 B 64 nw 4 plain f32            max_err 8.85e-06 (2.3e-06 of rms) at b 38 n 18, 0 over: PASS
+  bs16     q4k K 768 N 40 B 64 nw 4 plain f32             max_err 3.98e-07 (6.5e-07 of rms) at b 11 n 39, 0 over: PASS
+  bs16     q6k K 768 N 40 B 64 nw 4 plain f32             max_err 1.19e-06 (1.0e-06 of rms) at b 36 n 28, 0 over: PASS
+  bs16     q4k K 512 N 1536 B 64 nw 6 mean bias f16       max_err 3.12e-02 (1.4e-03 of rms) at b 61 n 1453, 0 over: PASS
+  bs16     q6k K 512 N 1536 B 64 nw 6 mean bias f16       max_err 1.32e-02 (2.5e-03 of rms) at b 63 n 968, 0 over: PASS
+  blk.0.ffn_up.weight q4k K 1536 N 64 B 64 nw 4 plain f32            max_err 1.23e-06 (1.0e-06 of rms) at b 59 n 33, 0 over: PASS
+  blk.0.ffn_up.weight q4k K 1536 N 64 B 64 nw 4 mean f32             max_err 5.73e-05 (7.5e-06 of rms) at b 61 n 49, 0 over: PASS
+  blk.0.ffn_up.weight q4k K 1536 N 64 B 64 nw 4 spike f32            max_err 1.30e-03 (1.3e-06 of rms) at b 35 n 13, 0 over: PASS
+  blk.0.attn_q.weight q4k K 1536 N 64 B 64 nw 4 plain f32            max_err 1.55e-06 (1.9e-06 of rms) at b 21 n 54, 0 over: PASS
+  blk.0.attn_q.weight q4k K 1536 N 64 B 64 nw 4 mean f32             max_err 6.57e-05 (1.3e-05 of rms) at b 57 n 51, 0 over: PASS
+  blk.0.attn_q.weight q4k K 1536 N 64 B 64 nw 4 spike f32            max_err 9.43e-04 (1.5e-06 of rms) at b 40 n 45, 0 over: PASS
+  blk.0.ffn_down.weight q6k K 8960 N 64 B 64 nw 4 plain f32            max_err 4.42e-06 (2.8e-06 of rms) at b 7 n 60, 0 over: PASS
+  blk.0.ffn_down.weight q6k K 8960 N 64 B 64 nw 4 mean f32             max_err 4.00e-05 (4.7e-06 of rms) at b 62 n 38, 0 over: PASS
+  blk.0.ffn_down.weight q6k K 8960 N 64 B 64 nw 4 spike f32            max_err 3.35e-03 (2.8e-06 of rms) at b 47 n 44, 0 over: PASS
+  blk.14.ffn_down.weight q4k K 8960 N 64 B 64 nw 4 plain f32            max_err 5.52e-06 (2.5e-06 of rms) at b 30 n 8, 0 over: PASS
+  blk.14.ffn_down.weight q4k K 8960 N 64 B 64 nw 4 mean f32             max_err 1.03e-04 (9.0e-06 of rms) at b 55 n 7, 0 over: PASS
+  blk.14.ffn_down.weight q4k K 8960 N 64 B 64 nw 4 spike f32            max_err 5.01e-03 (2.9e-06 of rms) at b 40 n 12, 0 over: PASS
+  blk.14.ffn_gate.weight q4k K 1536 N 64 B 64 nw 4 plain f32            max_err 1.24e-06 (1.4e-06 of rms) at b 57 n 56, 0 over: PASS
+  blk.14.ffn_gate.weight q4k K 1536 N 64 B 64 nw 4 mean f32             max_err 5.20e-05 (1.2e-05 of rms) at b 59 n 27, 0 over: PASS
+  blk.14.ffn_gate.weight q4k K 1536 N 64 B 64 nw 4 spike f32            max_err 1.36e-03 (1.9e-06 of rms) at b 19 n 27, 0 over: PASS
+## one FP16 value per sum (mutant lo)
+  bs16     q4k K 1536 N 64 B 64 nw 4 mean f32             max_err 3.21e-02 (9.7e-04 of rms) at b 63 n 16, 0 over: PASS
+  bs16     q4k K 1536 N 64 B 64 nw 4 spike f32            max_err 5.18e-01 (8.0e-04 of rms) at b 36 n 20, 105 over: FAIL
+  bs16     q6k K 1536 N 64 B 64 nw 4 mean f32             max_err 6.69e-02 (8.3e-03 of rms) at b 53 n 31, 1836 over: FAIL
+  bs16     q6k K 1536 N 64 B 64 nw 4 spike f32            max_err 1.15e+00 (9.4e-04 of rms) at b 35 n 18, 195 over: FAIL
+  bs16     q4k K 8960 N 32 B 64 nw 4 plain f32            max_err 1.69e-03 (8.1e-04 of rms) at b 24 n 25, 0 over: PASS
+  bs16     q6k K 8960 N 32 B 64 nw 4 plain f32            max_err 5.00e-03 (1.3e-03 of rms) at b 11 n 24, 22 over: FAIL
+  bs16     q4k K 768 N 40 B 64 nw 4 plain f32             max_err 4.27e-04 (6.9e-04 of rms) at b 35 n 39, 0 over: PASS
+  bs16     q6k K 768 N 40 B 64 nw 4 plain f32             max_err 1.93e-03 (1.7e-03 of rms) at b 26 n 17, 29 over: FAIL
+  bs16     q4k K 512 N 1536 B 64 nw 6 mean bias f16       max_err 4.31e-02 (2.0e-03 of rms) at b 53 n 613, 0 over: PASS
+  bs16     q6k K 512 N 1536 B 64 nw 6 mean bias f16       max_err 5.49e-02 (1.1e-02 of rms) at b 52 n 1312, 19122 over: FAIL
+  blk.0.ffn_up.weight q4k K 1536 N 64 B 64 nw 4 plain f32            max_err 2.28e-03 (1.9e-03 of rms) at b 10 n 5, 92 over: FAIL
+  blk.0.ffn_up.weight q4k K 1536 N 64 B 64 nw 4 mean f32             max_err 6.42e-02 (8.5e-03 of rms) at b 61 n 60, 2299 over: FAIL
+  blk.0.ffn_up.weight q4k K 1536 N 64 B 64 nw 4 spike f32            max_err 1.14e+00 (1.2e-03 of rms) at b 24 n 13, 366 over: FAIL
+  blk.0.attn_q.weight q4k K 1536 N 64 B 64 nw 4 plain f32            max_err 3.69e-03 (4.4e-03 of rms) at b 10 n 50, 180 over: FAIL
+  blk.0.attn_q.weight q4k K 1536 N 64 B 64 nw 4 mean f32             max_err 8.23e-02 (1.6e-02 of rms) at b 58 n 50, 2137 over: FAIL
+  blk.0.attn_q.weight q4k K 1536 N 64 B 64 nw 4 spike f32            max_err 1.20e+00 (1.8e-03 of rms) at b 24 n 52, 347 over: FAIL
+  blk.0.ffn_down.weight q6k K 8960 N 64 B 64 nw 4 plain f32            max_err 2.56e-03 (1.6e-03 of rms) at b 56 n 20, 106 over: FAIL
+  blk.0.ffn_down.weight q6k K 8960 N 64 B 64 nw 4 mean f32             max_err 8.82e-02 (1.0e-02 of rms) at b 63 n 61, 2197 over: FAIL
+  blk.0.ffn_down.weight q6k K 8960 N 64 B 64 nw 4 spike f32            max_err 1.11e+00 (9.2e-04 of rms) at b 50 n 62, 273 over: FAIL
+  blk.14.ffn_down.weight q4k K 8960 N 64 B 64 nw 4 plain f32            max_err 3.34e-03 (1.5e-03 of rms) at b 45 n 44, 60 over: FAIL
+  blk.14.ffn_down.weight q4k K 8960 N 64 B 64 nw 4 mean f32             max_err 1.70e-01 (1.5e-02 of rms) at b 60 n 44, 2646 over: FAIL
+  blk.14.ffn_down.weight q4k K 8960 N 64 B 64 nw 4 spike f32            max_err 1.50e+00 (8.7e-04 of rms) at b 25 n 44, 318 over: FAIL
+  blk.14.ffn_gate.weight q4k K 1536 N 64 B 64 nw 4 plain f32            max_err 2.73e-03 (3.2e-03 of rms) at b 10 n 9, 120 over: FAIL
+  blk.14.ffn_gate.weight q4k K 1536 N 64 B 64 nw 4 mean f32             max_err 5.89e-02 (1.4e-02 of rms) at b 61 n 27, 2581 over: FAIL
+  blk.14.ffn_gate.weight q4k K 1536 N 64 B 64 nw 4 spike f32            max_err 1.06e+00 (1.5e-03 of rms) at b 15 n 27, 364 over: FAIL

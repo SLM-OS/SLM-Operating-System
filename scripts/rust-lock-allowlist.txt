@@ -6,7 +6,6 @@
 # An entry that matches nothing fails the check, so remove it with its code.
 
 # The shared lock type itself.
-runtime/src/sync.rs | RtLock::try_acquire | the RtLock implementation: the one compare_exchange(false, true) acquire in the runtime
 runtime/src/sync.rs | RtLock::lock_irqsave | the RtLock implementation: spins with IRQs masked, so the holder cannot be preempted
 runtime/src/sync.rs | RtLock::lock_yielding_counted | the RtLock implementation: brief spin between yields and 1 ms sleeps, IRQs on, task context only; spins without yielding if called with IRQs masked (RTLOCK line, lockdep reports)
 runtime/src/sync.rs | lockdep::note | lockdep's once-per-class `reported` flag (swap(true)); a one-shot latch, never waited on
@@ -16,7 +15,6 @@ runtime/src/sync.rs | test_hold::Handoff::rescue | boot-test hook handshake (boo
 
 # Not locks: one-shot flags and bounded waits.
 runtime/src/lib.rs | rust_panic | panic latch: a second panicker parks forever by design (panic = abort); nothing is protected or released
-runtime/src/lib.rs | ffi_cb::try_install | one-shot busy flag for the SLM prompt callback bridge, set in try_install and cleared in clear(); a busy caller gets -1, never waits
 runtime/src/msg_router.rs | Mailbox::try_deliver | one compare_exchange(READY_IDLE, READY_WRITING) claim with IRQs masked; on failure the publisher drops the message (returns false), never retries
 runtime/src/msg_router.rs | Mailbox::clear | waits at most CLEAR_WAIT_MS (5 ms, timer-bounded) for a writer's claim, which is held with IRQs masked; not a lock (see runtime/CLAUDE.md, #1058)
 runtime/src/sched/inference.rs | reserve_slot | per-slot state machine: one compare_exchange(SLOT_IDLE, SLOT_PENDING) per slot under SCHED_LOCK (lock_irqsave); a busy slot is skipped, never waited on

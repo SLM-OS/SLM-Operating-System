@@ -1,0 +1,16 @@
+118  shell-tcp2       BLOCKED       0    0  35349 | Killing task 'shell-tcp2' (pid=118)... | gone True
+119  shell-tcp3       BLOCKED       0    0  35629 | Killing task 'shell-tcp3' (pid=119)... | gone True
+120  shell-tcp4       BLOCKED       0    0  33568 | Killing task 'shell-tcp4' (pid=120)... | gone True
+121  shell-tcp5       BLOCKED       0    0  38290 | Killing task 'shell-tcp5' (pid=121)... | gone True
+122  shell-tcp6       BLOCKED       0    0  29448 | Killing task 'shell-tcp6' (pid=122)... | gone True
+123  shell-tcp7       BLOCKED       0    0  33451 | Killing task 'shell-tcp7' (pid=123)... | gone True
+telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    55928  3 s
+slmos> 
+uptime round trip after quiet, ms: min 11.4 median 14.0 max 21.2
+230-char lines damaged 40 of 40
+uptime
+Uptime: 0:07:06
+slmos> 

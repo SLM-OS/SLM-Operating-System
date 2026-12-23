@@ -1,0 +1,11 @@
+{"cmd": "kill 10", "t": "2026-12-21T23:25:05.998Z", "out": "kill 10\nKilling task 'shell' (pid=10)...\nTask terminated.\nslmos> "}
+{"out": "slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf\n[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB\n[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)\n[slm] zero-copy from boot memory, 344 ms\nslmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on\n[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1\nslmos> "}
+{"mode": "0", "out": "poke 80bcf980 0\nslmos> "}
+{"label": "W0-busy-a", "since": "2026-12-21T23:25:11.358Z", "until": "2026-12-21T23:25:20.997Z", "tokens": 512, "req": [{"tok_s": 53.901, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.917, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.907, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"mode": "8", "out": "poke 80bcf980 8\nslmos> "}
+{"label": "W8-wfe-a", "since": "2026-12-21T23:25:25.823Z", "until": "2026-12-21T23:25:35.458Z", "tokens": 512, "req": [{"tok_s": 53.923, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.924, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.919, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"mode": "0", "out": "poke 80bcf980 0\nslmos> "}
+{"label": "W0-busy-b", "since": "2026-12-21T23:25:40.280Z", "until": "2026-12-21T23:25:49.925Z", "tokens": 512, "req": [{"tok_s": 53.905, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.903, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.902, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"mode": "8", "out": "poke 80bcf980 8\nslmos> "}
+{"label": "W8-wfe-b", "since": "2026-12-21T23:25:54.750Z", "until": "2026-12-21T23:26:04.386Z", "tokens": 512, "req": [{"tok_s": 53.918, "ttft": 77, "tokens": 256, "bytes": 1859}, {"tok_s": 53.916, "ttft": 76, "tokens": 256, "bytes": 1859}, {"tok_s": 53.915, "ttft": 77, "tokens": 256, "bytes": 1859}]}
+{"cmd": "thermal", "t": "2026-12-21T23:26:04.386Z", "out": "thermal\nthermal (C): cpu=62.5 gpu=65.2 soc0=60.8 soc1=59.6 soc2=61.1 tj=65.2\nslmos> "}

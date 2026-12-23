@@ -91,6 +91,9 @@ size_t lua_heap_fill_for_test(size_t size, uint32_t owner);
 /* Called after each allocation that moved or created a block, before Lua
  * has stored the new pointer; NULL for none. */
 extern void (*volatile lua_slm_alloc_hook_for_test)(void);
+/* Called before each allocation of a new or larger block; true makes it fail
+ * (#1696). NULL for none. */
+extern bool (*volatile lua_slm_alloc_fail_for_test)(void);
 #endif
 
 /* ============================================================================
@@ -121,7 +124,8 @@ extern void (*volatile lua_slm_alloc_hook_for_test)(void);
  * Message subscriptions (#207):
  *   slm.msg_subscribe(topic, fn)      - Register callback, returns handle or nil
  *   slm.msg_unsubscribe(handle)       - Remove subscription, returns bool
- *   slm.msg_drain()                   - Manually dispatch pending callbacks
+ *   slm.msg_drain()                   - Manually dispatch pending callbacks;
+ *                                       delivers nothing inside a callback
  *
  * Extended model:
  *   slm.model_list()                  - Array of loaded models

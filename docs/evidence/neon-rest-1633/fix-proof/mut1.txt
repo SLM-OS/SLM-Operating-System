@@ -1,0 +1,36 @@
+  SLM-OS v0.4.0 build 20261222011958 (eb894185-dirty)
+running kernel: SLM-OS 0.4.0 (build 20261222011958, sha eb894185-dirty)
+running kernel: SLM-OS 0.4.0 (build 20261222011958, sha eb894185-dirty)
+running kernel: SLM-OS 0.4.0 (build 20261222011958, sha eb894185-dirty)
+    FAILED at kernel/tests/test_slm_shell.c:611 - llama fixture: CPU picks differ from the host-pinned reference
+  [FAIL] test_slm_launch_llama_fixture_reference_output
+[FAIL] 1 test(s) failed
+[INFO] Component tests passed
+    FAILED at kernel/tests/test_slm_golden.c:236
+  [FAIL] test_golden_greedy_logits
+    FAILED at kernel/tests/test_slm_golden.c:185
+  [FAIL] test_golden_ffi_greedy
+[FAIL] 2 test(s) failed
+    FAILED at kernel/tests/test_slm_prog.c:2105
+  [FAIL] test_e2e_hang_falls_back_to_cpu
+[FAIL] 1 test(s) failed
+    FAILED at kernel/tests/test_net.c:1167 - net_init failed with a NIC driver registered: -1 (unspecified error)
+  [FAIL] test_net_init_live
+[FAIL] 1 test(s) failed
+    FAILED at kernel/tests/test_net_require.c:93 - net_init failed: -1 (unspecified error)
+  [FAIL] test_net_require_dhcp_bound
+    FAILED at kernel/tests/test_net_require.c:273 - net_init failed: -1 (unspecified error)
+  [FAIL] test_net_require_loopback_tcp_round_trip
+[FAIL] 2 test(s) failed
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 811 mismatches
+  [FAIL] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 8086 mismatches
+  [FAIL] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[FAIL] Component tests had failures
+[FAIL] 9 total failure(s)

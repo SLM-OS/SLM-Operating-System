@@ -126,6 +126,49 @@ else
     echo "SKIP: CPU reference check, no g++"
 fi
 
+# 3a. Packing refuses SASS that is not what the manifest describes: the kernel
+#     would launch an older body with the new block, grid and arguments
+#     (#1166). Fake SASS, with a manifest whose hashes are made to match it.
+python3 - "$ROOT" "$TMP/pack" <<'EOF'
+import hashlib, json, os, struct, subprocess, sys
+root, d = sys.argv[1:]
+os.makedirs(d)
+legacy = json.load(open(root + "/scripts/cuda/operator_library/MANIFEST.json"))
+json.dump(legacy, open(d + "/MANIFEST.json", "w"))
+slm = json.load(open(root + "/scripts/cuda/slm/MANIFEST.json"))
+for i, e in enumerate(slm["entries"]):
+    body = bytes([i + 1]) * 128
+    open(f"{d}/{e['sass']}", "wb").write(body)
+    e["sha256"] = hashlib.sha256(body).hexdigest()
+json.dump(slm, open(d + "/slm.json", "w"))
+
+def pack(*extra):
+    out = d + "/lib.bin"
+    if os.path.exists(out):
+        os.remove(out)
+    r = subprocess.run([sys.executable, root + "/scripts/build-operator-library.py", "--skip-missing",
+                        *extra, "--slm-manifest", d + "/slm.json", d + "/MANIFEST.json", out],
+                       capture_output=True, text=True)
+    data = open(out, "rb").read() if os.path.exists(out) else None
+    return r, data, struct.unpack_from("<I", data, 24)[0] if data else None
+
+r, _, full = pack()
+assert r.returncode == 0 and full, r.stderr
+stale = bytes([0xEE]) * 128
+open(d + "/slm_add_w8_shader.sass", "wb").write(stale)
+r, data, _ = pack()
+assert r.returncode != 0 and data is None, "a stale slm_add_w8 was packed"
+assert "slm_add_w8" in r.stderr and "make oplib-shaders" in r.stderr, r.stderr
+r, data, n = pack("--omit-stale")
+assert r.returncode == 0 and n == full - 1 and stale not in data, (n, full, r.stderr)
+assert "leaving out" in r.stderr and "slm_add_w8" in r.stderr, r.stderr
+print("PASS: packing refuses SASS that differs from the manifest, or leaves it out when told to")
+EOF
+# Only Jetson launches the kernels, so only its build may not leave one out.
+grep -A1 'if(PLATFORM STREQUAL "JETSON_ORIN_NANO")' "$ROOT/CMakeLists.txt" \
+    | grep -q 'set(OPLIB_STALE_OPT "")' || fail "CMakeLists.txt: a Jetson build must refuse stale SASS"
+echo "PASS: a Jetson build refuses stale SASS"
+
 # 3b. Expected block shapes. The GQA HMMA kernels (#1167) are 32 * warps
 #     threads with the warp in threadIdx.y; the warp count comes from
 #     slm_gqa_hmma.cu and must equal the block_y slm_prog.c launches them
@@ -145,25 +188,34 @@ def gqa_hmma_blocks(cu_path, plan_path):
     assert kernels, "no GQ_KERNEL in " + cu_path
     want = {name: [32, defs[warps], 1] for name, warps in kernels}
     plan = open(plan_path).read()
-    m = re.search(r"if \(sass == SLM_SASS_GQA_HMMA_DEC\) \{(.*?)\} else \{(.*?)\}", plan, re.S)
+    m = re.search(r"if \(sass == p->dec\) \{(.*?)\} else \{(.*?)\}", plan, re.S)
     assert m, "slm_prog.c: GQA HMMA launch branch not found"
     ys = [re.findall(r"l->block_y = (\d+)u?;", body) for body in m.groups()]
     assert all(len(y) == 1 for y in ys), ("slm_prog.c: GQA HMMA block_y", ys)
-    for name, y in zip(("slm_gqa_hmma_dec", "slm_gqa_hmma_pf"), ys):
-        assert name in want, name + " not in " + cu_path
-        assert want[name][1] == int(y[0]), \
-            f"{name}: slm_gqa_hmma.cu has {want[name][1]} warps, slm_prog.c launches block_y {y[0]}"
+    # One pair per head dim (#1488), all launched through that branch. The
+    # decode tile's M rows and output dims must be the kernel's own: too many
+    # rows, or too many dims per CTA, leaves output unwritten.
+    pairs = re.findall(r"\{ (\d+)u, SLM_SASS_(\w+), SLM_SASS_(\w+), (\d+)u, (\d+)u \}", plan)
+    assert {p[0] for p in pairs} == {"128", "64"}, ("slm_prog.c: GQA HMMA pairs", pairs)
+    for hd, dec, pf, rows, dims in pairs:
+        for sass, y in zip((dec, pf), ys):
+            name = "slm_" + sass.lower()
+            assert name in want, name + " not in " + cu_path
+            assert want[name][1] == int(y[0]), \
+                f"{name}: slm_gqa_hmma.cu has {want[name][1]} warps, slm_prog.c launches block_y {y[0]}"
+        assert int(dims) == defs["GQ_DS_HD" + hd] and int(rows) == 8 * defs["GQ_NR_HD" + hd], \
+            f"hd {hd}: slm_prog.c has decode rows {rows} dims {dims}, slm_gqa_hmma.cu differs"
     return want
 
 def expected_block(name, gqa):
-    if name in ("slm_add_w8", "slm_swiglu_w8", "slm_swiglu_q8"):
+    if name == "slm_swiglu_q8":
         return [256, 1, 1]
     if name.startswith("slm_gqa_hmma"):
         assert name in gqa, name + ": no GQ_KERNEL in slm_gqa_hmma.cu"
         return gqa[name]
-    if name.endswith(("_w8", "_bs", "_bsq", "_q8")):
+    if name.endswith(("_w8", "_bs", "_bsq", "_ahead", "_q8")):
         return [32, 8, 1]
-    if name.endswith("_b1"):
+    if name.endswith(("_b1", "_bs16")):
         return [32, "nw", 1]
     return [32, 1, 1]
 

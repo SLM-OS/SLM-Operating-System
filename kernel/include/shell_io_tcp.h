@@ -8,8 +8,9 @@
  *
  *   - tcp_recv callback (net_pump ctx) appends bytes into a per-
  *     session RX ring buffer.
- *   - The session's shell task calls read_char / read_line and blocks
- *     by yielding until the ring has data or the session is closed.
+ *   - The session's shell task calls read_buf / read_char and polls
+ *     until the ring has data or the session is closed: read_buf yields
+ *     between polls for a short grace, then sleeps (input_wait.h).
  *   - The session's shell task writes into a per-session TX ring
  *     buffer; shell_io_tcp_poll() drains that ring via tcp_write /
  *     tcp_output from net_poll() context.
@@ -161,5 +162,15 @@ int shell_io_tcp_test_run_read_buf_wrap(void);
  * Returns 0 on success, -1 if no slot could be allocated, -2 on
  * stuffing mismatch, -3 on CR-flag bleed. */
 int shell_io_tcp_test_run_write_raw_iac_stuffing(void);
+
+/* Test-only session without a pcb (#1543): `open` takes a pool slot and
+ * wires read_char / read_buf (NULL if the pool is full), `rx` puts bytes in
+ * its RX ring as the telnet parser does, `close` marks it closed as a peer
+ * FIN does, `free` returns the slot. The caller's reader task must be gone
+ * before `free`. */
+struct shell_io *shell_io_tcp_test_open(uint32_t session_id);
+void shell_io_tcp_test_rx(struct shell_io *io, const char *data, size_t len);
+void shell_io_tcp_test_close(struct shell_io *io);
+void shell_io_tcp_test_free(struct shell_io *io);
 
 #endif /* SHELL_IO_TCP_H */

@@ -75,6 +75,9 @@ void ga10b_prog_sizes(uint32_t max_launches, uint32_t flags, uint32_t *pb_bytes,
         total += plain + PB_MARK_DWORDS * max_launches;
         slots += max_launches;
     }
+    if (flags & GA10B_PROG_F_CUT) {
+        total += plain;
+    }
     if (pb_bytes) {
         *pb_bytes = total * 4u;
     }
@@ -83,16 +86,30 @@ void ga10b_prog_sizes(uint32_t max_launches, uint32_t flags, uint32_t *pb_bytes,
     if (sema_bytes) *sema_bytes = slots * GA10B_PROG_SEMA_SLOT_BYTES;
 }
 
-/* Append to the plain pushbuffer and, when there is one, the marked copy. */
+/* Does the program have a second pushbuffer? */
+static bool has_copy(const struct ga10b_prog *p)
+{
+    return (p->flags & (GA10B_PROG_F_MARKS | GA10B_PROG_F_CUT)) != 0u;
+}
+
+static void plain_put(struct ga10b_prog *p, const uint32_t *w, uint32_t n)
+{
+    memcpy((uint32_t *)(void *)p->pb.cpu + p->pb_dwords, w, n * 4u);
+    p->pb_dwords += n;
+}
+
+static void copy_put(struct ga10b_prog *p, const uint32_t *w, uint32_t n)
+{
+    memcpy((uint32_t *)(void *)p->pb.cpu + p->copy_base + p->copy_dwords, w, n * 4u);
+    p->copy_dwords += n;
+}
+
+/* Append to the plain pushbuffer and, when there is one, the second copy.
+ * Past the cut only the plain one grows, until ga10b_prog_finish. */
 static void pb_put(struct ga10b_prog *p, const uint32_t *w, uint32_t n)
 {
-    uint32_t *base = (uint32_t *)(void *)p->pb.cpu;
-    memcpy(base + p->pb_dwords, w, n * 4u);
-    p->pb_dwords += n;
-    if (p->flags & GA10B_PROG_F_MARKS) {
-        memcpy(base + p->marks_base + p->marks_dwords, w, n * 4u);
-        p->marks_dwords += n;
-    }
+    plain_put(p, w, n);
+    if (has_copy(p) && (!p->cut || p->finished)) copy_put(p, w, n);
 }
 
 static void sema_words(const struct ga10b_prog *p, uint32_t *w, uint32_t slot, uint32_t payload,
@@ -123,6 +140,8 @@ int ga10b_prog_init(struct ga10b_prog *p, const struct ga10b_prog_mem *pb,
         max_launches > GA10B_PROG_MAX_LAUNCHES || barrier >= GA10B_PROG_BARRIER_COUNT) {
         return GA10B_PROG_ERR_ARG;
     }
+    /* One second copy: marked or cut. */
+    if ((flags & GA10B_PROG_F_MARKS) && (flags & GA10B_PROG_F_CUT)) return GA10B_PROG_ERR_ARG;
     uint32_t need_pb, need_q, need_c, need_s;
     ga10b_prog_sizes(max_launches, flags, &need_pb, &need_q, &need_c, &need_s);
     if (!pb->cpu || !qmd->cpu || !cbuf->cpu || !sema->cpu || pb->size < need_pb ||
@@ -141,11 +160,12 @@ int ga10b_prog_init(struct ga10b_prog *p, const struct ga10b_prog_mem *pb,
     p->max_launches = max_launches;
     p->flags = flags;
     p->barrier = barrier;
-    if (flags & GA10B_PROG_F_MARKS) {
-        /* The marked copy starts where the largest plain program would end. */
+    if (has_copy(p)) {
+        /* The second copy starts where the largest plain program would end. */
         uint32_t plain;
-        ga10b_prog_sizes(max_launches, flags & ~(uint32_t)GA10B_PROG_F_MARKS, &plain, NULL, NULL, NULL);
-        p->marks_base = plain / 4u;
+        ga10b_prog_sizes(max_launches, flags & ~(uint32_t)(GA10B_PROG_F_MARKS | GA10B_PROG_F_CUT),
+                         &plain, NULL, NULL, NULL);
+        p->copy_base = plain / 4u;
     }
 
     uint32_t w[PB_PROLOGUE_DWORDS];
@@ -166,7 +186,47 @@ int ga10b_prog_init(struct ga10b_prog *p, const struct ga10b_prog_mem *pb,
     return GA10B_PROG_OK;
 }
 
-/* Fill the QMD: ga10b_qmd_pool_prepare's field set, plus the lean option. */
+/* Shared memory sizes an SM of GA10B can be set to, in KB, and the warps it
+ * holds: ~/slmos-ref/mesa/mesa-nouveau_device.c:132-137, 175-203. */
+static const uint8_t sm_smem_kb[] = { 0, 8, 16, 32, 64, 100, 132, 164 };
+#define SM_SMEM_MAX_KB 164u
+#define SM_WARPS       48u
+
+/* The QMD value of the smallest size holding `bytes` (at most the largest):
+ * KB / 4 + 1, gv100_smem_size_to_hw in ~/slmos-ref/mesa/mesa-nak_qmd.rs:358. */
+static uint32_t sm_smem_hw(uint32_t bytes)
+{
+    size_t i = 0;
+    while (sm_smem_kb[i] < SM_SMEM_MAX_KB && sm_smem_kb[i] * 1024u < bytes) {
+        i++;
+    }
+    return sm_smem_kb[i] / 4u + 1u;
+}
+
+/* NVK's rule (mesa-nak_qmd.rs:365-412): MIN holds one CTA, TARGET as many as
+ * the SM's warps allow and its shared memory can hold, MAX is the largest.
+ * Registers can allow fewer CTAs; the rule does not look at them. */
+static void write_sm_config(uint32_t *q, const struct ga10b_prog_launch *l)
+{
+    uint32_t bytes = l->smem_size_bytes;
+    uint32_t warps = (l->block_x * l->block_y * l->block_z + 31u) / 32u;
+    if (bytes > SM_SMEM_MAX_KB * 1024u || warps == 0u || warps > SM_WARPS) {
+        return;
+    }
+    uint32_t ctas = SM_WARPS / warps;
+    if (ctas > SM_SMEM_MAX_KB * 1024u / bytes) {    /* bytes is over 32 KB */
+        ctas = SM_SMEM_MAX_KB * 1024u / bytes;
+    }
+    ga10b_qmd_set_bits(q, GA10B_QMD_MIN_SM_CONFIG_SMEM_HI, GA10B_QMD_MIN_SM_CONFIG_SMEM_LO,
+                       sm_smem_hw(bytes));
+    ga10b_qmd_set_bits(q, GA10B_QMD_TARGET_SM_CONFIG_SMEM_HI, GA10B_QMD_TARGET_SM_CONFIG_SMEM_LO,
+                       sm_smem_hw(bytes * ctas));
+    ga10b_qmd_set_bits(q, GA10B_QMD_MAX_SM_CONFIG_SMEM_HI, GA10B_QMD_MAX_SM_CONFIG_SMEM_LO,
+                       SM_SMEM_MAX_KB / 4u + 1u);
+}
+
+/* Fill the QMD: ga10b_qmd_pool_prepare's field set, plus the lean option and
+ * the shared memory configuration of a launch that needs it. */
 static void write_qmd(const struct ga10b_prog *p, uint32_t idx, const struct ga10b_prog_launch *l)
 {
     uint32_t *q = ga10b_prog_qmd(p, idx);
@@ -180,6 +240,9 @@ static void write_qmd(const struct ga10b_prog *p, uint32_t idx, const struct ga1
                        GA10B_QMD_SHADER_LOCAL_MEM_LOW_SIZE_LO, l->slm_size_bytes);
     ga10b_qmd_set_bits(q, GA10B_QMD_BARRIER_COUNT_HI, GA10B_QMD_BARRIER_COUNT_LO,
                        l->barrier_count);
+    if (l->smem_size_bytes > GA10B_PROG_SMEM_UNCONFIGURED) {
+        write_sm_config(q, l);
+    }
     if (p->flags & GA10B_PROG_F_LEAN_QMD) {
         static const unsigned off[] = {
             GA10B_QMD_INVALIDATE_TEXTURE_HEADER_CACHE_BIT,
@@ -276,7 +339,7 @@ int ga10b_prog_add_mark(struct ga10b_prog *p)
     if (!p || !(p->flags & GA10B_PROG_F_MARKS)) return GA10B_PROG_ERR_ARG;
     if (p->finished) return GA10B_PROG_ERR_STATE;
     if (p->n_marks >= p->max_launches) return GA10B_PROG_ERR_FULL;
-    uint32_t *w = (uint32_t *)(void *)p->pb.cpu + p->marks_base + p->marks_dwords;
+    uint32_t w[PB_MARK_DWORDS];
     uint32_t n = 0;
     /* A release doesn't wait for launched work, so a barrier without an idle
      * needs one here. That only happens in `slm gpu opts flush`. */
@@ -285,14 +348,23 @@ int ga10b_prog_add_mark(struct ga10b_prog *p)
     }
     sema_words(p, w + n, ga10b_prog_mark_slot0(p) + p->n_marks, GA10B_PROG_PAYLOAD_MARK,
                SEM_FLUSH_DISABLE);
-    p->marks_dwords += n + PB_SEMA_DWORDS;
+    copy_put(p, w, n + PB_SEMA_DWORDS);
     return (int)p->n_marks++;
+}
+
+int ga10b_prog_cut(struct ga10b_prog *p)
+{
+    if (!p || !(p->flags & GA10B_PROG_F_CUT)) return GA10B_PROG_ERR_ARG;
+    if (p->finished || p->cut) return GA10B_PROG_ERR_STATE;
+    p->cut = true;
+    return GA10B_PROG_OK;
 }
 
 int ga10b_prog_finish(struct ga10b_prog *p)
 {
     if (!p) return GA10B_PROG_ERR_ARG;
     if (p->finished) return GA10B_PROG_ERR_STATE;
+    p->finished = true;     /* what follows goes into the cut copy again */
     /* The release alone doesn't wait for launched work: on hardware it fired
      * about 1 us after a launch whose kernel was still running, so logits read
      * back half-computed. Idle first, then write everything to memory. */
@@ -302,25 +374,40 @@ int ga10b_prog_finish(struct ga10b_prog *p)
          * here for good. For testing the timeout path on real hardware. */
         emit_sema(p, GA10B_PROG_SEMA_START, GA10B_PROG_PAYLOAD_START + 0x100u, 1u);
     }
-    emit_sema(p, GA10B_PROG_SEMA_END, GA10B_PROG_PAYLOAD_END, 0u);
-    p->finished = true;
+    uint32_t w[PB_SEMA_DWORDS];
+    sema_words(p, w, GA10B_PROG_SEMA_END, GA10B_PROG_PAYLOAD_END, 0u);
+    plain_put(p, w, PB_SEMA_DWORDS);
+    if (has_copy(p)) {
+        /* A cut copy says so in its payload: whoever waits for the whole
+         * program can't read the last step's logits after a cut run. */
+        if (p->cut) sema_words(p, w, GA10B_PROG_SEMA_END, GA10B_PROG_PAYLOAD_END_CUT, 0u);
+        copy_put(p, w, PB_SEMA_DWORDS);
+    }
     return GA10B_PROG_OK;
+}
+
+static uint64_t gp_entry_at(uint64_t va, uint32_t dwords)
+{
+    uint32_t e0 = (uint32_t)(va & 0xFFFFFFFCu);
+    uint32_t e1 = (uint32_t)((va >> 32) & 0xFFu) | (dwords << 10);
+    return ((uint64_t)e1 << 32) | e0;
 }
 
 uint64_t ga10b_prog_gp_entry(const struct ga10b_prog *p)
 {
-    uint32_t e0 = (uint32_t)(p->pb.gpu_va & 0xFFFFFFFCu);
-    uint32_t e1 = (uint32_t)((p->pb.gpu_va >> 32) & 0xFFu) | (p->pb_dwords << 10);
-    return ((uint64_t)e1 << 32) | e0;
+    return gp_entry_at(p->pb.gpu_va, p->pb_dwords);
 }
 
 uint64_t ga10b_prog_gp_entry_marked(const struct ga10b_prog *p)
 {
     if (!(p->flags & GA10B_PROG_F_MARKS)) return 0u;
-    uint64_t va = p->pb.gpu_va + (uint64_t)p->marks_base * 4u;
-    uint32_t e0 = (uint32_t)(va & 0xFFFFFFFCu);
-    uint32_t e1 = (uint32_t)((va >> 32) & 0xFFu) | (p->marks_dwords << 10);
-    return ((uint64_t)e1 << 32) | e0;
+    return gp_entry_at(p->pb.gpu_va + (uint64_t)p->copy_base * 4u, p->copy_dwords);
+}
+
+uint64_t ga10b_prog_gp_entry_cut(const struct ga10b_prog *p)
+{
+    if (!p->cut) return 0u;
+    return gp_entry_at(p->pb.gpu_va + (uint64_t)p->copy_base * 4u, p->copy_dwords);
 }
 
 uint8_t *ga10b_prog_cbuf_args(const struct ga10b_prog *p, uint32_t idx)

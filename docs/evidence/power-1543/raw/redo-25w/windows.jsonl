@@ -1,0 +1,5 @@
+{"cycle": 1, "label": "linux-25w/idle-login", "since": "2026-12-22T07:03:34.665Z", "until": "2026-12-22T07:04:34.665Z", "seconds": 60.0}
+{"cycle": 2, "label": "linux-25w/idle-login", "since": "2026-12-22T07:08:04.197Z", "until": "2026-12-22T07:09:04.197Z", "seconds": 60.0}
+{"cycle": 3, "label": "linux-25w/idle-login", "since": "2026-12-22T07:12:49.998Z", "until": "2026-12-22T07:13:49.998Z", "seconds": 60.0}
+{"cycle": 4, "label": "linux-25w/idle-login", "since": "2026-12-22T07:17:25.527Z", "until": "2026-12-22T07:18:25.527Z", "seconds": 60.0}
+{"cycle": 5, "label": "linux-25w/idle-login", "since": "2026-12-22T07:21:59.933Z", "until": "2026-12-22T07:22:59.933Z", "seconds": 60.0}

@@ -47,6 +47,12 @@ void *slm_alloc_pages(size_t count);
  * @count: Number of pages to free
  */
 void slm_free_pages(void *addr, size_t count);
+#if defined(ENABLE_BOOT_TESTS)
+/* Count the slm_free_pages() calls for exactly `count` pages from now on: a
+ * model's pages, told apart from what other tasks free meanwhile. */
+void slm_watch_frees_for_test(size_t count);
+uint32_t slm_watched_frees_for_test(void);
+#endif
 
 /*
  * Map a region into the kernel virtual address space.
@@ -212,6 +218,10 @@ bool slm_task_current_is_idle(void);
  * such a task as IRQs on for lock_yielding and lockdep (#1104).
  */
 bool slm_task_runs_masked(void);
+
+/* SLM_DEFAULT_THREADS (config.h): the threads of a session that was opened
+ * without rust_slm_session_configure(). */
+uint32_t slm_default_threads(void);
 
 /*
  * ==========================================================================
@@ -814,10 +824,9 @@ extern int rust_model_share_weights(uint32_t index);
 
 /*
  * Atomically swap the weights and graph at a registry slot with a
- * new ONNX payload. In-flight inferences (`run_inference`,
- * `gpu_map_weights`) hold a refcount lease on the OLD weight block
- * for the duration of the call, so the swap never invalidates a
- * pointer being read.
+ * new ONNX payload. In-flight inferences hold a lease on the OLD
+ * weights and workspace for the duration of the call, so the swap
+ * never frees memory in use.
  *
  * Returns:
  *   0  on success
@@ -1670,7 +1679,10 @@ extern int rust_slm_load(const uint8_t *name, const uint8_t *data, size_t data_l
  * Like rust_slm_load, but takes ownership of a caller-supplied
  * pmm_alloc_pages(pages) allocation. On success the registry owns
  * the buffer and the caller MUST NOT free it. On failure (-1) the
- * caller still owns `data` and MUST free it.
+ * caller still owns `data` and MUST free it. A deferred kill ends the
+ * calling task inside this call (#1641), so a caller that a kill does not
+ * refuse would lose `data` if the load failed; `slm xload` holds the shell
+ * mutation lock, which refuses it.
  *
  * Used by `slm xload` on Jetson-class memory where allocating two
  * order-19 buddies (input + weight buffer) is not possible.
@@ -2069,7 +2081,7 @@ _Static_assert(sizeof(SlmStatsC) == 32,
  */
 typedef struct {
     uint32_t gpu_mode;     /* SLM_GPU_*                                     */
-    uint32_t threads;      /* --threads as given; stored, not used yet      */
+    uint32_t threads;      /* --threads as given; a step uses at most the CPUs there are */
     uint32_t gpu_ops;      /* ops the tier table sends to the GPU now; 0 under --gpu cpu */
     uint32_t gpu_tensors;  /* weight tensors staged in GPU memory           */
     uint32_t max_ctx;
@@ -2144,8 +2156,9 @@ extern int32_t rust_slm_session_reset(uint32_t session_id);
  *
  * @gpu_mode: one of the SLM_GPU_* constants. SLM_GPU_CPU holds every op
  *           on the CPU tier for the duration of each prompt.
- * @threads: 1..64. Stored only: the forward path is single-threaded
- *           until the worker pool lands.
+ * @threads: 1..64. The CPUs a forward step on the CPU path may use
+ *           (cpu_par.h, #1170). More than there are is the same as all.
+ *           The output does not depend on it.
  * Returns 0 on success, -1 on a bad argument or session id,
  * SLM_ERR_BUSY while a prompt runs on it.
  */
@@ -2246,6 +2259,23 @@ extern int32_t rust_slm_fixture_check(uint32_t model, uint32_t fixture, SlmFixtu
 
 /* Returned by rust_slm_session_configure for --gpu on without a program. */
 #define SLM_ERR_GPU_PROGRAM  (-16)
+
+/* Returned for a session whose task was killed without its cleanup (#1641,
+ * kill_defer.h): the session is lost. rust_slm_session_close frees its slot;
+ * then open a new one. */
+#define SLM_ERR_NEEDS_RELOAD (-17)
+
+/* 1 if this session answers SLM_ERR_NEEDS_RELOAD, 0 if not, -1 on a bad id.
+ * Same short lock as rust_slm_session_busy. */
+extern int32_t rust_slm_session_needs_reload(uint32_t session_id);
+
+/* Give back what killed tasks still hold: the prompt gate, the model registry
+ * lock, session slots (SLM_ERR_NEEDS_RELOAD from then on, one console line
+ * each). Touches only what belongs to a task that never runs again, so any
+ * task may call it at any time. task_kill_deferring() does after each kill;
+ * a prompt, and most calls that take a session or a model, before they
+ * start. Returns 1 if it found anything. */
+extern uint32_t rust_slm_recover_killed(void);
 
 /* Where a session's forward steps run. */
 #define SLM_PATH_PROGRAM 0u
@@ -2449,6 +2479,7 @@ typedef int32_t (*RustSlmPollCb)(void *user);
  * didn't fit in the context (SLM_STOP_CONTEXT_FULL). -1 on error (NULL
  * pointer when length is non-zero, invalid UTF-8, no such session).
  * SLM_ERR_BUSY when a prompt is already running on any session.
+ * SLM_ERR_NEEDS_RELOAD when the session was lost with a killed task.
  */
 extern int32_t rust_slm_prompt(
     uint32_t session_id,

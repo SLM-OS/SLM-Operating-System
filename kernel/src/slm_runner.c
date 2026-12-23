@@ -73,7 +73,7 @@ static const slm_runner_config_t SLM_RUNNER_DEFAULT_CONFIG = {
     .top_p          = 0.9f,
     .seed           = 1u,
     .gpu_mode       = SLM_GPU_AUTO,
-    .threads        = 4u,
+    .threads        = SLM_DEFAULT_THREADS,
     .max_new_tokens = 256u,
     .prompt_flags   = 0u,
 };
@@ -387,6 +387,14 @@ static int slm_runner_ensure_session(const char **err)
         uart_printf("[slm-runner] session %d was closed from outside; "
                     "opening a new one\r\n", (int)g_runner.session);
         slm_runner_forget_session();
+    }
+    if (g_runner.session >= 0 &&
+        rust_slm_session_needs_reload((uint32_t)g_runner.session) == 1) {
+        /* A task that used it was killed without its cleanup (#1641), e.g.
+         * the runner before this one. */
+        uart_printf("[slm-runner] session %d was lost with a killed task; "
+                    "opening a new one\r\n", (int)g_runner.session);
+        slm_runner_close_session();
     }
     if (g_runner.session >= 0 && g_runner.model == (int32_t)handle &&
         g_runner.model_seq == seq) {

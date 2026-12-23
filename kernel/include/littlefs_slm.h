@@ -158,6 +158,8 @@ void littlefs_thaw(struct lfs_mount *mnt);
 #if defined(ENABLE_BOOT_TESTS)
 /* Take or release the mount's lock, as an operation that hangs would hold it. */
 void littlefs_hold_for_test(struct lfs_mount *mnt, bool hold);
+/* Set the generation of every file and directory slot. None may be open. */
+void littlefs_set_generation_for_test(struct lfs_mount *mnt, uint32_t generation);
 #endif
 
 /* ---- File Operations ---- */
@@ -336,7 +338,8 @@ int littlefs_stat_path(struct lfs_mount *mnt, const char *path,
  * @oldpath: Current path
  * @newpath: New path
  *
- * Returns: LFS_OK on success, negative error code on failure
+ * Returns: LFS_OK on success, negative error code on failure;
+ * LFS_ERR_INVAL, with nothing changed, for a directory into itself.
  */
 int littlefs_rename(struct lfs_mount *mnt,
                     const char *oldpath, const char *newpath);

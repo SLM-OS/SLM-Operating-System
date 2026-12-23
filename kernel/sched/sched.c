@@ -443,25 +443,21 @@ void sched_runqueue_clear(struct cpu_runqueue *rq)
 }
 
 /*
- * Drain the per-CPU run queue under rq_lock. Used by the dormancy
- * recovery path (#216 Tier 2, kernel/sched/cpu_supervisor.c) when a
- * secondary CPU has been declared dead and is about to be
- * resurrected via psci_cpu_on. The tasks still on the queue are
- * leaked — the fault that killed the CPU may have left their
- * state in indeterminate condition, and migrating them risks
- * propagating the corruption. A future tier will iterate the queue
- * and individually validate each task before deciding to migrate or
- * terminate.
- *
- * Caller is expected to have set cpu_data[cpu].online = false
- * before calling this so steal_deque-based thieves stop racing.
+ * Discard a dead CPU's run queue (#216 Tier 2, cpu_supervisor.c); see
+ * sched.h. The tasks still on the queue are leaked — the fault that killed
+ * the CPU may have left their state in indeterminate condition, and
+ * migrating them risks propagating the corruption. A future tier will
+ * iterate the queue and individually validate each task before deciding to
+ * migrate or terminate.
  */
-void sched_drain_cpu_runqueue(uint32_t cpu)
+void sched_drain_cpu_runqueue(uint32_t cpu,
+                              bool (*cpu_was_off)(uint32_t cpu, void *arg),
+                              void *arg)
 {
     if (cpu >= MAX_CPUS) return;
     irq_flags_t flags = rq_lock_irqsave(cpu);
     struct cpu_runqueue *rq = cpu_rq(cpu);
-    if (rq) {
+    if (cpu_was_off(cpu, arg)) {
         rq->head = NULL;
         rq->tail = NULL;
         rq->ready_count = 0;
@@ -699,6 +695,40 @@ static struct task *pick_ready_locked(struct cpu_runqueue *rq, uint32_t cpu,
     return rq->idle_task;
 }
 
+/*
+ * The idle loop's wait, timed for the clock governor's busy rule (#39,
+ * cpu_boost.c). On ARM64 it ends with the interrupt still masked, so neither
+ * a handler nor a task it switches in is counted as idle. On x86-64 both run
+ * before HLT returns and are counted, so a task that keeps sleeping looks idle;
+ * no governor runs there but the tests'. The Pi 5's governor has no busy rule:
+ * its images only wait.
+ *
+ * It stands between idle_task_func's masked check and its wait. All it adds
+ * there is a counter read, which cannot block, print or unmask, so the argument
+ * there holds: an interrupt that arrives in between is pending and ends the wait.
+ *
+ * The ISB keeps the second counter read behind the wait. Without it the CPU may
+ * read the counter before it waits, and count nothing. The first read needs none:
+ * if it comes early, a few instructions are counted as idle.
+ *
+ * idle_time is written by its own CPU's idle task only.
+ */
+#if defined(PLATFORM_RASPI5) && !defined(ENABLE_BOOT_TESTS)
+#define IDLE_WAIT(cpu, insn)    __asm__ volatile(insn ::: "memory")
+#else
+#if defined(PLATFORM_X86_64)
+#define IDLE_WAIT_SYNC          ""      /* the interrupt's IRET does it */
+#else
+#define IDLE_WAIT_SYNC          "\n\tisb"
+#endif
+#define IDLE_WAIT(cpu, insn) \
+    do { \
+        const uint64_t wait_from = timer_get_count(); \
+        __asm__ volatile(insn IDLE_WAIT_SYNC ::: "memory"); \
+        sched_diag[cpu].idle_time += timer_get_count() - wait_from; \
+    } while (0)
+#endif
+
 static void idle_task_func(void *arg)
 {
     (void)arg;
@@ -784,7 +814,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("cli" ::: "memory");
         waiting = idle_waiting(idle_cpu);
         if (idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("sti; hlt" ::: "memory");  /* sti shadow covers hlt */
+            IDLE_WAIT(idle_cpu, "sti; hlt");    /* sti shadow covers hlt */
         } else {
             __asm__ volatile("sti" ::: "memory");
         }
@@ -811,7 +841,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
         if (idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("wfi" ::: "memory");
+            IDLE_WAIT(idle_cpu, "wfi");
         }
         __asm__ volatile("msr daifclr, #3" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
@@ -827,7 +857,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
         if (idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("wfi" ::: "memory");
+            IDLE_WAIT(idle_cpu, "wfi");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");
@@ -857,7 +887,7 @@ static void idle_task_func(void *arg)
          * tools/tfa-patches/0004-*). */
         waiting = idle_waiting(idle_cpu);     /* never unmasks: WFE branch */
         if (idle_cpu != 0 && idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("wfe" ::: "memory");
+            IDLE_WAIT(idle_cpu, "wfe");
         }
 #else
         if (idle_cpu == 0) {
@@ -865,14 +895,14 @@ static void idle_task_func(void *arg)
             __asm__ volatile("isb" ::: "memory");
             waiting = idle_waiting(idle_cpu);
             if (idle_may_wait(idle_cpu, waiting)) {
-                __asm__ volatile("wfi" ::: "memory");
+                IDLE_WAIT(idle_cpu, "wfi");
             }
             __asm__ volatile("msr daifclr, #2" ::: "memory");
             __asm__ volatile("isb" ::: "memory");
         } else {
             waiting = idle_waiting(idle_cpu); /* never unmasks: WFE branch */
             if (idle_may_wait(idle_cpu, waiting)) {
-                __asm__ volatile("wfe" ::: "memory");
+                IDLE_WAIT(idle_cpu, "wfe");
             }
         }
 #endif
@@ -881,7 +911,7 @@ static void idle_task_func(void *arg)
         __asm__ volatile("isb" ::: "memory");
         waiting = idle_waiting(idle_cpu);
         if (idle_may_wait(idle_cpu, waiting)) {
-            __asm__ volatile("wfi" ::: "memory");
+            IDLE_WAIT(idle_cpu, "wfi");
         }
         __asm__ volatile("msr daifclr, #2" ::: "memory");
         __asm__ volatile("isb" ::: "memory");

@@ -106,7 +106,16 @@
 //! test) contends one lock between a LOW holder and a HIGH waiter on CPU 0.
 
 use core::marker::PhantomData;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use crate::kernel_ffi::{task_gone, task_token};
+
+/// Lock word: nobody holds the lock.
+const FREE: u64 = 0;
+/// Lock word: held, holder not recorded ([`RtLock::lock_irqsave`], whose
+/// holder can't be stopped in the section, [`RtLock::try_lock`], and callers
+/// without a task). Equal to `KILL_DEFER_NO_TASK`.
+const ANON: u64 = u64::MAX;
 
 /// Failed attempts [`RtLock::lock_yielding`] spins through before it
 /// yields the CPU. A holder on another CPU usually lets go well inside
@@ -121,7 +130,12 @@ pub const SLEEP_AFTER_YIELDS: u32 = 16;
 /// A spin lock with a lock class. See the module docs for the three ways
 /// to take it.
 pub struct RtLock {
-    locked: AtomicBool,
+    /// [`FREE`], [`ANON`], or the holder's task token
+    /// (`kill_defer_task_token`) for [`RtLock::lock_yielding`], whose
+    /// holder can be killed while it has the lock (#1641). In the lock word
+    /// itself, so there is no moment at which the lock is held and its
+    /// holder unknown.
+    word: AtomicU64,
     class: &'static str,
     /// The once-per-lock `RTLOCK:` line for a `lock_yielding` call with
     /// IRQs masked has been printed (all builds).
@@ -145,7 +159,7 @@ impl RtLock {
     /// lock's name, e.g. `"mm::model_mem"`).
     pub const fn new(class: &'static str) -> Self {
         RtLock {
-            locked: AtomicBool::new(false),
+            word: AtomicU64::new(FREE),
             class,
             warned_masked: AtomicBool::new(false),
             #[cfg(any(test, feature = "lockdep"))]
@@ -160,13 +174,30 @@ impl RtLock {
 
     /// Whether some holder has the lock (diagnostics and tests only).
     pub fn is_locked(&self) -> bool {
-        self.locked.load(Ordering::Acquire)
+        self.word.load(Ordering::Acquire) != FREE
     }
 
-    fn try_acquire(&self) -> bool {
-        self.locked
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+    fn try_acquire(&self, holder: u64) -> bool {
+        self.word
+            .compare_exchange(FREE, holder, Ordering::Acquire, Ordering::Relaxed)
             .is_ok()
+    }
+
+    /// Take the lock over from a [`RtLock::lock_yielding`] holder that was
+    /// killed and never runs again (#1641). `None` if the lock is free or its
+    /// holder lives. Never waits. The caller must repair whatever the holder
+    /// may have left half done before it drops the guard.
+    pub fn take_over_gone(&self) -> Option<RtGuard<'_>> {
+        let was = self.word.load(Ordering::Acquire);
+        if was == FREE || was == ANON || !task_gone(was) {
+            return None;
+        }
+        // One attempt, never retried: if it fails, another caller took it over.
+        self.word
+            .compare_exchange(was, task_token(), Ordering::Acquire, Ordering::Relaxed)
+            .ok()?;
+        dep::held(self, dep::How::Yielding);
+        Some(RtGuard { lock: self, irq_flags: None, _not_send: PhantomData })
     }
 
     /// Mask IRQs, then spin until the lock is free. IRQs stay masked
@@ -177,8 +208,8 @@ impl RtLock {
     pub fn lock_irqsave(&self) -> RtGuard<'_> {
         let flags = irq::save();
         dep::wait_irqs_off(self, dep::How::IrqSave, irq::was_masked(flags));
-        while !self.try_acquire() {
-            while self.locked.load(Ordering::Relaxed) {
+        while !self.try_acquire(ANON) {
+            while self.word.load(Ordering::Relaxed) != FREE {
                 core::hint::spin_loop();
             }
         }
@@ -188,7 +219,7 @@ impl RtLock {
     /// One attempt, IRQ state unchanged. `None` if the lock is held. Never
     /// waits, so it is safe from any context.
     pub fn try_lock(&self) -> Option<RtGuard<'_>> {
-        if !self.try_acquire() {
+        if !self.try_acquire(ANON) {
             return None;
         }
         dep::held(self, dep::How::TryLock);
@@ -218,9 +249,11 @@ impl RtLock {
             dep::wait_irqs_off(self, dep::How::Yielding, true);
             self.warn_masked();
         }
+        // Masked, the caller may be an ISR, not the task it interrupted.
+        let holder = if masked { ANON } else { task_token() };
         let mut spins: u32 = 0;
         let mut yields: u32 = 0;
-        while !self.try_acquire() {
+        while !self.try_acquire(holder) {
             spins += 1;
             if masked || spins < YIELD_AFTER_SPINS {
                 core::hint::spin_loop();
@@ -250,7 +283,7 @@ impl RtLock {
     /// decides which of the two releases.
     #[cfg(feature = "boot_test_hooks")]
     pub unsafe fn force_unlock_for_test(&self) {
-        self.locked.store(false, Ordering::Release);
+        self.word.store(FREE, Ordering::Release);
     }
 
     #[cold]
@@ -345,7 +378,7 @@ pub mod test_hold {
 
 impl Drop for RtGuard<'_> {
     fn drop(&mut self) {
-        self.lock.locked.store(false, Ordering::Release);
+        self.lock.word.store(FREE, Ordering::Release);
         if let Some(flags) = self.irq_flags {
             irq::restore(flags);
         }
@@ -563,8 +596,18 @@ mod irq {
     /// Host-test simulation: IRQs start enabled (a task), `save` masks.
     #[cfg(test)]
     pub mod sim {
-        use std::cell::Cell;
+        use std::cell::{Cell, RefCell};
+        use std::sync::mpsc::Sender;
+
+        /// What a waiting thread did, sent as it does it.
+        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        pub enum Wait {
+            Yield,
+            Sleep,
+        }
+
         std::thread_local! {
+            static WAITS: RefCell<Option<Sender<Wait>>> = const { RefCell::new(None) };
             static IRQS_ON: Cell<bool> = const { Cell::new(true) };
             static TASK: Cell<u32> = const { Cell::new(1) };
             static YIELDS: Cell<u32> = const { Cell::new(0) };
@@ -600,8 +643,21 @@ mod irq {
         pub fn was_masked(flags: u64) -> bool {
             flags != 0
         }
+        /// Report this thread's yields and sleeps to `tx`, so a test can hold
+        /// a lock until the waiter has got somewhere instead of for a time.
+        pub fn report_waits(tx: Sender<Wait>) {
+            WAITS.with(|w| *w.borrow_mut() = Some(tx));
+        }
+        fn report(what: Wait) {
+            WAITS.with(|w| {
+                if let Some(tx) = &*w.borrow() {
+                    let _ = tx.send(what);
+                }
+            });
+        }
         pub fn sleep_1ms() {
             SLEEPS.with(|c| c.set(c.get() + 1));
+            report(Wait::Sleep);
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         pub fn sleeps() -> u32 {
@@ -609,6 +665,7 @@ mod irq {
         }
         pub fn yield_cpu() {
             YIELDS.with(|c| c.set(c.get() + 1));
+            report(Wait::Yield);
             std::thread::yield_now();
         }
         pub fn yields() -> u32 {
@@ -839,6 +896,31 @@ mod tests {
         assert!(!T.is_locked());
     }
 
+    /// #1641: only a lock whose `lock_yielding` holder is gone can be taken
+    /// over, once, and the new holder releases it as usual.
+    #[test]
+    fn take_over_needs_a_gone_holder() {
+        use crate::test_ffi_stubs::fake_task;
+        static L: RtLock = RtLock::new("test.take_over");
+        assert!(L.take_over_gone().is_none(), "free");
+        fake_task::become_task(0x1641_0001);
+        let g = L.lock_yielding();
+        assert!(L.take_over_gone().is_none(), "the holder lives");
+        core::mem::forget(g); // a killed holder drops nothing
+        fake_task::become_task(0x1641_0002);
+        assert!(L.take_over_gone().is_none(), "still alive");
+        fake_task::kill(0x1641_0001);
+        {
+            let _g = L.take_over_gone().expect("its holder is gone");
+            assert!(L.is_locked());
+            assert!(L.take_over_gone().is_none(), "the new holder lives");
+        }
+        assert!(!L.is_locked());
+        // A try_lock holder is not recorded and never counts as gone.
+        let _t = L.try_lock().expect("free");
+        assert!(L.take_over_gone().is_none());
+    }
+
     #[test]
     fn irqsave_nests_inside_masked_section() {
         static L: RtLock = RtLock::new("test.nested_irqs");
@@ -851,6 +933,23 @@ mod tests {
         assert!(sim::enabled());
     }
 
+    /// Wait until the thread behind `rx` has done `what` `n` times. False if
+    /// it ended first, or did not get there within two minutes (a hang guard:
+    /// the wait normally ends with the event).
+    fn waited(rx: &std::sync::mpsc::Receiver<sim::Wait>, what: sim::Wait, n: u32) -> bool {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        let mut seen = 0;
+        while seen < n {
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            match rx.recv_timeout(left) {
+                Ok(w) if w == what => seen += 1,
+                Ok(_) if !left.is_zero() => {}
+                _ => return false,
+            }
+        }
+        true
+    }
+
     #[test]
     fn lock_yielding_yields_while_held() {
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -859,13 +958,15 @@ mod tests {
         let g = L.lock_yielding();
         let got = Arc::new(AtomicBool::new(false));
         let got2 = got.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
         let t = std::thread::spawn(move || {
+            sim::report_waits(tx);
             let before = sim::yields();
             drop(L.lock_yielding());
             got2.store(true, Ordering::SeqCst);
             sim::yields() - before
         });
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        waited(&rx, sim::Wait::Yield, 1);
         assert!(!got.load(Ordering::SeqCst), "waiter must not get a held lock");
         drop(g);
         let yields = t.join().unwrap();
@@ -1090,17 +1191,21 @@ mod tests {
         let g = L.lock_yielding();
         let got = Arc::new(AtomicBool::new(false));
         let got2 = got.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
         let t = std::thread::spawn(move || {
+            sim::report_waits(tx);
             let (y, z) = (sim::yields(), sim::sleeps());
             drop(L.lock_yielding());
             got2.store(true, Ordering::SeqCst);
             (sim::yields() - y, sim::sleeps() - z)
         });
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        // Held until the third sleep, so that a waiter that went back to
+        // yielding after a sleep would be over the cap below.
+        waited(&rx, sim::Wait::Sleep, 3);
         assert!(!got.load(Ordering::SeqCst));
         drop(g);
         let (yields, sleeps) = t.join().unwrap();
         assert_eq!(yields, SLEEP_AFTER_YIELDS, "yields first, up to the cap");
-        assert!(sleeps > 0, "then sleeps between attempts");
+        assert!(sleeps >= 3, "then sleeps between attempts: {sleeps}");
     }
 }

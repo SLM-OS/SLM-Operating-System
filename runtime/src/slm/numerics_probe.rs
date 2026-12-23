@@ -12,12 +12,13 @@ use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::inference::fp16::dot_f32_f16;
+use crate::inference::fp16::{dot_f32_f16, reduce_lanes};
 use crate::inference::mathf::sqrtf;
 use crate::inference::quant::{
     dequantize_row_any, q8_k_byte_size, quant_row_bytes, quantize_row_q8_k, vec_dot_q4_k_q8_k,
 };
 use crate::inference::quant_dot::vec_dot_q6_k;
+use crate::inference::vec_ops::{exp_scalar, softmax_scalar};
 use crate::slm::gguf::{f16_to_f32, f32_to_f16, GgmlType};
 use crate::slm::registry::LoadedSlm;
 
@@ -258,11 +259,11 @@ impl Probe {
         }
         let n = self.x.len();
         let mean = if self.flags.rms_f32 {
-            let mut s = 0.0f32;
-            for &v in &self.x {
-                s += v * v;
+            let mut s = [0.0f32; 8];
+            for (i, &v) in self.x.iter().enumerate() {
+                s[i % 8] += v * v;
             }
-            s / n as f32
+            reduce_lanes(s) / n as f32
         } else {
             let mut s = 0.0f64;
             for &v in &self.x {
@@ -352,24 +353,13 @@ impl Probe {
             for hq in 0..n_q {
                 let hkv = hq / group;
                 let qr = &self.q[hq * head_dim..(hq + 1) * head_dim];
-                let mut max = f32::NEG_INFINITY;
                 for t in 0..seq {
                     let k = &self.kv_k[layer][t * per_pos + hkv * head_dim..][..head_dim];
                     // Exact: the cached values are FP16 values held as F32.
                     let k: Vec<u16> = k.iter().map(|&v| f32_to_f16(v)).collect();
-                    let l = dot_f32_f16(qr, &k).unwrap() * inv;
-                    self.scratch[t] = l;
-                    max = max.max(l);
+                    self.scratch[t] = dot_f32_f16(qr, &k).unwrap();
                 }
-                let mut denom = 0.0f32;
-                for t in 0..seq {
-                    let e = libm::expf(self.scratch[t] - max);
-                    self.scratch[t] = e;
-                    denom += e;
-                }
-                for t in 0..seq {
-                    self.scratch[t] /= denom;
-                }
+                softmax_scalar(&mut self.scratch[..seq], inv);
                 for d in 0..head_dim {
                     let mut acc = 0.0f32;
                     for t in 0..seq {
@@ -407,7 +397,7 @@ impl Probe {
             round_if(f.mlp, &mut up);
             for i in 0..ff {
                 let g = gate[i];
-                let mut s = g / (1.0 + libm::expf(-g));
+                let mut s = g / (1.0 + exp_scalar(-g));
                 if f.mlp {
                     s = fp16(s);
                 }

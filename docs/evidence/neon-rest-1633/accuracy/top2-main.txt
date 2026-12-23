@@ -1,0 +1,42 @@
+prompt 64 tokens
+T 0 "Virtual" 35.2975 | "In" 33.1087 | margin 2.1887
+T 1 " memory" 25.9408 | " Memory" 21.3429 | margin 4.5979
+T 2 " is" 30.0646 | " allows" 29.2824 | margin 0.7822
+T 3 " a" 29.7918 | " the" 27.0927 | margin 2.6991
+T 4 " fundamental" 23.1856 | " feature" 22.9902 | margin 0.1953
+T 5 " concept" 23.9347 | " feature" 22.1545 | margin 1.7802
+T 6 " in" 34.3851 | " that" 29.9692 | margin 4.4159
+T 7 " operating" 19.5104 | " computer" 18.3976 | margin 1.1128
+T 8 " systems" 27.7596 | " system" 26.3427 | margin 1.4170
+T 9 " that" 28.9498 | "," 28.6656 | margin 0.2842
+T 10 " allows" 31.2418 | " enables" 28.6676 | margin 2.5742
+T 11 " a" 23.5145 | " processes" 23.2354 | margin 0.2791
+T 12 " program" 20.8897 | " process" 19.2753 | margin 1.6145
+T 13 " to" 33.5830 | "'s" 29.2727 | margin 4.3103
+T 14 " access" 26.3355 | " manage" 25.5697 | margin 0.7658
+T 15 " a" 24.4685 | " its" 24.1038 | margin 0.3647
+T 16 " portion" 21.1405 | " fixed" 21.0220 | margin 0.1184
+T 17 " of" 36.3907 | " (" 28.2788 | margin 8.1119
+T 18 " its" 23.5788 | " the" 22.5199 | margin 1.0589
+T 19 " own" 21.8841 | " physical" 19.7048 | margin 2.1793
+T 20 " address" 21.3595 | " memory" 20.5843 | margin 0.7752
+T 21 " space" 30.3405 | "able" 26.3850 | margin 3.9556
+T 22 "," 28.9895 | "." 28.7879 | margin 0.2016
+T 23 " but" 28.0853 | " even" 27.2211 | margin 0.8642
+T 24 " not" 27.5088 | " only" 26.0994 | margin 1.4094
+T 25 " all" 23.3495 | " the" 23.1585 | margin 0.1910
+T 26 " of" 30.6686 | " the" 26.6151 | margin 4.0534
+T 27 " it" 29.2147 | " its" 26.4553 | margin 2.7594
+T 28 "." 34.6669 | "," 32.0513 | margin 2.6155
+T 29 " When" 17.8889 | " It" 16.9090 | margin 0.9799
+T 30 " a" 26.5447 | " you" 24.0195 | margin 2.5252
+T 31 " program" 22.1451 | " process" 17.9619 | margin 4.1832
+T 32 " attempts" 23.8876 | " access" 23.5847 | margin 0.3029
+T 33 " to" 33.3858 | " access" 24.0910 | margin 9.2948
+T 34 " access" 25.5905 | " use" 23.1345 | margin 2.4560
+T 35 " a" 24.9481 | " memory" 23.1517 | margin 1.7964
+T 36 " page" 20.0998 | " memory" 19.2243 | margin 0.8755
+T 37 " that" 26.3947 | " in" 25.8768 | margin 0.5180
+T 38 " is" 29.0506 | " has" 26.1048 | margin 2.9458
+T 39 " not" 28.6777 | " currently" 26.2488 | margin 2.4290
+T 40 " currently" 29.0855 | " in" 25.2088 | margin 3.8767

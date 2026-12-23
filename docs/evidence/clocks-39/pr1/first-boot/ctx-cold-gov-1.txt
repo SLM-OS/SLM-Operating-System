@@ -1,0 +1,911 @@
+=== clocks auto 1797946371.85
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 113 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946373.88
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        17         0        160
+  lru                     32        64        28         0         64
+  lfu                     32        64        33         0         64
+  arc                    480       512       482       448        512
+  slm                    704       736       695       640        736
+  xgboost               6176      6496      6206      6016       6496
+  mlp                 147520    152864    147820    146880     154816
+  cacheus             154048    158144    154349    153056     161472
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1250752 ns   p99  1349856 ns   min  1217824   max  1483360  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946373.93
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 2400 ns
+    Mean: 169 ns (n=1000)
+    Round trip (two switches): 338 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946373.98
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946374.00
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks 1797946374.00
+clocks
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 114 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks fixed 1797946374.05
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 114 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946376.07
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        16         0         96
+  lru                     32        64        23         0         64
+  lfu                     32        64        33         0         64
+  arc                    480       512       480       448        512
+  slm                    704       736       697       640        768
+  xgboost               6176      6496      6202      6016       6528
+  mlp                 147008    149504    147200    146400     150816
+  cacheus             153824    156704    154063    153120     158400
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1216160 ns   p99  1229824 ns   min  1213760   max  1231360  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946376.12
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946376.13
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946376.17
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks 1797946376.19
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 115 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks fixed 1797946376.23
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 115 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946378.26
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        16         0        128
+  lru                     32        64        25         0         64
+  lfu                     32        64        33         0         96
+  arc                    480       512       480       448        512
+  slm                    704       736       707       672        768
+  xgboost               6176      6496      6210      6016       6496
+  mlp                 147232    149952    147400    146272     151712
+  cacheus             153792    156416    153976    152896     159968
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1216224 ns   p99  1231936 ns   min  1213760   max  1233696  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946378.30
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946378.31
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946378.36
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks 1797946378.38
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 116 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks auto 1797946378.42
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high, about to be lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 116 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946380.45
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        17         0        128
+  lru                     32        64        26         0         64
+  lfu                     32        64        33         0         64
+  arc                    480       512       481       448        544
+  slm                    704       736       712       640       3808
+  xgboost               6176      6496      6209      6016       6496
+  mlp                 146944    150848    147212    146304     153440
+  cacheus             153728    160128    154123    152928     173856
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1232608 ns   p99  1331584 ns   min  1216736   max  1367104  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946380.50
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946380.51
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946380.56
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks 1797946380.57
+clocks
+  mode       auto, 2 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 117 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks auto 1797946380.62
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 117 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946382.65
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        16         0         96
+  lru                     32        64        25         0         64
+  lfu                     32        64        34         0         64
+  arc                    480       512       480       448        512
+  slm                    704       768       710       672        800
+  xgboost               6176      6496      6203      6016       6528
+  mlp                 147168    150944    147469    146560     153632
+  cacheus             153792    157952    154013    153120     159424
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1241824 ns   p99  1336960 ns   min  1215392   max  1404224  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946382.70
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 608 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946382.71
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 256 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946382.76
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== clocks 1797946382.77
+clocks
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 118 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks fixed 1797946382.82
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 118 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946384.84
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        18         0         96
+  lru                     32        64        25         0         64
+  lfu                     32        64        32         0         64
+  arc                    480       512       482       448        512
+  slm                    704       736       695       640        768
+  xgboost               6176      6464      6208      6016       6496
+  mlp                 146912    149344    147156    146368     150496
+  cacheus             153984    156992    154268    153184     160224
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1216192 ns   p99  1231968 ns   min  1213696   max  1232480  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946384.89
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946384.94
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946384.96
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> 
+=== clocks 1797946385.01
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 119 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks fixed 1797946385.02
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 119 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946387.05
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        17         0         96
+  lru                     32        32        26         0         32
+  lfu                     32        64        36         0         96
+  arc                    480       512       481       448        512
+  slm                    704       736       692       640        736
+  xgboost               6176      6496      6203      5984       6496
+  mlp                 147488    151360    147750    147072     151712
+  cacheus             154208    156896    154542    153280     161376
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1216000 ns   p99  1232384 ns   min  1213696   max  1234784  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946387.10
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946387.16
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946387.22
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== clocks 1797946387.23
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 120 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks auto 1797946387.27
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high, about to be lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 120 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946389.30
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        17         0         96
+  lru                     32        32        24         0         64
+  lfu                     32        96        34         0         96
+  arc                    480       512       482       448        512
+  slm                    704       736       692       640        736
+  xgboost               6144      6464      6205      6016       6496
+  mlp                 147008    150848    147298    146368     154816
+  cacheus             153920    156864    154230    153056     160384
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1219264 ns   p99  1317248 ns   min  1216736   max  1360192  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946389.35
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 2656 ns
+    Mean: 164 ns (n=1000)
+    Round trip (two switches): 328 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946389.36
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 256 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946389.41
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks 1797946389.42
+clocks
+  mode       auto, 2 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 121 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks auto 1797946389.47
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 121 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946391.50
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        18         0        128
+  lru                     32        64        26         0         64
+  lfu                     32        64        36         0         96
+  arc                    480       512       483       448        512
+  slm                    704       768       708       672        768
+  xgboost               6176      6496      6207      5984       6496
+  mlp                 147072    151488    147381    146368     154720
+  cacheus             153792    157056    154048    153088     159680
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1246560 ns   p99  1294880 ns   min  1215200   max  1308704  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946391.55
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 2784 ns
+    Mean: 164 ns (n=1000)
+    Round trip (two switches): 328 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946391.56
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946391.61
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks 1797946391.62
+clocks
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 123 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks fixed 1797946391.67
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 123 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946393.69
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        16         0         96
+  lru                     32        32        25         0         64
+  lfu                     32        64        32         0         64
+  arc                    480       512       482       448        512
+  slm                    704       768       710       672        768
+  xgboost               6176      6464      6201      5984       6496
+  mlp                 147488    149984    147774    146848     152736
+  cacheus             153824    158336    154052    153088     159872
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1215648 ns   p99  1222944 ns   min  1213664   max  1232352  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946393.74
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946393.80
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946393.81
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks 1797946393.81
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 124 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks fixed 1797946393.86
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 124 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946395.88
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        17         0        128
+  lru                     32        64        24         0         64
+  lfu                     32        64        34         0         64
+  arc                    480       512       481       448        512
+  slm                    704       768       707       672        768
+  xgboost               6176      6496      6198      5984       6528
+  mlp                 146976    149408    147219    146336     153216
+  cacheus             153664    155936    153858    152512     158944
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1215008 ns   p99  1222368 ns   min  1213696   max  1230624  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946395.93
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946395.94
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 160 ns (n=1000)
+    Round trip (two switches): 320 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946395.99
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== clocks 1797946396.00
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 125 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks auto 1797946396.05
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high, about to be lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 125 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== bench eviction-decide --cands 16 --iters 200 1797946398.07
+bench eviction-decide --cands 16 --iters 200
+
+Eviction decision cost vs fault cost — 16 candidates, 200 decisions per policy, 1000 warm-up
+  policy              p50 ns    p99 ns   mean ns    min ns     max ns
+  first_candidate         32        32        16         0        128
+  lru                     32        64        24         0         64
+  lfu                     32        64        34         0         64
+  arc                    480       512       483       448        512
+  slm                    704       768       706       640        768
+  xgboost               6176      6496      6205      5984       6560
+  mlp                 147072    150048    147254    146144     152704
+  cacheus             153792    156192    154036    152960     159584
+  (each sample includes one clock read pair: median 32 ns)
+  fill 2 MB: copy from RAM           p50  1219360 ns   p99  1257664 ns   min  1213696   max  1269792  (n=32)
+Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decision) / (fill ns) faults per decision.
+slmos> 
+=== bench context 1 1000 1797946398.12
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 163 ns (n=1000)
+    Round trip (two switches): 326 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946398.13
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== bench context 1 1000 1797946398.18
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 1760 ns
+    Mean: 166 ns (n=1000)
+    Round trip (two switches): 332 ns
+    Result: ok
+slmos> 
+=== clocks 1797946398.19
+clocks
+  mode       auto, 2 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 126 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== clocks auto 1797946398.24
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 11 since boot, 0 failed raises, 0 failed restores
+  cpu        1728 1728 1728 1728 1728 1728 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 126 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
