@@ -1,0 +1,54 @@
+===== 2026-12-22T18:38:39Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=1  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 610 ms
+slmos> 
+===== end (299 B, 0.6 s, prompt)
+===== 2026-12-22T18:38:39Z cmd: slm gpu opcheck 1
+slm gpu opcheck 1
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 43.3 s, prompt)
+===== 2026-12-22T18:39:23Z cmd: slm outcheck 1
+slm outcheck 1
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 12877 us/token
+slmos> 
+===== end (180 B, 7.4 s, prompt)
+===== 2026-12-22T18:39:30Z cmd: slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 1 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (242 B, 0.2 s, prompt)
+===== 2026-12-22T18:39:30Z cmd: slm prompt 0 --raw --max 32 "Explain how virtual memory works."
+slm prompt 0 --raw --max 32 "Explain how virtual memory works."
+ Explain how the CPU can use virtual memory to improve performance.
+
+## Step 1: Understanding Virtual Memory
+Virtual memory is a memory management technique that allows a computer
+[slm] ttft=33 ms  decode=74.449 tok/s  total=450 ms tokens=32 bytes=179 stop=max
+slmos> 
+===== end (338 B, 0.5 s, prompt)
+===== 2026-12-22T18:39:31Z cmd: slm gpu profile 0
+slm gpu profile 0
+slmos> 
+===== end (26 B, 0.1 s, prompt)
+===== 2026-12-22T18:39:31Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-22T18:39:31Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 128 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (245 B, 0.0 s, prompt)
+===== 2026-12-22T18:39:31Z cmd: thermal
+thermal
+thermal (C): cpu=47.8 gpu=50.0 soc0=47.6 soc1=46.8 soc2=47.8 tj=50.0
+slmos> 
+===== end (86 B, 0.0 s, prompt)

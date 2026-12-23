@@ -114,7 +114,7 @@ check "x86-64 run goes to the verdict with pass code 1" \
 check "ARM64 run goes to the verdict with pass code 0" \
     [ "$(line_count "${tab}bash scripts/test-verdict.sh \$\$? 0 \$(TEST_OUTPUT) \$(TEST_TIMEOUT)")" = 1 ]
 check "make does not ignore either run's exit status" \
-    [ "$(line_count "${tab}@\$(QEMU_GUARD) timeout \$(TEST_TIMEOUT) \$(QEMU) \\")" = 2 ]
+    [ "$(grep -xF -A1 "${tab}@\$(QEMU_SLOT); \\" "$mk" | grep -cxF "${tab}\$(QEMU_GUARD) timeout \$(TEST_TIMEOUT) \$(QEMU) \\")" = 2 ]
 check "the output goes to the verdict's file, nothing between the two" \
     [ "$(grep -xF -A1 "${tab}${tab}> \$(TEST_OUTPUT) 2>&1; \\" "$mk" | grep -c "^${tab}bash scripts/test-verdict.sh ")" = 2 ]
 check "no other PASSED verdict left in the Makefile" \
