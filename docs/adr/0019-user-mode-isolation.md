@@ -381,12 +381,19 @@ nothing a user sees; (d) is the visible step.
   ([which lines decide](../benchmarks.md#user-mode-system-call-and-round-trip-ubench)).
 - *Stop rule.* If a system call costs over 0.6 µs or a same-CPU round trip between
   processes over 4 µs, the tables in this ADR are redone before stage 2. Measured on
-  2026-12-23, the slowest figures are 0.374 µs and 3.57 µs, both on the Pi 5: the rule is
-  **not hit** ([Cost basis](#cost-basis)). That is decided on a model of stage 1's calls,
-  because the calls do not exist yet: the real ones are measured against the same limits
-  before stage 2. The Jetson was measured at `clocks fixed` (CPU 1728 MHz, EMC 3199 MHz).
-  It has not been measured at its idle clocks (730 and 204 MHz), where it will be slower
-  and the 256-byte round trip could exceed 4 µs.
+  2026-12-23 with the Jetson at `clocks fixed` (CPU 1728 MHz, EMC 3199 MHz), the slowest
+  figures are 0.374 µs and 3.57 µs, both on the Pi 5; the Jetson's slowest same-CPU
+  round trip is 2.12 µs. On these figures the rule counts as **not hit** (owner's decision, 2026-12-23;
+  [Cost basis](#cost-basis)). Two limits of that:
+  - It is decided on a model of stage 1's calls, because the calls do not exist yet. The
+    real ones are measured against the same limits before stage 2.
+  - **It does not hold at the Jetson's idle clocks** (CPU 729 MHz, EMC 204 MHz). There the
+    same-CPU round trip with 256 bytes takes 5.06 µs, over the limit; 8 and 64 bytes
+    (3.33 and 3.70 µs) and the system call (0.42 µs) are within it (one run on one boot).
+    The clock governor raises the CPU clock when a CPU is busy, which means at least 90 %
+    loaded for 500 ms, so 0.5 to 1 s after the work starts. It did not raise it during this
+    run, which took under a second. A short burst, or work that leaves the CPU partly
+    idle, therefore runs at the slower speed.
 
 **Stage 2: CPU inference in a model process** ([#1674](https://github.com/SLM-OS/SLM-Operating-System/issues/1674), not started). The runtime splits
 into a kernel part (policies, model memory, router) and an inference crate (GGUF,
@@ -540,7 +547,9 @@ The planning value for one system call is 0.4 µs, and for a round trip of 256 b
 3.6 µs on one CPU and 5.6 µs across CPUs, by the same rule. The first version planned
 with estimates of 0.35, 2 and 4 µs, all of which the Pi 5 exceeds; every figure derived
 from them has been recalculated. At `clocks fixed` the Jetson is faster than the planning
-values; at its idle clocks it has not been measured.
+values. At its idle clocks (one run) a system call takes about the planning value, 0.40 to
+0.42 µs, but round trips take longer: 3.70 µs on one CPU and 6.74 µs across CPUs for 64
+bytes, 5.06 and 8.22 µs for 256 bytes. Costs derived from round trips do not hold there.
 
 The measured figures are means of 5 cold boots on jetson-nano-1 at fixed clocks and on
 pi-5-2 at its idle clock ([method and results](../benchmarks.md#user-mode-system-call-and-round-trip-ubench),

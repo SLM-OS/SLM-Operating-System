@@ -266,18 +266,31 @@ with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
 | Round trip, one CPU, 8 / 64 / 256 bytes | 1.39 / 1.55 / 2.12 µs | 2.32 / 2.62 / 3.57 µs | 4 µs |
 | Round trip, two CPUs, 8 / 64 / 256 bytes | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs | none |
 
-**Verdict: stage 1's stop rule is not hit.** Every deciding figure is within its
-limit on both boards. The tightest is the Pi 5's round trip with 256 bytes. It has
-0.43 µs left, about 0.14 µs for each of its three system calls, and the steps
-listed next still have to fit into that.
+**Verdict: stage 1's stop rule is not hit, with the Jetson at `clocks fixed`.** Every
+deciding figure is then within its limit on both boards. At the Jetson's idle clocks
+one is not (below). The tightest of the figures that count is the Pi 5's round trip
+with 256 bytes. It has 0.43 µs left, about 0.14 µs for each of its three system calls,
+and the steps listed next still have to fit into that.
 
-The verdict has two conditions:
+The verdict is decided on a model of stage 1's calls, which do not exist yet. The real
+calls are measured against the same limits before stage 2.
 
-- It is decided on a model of stage 1's calls, which do not exist yet. The real calls
-  are measured against the same limits before stage 2.
-- The Jetson was measured at `clocks fixed` (CPU 1728 MHz, EMC 3199 MHz). It has not
-  been measured at its idle clocks (CPU 730 MHz, EMC 204 MHz), where it will be slower
-  and the 256-byte round trip could exceed 4 µs.
+**At the Jetson's idle clocks the limit does not hold for 256 bytes.** One run on one
+boot, in `auto` mode at CPU 729 MHz and EMC 204 MHz ([captures](evidence/user-bench-1673/README.md#one-run-at-the-jetsons-idle-clocks)):
+
+| Figure | Idle clocks | Limit | |
+|---|---|---|---|
+| System call, 16 / 256 bytes | 0.396 / 0.417 µs | 0.6 µs | within |
+| Round trip, one CPU, 8 / 64 bytes | 3.33 / 3.70 µs | 4 µs | within |
+| Round trip, one CPU, 256 bytes | **5.06 µs** | 4 µs | **over** |
+| Round trip, two CPUs, 8 / 64 / 256 bytes | 6.09 / 6.74 / 8.22 µs | none | |
+
+The verdict stands on the `clocks fixed` figures by the project owner's decision
+(2026-12-23). The clock governor raises the CPU clock when a CPU is busy: at least
+90 % loaded for 500 ms, so 0.5 to 1 s after the work starts
+([clocks](shell.md#clocks-jetson)). It did not raise it during this run, which took
+under a second. A short burst, or work that leaves the CPU partly idle, therefore
+runs at the slower speed.
 
 **What the hardened calls leave out.** Stage 1's calls will do more, so the
 figures are a lower bound:
