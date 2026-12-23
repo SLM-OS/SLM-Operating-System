@@ -232,6 +232,9 @@ void cpu_boost_set_period_for_test(uint32_t ms);
 /* Kill the governor, remove the backend and clear every counter. Makes no
  * clock call. Returns false if the governor did not go away. */
 bool cpu_boost_reset_for_test(void);
+/* How many busy periods began since the last reset, and a bit in `last_cpus` for
+ * each CPU that was busy when the last one did. */
+uint32_t cpu_boost_busy_starts_for_test(uint32_t *last_cpus);
 /* One look at `cpu` at the time `now`, as the governor makes it when a CPU was
  * busy (`was_busy`) or none was: whether it is busy. Only without a governor. */
 bool cpu_boost_watch_for_test(uint32_t cpu, uint64_t now, bool was_busy);

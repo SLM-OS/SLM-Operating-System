@@ -949,6 +949,76 @@ int littlefs_stat_path(struct lfs_mount *mnt, const char *path,
     return err;
 }
 
+/* The next name in path that lfs_dir_find() would look up, with its length in
+ * *len: 0 at the end. It must skip what lfs_dir_find() skips: slashes, ".",
+ * and a name that a later ".." cancels. */
+static const char *path_next_name(const char *path, size_t *len)
+{
+    for (;;) {
+        path += strspn(path, "/");
+        *len = strcspn(path, "/");
+        if ((*len == 1 && path[0] == '.') ||
+            (*len == 2 && path[0] == '.' && path[1] == '.')) {
+            path += *len;
+            continue;
+        }
+
+        const char *rest = path + *len;
+        int depth = 1;
+        while (depth > 0) {
+            rest += strspn(rest, "/");
+            const size_t n = strcspn(rest, "/");
+            if (n == 0) {
+                return path;
+            }
+            depth += (n == 2 && rest[0] == '.' && rest[1] == '.') ? -1 : 1;
+            rest += n;
+        }
+        path = rest;
+    }
+}
+
+/* True when path names something below dir, however the two are spelled.
+ * LittleFS has no links, so the names decide it. */
+static bool path_is_below(const char *path, const char *dir)
+{
+    for (;;) {
+        size_t path_len;
+        size_t dir_len;
+        path = path_next_name(path, &path_len);
+        dir = path_next_name(dir, &dir_len);
+        if (dir_len == 0) {
+            return path_len != 0;
+        }
+        if (path_len != dir_len || strncmp(path, dir, dir_len) != 0) {
+            return false;
+        }
+        path += path_len;
+        dir += dir_len;
+    }
+}
+
+/* lfs_rename() does not check for a directory moved into itself: it returns 0
+ * and the directory is no longer reachable from the root (#1690). */
+static int rename_locked(struct lfs_mount *mnt,
+                         const char *oldpath, const char *newpath)
+{
+    if (mnt->frozen) {
+        return LITTLEFS_ERR_FROZEN;
+    }
+    if (path_is_below(newpath, oldpath)) {
+        struct lfs_info info;
+        const int err = lfs_stat(&mnt->lfs, oldpath, &info);
+        if (err) {
+            return err;
+        }
+        if (info.type == LFS_TYPE_DIR) {
+            return LFS_ERR_INVAL;
+        }
+    }
+    return lfs_rename(&mnt->lfs, oldpath, newpath);
+}
+
 int littlefs_rename(struct lfs_mount *mnt,
                     const char *oldpath, const char *newpath)
 {
@@ -959,8 +1029,7 @@ int littlefs_rename(struct lfs_mount *mnt,
     if (!mnt_lock(mnt)) {
         return LFS_ERR_INVAL;
     }
-    int err = mnt->frozen ? LITTLEFS_ERR_FROZEN
-            : lfs_rename(&mnt->lfs, oldpath, newpath);
+    int err = rename_locked(mnt, oldpath, newpath);
     mnt_unlock(mnt);
 
     return err;

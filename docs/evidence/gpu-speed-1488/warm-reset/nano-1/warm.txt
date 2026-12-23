@@ -1,0 +1,683 @@
+===== 2026-12-23T07:45:27.062Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223021823, sha 2f58a9ae)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end 2026-12-23T07:45:27.064Z
+===== 2026-12-23T07:45:27.064Z cmd: clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T07:45:27.115Z
+===== 2026-12-23T07:45:27.115Z cmd: clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1727 1728 1728 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T07:45:27.165Z
+===== 2026-12-23T07:45:27.169Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80be9680 val[0]=0x387
+    0       903    100038   98530        45901
+    1       922      1874      40        44624
+    2       922      1874      38        44625
+    3       922      1871      33        44624
+    4       922      1871      30        44626
+    5       921      1901      74        44634
+  timer_handler_count: 5490
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at 1728 1728 1727 1728 1727 1728 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0     98294         8        12    491409         0
+    1      1864         2         5      9033         0
+    2      1864         3        11      9124         0
+    3      1862         1        11      9237         0
+    4      1861         2        16      9275         0
+    5      1866         2        17      9295         0
+  CPU 0 TTBR0: 0x80bb7000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end 2026-12-23T07:45:27.226Z
+===== 2026-12-23T07:45:27.226Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 350 ms
+slmos> 
+===== end 2026-12-23T07:45:27.592Z
+===== 2026-12-23T07:45:27.593Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end 2026-12-23T07:45:27.775Z
+===== 2026-12-23T07:45:27.775Z cmd: clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 4 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   43 0 0 0 0 2 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1728 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T07:45:27.821Z
+===== 2026-12-23T07:45:27.821Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:45:27.822Z
+===== 2026-12-23T07:45:27.822Z cmd: thermal
+thermal
+thermal (C): cpu=48.5 gpu=48.7 soc0=47.5 soc1=47.0 soc2=46.7 tj=48.7
+slmos> 
+===== end 2026-12-23T07:45:27.825Z
+===== 2026-12-23T07:45:27.825Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=56 ms  decode=60.895 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:45:32.080Z
+===== 2026-12-23T07:45:32.080Z cmd: thermal
+thermal
+thermal (C): cpu=51.6 gpu=53.2 soc0=49.5 soc1=48.4 soc2=49.7 tj=53.2
+slmos> 
+===== end 2026-12-23T07:45:32.090Z
+===== 2026-12-23T07:45:32.096Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:45:32.100Z
+===== 2026-12-23T07:45:32.100Z cmd: thermal
+thermal
+thermal (C): cpu=51.1 gpu=52.8 soc0=49.6 soc1=48.5 soc2=49.6 tj=52.8
+slmos> 
+===== end 2026-12-23T07:45:32.103Z
+===== 2026-12-23T07:45:32.103Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.891 tok/s  total=4243 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:45:36.364Z
+===== 2026-12-23T07:45:36.364Z cmd: thermal
+thermal
+thermal (C): cpu=52.6 gpu=54.1 soc0=50.9 soc1=49.5 soc2=51.0 tj=54.1
+slmos> 
+===== end 2026-12-23T07:45:36.367Z
+===== 2026-12-23T07:45:36.367Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:45:36.370Z
+===== 2026-12-23T07:45:36.370Z cmd: thermal
+thermal
+thermal (C): cpu=52.2 gpu=54.0 soc0=50.8 soc1=49.6 soc2=50.9 tj=54.0
+slmos> 
+===== end 2026-12-23T07:45:36.373Z
+===== 2026-12-23T07:45:36.373Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.884 tok/s  total=4243 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:45:40.620Z
+===== 2026-12-23T07:45:40.620Z cmd: thermal
+thermal
+thermal (C): cpu=53.6 gpu=56.1 soc0=51.9 soc1=50.5 soc2=52.1 tj=56.1
+slmos> 
+===== end 2026-12-23T07:45:40.623Z
+===== 2026-12-23T07:45:40.623Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:45:40.625Z
+===== 2026-12-23T07:45:40.625Z cmd: thermal
+thermal
+thermal (C): cpu=53.9 gpu=55.6 soc0=51.9 soc1=50.5 soc2=52.2 tj=55.6
+slmos> 
+===== end 2026-12-23T07:45:40.627Z
+===== 2026-12-23T07:45:40.627Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.883 tok/s  total=4243 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:45:44.880Z
+===== 2026-12-23T07:45:44.880Z cmd: thermal
+thermal
+thermal (C): cpu=54.6 gpu=56.9 soc0=53.0 soc1=51.5 soc2=53.1 tj=56.9
+slmos> 
+===== end 2026-12-23T07:45:44.882Z
+===== 2026-12-23T07:45:44.882Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:45:44.885Z
+===== 2026-12-23T07:45:44.885Z cmd: thermal
+thermal
+thermal (C): cpu=54.6 gpu=56.5 soc0=52.8 soc1=51.5 soc2=53.0 tj=56.5
+slmos> 
+===== end 2026-12-23T07:45:44.890Z
+===== 2026-12-23T07:45:44.890Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.885 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:45:49.151Z
+===== 2026-12-23T07:45:49.151Z cmd: thermal
+thermal
+thermal (C): cpu=55.3 gpu=57.6 soc0=54.0 soc1=52.3 soc2=54.0 tj=57.6
+slmos> 
+===== end 2026-12-23T07:45:49.154Z
+===== 2026-12-23T07:45:49.156Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:45:49.159Z
+===== 2026-12-23T07:45:49.159Z cmd: thermal
+thermal
+thermal (C): cpu=55.4 gpu=57.3 soc0=53.8 soc1=52.6 soc2=54.0 tj=57.3
+slmos> 
+===== end 2026-12-23T07:45:49.164Z
+===== 2026-12-23T07:45:49.164Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.881 tok/s  total=4243 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:45:53.423Z
+===== 2026-12-23T07:45:53.423Z cmd: thermal
+thermal
+thermal (C): cpu=56.0 gpu=58.2 soc0=54.8 soc1=53.2 soc2=54.8 tj=58.2
+slmos> 
+===== end 2026-12-23T07:45:53.429Z
+===== 2026-12-23T07:45:53.433Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:45:53.437Z
+===== 2026-12-23T07:45:53.437Z cmd: thermal
+thermal
+thermal (C): cpu=56.0 gpu=58.1 soc0=54.8 soc1=53.5 soc2=54.7 tj=57.8
+slmos> 
+===== end 2026-12-23T07:45:53.440Z
+===== 2026-12-23T07:45:53.440Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.880 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:45:57.693Z
+===== 2026-12-23T07:45:57.693Z cmd: thermal
+thermal
+thermal (C): cpu=56.9 gpu=59.2 soc0=55.5 soc1=54.3 soc2=55.6 tj=59.3
+slmos> 
+===== end 2026-12-23T07:45:57.696Z
+===== 2026-12-23T07:45:57.697Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:45:57.700Z
+===== 2026-12-23T07:45:57.700Z cmd: thermal
+thermal
+thermal (C): cpu=57.0 gpu=58.9 soc0=55.4 soc1=54.1 soc2=55.7 tj=58.9
+slmos> 
+===== end 2026-12-23T07:45:57.703Z
+===== 2026-12-23T07:45:57.703Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.887 tok/s  total=4243 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:46:01.953Z
+===== 2026-12-23T07:46:01.953Z cmd: thermal
+thermal
+thermal (C): cpu=57.6 gpu=59.9 soc0=56.3 soc1=54.8 soc2=56.5 tj=59.9
+slmos> 
+===== end 2026-12-23T07:46:01.963Z
+===== 2026-12-23T07:46:01.963Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:46:01.965Z
+===== 2026-12-23T07:46:01.965Z cmd: thermal
+thermal
+thermal (C): cpu=57.5 gpu=59.8 soc0=56.2 soc1=55.0 soc2=56.3 tj=59.8
+slmos> 
+===== end 2026-12-23T07:46:01.966Z
+===== 2026-12-23T07:46:01.967Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.876 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:46:06.218Z
+===== 2026-12-23T07:46:06.218Z cmd: thermal
+thermal
+thermal (C): cpu=58.5 gpu=60.9 soc0=56.9 soc1=55.6 soc2=57.1 tj=60.9
+slmos> 
+===== end 2026-12-23T07:46:06.223Z
+===== 2026-12-23T07:46:06.223Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:46:06.228Z
+===== 2026-12-23T07:46:06.228Z cmd: thermal
+thermal
+thermal (C): cpu=58.3 gpu=60.1 soc0=57.1 soc1=55.5 soc2=57.0 tj=60.1
+slmos> 
+===== end 2026-12-23T07:46:06.231Z
+===== 2026-12-23T07:46:06.232Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.874 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:46:10.520Z
+===== 2026-12-23T07:46:10.520Z cmd: thermal
+thermal
+thermal (C): cpu=58.7 gpu=60.3 soc0=57.5 soc1=56.4 soc2=57.5 tj=60.3
+slmos> 
+===== end 2026-12-23T07:46:10.540Z
+===== 2026-12-23T07:46:10.540Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:46:10.544Z
+===== 2026-12-23T07:46:10.544Z cmd: thermal
+thermal
+thermal (C): cpu=58.7 gpu=60.5 soc0=57.6 soc1=56.1 soc2=57.5 tj=60.5
+slmos> 
+===== end 2026-12-23T07:46:10.546Z
+===== 2026-12-23T07:46:10.546Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.872 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:46:14.804Z
+===== 2026-12-23T07:46:14.804Z cmd: thermal
+thermal
+thermal (C): cpu=59.4 gpu=62.0 soc0=58.0 soc1=56.8 soc2=58.2 tj=62.0
+slmos> 
+===== end 2026-12-23T07:46:14.810Z
+===== 2026-12-23T07:46:14.811Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:46:14.812Z
+===== 2026-12-23T07:46:14.812Z cmd: thermal
+thermal
+thermal (C): cpu=59.2 gpu=61.7 soc0=58.1 soc1=57.0 soc2=58.2 tj=61.7
+slmos> 
+===== end 2026-12-23T07:46:14.815Z
+===== 2026-12-23T07:46:14.816Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.869 tok/s  total=4245 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:46:19.076Z
+===== 2026-12-23T07:46:19.076Z cmd: thermal
+thermal
+thermal (C): cpu=59.9 gpu=62.0 soc0=58.5 soc1=57.2 soc2=58.7 tj=62.0
+slmos> 
+===== end 2026-12-23T07:46:19.122Z
+===== 2026-12-23T07:46:19.123Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:46:19.137Z
+===== 2026-12-23T07:46:19.137Z cmd: thermal
+thermal
+thermal (C): cpu=59.9 gpu=61.2 soc0=58.6 soc1=57.3 soc2=58.6 tj=61.2
+slmos> 
+===== end 2026-12-23T07:46:19.141Z
+===== 2026-12-23T07:46:19.141Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.869 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:46:23.399Z
+===== 2026-12-23T07:46:23.399Z cmd: thermal
+thermal
+thermal (C): cpu=60.5 gpu=62.7 soc0=59.1 soc1=57.9 soc2=59.4 tj=62.7
+slmos> 
+===== end 2026-12-23T07:46:23.402Z
+===== 2026-12-23T07:46:23.402Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:46:23.404Z
+===== 2026-12-23T07:46:23.404Z cmd: thermal
+thermal
+thermal (C): cpu=60.3 gpu=62.4 soc0=59.2 soc1=57.8 soc2=59.1 tj=62.4
+slmos> 
+===== end 2026-12-23T07:46:23.406Z
+===== 2026-12-23T07:46:23.407Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.867 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:46:27.671Z
+===== 2026-12-23T07:46:27.671Z cmd: thermal
+thermal
+thermal (C): cpu=60.6 gpu=62.6 soc0=59.5 soc1=58.3 soc2=59.7 tj=62.6
+slmos> 
+===== end 2026-12-23T07:46:27.674Z
+===== 2026-12-23T07:46:27.674Z cmd: slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+===== end 2026-12-23T07:46:27.678Z
+===== 2026-12-23T07:46:27.678Z cmd: thermal
+thermal
+thermal (C): cpu=61.0 gpu=62.4 soc0=59.7 soc1=58.2 soc2=59.6 tj=62.4
+slmos> 
+===== end 2026-12-23T07:46:27.681Z
+===== 2026-12-23T07:46:27.681Z cmd: @prompt:p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by checking the page tables to see if the page is present in physical memory.
+
+2. If the page is not present in physical memory, the hardware generates an exception. This exception is typically an "page fault" exception, which is a type of hardware interrupt.
+
+3. The hardware generates the exception and passes it to the kernel. The kernel is responsible for handling the exception and managing the virtual memory.
+
+4. The kernel uses the hardware's information to determine which page is missing from physical memory. It then generates a new page fault interrupt to the hardware.
+
+5. The hardware generates the new page fault interrupt and passes it to the kernel.
+[slm] ttft=55 ms  decode=60.868 tok/s  total=4244 ms tokens=256 bytes=1376 stop=max
+slmos> 
+===== end 2026-12-23T07:46:31.938Z
+===== 2026-12-23T07:46:31.938Z cmd: thermal
+thermal
+thermal (C): cpu=61.3 gpu=63.3 soc0=60.2 soc1=58.7 soc2=60.1 tj=63.3
+slmos> 
+===== end 2026-12-23T07:46:31.945Z
+===== 2026-12-23T07:46:31.945Z cmd: clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 19 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 102 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T07:46:32.004Z
+===== 2026-12-23T07:46:32.005Z cmd: slm stats 0 --gpu
+slm stats 0 --gpu
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 55 ms
+  prefill  : 64 tokens, 46 ms, 1374.2 tok/s
+  decode   : 256 tokens, 4189 ms total, 60.8 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 1184 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  clocks   : EMC 3199 MHz, GPC 1020 MHz
+  op tiers :
+    embed          1  tier-2 SIMT
+    rmsnorm       57  tier-2 SIMT
+    matmul-attn  112  tier-1 HMMA
+    rope          56  tier-2 SIMT
+    gqa           28  tier-1 HMMA
+    matmul-mlp    84  tier-1 HMMA
+    swiglu        28  tier-2 SIMT
+    add           56  tier-2 SIMT
+    lm_head        1  tier-1 HMMA
+  launches : 423 per token, 310 barriers, 310 timestamps with --profile
+  dram est : 934 MB weights + 8 MB KV per token (plan, before L2)
+  dram bw  : decode 60.1 GB/s = 58.78 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 41.55 %: met
+  gpu busy : decode 3995.30 ms over 255 steps (decode wall 4189 ms), prefill 46.06 ms over 1 steps
+             last step 15.82 ms; evict 50 us per step
+  tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
+    mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
+    tensor-core share of matmul+GQA MACs (derived): 100.00 %
+    SM tensor-pipe counter: n/a (not read: signal selects are not public)
+    embed       n/a (tier-2 SIMT)
+    rmsnorm     n/a (tier-2 SIMT)
+    rope        n/a (tier-2 SIMT)
+    swiglu      n/a (tier-2 SIMT)
+    add         n/a (tier-2 SIMT)
+  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
+  threads  : 1(not used by the GPU program)
+slmos> 
+===== end 2026-12-23T07:46:32.063Z
+===== 2026-12-23T07:46:32.063Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15559 us/token
+slmos> 
+===== end 2026-12-23T07:46:40.680Z
+===== 2026-12-23T07:46:40.680Z cmd: clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 20 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 107 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end 2026-12-23T07:46:40.728Z

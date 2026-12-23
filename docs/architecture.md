@@ -21,18 +21,21 @@ and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU
 that SLM-OS brings up itself.
 
 **Measured results** (`docs/results.md`, campaign of 2026-12-06/07 at
-`602a5e55`, jetson-nano-1 and pi-5-2). On the Jetson, the GPU program decodes
-Qwen2.5-1.5B Q4_K_M at 53.92 tok/s, 16-19 % faster than llama.cpp CUDA and
-Ollama under JetPack 6.2.1 on the same board at identical clocks; its time to
-first token is 1.45 times llama.cpp's at a 64-token prompt and about 2.1 times
-at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs (Llama's
-RoPE pairing was fixed in #1431). The CPU forward pass is
+`602a5e55`, jetson-nano-1 and pi-5-2; the GPU speeds are from jetson-nano-2,
+2026-12-22/23, at `2f58a9ae`). On the Jetson, the GPU program decodes
+Qwen2.5-1.5B Q4_K_M at 62.63 tok/s and Llama-3.2-1B at 80.08 after a short
+prompt, 39 % and 19 % faster than llama.cpp CUDA under JetPack 6.2.1 on the same
+board at identical clocks, and it keeps 34-35 % and 19 % over llama.cpp and
+Ollama after 2048 tokens. Its first token is slower than llama.cpp's: by 38-40 %
+on Qwen and 12-14 % on Llama at 512 and 2048 prompt tokens. Its energy per token,
+from the same boots at the wall plug, is 14.5 % (Qwen) and 7.4 % (Llama) below
+llama.cpp's. The CPU forward pass is
 slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and two were 1.49 times as fast as one on `main` on [a Pi 5, five boots each](evidence/cpu-par-1170/speed-pi-5-2/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
-an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-22 (UTC),
-after the power fixes of #1543, SLM-OS uses about as much energy per token as
-llama.cpp and Ollama on the Jetson at matched clocks and idles 0.6 W below
-Linux there, but 2.1 W above Linux in the board's default 25W mode. On the Pi 5
+an SD card) and 13.65 s on the Pi 5. With the clock governor (#39) lowering its clocks, it idles at 6.6 W at the wall
+plug, 1.2 W below Linux in the board's default 25W mode, and on Qwen uses 12-13 %
+less energy per token than llama.cpp and Ollama in that mode too (jetson-nano-1,
+2026-12-23 UTC, at `af7d7d1a`). On the Pi 5
 it idles 0.3 W higher than Pi OS (2026-12-15).
 
 ```
@@ -546,8 +549,8 @@ build with lockdep on (above). At `602a5e55` the ARM64 suite held 119 suites
 and 2,870 tests, x86-64 76 suites and 1,771 tests (`docs/results.md`). CI is
 a GitHub Actions workflow on pull requests to `main`, nightly and by hand
 (#1251): its build cells build every platform × option and only report, and
-its `qemu-test` job runs `make test` (QEMU ARM64, default, `NET_SSHD=ON` and
-`STEAL_RACES=ON`; QEMU x86-64 since #1616), where a test failure fails the run (#1375); `test-sched-wake` gates the
+its `qemu-test` job runs `make test` (QEMU ARM64, default, `NET_SSHD=ON`,
+`STEAL_RACES=ON` and, since #1702, `AI_SCHED=ON WORK_STEALING=ON`; QEMU x86-64 since #1616), where a test failure fails the run (#1375); `test-sched-wake` gates the
 forced cross-CPU wake tests the same way (#1396). The fuller local sweep is `/ci`
 (`.claude/commands/ci.md`). Hardware verification stays in lab sessions,
 through labctl. The test kernel takes a test filter and a
