@@ -3119,25 +3119,24 @@ static void test_busy_cpu_clock_modes(void)
     teardown_busy();
 }
 
-/* `clocks` while CPU 2 is busy; returns the load it printed for that CPU. A CPU
- * that took fewer than two ticks in a window is not measured (`-`) and so not
- * busy, and a loaded host does that to a virtual CPU: then look again. */
+/* `clocks` while CPU 2 is busy; returns the load it printed for that CPU, 0 for
+ * none. Looks again while that is under 90 %: the CPU's last idle wait counts in
+ * the window it ends in, which can then show less and still be busy, and a CPU
+ * that took fewer than two ticks in a window, as on a loaded host, is not
+ * measured (`-`). */
 static uint32_t run_clocks_busy(const uint32_t rates[3])
 {
     uint32_t load2 = 0;
-    bool measured = false;
-    for (uint32_t i = 0; i < 100u && !measured && wait_rates(rates); i++) {
+    for (uint32_t i = 0; i < 100u && load2 < 90u && wait_rates(rates); i++) {
         quiet_sleep_ms(20);
         (void)run_clocks(NULL, NULL);
         /* The third number; the first is CPU 0, this test's own. */
         const char *load_line = strstr(clocks_out, "  cpu load   ");
         uint32_t spaces = 0;
-        measured = true;
+        load2 = 0;
         for (const char *p = load_line; p != NULL && *p != '\0' && *p != '%'; p++) {
             spaces += *p == ' ' ? 1u : 0u;      /* it follows the 8th */
-            if (spaces == 8u && *p == '-') {
-                measured = false;
-            } else if (spaces == 8u && *p >= '0' && *p <= '9') {
+            if (spaces == 8u && *p >= '0' && *p <= '9') {
                 load2 = load2 * 10u + (uint32_t)(*p - '0');
             }
         }
