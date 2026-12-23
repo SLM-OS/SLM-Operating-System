@@ -25,6 +25,7 @@
 #include "unity.h"
 #include "../include/shell.h"
 #include "../include/shell_io_tcp.h"
+#include "../include/shell_session.h"
 #include "../include/tcp_shell_server.h"
 #include "../include/net.h"          /* net_shell_init */
 
@@ -227,6 +228,45 @@ static void test_kick_only_closed_slot_returns_false(void)
                               "kick reported success for a closed session (#1668)");
 }
 
+/* A new slot before shell_io_tcp_attach_session: open, but without an id.
+ * It is the slot KICK_ID had last. */
+static void test_kick_does_not_find_a_slot_without_an_id(void)
+{
+    struct shell_io *former = shell_io_tcp_test_open(KICK_ID);
+    TEST_ASSERT_NOT_NULL(former);
+    shell_io_tcp_test_free(former);
+
+    struct shell_io *io = shell_io_tcp_test_open(TCP_SHELL_NO_SESSION_ID);
+    TEST_ASSERT_NOT_NULL(io);
+    struct shell_session *s = shell_session_alloc();
+    bool by_former_id = shell_io_tcp_kick(KICK_ID);
+    bool by_zero = shell_io_tcp_kick(0u);
+    bool by_no_id = shell_io_tcp_kick(TCP_SHELL_NO_SESSION_ID);
+    uint32_t listed = open_sessions_with_id(KICK_ID) + open_sessions_with_id(0u) +
+                      open_sessions_with_id(TCP_SHELL_NO_SESSION_ID);
+    uint32_t listed_attached = 0;
+    bool by_own_id = false;
+    if (s) {
+        shell_io_tcp_attach_session(io, s);
+        listed_attached = open_sessions_with_id(s->id);
+        by_own_id = shell_io_tcp_kick(s->id);
+        shell_io_tcp_attach_session(io, NULL);
+        shell_session_free(s);
+    }
+    shell_io_tcp_test_free(io);
+
+    TEST_ASSERT_TRUE_MESSAGE(io == former, "the test did not reuse the slot");
+    TEST_ASSERT_NOT_NULL(s);
+    TEST_ASSERT_FALSE_MESSAGE(by_former_id,
+                              "a kick of the slot's former id closed the new session");
+    TEST_ASSERT_FALSE_MESSAGE(by_zero, "a kick of id 0 closed a session without an id");
+    TEST_ASSERT_FALSE_MESSAGE(by_no_id,
+                              "a kick of the no-session id closed a session without an id");
+    TEST_ASSERT_EQUAL_UINT32(0, listed);
+    TEST_ASSERT_EQUAL_UINT32(1, listed_attached);
+    TEST_ASSERT_TRUE_MESSAGE(by_own_id, "a kick did not find the attached session");
+}
+
 static void test_active_count_starts_zero(void)
 {
     /* Runs before any TCP session, so the pool is idle. */
@@ -290,6 +330,7 @@ int test_suite_telnetd_cmd(void)
     RUN_TEST(test_kick_skips_closed_slot_before_open_one);
     RUN_TEST(test_kick_skips_closed_slot_after_open_one);
     RUN_TEST(test_kick_only_closed_slot_returns_false);
+    RUN_TEST(test_kick_does_not_find_a_slot_without_an_id);
     RUN_TEST(test_active_count_starts_zero);
     RUN_TEST(test_output_normalization_preserves_split_crlf);
 

@@ -33,6 +33,10 @@
 struct tcp_pcb;
 struct shell_session;
 
+/* The id of a slot that has no session attached yet. No session has it:
+ * 0 is the console, and network sessions count from 1. */
+#define TCP_SHELL_NO_SESSION_ID 0xFFFFFFFFu
+
 /* Allocate a TCP shell_io slot and wire tcp_recv / tcp_err / tcp_sent
  * callbacks on `pcb`. Returns NULL if the pool is exhausted (in which
  * case the caller should tcp_close(pcb) and drop the connection).
@@ -83,7 +87,8 @@ typedef bool (*tcp_session_visitor_t)(const struct tcp_session_info *info,
                                       void *ctx);
 
 /* Iterate every active TCP session and call `visitor` with a snapshot
- * of its metadata. Safe to call from the shell task.
+ * of its metadata. Closed slots and slots with no session attached yet
+ * are left out. Safe to call from the shell task.
  *
  * Concurrency model:
  *   - Each slot's metadata is snapshotted under pool_lock.
@@ -100,7 +105,8 @@ void shell_io_tcp_foreach(tcp_session_visitor_t visitor, void *ctx);
  * pump path then tcp_closes the pcb and frees the pool slot. Returns
  * true if an open session with the id was found, false otherwise. A
  * session that is already closed does not count, even while it still
- * holds its pool slot (#1668). */
+ * holds its pool slot (#1668), and neither does a slot that has no
+ * session attached yet. */
 bool shell_io_tcp_kick(uint32_t session_id);
 
 /* Test-only helper: normalize one or two output chunks using the same
@@ -166,7 +172,9 @@ int shell_io_tcp_test_run_read_buf_wrap(void);
 int shell_io_tcp_test_run_write_raw_iac_stuffing(void);
 
 /* Test-only session without a pcb (#1543): `open` takes a pool slot and
- * wires read_char / read_buf (NULL if the pool is full), `rx` puts bytes in
+ * wires read_char / read_buf (NULL if the pool is full; with
+ * TCP_SHELL_NO_SESSION_ID the id stays as the allocation left it, as before
+ * shell_io_tcp_attach_session), `rx` puts bytes in
  * its RX ring as the telnet parser does, `close` marks it closed as a peer
  * FIN does, `free` returns the slot. The caller's reader task must be gone
  * before `free`. */
