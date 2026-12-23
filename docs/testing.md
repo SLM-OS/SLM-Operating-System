@@ -364,14 +364,16 @@ required there, so `test-check-braces` cannot pass as SKIP).
 host and in CI: the missing-toolkit and version-pin stops, the extractor on a
 synthetic cubin, the CPU reference against the ggml goldens, and every block
 shape in the checked-in `MANIFEST.json`. The GQA HMMA kernels' shape
-(`slm_gqa_hmma_dec` (32, 8, 1), `slm_gqa_hmma_pf` (32, 4, 1)) comes from
-`slm_gqa_hmma.cu` (`__launch_bounds__(32 * warps)`, the warp in
-`threadIdx.y`) and must equal the `block_y` that `kernel/gpu/slm_prog.c`
-launches them with. When nvcc is on `PATH` or at `/usr/local/cuda/bin/nvcc`,
-it also builds every shader (about 40 s; with a toolkit other than the pinned
-12.0 it says so and sets `ALLOW_CUDA_MISMATCH=1`) and checks each manifest
-entry, block shapes included, against the build. Without nvcc the step ends
-with `real build SKIP: no nvcc ...`; CI's runners have no toolkit.
+(`slm_gqa_hmma_dec` and `_dec_hd64` (32, 8, 1), `slm_gqa_hmma_pf` and
+`_pf_hd64` (32, 4, 1)) comes from `slm_gqa_hmma.cu`
+(`__launch_bounds__(32 * warps)`, the warp in `threadIdx.y`) and must equal
+the `block_y` that `kernel/gpu/slm_prog.c` launches them with; the decode
+kernels' row limit and output dims per CTA are compared the same way. When
+nvcc is on `PATH` or at `/usr/local/cuda/bin/nvcc`, it also builds every
+shader (about 40 s; with a toolkit other than the pinned 12.0 it says so and sets
+`ALLOW_CUDA_MISMATCH=1`) and checks each manifest entry, block shapes
+included, against the build. Without nvcc the step ends with
+`real build SKIP: no nvcc ...`; CI's runners have no toolkit.
 
 Two GPU kernels can be run lane by lane on the host, each against an exact
 reference and with mutants that must fail: `make test-gqa-emu` (attention,

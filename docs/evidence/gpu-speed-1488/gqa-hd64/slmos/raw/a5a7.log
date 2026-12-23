@@ -1,0 +1,36 @@
+'slm gpu opcheck 0': 53 B, 42.3 s, prompt
+== A5
+'slm gpu opts wfi lean': 61 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 242 B, 0.2 s, prompt
+'slm stats 0 --gpu': 1745 B, 0.0 s, prompt
+[slm] ttft=89 ms  decode=62.142 tok/s  total=1102 ms tokens=64 bytes=346 stop=max
+'slm close 0': 38 B, 0.0 s, prompt
+== A6 round 1
+'slm gpu opts wfi lean profile': 69 B, 0.1 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 242 B, 0.2 s, prompt
+[slm] ttft=95 ms  decode=59.269 tok/s  total=618 ms tokens=32 bytes=170 stop=max
+'slm gpu profile 0': 26 B, 0.1 s, prompt
+[slm] ttft=1996 ms  decode=57.035 tok/s  total=2119 ms tokens=8 bytes=36 stop=max
+'slm gpu profile 0': 26 B, 0.1 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm gpu opts wfi lean': 61 B, 0.0 s, prompt
+== A6 round 2
+'slm gpu opts wfi lean profile': 69 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 242 B, 0.2 s, prompt
+[slm] ttft=95 ms  decode=58.678 tok/s  total=623 ms tokens=32 bytes=170 stop=max
+'slm gpu profile 0': 26 B, 0.1 s, prompt
+[slm] ttft=1996 ms  decode=57.052 tok/s  total=2119 ms tokens=8 bytes=36 stop=max
+'slm gpu profile 0': 26 B, 0.1 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm gpu opts wfi lean': 61 B, 0.0 s, prompt
+== A7
+'slm gpu inject hang': 61 B, 0.0 s, prompt
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 242 B, 0.2 s, prompt
+[slm] ttft=88 ms  decode=8.040 tok/s  total=7923 ms tokens=64 bytes=346 stop=max
+run 1 against ref: IDENTICAL (346 and 346 characters)
+[slm] ttft=88 ms  decode=62.163 tok/s  total=1102 ms tokens=64 bytes=346 stop=max
+run 2 against ref: IDENTICAL (346 and 346 characters)
+hang rc=0
+'nvgpu cold recover status': 356 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+ALLDONE

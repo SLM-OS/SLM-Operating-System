@@ -1,0 +1,47 @@
+threads 4, opt-level 3, 2026-12-22T19:57:09Z
+   Compiling slm-runtime v0.1.0 (/tmp/claude-1000/s/108305706556/scratchpad/c/wt-mg/runtime)
+    Finished `release` profile [optimized] target(s) in 1m 48s
+     Running unittests src/lib.rs (/tmp/claude-1000/s/108305706556/scratchpad/c/mg/target/x86_64-unknown-linux-gnu/release/deps/slm_runtime-0dc607469854e279)
+
+running 1 test
+test slm::output_check::tests::scratch_long ... 68 tokens
+prompt tokens 68
+32 tokens, 71.3 s
+64 tokens, 112.8 s
+step 0 token 8586 "Here" margin 0.4560 top5 [8586 "Here" 27.3316, 791 "The" 26.8756, 31140 "Unfortunately" 26.6800, 40 "I" 26.0784, 3947 "There" 25.8451]
+step 1 token 374 " is" margin 6.7441 top5 [374 " is" 31.3430, 527 " are" 24.5989, 596 "'s" 22.3891, 1587 " does" 17.8541, 12399 " summary" 17.7379]
+step 2 token 264 " a" margin 7.0524 top5 [264 " a" 34.6205, 279 " the" 27.5682, 4330 " five" 23.6629, 12399 " summary" 22.1761, 220 " " 21.6251]
+step 3 token 12399 " summary" margin 1.1915 top5 [12399 " summary" 29.3919, 4330 " five" 28.2004, 220 " " 25.2346, 3116 " four" 23.5485, 69729 " summarized" 21.6160]
+step 4 token 315 " of" margin 10.9106 top5 [315 " of" 32.6337, 304 " in" 21.7232, 1473 ":\n\n" 20.5968, 3196 " based" 19.3809, 12399 " summary" 19.3475]
+step 5 token 279 " the" margin 9.2966 top5 [279 " the" 33.0540, 264 " a" 23.7574, 1148 " what" 21.2860, 220 " " 21.2408, 4330 " five" 20.9517]
+step 6 token 2246 " document" margin 3.9720 top5 [2246 " document" 28.5246, 2728 " given" 24.5527, 3984 " provided" 24.3372, 1495 " text" 23.3252, 5300 " specified" 21.3456]
+step 7 token 304 " in" margin 4.0231 top5 [304 " in" 28.9962, 1473 ":\n\n" 24.9731, 2949 " within" 21.1029, 449 " with" 18.7273, 3196 " based" 18.7160]
+step 8 token 4330 " five" margin 7.5722 top5 [4330 " five" 32.2130, 220 " " 24.6408, 7041 " exactly" 22.6310, 3116 " four" 22.5319, 53770 "five" 20.3166]
+step 9 token 23719 " sentences" margin 10.6147 top5 [23719 " sentences" 27.1339, 43743 " paragraphs" 16.5192, 64694 " concise" 15.4571, 6622 " seconds" 15.4386, 11914 " sentence" 15.4072]
+step 10 token 1473 ":\n\n" margin 8.5676 top5 [1473 ":\n\n" 29.9542, 11 "," 21.3867, 25 ":" 19.8640, 439 " as" 19.4833, 29385 " summar" 18.8687]
+step 11 token 791 "The" margin 1.9795 top5 [791 "The" 25.1171, 2028 "This" 23.1375, 2170 "As" 22.1546, 32 "A" 21.4650, 11439 "According" 20.9179]
+step 12 token 2246 " document" margin 1.6518 top5 [2246 " document" 24.5169, 1887 " system" 22.8651, 1510 " current" 21.3300, 2728 " given" 20.9228, 3984 " provided" 20.7735]
+step 13 token 16964 " describes" margin 0.9380 top5 [16964 " describes" 21.7610, 5825 " provides" 20.8230, 374 " is" 20.3746, 34945 " mentions" 19.6665, 8111 " appears" 19.5709]
+step 14 token 279 " the" margin 4.1375 top5 [279 " the" 28.6928, 264 " a" 24.5552, 459 " an" 22.8147, 1268 " how" 21.9473, 1148 " what" 21.4010]
+step 15 token 1510 " current" margin 3.3394 top5 [1510 " current" 25.3962, 1614 " state" 22.0569, 1887 " system" 21.8105, 2704 " status" 20.5014, 1925 " main" 20.4959]
+step 16 token 1614 " state" margin 3.8645 top5 [1614 " state" 26.0857, 2704 " status" 22.2213, 1887 " system" 22.0608, 18112 " architecture" 20.8944, 6683 " configuration" 20.5628]
+step 17 token 315 " of" margin 5.3055 top5 [315 " of" 29.4906, 323 " and" 24.1850, 320 " (" 21.3257, 477 " or" 19.6649, 11 "," 18.3476]
+step 18 token 279 " the" margin 1.8214 top5 [279 " the" 22.7698, 264 " a" 20.9483, 459 " an" 17.9778, 1057 " our" 16.5590, 1887 " system" 15.6090]
+step 19 token 1887 " system" margin 4.3575 top5 [1887 " system" 18.9610, 1925 " main" 14.6034, 3241 " software" 14.5164, 2082 " code" 14.3052, 27436 " MySQL" 14.2844]
+step 20 token 439 " as" margin 0.7175 top5 [439 " as" 23.0467, 304 " in" 22.3291, 11 "," 22.2794, 389 " on" 21.5737, 323 " and" 20.4677]
+step 21 token 315 " of" margin 0.7245 top5 [315 " of" 24.6070, 433 " it" 23.8825, 5439 " written" 19.8531, 3970 " seen" 19.1522, 264 " a" 18.9068]
+step 22 token 6841 " November" margin 6.8069 top5 [6841 " November" 28.1075, 279 " the" 21.3006, 1925 " main" 21.2158, 1202 " its" 20.8763, 4802 " Main" 20.4293]
+step 23 token 220 " " margin 7.1587 top5 [220 " " 27.7555, 304 " in" 20.5968, 315 " of" 20.3467, 11 "," 19.1263, 320 " (" 17.9226]
+step 24 token 2366 "202" margin 7.2675 top5 [2366 "202" 28.0708, 23 "8" 20.8033, 1627 "26" 20.2957, 1313 "22" 19.2687, 17 "2" 19.2042]
+step 25 token 21 "6" margin 6.5003 top5 [21 "6" 28.2675, 18 "3" 21.7672, 20 "5" 20.5907, 17 "2" 20.0420, 19 "4" 19.8827]
+step 26 token 13 "." margin 0.4935 top5 [13 "." 25.2185, 11 "," 24.7250, 320 " (" 22.2629, 323 " and" 22.1399, 304 " in" 20.7416]
+step 27 token 1102 " It" margin 0.6239 top5 [1102 " It" 23.9870, 578 " The" 23.3631, 45863 " Specifically" 22.6569, 1115 " This" 22.2994, 10771 " According" 21.2477]
+step 28 token 5825 " provides" margin 0.6974 top5 [5825 " provides" 22.0143, 34945 " mentions" 21.3169, 5144 " names" 21.2374, 11725 " lists" 20.7469, 50729 " outlines" 20.6555]
+step 29 token 459 " an" margin 0.0367 top5 [459 " an" 24.5809, 264 " a" 24.5441, 2038 " information" 22.6560, 3649 " details" 21.7391, 11944 " detailed" 20.7300]
+step 30 token 24131 " overview" margin 6.2317 top5 [24131 " overview" 25.4066, 43563 " architectural" 19.1748, 21782 " outline" 18.4650, 330 " \"" 18.1484, 15808 " inventory" 18.0798]
+step 31 token 315 " of" margin 6.5333 top5 [315 " of" 30.5405, 323 " and" 24.0072, 477 " or" 22.6136, 11 "," 22.4303, 555 " by" 19.8398]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 420 filtered out; finished in 155.38s
+
+rc=0 2026-12-22T20:01:33Z
