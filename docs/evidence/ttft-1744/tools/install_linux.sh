@@ -62,8 +62,8 @@ E
   ollama list; ollama --version
   systemctl is-enabled ollama || true
   systemctl stop ollama
-  C=/usr/local/cuda
-  gcc -O2 -shared -fPIC -o cupti_kernels.so cupti_kernels.c -I$C/include -I$C/extras/CUPTI/include -L$C/extras/CUPTI/lib64 -lcupti -ldl
+  C=/usr/local/cuda/targets/aarch64-linux
+  gcc -O2 -shared -fPIC -o cupti_kernels.so cupti_kernels.c -I$C/include -L$C/lib -Wl,-rpath,$C/lib -lcupti -ldl
   ls -la . llama.cpp/build/bin/llama-server ;;
 *) sed -n 2,17p "$0"; exit 2 ;;
 esac

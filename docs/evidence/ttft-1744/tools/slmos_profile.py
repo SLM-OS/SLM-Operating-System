@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The SLM-OS runs of METHOD.md on one boot (#1744).
 
-usage: slmos_profile.py <ip> <boot> <sha> [phase ...]
+usage: slmos_profile.py <ip> <boot> <sha> [setup] [phase ...]
 Drives the telnet shell. Writes ../profile/slmos/boot<n>-shell.txt and appends
 to runs.jsonl there. `slm gpu profile` prints on the serial console only, so a
 serial capture has to run beside this. It holds one block per line of runs.jsonl,
@@ -28,13 +28,14 @@ PHASES = {
 
 def main():
     ip, boot, sha = sys.argv[1:4]
-    phases = sys.argv[4:] or list(PHASES)
+    phases = sys.argv[4:] or ['setup', *PHASES]
     os.makedirs(OUT, exist_ok=True)
     sh = rc.LoggedShell(ip, f'{OUT}/boot{boot}-shell.txt')
     out = sh.cmd('kernel status')
     if f'sha {sha}' not in out:
         raise SystemExit(f'not image {sha}: {out}')
-    if phases[0] == 'A1':
+    if phases[0] == 'setup':
+        phases = phases[1:]
         sh.cmd('clocks fixed')
         time.sleep(2)
         sh.cmd('slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf')
