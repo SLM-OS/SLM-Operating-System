@@ -471,6 +471,10 @@ pub fn maxpool2d(
     let sh = stride_h as usize;
     let sw = stride_w as usize;
 
+    if !covers(input, &[batch, channels, h_in, w_in]) {
+        return Err(EngineError::ShapeMismatch);
+    }
+
     let h_out = (h_in - kh) / sh + 1;
     let w_out = (w_in - kw) / sw + 1;
 
@@ -517,17 +521,21 @@ pub fn maxpool2d(
 
 /// Reshape: reinterpret tensor with new shape.
 ///
-/// Zero-copy — the output shares the input's data pointer.
+/// Zero-copy — the output shares the input's data pointer and element type.
 /// Validates that element count is preserved.
 pub fn reshape(input: &Tensor, new_shape: &[u32]) -> Result<Tensor, EngineError> {
     let mut new_count: usize = 1;
     for &d in new_shape {
-        new_count *= d as usize;
+        // A product that wraps could equal the input's count (#1727).
+        new_count = new_count.checked_mul(d as usize).ok_or(EngineError::ShapeOverflow)?;
     }
     if new_count != input.num_elements() {
         return Err(EngineError::ShapeMismatch);
     }
-    Ok(Tensor::new(input.data, new_shape))
+    let mut out = Tensor::new(input.data, new_shape);
+    out.elem_type = input.elem_type;
+    out.quant = input.quant;
+    Ok(out)
 }
 
 // =============================================================================
@@ -794,11 +802,17 @@ unsafe fn add_elementwise_simd(ap: *const f32, bp: *const f32, outp: *mut f32, n
 // MatMul — matrix multiplication with SIMD and cache tiling
 // =============================================================================
 
-/// MatMul: C[M,N] = A[M,K] × B[K,N]
-///
-/// Uses NEON float32x4_t for 4-wide SIMD, with cache-friendly
-/// tiling for matrices larger than L1 cache.
-pub fn matmul(a: &Tensor, b: &Tensor, out: &mut Tensor) -> Result<(), EngineError> {
+/// Whether `t` has at least as many elements as `dims`, the dimensions an
+/// operator indexes it by. Those are not always all of its dimensions.
+fn covers(t: &Tensor, dims: &[usize]) -> bool {
+    dims.iter()
+        .try_fold(1usize, |n, &d| n.checked_mul(d))
+        .map_or(false, |n| t.num_elements() >= n)
+}
+
+/// The (M, K, N) of A[M,K] × B[K,N], from the last two dimensions of each. An
+/// error if they don't fit together or a tensor has fewer elements than that.
+pub(super) fn matmul_dims(a: &Tensor, b: &Tensor) -> Result<(usize, usize, usize), EngineError> {
     let (m, k_a) = if a.ndim >= 2 {
         (a.shape[a.ndim as usize - 2] as usize, a.shape[a.ndim as usize - 1] as usize)
     } else if a.ndim == 1 {
@@ -819,6 +833,20 @@ pub fn matmul(a: &Tensor, b: &Tensor, out: &mut Tensor) -> Result<(), EngineErro
         return Err(EngineError::ShapeMismatch);
     }
     let k = k_a;
+
+    // Without rows in A, B is not read.
+    if !covers(a, &[m, k]) || (m > 0 && !covers(b, &[k, n])) {
+        return Err(EngineError::ShapeMismatch);
+    }
+    Ok((m, k, n))
+}
+
+/// MatMul: C[M,N] = A[M,K] × B[K,N]
+///
+/// Uses NEON float32x4_t for 4-wide SIMD, with cache-friendly
+/// tiling for matrices larger than L1 cache.
+pub fn matmul(a: &Tensor, b: &Tensor, out: &mut Tensor) -> Result<(), EngineError> {
+    let (m, k, n) = matmul_dims(a, b)?;
 
     if out.num_elements() != m * n {
         return Err(EngineError::ShapeMismatch);
@@ -1557,6 +1585,68 @@ mod tests {
         let qp = quantize_fp32_to_int8(core::ptr::null(), 16, core::ptr::null_mut());
         assert_eq!(qp.scale, 1.0);
         assert_eq!(qp.zero_point, 0);
+    }
+
+    /// #1727: the last two products are 2^64 (0 when wrapped, the count of a
+    /// scalar) and 6 x 2^64 + 24.
+    #[test]
+    fn reshape_checks_the_element_count() {
+        let v = [0.0f32; 24];
+        let (x, scalar) = (Tensor::new(v.as_ptr(), &[4, 6]), Tensor::new(v.as_ptr(), &[]));
+        assert_eq!(reshape(&x, &[2, 12]).unwrap().num_elements(), 24);
+        assert_eq!(reshape(&x, &[5, 5]).err(), Some(EngineError::ShapeMismatch));
+        assert_eq!(reshape(&scalar, &[1 << 31, 1 << 31, 4]).err(), Some(EngineError::ShapeOverflow));
+        assert_eq!(reshape(&x, &[1_539_092, 1_484_310, 48_448_661]).err(),
+                   Some(EngineError::ShapeOverflow));
+    }
+
+    /// Run `op` on two views of 24 ones; the output has `out` elements.
+    fn on_ones(op: impl Fn(&Tensor, &Tensor, &mut Tensor) -> Result<(), EngineError>,
+               a: &[u32], b: &[u32], out: &[u32]) -> Result<std::vec::Vec<f32>, EngineError> {
+        let v = [1.0f32; 24];
+        let mut y = std::vec![0.0f32; out.iter().product::<u32>() as usize];
+        let mut t = Tensor::new(y.as_mut_ptr() as *const f32, out);
+        op(&Tensor::new(v.as_ptr(), a), &Tensor::new(v.as_ptr(), b), &mut t)?;
+        Ok(y)
+    }
+
+    /// MatMul and Gemm index their inputs by the last two dimensions, so the
+    /// element count must cover those.
+    #[test]
+    fn matmul_and_gemm_check_the_element_count() {
+        let bias = [0.5f32; 2];
+        let bias = Tensor::new(bias.as_ptr(), &[2]);
+        for (a, b, want) in [
+            (&[0u32, 3, 4][..], &[4u32, 2][..], None),
+            (&[3, 4], &[0, 4, 2], None),
+            (&[0, 3, 4], &[0, 4, 2], None),
+            (&[1, 0, 1, 4], &[4, 2], None),
+            (&[3, 4], &[4, 2], Some(4.0f32)),
+            // Further dimensions are ignored, as before.
+            (&[2, 3, 4], &[2, 4, 2], Some(4.0)),
+            // A sum over nothing.
+            (&[3, 0], &[0, 2], Some(0.0)),
+        ] {
+            let m = a[a.len() - 2];
+            let y = |add: f32| want.map(|w| std::vec![w + add; m as usize * 2])
+                .ok_or(EngineError::ShapeMismatch);
+            assert_eq!(on_ones(matmul, a, b, &[m, 2]), y(0.0), "MatMul {:?} {:?}", a, b);
+            let gemm = |a: &Tensor, b: &Tensor, o: &mut Tensor| gemm(a, b, Some(&bias), o);
+            assert_eq!(on_ones(gemm, a, b, &[m, 2]), y(0.5), "Gemm {:?} {:?}", a, b);
+        }
+        // Nothing is read for an output without rows, so this still runs.
+        assert_eq!(on_ones(matmul, &[0, 4], &[0, 4, 2], &[0, 2]), Ok(std::vec![]));
+    }
+
+    /// MaxPool uses the first four dimensions.
+    #[test]
+    fn maxpool_checks_the_element_count() {
+        let pool = |x: &Tensor, _: &Tensor, o: &mut Tensor| maxpool2d(x, o, 2, 2, 2, 2);
+        assert_eq!(on_ones(pool, &[1, 1, 4, 4, 0], &[1], &[1, 1, 2, 2]),
+                   Err(EngineError::ShapeMismatch));
+        for x in [&[1u32, 1, 4, 4][..], &[1, 1, 4, 4, 1]] {
+            assert_eq!(on_ones(pool, x, &[1], &[1, 1, 2, 2]), Ok(std::vec![1.0; 4]), "{:?}", x);
+        }
     }
 
     /// Run ops::add on owned buffers; Err when it rejects the shapes.
