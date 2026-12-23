@@ -70,8 +70,8 @@ Patches to upstream sources:
   `SLMOS_AES_TABLE_ALIGN` is defined as 64 above the tables (an
   `#error` there and in `slmos_harden.h` refuses a definition from
   anywhere else), and `XALIGNED(SLMOS_AES_TABLE_ALIGN)`
-  is added to the declarations of `Te`, `Td`, `Td4` and `Tsbox`, each
-  marked `SLM-OS (#1559)`. Rationale: `WOLFSSL_AES_TOUCH_LINES` reads
+  is added to the declarations of `Te`, `Td`, `Td4` and `Tsbox` (the
+  block comment above them is marked `SLM-OS (#1559)`). Rationale: `WOLFSSL_AES_TOUCH_LINES` reads
   one word from each 64-byte line of a table, which hides the index
   only if the table starts on a line; upstream gives the tables no
   alignment (`Te` sat 24 bytes past a line in the Pi 5 and Jetson
@@ -82,6 +82,6 @@ Patches to upstream sources:
   and `slmos.bin` unless the linked tables are 64-byte aligned, so a
   refresh that drops the patch cannot produce an image. On a version
   bump: re-add the `SLMOS_AES_TABLE_ALIGN` block and the four
-  `XALIGNED(...)` attributes (search for `SLM-OS (#1559)` in the old
-  file), unless upstream now aligns the tables itself. Upstream
-  ticket: none filed.
+  `XALIGNED(...)` attributes (search for `SLMOS_AES_TABLE_ALIGN` in the
+  old file: it finds the block and all four attributes), unless
+  upstream now aligns the tables itself. Upstream ticket: none filed.

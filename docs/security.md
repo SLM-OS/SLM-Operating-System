@@ -612,8 +612,9 @@ that is all zero earns no credit) is jitter-only, and SLM-OS refuses the
 work that depends on the pool (#1648, [jitter-only boots](#jitter-only-boots)):
 host-key generation returns `HOST_KEY_E_ENTROPY`, `sshd_start` returns
 `SSHD_E_ENTROPY` however it was started, and a running sshd whose boot
-is demoted later (a TRNG read failure) keeps its sessions but refuses new
-ones in `on_accept`. Pi 5 (72 credited bytes) and QEMU (40) have margin
+is demoted later (a TRNG read failure; no platform that builds sshd has a
+TRNG today, so this path is not reachable on them) keeps its sessions but
+refuses new ones in `on_accept`. Pi 5 (72 credited bytes) and QEMU (40) have margin
 over the threshold; a Jetson credits exactly 32 of 32 from EFI_RNG alone
 (measured on jetson-nano-1, 23 December 2026), so it has none: a shorter
 or all-zero EFI_RNG seed would make it jitter-only.
@@ -626,8 +627,24 @@ and from the #1559 branch:
 
 | Board | Before: median (min-max) s | After: median (min-max) s | n | Client |
 |---|---|---|---|---|
-| pi-5-2 | _to be measured_ | _to be measured_ | 5 | |
+| pi-5-2 | 1.311 (1.150-1.394) | 1.291 (1.271-1.323) | 5 | OpenSSH 9.6p1 |
 | jetson-nano-_N_ | _to be measured_ | _to be measured_ | 5 | |
+
+Measured 23 December 2026: before = main 4e906643, after = the #1559
+branch at 9cc45ee9, both `NET_SSHD=ON`, booted cold on one test store (the
+same host key and user for both). On pi-5-2 the ARM clock was 1500 MHz
+with no throttling. Key exchange ended at a median of 0.339 s before and
+0.334 s after; most of the login is the board's scrypt password check. The
+difference is inside the run-to-run spread: no measurable login cost.
+
+Bulk output (`lua` printing 768 KiB over the SSH session, timed on the
+client from the first byte to the next prompt, n=5) was 2346 KiB/s before
+and 2477 KiB/s after on pi-5-2, also within the spread. At about 2.4 MB/s
+that path is limited by the shell's output, not by AES, so it does not
+show the AES cost; the QEMU figures above (about half the plain-table
+speed) are the measure of that. A session that prints more than about
+1 MiB is closed by the board, on main as well (#1814), so runs stayed
+under it.
 
 ### Bootstrap gate
 
