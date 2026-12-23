@@ -208,13 +208,13 @@ static uint32_t sm_smem_hw(uint32_t bytes)
  * Registers can allow fewer CTAs; the rule does not look at them. */
 static void write_sm_config(uint32_t *q, const struct ga10b_prog_launch *l)
 {
-    uint32_t bytes = l->smem_size_bytes;
+    uint32_t bytes = (l->smem_size_bytes + 255u) & ~255u;
     uint32_t warps = (l->block_x * l->block_y * l->block_z + 31u) / 32u;
     if (bytes > SM_SMEM_MAX_KB * 1024u || warps == 0u || warps > SM_WARPS) {
         return;
     }
     uint32_t ctas = SM_WARPS / warps;
-    if (ctas > SM_SMEM_MAX_KB * 1024u / bytes) {    /* bytes is over 32 KB */
+    if (bytes != 0u && ctas > SM_SMEM_MAX_KB * 1024u / bytes) {
         ctas = SM_SMEM_MAX_KB * 1024u / bytes;
     }
     ga10b_qmd_set_bits(q, GA10B_QMD_MIN_SM_CONFIG_SMEM_HI, GA10B_QMD_MIN_SM_CONFIG_SMEM_LO,
@@ -240,7 +240,9 @@ static void write_qmd(const struct ga10b_prog *p, uint32_t idx, const struct ga1
                        GA10B_QMD_SHADER_LOCAL_MEM_LOW_SIZE_LO, l->slm_size_bytes);
     ga10b_qmd_set_bits(q, GA10B_QMD_BARRIER_COUNT_HI, GA10B_QMD_BARRIER_COUNT_LO,
                        l->barrier_count);
-    if (l->smem_size_bytes > GA10B_PROG_SMEM_UNCONFIGURED) {
+    if (l->smem_size_bytes > GA10B_PROG_SMEM_UNCONFIGURED ||
+        (p->flags & GA10B_PROG_F_SMCFG_ALL) ||
+        ((p->flags & GA10B_PROG_F_SMCFG_NOTQ6) && l->smem_size_bytes != 24576u)) {
         write_sm_config(q, l);
     }
     if (p->flags & GA10B_PROG_F_LEAN_QMD) {

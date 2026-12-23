@@ -235,6 +235,7 @@ pub fn run_prompt(
         }
     };
 
+    let t_tokens = unsafe { slm_get_time_ns() };
     session.state = SessionState::Decoding;
     let prefill_tokens = prompt_ids.len() as u32;
     let resident = weights_bytes
@@ -303,6 +304,10 @@ pub fn run_prompt(
     let mut next_id = session.sampler_state.sample(&session.sampler_cfg, &mut last_logits);
     let t_first_token = unsafe { slm_get_time_ns() };
     let ttft_ns = t_first_token.saturating_sub(t_start);
+    // DIAGNOSTIC ONLY (#1744).
+    for (slot, t) in super::gpu_program::PROMPT_T.iter().zip([t_start, t_tokens, t_prefill, t_first_token]) {
+        slot.store(t, core::sync::atomic::Ordering::Relaxed);
+    }
     session.telemetry.first_token(ttft_ns);
     let mut t_prev_token = t_first_token;
 

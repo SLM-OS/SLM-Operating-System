@@ -90,6 +90,10 @@ enum ga10b_prog_barrier {
 #define GA10B_PROG_F_INJECT_HANG (1u << 2) /* wait on a semaphore nobody releases */
 #define GA10B_PROG_F_MARKS     (1u << 3)  /* second pushbuffer with marks */
 #define GA10B_PROG_F_CUT       (1u << 4)  /* second pushbuffer that ends at the cut */
+/* DIAGNOSTIC ONLY (#1744): the SM_CONFIG fields on every launch, or on every
+ * launch but those with 24 KB of shared memory (only the Q6_K prompt matmul). */
+#define GA10B_PROG_F_SMCFG_ALL   (1u << 5)
+#define GA10B_PROG_F_SMCFG_NOTQ6 (1u << 6)
 
 /* A launch with more shared memory per CTA than this gets the QMD's
  * *_SM_CONFIG_SHARED_MEM_SIZE fields; every other launch leaves them at 0

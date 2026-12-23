@@ -72,6 +72,9 @@ _Static_assert(sizeof(struct slm_prog_op) == 72, "slm_prog_op is shared with Rus
 #define SLM_PROG_FLAG_PROFILE  2u
 #define SLM_PROG_FLAG_SIMT     4u   /* Rust: SIMT matmuls, the bring-up reference */
 #define SLM_PROG_FLAG_INJECT_HANG 8u /* `slm gpu inject`: decode never completes */
+/* DIAGNOSTIC ONLY (#1744), prefill shape only: GA10B_PROG_F_SMCFG_*. */
+#define SLM_PROG_FLAG_SMCFG_ALL   32u
+#define SLM_PROG_FLAG_SMCFG_NOTQ6 64u
 
 struct slm_prog_open_args {
     const void *weights;        /* CPU pointer to the file bytes */
