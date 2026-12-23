@@ -118,9 +118,9 @@ the number of set flags, not the highest running CPU.
 - A CPU is online from the moment it reports itself, before its first `schedule()`.
   A task queued in between stays on its queue and runs.
 - It goes offline when it calls `psci_cpu_off()`, and, if it is not CPU 0, on a
-  fault that ends in a halt: the page-fault dump on ARM64, any CPU exception on
-  x86-64. What was already queued there is lost, except for unpinned tasks that
-  another CPU steals or the rebalancer takes away in time.
+  fault that ends in a halt: `panic()`, the page-fault dump on ARM64, any CPU
+  exception on x86-64. What was already queued there is lost, except for unpinned
+  tasks that another CPU steals or the rebalancer takes away in time.
 - An unpinned task is placed on a running CPU only, whatever the policy answers.
 - A pin to a CPU that is not running is refused: `scheduler_add_task()`,
   `scheduler_add_task_to_cpu()`, `sched_set_task_affinity()` and
