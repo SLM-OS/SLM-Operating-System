@@ -150,7 +150,7 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
 | Workspace pool (2 MB blocks) | 128 MB | 256 MB | 256 MB | per-layer scratch (ONNX engine; SLM scratch is on the heap) |
 | Rust heap | 4 MB | 256 MB | 1024 MB | CPU-path KV cache, `ForwardScratch`, tokenizer tables |
 | Boot-model pages (Jetson) | — | — | size of the GGUFs on the ESP | models the EFI stub read at boot, borrowed by `slm load /boot/models/<name>.gguf` and never freed (ADR 0002) |
-| GPU program arena (Jetson) | — | — | per session; 118 MB at `--ctx 4096` | activations, KV cache, QMDs, cbufs, pushbuffers ([`slm-gpu-program.md`](slm-gpu-program.md)) |
+| GPU program arena (Jetson) | — | — | per session; 132 MB for Qwen2.5-1.5B at `--ctx 4096` | activations, KV cache, QMDs, cbufs, pushbuffers ([`slm-gpu-program.md`](slm-gpu-program.md)) |
 
 - **Weights are used in place.** No decode pass at load: Q4_K and Q6_K blocks
   stay packed and are dequantised inside the matmul (CPU) or the kernel (GPU).
@@ -208,22 +208,23 @@ benchmarks are scripted from `slm reset`, `slm prompt` and `slm stats --gpu`
 
 ### Example session
 
-From D1's third Jetson boot (`evidence/bench-2026-12/jetson-slmos/boot3/qwen-boot3.txt`;
+From a cold boot of jetson-nano-2 on 2026-12-23, `clocks fixed`
+(`evidence/ttft-1744/kernels/slmos-4/D/`, `qwen-load.txt` and `qwen-bench.txt`;
 prompt and reply shortened with `...`, other lines verbatim):
 
 ```
 slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
-[slm] zero-copy from boot memory, 346 ms
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 355 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
-[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
-[slm] ttft=77 ms  decode=53.939 tok/s  total=4804 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=46 ms  decode=62.512 tok/s  total=4125 ms tokens=256 bytes=1376 stop=max
 ```
 
-Builds since #1170 print `threads=1(not used by the GPU program)` there. These
-lines are single runs; the medians are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson).
+These lines are single runs; the medians are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson).
 
 ---
 

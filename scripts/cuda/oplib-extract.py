@@ -56,6 +56,16 @@ OPS = {
     "slm_mm_q6k_hmma_bs16": ("matmul", "HMMA", "Q6_K", "ceil(N/(16*nw)),1,1",
                              MM_DOC + ". B 9..64; flags bits 8..11 = nw, 4..8, block (32,nw,1). "
                              "As slm_mm_q6k_hmma_bs with 16 rows per tile (#1166)."),
+    "slm_mm_q4k_hmma_pf8": ("matmul", "HMMA", "Q4_K", "ceil(N/(16*nw)),ceil(B/64),1",
+                            MM_DOC + ". Any B, w 16-byte aligned; flags bits 8..11 = nw, 4..8, "
+                            "block (32,nw,1); flags 0x1000 swaps the grid (#1744)."),
+    "slm_mm_q4k_hmma_pf16": ("matmul", "HMMA", "Q4_K", "ceil(N/(16*nw)),ceil(B/128),1",
+                             MM_DOC + ". As slm_mm_q4k_hmma_pf8 with 128 rows of x per CTA and "
+                             "nw 4..6; prefer for more than 64 rows and N > 512 (#1744)."),
+    "slm_mm_q6k_hmma_pf8": ("matmul", "HMMA", "Q6_K", "ceil(N/(16*nw)),ceil(B/64),1",
+                            MM_DOC + ". As slm_mm_q4k_hmma_pf8, w at an even address (#1744)."),
+    "slm_mm_q6k_hmma_pf16": ("matmul", "HMMA", "Q6_K", "ceil(N/(16*nw)),ceil(B/128),1",
+                             MM_DOC + ". As slm_mm_q4k_hmma_pf16, w at an even address (#1744)."),
     "slm_mm_q4k_hmma_bsq": ("matmul", "HMMA", "Q4_K", "ceil(N/120),1,1",
                             MM_DOC + ". As slm_mm_q4k_hmma_bs with x in q8_1 rows (SLM_MM_XQ)."),
     "slm_mm_q6k_hmma_bsq": ("matmul", "HMMA", "Q6_K", "ceil(N/120),1,1",
@@ -127,8 +137,23 @@ BLOCKS = {
     "slm_mm_q6k_hmma_bs": [32, 8, 1],
     "slm_mm_q4k_hmma_ahead": [32, 8, 1],
     "slm_mm_q6k_hmma_bs16": [32, "nw", 1],
+    "slm_mm_q4k_hmma_pf8": [32, "nw", 1],
+    "slm_mm_q4k_hmma_pf16": [32, "nw", 1],
+    "slm_mm_q6k_hmma_pf8": [32, "nw", 1],
+    "slm_mm_q6k_hmma_pf16": [32, "nw", 1],
     "slm_mm_q4k_hmma_bsq": [32, 8, 1],
     "slm_mm_q6k_hmma_bsq": [32, 8, 1],
+}
+
+# Shared memory that the launch has to give, for kernels whose array has no size
+# in the ELF: ptxas refuses more than 48 KB of static shared memory. The same
+# numbers as PF_SMEM_* in slm_mm_pf.cu, which static_asserts them against the
+# types; test-oplib-shaders compares the two.
+DYNAMIC_SMEM = {
+    "slm_mm_q4k_hmma_pf8": 45056,
+    "slm_mm_q4k_hmma_pf16": 69632,
+    "slm_mm_q6k_hmma_pf8": 65536,
+    "slm_mm_q6k_hmma_pf16": 79872,
 }
 
 # Parameter names per kernel, checked against the count in the ELF.
@@ -293,6 +318,8 @@ def cmd_manifest(args):
                 problems.append(f"{bad} stack or absolute-call instructions")
             if tier == "HMMA" and hmma == 0:
                 problems.append("HMMA tier with no HMMA instruction")
+            if name in DYNAMIC_SMEM and k["smem"]:
+                problems.append("static shared memory in a kernel with a size in DYNAMIC_SMEM")
             if problems:
                 raise ExtractError(f"{name}: not launchable: {'; '.join(problems)}")
             argn = [a.strip() for a in ARGS.get(name, MM_ARGS).split(",")]
@@ -312,7 +339,7 @@ def cmd_manifest(args):
                 "sha256": hashlib.sha256(k["code"]).hexdigest(),
                 "grid": grid,
                 "block": BLOCKS.get(name, [32, 1, 1]),
-                "smem_bytes": k["smem"],
+                "smem_bytes": DYNAMIC_SMEM.get(name, k["smem"]),
                 "regs": k["regs"],
                 "hmma_instructions": hmma,
                 "cbuf0_size": k["param_base"] + k["param_size"],

@@ -1,0 +1,14 @@
+now.cubin   slm_mm_q4k_hmma_ahead    1c752d588abf80e95c123bdfe104bfdfc89fa399b2e65b82ba2cdce07bd49de9 same
+now.cubin   slm_mm_q6k_hmma_bs16     2b301ba7f8305f35367662cdcc919924b12504b14894295c11ddda61d1361ee7 same
+b8q4.cubin  slm_mm_q4k_hmma_b64      575854a0960125f574d206ffcea6cb848d23a9a955a902f4e075f1f5479c3969 same
+b8q4.cubin  slm_mm_q4k_hmma_b8       bf96b35c875c6001c40d53f6a3c93c2defa2fd6aa5b5d3cfdbeeb1cfafd7fba9 same
+b8q4.cubin  slm_mm_q4k_simt          aa11c390f0c043c3ea2b0ce2eed3dcf76ca9010f2264b3859dcf222ba10e55da same
+b8q6.cubin  slm_mm_q6k_hmma_b64      59d50678b1d8da4c0d12891a9d7c209899a782ce0df50bea8673a7dc935b13d2 same
+b8q6.cubin  slm_mm_q6k_hmma_b8       4b8c30a5e677b8841230bf0ace114813bb79a87f2956ffd75cf82dd658fd24cc same
+b8q6.cubin  slm_mm_q6k_simt          62a83ca3fd3331d978d55b84f132d2c4db9dff64011c1e6fdba26964552fd2c2 same
+pf.cubin    slm_mm_q4k_hmma_pf16     549e0b9d5608ab2f8db6910b6633ac19ff4bcdb85c1161f06777b320177a5432 not in the manifest
+pf.cubin    slm_mm_q4k_hmma_pf8      fda1a56eb37b7207d09dfb4b0679018624b98b19b5a94fc5edb86c5f2fcd4ec5 not in the manifest
+pf.cubin    slm_mm_q6k_hmma_pf16     9863808ec21c5d0c0a47f1fb341ffc4cc72543ff859b348d5b00931352ad9b41 not in the manifest
+pf.cubin    slm_mm_q6k_hmma_pf16s    70aff77dfe11bb5379d41f70b504dd42275d0cbf7f96c27d615f857a96947360 not in the manifest
+pf.cubin    slm_mm_q6k_hmma_pf8      b477bd8d0c2e4c943bda4b73212e6f52cf5ef9e6b90d3e545d36b509d16a815f not in the manifest
+pf.cubin    slm_mm_q6k_hmma_pf8s     4cff37aab977ab40c2bd1ce8c34a01eda2a0d97c838ea1e004ba1db6015f9006 not in the manifest
