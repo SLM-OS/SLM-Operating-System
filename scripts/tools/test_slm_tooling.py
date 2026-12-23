@@ -430,6 +430,263 @@ def test_put_telnet_shell_buffers_split_subnegotiation():
     _exercise_split_telnet_subnegotiation(slm_put)
 
 
+class FakeBoard:
+    """A board's shell on a socket: the upload commands with their contents.
+
+    `checked=False` is a kernel of before #1706, whose `xput-bin` appends to
+    any existing file that is not larger. `cut_after` closes the connection
+    after that many payload bytes, `drop_done` just before the result line."""
+
+    TMP = ".xput-tmp"
+
+    def __init__(self, files=None, checked=True):
+        self.files = dict(files or {})
+        self.checked = checked
+        self.cut_after: int | None = None
+        self.drop_done = False
+        self.max_path = 127
+        self.commands: list[str] = []
+        self.payload_bytes = 0
+
+    def connect(self, *_args, **_kwargs):
+        self.out = bytearray(b"slmos> ")
+        self.line = bytearray()
+        self.open = True
+        self.upload = None
+        self.framed = None
+        return self
+
+    def settimeout(self, _timeout):
+        pass
+
+    def gettimeout(self):
+        return None
+
+    def setsockopt(self, *_args):
+        pass
+
+    def close(self):
+        self.open = False
+
+    def recv(self, size):
+        if not self.out:
+            assert not self.open, "the tool waits for output that never comes"
+            return b""
+        data = bytes(self.out[:size])
+        del self.out[:size]
+        return data
+
+    def sendall(self, data):
+        if not self.open:
+            raise BrokenPipeError("closed")
+        if self.upload is not None:
+            self._payload(data.replace(b"\xff\xff", b"\xff"))
+            return
+        self.line += data
+        while b"\n" in self.line:
+            line, _, rest = bytes(self.line).partition(b"\n")
+            self.line = bytearray(rest)
+            command = line.decode()
+            self.commands.append(command)
+            ok, text = self._run(command.split())
+            self.out += text.encode()
+            if self.upload is not None:
+                self._payload(b"")
+            else:
+                self.out += b"" if ok else b"Command returned error: -1\r\n"
+                self.out += b"slmos> "
+
+    def _run(self, argv):
+        if argv[0] == "stat":
+            if len(argv[1]) > self.max_path:
+                return False, "stat: path too long\r\n"
+            if argv[1] not in self.files:
+                return False, f"stat: {argv[1]}: No such file or directory\r\n"
+            return True, f"  Size: {len(self.files[argv[1]])} bytes\r\n"
+        if argv[0] == "xput-bin":
+            return self._xput_bin(argv[1:])
+        assert argv[0] == "xput", argv
+        return self._xput(argv[1:])
+
+    def _xput_bin(self, args):
+        if len(args) < 2:
+            more = " [<have> <checksum>]" if self.checked else ""
+            return False, f"Usage: xput-bin <path> <total>{more}\r\n"
+        path, total = args[0], int(args[1])
+        if self.checked:
+            target = path + self.TMP
+            kept = self.files.get(target, b"")
+            if len(args) != 4 or (len(kept), slm_put.fnv1a32(kept)) != (
+                    int(args[2]), int(args[3])):
+                kept = b""
+        else:
+            target = path
+            kept = self.files.get(target, b"")
+            if len(kept) > total:
+                return False, "xput-bin: existing > requested\r\n"
+        self.files[target] = kept
+        self.upload = (path, target, total)
+        return True, f"XPUT-BIN ready offset={len(kept)}\r\n"
+
+    def _payload(self, data):
+        path, target, total = self.upload
+        if self.cut_after is not None:
+            data = data[: self.cut_after - self.payload_bytes]
+        self.payload_bytes += len(data)
+        self.files[target] += data
+        if self.payload_bytes == self.cut_after:
+            self.close()
+        elif len(self.files[target]) == total:
+            self.files[path] = self.files.pop(target)
+            self.upload = None
+            if self.drop_done:
+                self.close()
+            else:
+                self.out += f"XPUT-BIN done size={total}\r\nslmos> ".encode()
+
+    def _xput(self, args):
+        if args[0] == "status":
+            return True, "XPUT inactive\r\n"
+        if args[0] == "resume":
+            path, total = args[1], int(args[2])
+            kept = self.files.get(path)
+            if kept is None or len(kept) > total:
+                return False, "xput resume: no\r\n"
+            self.framed = path
+            return True, (f"XPUT ok resume path={path} size={total} "
+                          f"received={len(kept)} checksum={slm_put.fnv1a32(kept)}\r\n")
+        if args[0] == "begin":
+            self.framed = args[1]
+            self.files[self.framed] = b""
+            return True, "XPUT ok begin\r\n"
+        if args[0] == "chunk":
+            self.files[self.framed] += bytes.fromhex(args[2])
+            return True, f"XPUT ok chunk next={len(self.files[self.framed])}\r\n"
+        assert args[0] == "finish", args
+        return True, "XPUT ok finish\r\n"
+
+
+def _put(board: FakeBoard, data: bytes, *options: str) -> tuple[int, str]:
+    """Run slm-put.py against the fake board; its exit code and stdout."""
+    board.payload_bytes = 0
+    out = io.StringIO()
+    with patched_argv(slm_put, [*options, "board", "local.bin", "/f"]), \
+            mock.patch.object(slm_put.pathlib.Path, "read_bytes", return_value=data), \
+            mock.patch.object(slm_put.socket, "create_connection", board.connect), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        rc = slm_put.main()
+    return rc, out.getvalue()
+
+
+NEW = bytes(range(256)) * 4
+OTHER_CONTENTS = {
+    "same size": b"o" * len(NEW),
+    "smaller": b"o" * 100,
+    "larger": b"o" * 5000,
+    "empty": b"",
+}
+
+
+def test_put_binary_replaces_other_contents():
+    for protocol in ("auto", "binary"):
+        for name, old in OTHER_CONTENTS.items():
+            board = FakeBoard({"/f": old})
+            rc, out = _put(board, NEW, "--protocol", protocol)
+            assert rc == 0 and "protocol=binary" in out, (name, rc, out)
+            assert board.files == {"/f": NEW}, name
+            assert board.payload_bytes == len(NEW), name
+
+
+def test_put_binary_resumes_after_cut_connection():
+    board = FakeBoard({"/f": b"o" * 5000})
+    board.cut_after = 700
+    rc, out = _put(board, NEW)
+    assert rc == 1 and "uploaded" not in out, (rc, out)
+    assert board.files["/f"] == b"o" * 5000
+
+    board.cut_after = None
+    rc, _ = _put(board, NEW)
+    assert rc == 0
+    assert board.files == {"/f": NEW}
+    assert board.payload_bytes == len(NEW) - 700
+
+
+def test_put_binary_restarts_when_partial_is_of_other_contents():
+    for partial in (b"x" * 300, NEW[:299] + b"x", b"x" * 5000):
+        board = FakeBoard({"/f.xput-tmp": partial})
+        rc, _ = _put(board, NEW)
+        assert rc == 0
+        assert board.files == {"/f": NEW}
+        assert board.payload_bytes == len(NEW)
+
+
+def test_put_binary_no_resume_sends_everything():
+    board = FakeBoard({"/f": b"o" * len(NEW), "/f.xput-tmp": NEW[:300]})
+    rc, _ = _put(board, NEW, "--no-resume")
+    assert rc == 0
+    assert board.files == {"/f": NEW}
+    assert board.payload_bytes == len(NEW)
+
+
+def test_put_binary_sends_everything_if_partial_path_is_too_long():
+    """The board takes the target path, but `stat` refuses it with the
+    suffix of the partial copy added."""
+    board = FakeBoard({"/f": b"o" * 300, "/f.xput-tmp": NEW[:300]})
+    board.max_path = len("/f")
+    rc, _ = _put(board, NEW)
+    assert rc == 0
+    assert board.files == {"/f": NEW}
+    assert board.payload_bytes == len(NEW)
+
+
+def test_put_binary_without_done_line_is_not_success():
+    """The old file can have the size of the new one, so a size check after
+    a lost connection proves nothing."""
+    for options in ([], ["--no-verify-size"]):
+        board = FakeBoard({"/f": b"o" * len(NEW)})
+        board.drop_done = True
+        rc, out = _put(board, NEW, *options)
+        assert rc == 1 and "uploaded" not in out, (options, rc, out)
+
+
+def test_put_old_kernel_uses_framed_and_replaces():
+    for protocol in ("auto", "binary"):
+        for name, old in OTHER_CONTENTS.items():
+            board = FakeBoard({"/f": old}, checked=False)
+            rc, out = _put(board, NEW, "--protocol", protocol)
+            assert rc == 0 and "protocol=framed" in out, (name, rc, out)
+            assert board.files == {"/f": NEW}, name
+            assert board.payload_bytes == 0, name
+
+
+def test_put_binary_reports_refused_upload():
+    board = FakeBoard()
+    real = board._xput_bin
+    board._xput_bin = lambda args: (
+        real(args) if len(args) < 2 else (False, "xput-bin: /f: Is a directory\r\n"))
+    rc, out = _put(board, NEW)
+    assert rc == 1 and "uploaded" not in out, (rc, out)
+
+
+def test_put_binary_refuses_an_offset_it_did_not_offer():
+    board = FakeBoard({"/f": b"o" * 300})
+    usage = board._xput_bin([])
+    board.checked = False       # resumes on the size, but claims to compare
+    real = board._xput_bin
+    board._xput_bin = lambda args: usage if len(args) < 2 else real(args)
+    rc, out = _put(board, NEW)
+    assert rc == 1 and "uploaded" not in out, (rc, out)
+    assert board.payload_bytes == 0
+
+
+def test_put_suffix_matches_kernel():
+    kernel = (REPO_ROOT / "kernel/src/shell_fs.c").read_text(encoding="utf-8")
+    assert f'#define XPUT_BIN_TMP_SUFFIX "{slm_put.XPUT_BIN_TMP_SUFFIX}"' in kernel
+    usage = [line for line in kernel.splitlines()
+             if 'shell_puts("Usage: xput-bin' in line]
+    assert len(usage) == 1 and slm_put.checks_xput_bin_resume(usage[0].encode())
+
+
 def test_modelctl_parse_args_supports_legacy_apply_form():
     with patched_argv(
         slm_modelctl,
@@ -1217,6 +1474,16 @@ def main() -> int:
     runner.run("put_framed_resume_normalizes_relative_remote_path", test_put_framed_resume_normalizes_relative_remote_path)
     runner.run("put_telnet_shell_buffers_split_iac_sequences", test_put_telnet_shell_buffers_split_iac_sequences)
     runner.run("put_telnet_shell_buffers_split_subnegotiation", test_put_telnet_shell_buffers_split_subnegotiation)
+    runner.run("put_binary_replaces_other_contents", test_put_binary_replaces_other_contents)
+    runner.run("put_binary_resumes_after_cut_connection", test_put_binary_resumes_after_cut_connection)
+    runner.run("put_binary_restarts_when_partial_is_of_other_contents", test_put_binary_restarts_when_partial_is_of_other_contents)
+    runner.run("put_binary_no_resume_sends_everything", test_put_binary_no_resume_sends_everything)
+    runner.run("put_binary_sends_everything_if_partial_path_is_too_long", test_put_binary_sends_everything_if_partial_path_is_too_long)
+    runner.run("put_binary_without_done_line_is_not_success", test_put_binary_without_done_line_is_not_success)
+    runner.run("put_old_kernel_uses_framed_and_replaces", test_put_old_kernel_uses_framed_and_replaces)
+    runner.run("put_binary_reports_refused_upload", test_put_binary_reports_refused_upload)
+    runner.run("put_binary_refuses_an_offset_it_did_not_offer", test_put_binary_refuses_an_offset_it_did_not_offer)
+    runner.run("put_suffix_matches_kernel", test_put_suffix_matches_kernel)
     runner.run("modelctl_parse_args_supports_legacy_apply_form", test_modelctl_parse_args_supports_legacy_apply_form)
     runner.run("modelctl_parse_args_accepts_http_source", test_modelctl_parse_args_accepts_http_source)
     runner.run("modelctl_parse_args_accepts_autoload_subcommands", test_modelctl_parse_args_accepts_autoload_subcommands)

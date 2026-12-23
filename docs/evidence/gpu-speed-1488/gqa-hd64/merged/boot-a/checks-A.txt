@@ -1,0 +1,34 @@
+===== 2026-12-22T22:02:19Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 360 ms
+slmos> 
+===== end (300 B, 0.4 s, prompt)
+===== 2026-12-22T22:02:20Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 34.2 s, prompt)
+===== 2026-12-22T22:02:54Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15341 us/token
+slmos> 
+===== end (180 B, 8.5 s, prompt)
+===== 2026-12-22T22:03:02Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=1  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 602 ms
+slmos> 
+===== end (299 B, 0.6 s, prompt)
+===== 2026-12-22T22:03:03Z cmd: slm gpu opcheck 1
+slm gpu opcheck 1
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 44.6 s, prompt)
+===== 2026-12-22T22:03:48Z cmd: slm outcheck 1
+slm outcheck 1
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 11955 us/token
+slmos> 
+===== end (180 B, 7.3 s, prompt)

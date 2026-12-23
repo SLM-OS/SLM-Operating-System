@@ -45,6 +45,7 @@
 #include "../../kernel/gpu/nvidia/gsp.h"
 #include "../../kernel/include/ga10b_qmd_selftest_reference.h"
 #include "../../scripts/gpu-qmd-bits.h"
+#include "slm_kernels_gen.h"        /* made by the Makefile for this test */
 
 /* nvidia_vbios_platform_load is referenced by the shared gsp bringup
  * link set, but not by ga10b_bringup.c. Provide a stub so the test
@@ -2929,6 +2930,7 @@ static void test_v7_trailing_semaphore_is_drained(void)
  *   5. `slm stats --profile`: a drain before each per-launch timestamp.
  *   6. Marks under the flush-only barrier: a WAIT_FOR_IDLE before the
  *      mark's release.
+ *   7. The cut copy (#1166): the same drain before its end release.
  * The v7 dispatcher's trailing drain (#1345) is covered by
  * test_compute_drain_sema_release_pb_layout and
  * test_v7_trailing_semaphore_is_drained; the GPU program plan's barrier
@@ -3094,11 +3096,127 @@ static void test_prog_drain_mark_idles_under_flush_barrier(void)
     REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_MARKS, GA10B_PROG_BARRIER_FLUSH), GA10B_PROG_OK);
     REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
     REQUIRE_EQ(ga10b_prog_add_barrier(&p), GA10B_PROG_OK);
-    uint32_t before = p.marks_dwords;
+    uint32_t before = p.copy_dwords;
     REQUIRE_EQ(ga10b_prog_add_mark(&p), 0);
-    REQUIRE_EQ(p.marks_dwords, before + 7u);
-    REQUIRE_EQ(pd_pb[p.marks_base + before], PD_WFI);
-    REQUIRE_EQ(pd_pb[p.marks_base + before + 1u], PD_SEMA_HDR);
+    REQUIRE_EQ(p.copy_dwords, before + 7u);
+    REQUIRE_EQ(pd_pb[p.copy_base + before], PD_WFI);
+    REQUIRE_EQ(pd_pb[p.copy_base + before + 1u], PD_SEMA_HDR);
+}
+
+/* 7. A cut copy (#1166) drains before its own end release, for every barrier
+ * kind: the next step reads the KV cache this one filled. */
+static void test_prog_drain_before_cut_release(void)
+{
+    printf("== test_prog_drain_before_cut_release ==\n");
+    for (int b = 0; b < (int)GA10B_PROG_BARRIER_COUNT; b++) {
+        static struct ga10b_prog p;
+        struct ga10b_prog_launch l = pd_launch();
+        REQUIRE_EQ(pd_init(&p, GA10B_PROG_F_CUT | GA10B_PROG_F_LEAN_QMD, (enum ga10b_prog_barrier)b),
+                   GA10B_PROG_OK);
+        REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 0);
+        REQUIRE_EQ(ga10b_prog_cut(&p), GA10B_PROG_OK);
+        uint32_t cut = p.copy_dwords;
+        REQUIRE_EQ(ga10b_prog_add_barrier(&p), GA10B_PROG_OK);
+        REQUIRE_EQ(ga10b_prog_add_launch(&p, &l), 1);
+        REQUIRE_EQ(p.copy_dwords, cut);
+        REQUIRE_EQ(ga10b_prog_finish(&p), GA10B_PROG_OK);
+        REQUIRE_EQ(p.copy_dwords, cut + 2u + 6u);
+        const uint32_t *c = pd_pb + p.copy_base + cut;
+        REQUIRE_EQ(c[-1], PD_PCAS2);
+        REQUIRE_EQ(c[0], PD_WFI);
+        REQUIRE_EQ(c[1], PD_FLUSH);
+        REQUIRE_EQ(c[2], PD_SEMA_HDR);
+        REQUIRE_EQ(c[3], GA10B_PROG_PAYLOAD_END_CUT);
+    }
+}
+
+/* The shared memory configuration (#1166). `l`'s whole QMD, lean or not, must
+ * be the one the setters gave before it existed, with these three values in
+ * bits 562, 657 and 569; 0 leaves that QMD as it was. */
+static void sm_config_is(const struct ga10b_prog_launch *l, uint32_t min, uint32_t target, uint32_t max)
+{
+    for (uint32_t lean = 0; lean <= 1u; lean++) {
+        uint32_t want[GA10B_QMD_DWORDS];
+        memset(want, 0, sizeof(want));
+        ga10b_qmd_populate(want, l->shader_gpu_va, 0x1000020000ull, l->register_count_v,
+                           l->grid_x, l->grid_y, l->grid_z, l->block_x, l->block_y, l->block_z);
+        ga10b_qmd_set_bits(want, 561, 544, l->smem_size_bytes);
+        ga10b_qmd_set_bits(want, 759, 736, l->slm_size_bytes);
+        ga10b_qmd_set_bits(want, 767, 763, l->barrier_count);
+        if (lean) {
+            ga10b_qmd_set_bits(want, GA10B_QMD_INVALIDATE_TEXTURE_HEADER_CACHE_BIT,
+                               GA10B_QMD_INVALIDATE_TEXTURE_HEADER_CACHE_BIT, 0u);
+            ga10b_qmd_set_bits(want, GA10B_QMD_INVALIDATE_TEXTURE_SAMPLER_CACHE_BIT,
+                               GA10B_QMD_INVALIDATE_TEXTURE_SAMPLER_CACHE_BIT, 0u);
+            ga10b_qmd_set_bits(want, GA10B_QMD_INVALIDATE_TEXTURE_DATA_CACHE_BIT,
+                               GA10B_QMD_INVALIDATE_TEXTURE_DATA_CACHE_BIT, 0u);
+            ga10b_qmd_set_bits(want, GA10B_QMD_INVALIDATE_INSTRUCTION_CACHE_BIT,
+                               GA10B_QMD_INVALIDATE_INSTRUCTION_CACHE_BIT, 0u);
+            ga10b_qmd_set_bits(want, GA10B_QMD_CWD_MEMBAR_TYPE_HI_BIT,
+                               GA10B_QMD_CWD_MEMBAR_TYPE_LO_BIT, GA10B_QMD_CWD_MEMBAR_TYPE_L1_NONE);
+        }
+        want[17] |= (min << 18) | (max << 25);
+        want[20] |= target << 17;
+
+        static struct ga10b_prog p;
+        REQUIRE_EQ(pd_init(&p, lean ? GA10B_PROG_F_LEAN_QMD : 0u, GA10B_PROG_BARRIER_WFI),
+                   GA10B_PROG_OK);
+        REQUIRE_EQ(ga10b_prog_add_launch(&p, l), 0);
+        REQUIRE_EQ(memcmp(ga10b_prog_qmd(&p, 0), want, sizeof(want)), 0);
+    }
+}
+
+/* Every SLM kernel in the manifest: only the 44 KB one gets the fields, 64,
+ * 132 and 164 KB as KB / 4 + 1. */
+static void test_prog_sm_config_per_kernel(void)
+{
+    printf("== test_prog_sm_config_per_kernel ==\n");
+    static const struct {
+        const char *name;
+        uint32_t tier, regs, smem, barriers;
+    } kernels[SLM_SASS_COUNT] = { SLM_SASS_TABLE };
+    uint32_t set = 0;
+    for (uint32_t k = 0; k < SLM_SASS_COUNT; k++) {
+        struct ga10b_prog_launch l = pd_launch();
+        l.register_count_v = kernels[k].regs;
+        l.smem_size_bytes = kernels[k].smem;
+        l.barrier_count = kernels[k].barriers;
+        bool ahead = strcmp(kernels[k].name, "slm_mm_q4k_hmma_ahead") == 0;
+        set += ahead;
+        for (l.block_y = ahead ? 8u : 1u; l.block_y <= 8u; l.block_y++) {
+            if (ahead) {
+                sm_config_is(&l, 17u, 34u, 42u);
+            } else {
+                sm_config_is(&l, 0u, 0u, 0u);
+            }
+        }
+    }
+    REQUIRE_EQ(set, 1u);
+}
+
+/* Around the limit, and NVK's rule at the largest sizes. */
+static void test_prog_sm_config_limits(void)
+{
+    printf("== test_prog_sm_config_limits ==\n");
+    static const struct {
+        uint32_t smem, block_y, min, target, max;
+    } want[] = {
+        { 32768u, 8u, 0u, 0u, 0u },         /* two fit 64 KB */
+        { 33024u, 8u, 17u, 42u, 42u },      /* 5 CTAs, 161.25 KB */
+        { 45056u, 16u, 17u, 34u, 42u },     /* warps: 3 */
+        { 45056u, 24u, 17u, 26u, 42u },     /* warps: 2, 88 KB -> 100 */
+        { 65536u, 8u, 17u, 34u, 42u },      /* 2 CTAs, 128 KB -> 132 */
+        { 102400u, 8u, 26u, 26u, 42u },
+        { 167936u, 8u, 42u, 42u, 42u },
+        { 168192u, 8u, 0u, 0u, 0u },        /* more than an SM has */
+        { 45056u, 49u, 0u, 0u, 0u },        /* more warps than an SM has */
+    };
+    for (size_t k = 0; k < sizeof(want) / sizeof(want[0]); k++) {
+        struct ga10b_prog_launch l = pd_launch();
+        l.smem_size_bytes = want[k].smem;
+        l.block_y = want[k].block_y;
+        sm_config_is(&l, want[k].min, want[k].target, want[k].max);
+    }
 }
 
 /* ======================================================================
@@ -3235,6 +3353,9 @@ int main(void)
     test_prog_drain_prologue_invalidates_all();
     test_prog_drain_before_profile_timestamp();
     test_prog_drain_mark_idles_under_flush_barrier();
+    test_prog_drain_before_cut_release();
+    test_prog_sm_config_per_kernel();
+    test_prog_sm_config_limits();
 
     if (failures) {
         fprintf(stderr, "[test_ga10b_bringup] %d FAILURES\n", failures);

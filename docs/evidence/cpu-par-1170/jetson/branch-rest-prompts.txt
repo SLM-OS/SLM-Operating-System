@@ -1,0 +1,454 @@
+##### 2026-12-22T17:09:59.744Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222151605, sha dddced48)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-22T17:09:59.747Z [before the load] cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp2
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b79680 val[0]=0xe3a7
+    0     58279   2110391  2305217        90895
+    1     58299    566519  501729        79366
+    2     58299    469481  387615        87484
+    3     58298    469592  388099        87233
+    4     58298    217141  107621        99886
+    5     58298    217172  107950       100065
+  timer_handler_count: 322968
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   1743463        28       252   8713298         0
+    1    563203       361       449   2781533         0
+    2    466746       405       634   2292433         0
+    3    466575       484       502   2315345         0
+    4    215611       365       940   1075392         0
+    5    215341       417       864   1073543         0
+  CPU 0 TTBR0: 0x80b47000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+##### 2026-12-22T17:09:59.792Z [before the load] clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 357 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-22T17:09:59.806Z [before the load] thermal
+thermal
+thermal (C): cpu=47.9 gpu=49.5 soc0=48.2 soc1=47.5 soc2=47.8 tj=49.5
+slmos> 
+##### 2026-12-22T17:09:59.809Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:09:59.810Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6344 ms  decode=10.058 tok/s  total=12607 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T17:10:12.431Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T17:10:13.433Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  39422
+   2  idle_1           RUNNING       4    1  3242
+   3  idle_2           RUNNING       4    2  2948
+   4  idle_5           RUNNING       4    5  1987
+   5  idle_4           RUNNING       4    4  1529
+   6  idle_3           RUNNING       4    3  2857
+  12  rtl_watch        BLOCKED       4    1  5833
+   8  fan_ctl          BLOCKED       4    5  299
+   9  net_pump         BLOCKED       0    0  38278
+  10  shell            READY         0    0  59495
+  22  shell-tcp3       RUNNING       0    0  49492
+  15  cpu_par/1        BLOCKED       4    1  2862
+  16  cpu_par/2        BLOCKED       4    2  2217
+  17  cpu_par/3        BLOCKED       4    3  2433
+  18  cpu_par/4        BLOCKED       4    4  601
+  19  cpu_par/5        BLOCKED       4    5  607
+
+slmos> 
+##### 2026-12-22T17:10:13.454Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  39422
+   2  idle_1           RUNNING       4    1  3242
+   3  idle_2           RUNNING       4    2  2948
+   4  idle_5           RUNNING       4    5  1987
+   5  idle_4           RUNNING       4    4  1529
+   6  idle_3           RUNNING       4    3  2857
+  12  rtl_watch        BLOCKED       4    1  5833
+   8  fan_ctl          BLOCKED       4    5  299
+   9  net_pump         READY         0    0  38295
+  10  shell            BLOCKED       0    0  59497
+  23  shell-tcp2       READY         0    0  7905
+  22  shell-tcp3       RUNNING       0    0  57408
+  15  cpu_par/1        BLOCKED       4    1  2862
+  16  cpu_par/2        BLOCKED       4    2  2217
+  17  cpu_par/3        BLOCKED       4    3  2433
+  18  cpu_par/4        BLOCKED       4    4  601
+  19  cpu_par/5        BLOCKED       4    5  607
+
+slmos> 
+##### 2026-12-22T17:10:13.456Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T17:10:13.526Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:10:15.530Z [second session] kill 23
+kill 23
+Killing task 'shell-tcp2' (pid=23)...
+Task terminated.
+slmos> 
+##### 2026-12-22T17:10:38.541Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  43514
+   2  idle_1           RUNNING       4    1  3297
+   3  idle_2           RUNNING       4    2  2999
+   4  idle_5           RUNNING       4    5  2052
+   5  idle_4           RUNNING       4    4  1565
+   6  idle_3           RUNNING       4    3  2917
+  12  rtl_watch        BLOCKED       4    5  6077
+   8  fan_ctl          BLOCKED       4    5  313
+   9  net_pump         BLOCKED       0    0  40294
+  10  shell            READY         0    0  62005
+  22  shell-tcp3       RUNNING       0    0  66682
+  15  cpu_par/1        BLOCKED       4    1  2888
+  16  cpu_par/2        BLOCKED       4    2  2240
+  17  cpu_par/3        BLOCKED       4    3  2456
+  18  cpu_par/4        BLOCKED       4    4  601
+  19  cpu_par/5        BLOCKED       4    5  607
+
+slmos> 
+##### 2026-12-22T17:10:38.564Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  43514
+   2  idle_1           RUNNING       4    1  3297
+   3  idle_2           RUNNING       4    2  2999
+   4  idle_5           RUNNING       4    5  2052
+   5  idle_4           RUNNING       4    4  1565
+   6  idle_3           RUNNING       4    3  2917
+  12  rtl_watch        BLOCKED       4    5  6077
+   8  fan_ctl          BLOCKED       4    5  313
+   9  net_pump         READY         0    0  40311
+  10  shell            BLOCKED       0    0  62007
+  24  shell-tcp4       READY         0    0  8336
+  22  shell-tcp3       RUNNING       0    0  75028
+  15  cpu_par/1        BLOCKED       4    1  2888
+  16  cpu_par/2        BLOCKED       4    2  2240
+  17  cpu_par/3        BLOCKED       4    3  2456
+  18  cpu_par/4        BLOCKED       4    4  601
+  19  cpu_par/5        BLOCKED       4    5  607
+
+slmos> 
+##### 2026-12-22T17:10:38.567Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:10:38.568Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6344 ms  decode=10.058 tok/s  total=12608 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T17:10:51.183Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:10:59.536Z [second session] kill 24
+kill 24
+Killing task 'shell-tcp4' (pid=24)...
+Task terminated.
+slmos> 
+##### 2026-12-22T17:11:16.208Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  46075
+   2  idle_1           READY         4    1  3538
+   3  idle_2           RUNNING       4    2  3231
+   4  idle_5           RUNNING       4    5  2173
+   5  idle_4           RUNNING       4    4  1633
+   6  idle_3           RUNNING       4    3  3145
+  12  rtl_watch        BLOCKED       4    1  6442
+   8  fan_ctl          BLOCKED       4    5  332
+   9  net_pump         BLOCKED       0    0  42796
+  10  shell            BLOCKED       0    0  65772
+  22  shell-tcp3       RUNNING       0    0  88734
+  15  cpu_par/1        BLOCKED       4    1  3138
+  16  cpu_par/2        BLOCKED       4    2  2469
+  17  cpu_par/3        BLOCKED       4    3  2703
+  18  cpu_par/4        BLOCKED       4    4  602
+  19  cpu_par/5        BLOCKED       4    5  608
+
+slmos> 
+##### 2026-12-22T17:11:16.230Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  46075
+   2  idle_1           RUNNING       4    1  3539
+   3  idle_2           RUNNING       4    2  3231
+   4  idle_5           RUNNING       4    5  2173
+   5  idle_4           RUNNING       4    4  1633
+   6  idle_3           RUNNING       4    3  3145
+  12  rtl_watch        BLOCKED       4    1  6442
+   8  fan_ctl          BLOCKED       4    5  332
+   9  net_pump         BLOCKED       0    0  42815
+  10  shell            BLOCKED       0    0  65775
+  25  shell-tcp5       READY         0    0  9839
+  22  shell-tcp3       RUNNING       0    0  98576
+  15  cpu_par/1        BLOCKED       4    1  3138
+  16  cpu_par/2        BLOCKED       4    2  2469
+  17  cpu_par/3        BLOCKED       4    3  2703
+  18  cpu_par/4        BLOCKED       4    4  602
+  19  cpu_par/5        BLOCKED       4    5  608
+
+slmos> 
+##### 2026-12-22T17:11:16.246Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:11:16.262Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6344 ms  decode=10.057 tok/s  total=12608 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T17:11:28.887Z slm threads
+slm threads
+workers  : 5 alive, 5 asleep, up to 6 CPUs per step, wait=spin
+steps    : 1255 threaded, 0 found the pool taken, 123966999 us in all
+loops    : 280555 shared, 0 posts taken back, 0 redone, 398034 us waiting for workers
+tasks    : 0 created, 0 failed, 3771 wakes, 0 naps, 0 pools reclaimed
+caller   : 20270173 chunks
+CPU 1    : 19759067 chunks, 117383918 us working, 6487758 us waiting awake
+CPU 2    : 19717136 chunks, 117378490 us working, 6489705 us waiting awake
+CPU 3    : 19730514 chunks, 117374848 us working, 6497293 us waiting awake
+CPU 4    : 0 chunks, 0 us working, 0 us waiting awake
+CPU 5    : 0 chunks, 0 us working, 0 us waiting awake
+slmos> 
+##### 2026-12-22T17:11:28.890Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T17:11:28.892Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-22T17:11:29.079Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:11:29.382Z [second session, during the discarded request] cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp3
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b79680 val[0]=0x106aa
+    0     67242   2894260  3261192       103248
+    1     67263    677221  604165        84107
+    2     67263    580016  489797        92265
+    3     67262    580348  490523        92016
+    4     67262    235377  107973       108982
+    5     67262    235522  108518       109170
+  timer_handler_count: 363451
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   2322153        97       297  11605504         0
+    1    673272       412       503   3317687         0
+    2    576664       455       718   2827582         0
+    3    576721       534       598   2850397         0
+    4    233720       454      1027   1162271         0
+    5    233519       548       928   1158646         0
+  CPU 0 TTBR0: 0x80b47000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+##### 2026-12-22T17:11:29.399Z [second session, during the discarded request] clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 401 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-22T17:11:29.406Z [second session, during the discarded request] thermal
+thermal
+thermal (C): cpu=50.7 gpu=53.9 soc0=49.7 soc1=49.3 soc2=50.3 tj=53.9
+slmos> 
+##### 2026-12-22T17:11:29.082Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=78 ms  decode=53.822 tok/s  total=1248 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T17:11:30.345Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:11:30.347Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.844 tok/s  total=1247 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T17:11:31.607Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:11:31.609Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.830 tok/s  total=1247 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T17:11:32.864Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-22T17:11:32.866Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=77 ms  decode=53.843 tok/s  total=1247 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-22T17:11:34.124Z thermal
+thermal
+thermal (C): cpu=52.0 gpu=55.5 soc0=51.2 soc1=50.4 soc2=51.9 tj=55.5
+slmos> 
+##### 2026-12-22T17:11:34.127Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-22T17:11:34.130Z slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 17957 us/token
+slmos> 
+##### 2026-12-22T17:11:42.744Z [end] cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp5
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80b79680 val[0]=0x10be0
+    0     68576   3416662  3790665       103248
+    1     68598    679919  604209        85448
+    2     68598    582733  489849        93621
+    3     68597    583052  490559        93367
+    4     68597    238088  108013       110338
+    5     68597    238247  108586       110526
+  timer_handler_count: 369175
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   2834139       107       308  14163920         0
+    1    675959       422       504   3328621         0
+    2    579361       461       728   2838550         0
+    3    579416       544       602   2861339         0
+    4    236419       466      1045   1174893         0
+    5    236220       561       952   1170768         0
+  CPU 0 TTBR0: 0x80b47000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+##### 2026-12-22T17:11:42.788Z [end] clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 408 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-22T17:11:42.806Z [end] thermal
+thermal
+thermal (C): cpu=50.8 gpu=52.4 soc0=50.5 soc1=50.1 soc2=50.4 tj=52.4
+slmos> 

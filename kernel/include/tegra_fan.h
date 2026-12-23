@@ -298,6 +298,9 @@ int tegra_fan_init(void);
  * 16 s once the temperature is lost). */
 int tegra_fan_start(void);
 
+/* That CPU: the clock governor (cpu_boost.c) runs there too. Jetson only. */
+uint32_t tegra_fan_task_cpu(void);
+
 /* One control step (see the state machine above). */
 void tegra_fan_poll(void);
 

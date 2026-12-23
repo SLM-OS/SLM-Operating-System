@@ -1,0 +1,121 @@
+{
+ "boot": "s2-main",
+ "settings": [
+  "main"
+ ],
+ "requests": [
+  {
+   "setting": "main",
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-22T21:17:25.718Z",
+   "tok_s": 44.945,
+   "ttft_ms": 1341,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 37.2
+  },
+  {
+   "setting": "main",
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-22T21:17:32.970Z",
+   "tok_s": 44.936,
+   "ttft_ms": 1341,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 38.3
+  },
+  {
+   "setting": "main",
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-22T21:17:40.109Z",
+   "tok_s": 44.943,
+   "ttft_ms": 1341,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 39.4
+  },
+  {
+   "setting": "main",
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-22T21:17:47.248Z",
+   "tok_s": 44.933,
+   "ttft_ms": 1341,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 38.3
+  },
+  {
+   "setting": "main",
+   "n": 4,
+   "counted": true,
+   "start": "2026-12-22T21:17:54.392Z",
+   "tok_s": 44.94,
+   "ttft_ms": 1341,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 40.0
+  },
+  {
+   "setting": "main",
+   "n": 5,
+   "counted": true,
+   "start": "2026-12-22T21:18:01.676Z",
+   "tok_s": 44.931,
+   "ttft_ms": 1444,
+   "tokens": 256,
+   "same_text": true,
+   "temp": 39.4
+  }
+ ],
+ "thermal": [
+  [
+   "before the load",
+   31.2,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "after the load",
+   33.4,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 0",
+   37.2,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 1",
+   38.3,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 2",
+   39.4,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 3",
+   38.3,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 4",
+   40.0,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "main request 5",
+   39.4,
+   "0x0 (now: none; since boot: none)"
+  ]
+ ],
+ "sha": "4215b686",
+ "load": [
+  "ok",
+  44.1
+ ]
+}

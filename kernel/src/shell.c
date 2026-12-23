@@ -216,7 +216,7 @@ const shell_cmd_t builtin_commands[] = {
 #endif
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     {"camstate",  cmd_camstate,  "Camera clocks + power domains as BPMP reports them",        false, SHELL_CAT_HARDWARE},
-    {"clocks",    cmd_clocks,    "Read EMC and GPU clock rates from BPMP",                    false, SHELL_CAT_HARDWARE},
+    {"clocks",    cmd_clocks,    "Clock rates and mode (clocks [fixed | auto | emc <MHz>])",  false, SHELL_CAT_HARDWARE},
     {"thermal",   cmd_thermal,   "BPMP temperatures and fan control (thermal [fan [auto|<n>] | log <ms>])",  false, SHELL_CAT_HARDWARE},
 #endif
 #if !defined(PLATFORM_X86_64)
@@ -1141,7 +1141,8 @@ void shell_run(void)
 {
     /* Stack-local line buffer so two concurrent sessions (console +
      * TCP) don't corrupt each other's in-progress input. SHELL_MAX_LINE
-     * (post-#581: 8 KB) + argv is well within the 64 KB task stack. */
+     * (32 KB) + argv is well within the 256 KB task stack; config.h has
+     * the stack use of the deepest paths. */
     char line_buffer[SHELL_MAX_LINE];
     char *argv[SHELL_MAX_ARGS];
     int argc;

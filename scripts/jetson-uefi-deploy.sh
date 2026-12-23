@@ -79,7 +79,8 @@
 #
 # Options come before <board-ip>. An option word after it, or more
 # arguments than the mode takes, is a usage error (exit 2) before the
-# board is contacted, so a trailing --no-reboot is never ignored.
+# board is contacted, so a trailing --no-reboot is never ignored. So are
+# too few arguments for --put and --rm (#1630).
 #
 # --no-reboot (#1539) goes with --session only, in either order
 # (`--session --no-reboot` or `--no-reboot --session`): the same write,
@@ -108,8 +109,8 @@
 # probing, retry; #1328), 6 = NOT_PE (the image, or an .efi given to
 # --put, is not a PE image; refused on the host, nothing copied),
 # 2 = usage (including --no-reboot outside --session, or with
-# BOOT=none; no board IP; an option after the board IP; surplus
-# arguments), 1 = anything else (fsck, checksum, ssh, missing entry).
+# BOOT=none; no board IP; an option after the board IP; surplus or
+# missing arguments), 1 = anything else (fsck, checksum, ssh, missing entry).
 #
 # BootNext is consumed by the firmware on the next boot; a power cycle
 # (labctl power_cycle) then follows BootOrder. On a board whose BootOrder
@@ -170,13 +171,15 @@ usage() {
 # contacted: a `--no-reboot` placed last would otherwise be ignored and
 # the board rebooted (#1539 review).
 case "$MODE" in
-    deploy|session|check|rm) max=2 ;;
-    put) max=3 ;;
-    *) max=1 ;;
+    deploy|session|check) min=1 max=2 ;;
+    rm) min=2 max=2 ;;
+    put) min=3 max=3 ;;
+    *) min=1 max=1 ;;
 esac
 for a in "$@"; do
     case "$a" in -*) usage "option '$a' after the board IP: options go first" ;; esac
 done
+[ $# -ge "$min" ] || usage "$MODE_OPT takes $min arguments, got $#: $*"
 [ $# -le "$max" ] || usage "${MODE_OPT:-deploy} takes at most $max argument(s), got $#: $*"
 
 BOARD="$1"
@@ -293,8 +296,7 @@ case "$MODE" in
         OPS=("clearnext:")
         ;;
     put)
-        SRC="${2:?usage: $0 --put <board-ip> <file> <esp-path>}"
-        DST="${3:?usage: $0 --put <board-ip> <file> <esp-path>}"
+        SRC="$2" DST="$3"
         [ -f "$SRC" ] || die "$SRC not found"
         check_esp_path "$DST"
         case "$DST" in *.efi|*.EFI) check_pe "$SRC" ;; esac
@@ -302,7 +304,7 @@ case "$MODE" in
         OPS=("cp:$RTMP/slmos-esp-put.bin:$DST:$(sha256sum "$SRC" | cut -d' ' -f1)")
         ;;
     rm)
-        DST="${2:?usage: $0 --rm <board-ip> <esp-path>}"
+        DST="$2"
         check_esp_path "$DST"
         OPS=("rm:$DST")
         ;;

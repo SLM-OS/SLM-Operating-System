@@ -17,14 +17,15 @@
 //! reparse, and the source buffer the caller passed to [`load_slm`]
 //! can be freed immediately after the call returns.
 
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{compiler_fence, AtomicU32, AtomicUsize, Ordering};
 
-use crate::sync::RtLock;
+use crate::sync::{RtGuard, RtLock};
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::inference::par;
 use crate::kernel_ffi;
 use crate::loader::error::LoadError;
 use crate::slm::gguf::{
@@ -189,13 +190,14 @@ impl LoadedSlm {
     pub fn rope_table(&self, max_pos: usize) -> Result<crate::inference::ops_transformer::RopeTable, &'static str> {
         use crate::inference::ops_transformer::{RopePairing, RopeTable};
         let f = self.rope_freq_factors()?;
-        Ok(RopeTable::with_factors(
+        RopeTable::with_factors(
             self.info.head_dim as usize,
             max_pos,
             self.info.rope_freq_base,
             RopePairing::for_arch(self.info.architecture),
             f.as_deref(),
-        ))
+        )
+        .ok_or(crate::slm::session::NO_ROPE_MEMORY)
     }
 
     /// Look up a tensor descriptor by name. Linear scan over the
@@ -417,6 +419,64 @@ const _: () = assert!(core::mem::size_of::<SlmModelInfoC>() == 100);
 /// and sessions.
 static SLM_LOCK: RtLock = RtLock::new("slm::registry");
 static mut SLOTS: [Option<LoadedSlm>; SLM_MAX_SLOTS] = [EMPTY_SLOT; SLM_MAX_SLOTS];
+
+/// The slot the lock's holder is changing, plus one; 0 while it only reads.
+/// If the holder is killed there, the slot may be half written (#1641).
+static WRITING: AtomicUsize = AtomicUsize::new(0);
+
+/// Marks slot `index` as being changed while it lives. Lock held.
+struct SlotWrite;
+
+impl SlotWrite {
+    fn new(index: usize) -> Self {
+        WRITING.store(index + 1, Ordering::Relaxed);
+        // The holder is stopped on its own CPU, between two instructions, and
+        // `recover_killed_holder` reads this only after the holder is off
+        // it: the compiler's order is all that matters here.
+        compiler_fence(Ordering::SeqCst);
+        SlotWrite
+    }
+}
+
+impl Drop for SlotWrite {
+    fn drop(&mut self) {
+        compiler_fence(Ordering::SeqCst);
+        WRITING.store(0, Ordering::Relaxed);
+    }
+}
+
+/// Take the registry lock. A holder that was killed (a forward step holds the
+/// lock, and `task_kill` runs no destructor) is cleaned up after first, or
+/// this would wait for ever.
+fn lock_registry() -> RtGuard<'static> {
+    recover_killed_holder();
+    SLM_LOCK.lock_yielding()
+}
+
+/// Release the registry lock if the task that held it was killed (#1641).
+/// Returns whether it did. Most holders only read, so the table is whole; a
+/// slot that was being written is emptied, and what it held is lost.
+/// Never waits.
+pub fn recover_killed_holder() -> bool {
+    let Some(guard) = SLM_LOCK.take_over_gone() else {
+        return false;
+    };
+    let writing = WRITING.load(Ordering::Relaxed);
+    if writing != 0 {
+        // SAFETY: lock held (`guard`), index from SlotWrite. `write` drops
+        // nothing: the old bytes may not be a whole LoadedSlm.
+        unsafe {
+            let slot = core::ptr::addr_of_mut!(SLOTS).cast::<Option<LoadedSlm>>().add(writing - 1);
+            core::ptr::write(slot, None);
+        }
+        // Only now: this task can be killed here too, and the next one to
+        // take the lock over must then empty the slot again.
+        compiler_fence(Ordering::SeqCst);
+        WRITING.store(0, Ordering::Relaxed);
+    }
+    drop(guard);
+    true
+}
 
 /// Test-only: free the registry lock if the task of a killed prompt died
 /// holding it (#1636). Returns whether it was held. Call it only once that
@@ -692,6 +752,13 @@ fn parse_gguf_for_registry(
 /// a UART warning.
 pub fn load_slm(name: &[u8], data: &[u8]) -> Result<usize, LoadError> {
     let parsed = parse_gguf_for_registry(data, c"load")?;
+    #[cfg(feature = "boot_test_hooks")]
+    crate::kill_hold::wait(crate::kill_hold::LOAD);
+    // Killed meanwhile (#1641): the task ends as soon as this returns, so
+    // nobody sees which error it was.
+    if kernel_ffi::kill_requested() {
+        return Err(LoadError::AllocFailed);
+    }
 
     // Allocate the GGUF buffer directly from the PMM. The Phase-3
     // `mm::alloc_weights` is single-block-only (fixed 2 MB) and
@@ -870,6 +937,10 @@ fn adopt_pages(
     insert_entry(entry)
 }
 
+/// How long [`unload_slm`] waits for the workers of a terminated prompt. They
+/// need the rest of one chunk, microseconds to milliseconds, and their CPU.
+const DEAD_OP_WAIT_MS: u32 = 2000;
+
 /// Free the slot at `index`. Returns `LoadError::InvalidFormat` if
 /// the slot is empty or the index is out of range, and `LoadError::InUse`
 /// while a GPU program (even an idle session's) maps its weights, or a
@@ -884,7 +955,7 @@ pub fn unload_slm(index: usize) -> Result<(), LoadError> {
     // program can only map these weights while it holds a pin: once
     // the kernel says no session maps them, none will.
     let taken = {
-        let _g = SLM_LOCK.lock_yielding();
+        let _g = lock_registry();
         if gpu_pinned(index) {
             return Err(LoadError::InUse);
         }
@@ -895,6 +966,9 @@ pub fn unload_slm(index: usize) -> Result<(), LoadError> {
         if slot[index].as_ref().is_some_and(gpu_still_maps) {
             return Err(LoadError::InUse);
         }
+        let _w = SlotWrite::new(index);
+        #[cfg(feature = "boot_test_hooks")]
+        crate::kill_hold::wait(crate::kill_hold::UNLOAD);
         slot[index].take()
     };
     let entry = match taken {
@@ -905,10 +979,24 @@ pub fn unload_slm(index: usize) -> Result<(), LoadError> {
         return Ok(());
     }
     if let Some(ptr) = entry.weight_pages {
+        // A forward step holds the registry lock from start to end, so no
+        // live task is in one on this model. A prompt that was killed by
+        // force in one (#1641) may have left workers that still read these
+        // pages (#1170), and `lock_registry` above has taken the lock back
+        // from it. The wait only decides to keep the pages, never to free
+        // them.
+        if !par::stop_dead_op(DEAD_OP_WAIT_MS) {
+            kernel_ffi::print(
+                b"[WARN] slm unload: a worker of a terminated prompt still reads the model; \
+its memory is kept until a reboot (#1170)\n\0",
+            );
+            return Ok(());
+        }
         // SAFETY: `ptr` was returned by `alloc_pages(weight_pages_count)`
         // in `load_slm` and has not been freed since. The slot was
         // taken out of the table above, so no concurrent reader can
-        // observe the now-stale pointer.
+        // observe the now-stale pointer, and no worker is left in a loop
+        // that was given it.
         unsafe {
             kernel_ffi::free_pages(ptr, entry.weight_pages_count as usize);
         }
@@ -922,7 +1010,7 @@ pub fn get_info(index: usize) -> Option<SlmModelInfoC> {
     if index >= SLM_MAX_SLOTS {
         return None;
     }
-    let _g = SLM_LOCK.lock_yielding();
+    let _g = lock_registry();
     // SAFETY: lock held — exclusive access to SLOTS.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     let entry = slot[index].as_ref()?;
@@ -943,7 +1031,9 @@ where
     if index >= SLM_MAX_SLOTS {
         return None;
     }
-    let _g = SLM_LOCK.lock_yielding();
+    let _g = lock_registry();
+    #[cfg(feature = "boot_test_hooks")]
+    crate::kill_hold::wait(crate::kill_hold::REGISTRY);
     // SAFETY: lock held — exclusive access to SLOTS for the
     // duration of `f`.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
@@ -962,7 +1052,8 @@ where
     if index >= SLM_MAX_SLOTS {
         return None;
     }
-    let _g = SLM_LOCK.lock_yielding();
+    let _g = lock_registry();
+    let _w = SlotWrite::new(index);
     // SAFETY: lock held — exclusive access to SLOTS for the
     // duration of `f`.
     let slot = unsafe { &mut *core::ptr::addr_of_mut!(SLOTS) };
@@ -975,7 +1066,7 @@ pub fn load_seq(index: usize) -> Option<u64> {
     if index >= SLM_MAX_SLOTS {
         return None;
     }
-    let _g = SLM_LOCK.lock_yielding();
+    let _g = lock_registry();
     // SAFETY: lock held.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     slot[index].as_ref()?;
@@ -985,7 +1076,7 @@ pub fn load_seq(index: usize) -> Option<u64> {
 
 /// The occupied slot loaded last, with its load sequence number.
 pub fn latest_loaded() -> Option<(usize, u64)> {
-    let _g = SLM_LOCK.lock_yielding();
+    let _g = lock_registry();
     // SAFETY: lock held.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     let mut best = None;
@@ -1002,7 +1093,7 @@ pub fn latest_loaded() -> Option<(usize, u64)> {
 }
 
 pub fn count() -> usize {
-    let _g = SLM_LOCK.lock_yielding();
+    let _g = lock_registry();
     // SAFETY: lock held.
     let slot = unsafe { &*core::ptr::addr_of!(SLOTS) };
     slot.iter().filter(|s| s.is_some()).count()
@@ -1054,11 +1145,12 @@ pub(crate) fn ensure_mm_initialized_for_tests() {
 // ---------------------------------------------------------------------------
 
 fn insert_entry(entry: LoadedSlm) -> Result<usize, LoadError> {
-    let _g = SLM_LOCK.lock_yielding();
+    let _g = lock_registry();
     // SAFETY: lock held.
     let slot = unsafe { &mut *core::ptr::addr_of_mut!(SLOTS) };
     for (i, s) in slot.iter_mut().enumerate() {
         if s.is_none() {
+            let _w = SlotWrite::new(i);
             *s = Some(entry);
             // SAFETY: lock held.
             unsafe {
@@ -2026,6 +2118,40 @@ mod tests {
         // M5.3.1: fixture now ships output_norm.weight + token_embd.weight.
         assert_eq!(info.tensor_count, 2);
         assert_eq!(info.source_bytes, bytes.len() as u32);
+    }
+
+    /// #1641: a registry lock whose holder was killed is freed by the next
+    /// user; the slot that holder was changing is emptied, others stay, and a
+    /// live holder is left alone.
+    #[test]
+    fn a_killed_holders_lock_is_recovered() {
+        use crate::test_ffi_stubs::fake_task;
+        let _serial = TestSerialGuard::new();
+        ensure_mm_initialized();
+        reset_for_tests();
+        let bytes = build_qwen_gguf_with_vocab(64);
+        let a = load_slm(b"a", &bytes).expect("load a");
+        let b = load_slm(b"b", &bytes).expect("load b");
+
+        // Killed while it only read: nothing is lost.
+        fake_task::become_task(0x1641_0021);
+        core::mem::forget(SLM_LOCK.lock_yielding());
+        assert!(!recover_killed_holder(), "the holder lives");
+        fake_task::become_task(0x1641_0022);
+        fake_task::kill(0x1641_0021);
+        assert_eq!(count(), 2, "the lock was free and both slots are whole");
+
+        // Killed while it changed slot a.
+        core::mem::forget(SLM_LOCK.lock_yielding());
+        core::mem::forget(SlotWrite::new(a));
+        fake_task::become_task(0x1641_0023);
+        fake_task::kill(0x1641_0022);
+        assert!(recover_killed_holder());
+        assert!(!recover_killed_holder(), "once");
+        assert!(get_info(a).is_none());
+        assert!(get_info(b).is_some());
+        assert_eq!(load_slm(b"c", &bytes).expect("the slot is free again"), a);
+        reset_for_tests();
     }
 
     #[test]

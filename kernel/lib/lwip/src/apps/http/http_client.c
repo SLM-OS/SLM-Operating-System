@@ -89,40 +89,43 @@
 
 #define HTTPC_CONTENT_LEN_INVALID 0xFFFFFFFF
 
+/* Requests are HTTP/1.0: a server may not answer one with a chunked body, which
+ * this client cannot decode. Many servers need the Host header all the same. */
+
 /* GET request basic */
-#define HTTPC_REQ_11 "GET %s HTTP/1.1\r\n" /* URI */\
+#define HTTPC_REQ_10 "GET %s HTTP/1.0\r\n" /* URI */\
     "User-Agent: %s\r\n" /* User-Agent */ \
     "Accept: */*\r\n" \
     "Connection: Close\r\n" /* we don't support persistent connections, yet */ \
     "\r\n"
-#define HTTPC_REQ_11_FORMAT(uri) HTTPC_REQ_11, uri, HTTPC_CLIENT_AGENT
+#define HTTPC_REQ_10_FORMAT(uri) HTTPC_REQ_10, uri, HTTPC_CLIENT_AGENT
 
 /* GET request with host */
-#define HTTPC_REQ_11_HOST "GET %s HTTP/1.1\r\n" /* URI */\
+#define HTTPC_REQ_10_HOST "GET %s HTTP/1.0\r\n" /* URI */\
     "User-Agent: %s\r\n" /* User-Agent */ \
     "Accept: */*\r\n" \
     "Host: %s\r\n" /* server name */ \
     "Connection: Close\r\n" /* we don't support persistent connections, yet */ \
     "\r\n"
-#define HTTPC_REQ_11_HOST_FORMAT(uri, srv_name) HTTPC_REQ_11_HOST, uri, HTTPC_CLIENT_AGENT, srv_name
+#define HTTPC_REQ_10_HOST_FORMAT(uri, srv_name) HTTPC_REQ_10_HOST, uri, HTTPC_CLIENT_AGENT, srv_name
 
 /* GET request with proxy */
-#define HTTPC_REQ_11_PROXY "GET http://%s%s HTTP/1.1\r\n" /* HOST, URI */\
+#define HTTPC_REQ_10_PROXY "GET http://%s%s HTTP/1.0\r\n" /* HOST, URI */\
     "User-Agent: %s\r\n" /* User-Agent */ \
     "Accept: */*\r\n" \
     "Host: %s\r\n" /* server name */ \
     "Connection: Close\r\n" /* we don't support persistent connections, yet */ \
     "\r\n"
-#define HTTPC_REQ_11_PROXY_FORMAT(host, uri, srv_name) HTTPC_REQ_11_PROXY, host, uri, HTTPC_CLIENT_AGENT, srv_name
+#define HTTPC_REQ_10_PROXY_FORMAT(host, uri, srv_name) HTTPC_REQ_10_PROXY, host, uri, HTTPC_CLIENT_AGENT, srv_name
 
 /* GET request with proxy (non-default server port) */
-#define HTTPC_REQ_11_PROXY_PORT "GET http://%s:%d%s HTTP/1.1\r\n" /* HOST, host-port, URI */\
+#define HTTPC_REQ_10_PROXY_PORT "GET http://%s:%d%s HTTP/1.0\r\n" /* HOST, host-port, URI */\
     "User-Agent: %s\r\n" /* User-Agent */ \
     "Accept: */*\r\n" \
     "Host: %s\r\n" /* server name */ \
     "Connection: Close\r\n" /* we don't support persistent connections, yet */ \
     "\r\n"
-#define HTTPC_REQ_11_PROXY_PORT_FORMAT(host, host_port, uri, srv_name) HTTPC_REQ_11_PROXY_PORT, host, host_port, uri, HTTPC_CLIENT_AGENT, srv_name
+#define HTTPC_REQ_10_PROXY_PORT_FORMAT(host, host_port, uri, srv_name) HTTPC_REQ_10_PROXY_PORT, host, host_port, uri, HTTPC_CLIENT_AGENT, srv_name
 
 typedef enum ehttpc_parse_state {
   HTTPC_PARSE_WAIT_FIRST_LINE = 0,
@@ -204,16 +207,19 @@ httpc_close(httpc_state_t* req, httpc_result_t result, u32_t server_response, er
   return ERR_OK;
 }
 
-/** Parse http header response line 1 */
+/** Parse http header response line 1.
+ * ERR_INPROGRESS: the line is not complete yet; ERR_VAL: it is malformed */
 static err_t
 http_parse_response_status(struct pbuf *p, u16_t *http_version, u16_t *http_status, u16_t *http_status_str_offset)
 {
   u16_t end1 = pbuf_memfind(p, "\r\n", 2, 0);
-  if (end1 != 0xFFFF) {
+  if (end1 == 0xFFFF) {
+    return ERR_INPROGRESS;
+  } else {
     /* get parts of first line */
     u16_t space1, space2;
     space1 = pbuf_memfind(p, " ", 1, 0);
-    if (space1 != 0xFFFF) {
+    if (space1 < end1) {
       if ((pbuf_memcmp(p, 0, "HTTP/", 5) == 0)  && (pbuf_get_at(p, 6) == '.')) {
         char status_num[10];
         size_t status_num_len;
@@ -225,11 +231,15 @@ http_parse_response_status(struct pbuf *p, u16_t *http_version, u16_t *http_stat
 
         /* parse http status number */
         space2 = pbuf_memfind(p, " ", 1, space1 + 1);
-        if (space2 != 0xFFFF) {
+        if (space2 < end1) {
           *http_status_str_offset = space2 + 1;
           status_num_len = space2 - space1 - 1;
         } else {
+          /* no reason phrase: a later space belongs to a header */
           status_num_len = end1 - space1 - 1;
+        }
+        if (status_num_len >= sizeof(status_num)) {
+          return ERR_VAL;
         }
         memset(status_num, 0, sizeof(status_num));
         if (pbuf_copy_partial(p, status_num, (u16_t)status_num_len, space1 + 1) == status_num_len) {
@@ -245,36 +255,109 @@ http_parse_response_status(struct pbuf *p, u16_t *http_version, u16_t *http_stat
   return ERR_VAL;
 }
 
-/** Wait for all headers to be received, return its length and content-length (if available) */
+/** Offset of the first byte in [from, end) that is not a space or tab, or end */
+static u16_t
+http_skip_blanks(const struct pbuf *p, u16_t from, u16_t end)
+{
+  while (from < end) {
+    u8_t c = pbuf_get_at(p, from);
+    if ((c != ' ') && (c != '\t')) {
+      break;
+    }
+    from++;
+  }
+  return from;
+}
+
+/** Copy the value of the header line [line, line_end) to buf if its name is 'name', in any
+ * letter case. Blanks around the value are left out; a value that does not fit gives "".
+ * Returns 1 if the name matched. */
+static u8_t
+http_get_header(const struct pbuf *p, u16_t line, u16_t line_end, const char *name, char *buf, size_t buf_size)
+{
+  char line_name[20];
+  size_t name_len = strlen(name);
+  u16_t start, end;
+
+  LWIP_ASSERT("header name fits", name_len <= sizeof(line_name));
+  if (((size_t)(line_end - line) <= name_len) ||
+      (pbuf_copy_partial(p, line_name, (u16_t)name_len, line) != name_len) ||
+      (lwip_strnicmp(name, line_name, name_len) != 0)) {
+    return 0;
+  }
+  start = http_skip_blanks(p, (u16_t)(line + name_len), line_end);
+  if ((start == line_end) || (pbuf_get_at(p, start) != ':')) {
+    return 0;
+  }
+  start = http_skip_blanks(p, start + 1, line_end);
+  end = line_end;
+  while ((end > start) && ((pbuf_get_at(p, end - 1) == ' ') || (pbuf_get_at(p, end - 1) == '\t'))) {
+    end--;
+  }
+  memset(buf, 0, buf_size);
+  if ((size_t)(end - start) < buf_size) {
+    pbuf_copy_partial(p, buf, end - start, start);
+  }
+  return 1;
+}
+
+/** Parse a content length: decimal digits only, below HTTPC_CONTENT_LEN_INVALID */
 static err_t
-http_wait_headers(struct pbuf *p, u32_t *content_length, u16_t *total_header_len)
+http_parse_content_length(const char *value, u32_t *content_length)
+{
+  long len;
+  size_t i;
+
+  for (i = 0; value[i] != 0; i++) {
+    if ((value[i] < '0') || (value[i] > '9')) {
+      return ERR_VAL;
+    }
+  }
+  /* long is 64 bits on every SLM-OS target: any value that fits the caller's buffer fits */
+  len = strtol(value, NULL, 10);
+  if ((i == 0) || (len >= (long)HTTPC_CONTENT_LEN_INVALID)) {
+    return ERR_VAL;
+  }
+  *content_length = (u32_t)len;
+  return ERR_OK;
+}
+
+/** Wait for all headers to be received, return its length and content-length (if available).
+ * transfer_coded: the body is chunked or has another transfer coding.
+ * ERR_INPROGRESS: not all received yet; ERR_VAL: the content length is malformed */
+static err_t
+http_wait_headers(struct pbuf *p, u32_t *content_length, u16_t *total_header_len, u8_t *transfer_coded)
 {
   u16_t end1 = pbuf_memfind(p, "\r\n\r\n", 4, 0);
   if (end1 < (0xFFFF - 2)) {
     /* all headers received */
-    /* check if we have a content length (@todo: case insensitive?) */
-    u16_t content_len_hdr;
+    err_t err = ERR_OK;
+    u16_t line, line_end;
     *content_length = HTTPC_CONTENT_LEN_INVALID;
     *total_header_len = end1 + 4;
+    *transfer_coded = 0;
 
-    content_len_hdr = pbuf_memfind(p, "Content-Length: ", 16, 0);
-    if (content_len_hdr != 0xFFFF) {
-      u16_t content_len_line_end = pbuf_memfind(p, "\r\n", 2, content_len_hdr);
-      if (content_len_line_end != 0xFFFF) {
-        char content_len_num[16];
-        u16_t content_len_num_len = (u16_t)(content_len_line_end - content_len_hdr - 16);
-        memset(content_len_num, 0, sizeof(content_len_num));
-        if (pbuf_copy_partial(p, content_len_num, content_len_num_len, content_len_hdr + 16) == content_len_num_len) {
-          int len = atoi(content_len_num);
-          if ((len >= 0) && ((u32_t)len < HTTPC_CONTENT_LEN_INVALID)) {
-            *content_length = (u32_t)len;
-          }
+    for (line = 0; line < end1; line = line_end + 2) { /* past end1 is body data */
+      char value[16];
+      line_end = pbuf_memfind(p, "\r\n", 2, line); /* at end1 at the latest */
+      if (http_get_header(p, line, line_end, "Transfer-Encoding", value, sizeof(value))) {
+        /* "identity" is the old way to say that there is no coding */
+        if (lwip_stricmp(value, "identity") != 0) {
+          *transfer_coded = 1;
+        }
+      } else if (http_get_header(p, line, line_end, "Content-Length", value, sizeof(value))) {
+        u32_t len;
+        if ((http_parse_content_length(value, &len) != ERR_OK) ||
+            ((*content_length != HTTPC_CONTENT_LEN_INVALID) && (*content_length != len))) {
+          err = ERR_VAL;
+        } else {
+          *content_length = len;
         }
       }
     }
-    return ERR_OK;
+    return err;
   }
-  return ERR_VAL;
+  return ERR_INPROGRESS;
 }
 
 /** http client tcp recv callback */
@@ -311,12 +394,18 @@ httpc_tcp_recv(void *arg, struct altcp_pcb *pcb, struct pbuf *p, err_t r)
       if (err == ERR_OK) {
         /* don't care status string */
         req->parse_state = HTTPC_PARSE_WAIT_HEADERS;
+      } else if (err != ERR_INPROGRESS) {
+        /* p is in rx_hdrs, which httpc_close frees */
+        return httpc_close(req, HTTPC_RESULT_ERR_SVR_RESP, req->rx_status, err);
       }
     }
     if (req->parse_state == HTTPC_PARSE_WAIT_HEADERS) {
       u16_t total_header_len;
-      err_t err = http_wait_headers(req->rx_hdrs, &req->hdr_content_len, &total_header_len);
-      if (err == ERR_OK) {
+      u8_t transfer_coded = 0;
+      err_t err = http_wait_headers(req->rx_hdrs, &req->hdr_content_len, &total_header_len, &transfer_coded);
+      if (transfer_coded) {
+        return httpc_close(req, HTTPC_RESULT_ERR_TRANSFER_CODING, req->rx_status, ERR_VAL);
+      } else if (err == ERR_OK) {
         struct pbuf *q;
         /* full header received, send window update for header bytes and call into client callback */
         altcp_recved(pcb, total_header_len);
@@ -334,6 +423,8 @@ httpc_tcp_recv(void *arg, struct altcp_pcb *pcb, struct pbuf *p, err_t r)
         req->rx_hdrs = NULL;
         /* go on with data */
         req->parse_state = HTTPC_PARSE_RX_DATA;
+      } else if (err != ERR_INPROGRESS) {
+        return httpc_close(req, HTTPC_RESULT_ERR_SVR_RESP, req->rx_status, err);
       }
     }
   }
@@ -502,15 +593,15 @@ httpc_create_request_string(const httpc_connection_t *settings, const char* serv
   if (settings->use_proxy) {
     LWIP_ASSERT("server_name != NULL", server_name != NULL);
     if (server_port != HTTP_DEFAULT_PORT) {
-      return snprintf(buffer, buffer_size, HTTPC_REQ_11_PROXY_PORT_FORMAT(server_name, server_port, uri, server_name));
+      return snprintf(buffer, buffer_size, HTTPC_REQ_10_PROXY_PORT_FORMAT(server_name, server_port, uri, server_name));
     } else {
-      return snprintf(buffer, buffer_size, HTTPC_REQ_11_PROXY_FORMAT(server_name, uri, server_name));
+      return snprintf(buffer, buffer_size, HTTPC_REQ_10_PROXY_FORMAT(server_name, uri, server_name));
     }
   } else if (use_host) {
     LWIP_ASSERT("server_name != NULL", server_name != NULL);
-    return snprintf(buffer, buffer_size, HTTPC_REQ_11_HOST_FORMAT(uri, server_name));
+    return snprintf(buffer, buffer_size, HTTPC_REQ_10_HOST_FORMAT(uri, server_name));
   } else {
-    return snprintf(buffer, buffer_size, HTTPC_REQ_11_FORMAT(uri));
+    return snprintf(buffer, buffer_size, HTTPC_REQ_10_FORMAT(uri));
   }
 }
 

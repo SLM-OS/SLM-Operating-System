@@ -597,6 +597,11 @@ int psci_cpu_on(uint64_t target_mpidr, uintptr_t entry_point, uintptr_t context_
 Power on a secondary CPU via PSCI. Returns 0 on success.
 
 ```c
+int psci_affinity_info(uint64_t target_mpidr);
+```
+Ask PSCI for a CPU's power state: `PSCI_AFF_ON` (0), `PSCI_AFF_OFF` (1), `PSCI_AFF_ON_PENDING` (2) or a negative PSCI error. ARM64 only.
+
+```c
 void psci_cpu_off(void);
 ```
 Power off the calling CPU. Does not return on success.

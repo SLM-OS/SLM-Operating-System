@@ -104,6 +104,7 @@ int emc_hold_set(struct emc_hold_state *s, uint64_t hz, struct emc_hold_grant *g
 #if defined(PLATFORM_JETSON_ORIN_NANO)
 
 #include "bpmp.h"
+#include "cpu_boost.h"
 #include "debug.h"
 #include "platform.h"
 #include "spinlock.h"
@@ -147,9 +148,14 @@ static const struct emc_hold_ops g_bpmp_ops = {
     .request = bpmp_emc_request,
 };
 
-/* g_hold is shared by boot (CPU 0 alone), the fan task's runtime check
- * and the `clocks` shell command; g_hold_lock serialises them. BPMP
- * requests are made under it (the MRQ lock nests inside). g_hold_busy
+/* g_hold is shared by boot (CPU 0 alone), the fan task's runtime check,
+ * the clock governor (cpu_boost_tegra.c) and the `clocks` shell command;
+ * g_hold_lock serialises them. BPMP requests are made under it (the MRQ
+ * lock nests inside), so the rate and the target always change together:
+ * a check never sees a lowered EMC with the old target. A change takes
+ * 7-11 ms (#39) with IRQs masked. The fan task and the governor share a CPU,
+ * so only `clocks` can spin on this lock meanwhile, on the MRQ lock any
+ * task that makes a BPMP request. g_hold_busy
  * stops the boot-time BPMP hook from re-checking the requests a check
  * makes itself. */
 static DEFINE_SPINLOCK(g_hold_lock);
@@ -203,6 +209,8 @@ static void log_check(const char *where, uint32_t id, int rc, bool always)
         break;
     case EMC_HOLD_RESTORED:
     case EMC_HOLD_STILL_LOW:
+        /* So that `clocks` does not call a fixed clock unmoved (#39). */
+        cpu_boost_count_change();
         if (req_rc != 0) {
             WARN("EMC dropped %llu -> %llu MHz after %s(%u) at +%llu ms; request"
                  " again failed rc=%d (drop #%u)", mhz(prev), mhz(before), where,
@@ -217,6 +225,7 @@ static void log_check(const char *where, uint32_t id, int rc, bool always)
         if (before != 0) {
             /* The first readback worked and was low: a drop, re-requested,
              * but the readback after the request failed. */
+            cpu_boost_count_change();
             WARN("EMC dropped %llu -> %llu MHz after %s(%u) at +%llu ms; requested"
                  " again, readback failed (drop #%u)", mhz(prev), mhz(before), where,
                  (unsigned)id, ms_since_begin(), (unsigned)drops);

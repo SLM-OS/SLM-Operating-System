@@ -1,5 +1,5 @@
 /*
- * kill_defer.h — sections a kill waits for (#1636).
+ * kill_defer.h — sections a kill waits for (#1636, #1641).
  *
  * A task killed with task_kill() stops at its next schedule() and runs none
  * of its own code again: the Rust runtime is built with panic=abort, so no
@@ -18,7 +18,8 @@
  * kill_defer_requested() reports (the prompt polls it before every forward
  * step and stops as for `slm stop`), and waits for the task to leave the
  * section. kill_defer_exit() then ends the task (task_exit()) instead of
- * returning, so the kill still happens, after the release.
+ * returning, so the kill still happens, after the release. Prompts, session
+ * open and configure, `slm gpu profile`, model load and unload run in one.
  *
  * Outside a section task_kill_deferring() is task_kill(). A task with a kill
  * pending cannot open a section: kill_defer_enter() returns false and the
@@ -26,22 +27,25 @@
  * one compare-and-swap on a per-slot word, so a task entering a section and
  * a kill racing it agree on one of the two.
  *
+ * The wait is bounded (#1641). A task that has not left its section within
+ * KILL_DEFER_WAIT_MS, or the longer bound the section declared with
+ * kill_defer_set_bound_ms(), is stopped with task_kill() after all, with a
+ * [WARN] line on the console. Its cleanup does not run. What can be given
+ * back from outside is, by rust_slm_recover_killed(): the prompt gate, the
+ * registry lock, and the session's slot, which then refuses prompts with
+ * SLM_ERR_NEEDS_RELOAD until it is closed. The session's memory, and a GPU
+ * program lock held at that moment, are lost until a reboot.
+ *
  * What a section does not cover:
  *   - task_kill() itself, scheduler_terminate_task() and task_destroy() on a
  *     running task stop it at once, inside a section too. The user-facing
  *     kills go through task_kill_deferring(); kernel code that may end a
  *     prompt task should as well.
- *   - A task that never leaves its section (its token callback blocks for
- *     good) is never killed. task_kill_deferring() returns TASK_KILL_PENDING
- *     after KILL_DEFER_WAIT_MS and the request stays: the task ends when it
- *     leaves the section.
- *   - A task inside a section that still holds a pi_mutex when it reaches
- *     kill_defer_exit() is not killed, as task_kill() refuses such a task:
- *     the request is dropped with a WARN, so the prompt has stopped (as for
- *     slm stop) but the task lives on. The check is made only at the exit
- *     (#1641).
- *   - Kills of a task between sections (slm session configure, load, unload)
- *     are not deferred (#1641).
+ *   - A pi_mutex. A task that already held one when it opened its section is
+ *     refused at once (TASK_KILL_HOLDS_LOCK), as task_kill() does, and its
+ *     prompt goes on. One taken inside the section only delays the forced
+ *     stop: if it is still held a second after the bound, the kill returns
+ *     TASK_KILL_PENDING and the request stays.
  */
 
 #ifndef KILL_DEFER_H
@@ -52,14 +56,21 @@
 
 struct task;
 
-/* task_kill_deferring() result beside task_kill()'s TASK_KILL_*: the task is
- * in a section and has not left it within the wait; it ends when it does. */
+/* task_kill_deferring() results beside task_kill()'s TASK_KILL_*. */
+/* The task is still in its section and could not be stopped by force either
+ * (it holds a pi_mutex, or did not settle); it ends when it leaves it. */
 #define TASK_KILL_PENDING   -8
+/* The task did not leave its section in time and was stopped without its
+ * cleanup. It is gone. */
+#define TASK_KILL_FORCED    1
 
-/* How long task_kill_deferring() waits for a task to leave its section. A
- * prompt stops before its next forward step: tens of milliseconds on a Pi 5
- * CPU, a few hundred for the largest model on a Jetson CPU. */
+/* How long task_kill_deferring() waits for a task to leave its section
+ * before it stops it by force. A prompt stops before its next forward step:
+ * tens of milliseconds on a Pi 5 CPU, a few hundred for the largest model on
+ * a Jetson CPU. `kill <pid> <ms>` waits another time. */
+#ifndef KILL_DEFER_WAIT_MS
 #define KILL_DEFER_WAIT_MS  5000u
+#endif
 
 /* Open a section on the current task. Returns false, changing nothing, if a
  * kill is pending: the caller must take nothing and return; the kill ends the
@@ -74,21 +85,47 @@ void kill_defer_exit(void);
 /* Whether a kill is pending for the current task. Cheap: one load. */
 bool kill_defer_requested(void);
 
+/* The current section may go `ms` without polling kill_defer_requested() and
+ * still be healthy (a GPU step that times out and recovers by itself): a kill
+ * waits at least that long before it stops the task by force. Until the
+ * section ends. No effect outside one. */
+void kill_defer_set_bound_ms(uint32_t ms);
+
+/* Names the calling task for a resource it takes, so that another task can
+ * tell later that the holder is gone: never 0, UINT64_MAX with no current
+ * task (early boot). */
+#define KILL_DEFER_NO_TASK  UINT64_MAX
+uint64_t kill_defer_task_token(void);
+
+/* Whether the task `token` names never runs again: its slot was reclaimed,
+ * or it is terminated and off its CPU. False for 0 and KILL_DEFER_NO_TASK. */
+bool kill_defer_task_gone(uint64_t token);
+
 /* Kill `t` (generation as read at lookup, as for task_kill()). Outside a
  * section: task_kill(). Inside one: request the kill and wait up to
- * KILL_DEFER_WAIT_MS for the task to leave the section and end. Returns
- * TASK_KILL_OK once its slot is reclaimed, TASK_KILL_PENDING if it is still
- * in the section, else task_kill()'s result. Sleeps: task context, no lock
+ * KILL_DEFER_WAIT_MS (or the section's bound, if longer) for the task to
+ * leave the section and end, then stop it by force. Returns TASK_KILL_OK once
+ * its slot is reclaimed, TASK_KILL_FORCED if that took force,
+ * TASK_KILL_PENDING, or task_kill()'s result. Sleeps: task context, no lock
  * held. */
 int task_kill_deferring(struct task *t, uint32_t generation);
 
+/* The same with another wait; 0 means KILL_DEFER_WAIT_MS. The section's own
+ * bound still applies if it is longer. */
+int task_kill_deferring_wait(struct task *t, uint32_t generation, uint32_t wait_ms);
+
 #if defined(ENABLE_BOOT_TESTS)
-/* Tests: the wait of task_kill_deferring(); 0 puts back KILL_DEFER_WAIT_MS. */
+/* Tests: the default wait, which then also overrides longer section bounds;
+ * 0 puts back KILL_DEFER_WAIT_MS and the bounds. */
 void kill_defer_set_wait_ms_for_test(uint32_t ms);
 /* Tests: whether `t` (that generation) is inside a section / has a kill
  * pending. */
 bool kill_defer_in_section_for_test(const struct task *t, uint32_t generation);
 bool kill_defer_pending_for_test(const struct task *t, uint32_t generation);
+/* Tests: hold a killer between its claim and its task_kill(); whether one is
+ * held there. */
+void kill_defer_hold_claim_for_test(bool on);
+bool kill_defer_claim_held_for_test(void);
 #endif
 
 #endif /* KILL_DEFER_H */

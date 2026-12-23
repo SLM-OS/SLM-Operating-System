@@ -1,5 +1,6 @@
 # Build matrix: every PLATFORM x build option, one option flipped from its
-# default at a time, plus each platform's test kernel and the "wide"
+# default at a time, plus each platform's test kernel, its production kernel
+# with LOCKDEP and PD_WITNESS on (debug-checks, #1701) and the "wide"
 # configuration `make check-braces` configures. The build cells only build:
 # nothing is run, no hardware. A cell whose build fails fails its own job and
 # the `summary` job (#1570), unless it is on the ALLOWED_TO_FAIL list in the
@@ -8,10 +9,11 @@
 # and go, and it also fails for a cell without a result.
 #
 # The other jobs run tests, and a failure fails them: qemu-test runs `make
-# test` on QEMU ARM64, default, NET_SSHD=ON (#1375) and STEAL_RACES=ON, and on
-# QEMU x86-64 (qemu-test-X86_64, #1616), test-sched-wake (#1396) the forced
-# wake tests, its X86_64 job also `make test-x86-memmap` (#1553), and
-# host-test `make host-unit-tests` (#1470).
+# test` on QEMU ARM64, default, NET_SSHD=ON (#1375), STEAL_RACES=ON and with
+# the boards' scheduler options (qemu-test-board-config, #1702), and on QEMU
+# x86-64 (qemu-test-X86_64, #1616), test-sched-wake (#1396) the forced wake
+# tests, its X86_64 job also `make test-x86-memmap` (#1553), and host-test
+# `make host-unit-tests` (#1470).
 #
 # The cells come from scripts/ci/build_matrix.py (run it with `markdown` to see
 # the inventory and the skipped cells). Each cell is its own job on its own
@@ -146,11 +148,13 @@ jobs:
       # linux-firmware-nvidia-graphics, as on a developer host). Without the
       # package CMake warns and the build succeeds with the firmware left out
       # (#1247), so it is installed here to build the firmware path. The
-      # x86-ENABLE_GSP_FIRMWARE=OFF cell builds the path without it.
+      # x86-ENABLE_GSP_FIRMWARE=OFF cell builds the path without it. It is
+      # 109 MB, 30 minutes at the 60 kB/s some runners get (#1716). The download
+      # may take up to 48 of the job's 60 minutes, enough at 38 kB/s.
       - name: GSP firmware (X86_64)
         if: matrix.platform == 'X86_64'
         run: |
-          sudo bash scripts/ci/apt_install.sh linux-firmware-nvidia-graphics zstd
+          sudo bash scripts/ci/apt_install.sh --download-tries 12 linux-firmware-nvidia-graphics zstd
           ls /lib/firmware/nvidia/ga107/gsp/
       - name: Tool versions
         run: |
@@ -170,14 +174,16 @@ jobs:
           retention-days: 30
           overwrite: true  # a re-run of a failed cell replaces its result
 
-  # `make test` on QEMU ARM64, default and NET_SSHD=ON (#1375), and on QEMU
-  # x86-64 (#1616). These GATE: a failing test fails the job, so the sshd
-  # tests (built only with NET_SSHD=ON) run under a green gate.
+  # `make test` on QEMU ARM64, default, NET_SSHD=ON (#1375) and with the
+  # boards' scheduler options (#1702), and on QEMU x86-64 (#1616). These GATE:
+  # a failing test fails the job, so the sshd tests (built only with
+  # NET_SSHD=ON) run under a green gate. `summary` does not cover them: each
+  # needs its own entry in the required checks.
   # The ARM64 `make test` also runs `make runtime-test` (the runtime's host
   # cargo tests, #1365 L5). Those build for the host with fixed features, so
-  # NET_SSHD=ON would run the same binaries again: that job passes
-  # RUNTIME_TEST=OFF and the default job carries the runtime tests (x86-64
-  # skips them by default).
+  # the NET_SSHD=ON and board-config jobs would run the same binaries again:
+  # they pass RUNTIME_TEST=OFF and the default job carries the runtime tests
+  # (x86-64 skips them by default).
   # Each job's check name is its `id`, written out here, so it stays the same
   # when entries are added or removed and can be made a required check.
   qemu-test:
@@ -202,6 +208,13 @@ jobs:
           # (Makefile STEAL_RACES, docs/testing.md).
           - id: qemu-test-steal-races
             make_args: "STEAL_RACES=ON"
+            qemu: qemu-system-aarch64
+            packages: qemu-system-arm mtools
+          # The scheduler options both boards ship and QEMU ARM64 defaults to
+          # OFF (#1702): the only job that runs the AI_SCHED tests and
+          # test_work_stealing_distributes_load.
+          - id: qemu-test-board-config
+            make_args: "AI_SCHED=ON WORK_STEALING=ON RUNTIME_TEST=OFF"
             qemu: qemu-system-aarch64
             packages: qemu-system-arm mtools
           # The x86-64 suite (#1616): the test kernel booted from a GRUB ISO
@@ -309,9 +322,12 @@ jobs:
             ~/.cargo/registry/cache
           key: rust-${{ hashFiles('rust-toolchain.toml', 'runtime/Cargo.lock') }}
           fail-on-cache-miss: true
+      # At most 24 minutes of downloading, to stay inside this job's 30 (#1716).
+      # X86_64's 128 MB need 89 kB/s for that; between roughly 80 and 89 kB/s
+      # this gives up where a longer download might just have fitted.
       - name: Packages
         run: |
-          sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}
+          sudo bash scripts/ci/apt_install.sh --download-tries 6 ${{ matrix.packages }}
       - name: make test-sched-wake PLATFORM=${{ matrix.platform }}
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
@@ -345,6 +361,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # The runner image has clang-tidy, so nothing is installed today. If that
+      # changes, the helper's download tries (32 minutes) outlast this job's
+      # timeout-minutes: raise it, or pass --download-tries (#1716).
       - name: Tools
         run: |
           command -v clang-tidy >/dev/null || {

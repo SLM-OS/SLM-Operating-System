@@ -179,7 +179,9 @@ ARM64 and x86-64, 400 s with `NET_SSHD=ON`), and, where
 manager the scope is skipped and only the timeout applies. The limit is a hang
 guard, not a time budget (#1446). On a host loaded enough to reach it, raise it
 with `make test TEST_TIMEOUT=600` (what CI does). A run that ends with exit code
-137 and `Killed` was stopped by the memory cap.
+137 and `Killed` was stopped by the memory cap. At most `TEST_CONCURRENCY`
+(default 2, 0 = no limit) of these QEMU runs execute at once per user on a host; the
+others wait and say so ([`testing.md`](testing.md), "Parallel runs").
 
 Running QEMU by hand: keep the same guards, because `-m` limits only guest
 RAM and QEMU's translation cache can grow past 40 GB on a CPU-bound test
@@ -230,7 +232,7 @@ Any other CMake option is passed with
 | `NET_SSHD_AUTOSTART` | OFF | ON | ON | – | Start sshd at boot (only with `NET_SSHD=ON`); it refuses every login until a console `adduser` |
 | `NET_SSHD_DEMO_ALLOW_ALL` | OFF | OFF | OFF | – | Debugging only: accept every SSH login, with a boot warning |
 | `PMM_CHECK`, `SLOT_TRACE`, `SWITCH_CHECK`, `SWO_DIAG` | OFF | OFF | OFF | OFF | Debug checks and traces ([`testing.md`](testing.md)) |
-| `HAILO_FW_BLOB`, `SCHEDULER_HEF_BLOB`, `USER_HEF_BLOB` | – | unset | – | – | Hailo firmware and compiled models to embed (frozen path, [`hailo-toolchain.md`](hailo-toolchain.md)) |
+| `HAILO_FW_BLOB`, `SCHEDULER_HEF_BLOB`, `USER_HEF_BLOB` | – | unset | – | – | Hailo firmware and compiled models to embed ([shelved](hailo.md)) |
 | `OPLIB_BLOB` | – | – | auto | – | Operator library to embed; empty packs `scripts/cuda/operator_library/*.sass`, or a 32-byte stub when there is none |
 | `EXTRA_KERNEL_CMAKE_ARGS` | | | | | Any other CMake option |
 
@@ -334,9 +336,9 @@ five kinds of job:
 
 | Job | What it does | Gates? |
 |---|---|---|
-| `build` (one job per cell) | Builds every platform's default kernel, test kernel and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
-| `summary` | Lists each cell's result and new warnings. Fails if any cell that is not allowed to fail failed or left no result (cancelled, timed out, artifact missing) | **Yes** |
-| `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `qemu-test-steal-races` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` job passes `RUNTIME_TEST=OFF`; `STEAL_RACES=ON` the forced-window race tests), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
+| `build` (one job per cell) | Builds every platform's default kernel, test kernel, production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701) and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
+| `summary` | Lists each cell's result and new warnings. Fails if any cell that is not allowed to fail failed or left no result (cancelled, timed out, artifact missing), or if the `build` job as a whole did not succeed, because a re-run can still see an earlier attempt's results (#1619); an allowed cell that times out does not count | **Yes** |
+| `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `qemu-test-steal-races`, `qemu-test-board-config` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` and board-config jobs pass `RUNTIME_TEST=OFF`; `STEAL_RACES=ON` the forced-window race tests; board-config the suite with `AI_SCHED=ON WORK_STEALING=ON`, the scheduler options both boards ship, #1702), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (#1616): the test kernel from a GRUB ISO, `make test-x86-memmap` first, with `TEST_TIMEOUT=600`, through the same script | **Yes**: any failing test fails the job |
 | `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` for the platform (#1396, `docs/testing.md` "Cross-CPU Wake Tests") | **Yes** |
 | `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |
@@ -360,7 +362,16 @@ required on its own (`qemu-test-X86_64` is the x86-64 suite's, #1616).
 Jobs install Ubuntu packages with `sudo bash scripts/ci/apt_install.sh <package>...`,
 never with apt directly: it first removes the runner image's
 `packages.microsoft.com` sources, whose 403s failed builds that need nothing from
-them (#1549). `make test-ci-apt`, part of `host-test`, enforces this.
+them (#1549). `make test-ci-apt`, part of `host-test`, enforces this. Every
+apt call has a time limit, because some runners download at 60 to 220 kB/s and the
+109 MB GSP firmware package then takes 8 to 29 minutes (#1716). The package lists
+and the installation get three tries. The download gets as many tries of 4 minutes,
+each continuing the partial file, as the job's limit allows (`--download-tries`):
+12 in the build cells, enough at about 38 kB/s; 8 in `qemu-test`, where the x86-64
+suite's 128 MB need 67 kB/s; and 6 in `test-sched-wake`, which needs 89 kB/s.
+Three download tries in a row that bring nothing end the step early. A step that
+gives up prints `apt_install: ERROR: <packages> not installed: <reason>`; re-running
+the job starts it on another runner.
 
 The quarantine script lets a known flaky test fail alone with a `::warning`
 line instead of failing the job; its list is empty (the last entry, `test_litmus_patterns_pass` for #1230, was removed once fixed).

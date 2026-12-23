@@ -22,8 +22,10 @@
  */
 
 #include "unity.h"
+#include "test_wait.h"
 #include "../include/slm_ffi.h"
 #include "../include/slm_runner.h"
+#include "../include/kill_defer.h"
 #include "../include/string.h"
 #include "../include/shell.h"
 #include "../include/shell_io.h"
@@ -114,11 +116,11 @@ static void test_slm_runner_setup_fails_without_model(void)
 /*
  * Once a synthetic GGUF is loaded, setup_session must open a real
  * session and return its id (>= 0). The runner's production defaults
- * (max_ctx=4096) allocate a ~117 MB KV cache for the Qwen2.5-1.5B
- * fixture, which overflows the 1 MB Rust heap the test harness gives
- * us. The small-ctx variant keeps the allocation under a few KB while
- * still exercising the same setup path (count-gate +
- * rust_slm_session_open).
+ * (max_ctx=4096) need a ~117 MB KV cache for the Qwen2.5-1.5B
+ * fixture, which the test kernel's Rust heap (RUST_HEAP_MB) can't
+ * hold, so the open would fail. The small-ctx variant keeps the
+ * allocation small while still exercising the same setup path
+ * (count-gate + rust_slm_session_open).
  */
 static void test_slm_runner_setup_succeeds_after_load(void)
 {
@@ -742,6 +744,67 @@ static void test_runner_does_not_adopt_a_reused_session_id(void)
     bus_end();
 }
 
+#if defined(ENABLE_BOOT_TESTS)      /* the short wait is a test hook */
+/* #1641: a task that ran a prompt on the runner's session is killed by force
+ * and the session is lost. The runner opens a new one for the next prompt. */
+static volatile bool stuck_in_cb;
+
+static int32_t stuck_token_cb(void *user, uint32_t id, const uint8_t *bytes, size_t len)
+{
+    (void)user;
+    (void)id;
+    (void)bytes;
+    (void)len;
+    stuck_in_cb = true;
+    while (stuck_in_cb) {
+        task_sleep_ms(1);
+    }
+    return 0;
+}
+
+static void stuck_prompt_entry(void *arg)
+{
+    (void)rust_slm_prompt((uint32_t)(uintptr_t)arg, (const uint8_t *)"hi", 2u, 0u,
+                          stuck_token_cb, NULL);
+}
+
+static void test_runner_reopens_a_session_lost_with_a_killed_task(void)
+{
+    bus_begin();
+    SCRIPT(1, 'k');
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(
+        "slm runner start --sampler greedy --ctx 256 --max 2"));
+    slm_runner_status_t st;
+    slm_runner_get_status(&st);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, st.session);
+    const uint32_t sid = (uint32_t)st.session;
+    const uint64_t lost = rust_slm_session_open_seq(sid);
+
+    stuck_in_cb = false;
+    struct task *t = task_create("stuck_prompt", stuck_prompt_entry, (void *)(uintptr_t)sid);
+    TEST_ASSERT_NOT_NULL(t);
+    const uint32_t gen = t->generation;
+    scheduler_add_task(t);
+    TEST_ASSERT_TRUE(test_wait_flag("stuck prompt", &stuck_in_cb, TEST_WAIT_S(3)) >= 0);
+    kill_defer_set_wait_ms_for_test(50u);
+    const int killed = task_kill_deferring(t, gen);
+    kill_defer_set_wait_ms_for_test(0u);
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_FORCED, killed);
+    TEST_ASSERT_EQUAL_INT(1, rust_slm_session_needs_reload(sid));
+
+    bcap_clear();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm ask hi"));
+    ASSERT_OUTPUT("tokens_out=2 msgs=2");
+    slm_runner_get_status(&st);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, st.session);
+    TEST_ASSERT_TRUE(rust_slm_session_open_seq((uint32_t)st.session) != lost);
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_needs_reload((uint32_t)st.session));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm runner stop"));
+    bus_end();
+}
+
+#endif /* ENABLE_BOOT_TESTS */
+
 /* #475 W9: a second start while the first is still bringing the runner up
  * is refused, instead of re-running the component under it. */
 static volatile int nested_start_rc;
@@ -1293,6 +1356,38 @@ static void test_no_model_and_bad_handle_answer_on_the_bus(void)
     bus_end();
 }
 
+/* A context whose KV cache doesn't fit the Rust heap: /slm/done says so, the
+ * runner stays up, and one started with a smaller context answers (#1698). */
+static void test_no_room_for_the_kv_cache_answers_on_the_bus(void)
+{
+    /* 28 KB a position at the fixture's trained context. */
+    if (rust_heap_size_bytes() >= 32768ull * 28672u) {
+        TEST_IGNORE_MESSAGE("the largest KV cache fits this heap");
+    }
+    bus_begin_no_model();
+    SCRIPT(1, 'k');
+    int model_idx = -1;
+    runner_load_fixture(&model_idx);
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(
+        "slm runner start --sampler greedy --ctx 32768 --max 1"));
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("slm ask hi"));
+    ASSERT_OUTPUT("rc=-1 err=open-failed");
+    slm_runner_status_t st;
+    slm_runner_get_status(&st);
+    TEST_ASSERT_EQUAL_UINT32(1u, st.running);
+    SlmSessionInfoC info;
+    TEST_ASSERT_EQUAL_INT(-1, rust_slm_session_info(0, &info));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm runner stop"));
+
+    TEST_ASSERT_GREATER_OR_EQUAL(0, bus_load_fixture("cli"));
+    bcap_clear();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute(
+        "slm runner start --sampler greedy --ctx 256 --max 1"));
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm ask hi"));
+    ASSERT_OUTPUT("rc=0 stop=max");
+    bus_end();
+}
+
 /* The runner uses the most recently loaded model: not slot 0, not the highest
  * slot. A reload of the session's slot gets a new session. */
 static void test_runner_uses_most_recently_loaded_model(void)
@@ -1551,6 +1646,9 @@ int test_suite_slm_runner(void)
     RUN_BUS_TEST(test_runner_runs_at_the_shells_priority);
     RUN_BUS_TEST(test_runner_line_prints_before_the_prompt);
     RUN_BUS_TEST(test_runner_does_not_adopt_a_reused_session_id);
+#if defined(ENABLE_BOOT_TESTS)
+    RUN_BUS_TEST(test_runner_reopens_a_session_lost_with_a_killed_task);
+#endif
     RUN_BUS_TEST(test_runner_start_is_serialized);
     RUN_BUS_TEST(test_component_run_refused_while_runner_stops);
     RUN_BUS_TEST(test_slow_reader_gets_every_token_in_order);
@@ -1567,6 +1665,7 @@ int test_suite_slm_runner(void)
     RUN_BUS_TEST(test_runner_restart);
     RUN_BUS_TEST(test_each_prompt_is_a_fresh_conversation);
     RUN_BUS_TEST(test_no_model_and_bad_handle_answer_on_the_bus);
+    RUN_BUS_TEST(test_no_room_for_the_kv_cache_answers_on_the_bus);
     RUN_BUS_TEST(test_runner_uses_most_recently_loaded_model);
     RUN_BUS_TEST(test_runner_handle_pins_the_slot);
     RUN_BUS_TEST(test_runner_honours_session_options);

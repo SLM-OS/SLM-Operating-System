@@ -317,33 +317,7 @@ int cmd_cpu(int argc, char *argv[])
 {
 #if defined(PLATFORM_JETSON_ORIN_NANO)
     if (argc >= 2 && argv[1] && strcmp(argv[1], "ndiv") == 0) {
-        /* #1204 diagnostic: pin every core's clock request, e.g.
-         * `cpu ndiv 105` for the old kexec-boot clock (1344 MHz).
-         * Not persistent. */
-        if (argc != 3 || !argv[2]) {
-            shell_printf("usage: cpu ndiv <%u-%u>  (MHz = 12.8 x NDIV; 105 = 1344, 135 = 1728)\r\n",
-                         (unsigned)TEGRA234_NDIV_MIN, (unsigned)TEGRA234_NDIV_MAX);
-            return -1;
-        }
-        int v = atoi(argv[2]);
-        if (v < 0 || tegra234_cpufreq_pin_target((uint32_t)v) == 0) {
-            shell_printf("cpu ndiv: %d refused (allowed %u-%u)\r\n", v,
-                         (unsigned)TEGRA234_NDIV_MIN, (unsigned)TEGRA234_NDIV_MAX);
-            return -1;
-        }
-        shell_puts("cpu ndiv: before");
-        for (uint32_t c = 0; c < cpu_count; c++) {
-            shell_printf(" cpu%u=%u", c, tegra234_cpufreq_get_ndiv(c));
-        }
-        int n = tegra234_cpufreq_set_all((uint32_t)v);
-        shell_puts("\r\ncpu ndiv: after ");
-        for (uint32_t c = 0; c < cpu_count; c++) {
-            uint32_t nd = tegra234_cpufreq_get_ndiv(c);
-            shell_printf(" cpu%u=%u/%u", c, nd, tegra234_ndiv_to_khz(nd) / 1000);
-        }
-        shell_printf("\r\ncpu ndiv: %d cores set to %d (%u MHz)\r\n", n, v,
-                     tegra234_ndiv_to_khz((uint32_t)v) / 1000);
-        return n > 0 ? 0 : -1;
+        return clocks_cpu_ndiv(argc, argv);
     }
 #endif /* PLATFORM_JETSON_ORIN_NANO */
     if (argc >= 2 && argv[1] && strcmp(argv[1], "resurrect") == 0) {
@@ -438,6 +412,7 @@ int cmd_cpu(int argc, char *argv[])
                          tegra234_ndiv_to_khz(ndiv) / 1000);
         }
         shell_printf("\r\n");
+        clocks_print_measured();
 #endif /* PLATFORM_JETSON_ORIN_NANO */
 
 #if CONFIG_WORK_STEALING
@@ -4048,12 +4023,14 @@ enum { PRELOAD_NAME_LEN = 32 };
 
 /* Per-slot state for the async preload infrastructure. */
 static volatile int preload_status[MODEL_PRELOAD_MAX]; /* 0=free, 1=loading, 2=done, -1=fail */
-static volatile int preload_result[MODEL_PRELOAD_MAX]; /* model index or -1 */
+static volatile int preload_result[MODEL_PRELOAD_MAX]; /* model index or a negative code */
 static char preload_name[MODEL_PRELOAD_MAX][PRELOAD_NAME_LEN]; /* model name being loaded */
 /* VFS path (empty for built-in models). When non-empty the preload
  * task reads the file into a PMM buffer and passes it to
  * rust_model_load. */
 static char preload_path[MODEL_PRELOAD_MAX][VFS_MAX_PATH];
+/* Why the loader refused the file; empty for any other outcome. */
+static char preload_why[MODEL_PRELOAD_MAX][MODEL_LOAD_FAILURE_LEN];
 
 static void preload_task_entry(void *arg)
 {
@@ -4088,6 +4065,10 @@ static void preload_task_entry(void *arg)
         /* Use the slot's name if non-empty, else filename. */
         const char *mname = preload_name[slot][0] ? preload_name[slot] : "model";
         idx = rust_model_load(mname, buf, (size_t)bytes);
+        if (idx < 0) {
+            rust_model_load_failure(buf, (size_t)bytes, preload_why[slot],
+                                    sizeof(preload_why[slot]));
+        }
         pmm_free_pages(buf, pages);
     }
 
@@ -4160,6 +4141,7 @@ static int model_preload_start(const char *name)
     for (size_t i = 0; i < nlen; i++) preload_name[slot][i] = name[i];
     preload_name[slot][nlen] = '\0';
     preload_path[slot][0] = '\0';
+    preload_why[slot][0] = '\0';
 
     /* Determine load method: built-in shortcut or VFS path. */
     bool is_mnist = (name[0]=='m' && name[1]=='n' && name[2]=='i' &&
@@ -4337,10 +4319,14 @@ static int model_load(int argc, char *argv[])
 
     /* Load via Rust FFI */
     int result = rust_model_load(model_name, buf, (size_t)bytes_read);
+    char why[MODEL_LOAD_FAILURE_LEN] = "";
+    if (result < 0) {
+        rust_model_load_failure(buf, (size_t)bytes_read, why, sizeof(why));
+    }
     pmm_free_pages(buf, pages_needed);
 
     if (result < 0) {
-        shell_printf("model load: failed to load %s (parse error)\r\n", model_name);
+        shell_printf("model load: failed to load %s (%s)\r\n", model_name, why);
         return -1;
     }
 
@@ -4501,6 +4487,10 @@ static int model_swap(int argc, char *argv[])
 
     int rc = rust_model_swap((uint32_t)idx, model_name,
                              buf, (size_t)bytes_read);
+    char why[MODEL_LOAD_FAILURE_LEN] = "";
+    if (rc == -4 || rc == -5) {
+        rust_model_load_failure(buf, (size_t)bytes_read, why, sizeof(why));
+    }
     pmm_free_pages(buf, pages_needed);
 
     switch (rc) {
@@ -4521,8 +4511,8 @@ static int model_swap(int argc, char *argv[])
                      "(Hailo CCW re-upload tracked in #532)\r\n", idx);
         return -1;
     case -4:
-        shell_printf("model swap: failed to load %s (parse or alloc error)\r\n",
-                     model_name);
+    case -5:
+        shell_printf("model swap: failed to load %s (%s)\r\n", model_name, why);
         return -1;
     default:
         shell_printf("model swap: unexpected error %d\r\n", rc);
@@ -5173,7 +5163,8 @@ int cmd_model(int argc, char *argv[])
         } else if (rc == -2) {
             shell_printf("Timeout waiting for '%s'\r\n", argv[2]);
         } else {
-            shell_printf("Preload of '%s' failed\r\n", argv[2]);
+            shell_printf("Preload of '%s' failed (see 'model preload-status')\r\n",
+                         argv[2]);
         }
         return (rc >= 0) ? 0 : -1;
     }
@@ -5187,6 +5178,9 @@ int cmd_model(int argc, char *argv[])
                                 st == 1 ? "loading" :
                                 st == 2 ? "done" : "failed";
             shell_printf("  %4d  %-8s  %d\r\n", i, label, preload_result[i]);
+            if (st == -1 && preload_why[i][0] != '\0') {
+                shell_printf("        %s: %s\r\n", preload_name[i], preload_why[i]);
+            }
         }
         return 0;
     }
@@ -6027,6 +6021,7 @@ int cmd_telemetry(int argc, char *argv[])
 #include "../gpu/nvidia/ga10b_bringup.h"
 #include "../gpu/nvidia/ga10b_channel_handoff.h"
 #include "../gpu/nvidia/ga10b_cold.h"
+#include "../gpu/nvidia/ga10b_cg.h"
 #include "../gpu/nvidia/ga10b_cold_pipelines.h"
 #include "../gpu/nvidia/ga10b_mnist_pipeline.h"
 #include "boot_source.h"
@@ -6036,6 +6031,7 @@ int cmd_telemetry(int argc, char *argv[])
 #include "oplib_dispatch.h"
 #include "oplib_cold.h"
 #include "slm_prog.h"           /* slm_prog_vm_lock_stats (#1173) */
+#include "event_wait.h"         /* event_wait_us (#1543) */
 /* cache_clean_range / pmm_alloc_page are already pulled in via the
  * earlier `gpu/gpu.h` and top-level `pmm.h` includes. Don't add
  * `cache.h` here — gpu.h declares cache_clean_range as
@@ -7254,6 +7250,68 @@ static int nvgpu_cold_recover(int argc, char *argv[])
     return rc == 0 ? 0 : -1;
 }
 
+/* `nvgpu cold cg [on|off]` (#1543): GPU clock gating. Without an
+ * argument, whether it is on and which registers do not read back as
+ * wanted. `off` puts the values from before the boot-time write back, so
+ * the power difference can be measured on a running board; `on` undoes
+ * it. The writes happen with every GPU program (slm_prog_vm_lock) and
+ * every other dispatcher (dispatch lock) shut out; the read-back only
+ * reads and needs neither. */
+struct nvgpu_cg_req {
+    bool on;
+    unsigned written;
+};
+
+static int nvgpu_cg_set_locked_cb(void *arg)
+{
+    struct nvgpu_cg_req *q = arg;
+    return ga10b_cold_cg_set(q->on, &q->written);
+}
+
+static int nvgpu_cold_cg_fail(int rc)
+{
+    shell_printf("nvgpu cold cg: %s (rc=%d)\r\n",
+                 rc == GA10B_COLD_ERR_BUSY ? "a bring-up step or a recovery is running" :
+                 rc == SLM_GPU_ERR_CHANNEL_DOWN ? "the GPU channel is down" :
+                 "not turned on since boot; `nvgpu cold cg on` turns it on once the "
+                 "channel step is done", rc);
+    return -1;
+}
+
+static int nvgpu_cold_cg(int argc, char *argv[])
+{
+    if (argc >= 4) {
+        struct nvgpu_cg_req q = { .on = strcmp(argv[3], "on") == 0, .written = 0 };
+        if (!q.on && strcmp(argv[3], "off") != 0) {
+            shell_puts("usage: nvgpu cold cg [on|off]\r\n");
+            return -1;
+        }
+        if (slm_prog_vm_lock() != 0) {
+            shell_puts("nvgpu cold cg: a GPU program holds the lock\r\n");
+            return -1;
+        }
+        int rc = slm_gpu_call_locked(nvgpu_cg_set_locked_cb, &q);
+        slm_prog_vm_unlock();
+        if (rc != 0) return nvgpu_cold_cg_fail(rc);
+        shell_printf("clock gating: %u registers written\r\n", q.written);
+    }
+    bool on = false;
+    struct ga10b_cg_check c;
+    int rc = ga10b_cold_cg_status(&on, &c);
+    if (rc != 0) return nvgpu_cold_cg_fail(rc);
+    shell_printf("clock gating: %s, read-back %u match, %u differ, %u unreadable\r\n",
+                 on ? "on" : "off", (unsigned)c.match, (unsigned)c.differ,
+                 (unsigned)c.unreadable);
+    for (uint32_t i = 0; i < c.listed; i++) {
+        shell_printf("  0x%06x reads 0x%08x, want 0x%08x\r\n", (unsigned)c.bad[i].offset,
+                     (unsigned)c.bad[i].got, (unsigned)c.bad[i].want);
+    }
+    if (c.differ > c.listed) {
+        shell_printf("  ... and %u more\r\n", (unsigned)(c.differ - c.listed));
+    }
+    return 0;
+}
+
 /* `nvgpu oplib vmrace <rounds> [cpu]` (#1173, test only): a task runs
  * oplib_cold_vmrace_round (the VM writes `nvgpu oplib wpool` makes, each
  * round checked and undone) about once a millisecond, so they overlap the
@@ -7461,6 +7519,9 @@ int cmd_nvgpu(int argc, char *argv[])
         if (argc >= 3 && strcmp(argv[2], "recover") == 0) {
             return nvgpu_cold_recover(argc, argv);
         }
+        if (argc >= 3 && strcmp(argv[2], "cg") == 0) {
+            return nvgpu_cold_cg(argc, argv);
+        }
         if (argc >= 4 && strcmp(argv[2], "race") == 0 && strcmp(argv[3], "status") == 0) {
             return nvgpu_cold_race_status();
         }
@@ -7508,7 +7569,7 @@ int cmd_nvgpu(int argc, char *argv[])
                     shell_printf("%s%s", s > 1 ? "|" : "",
                                  ga10b_cold_step_name((enum ga10b_cold_step)s));
                 }
-                shell_puts("|check]\r\n");
+                shell_puts("|check|cg]\r\n");
                 return -1;
             }
         }
@@ -7536,6 +7597,12 @@ int cmd_nvgpu(int argc, char *argv[])
         }
         rc = ga10b_bringup_acr(b_p);
         shell_printf("acr: rc=%d, state=%d\r\n", rc, (int)b_p->state);
+        /* It resets the GSP falcon, and with it the GSP's clock-gating
+         * registers (#1543). -1: gating was never turned on. */
+        if (ga10b_cold_cg_after_gsp_reset() == GA10B_COLD_ERR_BUSY) {
+            shell_puts("acr: GSP clock gating not rewritten (GPU busy); "
+                       "run `nvgpu cold cg on`\r\n");
+        }
         return rc;
     }
 
@@ -7624,6 +7691,27 @@ int cmd_nvgpu(int argc, char *argv[])
                          i, bits, i == argmax ? "  <-- argmax" : "");
         }
         shell_printf("run-mnist: predicted class = %d\r\n", argmax);
+        return 0;
+    }
+
+    if (strcmp(argv[1], "wait") == 0) {
+        /* `nvgpu wait` - do the pauses between polls of a GPU step last
+         * (#1543)? The mean is close to 16 us when they do and near 0 when
+         * the WFE returns at once. A task preempted in a pause adds the time
+         * it was off the CPU, so read it on an otherwise idle board. */
+        struct slm_prog_wait_stats ws;
+        slm_prog_wait_stats(&ws);
+        uint64_t us = event_wait_us(ws.counts, timer_get_frequency());
+        uint64_t mean_x10 = ws.waits ? us * 10u / ws.waits : 0u;
+        /* The condition of jb_relax() (slm_prog.c). */
+#if defined(SMP_NOTIFY_SGI)
+        const char *how = "asleep", *note = "";
+#else
+        const char *how = "spinning", *note = " (this build does not sleep in the wait)";
+#endif
+        shell_printf("gpu wait: %lu pauses, %lu ms %s, mean %lu.%lu us%s\r\n",
+                     (unsigned long)ws.waits, (unsigned long)(us / 1000u), how,
+                     (unsigned long)(mean_x10 / 10u), (unsigned long)(mean_x10 % 10u), note);
         return 0;
     }
 
@@ -8077,7 +8165,7 @@ int cmd_nvgpu(int argc, char *argv[])
               "engine-status | engine-clear | "
               "submit | submit-compute | launch-kernel | "
               "run-mnist | fecs | gpccs | pmu | "
-              "oplib [cold | wpool <MB> | ...] | "
+              "oplib [cold | wpool <MB> | ...] | wait | "
               "weights-pool <status>]\r\n");
     return -1;
 }

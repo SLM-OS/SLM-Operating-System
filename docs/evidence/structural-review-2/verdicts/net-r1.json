@@ -1,0 +1,97 @@
+{
+ "area": "net",
+ "verdicts": [
+  {
+   "id": "NET-1",
+   "verdict": "accept",
+   "severity": "P1",
+   "reason": "Code is as stated at 50548717: http_client.c:264-267 copies content_len_num_len = line_end - hdr - 16 (wire-derived u16) into char content_len_num[16] with no bound; :218/:230-235 do the same into status_num[10]. Vendored lwIP file, built into the image; callers are the shell `http get` (net_shell.c:807) and Lua (lua_slm.c:4040). -fno-stack-protector confirmed at CMakeLists.txt:30/2012/2169. Read work-net/http.py and r_http1.txt/r_http2.txt: reviewer tree is clean at the reviewed commit (git status empty), the server only sends 600 'A'/'B' bytes, and both logs show Data Abort at 0x4141414141414141 / 0x4242424242424242 in task 'shell', System halted. The mutation did not create the defect. No tracker hit (searched http_client, Content-Length, httpc, overflow; #383/#382 are HTTPS/signing enhancements, not this), no fix in 50548717..origin/main (only f8c8a987 ADR) or open PRs. Transport is plaintext HTTP, so any on-path host can inject the header. Wording nit: ELR 0x401db2f0 is a valid kernel PC, so the logged fault is a clobbered data pointer being dereferenced, not (in this log) a hijacked return address; the stack-smash itself is proven. P1: remote-controlled kernel stack overwrite on the default build, but it needs an operator-initiated fetch.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "NET-2",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "http_client.c:93-105 sends HTTP/1.1 requests; grep finds no chunked/Transfer-Encoding handling in http_client.c or net_http.c; http_headers_done_cb (net_http.c:203) only stores content_len; httpc_tcp_recv returns HTTPC_RESULT_OK on FIN when hdr_content_len is INVALID (http_client.c:~292-296). r_http1.txt shows 'downloaded 26 bytes ... status=200' and cat printing the 5/hello/6/ world/0 framing. No doc records this as an accepted limit (grep chunked in docs outside archive: none), no issue. Mitigation the finding understates: when the caller passes an expected SHA-256 the mismatch removes the temp file and returns an error (net_http.c:~455-466), so the silent corruption only reaches callers that omit the hash. P2: wrong data stored and reported as success, needs a chunking server and no hash.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "NET-3",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "http_client.c:263 is an exact-case pbuf_memfind for \"Content-Length: \" (the vendored code carries '@todo: case insensitive?' at :258); with no match hdr_content_len stays INVALID and the FIN path returns OK (:292-296). r_http1.txt shows /short (lowercase, 20 of 1000 bytes) reported as downloaded and /short2 (canonical) failing with result=9. No issue or doc entry. Consequence needs two things at once (non-canonical header case and a transfer cut short) and is caught when a SHA-256 is supplied, so P3.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "NET-4",
+   "verdict": "accept",
+   "severity": "P2",
+   "reason": "sshd.c:408-411 refuses the whole chain with ERR_MEM when tot_len > ring free; ring is 8192 (sshd.c:68), so a chain over 8191 bytes can never be taken. lwIP does build such chains: tcp_in.c:1594-1617 pbuf_cat's every in-sequence ooseq segment into recv_data, and tcp_in.c:519-525 parks it as refused_data and re-offers the same chain. TCP_QUEUE_OOSEQ is on and TCP_WND is 32*1460 (Pi 5) or 720*1460 (Jetson/QEMU) (lwipopts.h:65-66,93-94,259), far above the ring. Read raw.py and both logs: control arm ACKs ten in-order 1456 B segments and a later one; gap arm freezes at peer-acked=14575, window 50960, and the extra segment is never ACKed. The test peer does not alter the kernel. The sshd comment at :392-398 assumes lwIP retries until it fits, which is false for an oversized chain. No tracker hit (#1425 is Pi 5 eth0 RX collapse, a different defect). Not default (NET_SSHD=ON only), needs loss plus >8 KB of client-to-server data in flight (paste/upload); pre-auth it is bounded by the 60 s deadline, post-auth the session is wedged until sshd stop. P2.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "NET-5",
+   "verdict": "accept",
+   "severity": "P3",
+   "reason": "Confirmed by reading: dl is a stack local (net_http.c:313) passed as the httpc callback arg (:380-384); the only detach is the task's own loop (:399-405). task_kill (task.c:1365) refuses only the current task, idle tasks and pi_mutex holders; the download loop spends most of its time in net_poll with no pi_mutex held, so a kill succeeds, and task_destroy frees the stack (task.c:1189-1192) with no cleanup registered (task_set_cleanup users: elf.c:537, lua_slm.c:2249 only). Later net_pump deliveries then run http_recv_queue (dl->queue_last->next = p at net_http.c:234) on freed pages. Not reproduced by the reviewer and not rerun by me. Open #1500 tracks the same class (references to a killed task left behind) and #1578 the session-task variant, but neither lists the httpc callback arg on the dead stack, so not a duplicate; file it linked to #1500. Needs an operator in a second session to kill a task mid-download: P3, consistent with how #1500/#1578 are rated.",
+   "corrected_claim": "",
+   "needs": ""
+  },
+  {
+   "id": "NET-6",
+   "verdict": "narrow",
+   "severity": "P3",
+   "reason": "Code matches: sshd.c:316-328 returns WANT_WRITE only for tcp_sndbuf==0 and WS_CBIO_ERR_GENERAL for any tcp_write/tcp_output error; wolfSSH maps that to WS_SOCKET_ERROR_E (internal.c:3080-3084). The telnet path treats the same error as retry (shell_io_tcp.c:1728-1737), so the asymmetry is real. But the consequence is not shown: no reproduction, and the trigger is thin. Nagle is left on and writes use TCP_WRITE_FLAG_COPY, so small SSH packets append to the last unsent segment and do not climb to TCP_SND_QUEUELEN (lwipopts.h:283); MEMP_NUM_TCP_SEG is QUEUELEN+64 (:308). ERR_MEM with sndbuf>0 needs pool/heap exhaustion from other traffic. Also the callback returns GENERAL when tcp_output fails after tcp_write succeeded, which the finding does not mention.",
+   "corrected_claim": "wolf_io_send treats every tcp_write/tcp_output error as fatal where the telnet path retries ERR_MEM; a session would drop if lwIP's segment pool or heap were exhausted while sndbuf is non-zero. No evidence that this occurs under any tested load.",
+   "needs": ""
+  },
+  {
+   "id": "NET-7",
+   "verdict": "narrow",
+   "severity": "P3",
+   "reason": "passwd_adduser/passwd_set (passwd.c:572-577, 589-598) check only length; parse_line splits on the first ':' (:186) and for_each_entry skips '#' lines (:386) and malformed lines with a WARN (:389-395). So 'a:b' is stored as user 'a' with an unparsable hash field and '#x' as a comment, and the command prints ok. The shell tokenizer does accept quotes (shell.c:486), so an empty name is reachable. Effect is limited to the operator's own mistyped account: other users' lines still parse, nothing is corrupted, and the UART WARN names the bad line on the next read. 'Cannot be used' is right; 'combined with #1646 dropped' is #1646's own defect. Whitespace in the trigger is not a defect (the parser accepts it). No reproduction.",
+   "corrected_claim": "adduser/passwd do not reject a name that is empty, starts with '#' or contains ':'; the command reports ok and the account cannot log in. No effect on other accounts.",
+   "needs": ""
+  },
+  {
+   "id": "NET-8",
+   "verdict": "reject",
+   "severity": "P3",
+   "reason": "Facts are right (no KEEPALIVE anywhere in kernel/net, kernel/src, kernel/include; lwipopts.h has no LWIP_TCP_KEEPALIVE), but the consequence is the already-recorded one: docs/security.md:61-63 lists 'No session limits beyond the pool. Telnet and SSH sessions have no idle timeout' as a known limit, docs/ssh.md:146 repeats it, and OPEN #923 has an 'Idle session timeout' section ('Today nothing trims idle sessions'). A dead peer holding a slot is that same defect; keepalive is one possible remedy for it, not a separate finding. Cited lwipopts.h:246 is the TCP_MSS line and shell_io_tcp.c:1735 is a tx-retry branch; neither shows anything about keepalive. Duplicate of #923 / documented limitation.",
+   "corrected_claim": "",
+   "needs": "A consequence that the documented no-idle-timeout limit and #923 do not already cover, e.g. a reproduction where a vanished peer leaves state that `sshd stop` or a telnet session close cannot reclaim."
+  }
+ ],
+ "improved_checked": [
+  {
+   "what": "Listeners closed only by owners and re-created by net_init (#1415)",
+   "holds": true,
+   "note": "776c2a82 exists with that subject (PR #1428); lwip_slm.c:1386-1405 has the owner table; #1415 closed 2026-12-07."
+  },
+  {
+   "what": "SSH pre-auth deadline and atomic host-key writes (#1067)",
+   "holds": true,
+   "note": "sshd.c:499-509 drops after SSHD_PREAUTH_TIMEOUT_S; host_key.c:160-172 .tmp + rename with no remove first; #1067 closed 2026-11-03."
+  },
+  {
+   "what": "net_http writes moved out of the lwIP receive callback",
+   "holds": true,
+   "note": "net_http.c:222-244 http_recv_queue only queues; write_queued (:246) writes in task context; change came in b4bdf3f8 (#1594/#1596). Issue #1497 is still OPEN, so the tracker does not yet reflect it."
+  },
+  {
+   "what": "Writing shell commands report a failed littlefs close (#1579)",
+   "holds": true,
+   "note": "f1bf497e (#1612) exists; #1579 closed 2026-12-17. Commit content not re-read."
+  },
+  {
+   "what": "Session pool no longer wedges after ~50-60 sessions (#1392)",
+   "holds": true,
+   "note": "#1392 closed 2026-12-07; checked issue state only, not the fix or a rerun."
+  }
+ ],
+ "overall": "FAIL"
+}

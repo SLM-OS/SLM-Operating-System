@@ -176,7 +176,8 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
 The `slm` command (entry in the static table, `kernel/src/shell.c`; verbs in
 `cmd_slm`, `kernel/src/slm_shell.c`). Verbs that change global state take the
 shell mutation lock; `stop`, `list`, `info`, `status`, `stats`, `gpu`,
-`runner` and `ask` do not, so they answer while another shell's prompt runs.
+`threads`, `runner` and `ask` do not, so they answer while another shell's
+prompt runs.
 `slm help` prints the usage.
 
 | Command | Behaviour |
@@ -185,7 +186,7 @@ shell mutation lock; `stop`, `list`, `info`, `status`, `stats`, `gpu`,
 | `slm xload <name> <total>` | Stream a GGUF over the telnet shell into memory, without a LittleFS round trip. |
 | `slm list`, `slm info <handle>` | Loaded models; one model's metadata. |
 | `slm unload <handle>` | Release a model. Refused while a prompt runs on it or while a GPU program maps its weights (including a closed session whose close still waits for the program lock, #1159). Tensors it staged in the GPU weights pool are given back (#1556). |
-| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` is stored but the forward pass is single-threaded. |
+| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` (1 to 64) is the number of CPUs a step on the CPU path may use; default 2 on the Pi 5 (provisional: 3 and 4 under-volted one board), 4 on QEMU ARM64, 1 on the Jetson and x86-64 (`SLM_DEFAULT_THREADS`). |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode to end-of-sequence or `--max` (default 256), streaming tokens. `\n`, `\t`, `\\` are unescaped. Ctrl-C stops it. One prompt at a time. |
 | `slm stream <session> [--raw] [--max N]` | Read the prompt from the UART line, then prompt. |
 | `slm stop <session>` | Stop a running prompt from another shell (an atomic flag, no lock). The conversation continues. |
@@ -196,6 +197,7 @@ shell mutation lock; `stop`, `list`, `info`, `status`, `stats`, `gpu`,
 | `slm gpu ops [reset]` | Per-op hybrid path: how often each op ran on the GPU, on the CPU by design, or on the CPU after a GPU error (#1349). |
 | `slm gpu opcheck <handle>` | Each GPU-program kernel at several row counts on the real model's tensors against an exact reference. |
 | `slm gpu profile <session> ...`, `slm gpu opts ...`, `slm gpu smoke`, `slm gpu inject hang\|fault` | Profiling, barrier options for the next launch, a synthetic program, fault injection for the recovery path ([`slm-gpu-program.md`](slm-gpu-program.md)). |
+| `slm threads [reset \| wait spin\|wfe]` | What the CPU workers behind `--threads` did: steps, shared loops, time working and waiting per CPU (#1170). |
 | `slm outcheck <handle>` | 16 greedy tokens of a fixed prompt on the GPU program and on the CPU path, same boot. PASS if identical, or if the first divergence is at a CPU top-2 margin under 0.2 (#1345). |
 | `slm runner start\|stop\|status`, `slm ask [--timeout S] "<text>"` | The in-kernel slm-runner service on the message bus (see "Component Integration"). |
 
@@ -220,7 +222,8 @@ Virtual memory is a memory management technique that allows an operating system 
 [slm] ttft=77 ms  decode=53.939 tok/s  total=4804 ms tokens=256 bytes=1376 stop=max
 ```
 
-These lines are single runs; the medians are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson).
+Builds since #1170 print `threads=1(not used by the GPU program)` there. These
+lines are single runs; the medians are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson).
 
 ---
 
@@ -250,13 +253,30 @@ SLM-OS brings the GPU up and submits work is in [`../gpu.md`](../gpu.md).
 **Its output is checked, not assumed:** run `slm outcheck` for a model before
 trusting it. Qwen2.5-1.5B and Llama-3.2-1B pass (Llama since #1431).
 
-**CPU path.** Single-threaded NEON on ARM64
-([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170) for a
-worker pool). It is the reference the GPU program is checked against. With the
-NEON kernels of #1544, and the clock at 2.4 GHz while a prompt runs, it decodes
-SmolLM2-135M on the Pi 5 at 33.70 tok/s. llama.cpp on one thread at the same
-clock is 1.38 times faster
+**CPU path.** NEON on ARM64. It is the reference the GPU program is checked
+against. With the NEON kernels of #1544 and #1633, and the clock at 2.4 GHz
+while a prompt runs, it decodes SmolLM2-135M on the Pi 5 at 43.8 tok/s on one
+thread, against 33.4 before #1633 on the same board
+([evidence](../evidence/neon-rest-1633/README.md)). llama.cpp on one thread at
+the same clock reached 46.40 tok/s
 ([results](../results.md#other-models-the-cpu-path-and-the-pi-5)).
+
+`--threads K` lets a forward step use up to K CPUs
+([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)). The
+matmul rows and the attention heads are split over them; the norms, RoPE, SiLU,
+the residual adds and the activation quantizer stay on the calling CPU
+(`runtime/src/inference/par.rs`). A row or a head is computed whole by one CPU
+with the same kernel, and nothing is summed across CPUs, so the logits have the
+same bits for any K. Query heads that share a KV head stay together where that
+costs no parallelism: with 4 threads Qwen2.5-1.5B gets 4 chunks of 3 heads,
+while SmolLM2-135M's 9 heads in 3 groups get at most 3 times faster. The pool
+itself is described in
+[`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). For
+the speed there are five [Pi 5 boots with two
+threads](../evidence/cpu-par-1170/speed-pi-5-2/README.md), 1.49 times
+`main` with one, a [preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)
+with up to four, and one [Jetson boot](../evidence/cpu-par-1170/jetson/README.md)
+with up to six (Qwen2.5-1.5B, 4.42 times one thread).
 
 | Weights | Activations | Dot product |
 |---|---|---|
@@ -274,8 +294,13 @@ not make. Its error is at most `sum |w| * step / 2` per row, which a host test
 checks, and it does not show against llama.cpp: teacher-forced on 28 steps of
 SmolLM2-135M (2026-12-19, x86-64 host, `golden_real_model_vs_llama_cpp`), the
 argmax agreed on 27 steps before and after the change, with the same step
-differing. Still scalar: `expf` in SiLU and softmax, RoPE, the Q8_K activation
-quantiser and the arithmetic of the norms and residual adds.
+differing. Query heads that share a KV head go through the cache three at a time
+(`kv_attn.rs`), and SwiGLU, the softmax, RMSNorm, the residual adds and RoPE
+have kernels too (`vec_ops.rs`, #1633). Their `exp` is a polynomial within
+1 ULP of `libm::expf` wherever the result is a normal number (checked for every
+FP32 input from 2^-26 to 128 in magnitude, sampled outside); below about -87.34,
+where the true result is subnormal or smaller, it returns 0. Still scalar: the
+Q8_K activation quantiser.
 
 **Per-op hybrid path.** The forward loop of the CPU path with five operators
 (`rmsnorm_hybrid`, `embedding_lookup_hybrid`, `gqa_decode_hybrid`,

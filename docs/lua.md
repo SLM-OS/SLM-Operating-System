@@ -79,6 +79,10 @@ remote session, which keeps its globals until the session closes.
   The heap holds at most 21845 blocks; `test_lua_heap_release_time` measures
   the pass on a heap split that far: about 0.15 ms on a Pi 5 (pi-5-2,
   2026-12-16), 0.4 to 2.1 ms in QEMU on a loaded host.
+  There is no quota per state, so one session's script can use up the heap.
+  Another session's `lua` or `lua-admin` then fails with an error such as
+  `Failed to create Lua state: not enough memory`, and its shell goes on
+  (#1696).
 - **No language-model functions.** `slm prompt`, `slm load` and the other
   language-model commands have no binding; `slm.shell_exec("slm ...")` on the
   admin surface runs them, with the output going to the shell session. The
@@ -105,7 +109,7 @@ are in both `lua` and `lua-admin`, "admin" ones only in `lua-admin`.
 | `slm.ipc_stats()` | safe | `{queue_count, buffer_count, msgs_sent, msgs_recv}` |
 | `slm.sleep(ms)` | safe | Sleep; dispatches pending message callbacks before and after |
 | `slm.yield()` | safe | Yield the CPU; dispatches pending message callbacks |
-| `slm.shell_exec(cmd)` | admin | Run a shell command line; returns its status |
+| `slm.shell_exec(cmd)` | admin | Run a shell command line; returns its status (-1 on failure, such as an `slm launch` whose KV cache doesn't fit) |
 
 Constants, generated from `version.txt` and git at build time:
 
@@ -148,8 +152,10 @@ that for up to 1 s and returns `false` if the task is still running then. It
 also refuses an unknown or finished id, the calling task, the idle tasks and a
 task that holds a `pi_mutex`. A task inside an SLM prompt is asked to stop and
 ends once the prompt has given back what it held, as for the shell's `kill`
-(#1636); the call waits up to 5 s for that and returns `false` if the prompt
-has not stopped by then (the task still ends when it does).
+(#1636). If the prompt has not stopped after 20 s (5 s for a session on
+the CPU path), the task is killed by force and the call returns `true`; the
+prompt's session then needs a reload (`slm close`, `slm launch`), as
+[`shell.md`](shell.md) describes for `kill` (#1641).
 
 A killed Lua task gives back its context slot, its Lua memory and its message
 subscriptions (#1555), but none of its Lua code runs after the kill: `__gc`
@@ -193,8 +199,23 @@ A topic is at most 15 characters and a payload at most 511 bytes. A topic that
 ends in `*` subscribes to every topic with that prefix, for example
 `"tel.*"`. Callbacks don't run concurrently with the script: they run inside
 `msg_drain`, `yield`, `sleep`, `read_line` and `try_getc`. A callback error is
-logged and the next message is handled. All Lua states together can hold 32
-subscriptions (`LUA_MSG_MAX_SUBS`).
+logged and the next message is handled. If the Lua heap is too full to pass a
+message to a callback, that callback misses it, with the same log line. All Lua
+states together can hold 32 subscriptions (`LUA_MSG_MAX_SUBS`).
+
+A callback may call any of these functions, `yield` and `sleep` included. They
+do their own work, but deliver nothing: no other callback of the same script
+runs until the current one has returned (#1697). Messages that arrive meanwhile
+wait and are delivered next, unless the callback runs longer than the 5 s that a
+publisher waits for room in the mailbox: then its message is dropped and not
+counted. It follows that:
+
+- a callback must not wait for a message that another callback receives; that
+  wait never ends;
+- a message is acknowledged when its last callback has returned, so a callback
+  that sleeps keeps the publisher waiting too;
+- a callback that publishes to its own topic does not get that message, and the
+  returned number does not count it: the mailbox still holds the current one.
 
 `msg_publish` waits for every other subscriber: up to 5 s for room in its
 mailbox and up to 5 s for its acknowledgement. It does not wait for a
@@ -274,7 +295,7 @@ CACHEUS expert weights in basis points. In a kernel built with
 | `slm.infer_stats()` | safe | `{total, total_ns, min_ns, max_ns, last_ns, errors}` |
 | `slm.inference_rate()` | safe | Live call rate and latency |
 | `slm.infer_batch_status()` | safe | Batching counters, see below |
-| `slm.model_load(path[, name])` | admin | Load an ONNX file; index or -1. Without `name`, the file name without its extension |
+| `slm.model_load(path[, name])` | admin | Load an ONNX file; index, -2 if its weights are in a separate file (not supported), or -1; if the file was refused, a second value gives the reason (below). Without `name`, the file name without its extension |
 | `slm.model_load_mnist()` | admin | Load the built-in MNIST model; index or -1 |
 | `slm.model_preload(name)` | admin | Load in a background task; only `"mnist"`; returns a status |
 | `slm.model_preload_wait(name[, timeout_ms])` | admin | Wait (default 5000 ms); index, -1 nothing to wait for, -2 timeout, -3 load failed |
@@ -293,8 +314,19 @@ CACHEUS expert weights in basis points. In a kernel built with
 Up to 8 models can be loaded. `model_swap` keeps the slot, its pin and its
 GPU setting. Inferences already running finish on the old weights. It returns
 -1 for a bad argument or a read error, -2 for an empty slot, -3 when the
-slot's backend can't swap, and -4 when the new file can't be parsed or
-allocated.
+slot's backend can't swap, -4 when the new file can't be parsed or
+allocated, and -5 when its weights are in a separate file.
+
+When the loader refuses a file, `model_load` and `model_swap` (-4 and -5)
+return the reason as a second value; it is nil in all other cases:
+
+```lua
+local idx, why = slm.model_load("/mnt/files/big.onnx")
+if idx < 0 then print(why) end  -- weights take 3.1 MB, the limit is 2 MB per model
+```
+
+A model can have at most 2 MB of weights, and arithmetic operators take FP32 and
+FP16 weights only ([`onnx-support.md`](onnx-support.md#limits)).
 
 `model_infer_bytes` input is little-endian fp32, a multiple of 4 bytes and at
 most 32 KB (3,136 bytes for MNIST). Decode the result with
@@ -366,17 +398,18 @@ These functions exist only in builds with networking.
 | `slm.telemetryd_start([port])` | admin | Start the telemetry feed (default port 2325); status code |
 | `slm.telemetryd_stop()` | admin | `true` if it was running |
 | `slm.telemetryd_kick(id)` | admin | Close a session; `true` if found |
-| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table or `nil` |
+| `slm.http_get(url, dest[, sha256])` | admin | Download to a file, optionally checking the hash; result table, or `nil` and a message |
 
 `peer_ip` is an integer in network byte order. The `http_get` table has
 `{status, bytes_received, content_length, httpc_result, lwip_err,
-hash_checked, hash_verified, sha256, dest}`.
+hash_checked, hash_verified, sha256, dest}`. A `content_length` of
+`0xFFFFFFFF` means that the server gave none; only the hash then shows that
+the file is complete ([`networking.md`](networking.md#http)).
 
 ### Hailo NPU
 
-The Hailo integration is frozen and inference on it does not complete
-([ADR 0017](adr/0017-hailo-path.md),
-[`hailo-inference-wedge.md`](hailo-inference-wedge.md)). The table exists on
+The Hailo work is shelved, and inference on the NPU does not complete
+([`hailo.md`](hailo.md)). The table exists on
 the admin surface of every ARM64 build; on x86-64 `slm.hailo` is `nil`.
 Without the hardware, `status` reports `available = false`, `load` and `infer`
 return `nil`, and `unload` returns `false`.
@@ -530,4 +563,4 @@ the [fact sheet](fact-sheets/lua.md).
 - A camera frame is too large for the Lua heap, so frame bytes stay in the
   kernel and scripts see only derived data.
 
-*Last updated: 15 December 2026*
+*Last updated: 23 December 2026*

@@ -7,6 +7,8 @@ Every PLATFORM gets:
   * the "wide" configuration that `make check-braces` configures (but never
     compiles) -- its arguments are read from the Makefile's TIDY_WIDE_* variables
     at build time, so this file does not copy them,
+  * the "debug-checks" cell: the production kernel with LOCKDEP=ON and
+    PD_WITNESS=ON, which are on by default only in the test kernel (#1701),
   * one cell per build option flipped from that platform's default, one at a
     time (not the cross product).
 X86_64 also gets the kexec (multiboot2) and bzImage variants.
@@ -210,6 +212,8 @@ def cells():
         add(p, "kernel", "default", note="baseline for new-warning comparison")
         add(p, "kernel-test", "test-kernel", note="ENABLE_BOOT_TESTS=ON, build only")
         add(p, "wide", "wide", note="check-braces wide configuration (TIDY_WIDE_* from the Makefile)")
+        add(p, "kernel", "debug-checks", "LOCKDEP=ON PD_WITNESS=ON",
+            note="production kernel with the checks that only test kernels have on by default (#1701)")
         if p == "X86_64":
             add(p, "kernel-kexec", "kexec", note="multiboot2 kexec variant, linked at 0x20000000")
             add(p, "kernel-bzimage", "bzimage", note="Linux bzImage wrapper variant")

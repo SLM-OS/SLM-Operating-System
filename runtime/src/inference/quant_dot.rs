@@ -25,7 +25,7 @@
 //!
 //! Every kernel has a scalar reference (`*_scalar`) that other architectures
 //! run, so a dot product gives the same bits everywhere: products are rounded
-//! before they are added, and the order of additions is fixed (see
+//! before they are added (or are exact, Q6_K), and the order of additions is fixed (see
 //! [`dot_blocks_scalar`] and [`dot_q6_k_scalar`]). `quant_dot_neon_self_test`
 //! compares the NEON kernels with them at boot.
 //!
@@ -263,6 +263,10 @@ fn dot_blocks_scalar(
 
 /// Dot product of a Q6_K weight row and F32 activations. `None` unless
 /// `weights` is whole blocks covering exactly `x.len()` elements.
+///
+/// `x` must hold FP16 values, as every matmul's activations do: only then are
+/// the products exact and the NEON result bit for bit that of the reference.
+/// With other values the two may differ in rounding.
 #[cfg(target_arch = "aarch64")]
 pub fn vec_dot_q6_k(weights: &[u8], x: &[f32]) -> Option<f32> {
     let nb = row_blocks(weights, Q6_K_BLOCK_SIZE)?;
@@ -591,6 +595,10 @@ unsafe fn neon_dot_q8_0(w: *const u8, acts: *const u8, nb: usize) -> f32 {
 /// with 0x4B on top, which read as F32 is `2^23 + u`; subtracting `2^23 + 32`
 /// leaves exactly `u - 32`. That is cheaper than widening and `scvtf`, which
 /// has a quarter of the throughput of `fsub` on the Cortex-A76.
+///
+/// `fmla` gives the bits of a multiplication and an addition here: a weight has
+/// at most 6 significant bits and an activation, widened from FP16, at most 11,
+/// so their product is exact in F32.
 #[cfg(target_arch = "aarch64")]
 macro_rules! q6_k_group {
     ($sc:literal, $lane:literal) => {
@@ -605,11 +613,9 @@ macro_rules! q6_k_group {
             "fsub v18.4s, v18.4s, v26.4s\n",
             "fsub v19.4s, v19.4s, v26.4s\n",
             "fmul v0.4s, v0.4s, v16.4s\n",
-            "fmul v1.4s, v1.4s, v17.4s\n",
             "fmul v2.4s, v2.4s, v18.4s\n",
-            "fmul v3.4s, v3.4s, v19.4s\n",
-            "fadd v0.4s, v0.4s, v1.4s\n",
-            "fadd v2.4s, v2.4s, v3.4s\n",
+            "fmla v0.4s, v1.4s, v17.4s\n",
+            "fmla v2.4s, v3.4s, v19.4s\n",
             "fadd v0.4s, v0.4s, v2.4s\n",
             "fmul v0.4s, v0.4s, ", $sc, ".s[", $lane, "]\n",
             "fadd v28.4s, v28.4s, v0.4s\n",
@@ -836,10 +842,11 @@ fn fill_acts(rng: &mut crate::inference::fp16::Lcg, x: &mut [f32], kind: usize) 
 /// Q5_0, Q8_0, Q6_K and the activation quantizer against their scalar
 /// references, bit for bit: row lengths of 1 to 48 blocks (576 and 1536
 /// elements included), weight rows at offsets 0 to 3 in memory, every weight
-/// and activation pattern above.
+/// and activation pattern above (for Q6_K rounded to FP16).
 #[cfg(target_arch = "aarch64")]
 pub fn quant_dot_neon_self_test() -> crate::inference::fp16::SelfTest {
     use crate::inference::fp16::{Lcg, SelfTest};
+    use crate::slm::gguf::f32_to_f16;
     extern crate alloc;
 
     let mut t = SelfTest::default();
@@ -869,6 +876,9 @@ pub fn quant_dot_neon_self_test() -> crate::inference::fp16::SelfTest {
         let mut x = alloc::vec![0.0f32; nb * Q6_K_BLOCK_ELEMENTS];
         for act in 0..ACT_KINDS {
             fill_acts(&mut rng, &mut x, act);
+            for v in x.iter_mut() {
+                *v = f16_to_f32(f32_to_f16(*v));
+            }
             for kind in 0..16 {
                 let off = (nb + act + kind) % 4;
                 let mut w = alloc::vec![0u8; off + nb * Q6_K_BLOCK_SIZE];

@@ -1,0 +1,271 @@
+
+running 1 test
+prompt 0: max 0.1960 rms 0.0546
+prompt 1: max 1.2773 rms 0.2928
+prompt 2: max 1.2553 rms 0.3751
+prompt 3: max 1.0813 rms 0.2435
+prompt 4: max 1.6828 rms 0.3192
+prompt 5: max 2.0357 rms 0.5794
+prompt 6: max 1.3957 rms 0.2947
+prompt 7: max 2.2478 rms 0.7210
+prompt 8: max 2.9915 rms 0.6928
+prompt 9: max 1.2557 rms 0.2763
+prompt 10: max 1.3348 rms 0.2976
+prompt 11: max 1.3185 rms 0.4359
+prompt 12: max 1.1781 rms 0.2542
+prompt 13: max 1.1148 rms 0.3445
+prompt 14: max 0.9397 rms 0.1986
+prompt 15: max 0.6529 rms 0.1499
+prompt 16: max 0.8064 rms 0.1965
+prompt 17: max 1.0564 rms 0.2175
+prompt 18: max 1.0120 rms 0.3897
+prompt 19: max 0.8189 rms 0.2430
+prompt 20: max 0.9513 rms 0.2461
+prompt 21: max 0.9851 rms 0.2845
+prompt 22: max 0.7931 rms 0.1937
+prompt 23: max 1.1550 rms 0.2555
+prompt 24: max 0.7116 rms 0.1572
+prompt 25: max 1.4348 rms 0.7085
+prompt 26: max 0.9671 rms 0.3733
+prompt 27: max 0.9422 rms 0.2787
+prompt 28: max 1.6814 rms 0.6770
+prompt 29: max 0.7785 rms 0.1705
+prompt 30: max 1.0429 rms 0.2972
+prompt 31: max 0.8786 rms 0.3006
+prompt 32: max 0.5788 rms 0.1298
+prompt 33: max 0.8405 rms 0.2833
+prompt 34: max 0.8728 rms 0.1901
+prompt 35: max 1.0307 rms 0.3853
+prompt 36: max 1.3524 rms 0.3618
+prompt 37: max 0.8959 rms 0.1842
+prompt 38: max 0.9872 rms 0.2370
+prompt 39: max 0.9931 rms 0.1781
+prompt 40: max 0.8691 rms 0.1984
+prompt 41: max 1.2082 rms 0.2711
+prompt 42: max 0.8345 rms 0.2545
+prompt 43: max 0.6797 rms 0.1614
+prompt 44: max 1.0912 rms 0.4906
+prompt 45: max 0.8420 rms 0.2548
+prompt 46: max 0.7278 rms 0.1811
+prompt 47: max 1.1283 rms 0.4011
+prompt 48: max 0.9249 rms 0.3072
+prompt 49: max 0.8515 rms 0.2355
+prompt 50: max 0.8733 rms 0.2294
+prompt 51: max 0.7667 rms 0.1722
+prompt 52: max 1.9956 rms 0.7894
+prompt 53: max 0.9744 rms 0.2906
+prompt 54: max 0.8940 rms 0.3065
+prompt 55: max 1.0045 rms 0.2378
+prompt 56: max 0.7699 rms 0.1794
+prompt 57: max 0.8153 rms 0.2600
+prompt 58: max 2.1794 rms 1.0674
+prompt 59: max 1.3053 rms 0.4601
+prompt 60: max 1.3322 rms 0.3484
+prompt 61: max 1.1887 rms 0.2891
+prompt 62: max 3.1388 rms 1.7075
+gen 0: want 30077 got 30077 margin 1.931 max 1.2249 rms 0.4972
+gen 1: want 3500 got 3500 margin 4.242 max 1.0671 rms 0.2108
+gen 2: want 314 got 314 margin 0.402 max 0.9747 rms 0.3272
+gen 3: want 253 got 253 margin 2.526 max 0.8765 rms 0.2173
+gen 4: want 3865 got 4959 DIFF margin 0.342 max 1.0504 rms 0.4173
+gen 5: want 282 got 282 margin 1.257 max 1.3175 rms 0.6297
+gen 6: want 5496 got 5496 margin 0.864 max 0.7287 rms 0.1600
+gen 7: want 1734 got 1734 margin 3.952 max 1.3156 rms 0.2737
+gen 8: want 338 got 338 margin 2.400 max 0.8728 rms 0.2534
+gen 9: want 2518 got 2518 margin 3.275 max 0.7269 rms 0.1580
+gen 10: want 253 got 253 margin 0.949 max 1.6524 rms 0.3879
+gen 11: want 1578 got 1578 margin 1.299 max 0.7762 rms 0.1686
+gen 12: want 288 got 288 margin 4.689 max 0.8452 rms 0.2072
+gen 13: want 1594 got 1594 margin 0.107 max 1.2119 rms 0.3085
+gen 14: want 253 got 253 margin 0.115 max 0.7965 rms 0.1483
+gen 15: want 6206 got 6206 margin 0.393 max 1.0879 rms 0.4243
+gen 16: want 282 got 282 margin 7.533 max 0.6721 rms 0.1522
+gen 17: want 624 got 624 margin 1.123 max 1.2251 rms 0.3437
+gen 18: want 1038 got 1038 margin 1.428 max 1.2049 rms 0.3463
+gen 19: want 2014 got 2014 margin 0.385 max 0.8495 rms 0.1906
+gen 20: want 1898 got 1898 margin 3.922 max 1.3248 rms 0.4804
+gen 21: want 28 got 28 margin 0.537 max 0.7456 rms 0.1817
+gen 22: want 564 got 564 margin 0.775 max 1.0304 rms 0.2013
+gen 23: want 441 got 441 margin 1.993 max 0.8089 rms 0.2271
+gen 24: want 511 got 511 margin 0.255 max 0.7192 rms 0.1549
+gen 25: want 282 got 282 margin 3.645 max 1.0433 rms 0.2354
+gen 26: want 357 got 357 margin 2.376 max 0.8580 rms 0.1683
+gen 27: want 30 got 30 margin 2.310 max 0.7790 rms 0.1787
+gen 28: want 1550 got 1550 margin 1.491 max 1.1722 rms 0.2805
+gen 29: want 253 got 253 margin 2.925 max 0.6549 rms 0.1638
+gen 30: want 1578 got 1578 margin 4.466 max 0.9425 rms 0.2099
+gen 31: want 1594 got 7901 DIFF margin 0.000 max 0.8191 rms 0.1528
+gen 32: want 266 got 266 margin 9.794 max 0.7656 rms 0.1618
+gen 33: want 253 got 253 margin 1.526 max 0.7660 rms 0.2464
+gen 34: want 3013 got 3013 margin 0.821 max 0.6337 rms 0.1481
+gen 35: want 281 got 281 margin 0.153 max 0.7358 rms 0.1694
+gen 36: want 624 got 624 margin 0.272 max 0.7179 rms 0.1633
+gen 37: want 1038 got 1038 margin 0.850 max 1.4084 rms 0.5349
+gen 38: want 2014 got 2014 margin 0.733 max 0.8306 rms 0.1839
+gen 39: want 1898 got 1898 margin 5.556 max 0.9245 rms 0.1960
+gen 40: want 28 got 28 margin 3.326 max 0.8845 rms 0.2410
+gen 41: want 357 got 357 margin 0.401 max 0.7842 rms 0.1983
+gen 42: want 314 got 314 margin 1.263 max 0.7195 rms 0.1763
+gen 43: want 441 got 441 margin 0.309 max 0.6702 rms 0.1528
+gen 44: want 4654 got 4654 margin 1.638 max 0.7397 rms 0.1885
+gen 45: want 6314 got 9495 DIFF margin 0.029 max 0.7571 rms 0.1561
+gen 46: want 281 got 281 margin 3.009 max 0.7536 rms 0.1507
+gen 47: want 2099 got 2099 margin 0.456 max 0.8737 rms 0.2201
+gen 48: want 3500 got 3500 margin 5.078 max 1.0888 rms 0.4759
+gen 49: want 30 got 30 margin 1.059 max 1.4107 rms 0.5673
+gen 50: want 4736 got 4736 margin 3.891 max 0.6041 rms 0.1289
+gen 51: want 28 got 28 margin 7.629 max 0.9156 rms 0.2358
+gen 52: want 357 got 357 margin 0.412 max 0.7866 rms 0.2330
+gen 53: want 314 got 314 margin 4.382 max 0.8200 rms 0.2440
+gen 54: want 6314 got 6314 margin 2.364 max 0.7427 rms 0.1813
+gen 55: want 281 got 281 margin 2.666 max 0.6685 rms 0.1449
+gen 56: want 253 got 253 margin 1.089 max 1.0661 rms 0.3064
+test slm::golden::tests::golden_real_model_numerics has been running for over 60 seconds
+gen 57: want 3013 got 3013 margin 0.075 max 0.6123 rms 0.1412
+gen 58: want 3252 got 3252 margin 0.191 max 0.8564 rms 0.1752
+gen 59: want 28 got 28 margin 0.809 max 1.2808 rms 0.3545
+gen 60: want 527 got 527 margin 3.169 max 0.8952 rms 0.2877
+gen 61: want 314 got 314 margin 2.264 max 0.7224 rms 0.1577
+gen 62: want 253 got 253 margin 3.301 max 0.9630 rms 0.3241
+gen 63: want 3252 got 3252 margin 0.977 max 1.1638 rms 0.4866
+gen 64: want 282 got 282 margin 0.621 max 0.8317 rms 0.1654
+gen 65: want 3013 got 3013 margin 0.464 max 0.7108 rms 0.1592
+gen 66: want 9645 got 9645 margin 1.488 max 0.9590 rms 0.2481
+gen 67: want 30 got 30 margin 0.310 max 1.2510 rms 0.4107
+gen 68: want 198 got 198 margin 1.591 max 0.5791 rms 0.1284
+gen 69: want 198 got 198 margin 8.235 max 1.0152 rms 0.1853
+gen 70: want 4590 got 504 DIFF margin 0.063 max 0.8934 rms 0.2424
+gen 71: want 506 got 506 margin 3.049 max 1.7780 rms 0.7421
+gen 72: want 638 got 638 margin 2.757 max 0.8374 rms 0.2246
+gen 73: want 357 got 357 margin 1.862 max 0.8477 rms 0.2777
+gen 74: want 1806 got 1806 margin 5.992 max 0.7150 rms 0.1683
+gen 75: want 42 got 42 margin 4.409 max 0.7451 rms 0.1640
+gen 76: want 645 got 645 margin 0.883 max 0.8386 rms 0.1561
+gen 77: want 253 got 253 margin 1.520 max 0.6286 rms 0.1312
+gen 78: want 1578 got 1578 margin 3.592 max 0.9536 rms 0.3476
+gen 79: want 1594 got 1594 margin 1.133 max 0.7415 rms 0.1411
+gen 80: want 266 got 266 margin 10.692 max 1.4101 rms 0.3716
+gen 81: want 253 got 253 margin 4.385 max 0.7612 rms 0.1665
+gen 82: want 3013 got 3013 margin 3.735 max 0.6836 rms 0.1645
+gen 83: want 281 got 281 margin 1.134 max 0.7230 rms 0.1556
+gen 84: want 624 got 624 margin 3.279 max 0.8279 rms 0.2435
+gen 85: want 1038 got 1038 margin 4.395 max 0.8630 rms 0.2522
+gen 86: want 2014 got 2014 margin 3.313 max 0.7224 rms 0.2094
+gen 87: want 1898 got 1898 margin 8.947 max 0.7810 rms 0.1787
+gen 88: want 28 got 28 margin 4.631 max 1.0336 rms 0.2042
+gen 89: want 357 got 357 margin 0.892 max 0.6585 rms 0.1687
+gen 90: want 808 got 808 margin 0.027 max 0.6633 rms 0.1508
+gen 91: want 11139 got 11139 margin 2.306 max 1.2744 rms 0.3714
+gen 92: want 585 got 585 margin 0.307 max 0.6475 rms 0.1393
+gen 93: want 260 got 260 margin 0.954 max 0.6086 rms 0.1268
+gen 94: want 3013 got 3013 margin 1.402 max 0.6241 rms 0.1318
+gen 95: want 314 got 314 margin 2.064 max 0.7802 rms 0.1842
+gen 96: want 4112 got 4112 margin 0.255 max 0.7558 rms 0.1868
+gen 97: want 7878 got 7878 margin 2.476 max 0.6684 rms 0.1557
+gen 98: want 281 got 281 margin 3.813 max 1.0723 rms 0.2341
+gen 99: want 2099 got 2099 margin 2.018 max 0.6834 rms 0.1644
+gen 100: want 3500 got 3500 margin 6.136 max 0.7256 rms 0.1844
+gen 101: want 30 got 30 margin 3.082 max 0.7142 rms 0.1614
+gen 102: want 1094 got 1094 margin 3.927 max 0.9429 rms 0.2006
+gen 103: want 357 got 357 margin 2.028 max 0.9919 rms 0.2686
+gen 104: want 314 got 314 margin 2.879 max 0.7396 rms 0.1472
+gen 105: want 28 got 28 margin 2.193 max 0.6477 rms 0.1328
+gen 106: want 357 got 357 margin 0.839 max 0.7135 rms 0.1820
+gen 107: want 7821 got 7821 margin 0.369 max 0.6411 rms 0.1700
+gen 108: want 260 got 260 margin 1.299 max 0.6748 rms 0.1465
+gen 109: want 3013 got 3013 margin 1.344 max 0.8238 rms 0.2669
+gen 110: want 281 got 281 margin 2.821 max 0.8924 rms 0.3111
+gen 111: want 624 got 624 margin 0.129 max 0.7113 rms 0.1456
+gen 112: want 1038 got 1038 margin 3.299 max 0.9159 rms 0.1974
+gen 113: want 2014 got 2014 margin 2.361 max 0.7949 rms 0.1975
+gen 114: want 1898 got 1898 margin 7.885 max 1.4336 rms 0.5861
+gen 115: want 30 got 30 margin 1.625 max 0.8490 rms 0.1791
+gen 116: want 1423 got 1423 margin 1.204 max 0.8020 rms 0.1540
+gen 117: want 28 got 28 margin 9.785 max 0.9995 rms 0.2068
+gen 118: want 585 got 585 margin 2.660 max 0.5814 rms 0.1443
+gen 119: want 260 got 260 margin 1.956 max 0.7401 rms 0.1500
+gen 120: want 3013 got 3013 margin 1.296 max 1.1267 rms 0.3884
+gen 121: want 314 got 314 margin 3.972 max 1.4217 rms 0.6045
+gen 122: want 441 got 441 margin 4.566 max 0.8182 rms 0.1873
+gen 123: want 4112 got 4112 margin 0.665 max 0.7101 rms 0.2253
+gen 124: want 7878 got 7878 margin 8.444 max 0.9794 rms 0.2312
+gen 125: want 281 got 281 margin 1.106 max 1.1062 rms 0.3185
+gen 126: want 2099 got 2099 margin 3.885 max 0.7029 rms 0.1628
+gen 127: want 3500 got 3500 margin 9.076 max 1.0230 rms 0.2776
+gen 128: want 28 got 28 margin 3.899 max 0.8448 rms 0.1734
+gen 129: want 357 got 357 margin 1.628 max 0.8491 rms 0.2587
+gen 130: want 314 got 314 margin 2.873 max 0.6007 rms 0.1362
+gen 131: want 6314 got 6314 margin 2.439 max 0.9550 rms 0.3553
+gen 132: want 281 got 281 margin 2.675 max 0.6475 rms 0.1383
+gen 133: want 260 got 260 margin 0.346 max 0.7740 rms 0.1681
+gen 134: want 3013 got 3013 margin 1.894 max 0.8066 rms 0.2263
+gen 135: want 3252 got 3252 margin 4.792 max 1.3249 rms 0.5352
+gen 136: want 28 got 28 margin 0.436 max 0.8951 rms 0.1905
+gen 137: want 527 got 527 margin 4.487 max 1.1092 rms 0.4051
+gen 138: want 314 got 314 margin 3.791 max 1.1678 rms 0.4808
+gen 139: want 253 got 253 margin 3.516 max 0.8718 rms 0.3095
+gen 140: want 3252 got 3252 margin 3.860 max 0.7838 rms 0.2436
+gen 141: want 282 got 282 margin 4.305 max 0.8661 rms 0.1713
+gen 142: want 3013 got 3013 margin 5.428 max 0.7059 rms 0.1422
+gen 143: want 9645 got 9645 margin 5.165 max 0.7665 rms 0.1784
+gen 144: want 30 got 30 margin 3.545 max 1.1621 rms 0.3670
+gen 145: want 198 got 198 margin 2.276 max 1.1575 rms 0.4640
+gen 146: want 198 got 198 margin 8.216 max 1.0180 rms 0.2733
+gen 147: want 2427 got 2427 margin 0.659 max 1.1639 rms 0.3293
+gen 148: want 253 got 253 margin 1.027 max 0.6793 rms 0.1610
+gen 149: want 1578 got 1578 margin 3.796 max 0.6167 rms 0.1268
+gen 150: want 19553 got 19553 margin 1.092 max 0.5999 rms 0.1386
+gen 151: want 253 got 253 margin 4.381 max 0.6898 rms 0.1876
+gen 152: want 3013 got 3013 margin 6.004 max 0.6938 rms 0.2006
+gen 153: want 281 got 281 margin 1.564 max 0.7138 rms 0.1585
+gen 154: want 624 got 624 margin 3.646 max 1.1369 rms 0.4315
+gen 155: want 1038 got 1038 margin 5.899 max 0.7791 rms 0.1999
+gen 156: want 2014 got 2014 margin 5.223 max 0.7845 rms 0.2110
+gen 157: want 1898 got 1898 margin 11.188 max 1.0977 rms 0.3956
+gen 158: want 28 got 28 margin 4.920 max 1.0022 rms 0.2515
+gen 159: want 357 got 357 margin 1.175 max 1.2779 rms 0.5933
+gen 160: want 314 got 314 margin 0.447 max 0.9695 rms 0.2224
+gen 161: want 6314 got 6314 margin 0.692 max 0.6227 rms 0.1521
+gen 162: want 281 got 281 margin 4.334 max 0.6065 rms 0.1266
+gen 163: want 260 got 260 margin 1.440 max 0.6452 rms 0.1772
+gen 164: want 3013 got 3013 margin 3.934 max 0.7067 rms 0.1741
+gen 165: want 3252 got 3252 margin 5.691 max 0.7511 rms 0.1690
+gen 166: want 30 got 30 margin 1.411 max 0.7294 rms 0.1592
+gen 167: want 378 got 378 margin 0.689 max 0.5201 rms 0.1229
+gen 168: want 3013 got 3013 margin 0.353 max 0.8861 rms 0.2316
+gen 169: want 3252 got 3252 margin 4.274 max 1.0303 rms 0.3467
+gen 170: want 3593 got 3593 margin 0.561 max 0.7842 rms 0.2050
+gen 171: want 260 got 260 margin 0.360 max 0.9204 rms 0.3515
+gen 172: want 3013 got 3013 margin 0.463 max 0.8661 rms 0.2661
+gen 173: want 9645 got 9645 margin 0.612 max 1.1240 rms 0.4007
+gen 174: want 338 got 338 margin 0.642 max 0.6311 rms 0.1484
+gen 175: want 359 got 359 margin 1.420 max 1.1383 rms 0.4512
+gen 176: want 4112 got 4112 margin 3.133 max 0.8567 rms 0.2761
+gen 177: want 7878 got 7878 margin 1.328 max 0.7254 rms 0.1655
+gen 178: want 281 got 281 margin 6.746 max 0.8408 rms 0.1967
+gen 179: want 2099 got 2099 margin 1.678 max 0.6991 rms 0.1373
+gen 180: want 3500 got 3500 margin 7.033 max 0.9927 rms 0.3265
+gen 181: want 30 got 30 margin 1.640 max 1.1823 rms 0.3009
+gen 182: want 1550 got 1550 margin 1.192 max 0.5384 rms 0.1292
+gen 183: want 260 got 260 margin 0.015 max 0.5486 rms 0.1147
+gen 184: want 1578 got 1578 margin 4.018 max 1.0503 rms 0.2970
+gen 185: want 1594 got 1594 margin 2.477 max 0.7847 rms 0.1617
+gen 186: want 266 got 266 margin 10.511 max 1.1141 rms 0.3419
+gen 187: want 253 got 253 margin 0.820 max 0.6743 rms 0.1379
+gen 188: want 3013 got 3013 margin 4.565 max 0.5306 rms 0.1125
+gen 189: want 281 got 281 margin 1.336 max 0.9340 rms 0.3146
+gen 190: want 624 got 624 margin 1.210 max 0.5619 rms 0.1199
+gen 191: want 1038 got 1038 margin 4.622 max 1.0187 rms 0.2745
+gen 192: want 2014 got 2014 margin 5.000 max 0.7621 rms 0.2638
+gen 193: want 1898 got 1898 margin 10.780 max 0.8135 rms 0.1703
+gen 194: want 28 got 28 margin 5.168 max 0.7841 rms 0.1687
+gen 195: want 357 got 357 margin 1.072 max 0.6541 rms 0.1619
+gen 196: want 11139 got 11139 margin 0.674 max 0.6194 rms 0.1424
+gen 197: want 585 got 585 margin 1.081 max 0.8568 rms 0.2365
+gen 198: want 260 got 260 margin 2.761 max 0.9493 rms 0.3412
+gen 199: want 3013 got 3013 margin 3.496 max 1.0933 rms 0.3921
+SUMMARY forward: steps 263 first_diff Some(4) wrong 4 worst_max 3.1388 ms_per_step 518
+test slm::golden::tests::golden_real_model_numerics ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 407 filtered out; finished in 136.59s
+

@@ -161,7 +161,7 @@ board.
 | `append <path> <content>` | All | Append text to a file |
 | `cat <path> [offset] [length]` | All | Show a file: 1024 bytes by default, up to 4095 at a time. Offset and length work on mounted files only |
 | `cd [path]` | All | Change directory (default `/`) |
-| `cp <src> <dst>` | All | Copy a file, also between mounts |
+| `cp <src> <dst>` | All | Copy a file, also between mounts. The copy is written to `<dst>.cp-tmp` and renamed over `<dst>` at the end, so a read or write error leaves `<dst>` as it was (#1609); the destination's mount needs room for both while it runs |
 | `df [path]` | All | Blocks used and free, the longest file operation, and on an SD card store the longest card command, wait for the card and time with interrupts off |
 | `find <path> <pattern>` | All | Find files by name; `*` and `?` are wildcards |
 | `grep <pattern> <path>` | All | Lines containing a substring, with line numbers |
@@ -180,7 +180,7 @@ board.
 | `write <path> <content>` | All | Write a file, replacing it. Up to 4095 bytes; `\n`, `\t`, `\xNN` and similar escapes work |
 | `xget-bin <path> [skip]` | All | Binary download (see [File transfer](#file-transfer)) |
 | `xput ...` | All | Framed upload |
-| `xput-bin <path> <total>` | All | Binary upload |
+| `xput-bin <path> <total> [<have> <checksum>]` | All | Binary upload |
 
 Commands that write work only inside a LittleFS mount, which means
 `/mnt/files`. On the Pi 5 that volume is on the SD card and a closed file
@@ -193,8 +193,8 @@ empty again after one
 | Command | Available | Purpose |
 |---|---|---|
 | `canary` | All | Check the stack canary of every task |
-| `cpu` | All | Per-CPU state; on Jetson also the clock of each core |
-| `cpu ndiv <9-135>` | Jetson | Diagnostic: set every core's clock multiplier (MHz = 12.8 × NDIV). Lasts until reboot |
+| `cpu` | All | Per-CPU state; on Jetson also the clock each core asks for and the speed measured |
+| `cpu ndiv <9-135>` | Jetson | Diagnostic: set every core's clock multiplier (MHz = 12.8 × NDIV) and switch to manual [clock mode](#clocks-jetson). Lasts until `clocks auto`, `clocks fixed` or a reboot |
 | `cpu resurrect <n>` | Pi 5 | Restart a secondary CPU that stopped. A supervisor does this on its own (`kernel/sched/cpu_supervisor.c`) |
 | `dtb` | All | Device tree values in use |
 | `ipc` | All | Message queue and shared buffer counters |
@@ -274,7 +274,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `poke <phys-hex> <value-hex>` † | All | Write one 32-bit word |
 | `coherency regs\|litmus\|neg` † | ARM64 | [Cache-coherency litmus](#coherency) |
 | `gpu ...` | ARM64 | [GPU state and switches](#gpu-arm64) |
-| `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. Inference on the NPU does not complete ([`hailo-inference-wedge.md`](hailo-inference-wedge.md)) |
+| `hailo ...` † | ARM64 | Hailo NPU control; `help hailo` lists the verbs. [Shelved](hailo.md): inference on the NPU does not complete |
 | `pmu [probe [iterations]]` † | ARM64 | Performance counter check |
 | `timdiag [...]` | ARM64 | [Timer and interrupt state](#timdiag-diag-and-irqtest) |
 | `emmc-bringup` † | Pi 5 | Run the SD controller bring-up and print each step |
@@ -286,7 +286,7 @@ In images built with `ENABLE_NETWORKING`, the default on every platform. Behavio
 | `c8 [status\|asfound\|up\|off\|dump]` † | Jetson | PCIe C8 power, link and evidence dump |
 | `camstate` | Jetson | Camera clocks and power domains, from BPMP queries only |
 | `cdcdiag` | Jetson, networking | USB Ethernet transmit state |
-| `clocks [emc <MHz>]` | Jetson | Memory and GPU clock rates; `emc` requests a memory clock floor |
+| `clocks [fixed\|auto\|emc <MHz>]` | Jetson | [Clock rates and clock mode](#clocks) |
 | `csidiag` | Jetson | Capture one IMX219 frame |
 | `hspdiag` | Jetson | HSP mailbox and BPMP doorbell state |
 | `imx219` | Jetson | Power the camera sensor and read its ID |
@@ -324,7 +324,13 @@ PCIe block is not powered. The codes are in
 | The shell's own task, or an idle task | Refused |
 | Created but never queued | Refused after up to 1 s; it belongs to the task that created it |
 | Already terminated, or gone before the kill | Reported, not an error |
-| Inside an SLM prompt (`slm prompt`, `slm ask`, the slm-runner, Lua) | Asked to stop, as `slm stop` does. The prompt gives back the prompt gate, its session, the model registry lock and its memory by its normal return path, then the task ends. The command waits up to 5 s for that; a prompt that has not stopped by then (its output blocked) is reported as `Kill pending` and ends when it stops (#1636) |
+| Inside an SLM prompt (`slm prompt`, `slm ask`, the slm-runner, Lua) | Asked to stop, as `slm stop` does. The prompt gives back the prompt gate, its session, the model registry lock and its memory by its normal return path, then the task ends. The command waits up to 20 s for that, 5 s if the session is on the CPU path (launched with `--gpu cpu`, or fallen back to it) (#1636) |
+| Inside a prompt that does not stop in that time | Killed by force, reported by the command and by a `[WARN]` line on the console. The prompt gate and the registry lock are given back; the session is lost and answers `needs a reload` until `slm close <session>`, then `slm launch`. Its memory stays taken until a reboot (#1641) |
+| Inside a prompt that does not stop and that took a `pi_mutex` there | `Kill pending`: it cannot be forced, and ends when its prompt does |
+
+`kill <id> <wait-ms>` sets the wait (1 to 600000 ms, default 5000). The 20 s of
+a session not on `--gpu cpu` are a minimum, because a GPU step that times out
+and recovers by itself can take that long.
 
 It can also report `Task terminated, but its slot could not be reclaimed`, which
 is an error. How tasks, queues and waits work: [`scheduler.md`](scheduler.md).
@@ -380,6 +386,7 @@ syntax.
 | `slm stop <session>`, `reset <session>`, `close <session>` | Stop a running prompt, clear the context, end the session |
 | `slm status`, `slm stats <session> [...]` | Sessions and timing |
 | `slm gpu ...` | GPU operator status, options and checks |
+| `slm threads [reset \| wait spin\|wfe]` | What the CPU workers behind `--threads` did since the boot or the last reset: steps, shared loops, time working and waiting per CPU. `wait` picks how a worker waits between two loops (#1170) |
 | `slm outcheck <handle>` | Compare 16 greedy tokens from the GPU with the CPU path |
 | `slm trace ...` | Record a per-operator trace |
 | `slm runner start\|stop\|status`, `slm ask "<text>"` | Keep a model in a component and send it prompts |
@@ -429,7 +436,7 @@ Details: [`components.md`](components.md).
 | `scripts/tools/slm-put.py` | Upload from the host; drives the commands below ([`deploy/slm-put.md`](deploy/slm-put.md)) |
 | `scripts/tools/slm-modelctl.py` | Upload and activate policy models ([`deploy/slm-modelctl.md`](deploy/slm-modelctl.md)) |
 | `xput begin\|resume\|chunk\|status\|finish\|abort` | Framed, checked upload on any session, the serial console included |
-| `xput-bin <path> <total>` | Raw upload. The board answers `XPUT-BIN ready offset=<n>`, the host sends the bytes with each 0xFF doubled, and the board ends with `XPUT-BIN done`. A partial file is resumed. One upload at a time |
+| `xput-bin <path> <total> [<have> <checksum>]` | Raw upload. The board answers `XPUT-BIN ready offset=<n>`, the host sends the bytes from `<n>` on with each 0xFF doubled, and the board ends with `XPUT-BIN done`. The bytes go to `<path>.xput-tmp`, which replaces `<path>` when all have arrived; the mount needs room for both. One upload at a time |
 | `xget-bin <path> [skip]` | Raw download, on network sessions only |
 | `put` | Small files as hex |
 | `http get` | The board downloads a file itself |
@@ -438,9 +445,20 @@ A command that writes a file reports success only after the file is closed,
 because LittleFS writes the end of it then (#1579). If the card refuses that,
 the command prints `Not saved, closing the file failed` and returns an error;
 the file then usually holds what it held before. A failed `xput finish` ends the
-upload session; `xput resume` or `begin` starts a new one. `xput-bin` ends with
-`XPUT-BIN err received=<n> reason=close`, where `<n>` counts only the bytes that
-were there before the upload.
+upload session; `xput resume` or `begin` starts a new one.
+
+`xput-bin` ends a failed upload with `XPUT-BIN err received=<n> reason=<why>`.
+`<path>` then still holds the old file, or none if there was none. After a lost
+connection (`closed`, `stall`), `<path>.xput-tmp` keeps the `<n>` bytes that
+arrived. After a refused write (`write`, a full card for example; `close`,
+`rename`) it is removed and `<n>` is 0.
+
+An upload goes on from `<path>.xput-tmp` only if the command names its size
+(`<have>`) and the FNV-1a checksum of that many bytes, in decimal, and both
+match. Otherwise the board answers `offset=0` and starts over (#1706). A
+`.xput-tmp` file that no later upload picks up stays until `rm`. The name
+`<path>.xput-tmp` is reserved for uploads: any file there is replaced, and a
+directory there makes the upload fail.
 
 ### gpu (ARM64)
 
@@ -460,6 +478,74 @@ The three `use` switches are off at boot. Only Jetson has a GPU driver that
 runs compute, so on other ARM64 platforms work stays on the CPU. See
 [`gpu-compute.md`](gpu-compute.md).
 
+### clocks (Jetson)
+
+```
+clocks
+clocks fixed | auto
+clocks emc <MHz>
+```
+
+`clocks` prints the clock mode, how often a clock changed since the mode was set,
+what the clock governor is doing and why, the speed of each CPU measured over
+2 ms and the clock it asks for, the memory (EMC) and GPU rates BPMP reports, and
+the counters of the EMC check.
+
+| Mode | CPU | GPU | EMC | Set by |
+|------|-----|-----|-----|--------|
+| auto (after boot) | 730 MHz, 1728 MHz during inference or while a CPU is busy | 306 MHz, 1020 MHz during inference | 204 MHz, 3199 MHz during inference or while a CPU is busy | `clocks auto` |
+| fixed | 1728 MHz | 1020 MHz | 3199 MHz | `clocks fixed` |
+| manual | as it was, or as `cpu ndiv` set it | as it was | as it was, or the requested rate as BPMP rounds it | `clocks emc <MHz>`, `cpu ndiv <n>` |
+
+Inference means a language model prompt, an ONNX inference or an `slm` GPU check
+(`outcheck`, `gpu opcheck`, `gpu actdiff`, `gpu smoke`, `gpu golden`, `gpu
+profile`). Loading or launching a model raises the CPU and the EMC like a busy
+CPU, but at once. A CPU is busy when it is at least 90 % loaded for 500 ms at the
+low clocks, and stays busy until its load is under 20 % at the high ones, so
+other work runs at the low clocks for its first 0.5 to 1 s.
+
+The clocks go down after a hold: 1 s after the last inference or model load, and
+1 s or more after the last busy CPU. That one doubles each time a CPU is busy
+again within 10 s of the lowering, up to 30 s, and is 1 s again after a longer
+pause. Work that the memory clock makes more than four times faster is busy at the
+low clocks and not at the high ones, and without the longer hold the clocks would
+change every second or two for as long as it runs.
+
+The 204 MHz are a minimum: after memory traffic BPMP keeps the EMC higher for a
+few seconds, and `clocks` says so next to the rate.
+
+The `because` line names the reason for the clocks: the inferences and model
+loads running, the busy CPUs by number, the hold, or the mode. `top` shows what
+runs on a busy CPU. The `cpu load` line has the load of each CPU, in percent of
+the time between the governor's last two looks, 0.5 s or more. A `-` is a CPU that
+is not measured. The hold at its end is the one of the last busy CPU, 0 if there
+was none: the next one is twice as long within 10 s, and 1 s later than that.
+
+Latency figures need `clocks fixed`. A short benchmark does not load a CPU for
+long enough to raise the clocks: `bench context 1 1000` reads 161-162 ns in fixed
+mode and 365-367 ns in auto mode (jetson-nano-1, one boot, 2026-12-22).
+
+The scheduling and eviction policies on the GPU don't raise the clocks, so their
+latencies are measured in fixed mode. The scheduler policy (`sched policy
+ai_mlp`, `gpu use sched on`, off by default) took 682-683 µs per dispatch on
+average at idle clocks and 148 µs in fixed mode, 4.6 times less (jetson-nano-1,
+one boot, 2026-12-22, two runs of 48-49 dispatches each).
+
+`clocks fixed` returns only when all three clocks read back at their high rate,
+the CPU's on every core. If one does not follow, it prints `FAILED` and the mode
+is not fixed. A benchmark in fixed mode is valid if `clocks` still
+shows 0 clock changes afterwards. That number counts the governor's own changes
+and the EMC drops that the check every 2 s finds. It does not count a GPU clock
+that something else changed; the rates `clocks` prints show that, if it is still
+so when they are read.
+
+The governor makes every one of these changes, so `clocks fixed`, `clocks auto`,
+`clocks emc <MHz>` and `cpu ndiv <n>` need it running. Without it they print
+`FAILED` and why. Only `cpu ndiv` also works if there has been no governor since
+boot.
+
+How it works: [jetson-bringup.md](jetson-bringup.md#clock-governor-39).
+
 ### nvgpu (Jetson)
 
 The kernel brings the GPU up at boot. These verbs inspect or repeat that work:
@@ -469,10 +555,12 @@ The kernel brings the GPU up at boot. These verbs inspect or repeat that work:
 | `nvgpu info` | Bring-up state |
 | `nvgpu cold [<step>]` | Run the cold bring-up, all of it or up to a step |
 | `nvgpu cold check` | Compare the scheduler and eviction pipelines with the CPU |
+| `nvgpu cold cg [on\|off]` | GPU clock gating: state and register read-back, or switch it for a power comparison (on at boot) |
 | `nvgpu run-mnist` | Run MNIST on the GPU |
 | `nvgpu oplib status` | Operator library state |
 | `nvgpu oplib cold` | Attach the operator library to the GPU channel |
 | `nvgpu weights-pool status` | GPU weights pool usage |
+| `nvgpu wait` | Pauses between polls of a GPU-program step: count, total and mean length (about 16 us when the CPU sleeps through them). A pause includes any time the task was preempted in it, so the mean is reliable only on an otherwise idle board. Builds that spin instead (`JETSON_HW_TICK=OFF`, `SECONDARY_PREEMPT=OFF`) say so |
 
 `help nvgpu` and the usage lines list the lower-level verbs.
 
@@ -652,6 +740,10 @@ and [`ssh.md`](ssh.md), QEMU port forwarding in
 - **Output:** command output goes to the session that ran the command. Kernel
   log lines go to the serial console only. A few hardware diagnostics print with
   `uart_printf()` and so also appear only there.
+- **Input wait:** a telnet session with no input for 20 ms sleeps a tick at a
+  time, so an open session does not keep CPU 0 busy; the next byte is read
+  within about a tick ([`scheduler.md`](scheduler.md#waiting-for-shell-input),
+  #1543).
 - **Known limit:** the telnet shell stops serving after about 50 sessions in one
   boot (#1107).
 
@@ -671,7 +763,8 @@ A plain `nc` client shows the 12 negotiation bytes as garbage and then works.
 
 A command whose table entry has `mutates = true` (marked † above) runs under one
 priority-inheriting mutex, so two sessions cannot change global state at the
-same time. Other commands do not wait for it.
+same time. Other commands do not wait for it: two sessions can run `write`,
+`append`, `put` or `xput` at once, each with a buffer of its own (#1703).
 
 The lock is released while a command waits for input (`slm stream`, `slm xload`,
 `slm.read_line()` under `lua-admin`), so another session's command can run

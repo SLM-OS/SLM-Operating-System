@@ -46,6 +46,9 @@ Virtual memory is a memory management technique that allows an operating system 
 [slm] ttft=77 ms  decode=53.939 tok/s  total=4804 ms tokens=256 bytes=1376 stop=max
 ```
 
+Builds since #1170 print `threads=1(not used by the GPU program)` in the launch
+line, and the same in `slm stats`, in place of the `threads` text above.
+
 The launch line says which forward path the session got. `backend=GPU
 program(...)` means the whole forward pass runs as one GPU program of 423
 kernel launches; with `--gpu auto` (the default) a Jetson session gets the same
@@ -210,7 +213,7 @@ full table, including the GPU test verbs, is in
 | `slm xload <name> <total>` | Receive a GGUF over the telnet shell (driven by `scripts/tools/slm-xload.py`). |
 | `slm list` | Loaded models: index, architecture, vocabulary, source size, name. |
 | `slm info <handle>` | One model's metadata. |
-| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp F] [--topk N] [--topp F] [--seed N] [--gpu auto\|cpu\|on] [--threads K]` | Open a session. Defaults: `--ctx 2048`, sampler `topkp` at temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`, `--threads 4`. The banner states the real backend. |
+| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp F] [--topk N] [--topp F] [--seed N] [--gpu auto\|cpu\|on] [--threads K]` | Open a session. Defaults: `--ctx 2048`, sampler `topkp` at temperature 0.7, top-k 40, top-p 0.9, seed 1, `--gpu auto`, `--threads` 2 on the Pi 5 and 1 on the Jetson. The banner states the real backend. |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode; stream the reply. |
 | `slm stream <session> [--raw] [--max N]` | Read a prompt from the console until a blank line, then run it as `slm prompt`. |
 | `slm stop <session>` | Stop a running prompt from another shell session. Takes no lock, so it never waits for the prompt. |
@@ -236,6 +239,14 @@ on the 128-token test model):
 [slm] ttft=0 ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=ctx-full
 [slm] context full: `slm reset` for a fresh conversation, or `slm launch --ctx` larger
 ```
+
+The KV cache for `--ctx` must also fit the free Rust heap. If it doesn't,
+`slm launch` prints `slm launch: session_open failed (model not loaded,
+session table full, or KV cache OOM)` and opens nothing. A prompt that finds
+no memory for its buffers prints `[slm] not enough memory for the prompt's
+buffers` and fails with `rc=-1`; the session stays open. In both cases lower
+`--ctx` or `slm close` another session. Sizes:
+[`../troubleshooting.md`](../troubleshooting.md).
 
 ## Telemetry
 
@@ -302,11 +313,17 @@ on the CPU path comes from CPU timers, and SwiGLU counts as `matmul-mlp` there.
 | `cpu` | The CPU path. |
 | `on` | The GPU program, or `slm launch` fails and says why, for example `slm launch: --gpu on, but no GPU program: activation sizes are not multiples of 256; use --gpu auto or cpu` (SmolLM2, board capture) or `... no SLM-OS-built GPU channel (needs a UEFI-direct boot); use --gpu auto or cpu` (QEMU). |
 
-`--threads K` (1 to 64, default 4) is stored on the session and has no effect
-yet: the forward path is single-threaded
-([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)). The
-banner and `slm stats` say so. The CPU path is therefore far slower than the
-GPU program, and slower than llama.cpp's CPU build
+`--threads K` (1 to 64) is the number of CPUs a step on the CPU path may use
+([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)); the
+output does not depend on it. The default is 2 on the Pi 5, 4 on QEMU ARM64 and 1
+on the Jetson and x86-64. The Pi 5 value is provisional: with 3 and 4 threads
+one board on a 15 W supply reported under-voltage and throttled
+([preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)). With
+more than 2, look at the `Throttling:` line of `thermal` while a prompt runs.
+More than the board has is the same as all of them,
+and the banner says so: `threads=64(4 CPUs available)`. The GPU program does not
+use it. `slm threads` shows what the worker tasks did, `slm threads reset`
+starts its counters again. The CPU path is far slower than the GPU program, and slower than llama.cpp's CPU build
 ([results](../results.md#other-models-the-cpu-path-and-the-pi-5)): at about
 3 tok/s a 256-token Qwen reply on the Jetson CPU path takes well over a minute,
 so `--max` small numbers there.
@@ -362,7 +379,7 @@ The `stop=` field of the summary line gives the reason:
 | `max` | Reached `--max`. |
 | `stopped` | `slm stop` or Ctrl-C. |
 | `ctx-full` | The context is full, or the prompt didn't fit and nothing ran. |
-| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. |
+| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. Also after a failed GPU step when the CPU's KV cache doesn't fit the Rust heap: a console line says so, and the next prompt starts a new conversation on the CPU. |
 | `empty` | The prompt text was empty; nothing ran. |
 
 `callback` (the token consumer asked to stop, which the runner's bus path can

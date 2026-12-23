@@ -1,0 +1,275 @@
+#1170: two deliberate errors in kernel/src/cpu_par.c, each run once on
+2026-12-21 (QEMU ARM64, 4 CPUs, TEST_FILTER) on top of commit df986124.
+Lines copied from the console; build paths shortened. Each error was one
+changed line and was reverted afterwards.
+
+1. SPLIT ERROR
+   run_chunks(): every chunk but the last leaves out its last item
+   (`(uint32_t)end - 1u` instead of `(uint32_t)end`).
+
+  cpu_par: item 0 of 2: 0 runs, 0x0, want 0x9e3779d0
+    FAILED at kernel/tests/test_cpu_par.c:316 - ok
+  [ITER 1/1]  [FAIL] test_every_item_once_for_any_split (6634 us)
+  cpu_par logits: 1 threads, spin: rc 0, 0 steps, 0 loops shared, 0 posts taken back
+  cpu_par logits: 2 threads, spin: rc 1, 1 steps, 17 loops shared, 3 posts taken back
+    FAILED at kernel/tests/test_cpu_par.c:948
+  [ITER 1/1]  [FAIL] test_logits_same_bits_for_any_threads (481348 us)
+    FAILED at kernel/tests/test_cpu_par.c:980
+  [ITER 1/1]  [FAIL] test_logits_from_secondary_and_two_tasks (58669 us)
+
+2. REMOVED JOIN
+   join_worker() returns at once when the worker is RUNNING
+   (`if (posted != PAR_RUNNING || cpu != 0)`; a worker's CPU is never 0).
+
+  [ITER 1/1]  [PASS] test_every_item_once_for_any_split (15757 us)
+    FAILED at kernel/tests/test_cpu_par.c:613 - the caller gave up on a live worker
+  [ITER 1/1]  [FAIL] test_slow_worker_is_waited_for (2514827 us)
+  cpu_par logits: 1 threads, spin: rc 0, 0 steps, 0 loops shared, 0 posts taken back
+  cpu_par logits: 2 threads, spin: rc 1, 1 steps, 17 loops shared, 2 posts taken back
+    FAILED at kernel/tests/test_cpu_par.c:948
+  [ITER 1/1]  [FAIL] test_logits_same_bits_for_any_threads (561005 us)
+    FAILED at kernel/tests/test_cpu_par.c:980
+  [ITER 1/1]  [FAIL] test_logits_from_secondary_and_two_tasks (143103 us)
+
+   test_every_item_once_for_any_split passed in this run: its items are so
+   short that no worker was still in one when the caller returned.
+
+Without the errors the same tests pass (`make test`, ARM64 and x86-64).
+
+A worker's CPU that stops: two more errors, each run once on 2026-12-21 on top
+of commit cc3a9677 (QEMU ARM64, 4 CPUs, make test FAULT_DUMP_SELFTEST=ON
+TEST_FILTER=test_workers_on_cpus_that_stop). The test stops CPU 1 with a page
+fault, CPU 2 with a breakpoint exception and CPU 3 with the stack-overflow
+panic in schedule().
+
+3. STOPPED CPU NOT REPORTED
+   fault_dump_end() without its call of cpu_par_cpu_lost().
+
+    FAILED at kernel/tests/test_cpu_par.c:312 - the caller never came back from the loop
+  cpu_par stop 0: CPU 1 stopped, 4 lanes, lost CPUs 0x0, 0 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:893
+  [ITER 1/1]  [FAIL] test_workers_on_cpus_that_stop (11005852 us)
+
+4. TERMINATED WORKER ON A STOPPED CPU NOT COUNTED AS ENDED
+   task_never_runs(): `& 0u` instead of `& 1u` in the test of the pinned CPU.
+
+  cpu_par stop 0: CPU 1 stopped, 4 lanes, lost CPUs 0x2, 1 loops redone
+  cpu_par stop 1: CPU 2 stopped, 3 lanes, lost CPUs 0x6, 2 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:312 - the caller never came back from the loop
+  cpu_par stop 2: CPU 3 stopped, 2 lanes, lost CPUs 0xe, 2 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:893
+  [ITER 1/1]  [FAIL] test_workers_on_cpus_that_stop (11084916 us)
+
+Without the errors, on ARM64:
+
+  cpu_par stop 0: CPU 1 stopped, 4 lanes, lost CPUs 0x2, 1 loops redone
+  cpu_par stop 1: CPU 2 stopped, 3 lanes, lost CPUs 0x6, 2 loops redone
+  cpu_par stop 2: CPU 3 stopped, 2 lanes, lost CPUs 0xe, 3 loops redone
+  [ITER 1/1]  [PASS] test_workers_on_cpus_that_stop (2106998 us)
+
+It passes on x86-64 as well.
+
+A caller that is terminated: three more errors, on top of commit b1f2ed42
+(QEMU ARM64, 4 CPUs, TEST_FILTER). Errors 5 and 6 were in one kernel, one run.
+Error 7 was in another, together with 5 and 6; the lane it loses made the
+other two tests fail in further ways, so only its own test is quoted.
+
+5. UNLOAD DOES NOT WAIT
+   unload_slm() frees the pages without par::stop_dead_op().
+
+  cpu_par unload, dead caller: freed while the worker ran, then freed
+    FAILED at kernel/tests/test_cpu_par.c:1179
+  [ITER 1/1]  [FAIL] test_unload_waits_for_a_dead_callers_worker (352670 us)
+
+6. A TAKEOVER COUNTS AS A LIVE CALLER
+   cpu_par_stop_dead_loop() without its test of PAR_TAKEOVER.
+
+    FAILED at kernel/tests/test_cpu_par.c:1037 - a dead caller's worker was still running
+  [ITER 1/1]  [FAIL] test_stop_dead_loop_during_a_takeover (140188 us)
+
+7. A WORKER CREATED WITH IRQS ON
+   spawn_worker() without the masked section.
+
+    FAILED at kernel/tests/test_cpu_par.c:331 - no worker on that CPU
+    FAILED at kernel/tests/test_cpu_par.c:960
+  [ITER 1/1]  [FAIL] test_caller_terminated_in_begin_and_end (162115913 us)
+
+Without the errors the tests pass (10 of 10 runs each on ARM64 and x86-64, on
+commit 10fd22f6):
+
+  cpu_par unload, dead caller: kept while the worker ran, then freed
+  cpu_par unload, dead caller, worker stuck: kept while the worker ran, then kept
+  cpu_par unload, live caller: freed while the worker ran, then freed
+
+With #1659 merged, on commit 598f83a6 (QEMU ARM64), one kernel each:
+
+8. THE NEXT CALLER WAITS WITHOUT A BOUND
+   cpu_par_begin() takes over with PAR_NO_LIMIT.
+
+    FAILED at kernel/tests/test_cpu_par.c:313 - the caller never came back from the loop
+    FAILED at kernel/tests/test_cpu_par.c:1052
+  [ITER 1/1]  [FAIL] test_next_caller_with_a_stuck_worker (11010010 us)
+
+9. ERROR 5 AGAIN, WITH A REAL FORCED KILL
+   unload_slm() without par::stop_dead_op(); the prompt is killed by force in a
+   forward step while its workers are held.
+
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1321 ms, unload 0: freed while the workers ran, then freed
+    FAILED at kernel/tests/test_cpu_par.c:1426 - freed under a running worker
+  [ITER 1/1]  [FAIL] test_forced_kill_with_workers_in_the_model (2079357 us)
+
+Without the errors both pass, 3 of 3 runs:
+
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1304 ms, unload 0: kept while the workers ran, then freed
+
+ERRORS 5 AND 9 ONCE MORE. Commit 00b56c7f changed how both tests see the pages
+go: they count the frees of the model's own pages, no longer all free pages.
+One kernel, one run, on top of commit 01614a0e (QEMU ARM64):
+
+  cpu_par unload, dead caller: freed while the worker ran, then freed
+    FAILED at kernel/tests/test_cpu_par.c:1210
+  [ITER 1/1]  [FAIL] test_unload_waits_for_a_dead_callers_worker (326090 us)
+  cpu_par forced kill: held 1, kill 1, next prompt 0 in 1339 ms, unload 0: freed while the workers ran, then freed
+    FAILED at kernel/tests/test_cpu_par.c:1429 - freed under a running worker
+  [ITER 1/1]  [FAIL] test_forced_kill_with_workers_in_the_model (1947864 us)
+
+Without the error both pass, 3 of 3 runs on the same commit.
+
+ERROR 4 ONCE MORE. Commit febe929e moved that proof into worker_never_runs().
+There `&& cpu == 0` was added to its test of the CPU (a worker's CPU is never
+0). Same setup as before, one run, on top of commit 01614a0e:
+
+  cpu_par stop 0: CPU 1 stopped, 4 lanes, lost CPUs 0x2, 1 loops redone
+  cpu_par stop 1: CPU 2 stopped, 3 lanes, lost CPUs 0x6, 2 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:312 - the caller never came back from the loop
+  cpu_par stop 2: CPU 3 stopped, 2 lanes, lost CPUs 0xe, 2 loops redone
+    FAILED at kernel/tests/test_cpu_par.c:893
+  [ITER 1/1]  [FAIL] test_workers_on_cpus_that_stop (11063115 us)
+
+Without the error it passed, 1 run, on commit febe929e.
+
+AFTER THE TESTS WERE SHORTENED (2026-12-22, commit 77a84663). Every shortened
+test was run again with an error it has to find: QEMU ARM64, 4 CPUs,
+TEST_FILTER, one kernel per letter, one run unless stated. C to F also have the
+stricter checks that C and D led to (commit 34d40627; its line numbers).
+
+A. ERROR 1 AGAIN (split error). All eleven shortened tests fail:
+   test_others_run_during_a_long_step, test_slow_worker_is_waited_for,
+   test_preempted_worker_is_waited_for, test_workers_killed_at_random,
+   test_unload_waits_for_a_dead_callers_worker,
+   test_logits_same_bits_for_any_threads,
+   test_logits_from_secondary_and_two_tasks,
+   test_prompts_stop_and_two_sessions, test_threaded_prompt_killed,
+   test_forced_kill_with_workers_in_the_model, test_logits_with_workers_killed.
+
+B. THE CALLER GIVES UP ON A LIVE WORKER AFTER 1 S (join_worker() with that limit
+   instead of PAR_NO_LIMIT). The tests now wait 1.2 s instead of 2.5 and 2 s:
+
+    FAILED at kernel/tests/test_cpu_par.c:657 - the caller gave up on a live worker
+  [ITER 1/1]  [FAIL] test_slow_worker_is_waited_for (1204741 us)
+    FAILED at kernel/tests/test_cpu_par.c:720 - the caller gave up on a preempted worker
+  [ITER 1/1]  [FAIL] test_preempted_worker_is_waited_for (1240685 us)
+
+C. A LOOP THAT LOST A WORKER IS NOT DONE AGAIN.
+   test_logits_with_workers_killed failed in 3 of 3 runs.
+   test_workers_killed_at_random failed in only 2 of 3 while it stopped after 3
+   redone loops: a worker may die after its last item, and then none is
+   missing. It now goes on to 6 redone loops or 3 s, and failed in 9 of 10.
+   The 3 s can also end it with no loop redone (seen on ARM64 with 491 kills,
+   without an error); then it shows nothing about this case.
+   test_worker_terminated_in_a_chunk, which makes the case happen, was not
+   changed and failed in 10 of 10.
+
+D. THE POOL IS NEVER GIVEN BACK AFTER A STEP (Scope without its drop).
+   test_logits_same_bits_for_any_threads,
+   test_logits_from_secondary_and_two_tasks,
+   test_prompts_stop_and_two_sessions and
+   test_forced_kill_with_workers_in_the_model fail. test_threaded_prompt_killed
+   passed: all its prompts ran on one CPU, and it did not look. It now checks
+   that every step had the pool, and fails too:
+
+    FAILED at kernel/tests/test_cpu_par.c:1509 - st.steps > 0
+  [ITER 1/1]  [FAIL] test_threaded_prompt_killed (784382 us)
+
+E. ERRORS 5 AND 9 AGAIN (unload does not wait). The tests now look after 100 ms
+   instead of 300:
+
+  cpu_par unload, dead caller: freed while the worker ran, then freed
+  [ITER 1/1]  [FAIL] test_unload_waits_for_a_dead_callers_worker (131254 us)
+    FAILED at kernel/tests/test_cpu_par.c:1456 - freed under a running worker
+  [ITER 1/1]  [FAIL] test_forced_kill_with_workers_in_the_model (1424529 us)
+
+F. A WORKER NEVER GIVES UP ITS CPU (PAR_AWAKE_US and PAR_NAP_MS 60 s). The test
+   now watches for 1.2 s instead of 2.5, against a limit of 1 s:
+
+  cpu_par long step: CPU 2 other task ran 68 times, idle loop last at most 1191 ms ago
+    FAILED at kernel/tests/test_cpu_par.c:639 - the CPU did not reach its idle loop
+  [ITER 1/1]  [FAIL] test_others_run_during_a_long_step (1244052 us)
+
+   With only PAR_NAP_MS changed it passes (199 ms): the workers also sleep when
+   the caller pauses. So no test shows that the naps are needed (#1713).
+
+GAPS THAT A REVIEW FOUND (2026-12-22, commit 7985dcd8). A reviewer made errors
+1, 4 and 5 below on 11aea364 and the pool tests passed. The tests were extended.
+One kernel per number, QEMU ARM64, 4 CPUs, one run each of six tests:
+test_all_cpus_take_part, test_caller_migrates_in_a_step,
+test_others_run_during_a_long_step, test_dead_callers_loop_stops_early,
+test_logits_same_bits_for_any_threads and
+test_logits_same_bits_with_many_rows_per_chunk. Those not named passed.
+Without an error all six passed 5 of 5 on ARM64 and 3 of 3 on x86-64.
+Paths before kernel/ are cut from the lines below.
+
+Errors 1 to 3 are in DotRows::run (ops_transformer.rs) and only touch a chunk of
+two or more rows that does not start at row 0. The test that splits down to
+single rows cannot see them and passed each time. On the host (make
+runtime-test's tests of the split ops, 16 run) each one fails
+split_ops_do_not_depend_on_the_threads and
+golden_e2e_logits_do_not_depend_on_the_threads. It also fails
+golden_e2e_first_step_logits_match_llama_cpp and
+golden_e2e_greedy_matches_llama_cpp, which this change did not touch: a host
+session has 4 threads and the real chunk size.
+
+1. THE CHUNK IS SKIPPED: `if rows.start > 0 && rows.len() > 1 { return Some(()); }`
+
+  cpu_par logits, real grain: rc 1, 37 later chunks of several rows
+    FAILED at kernel/tests/test_cpu_par.c:1364
+  [ITER 1/1]  [FAIL] test_logits_same_bits_with_many_rows_per_chunk (58761 us)
+
+2. ITS RESULTS GO ONE ROW TOO LOW (output slice from rows.start - 1):
+
+  cpu_par logits, real grain: rc 1, 37 later chunks of several rows
+    FAILED at kernel/tests/test_cpu_par.c:1364
+  [ITER 1/1]  [FAIL] test_logits_same_bits_with_many_rows_per_chunk (33467 us)
+
+3. ITS WEIGHTS ARE READ ONE ROW TOO LOW (from rows.start - 1 to rows.end - 1):
+
+  cpu_par logits, real grain: rc 1, 37 later chunks of several rows
+    FAILED at kernel/tests/test_cpu_par.c:1364
+  [ITER 1/1]  [FAIL] test_logits_same_bits_with_many_rows_per_chunk (39504 us)
+
+4. A DEAD CALLER'S LOOP GOES ON (take_over() without `job.failed = 1`). Without
+   the error 2 of the 96 items are done.
+
+  cpu_par dead caller: 95 of 96 items done
+    FAILED at kernel/tests/test_cpu_par.c:998 - runs >= 1u && runs <= cpu_count - 2u
+  [ITER 1/1]  [FAIL] test_dead_callers_loop_stops_early (12347 us)
+
+5. THE WORKER OF THE CALLER'S OWN CPU GETS LOOPS (post() without `cpu == self`):
+
+    FAILED at kernel/tests/test_cpu_par.c:496
+  [ITER 1/1]  [FAIL] test_caller_migrates_in_a_step (6747 us)
+
+6. A WAKE-UP IS LOST (post() without task_sleep_wake()). test_all_cpus_take_part
+   used to pass after 120 s, when the sleeps of 60 s had ended.
+
+    FAILED at kernel/tests/test_cpu_par.c:343 - the worker of that CPU took no item for 5 s
+  [ITER 1/1]  [FAIL] test_all_cpus_take_part (8008713 us)
+
+   test_dead_callers_loop_stops_early fails too ("the worker never got an item").
+
+7. ERROR F AGAIN. The test now looks up to three times for 1.2 s, so that a host
+   that stops a virtual CPU for a second does not fail it. The error does it in
+   all three (1194, 1198 and 1198 ms on CPUs 2 and 3):
+
+    FAILED at kernel/tests/test_cpu_par.c:680 - a CPU's other task or its idle loop starved
+  [ITER 1/1]  [FAIL] test_others_run_during_a_long_step (3656745 us)

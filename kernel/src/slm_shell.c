@@ -23,6 +23,8 @@
  *   slm status               — model count + session count summary
  *   slm stats <s> [opts]     — rust_slm_telemetry pretty-print; live during a prompt
  *   slm gpu                  — per-op tier + dispatch counters
+ *   slm threads [reset | wait spin|wfe]
+ *                            — the CPU workers behind --threads (cpu_par.h)
  *   slm runner start|stop|status — the slm-runner component (slm_runner.c)
  *   slm ask [--timeout S] "<text>"
  *                            — publish on /slm/prompt, print the reply from
@@ -37,6 +39,8 @@
  */
 
 #include "slm_shell.h"
+#include "cpu_boost.h"
+#include "cpu_par.h"
 #include "shell.h"
 #include "shell_internal.h"
 #include "uart.h"
@@ -676,7 +680,8 @@ static int slm_unload(int argc, char *argv[])
                      "or close that session or relaunch it with --gpu cpu; "
                      "`slm runner stop` closes slm-runner's session; "
                      "a GPU session closed while the GPU was busy keeps it "
-                     "mapped for a few seconds more)\r\n",
+                     "mapped for a few seconds more; one whose task was "
+                     "killed by force keeps it mapped until a reboot)\r\n",
                      (unsigned long)idx);
         return -1;
     }
@@ -696,7 +701,7 @@ static int slm_unload(int argc, char *argv[])
  *
  * Default sampler: TopKTopP (per the spec). Defaults match the spec
  * "demo" example: ctx=2048, temp=0.7, topk=40, topp=0.9, seed=1,
- * gpu=auto, threads=4.
+ * gpu=auto; threads=SLM_DEFAULT_THREADS (config.h, per platform).
  */
 /* Print the truth about where this session's ops run: the --gpu mode, and
  * for anything but cpu, how many ops the tier table sends to the GPU and how
@@ -727,6 +732,76 @@ static void slm_print_backend(uint32_t sid, uint32_t gpu_mode)
                      (unsigned long)info.gpu_ops,
                      (unsigned long)info.gpu_tensors);
     }
+}
+
+/* `--threads`, and what of it can take effect: the GPU program does not use
+ * CPU threads, and a step never gets more CPUs than there are. */
+static void slm_print_threads(uint32_t sid, uint32_t threads)
+{
+    SlmSessionGpuC g;
+    const uint32_t max = cpu_par_max_lanes();
+    shell_printf("%lu", (unsigned long)threads);
+    if (rust_slm_session_gpu_info(sid, &g) == 0 && g.path == SLM_PATH_PROGRAM) {
+        shell_puts("(not used by the GPU program)");
+    } else if (threads > max) {
+        shell_printf("(%lu CPU%s available)", (unsigned long)max, max == 1u ? "" : "s");
+    }
+}
+
+/*
+ * `slm threads`: what the worker pool of the CPU forward pass did (#1170),
+ * over all sessions since the boot or the last reset. `wait` picks how a
+ * worker waits between the loops of a step, for measuring the two.
+ */
+static int slm_threads(int argc, char *argv[])
+{
+    if (argc == 3 && strcmp(argv[2], "reset") == 0) {
+        cpu_par_reset_stats();
+        return 0;
+    }
+    if (argc == 4 && strcmp(argv[2], "wait") == 0 &&
+        (strcmp(argv[3], "spin") == 0 || strcmp(argv[3], "wfe") == 0)) {
+        if (!cpu_par_set_wait(argv[3][0] == 'w' ? CPU_PAR_WAIT_WFE : CPU_PAR_WAIT_SPIN)) {
+            shell_puts("slm threads: this build has no WFE wait\r\n");
+            return -1;
+        }
+        return 0;
+    }
+    if (argc != 2) {
+        shell_puts("Usage: slm threads [reset | wait spin|wfe]\r\n");
+        return -1;
+    }
+    struct cpu_par_stats s;
+    cpu_par_get_stats(&s);
+    shell_printf("workers  : %lu alive, %lu asleep, up to %lu CPUs per step, wait=%s\r\n",
+                 (unsigned long)s.workers, (unsigned long)s.asleep,
+                 (unsigned long)cpu_par_max_lanes(),
+                 s.wait_mode == CPU_PAR_WAIT_WFE ? "wfe" : "spin");
+    if (s.lost_cpus != 0) {
+        shell_printf("lost CPUs: mask 0x%lx (a fault; out of the pool until a reboot)\r\n",
+                     (unsigned long)s.lost_cpus);
+    }
+    shell_printf("steps    : %lu threaded, %lu found the pool taken, %llu us in all\r\n",
+                 (unsigned long)s.steps, (unsigned long)s.busy,
+                 (unsigned long long)(s.step_ns / 1000u));
+    shell_printf("loops    : %lu shared, %lu posts taken back, %lu redone, "
+                 "%llu us waiting for workers\r\n",
+                 (unsigned long)s.loops, (unsigned long)s.revoked, (unsigned long)s.lost,
+                 (unsigned long long)(s.join_ns / 1000u));
+    shell_printf("tasks    : %lu created, %lu failed, %lu wakes, %lu naps, "
+                 "%lu pools reclaimed\r\n",
+                 (unsigned long)s.spawned, (unsigned long)s.spawn_failures,
+                 (unsigned long)s.wakes, (unsigned long)s.naps,
+                 (unsigned long)s.reclaimed);
+    shell_printf("caller   : %llu chunks\r\n", (unsigned long long)s.chunks[0]);
+    for (uint32_t c = 1; c < MAX_CPUS; c++) {
+        if (s.chunks[c] == 0 && s.wait_ns[c] == 0) continue;
+        shell_printf("CPU %lu    : %llu chunks, %llu us working, %llu us waiting awake\r\n",
+                     (unsigned long)c, (unsigned long long)s.chunks[c],
+                     (unsigned long long)(s.run_ns[c] / 1000u),
+                     (unsigned long long)(s.wait_ns[c] / 1000u));
+    }
+    return 0;
 }
 
 /*
@@ -894,11 +969,9 @@ static int slm_launch(int argc, char *argv[])
                                                       "?";
     shell_printf("[slm] session=%ld ", (long)sid);
     slm_print_backend((uint32_t)sid, gpu_mode);
-    /* The worker pool isn't here yet: the forward path runs on one core
-     * whatever --threads says, so the banner shouldn't imply otherwise. */
-    shell_printf(" threads=%lu(stored; forward is single-threaded) "
-                 "sampler=%s ctx=%lu",
-                 (unsigned long)threads, sname, (unsigned long)max_ctx);
+    shell_puts(" threads=");
+    slm_print_threads((uint32_t)sid, threads);
+    shell_printf(" sampler=%s ctx=%lu", sname, (unsigned long)max_ctx);
     if (sampler_kind != SLM_SAMPLER_GREEDY) {
         shell_puts(" temp=");
         print_f32_3(temperature);
@@ -914,6 +987,14 @@ static int slm_launch(int argc, char *argv[])
     }
     shell_printf(" seed=%lu\r\n", (unsigned long)seed);
     return 0;
+}
+
+/* A session whose task was killed without its cleanup (#1641). */
+static void slm_print_needs_reload(const char *verb, uint32_t sid)
+{
+    shell_printf("%s: session %lu needs a reload: the task that used it was "
+                 "killed (slm close %lu, then slm launch)\r\n",
+                 verb, (unsigned long)sid, (unsigned long)sid);
 }
 
 static int slm_close(int argc, char *argv[])
@@ -957,6 +1038,10 @@ static int slm_reset(int argc, char *argv[])
     if (rc == SLM_ERR_BUSY) {
         shell_printf("slm reset: a prompt is running on session %lu "
                      "(slm stop it first)\r\n", (unsigned long)sid);
+        return -1;
+    }
+    if (rc == SLM_ERR_NEEDS_RELOAD) {
+        slm_print_needs_reload("slm reset", sid);
         return -1;
     }
     if (rc != 0) {
@@ -1066,9 +1151,14 @@ static int run_prompt(uint32_t sid, const char *text, uint32_t flags,
                    "(one at a time; slm stop it first)\r\n");
         return -1;
     }
+    if (rc == SLM_ERR_NEEDS_RELOAD) {
+        slm_print_needs_reload("slm prompt", sid);
+        return -1;
+    }
     if (rc != 0) {
         shell_printf("slm prompt: failed rc=%ld (no such session, invalid "
-                     "UTF-8, or its model was unloaded)\r\n", (long)rc);
+                     "UTF-8, its model was unloaded, or out of memory)\r\n",
+                     (long)rc);
         return -1;
     }
 
@@ -1299,6 +1389,11 @@ static int slm_status(void)
     shell_printf("models=%lu sessions=%lu (run `slm gpu` for per-op "
                  "tier state)\r\n",
                  (unsigned long)models, (unsigned long)sessions);
+    for (uint32_t i = 0; i < 32u; i++) {
+        if (rust_slm_session_needs_reload(i) == 1) {
+            slm_print_needs_reload("slm status", i);
+        }
+    }
     return 0;
 }
 
@@ -1655,8 +1750,12 @@ static int slm_stats(int argc, char *argv[])
 
     /* A BPMP query is too slow to make every plain `slm stats` pay for it. */
     uint64_t emc = 0, gpc = 0;
+    bool emc_of_prompt = true, gpc_of_prompt = true;
     if (gpu || profile) {
         slm_prog_clocks(&emc, &gpc);
+        /* The figures are about the prompt, not about the clocks since. */
+        emc_of_prompt = cpu_boost_prompt_rate("EMC", &emc);
+        gpc_of_prompt = cpu_boost_prompt_rate("GPU", &gpc);
     }
     SlmTelemetryC t;
     if (rust_slm_telemetry(sid, gpc, &t) != 0) {
@@ -1664,6 +1763,11 @@ static int slm_stats(int argc, char *argv[])
         return -1;
     }
     slm_stats_print(sid, &t);
+    if (!emc_of_prompt || !gpc_of_prompt) {
+        const char *which = gpc_of_prompt ? "EMC" : emc_of_prompt ? "GPC" : "EMC or GPC";
+        shell_printf("  note     : no raised %s clock was read for the last inference;\r\n"
+                     "             the figures below use that clock as it is now\r\n", which);
+    }
     if (verbose) slm_stats_verbose(&t);
     if (profile) slm_stats_profile(&t);
     if (gpu) slm_stats_gpu(&t, emc, gpc);
@@ -1677,8 +1781,9 @@ static int slm_stats(int argc, char *argv[])
         rust_slm_session_info(sid, &info) == 0) {
         shell_puts("  ");
         slm_print_backend(sid, info.gpu_mode);
-        shell_printf("\r\n  threads  : %lu (stored; forward is "
-                     "single-threaded)\r\n", (unsigned long)info.threads);
+        shell_puts("\r\n  threads  : ");
+        slm_print_threads(sid, info.threads);
+        shell_puts("\r\n");
     }
     return 0;
 }
@@ -2007,26 +2112,44 @@ static int slm_gpu_ops(int argc, char *argv[])
     return 0;
 }
 
+/* Run a GPU check with the clocks up, as a prompt has them (#39). */
+static int slm_run_check(int (*check)(int argc, char *argv[]), int argc, char *argv[])
+{
+    const uint32_t boost = cpu_boost_begin_for(CPU_BOOST_CHECK);
+    const int rc = check(argc, argv);
+    cpu_boost_end(boost);
+    return rc;
+}
+
+/* slm gpu profile <session>: per-kernel GPU times of one decode step. */
+static int slm_gpu_profile(int argc, char *argv[])
+{
+    (void)argc;
+    uint32_t sid = 0;
+    int32_t rc = shell_parse_uint(argv[3], &sid) == 0 ? rust_slm_session_gpu_profile(sid) : -1;
+    if (rc == SLM_ERR_BUSY) {
+        shell_puts("slm gpu profile: a prompt is running on that session\r\n");
+        return -1;
+    }
+    if (rc == SLM_ERR_NEEDS_RELOAD) {
+        slm_print_needs_reload("slm gpu profile", sid);
+        return -1;
+    }
+    if (rc != 0) {
+        shell_puts("slm gpu profile: no session on a GPU program there\r\n");
+        return -1;
+    }
+    return 0;
+}
+
 static int slm_gpu(int argc, char *argv[])
 {
     if (argc >= 3 && strcmp(argv[2], "ops") == 0) return slm_gpu_ops(argc, argv);
     if (argc >= 3 && strcmp(argv[2], "opts") == 0) return slm_gpu_opts(argc, argv);
-    if (argc >= 3 && strcmp(argv[2], "opcheck") == 0) return slm_gpu_opcheck(argc, argv);
-    if (argc >= 3 && strcmp(argv[2], "actdiff") == 0) return slm_gpu_actdiff(argc, argv);
-    if (argc >= 4 && strcmp(argv[2], "profile") == 0) {
-        uint32_t sid = 0;
-        int32_t rc = shell_parse_uint(argv[3], &sid) == 0 ? rust_slm_session_gpu_profile(sid) : -1;
-        if (rc == SLM_ERR_BUSY) {
-            shell_puts("slm gpu profile: a prompt is running on that session\r\n");
-            return -1;
-        }
-        if (rc != 0) {
-            shell_puts("slm gpu profile: no session on a GPU program there\r\n");
-            return -1;
-        }
-        return 0;
-    }
-    if (argc >= 3 && strcmp(argv[2], "smoke") == 0) return slm_gpu_smoke(argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "opcheck") == 0) return slm_run_check(slm_gpu_opcheck, argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "actdiff") == 0) return slm_run_check(slm_gpu_actdiff, argc, argv);
+    if (argc >= 4 && strcmp(argv[2], "profile") == 0) return slm_run_check(slm_gpu_profile, argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "smoke") == 0) return slm_run_check(slm_gpu_smoke, argc, argv);
     if (argc >= 4 && strcmp(argv[2], "inject") == 0) {
         uint32_t kind = strcmp(argv[3], "hang") == 0 ? 1u : strcmp(argv[3], "fault") == 0 ? 2u : 0u;
         rust_slm_gpu_set_inject(kind);
@@ -2035,7 +2158,7 @@ static int slm_gpu(int argc, char *argv[])
         return 0;
     }
 #ifdef SLM_GPU_GOLDEN
-    if (argc >= 3 && strcmp(argv[2], "golden") == 0) return slm_gpu_golden(argc, argv);
+    if (argc >= 3 && strcmp(argv[2], "golden") == 0) return slm_run_check(slm_gpu_golden, argc, argv);
 #endif
     slm_gpu_sessions();
     /* Walk the 8 first-class SLM op kinds and report which tier the
@@ -2206,6 +2329,7 @@ static void slm_print_usage(void)
                "                                 Per-session telemetry, live during a prompt\r\n");
     shell_puts("  gpu                            GPU dispatch state\r\n");
     shell_puts("  gpu ops [reset]                Backend each per-op hybrid op ran\r\n");
+    shell_puts("  threads [reset|wait spin|wfe]  What the CPU workers behind --threads did\r\n");
 #ifdef SLM_REAL_GOLDEN
     shell_puts("  golden <handle> [batch] [drop-bias]\r\n"
                "                                 Real-model golden on the GPU program\r\n");
@@ -2341,12 +2465,12 @@ static int slm_dispatch_mutating(const char *verb, int argc, char *argv[])
     if (strcmp(verb, "reset")  == 0) return slm_reset(argc, argv);
     if (strcmp(verb, "close")  == 0) return slm_close(argc, argv);
     /* Builds a GPU program and opens a CPU session: same lock as golden. */
-    if (strcmp(verb, "outcheck") == 0) return slm_outcheck(argc, argv);
+    if (strcmp(verb, "outcheck") == 0) return slm_run_check(slm_outcheck, argc, argv);
 #ifdef SLM_REAL_GOLDEN
     /* It changes the model's weights for a mutation run, so it takes the
      * lock too: no shell `slm prompt` can run beside it. */
     if (strcmp(verb, "golden") == 0) {
-        return slm_golden(argc, argv);
+        return slm_run_check(slm_golden, argc, argv);
     }
 #endif
 
@@ -2378,6 +2502,7 @@ int cmd_slm(int argc, char *argv[])
     if (strcmp(verb, "status") == 0) return slm_status();
     if (strcmp(verb, "stats")  == 0) return slm_stats(argc, argv);
     if (strcmp(verb, "gpu")    == 0) return slm_gpu(argc, argv);
+    if (strcmp(verb, "threads") == 0) return slm_threads(argc, argv);
     /* Same: they wait on a task, and the task can need the shell to run. */
     if (strcmp(verb, "runner") == 0) return slm_runner_verb(argc, argv);
     if (strcmp(verb, "ask")    == 0) return slm_ask(argc, argv);

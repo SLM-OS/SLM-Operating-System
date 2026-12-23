@@ -1,0 +1,23 @@
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222151605, sha dddced48)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos>
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+--gpu cpu, default: tok/s [3.348, 3.349, 3.348] mean 3.348 ttft ms [19013, 19015, 19010] tokens 64 texts identical | first image: same text
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+--gpu cpu --threads 2: tok/s [5.93, 5.93, 5.931] mean 5.930 ttft ms [10745, 10745, 10744] tokens 64 texts identical | first image: same text
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+--gpu cpu --threads 4: tok/s [10.057, 10.057, 10.058] mean 10.057 ttft ms [6344, 6345, 6344] tokens 64 texts identical | first image: same text
+[slm] session=0 backend=CPU(--gpu cpu) threads=6 sampler=greedy ctx=4096 seed=1
+--gpu cpu --threads 6: tok/s [14.807, 14.807, 14.809] mean 14.808 ttft ms [4301, 4301, 4301] tokens 64 texts identical | first image: same text
+slm threads wait wfe
+slmos>
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+--gpu cpu --threads 4, wait wfe: tok/s [10.056, 10.055, 10.057] mean 10.056 ttft ms [6345, 6344, 6345] tokens 64 texts identical | first image: same text
+[slm] session=0 backend=CPU(--gpu cpu) threads=64(6 CPUs available) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+stop in prefill -> m] ttft=0 ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=stopped | [slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one | slmos> 
+  prompt after it: same text
+stop in decode -> 43 ms  decode=10.070 tok/s  total=8627 ms tokens=24 bytes=143 stop=stopped | [slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one | slmos> 
+  prompt after it: same text
+RC=143

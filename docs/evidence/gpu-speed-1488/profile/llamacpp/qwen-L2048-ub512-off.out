@@ -1,0 +1,3 @@
+
+The SLM-OS operating system is a bare-metal operating system written in C and Rust, with a preemptive SMP scheduler and swappable scheduling and eviction
+

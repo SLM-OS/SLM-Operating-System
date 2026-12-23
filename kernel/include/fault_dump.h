@@ -59,7 +59,9 @@ struct fault_dump_lock {
 fault_dump_entry_t fault_dump_begin(void);
 
 /* End this CPU's dump: release the lock and UART lock if held, stop
- * prefixing. Call after the last line, right before halting. */
+ * prefixing. Call after the last line, right before halting, and never
+ * return to the interrupted task afterwards: this also reports the CPU as
+ * stopped (cpu_par_cpu_lost, #1170). */
 void fault_dump_end(void);
 
 /* Number of dumps that reached fault_dump_end() since boot. */

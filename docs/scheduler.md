@@ -861,6 +861,53 @@ The `suggest_core_affinity()` function recommends core type based on:
 | ≥ 8 MB      | any           | Performance core    |
 | any         | < 10ms        | Performance + pinned|
 
+## Waiting for Shell Input
+
+A shell task polls for input. A poll loop on a bare `yield()` keeps the task
+READY, so its CPU never reaches the idle loop's WFI. The findings on #1543
+(jetson-nano-1, one short window, 2026-12-21) give 3.3 million `schedule()`
+calls/s and no idle pass on CPU 0 with one quiet telnet session open.
+`input_wait_pause()` (`kernel/src/input_wait.c`,
+`kernel/include/input_wait.h`) replaces that `yield()` in the Jetson console
+(`uart_getc()` in `uart_tegra.c`) and in the telnet reader (`tcp_read_buf()`,
+every platform):
+
+- For the first 20 ms (`INPUT_WAIT_GRACE_MS`) of a wait it yields, so the
+  short waits inside an `xput-bin` upload (#597) or a pasted line do not
+  sleep. The time runs from the start of the wait, not from the last byte, so
+  a reader that was busy writing a block to flash gets the whole grace too.
+- After that it sleeps 8 ms at a time (`INPUT_WAIT_SLEEP_MS`, just under a
+  tick), and the CPU idles in between. Input is then seen when the current
+  sleep ends: within 18 ms in the first sleep and within a tick (10 ms) in
+  later ones, plus the time other ready tasks hold the CPU.
+- A request/response exchange over telnet can therefore cost one extra sleep
+  per round trip (the first sleep lasts 8 to 18 ms), if the next request
+  arrives after the 20 ms grace.
+
+Nothing wakes the reader early. A wake from the receive path would need the
+reader's task pointer in the session, and `task_kill()` can free and reuse
+that task slot while the pointer is still stored.
+
+The telnet wait does not set `task::input_wait` (#1047); only the console's
+callers of `uart_getc()` do. A reader killed in its wait would leave the mark
+in its task slot (#1665 for the console). `task_counts_as_running()` looks at
+the task that is current when the tick lands, and a sleeping reader is not
+current, so its CPU counts as idle during the sleeps without a mark. Ticks
+that land on the reader in the 20 ms grace count as running.
+
+Before the scheduler runs, or before the timer is set up, the pause is a
+plain `yield()`. With `JETSON_HW_TICK=OFF` CPU 0's idle loop does not wait
+(`docs/smp.md` "Idle and wake, by build"), so the sleep works but saves no
+power there.
+
+The consoles of the Pi 5 (`uart_rp1.c`), QEMU (`uart_pl011.c`) and x86-64
+(`uart_x86.c`) still poll with `yield()`.
+
+Tests: `kernel/tests/test_input_wait.c`. The `cpu` command's `IdleLoops`
+column counts idle passes from 43690, a debug marker (0xAAAA) that
+`scheduler_start()` stores there (#1664): a CPU that shows 43690 has not idled
+at all.
+
 ## Sleep and Early Wake
 
 `task_sleep_ms(ms)` puts the calling task on the sleep queue until its
@@ -991,9 +1038,15 @@ round trip on pi-5-1 and +107.5 ns on jetson-nano-2):
   `slm stop`, releases what it holds on its normal return path, and
   `kill_defer_exit()` ends the task with `task_exit()`. A per-slot word
   (generation, in-section bit, request bit) changed only by
-  compare-and-swap decides between "inside" and "kill now", so `task_kill()`
-  never stops a task inside a section that way. `task_kill()` itself and
-  `scheduler_terminate_task()` still stop any task at once.
+  compare-and-swap decides between "inside" and "kill now". The word also
+  names the killer that made the request, so a request whose killer was
+  itself killed before its `task_kill()` binds nobody (#1641). A task that
+  held a `pi_mutex` before its section is refused at once. A task that is
+  still inside after 5 s, or the longer bound its section declared, is
+  stopped with `task_kill()` after all (`TASK_KILL_FORCED`, with a `[WARN]`
+  line), and `rust_slm_recover_killed()` gives back what it held.
+  `task_kill()` itself and `scheduler_terminate_task()` still stop any task
+  at once.
 - A READY task on no run queue with `in_transit` set is between two
   queues: a steal or rebalance dequeued it (the flag is set under the
   source rq_lock) or a wake made it READY (set before READY is stored),
@@ -1248,9 +1301,9 @@ counters, so after a run on the already-active `ai_hailo` they read 0
 
 **Limit: never run on a real Hailo.** The worker has only run against
 the kernel tests' fake device. A run on the real backend needs the
-AI HAT+ (on pi-5-1) and a scheduling model compiled for it. The Hailo-8L
-integration is frozen (ADR 0017), and its inference does not complete
-in SLM-OS (`docs/hailo-inference-wedge.md`). So the device round trip,
+AI HAT+ (on pi-5-1) and a scheduling model compiled for it. The Hailo
+work is shelved, and inference on the NPU does not complete
+([`hailo.md`](hailo.md)). So the device round trip,
 how the backend's `pi_mutex` sleep behaves under the worker, and the
 decision rate on hardware are not measured. On a board without a working
 Hailo, `ai_hailo` finds no device (or no model) and every placement
@@ -1440,7 +1493,7 @@ Statistics are logged when the policy is deactivated via `shutdown()`.
 
 When `CONFIG_AI_SCHEDULER` is defined, the scheduler tracks additional metrics:
 - **Per-CPU**: `running_ticks` / `total_ticks` in `cpu_runqueue` (incremented in `scheduler_tick()`). `scheduler_init` zeroes each run queue whole with `sched_runqueue_clear()`. Before #1193 the queues on Pi 5 and Jetson lived in NC memory from `ncmem_alloc`, which does not zero. Before #1045 the init cleared the queue fields one by one and missed these two counters, so after a Jetson kexec they started from leftover Linux data: `sched stats` showed utilization such as 337%, and `ai_mlp` / `ai_ppo` read the same garbage as their per-CPU utilization feature.
-  A tick counts as running when the current task is neither the idle task nor waiting for console input (`task_counts_as_running()`, #1047). The UART console waits for a keystroke by polling with `yield()`, so before #1047 the shell counted as running on every tick and CPU 0 read 100% at an idle prompt. `uart_read_char()` and `shell_getc()` now bracket that wait with `task_input_wait_begin()` / `task_input_wait_end()`, which set `task::input_wait`. Measured when #1047 landed (2026-11-01; the Jetson boot was a kexec boot, a path removed since), CPU 0 accumulated about 1% running ticks on jetson-nano-2 and pi-5-2 while the shell sat idle at the prompt.
+  A tick counts as running when the current task is neither the idle task nor waiting for console input (`task_counts_as_running()`, #1047). The UART console waited for a keystroke by polling with `yield()` (on the Jetson only for the first 20 ms of a wait since #1543, see "Waiting for shell input"), so before #1047 the shell counted as running on every tick and CPU 0 read 100% at an idle prompt. `uart_read_char()` and `shell_getc()` bracket that wait with `task_input_wait_begin()` / `task_input_wait_end()`, which set `task::input_wait`. Measured when #1047 landed (2026-11-01; the Jetson boot was a kexec boot, a path removed since), CPU 0 accumulated about 1% running ticks on jetson-nano-2 and pi-5-2 while the shell sat idle at the prompt.
 - **Per-task**: `arrival_time_ns` (set in `scheduler_add_task()`), `completion_time_ns` (set in `task_exit()`)
 - **Global**: deadline miss rolling window (100 entries), cumulative latency, top-8 task cache (updated every 10 ticks)
 
@@ -1792,14 +1845,14 @@ can and cannot see).
 
 **Audit** (every per-CPU array found on those paths, and the per-CPU
 arrays next to them, at the commit that introduced the rule; the #1396
-arrays were added later):
+and #1170 arrays were added later):
 
 | Array | Declared | Element, before → after | Written by | Read from other CPUs (poll?) | Decision |
 |---|---|---|---|---|---|
 | `rq_lock[]` | `kernel/sched/sched.c` | 4 B → 64 B | any CPU (own queue on every `schedule()`; another CPU's on add, wake, steal, migrate) | the lock word is the contended object; waiters spin on it | **Padded** (`SPINLOCK_ARRAY` element is `spinlock_padded_t`) |
 | `steal_deque_lock[]` | `kernel/sched/sched.c` | 4 B → 64 B | any CPU (owner on push and remove, thieves on steal) | thieves read the word before taking it (`v_busy`), every probe | **Padded** (same macro) |
 | `preempt_disabled[]` | `kernel/sched/sched.c` (declared `kernel/include/sched.h`) | 4 B → 64 B | owner only, twice per `schedule()`, and in `resched_trampoline` (`kernel/arch/arm64/vectors.S`) | yes, a poll: every idle CPU reads every victim's flag in `sched_try_steal` | **Padded** (`percpu_int_t`); the assembly indexes with `CACHE_LINE_SHIFT` |
-| `sched_diag_*[]`, ten arrays (`tick`, `switch_defer`, `schedule`, `picked`, `idle_loops`, `steal_attempts`, `steal_successes`, `steal_stale`, `steal_empty_victim`, `steal_push_full`) | were in `kernel/sched/sched.c`; now `sched_diag[]` at `kernel/sched/sched.c`, type in `kernel/include/sched_diag.h` | 10 × 4 B in ten packed arrays (all CPUs in 4 lines) → one 64 B struct per CPU | owner only, on every tick, `schedule()`, idle pass and steal attempt; `steal_push_full` by the CPU that adds a task to the owner's queue | the CPU supervisor samples `idle_loops` once a second; the shell, telemetry and tests read on demand | **Padded** as one per-CPU struct (`struct sched_diag_cpu`), so a CPU's counters cost it one line instead of ten |
+| `sched_diag_*[]`, ten arrays (`tick`, `switch_defer`, `schedule`, `picked`, `idle_loops`, `steal_attempts`, `steal_successes`, `steal_stale`, `steal_empty_victim`, `steal_push_full`) | were in `kernel/sched/sched.c`; now `sched_diag[]` at `kernel/sched/sched.c`, type in `kernel/include/sched_diag.h` | 10 × 4 B in ten packed arrays (all CPUs in 4 lines) → one 64 B struct per CPU | owner only, on every tick, `schedule()`, idle pass and steal attempt; `steal_push_full` by the CPU that adds a task to the owner's queue | the CPU supervisor samples `tick`, `schedule` and `idle_loops` once a second (#1686); the clock governor reads `tick` and `idle_time` (8 B, added in #39) every 500 ms on the Jetson; the shell, telemetry and tests read on demand | **Padded** as one per-CPU struct (`struct sched_diag_cpu`), so a CPU's counters cost it one line instead of ten |
 | `switch_in_waiting[]` | `kernel/sched/sched.c` | 8 B → 64 B | owner only, under its `rq_lock`, on every `schedule()` | no (owner's idle loop; the `SWO_DIAG` dump) | **Padded** (`percpu_task_hint_t`): written by every CPU on every `schedule()` |
 | `current_task[]` | `kernel/sched/task.c` | 8 B → 64 B | owner only, on every context switch (`task_set_current`) | `task_current_on_cpu()` from dumps, `top`, the steal trace; the owner reads it on every `task_current()` | **Padded** (`percpu_task_slot_t`): a switch on one CPU invalidated the line every other CPU's `task_current()` reads |
 | `coop_last_tick_cntpct[]` | `kernel/sched/sched.c` | 8 B, array aligned → 64 B | owner only, every tick | no (`sched_last_tick_cntpct()` in tests) | **Padded** (`percpu_u64_t`): written by every CPU at tick rate; the array-only alignment was the same mistake as the locks |
@@ -1820,11 +1873,12 @@ arrays were added later):
 | `cpu_data[]`, `cpu_logical_map[]`, `cpu_current_el_fallback[]` | `kernel/sched/smp.c` (x86: `kernel/arch/x86_64/platform_x86.c`) | 40 B / 8 B / 8 B | written during boot only | read on every `cpu_id()` lookup (`ARM64_GET_LOGICAL_CPU` in assembly) | Not padded: read-only after boot, so the shared lines stay shared-clean; padding `cpu_logical_map[]` would spread a table every CPU scans over eight lines |
 | `cpu_boot_flag[]` | `kernel/sched/smp.c` | 4 B, array aligned | each secondary once at boot; the Pi 5 supervisor on a resurrect | CPU 0 polls it during secondary boot only | Not padded: not on the scheduler, steal, wake or tick path |
 | `cpu_stacks[][]` | `kernel/sched/smp.c` | `STACK_SIZE` each | owner | no | Not padded: each element is far larger than a line |
-| `last_idle_loops[]`, `frozen_samples[]`, `resurrect_attempts[]`, `resurrect_successes[]` | `kernel/sched/cpu_supervisor.c` | 4 / 4 / 8 / 8 B | the supervisor task only (one CPU), once a second | the `cpu` shell command | Not padded: single writer |
+| `last_activity[]`, `frozen_samples[]`, `resurrect_attempts[]`, `resurrect_successes[]` | `kernel/sched/cpu_supervisor.c` | 4 / 4 / 8 / 8 B | the supervisor task, once a second; `resurrect_*[]` only when a CPU is restarted, by the supervisor or by `cpu resurrect` | tests, through `cpu_supervisor_get_stats()` | Not padded: written at most once a second, not on the scheduler, steal, wake or tick path |
 | `pmu_ready_per_cpu[]` | `kernel/arch/arm64/pmu.c` | 1 B | each CPU once at boot | the profile harness | Not padded: written once per boot |
 | `gicr_cpu_base[]`, `spi_excluded_by[][]`, `spi_forced_cpu0_by[][]` | `kernel/drivers/gic.c` | 8 B / bitmap rows | boot; core isolation calls | no | Not padded: not written on the scheduler, steal, wake or tick path |
 | `dump_line_start[]`, `dump_uart_held[]`, `dump_entry[]` | `kernel/src/fault_dump.c` | 1 B / 1 B / small | the dumping CPU | no | Not padded: fault path only |
 | `smp_done_wb[]` | `kernel/src/shell_sys.c` | 4 B | each `bench smp` worker once per run | the shell polls it during `bench smp` | Not padded: bench harness, not a scheduler path. Its false sharing ends when the workers finish |
+| `workers[]` (#1170) | `kernel/src/cpu_par.c` | `struct par_worker`, 128 B, aligned | first line (`state`, `asleep`, `lane`, `id`): the task that holds the pool, and the worker; second line (counters): the worker only | yes, a poll: the worker reads its `state` for the next loop, and the holder reads it until the worker is done | **Padded** (struct aligned, `CACHE_LINE_ASSERT_PADDED`): one worker's hand-over takes no line from another, and its counters none from the polled word |
 | `tracer_percpu[]` (AI trace ring) | `kernel/sched/ai/sched_trace_ai.c` | 64 B header + ring | owner | readers on demand | Already padded by hand (`_hdrpad`) |
 | `sc_restored[]`, `sc_saved[]`, `sc_owner[]` (`SWITCH_CHECK` only) | `kernel/sched/switch_check.c` | 4 B, indexed by task slot | the CPUs switching that task | no | Not per-CPU (per task); debug option; not padded |
 
@@ -1842,6 +1896,66 @@ so the kernel was left as measured:
 
 Standalone `spinlock_t` objects were not audited beyond these three; the
 rule above covers per-CPU arrays only.
+
+## Loops split over the CPUs (#1170)
+
+`kernel/src/cpu_par.c` runs one loop on several CPUs. The SLM forward pass on
+the CPU uses it for its matmul rows and attention heads
+(`runtime/src/inference/par.rs`). A task claims the pool for one decode step
+(`cpu_par_begin(K)`), runs any number of loops (`cpu_par_for`) and releases it
+(`cpu_par_end`). It uses the scheduler's public calls only.
+
+- **Lanes.** The caller is lane 0 and works too. Every other lane is a worker
+  task pinned to one secondary CPU, priority NORMAL, default stack, IRQs as
+  for any task (on, except on the secondaries of a cooperative build). CPU 0
+  has no worker: the shells and `net_pump` live there. A step gets at most the
+  online CPUs, without the caller's own, isolated ones
+  (`sched_isolate_core`) and ones lost to a fault. Workers are created by the
+  first loop that is shared and stay, asleep, until a kill.
+- **Split.** Every lane takes chunks from one atomic counter, so a slow or
+  preempted lane takes fewer. An item is computed whole by one lane.
+- **When a loop returns,** no worker can touch its memory any more. A worker
+  that has not started is told not to; one that has is waited for.
+- **Waiting.** Within a step a worker polls for the next loop for up to 500 µs,
+  yielding every 50 µs, and then sleeps. Outside a step it sleeps. After 500 ms
+  without its CPU reaching the idle loop it sleeps for a tick, so that a task of
+  lower priority on that CPU runs too. (The Pi 5 CPU supervisor does not take a
+  busy CPU for dead any more, #1686.) `slm threads
+  wait wfe` makes it poll in WFE instead. With two threads on a Pi 5 the two
+  showed no difference in speed or energy
+  ([one boot](evidence/cpu-par-1170/merged-pi5/README.md); the energy is
+  preliminary, on a 15 W charger), and with four on a
+  Jetson none in speed ([one boot](evidence/cpu-par-1170/jetson/README.md)).
+- **Other tasks on a worker's CPU.** One of priority NORMAL takes turns with
+  the worker, a higher one runs first. A lower one gets little while a prompt
+  runs: the tick of sleep above and any gap longer than 500 µs. The shells,
+  `net_pump` and the CPU supervisor are lower, but run on CPU 0.
+- **FP state** needs nothing special: the context switch and the trap frame save
+  q0-q31, FPCR and FPSR, and every task has FPCR 0.
+- **Work stealing** does not affect workers: a pinned task is never stolen. An
+  unpinned caller can be. The worker of the CPU it moves to gets no more loops
+  while the caller is there.
+- **One pool.** A second task that asks for it meanwhile runs its loops alone.
+  So does a caller with IRQs masked, which includes tasks on the secondaries of
+  a cooperative build (`JETSON_HW_TICK=OFF`).
+
+| Event | Result |
+|---|---|
+| Worker slow, preempted or descheduled | The caller waits, yielding and then sleeping between looks, for as long as it takes |
+| `kill` or `slm.task_kill` of a worker | Waits for the chunk (`kill_defer.h`), then the task ends. After 5 s (#1641) it is ended in the chunk, as by raw `task_kill()`. The next step creates it again |
+| Worker ended by raw `task_kill()` in a chunk | Seen from its slot (generation, or TERMINATED and on no CPU). The caller does the whole loop again |
+| Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
+| Prompt stopped, disconnected or killed | Acts between two steps, with the pool free. A kill that has waited 5 s ends the prompt by force (#1641), as in the next row |
+| Caller ended in a step, by a forced kill or raw `task_kill()` | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool. It waits 1 s at most, and once up to 1 s more to kill a worker left on the queue of a stopped CPU. If a worker is still in a chunk then, this step and later ones run on the caller's CPU alone until that worker is done, with one WARN |
+| `slm unload` after that | Stops the loop and waits in the same way before it frees the model's pages (`cpu_par_stop_dead_loop()`). If a worker is still in a chunk after 2 s, the pages are kept until a reboot, with a WARN |
+| No memory or task slot for a worker | One WARN; the loops run on the CPUs that have one. Tried again after 2 s |
+| Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs until it is killed, which takes 5 s. Later prompts run on one CPU |
+| A CPU stops while it holds its own `rq_lock` | Every CPU that needs that run queue spins, with or without a prompt |
+
+A loop done again must give the same bytes, so a loop function stores its
+outputs, never adds to them, and no output overlaps an input. What it reads and
+writes is not on the caller's stack. The contract is in
+`kernel/include/cpu_par.h`; tests: `kernel/tests/test_cpu_par.c`.
 
 ## Work stealing
 

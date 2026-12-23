@@ -47,6 +47,13 @@
  * it uses FLUSH_DISABLE, so it adds no L2 flush. GA10B_PROG_F_PROFILE stays
  * the heavier per-launch tool: it drains after every launch, which changes
  * what it measures.
+ *
+ * Cut (GA10B_PROG_F_CUT, #1166). The same second copy, without what is
+ * appended after ga10b_prog_cut(): a prompt step whose logits nobody reads
+ * leaves out the final norm and the LM head. It ends with the same drain and
+ * its own end payload, so a waiter for the whole program's payload never takes
+ * a cut run for a whole one, or the reverse. A program has marks or a cut, not
+ * both.
  */
 #ifndef GPU_NVIDIA_GA10B_PROG_H
 #define GPU_NVIDIA_GA10B_PROG_H
@@ -67,6 +74,7 @@
 #define GA10B_PROG_PAYLOAD_END   0x51A4700Eu
 #define GA10B_PROG_PAYLOAD_OP    0x51A47002u
 #define GA10B_PROG_PAYLOAD_MARK  0x51A47003u
+#define GA10B_PROG_PAYLOAD_END_CUT 0x51A4700Cu  /* the cut copy's end */
 
 enum ga10b_prog_barrier {
     GA10B_PROG_BARRIER_WFI_FLUSH = 0,  /* WAIT_FOR_IDLE + flush/invalidate data */
@@ -81,6 +89,15 @@ enum ga10b_prog_barrier {
 #define GA10B_PROG_F_PROFILE   (1u << 1)  /* drained timestamp after each launch */
 #define GA10B_PROG_F_INJECT_HANG (1u << 2) /* wait on a semaphore nobody releases */
 #define GA10B_PROG_F_MARKS     (1u << 3)  /* second pushbuffer with marks */
+#define GA10B_PROG_F_CUT       (1u << 4)  /* second pushbuffer that ends at the cut */
+
+/* A launch with more shared memory per CTA than this gets the QMD's
+ * *_SM_CONFIG_SHARED_MEM_SIZE fields; every other launch leaves them at 0
+ * (#1166). With them at 0 an SM ran one CTA of 44 KB at a time, and with them
+ * set two. The value is half of 64 KB, what an SM then seems to give shared
+ * memory: an inference from launch times, no document found says it. Not set
+ * for all launches because the 24 KB kernel got slower with them. */
+#define GA10B_PROG_SMEM_UNCONFIGURED 32768u
 
 /* One region of GPU-visible memory. */
 struct ga10b_prog_mem {
@@ -107,11 +124,12 @@ struct ga10b_prog {
     uint32_t flags;
     enum ga10b_prog_barrier barrier;
     uint32_t pb_dwords;
-    uint32_t marks_base;    /* dwords: where the marked copy starts in pb */
-    uint32_t marks_dwords;
+    uint32_t copy_base;     /* dwords: where the second (marked or cut) copy starts in pb */
+    uint32_t copy_dwords;
     uint32_t n_marks;
     uint32_t n_launches;
     uint32_t n_barriers;
+    bool cut;               /* ga10b_prog_cut was called */
     bool finished;
 };
 
@@ -149,6 +167,11 @@ int ga10b_prog_add_barrier(struct ga10b_prog *p);
  * Returns the mark's index, or a negative error. */
 int ga10b_prog_add_mark(struct ga10b_prog *p);
 
+/* From here to ga10b_prog_finish, launches and barriers go into the whole
+ * program only, not into its cut copy. Once per program, with
+ * GA10B_PROG_F_CUT. */
+int ga10b_prog_cut(struct ga10b_prog *p);
+
 /* Append the end semaphore. Nothing can be added after this. */
 int ga10b_prog_finish(struct ga10b_prog *p);
 
@@ -156,6 +179,9 @@ int ga10b_prog_finish(struct ga10b_prog *p);
 uint64_t ga10b_prog_gp_entry(const struct ga10b_prog *p);
 /* The same for the marked copy. 0 without GA10B_PROG_F_MARKS. */
 uint64_t ga10b_prog_gp_entry_marked(const struct ga10b_prog *p);
+/* The same for the cut copy, which ends with GA10B_PROG_PAYLOAD_END_CUT. 0 if
+ * the program has no cut. */
+uint64_t ga10b_prog_gp_entry_cut(const struct ga10b_prog *p);
 
 /* CPU pointer to a launch's cbuf args, or NULL if out of range. */
 uint8_t *ga10b_prog_cbuf_args(const struct ga10b_prog *p, uint32_t idx);

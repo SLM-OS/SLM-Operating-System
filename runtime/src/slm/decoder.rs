@@ -36,6 +36,7 @@ use crate::slm::{
     },
     forward::{forward_one, ForwardScratch},
     gguf::ArchKind,
+    gpu_program::GpuProgram,
     registry,
     session::{ForwardPath, Session, SessionState, StopReason},
     tokenizer::Bbpe,
@@ -184,7 +185,8 @@ pub struct DecodeStats {
 /// holds whole positions and the session can take another prompt.
 ///
 /// Returns `None`, leaving the session as it was, if it isn't in a
-/// state that accepts prompts or the model has gone away.
+/// state that accepts prompts, the model has gone away, or the heap can't
+/// hold the prompt's buffers (#1698; the console says so).
 pub fn run_prompt(
     session: &mut Session,
     prompt_text: &str,
@@ -234,6 +236,17 @@ pub fn run_prompt(
         }
     };
 
+    // Everything the prompt needs from the heap, before it changes anything.
+    let fits = session.kv.len.saturating_add(prompt_ids.len()) <= session.max_ctx;
+    let mut buffers = None;
+    if fits {
+        buffers = prompt_buffers(session);
+        if buffers.is_none() {
+            crate::kernel_ffi::print(b"[slm] not enough memory for the prompt's buffers\n\0");
+            return None;
+        }
+    }
+
     session.state = SessionState::Decoding;
     let prefill_tokens = prompt_ids.len() as u32;
     let resident = weights_bytes
@@ -242,26 +255,15 @@ pub fn run_prompt(
     session.telemetry.prompt_begin(session.path.code(), session.kv.len, resident);
     session.telemetry.note_oov(oov);
 
-    if session.kv.len.saturating_add(prompt_ids.len()) > session.max_ctx {
+    let Some((mut scratch, mut last_logits)) = buffers else {
         return Some(finish(session, 0, 0, 0, 0, StopReason::ContextFull));
-    }
+    };
     // A chat prompt just fed any held-back reply token; a raw one is as
     // given, so it drops it.
     session.pending_token = None;
 
-    // Allocate the forward-pass scratch once per prompt. It's sized from
-    // the session's cached arch + max_ctx and reused for every token.
-    let mut scratch = ForwardScratch::new(
-        &session.arch,
-        session.max_ctx,
-        session.vocab_size as usize,
-        session.rope_factors.as_deref(),
-    );
-
-    // 2) Prefill. Pre-allocate the logit buffer once at vocab capacity:
-    //    refilling it is a memcpy, and the sampler mutates it in place.
+    // 2) Prefill.
     let chunk = if cfg.prefill_chunk == 0 { 1 } else { cfg.prefill_chunk } as usize;
-    let mut last_logits: Vec<f32> = Vec::with_capacity(session.vocab_size as usize);
     let mut i = 0usize;
     let t_prefill = unsafe { slm_get_time_ns() };
     while i < prompt_ids.len() {
@@ -277,14 +279,13 @@ pub fn run_prompt(
             .map_or(1, |p| p.max_batch as usize)
             .min(prompt_ids.len() - i);
         let tokens = &prompt_ids[i..i + batch];
-        if batch > 1 {
-            step_many(session, tokens, &mut scratch, &mut last_logits, cfg);
-        } else {
-            step(session, tokens[0], true, &mut scratch, &mut last_logits, cfg);
-        }
-        if last_logits.is_empty() && session.stop_requested() {
-            // Stopped inside a CPU replay after a GPU failure.
-            return Some(finish(session, i as u32, 0, 0, 0, StopReason::Stopped));
+        // Only the prompt's last position is sampled from (#1166).
+        let want_logits = i + batch == prompt_ids.len();
+        if !step(session, tokens, true, want_logits, &mut scratch, &mut last_logits, cfg) {
+            // After a GPU failure: a stop during the CPU replay, or no
+            // memory for the CPU's cache.
+            let why = if session.stop_requested() { StopReason::Stopped } else { StopReason::NoLogits };
+            return Some(finish(session, i as u32, 0, 0, 0, why));
         }
         i += batch;
         let now = unsafe { slm_get_time_ns() };
@@ -337,7 +338,7 @@ pub fn run_prompt(
 
         // Forward + sample for the next token. Reuses last_logits's
         // backing allocation (sized once at vocab capacity above).
-        step(session, next_id, false, &mut scratch, &mut last_logits, cfg);
+        step(session, core::slice::from_ref(&next_id), false, true, &mut scratch, &mut last_logits, cfg);
         if last_logits.is_empty() {
             // Stopped inside a CPU replay after a GPU failure, or no output.
             break if session.stop_requested() { StopReason::Stopped } else { StopReason::NoLogits };
@@ -375,6 +376,24 @@ pub fn run_prompt(
 // ---------------------------------------------------------------------------
 // Internals
 // ---------------------------------------------------------------------------
+
+/// The forward-pass scratch and the logit buffer (capacity for the
+/// vocabulary, empty), allocated once per prompt and reused for every token:
+/// refilling the logits is a memcpy, and the sampler mutates them in place.
+/// Also the session's own buffers that may be missing: the sampler's, and
+/// the KV cache if a GPU failure left it without one. `None` if the heap
+/// can't hold them all.
+fn prompt_buffers(session: &mut Session) -> Option<(ForwardScratch, Vec<f32>)> {
+    let vocab = session.vocab_size as usize;
+    if session.gpu.is_none() {
+        session.kv.ensure_storage()?;
+    }
+    session.sampler_state.prepare(&session.sampler_cfg, vocab)?;
+    let scratch = ForwardScratch::new(&session.arch, session.max_ctx, vocab, session.rope_factors.as_deref())?;
+    let mut logits = Vec::new();
+    logits.try_reserve_exact(vocab).ok()?;
+    Some((scratch, logits))
+}
 
 /// Record how a prompt ended and put the session back in a reusable state.
 fn finish(
@@ -532,48 +551,77 @@ fn emit_token(
     cb(token_id, out)
 }
 
-/// One forward step: the real forward pass, or a test script if one is
-/// armed.
+/// One forward step over `tokens`: the real forward pass, or a test script
+/// if one is armed. Only a GPU program takes more than one token.
+///
+/// `out` gets the last token's logits. Without `want_logits` its contents
+/// mean nothing afterwards: a GPU step leaves it empty, so a caller that
+/// sampled from it anyway would stop with no logits instead of using an older
+/// step's; the CPU path computes them all the same.
+///
+/// False when `tokens` were not fed: a stop ended the step, or the program
+/// failed and there is no memory for the CPU's KV cache.
 fn step(
     session: &mut Session,
-    token_id: u32,
+    tokens: &[u32],
     prefill: bool,
+    want_logits: bool,
     scratch: &mut ForwardScratch,
     out: &mut Vec<f32>,
     cfg: &DecodeConfig,
-) {
+) -> bool {
     if script::armed() {
         script::step(session, prefill, out);
     } else if session.gpu.is_some() {
-        step_many(session, core::slice::from_ref(&token_id), scratch, out, cfg);
+        if step_on_gpu(session, tokens, want_logits, scratch, out, cfg) {
+            return true;
+        }
     } else {
-        session.cpu_tokens = session.cpu_tokens.saturating_add(1);
-        forward_step_via_registry(session, token_id, scratch, out);
+        run_on_cpu(session, tokens, scratch, out);
+    }
+    let no_cache = session.gpu.is_none() && !session.kv.has_storage();
+    !(out.is_empty() && (session.stop_requested() || no_cache))
+}
+
+/// `GpuProgram::run`, or `run_no_logits` with `out` emptied.
+fn run_program(
+    prog: &mut GpuProgram,
+    tokens: &[u32],
+    pos: usize,
+    want_logits: bool,
+    out: &mut Vec<f32>,
+) -> Result<(), &'static str> {
+    if want_logits {
+        prog.run(tokens, pos, out)
+    } else {
+        out.clear();
+        prog.run_no_logits(tokens, pos)
     }
 }
 
-/// Feed `tokens` through the session's GPU program. If that fails, the
-/// session moves to the CPU for good and these tokens run there, so the
-/// caller gets the same logits either way. A stop during that replay
-/// leaves `out` empty with the stop flag set.
-fn step_many(
+/// Feed `tokens` through the session's GPU program; true if they ran there.
+/// If that fails, the session moves to the CPU for good and these tokens run
+/// there, so the caller gets the same logits either way. A stop during that
+/// replay leaves `out` empty with the stop flag set.
+fn step_on_gpu(
     session: &mut Session,
     tokens: &[u32],
+    want_logits: bool,
     scratch: &mut ForwardScratch,
     out: &mut Vec<f32>,
     cfg: &DecodeConfig,
-) {
+) -> bool {
     let mut prog = match session.gpu.take() {
         Some(p) => p,
         None => {
             run_on_cpu(session, tokens, scratch, out);
-            return;
+            return false;
         }
     };
     let pos = session.kv.len;
     prog.profile = session.telemetry.profile_on();
     // No lock held here: the wait needs IRQs on (runtime/CLAUDE.md, #1093).
-    match prog.run(tokens, pos, out) {
+    match run_program(&mut prog, tokens, pos, want_logits, out) {
         Ok(()) => {
             let st = prog.last_stats;
             session.telemetry.gpu_step(st.gpu_ns, st.wait_us, st.evict_us);
@@ -584,6 +632,7 @@ fn step_many(
             session.gpu_tokens = session.gpu_tokens.saturating_add(tokens.len() as u64);
             session.gpu_us_per_token = prog.gpu_us_per_token();
             session.gpu = Some(prog);
+            true
         }
         Err(why) => {
             let recovered = prog.channel_recovered();
@@ -591,12 +640,13 @@ fn step_many(
             let runs = core::mem::take(&mut prog.runs);
             // Drop closes the program: unmaps the arena, frees it.
             drop(prog);
-            if recovered && resume_on_gpu(session, &history, &runs, tokens, out) {
-                return;
+            if recovered && resume_on_gpu(session, &history, &runs, tokens, want_logits, out) {
+                return true;
             }
             if fall_back_to_cpu(session, why, &history, scratch, out, cfg) {
                 run_on_cpu(session, tokens, scratch, out);
             }
+            false
         }
     }
 }
@@ -605,13 +655,15 @@ fn step_many(
 /// the program again and replay the session's steps on it, the same rows
 /// in the same order, so the new KV cache holds exactly what the dead one
 /// did; then run `tokens`. The output is then what an uninterrupted run
-/// gives. False if any of it fails, with nothing kept: the caller replays
-/// on the CPU instead.
+/// gives. The replay only has to fill the KV cache: its logits were sampled
+/// from before the failure, or never needed. False if any of it fails, with
+/// nothing kept: the caller replays on the CPU instead.
 fn resume_on_gpu(
     session: &mut Session,
     history: &[u32],
     runs: &[u32],
     tokens: &[u32],
+    want_logits: bool,
     out: &mut Vec<f32>,
 ) -> bool {
     let t0 = crate::kernel_ffi::get_time_ns();
@@ -627,12 +679,12 @@ fn resume_on_gpu(
     for &rows in runs {
         let end = pos + rows as usize;
         // No lock held: the wait needs IRQs on (runtime/CLAUDE.md, #1093).
-        if prog.run(&history[pos..end], pos, out).is_err() {
+        if prog.run_no_logits(&history[pos..end], pos).is_err() {
             return false;
         }
         pos = end;
     }
-    if prog.run(tokens, pos, out).is_err() {
+    if run_program(&mut prog, tokens, pos, want_logits, out).is_err() {
         return false;
     }
     let st = prog.last_stats;
@@ -670,6 +722,8 @@ fn run_on_cpu(session: &mut Session, tokens: &[u32], scratch: &mut ForwardScratc
 /// tokens and yields after each one. A stopped replay leaves the KV cache
 /// empty, since a half-rebuilt one doesn't match the conversation, and
 /// returns false with `out` empty: the next prompt starts a fresh one.
+/// So does a heap without room for the CPU's KV cache (#1698), which the
+/// next prompt tries to allocate again.
 fn fall_back_to_cpu(
     session: &mut Session,
     why: &'static str,
@@ -678,21 +732,36 @@ fn fall_back_to_cpu(
     out: &mut Vec<f32>,
     cfg: &DecodeConfig,
 ) -> bool {
-    let mut line = alloc::string::String::new();
-    let _ = core::fmt::Write::write_fmt(
-        &mut line,
-        format_args!(
-            "[slm] GPU program failed ({why}); session continues on the CPU, replaying {} tokens\n\0",
-            history.len()
-        ),
-    );
-    crate::kernel_ffi::print(line.as_bytes());
     session.gpu_note = Some(why);
     session.path = ForwardPath::Cpu;
     session.telemetry.set_path(ForwardPath::Cpu.code());
     session.telemetry.set_plan(None, session.arch.block_count);
-    session.kv.ensure_storage();
     session.kv.clear();
+    let have_cache = session.kv.ensure_storage().is_some();
+    let mut line = alloc::string::String::new();
+    let _ = if have_cache {
+        core::fmt::Write::write_fmt(
+            &mut line,
+            format_args!(
+                "[slm] GPU program failed ({why}); session continues on the CPU, replaying {} tokens\n\0",
+                history.len()
+            ),
+        )
+    } else {
+        core::fmt::Write::write_fmt(
+            &mut line,
+            format_args!(
+                "[slm] GPU program failed ({why}) and there is no memory for the CPU's KV cache; \
+                 the conversation starts again from empty\n\0"
+            ),
+        )
+    };
+    crate::kernel_ffi::print(line.as_bytes());
+    if !have_cache {
+        session.pending_token = None;
+        out.clear();
+        return false;
+    }
     for &t in history {
         if stop_wanted(session, cfg) {
             session.kv.clear();
@@ -1303,7 +1372,8 @@ pub(crate) mod tests {
         cfg.poll_stop = Some(poll);
 
         let mut s = fresh_session();
-        let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref());
+        let mut scratch =
+            ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref()).unwrap();
         let mut out: Vec<f32> = Vec::new();
         POLL_AT_CALL.store(4, Ordering::SeqCst);
         let done = fall_back_to_cpu(&mut s, "test", &history, &mut scratch, &mut out, &cfg);
@@ -1385,6 +1455,20 @@ pub(crate) mod tests {
         assert_eq!(select_tier(OpKind::SwiGlu), Tier::Hmma, "restored");
         set_tier(OpKind::Q4kDot, Tier::Cpu);
         set_tier(OpKind::SwiGlu, Tier::Cpu);
+    }
+
+    /// #1166: a step without logits leaves the caller's buffer empty, not
+    /// holding the step before's.
+    #[test]
+    fn a_step_without_logits_empties_the_buffer() {
+        let _serial = TestSerialGuard::new();
+        crate::slm::gpu_program::tests::with_tiny_program(|p| {
+            let mut out = Vec::new();
+            run_program(p, &[1, 2], 0, true, &mut out).unwrap();
+            assert!(!out.is_empty());
+            run_program(p, &[3, 4], 2, false, &mut out).unwrap();
+            assert!(out.is_empty(), "an older step's logits are still there to sample from");
+        });
     }
 
     #[test]

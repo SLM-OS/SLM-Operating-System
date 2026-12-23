@@ -1,0 +1,84 @@
+===== 2026-12-22T23:24:44Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222231654, sha 66a6f450)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (177 B, 0.0 s, prompt)
+===== 2026-12-22T23:24:44Z cmd: clocks
+clocks
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (244 B, 0.0 s, prompt)
+===== 2026-12-22T23:24:44Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bd9680 val[0]=0x570
+    0      1392     47812   46151        46343
+    1      1411      2873      68        45120
+    2      1411      2867      56        45120
+    3      1411      2870      60        45120
+    4      1411      2857      34        45120
+    5      1411      2867      50        45123
+  timer_handler_count: 7235
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0     45181         0        32    225858         0
+    1      2850        11         7     13302         0
+    2      2846         4         7     12894         0
+    3      2849         9        18     14178         0
+    4      2841         5        20     14156         0
+    5      2841         6        18     14154         0
+  CPU 0 TTBR0: 0x80ba7000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+===== end (1674 B, 0.0 s, prompt)
+===== 2026-12-22T23:24:44Z cmd: thermal
+thermal
+thermal (C): cpu=40.6 gpu=42.5 soc0=41.0 soc1=40.3 soc2=40.7 tj=42.5
+slmos> 
+===== end (86 B, 0.0 s, prompt)
+===== 2026-12-22T23:24:44Z cmd: slm gpu
+slm gpu
+clocks: EMC 3199 MHz, GPC 1020 MHz
+op           tier  attempts          ok          fallback
+-----------  ----  ----------------  ----------  --------
+RMSNORM      SIMT  0                 0           0
+ROPE         SIMT  0                 0           0
+EMBEDDING    SIMT  0                 0           0
+Q4K_DOT      SIMT  0                 0           0
+Q4K_GEMM     CPU   0                 0           0
+GQA_ATTN     SIMT  0                 0           0
+SWIGLU       SIMT  0                 0           0
+LM_HEAD      CPU   0                 0           0
+slmos> 
+===== end (586 B, 0.0 s, prompt)

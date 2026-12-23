@@ -20,6 +20,8 @@
  */
 
 #include "unity.h"
+#include "../include/config.h"
+#include "../include/cpu_par.h"
 #include "../include/shell.h"
 #include "../include/shell_internal.h"
 #include "../include/slm_shell.h"
@@ -33,6 +35,10 @@
 #include "../include/uart.h"
 #include "test_wait.h"
 #include "test_boot_path.h"
+#include "../include/lua_slm.h"
+
+/* Defined in runtime/src/slm/golden.rs (tests only). */
+extern int32_t rust_slm_golden_open_greedy(uint32_t model, uint32_t max_ctx);
 
 /* ============================================================================
  * Tests
@@ -386,8 +392,19 @@ static void test_slm_launch_gpu_cpu_is_stored_and_reported(void)
     TEST_ASSERT_EQUAL_UINT32(0u, info.gpu_ops);
 
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend=CPU(--gpu cpu)"));
-    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "threads=3(stored; forward is single-threaded)"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, cpu_par_max_lanes() >= 3u ? "threads=3 sampler="
+                                                                  : "threads=3("));
     TEST_ASSERT_NULL(strstr(cap.buf, "M5.3.2"));
+
+    /* More than there are: the banner says how many a step can use. */
+    TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close(0));
+    cap_clear();
+    TEST_ASSERT_EQUAL_INT(0,
+        shell_execute("slm launch 0 --ctx 8 --gpu cpu --threads 64"));
+    char want[48];
+    (void)uart_snprintf(want, sizeof(want), "threads=64(%u CPU%s available)",
+                        cpu_par_max_lanes(), cpu_par_max_lanes() == 1u ? "" : "s");
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, want));
     slm_prompt_teardown();
 }
 
@@ -449,7 +466,7 @@ static void test_slm_launch_defaults_to_gpu_auto(void)
     TEST_ASSERT_EQUAL_INT(0, info_rc);
     TEST_ASSERT_EQUAL_INT(0, gpu_rc);
     TEST_ASSERT_EQUAL_UINT32(SLM_GPU_AUTO, info.gpu_mode);
-    TEST_ASSERT_EQUAL_UINT32(4u, info.threads);
+    TEST_ASSERT_EQUAL_UINT32(SLM_DEFAULT_THREADS, info.threads);
     TEST_ASSERT_NOT_NULL(strstr(cap.buf, "backend="));
     if (boot_expects_cold_channel()) {
         TEST_ASSERT_EQUAL_UINT32(0u, info.gpu_ops);
@@ -1266,6 +1283,105 @@ static void test_slm_prompt_too_long_for_ctx_says_so(void)
     slm_prompt_teardown();
 }
 
+/* ---- Out of memory (#1698) ---- */
+
+/* Bytes a position of the qwen fixture's KV cache takes: 28 layers, K and V,
+ * 2 KV heads of 128, FP16. */
+#define QWEN_KV_BYTES_PER_POS (28u * 2u * 2u * 128u * 2u)
+/* Its trained context, so the most a session on it gets. */
+#define QWEN_CTX_MAX 32768u
+
+static uint8_t qwen_fixture_buf[4096];
+
+/* Load it beside the cli fixture (slot 0), into slot 1. */
+#define SLM_LOAD_QWEN_FIXTURE() \
+    do { \
+        size_t qsize_ = 0; \
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_test_build_qwen_fixture( \
+            8u, qwen_fixture_buf, sizeof(qwen_fixture_buf), &qsize_)); \
+        TEST_ASSERT_EQUAL_INT(1, rust_slm_load((const uint8_t *)"qwen", \
+            qwen_fixture_buf, qsize_)); \
+    } while (0)
+
+/*
+ * A context whose KV cache doesn't fit the Rust heap: the documented error,
+ * no session and no memory kept, and a smaller one opens. It used to end in
+ * the allocation error handler, which halts the system. The same through
+ * Lua's slm.shell_exec.
+ */
+static void test_slm_launch_without_room_for_the_kv_cache(void)
+{
+    if (rust_heap_size_bytes() / QWEN_KV_BYTES_PER_POS >= QWEN_CTX_MAX) {
+        TEST_IGNORE_MESSAGE("the largest KV cache fits this heap");
+    }
+    SLM_PROMPT_SETUP();
+    SLM_LOAD_QWEN_FIXTURE();
+    const size_t used = rust_heap_used_bytes();
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("slm launch 1 --ctx 32768"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "slm launch: session_open failed"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "KV cache OOM"));
+
+    lua_State *L = lua_slm_newstate_admin();
+    TEST_ASSERT_NOT_NULL(L);
+    int lua_rc = lua_slm_dostring(L,
+        "assert(slm.shell_exec('slm launch 1 --ctx 32768') == -1)\n");
+    lua_slm_close(L);
+    TEST_ASSERT_EQUAL_INT(0, lua_rc);
+
+    SlmSessionInfoC info;
+    TEST_ASSERT_EQUAL_INT(-1, rust_slm_session_info(0, &info));
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)used, (uint32_t)rust_heap_used_bytes());
+
+    cap_clear();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm launch 1 --ctx 8"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "[slm] session=0 "));
+    slm_prompt_teardown();
+}
+
+/*
+ * The session is open and other sessions then take the rest of the heap:
+ * its prompt fails with a message, and works once there is memory again.
+ */
+static void test_slm_prompt_without_room_for_its_buffers(void)
+{
+    if (rust_heap_size_bytes() / QWEN_KV_BYTES_PER_POS >= QWEN_CTX_MAX) {
+        TEST_IGNORE_MESSAGE("three sessions can't fill this heap");
+    }
+    SLM_PROMPT_SETUP();
+    SLM_LOAD_QWEN_FIXTURE();
+    /* A long context, so that its RoPE table (256 KB) outgrows the gaps the
+     * other sessions leave. */
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm launch 0 --sampler greedy --ctx 8192"));
+    uint32_t fillers = 0;
+    uint32_t ctx = (uint32_t)(rust_heap_free_bytes() / QWEN_KV_BYTES_PER_POS) + 1u;
+    while (ctx > 0u && fillers < 3u) {
+        if (rust_slm_golden_open_greedy(1u, ctx) >= 0) {
+            fillers++;
+        } else {
+            ctx--;
+        }
+    }
+    uart_printf("[slm-oom] %u sessions fill the heap, %u bytes left\n",
+                (unsigned)fillers, (unsigned)rust_heap_free_bytes());
+
+    SCRIPT(0, 'O', 'K', CLI_IM_END);
+    const size_t used = rust_heap_used_bytes();
+    cap_clear();
+    TEST_ASSERT_EQUAL_INT(-1, shell_execute("slm prompt 0 --raw hi"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "slm prompt: failed rc=-1"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "out of memory"));
+    TEST_ASSERT_EQUAL_UINT32((uint32_t)used, (uint32_t)rust_heap_used_bytes());
+
+    for (uint32_t i = 1; i <= fillers; i++) {
+        TEST_ASSERT_EQUAL_INT(0, rust_slm_session_close(i));
+    }
+    cap_clear();
+    TEST_ASSERT_EQUAL_INT(0, shell_execute("slm prompt 0 --raw hi"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "OK"));
+    TEST_ASSERT_NOT_NULL(strstr(cap.buf, "stop=eos"));
+    slm_prompt_teardown();
+}
+
 /* ---- Unknown session ---- */
 
 static void test_slm_prompt_unknown_session_fails_cleanly(void)
@@ -1327,6 +1443,8 @@ int test_suite_slm_shell(void)
     RUN_TEST(test_slm_stats_disabled_cost_is_not_measurable);
     RUN_TEST(test_slm_stop_idle_session_says_so);
     RUN_TEST(test_slm_prompt_too_long_for_ctx_says_so);
+    RUN_TEST(test_slm_launch_without_room_for_the_kv_cache);
+    RUN_TEST(test_slm_prompt_without_room_for_its_buffers);
     RUN_TEST(test_slm_prompt_unknown_session_fails_cleanly);
 
     return (int)UnityEnd();

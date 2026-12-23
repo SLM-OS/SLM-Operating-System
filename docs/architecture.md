@@ -21,17 +21,22 @@ and, on the Jetson Orin Nano, as one GPU command stream on an Ampere GPU
 that SLM-OS brings up itself.
 
 **Measured results** (`docs/results.md`, campaign of 2026-12-06/07 at
-`602a5e55`, jetson-nano-1 and pi-5-2). On the Jetson, the GPU program decodes
-Qwen2.5-1.5B Q4_K_M at 53.92 tok/s, 16-19 % faster than llama.cpp CUDA and
-Ollama under JetPack 6.2.1 on the same board at identical clocks; its time to
-first token is 1.45 times llama.cpp's at a 64-token prompt and about 2.1 times
-at 512 and 2048 tokens. Qwen2.5-1.5B and Llama-3.2-1B have working GPU programs (Llama's
-RoPE pairing was fixed in #1431), and the CPU forward pass is
-single-threaded (#1170) and slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock). SLM-OS reaches its
+`602a5e55`, jetson-nano-1 and pi-5-2; the GPU speeds are from jetson-nano-2,
+2026-12-22/23, at `2f58a9ae`). On the Jetson, the GPU program decodes
+Qwen2.5-1.5B Q4_K_M at 62.63 tok/s and Llama-3.2-1B at 80.08 after a short
+prompt, 39 % and 19 % faster than llama.cpp CUDA under JetPack 6.2.1 on the same
+board at identical clocks, and it keeps 34-35 % and 19 % over llama.cpp and
+Ollama after 2048 tokens. Its first token is slower than llama.cpp's: by 38-40 %
+on Qwen and 12-14 % on Llama at 512 and 2048 prompt tokens. Its energy per token,
+from the same boots at the wall plug, is 14.5 % (Qwen) and 7.4 % (Llama) below
+llama.cpp's. The CPU forward pass is
+slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and two were 1.49 times as fast as one on `main` on [a Pi 5, five boots each](evidence/cpu-par-1170/speed-pi-5-2/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
-an SD card) and 13.65 s on the Pi 5. Measured at the wall plug on 2026-12-15 (UTC),
-SLM-OS uses 9 % more energy per token than llama.cpp on the Jetson at matched
-clocks, and idles higher than Linux on both boards.
+an SD card) and 13.65 s on the Pi 5. With the clock governor (#39) lowering its clocks, it idles at 6.6 W at the wall
+plug, 1.2 W below Linux in the board's default 25W mode, and on Qwen uses 12-13 %
+less energy per token than llama.cpp and Ollama in that mode too (jetson-nano-1,
+2026-12-23 UTC, at `af7d7d1a`). On the Pi 5
+it idles 0.3 W higher than Pi OS (2026-12-15).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -110,8 +115,8 @@ it powers XUSB through BPMP (`kernel/drivers/usb/xhci/xusb_t234_cold.c`,
 #25), clocks the camera I2C controller (`tegra_i2c_cam_boot_hook()`,
 #1235), runs the GPU cold bring-up (`ga10b_cold_run()` in
 `kernel/gpu/nvidia/ga10b_cold.c`, called from `main.c`, #1088, #1092), asks
-BPMP for an EMC bandwidth floor (`kernel/drivers/emc_hold.c`, #1161), and
-receives GGUF models read through the firmware's file protocols
+BPMP for an EMC bandwidth floor (`kernel/drivers/emc_hold.c`, #1161; after
+boot the clock governor sets it, #39), and receives GGUF models read through the firmware's file protocols
 (`kernel/arch/arm64/efi_model.c`, `kernel/src/boot_models.c`, ADR 0002).
 `slmos_boot_source` (`kernel/include/boot_source.h`) records the entry:
 `BOOT_SOURCE_UEFI` when the EFI stub ran, `BOOT_SOURCE_DIRECT` for QEMU
@@ -321,7 +326,7 @@ added as options rather than replacements.
 | `ai_mlp` | `kernel/sched/ai/sched_ai.c`, weights `ai_weights_mlp.c` | `AI_SCHED=ON` |
 | `ai_ppo` | `sched_ai.c`, weights `ai_weights_ppo.c` | `AI_SCHED=ON` |
 | `ai_xgb` | `kernel/sched/ai/sched_xgb.c` | `AI_SCHED=ON` |
-| `ai_hailo` | `sched_ai.c` (Hailo backend, frozen with ADR 0017) | `AI_SCHED=ON`, not on x86-64 |
+| `ai_hailo` | `sched_ai.c` (Hailo backend, [shelved](hailo.md)) | `AI_SCHED=ON`, not on x86-64 |
 
 `AI_SCHED` maps to the CMake option `ENABLE_AI_SCHEDULER` and is ON by
 default for Pi 5 and Jetson (`Makefile`). `AI_WEIGHTS=synthetic|real`
@@ -395,7 +400,8 @@ ownership and opaque handles are in `docs/ffi.md`; crate conventions in
   the CPU (ADR 0003, note of 2026-12-04). Qwen2.5-1.5B and Llama-3.2-1B
   have working programs (Llama since #1431), and a model whose
   hidden size is not a multiple of 256 (SmolLM2-135M) gets no program and
-  runs on the CPU. The CPU forward pass is single-threaded (#1170). Measured
+  runs on the CPU. The CPU forward pass splits its matmuls and attention over
+  `--threads` CPUs (#1170, `kernel/src/cpu_par.c`). Measured
   figures: `docs/results.md`. Detail: `docs/design/slm-gpu-program.md`,
   `docs/design/slm-integration.md`.
 - **ONNX.** `runtime/src/loader/` and `runtime/src/inference/`.
@@ -423,25 +429,10 @@ status is in `docs/x86-64-gpu-inference-status.md`. Pi 5 and QEMU have no
 compute GPU. Detail: `docs/gpu.md`,
 `docs/nvidia-gsp.md`, `docs/fact-sheets/gpu-inference.md`.
 
-### Hailo NPU (Pi 5 AI HAT+), frozen
+### Hailo NPU (Pi 5 AI HAT+), shelved
 
-The fitted part is a Hailo-8L (user, 2026-11-14), and the driver and the
-Hailo docs target it: the translator emits the 8L variant
-(`kernel/ai_accel/hailo/hailo_cs_actions.h:251`) and the HEF compile
-wrapper defaults to `hailo8l`. One mismatch remains: the HEF fixture
-fetched by `scripts/tools/fetch-hef-fixtures.sh` is a Hailo-8 build,
-meant for `hailo load` on the device (ADR 0017). The integration does not
-work, and the path is deprecated and frozen (ADR 0017, #1254): the code
-stays and keeps building, and it is not developed further.
-
-`kernel/ai_accel/hailo/`: PCIe bring-up on the Pi 5 (`hailo_pi5.c`,
-`kernel/drivers/pcie/pcie_bcm2712.c`), firmware control RPCs
-(`hailo_control.c`), HEF parsing (`hef_parser.c`, nanopb `hef.pb.c`),
-context-switch translation, VDMA, inference and a boundary trace. Inference
-through it stalls on the IN channel; the investigation (#682, #1001) is
-closed as not planned and written up in `docs/hailo-inference-wedge.md`.
-The path is ADR 0017. Detail: `docs/hailo-protocol-architecture.md`,
-`docs/hailo-lifecycle.md`.
+`kernel/ai_accel/hailo/` stays in the tree and keeps building, but inference
+through it never completes and the work is shelved: [`hailo.md`](hailo.md).
 
 ---
 
@@ -496,6 +487,8 @@ BPMP IPC (`kernel/drivers/bpmp/`), Tegra PCIe C8
 (`kernel/drivers/pcie/pcie_tegra194.c`), CPU frequency sync to CPU 0's
 NDIV (`kernel/drivers/tegra_cpufreq.c`, #1053, #26), fan control
 (`kernel/drivers/tegra_fan.c`, #1105), EMC floor (`emc_hold.c`, #1161),
+CPU, GPU and EMC clock scaling (`kernel/sched/cpu_boost.c` with
+`cpu_boost_tegra.c`, #39; [clock governor](jetson-bringup.md#clock-governor-39)),
 camera RCE and IMX219 (`kernel/drivers/camrtc/`, `kernel/drivers/camera/`),
 GPIO and I2C. Board notes and solved hardware issues are in the project
 `CLAUDE.md`, "Jetson Hardware"; `docs/jetson-boot.md`,
@@ -509,7 +502,7 @@ GPIO and I2C. Board notes and solved hardware issues are in the project
 kernel/
   arch/arm64/      boot.S, smp_boot.S, vectors, MMU, UEFI stub, EFI model delivery
   arch/x86_64/     Multiboot2 + bzImage entry, IDT, APIC, ACPI, PCI, SSE kernels
-  ai_accel/hailo/  Hailo NPU driver (frozen), HEF parser, VDMA, trace
+  ai_accel/hailo/  Hailo NPU driver (shelved), HEF parser, VDMA, trace
   drivers/         UARTs, GIC, timer, SDHCI, MACB, virtio, PCIe, BPMP,
                    camera, camrtc, GPIO, I2C, usb/xhci, Tegra cpufreq/fan/EMC
   fs/              littlefs glue
@@ -556,8 +549,8 @@ build with lockdep on (above). At `602a5e55` the ARM64 suite held 119 suites
 and 2,870 tests, x86-64 76 suites and 1,771 tests (`docs/results.md`). CI is
 a GitHub Actions workflow on pull requests to `main`, nightly and by hand
 (#1251): its build cells build every platform × option and only report, and
-its `qemu-test` job runs `make test` (QEMU ARM64, default, `NET_SSHD=ON` and
-`STEAL_RACES=ON`; QEMU x86-64 since #1616), where a test failure fails the run (#1375); `test-sched-wake` gates the
+its `qemu-test` job runs `make test` (QEMU ARM64, default, `NET_SSHD=ON`,
+`STEAL_RACES=ON` and, since #1702, `AI_SCHED=ON WORK_STEALING=ON`; QEMU x86-64 since #1616), where a test failure fails the run (#1375); `test-sched-wake` gates the
 forced cross-CPU wake tests the same way (#1396). The fuller local sweep is `/ci`
 (`.claude/commands/ci.md`). Hardware verification stays in lab sessions,
 through labctl. The test kernel takes a test filter and a
@@ -581,6 +574,8 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   PAN on with checked user copies (#29), and the shell verbs moved to
   user-space ELF programs (ADR 0012). Today the only EL0 ELF consumer is
   the `userelf` verb (`cmd_userelf` in `kernel/src/shell_sys.c`).
+  [ADR 0019](adr/0019-user-mode-isolation.md) (proposed, not started) gives the
+  staged design; it does not need the TTBR1 move first.
 - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path
   (ADR 0018, #1252). On x86-64 GRUB Multiboot2 is the supported path, and
   the two kexec loader variants stay as a lab-only GPU research harness
@@ -590,9 +585,6 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   project-written replacements are acceptable later.
 - **Runtime weight loading.** Load model weights at run time instead of
   compiling them into the image (ADR 0016, #1253).
-- **Hailo.** Frozen (#1254, ADR 0017): the code keeps building, with no
-  new work; deletion is not planned, and a Hailo-10 path stays a
-  far-future item.
 
 ---
 

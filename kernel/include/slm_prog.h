@@ -170,10 +170,12 @@ uint32_t slm_prog_leaked_sessions(void);
 
 /* Build: append a launch (returns its index), a barrier, a timestamp for the
  * marked copy of the decode shape (right after a barrier; returns its index),
- * or finish. */
+ * the cut of the prefill shape (what follows is left out by slm_prog_run_cut;
+ * once), or finish. */
 int slm_prog_add(int32_t h, uint32_t shape, const struct slm_prog_op *op);
 int slm_prog_barrier(int32_t h, uint32_t shape);
 int slm_prog_mark(int32_t h, uint32_t shape);
+int slm_prog_cut(int32_t h, uint32_t shape);
 int slm_prog_finish(int32_t h, uint32_t shape);
 
 /* Step: rewrite a launch's cbuf args (patch) or also its QMD, for a
@@ -200,6 +202,13 @@ int slm_prog_run(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats);
 int slm_prog_run_marked(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats,
                         uint64_t *ns, uint32_t cap);
 
+/* slm_prog_run without the launches after the cut (#1166): the KV cache is
+ * filled as by a whole run, the logits in the arena are not touched. The run
+ * ends with its own semaphore payload, so if the wrong pushbuffer ran, this
+ * call and slm_prog_run time out instead of returning. SLM_PROG_ERR_ARG for a
+ * shape without a cut. */
+int slm_prog_run_cut(int32_t h, uint32_t shape, struct slm_prog_run_stats *stats);
+
 /* Largest batch the library's matmuls support (0: they are missing, 8 or 64).
  * With `simt`, the SIMT matmuls, which take any batch: 64. */
 uint32_t slm_prog_max_batch(bool simt);
@@ -210,6 +219,11 @@ uint32_t slm_prog_max_batch(bool simt);
  * profiling. Takes no lock, so the caller must own the session, with no step
  * of it running, as for slm_prog_clean. */
 uint32_t slm_prog_profile(int32_t h, uint32_t shape, uint64_t *ns, uint32_t cap);
+
+/* The shared memory configuration in launch `idx`'s QMD, read back from the
+ * memory the GPU takes it from: MIN | TARGET << 8 | MAX << 16, each KB / 4 + 1,
+ * or 0 when unset. UINT32_MAX for no such launch. No lock, as slm_prog_profile. */
+uint32_t slm_prog_sm_config(int32_t h, uint32_t shape, uint32_t idx);
 
 /* EMC and GPU clocks, in Hz (0 when unknown). */
 void slm_prog_clocks(uint64_t *emc_hz, uint64_t *gpc_hz);
@@ -254,6 +268,15 @@ struct slm_prog_vm_lock_stats {
 };
 void slm_prog_vm_lock_stats(struct slm_prog_vm_lock_stats *out);
 
+/* The pauses between two polls of a GPU step or of the lock (#1543), since
+ * boot, and how long they lasted in timer counts, without the yield before
+ * each. `nvgpu wait` prints them. */
+struct slm_prog_wait_stats {
+    uint64_t waits;
+    uint64_t counts;
+};
+void slm_prog_wait_stats(struct slm_prog_wait_stats *out);
+
 const char *slm_prog_strerror(int err);
 
 /* ---- Pure: encode one op ---- */
@@ -296,13 +319,11 @@ struct slm_prog_backend {
     /* One L2 evict, under the dispatch lock. 0 on success. */
     int (*l2_evict)(void);
     uint64_t (*now_us)(void);
-    /* Give the CPU to other tasks; returns quickly if none is ready. */
+    /* Give the CPU to other tasks, then pause for some 20 us at most. */
     void (*relax)(void);
     /* Timeout: GR + MMU fault state to the console. */
     void (*dump_fault)(const char *why);
     bool (*irqs_enabled)(void);
-    /* Optional: raise memory clocks for compute, once per boot. */
-    void (*prepare_clocks)(void);
     /* Optional (#1171): after a timed-out step or a failed evict, bring
      * the channel back (preempt / engine reset, context reload, probe).
      * `t_timeout_us` is when the failure was seen (now_us). Runs with

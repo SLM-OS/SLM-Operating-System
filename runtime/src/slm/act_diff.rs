@@ -75,7 +75,8 @@ fn print(line: &str) {
 /// The CPU path's intermediates of `layer` at the last of `ids`.
 pub fn cpu_capture(model: u32, layer: usize, ids: &[u32]) -> Result<ActCapture, &'static str> {
     let mut s = Session::open_with(model, ACTDIFF_CTX, Sampler::Greedy, 0, OpenPath::Cpu).ok_or("session open")?;
-    let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref());
+    let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref())
+        .ok_or("out of memory for the CPU scratch")?;
     scratch.capture = Some(ActCapture::new(layer, ids.len() - 1));
     for &t in ids {
         registry::with_loaded_slm(model as usize, |slm| forward_one(&mut s, slm, t, &mut scratch))
@@ -128,7 +129,6 @@ pub fn act_diff_run(model: u32, layer: u32, cos_min: f32) -> Result<i32, &'stati
         targets.push((first + k, ACT_NAMES[k], &cpu.rows[k]));
     }
     let mut first_bad = -1i32;
-    let mut out = Vec::new();
     for (op, name, want) in targets {
         let prep = registry::with_loaded_slm(model as usize, |slm| GpuProgram::prepare(slm, info.vocab_size))
             .ok_or("model not loaded")?;
@@ -139,7 +139,8 @@ pub fn act_diff_run(model: u32, layer: u32, cos_min: f32) -> Result<i32, &'stati
                 BuildError::Failed(w) => w,
             })?;
         for (i, &t) in ids.iter().enumerate() {
-            prog.run(core::slice::from_ref(&t), i, &mut out)?;
+            // The prefix ends before the LM head: there are no logits to read.
+            prog.run_no_logits(core::slice::from_ref(&t), i)?;
         }
         let got = prog.op_output(op, pos).ok_or("op output outside the arena")?;
         let idx = if op == 0 { 0 } else { (op - first + 1) as i32 };
