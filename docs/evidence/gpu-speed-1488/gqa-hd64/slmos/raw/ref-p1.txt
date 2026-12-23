@@ -1,0 +1,5 @@
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+Virtual memory is a memory management technique that allows an operating system to provide each process with its own private address space, even if the physical memory (RAM) is

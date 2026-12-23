@@ -241,6 +241,22 @@ the ordered list; in short:
    networking, runs every Unity suite and exits. Output goes to
    `build/test-output.log`.
 
+**Parallel runs.** At most `TEST_CONCURRENCY` (default 2) of these QEMU runs
+execute at once on a host, counted over every worktree of the same user; the
+others print `qemu-slot: all 2 QEMU test slots on this host are in use ...`
+with the holders, and wait. The wait comes before `timeout` starts, so it does
+not count against `TEST_TIMEOUT`. Builds and host tests are not limited.
+`TEST_CONCURRENCY=0` turns the limit off; a run with another value looks only
+at the first `TEST_CONCURRENCY` slots, so runs that share a host should use the
+same value. The slots are locks in `/tmp/slmos-qemu-slots-<uid>/`, held by the
+recipe's shell and by QEMU itself (`scripts/qemu-slot.sh`), so a killed run
+leaves none behind. Each QEMU start of `make test` takes its own slot (on
+x86-64 also those of `test-x86-memmap`); `test-files-persist` holds one for its
+six boots, and `test-sched-wake` takes one per kernel. `make run`,
+`test-task-current-ri` and `test-qemu-uefi` are not limited. Do not rebuild
+the test kernel in a worktree whose `make test` is waiting: QEMU starts
+whatever image is there when the slot frees up.
+
 The last line is the verdict:
 
 ```
@@ -312,13 +328,15 @@ independent of `PLATFORM`:
 | `test-gsp-platform` | Jetson GSP platform shim (firmware dispatch, `dma_alloc` alignment) |
 | `test-rpc` | GSP-RM RPC ring arithmetic and channel init |
 | `test-event-wait` | `event_wait()` (`kernel/include/event_wait.h`, #1543), the WFE pause of the GPU completion wait, on a model of the Arm event register: a leftover event is consumed before the wait, and an interrupt or a move to another CPU before any instruction never leaves a WFE without an event stream; `scripts/tests/test-gpu-wait-wiring.py` checks that the Jetson-only `jb_relax()` calls it on builds with `SMP_NOTIFY_SGI` and spins only on the others. QEMU's WFE does not sleep, so the length of the real wait is only visible on a board (`nvgpu wait`) |
+| `test-clock-governor` | the Jetson clocks of the clock governor (`kernel/sched/cpu_boost_tegra.c`, #39) against a fake BPMP and fake CPU registers: every core gets the CPU rate and one that asks for another is reported, both GPU clocks are set and one that lags is reported, the EMC goes through `emc_hold.c`, no governor without BPMP, no GPU domain without a powered GPU. The governor itself is tested in the kernel, with several fake clocks (`test_jet_*`, and `test_busy_*` for the CPU clock and busy CPUs, in `kernel/tests/test_cpu_boost.c`) |
 | `test-gsp-extract` | `extract-gsp-firmware.sh` failure modes (the happy path only with `/lib/firmware/nvidia/ga107`) |
 | `test-check-braces` | the brace checker itself (`scripts/check-c-braces.py`); prints `check-braces: self-test SKIP: clang-tidy not installed` without clang-tidy |
 | `test-ci-apt` | `scripts/ci/apt_install.sh` (#1549): `packages.microsoft.com` sources removed in both apt formats, others kept, a stop if one is still active, the update retry; also fails when a workflow or `scripts/ci` script calls apt directly |
 | `test-ci-cells` | the gate on CI's build cells (#1570): the workflow's allowed-to-fail list is valid (every entry an existing cell with an issue number), `build_cell.sh` fails when the build fails and still writes its results, and `summarize.py` fails for a failed or missing cell that is not on the list and for a `build` job that did not succeed (#1619); the `qemu-test` jobs keep their written-out names and `make` arguments, and nothing in their verdict steps can skip them or swallow the exit code (#1616) |
 | `test-verdict` | `make test`'s QEMU verdict, `scripts/test-verdict.sh` (#1616 review), against a fake QEMU: the pass exit code without the `[PASS] All test suites passed!` line fails on both platforms, the failure summary keeps the shape `make_test_quarantine.sh` reads; with `qemu-system-x86_64` installed, a real QEMU that cannot start (exit 1) fails; the Makefile hands both platforms' runs to the script, checked by whole lines so an ignored exit status fails (#1630); and `make test-task-current-ri`, run with the fake QEMU, fails when its tests did not run or were ignored (#1629) |
+| `test-qemu-slot` | the host-wide limit on `make test`'s QEMU runs (`scripts/qemu-slot.sh`, `TEST_CONCURRENCY`), with a fake QEMU and its own lock directory: never more than the limit at once, the wait is outside the timeout and says so, 0 turns it off, a QEMU that outlives its recipe keeps the slot, a recipe whose `make` was killed stops waiting, bad values stop the run; and the four Makefile recipe lines that start `make test`'s QEMUs take a slot (a new one has to be added to the check) |
 | `test-bcm-mailbox` | the Pi 5 firmware mailbox driver (`kernel/drivers/bcm_mailbox.c`) against a fake firmware, clock and cache (#1280): replies that are late, lost or meant for another request, two callers at once, a send side that stays full, the 8 buffers, the 1 s limit, and how long interrupts are off |
-| `test-bpmp-mrq` | the Jetson BPMP request driver (`kernel/drivers/bpmp/mrq.c`) against a fake BPMP and clock (#1691): a reply that arrives after its request timed out is dropped and never taken as the answer to the next request, also when the request was only taken late or its doorbell failed; with a BPMP that never answers, one more caller waits and the later ones fail at once; and a caller's own time limit |
+| `test-bpmp-mrq` | the Jetson BPMP request driver (`kernel/drivers/bpmp/mrq.c`) against a fake BPMP and clock (#1691): a reply that arrives after its request timed out is dropped and never taken as the answer to the next request, also when the request was only taken late or its doorbell failed; with a BPMP that never answers, one more caller waits and the later ones fail at once, temperature reads (`bpmp.c`) included; and a caller's own time limit |
 
 The C tests compile the driver sources with the host compiler into
 `$(BUILD_DIR)/host-tools`, so two `make test` runs in different `BUILD_DIR`s
@@ -347,14 +365,16 @@ required there, so `test-check-braces` cannot pass as SKIP).
 host and in CI: the missing-toolkit and version-pin stops, the extractor on a
 synthetic cubin, the CPU reference against the ggml goldens, and every block
 shape in the checked-in `MANIFEST.json`. The GQA HMMA kernels' shape
-(`slm_gqa_hmma_dec` (32, 8, 1), `slm_gqa_hmma_pf` (32, 4, 1)) comes from
-`slm_gqa_hmma.cu` (`__launch_bounds__(32 * warps)`, the warp in
-`threadIdx.y`) and must equal the `block_y` that `kernel/gpu/slm_prog.c`
-launches them with. When nvcc is on `PATH` or at `/usr/local/cuda/bin/nvcc`,
-it also builds every shader (about 40 s; with a toolkit other than the pinned
-12.0 it says so and sets `ALLOW_CUDA_MISMATCH=1`) and checks each manifest
-entry, block shapes included, against the build. Without nvcc the step ends
-with `real build SKIP: no nvcc ...`; CI's runners have no toolkit.
+(`slm_gqa_hmma_dec` and `_dec_hd64` (32, 8, 1), `slm_gqa_hmma_pf` and
+`_pf_hd64` (32, 4, 1)) comes from `slm_gqa_hmma.cu`
+(`__launch_bounds__(32 * warps)`, the warp in `threadIdx.y`) and must equal
+the `block_y` that `kernel/gpu/slm_prog.c` launches them with; the decode
+kernels' row limit and output dims per CTA are compared the same way. When
+nvcc is on `PATH` or at `/usr/local/cuda/bin/nvcc`, it also builds every
+shader (about 40 s; with a toolkit other than the pinned 12.0 it says so and sets
+`ALLOW_CUDA_MISMATCH=1`) and checks each manifest entry, block shapes
+included, against the build. Without nvcc the step ends with
+`real build SKIP: no nvcc ...`; CI's runners have no toolkit.
 
 Two GPU kernels can be run lane by lane on the host, each against an exact
 reference and with mutants that must fail: `make test-gqa-emu` (attention,

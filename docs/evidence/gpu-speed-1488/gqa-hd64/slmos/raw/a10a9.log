@@ -1,0 +1,105 @@
+'slm list': 295 B, 0.0 s, prompt
+'slm gpu opts wfi lean': 61 B, 0.0 s, prompt
+== lens 19:34:39
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+on 68
+[slm] ttft=89 ms  decode=62.168 tok/s  total=588 ms tokens=32 bytes=161 stop=max
+kv_used  : 99 / 4096
+on 540
+[slm] ttft=512 ms  decode=61.551 tok/s  total=1016 ms tokens=32 bytes=144 stop=max
+kv_used  : 571 / 4096
+on 2280
+[slm] ttft=2111 ms  decode=59.554 tok/s  total=2632 ms tokens=32 bytes=160 stop=max
+kv_used  : 2311 / 4096
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+cpu 68
+[slm] ttft=17475 ms  decode=3.868 tok/s  total=25488 ms tokens=32 bytes=156 stop=max
+kv_used  : 99 / 4096
+cpu 540
+[slm] ttft=142414 ms  decode=3.680 tok/s  total=150838 ms tokens=32 bytes=144 stop=max
+kv_used  : 571 / 4096
+68 tokens, GPU against CPU: DIFFERENT (161 and 156 characters)
+  a: 'Here is a summary of the document in five sentences:\n\nThe document describes the current state of the system as of November 2026. It provides a detailed overview'
+  b: 'Here is a summary of the document in five sentences:\n\nThe document describes the current state of the system as of November 2026. It provides an overview of'
+540 tokens, GPU against CPU: IDENTICAL (144 and 144 characters)
+2280: 'Here is a summary of the document in five sentences:\n\nThe document describes the architecture and design of the bare-metal operating system SLM-OS, written in C'
+lens rc=1
+== longgpu 19:37:40
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+[slm] ttft=1874 ms  decode=0.000 tok/s  total=1874 ms tokens=1 bytes=4 stop=max
+[slm] ttft=492 ms  decode=59.230 tok/s  total=745 ms tokens=16 bytes=64 stop=max
+slm stats 0
+session 0  prompts=2  tokens_in=2559  tokens_out=17
+  ttft     : 492 ms
+  prefill  : 511 tokens, 486 ms, 1050.5 tok/s
+  decode   : 16 tokens, 253 ms total, 59.2 tok/s
+  stop     : max
+  kv_used  : 2574 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 129, tier-2 114, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+longgpu rc=0
+== full 19:37:43
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+[slm] ttft=1873 ms  decode=0.000 tok/s  total=1873 ms tokens=1 bytes=4 stop=max
+[slm] ttft=492 ms  decode=0.000 tok/s  total=492 ms tokens=1 bytes=4 stop=max
+[slm] ttft=500 ms  decode=0.000 tok/s  total=500 ms tokens=1 bytes=4 stop=max
+[slm] ttft=509 ms  decode=57.990 tok/s  total=3630 ms tokens=181 bytes=737 stop=eos
+am on an Ampere GPU. The platform is chosen at build time, and each platform has its own linker script and toolchain files. The default behavior for work stealing is ON for X86_64, RASPI5, and JETSON_ORIN_NANO, but OFF for QEMU_VIRT, due to reasons related to the CBB firewall and interrupt delivery.
+slm stats 0
+session 0  prompts=4  tokens_in=3581  tokens_out=184
+  ttft     : 509 ms
+  prefill  : 511 tokens, 503 ms, 1015.3 tok/s
+  decode   : 181 tokens, 3121 ms total, 57.9 tok/s
+  stop     : eos
+  kv_used  : 3762 / 4096
+  peak mem : 904 MB (weights + KV + GPU arena)
+  ops/token: tier-1 129, tier-2 114, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=64 arena=133MB weights=64KB)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+full rc=0
+== longcpu 19:37:50
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+slmos> 
+[slm] ttft=583181 ms  decode=0.000 tok/s  total=583181 ms tokens=1 bytes=4 stop=max
+[slm] ttft=163649 ms  decode=3.052 tok/s  total=168564 ms tokens=16 bytes=88 stop=max
+slm stats 0
+session 0  prompts=2  tokens_in=2559  tokens_out=17
+  ttft     : 163649 ms
+  prefill  : 511 tokens, 163643 ms, 3.1 tok/s
+  decode   : 16 tokens, 4914 ms total, 3.0 tok/s
+  stop     : max
+  kv_used  : 2574 / 4096
+  peak mem : 898 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 243
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(--gpu cpu)
+  threads  : 4 (stored; forward is single-threaded)
+slmos> 
+longcpu rc=0
+== longcmp
+GPU against CPU past 2048 positions: DIFFERENT (64 and 88 characters)
+  a: 'Here is a summary of the document in five sentences:\n\nThe SLM-OS'
+  b: 'Here is a summary of the document in five sentences:\n\nThe document describes the current'
+longcmp rc=1
+== A9
+'slm list': 295 B, 0.0 s, prompt
+'thermal': 86 B, 0.0 s, prompt
+'clocks': 245 B, 0.0 s, prompt
+'kernel status': 177 B, 0.0 s, prompt
+'nvgpu cold recover status': 356 B, 0.0 s, prompt
+ALLDONE

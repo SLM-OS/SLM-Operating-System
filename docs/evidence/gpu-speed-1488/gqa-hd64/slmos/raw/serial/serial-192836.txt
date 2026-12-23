@@ -1,0 +1,3 @@
+[Captured 2 lines in 170.0s, timeout]
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
