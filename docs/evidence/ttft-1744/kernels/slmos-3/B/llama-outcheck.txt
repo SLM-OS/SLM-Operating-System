@@ -1,0 +1,17 @@
+===== 2026-12-23T17:05:59Z cmd: slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 11925 us/token
+slmos> 
+===== end (180 B, 7.4 s, prompt)
+===== 2026-12-23T17:06:06Z cmd: slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+===== end (44 B, 65.5 s, prompt)
+===== 2026-12-23T17:07:12Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 349 ms
+slmos> 
+===== end (300 B, 0.4 s, prompt)

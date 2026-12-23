@@ -523,7 +523,8 @@ B16_FN void b16_q6k_body(const half *x, const uint8_t *W, void *out, const float
     b16_finish(acc, bias, out, N, B, r0, c, flags);
 }
 
-#ifndef SLM_BS16_EMU
+/* slm_mm_pf.cu includes this file for its helpers and leaves the kernels out. */
+#if !defined(SLM_BS16_EMU) && !defined(SLM_BS16_HELPERS_ONLY)
 __global__ void slm_mm_q4k_hmma_ahead(const half *x, const uint8_t *W, void *out,
                                       const float *bias, int K, int N, int B, int flags)
 {

@@ -1,0 +1,5 @@
+===== 2026-12-23T15:35:51Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 187.7 s, prompt)

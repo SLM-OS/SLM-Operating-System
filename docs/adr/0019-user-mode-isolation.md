@@ -17,6 +17,14 @@ is restated against the
 because the GPU program became faster after this was written. Other Jetson GPU speeds
 and energies per token quoted here are still the ones published on 2026-12-22.
 
+**Note, 2026-12-23.** Two figures quoted below have changed with #1744, which raised a
+prompt step from 64 to up to 256 tokens. On Qwen2.5-1.5B the slowest normal step is
+longer than the 72 ms quoted: 120 ms at position 0, 128 ms on average over a
+2048-token prompt and about 138 ms (derived) for its last step. A session at a
+4096-token context takes 132 MB, not 118 MB (147 MB for Llama-3.2-1B)
+([measurements](../design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)).
+Decode, which stage 3's stop rule uses, has not changed.
+
 ## Context
 
 The README's largest limit is "No isolation yet": models, the shell and drivers
