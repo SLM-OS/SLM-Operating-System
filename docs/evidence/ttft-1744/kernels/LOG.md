@@ -150,3 +150,34 @@ worst loss in ms:
 The last one is better by more than 1 ms, so it is taken, and its lengths are
 timed in the next run. Expected there (derived): 92.6 to 98 ms for Qwen at 137 to
 192 tokens and 111 at 193, and 71 to 75 for Llama at 137 to 192 and 84 at 193.
+
+## Proof runs, 2026-12-23 (`slmos-3/`)
+
+Plan and bars: METHOD-slmos-3.md. Images of `3f480a999`: golden
+`017ee0d74d85a569`, production `38120064ef13ddc9` (sha256, first 16 digits).
+
+- **Boot A failed the first time through a build mistake.** The golden options were
+  given as make variables, which the Makefile ignores, so the image had no
+  fixtures and `slm golden` printed its usage text (`golden-no-fixture.txt`). The
+  image was rebuilt with `EXTRA_KERNEL_CMAKE_ARGS` and booted again.
+- **Boot A, goldens** (`golden.txt`): `slm gpu golden` PASS (0.021 from the exact
+  reference), batch PASS (0.026), `slm golden 0` PASS (0.036), batch PASS (0.036);
+  the limit is 0.1 for each. `drop-bias` FAIL and restored, as it must.
+- **Boots B and C, speed and texts** (`tools/check_boot.py slmos-1/main slmos-3/B`,
+  and `C`): every bar met on both. First token on B and C: Qwen 45 to 46, 252 to
+  253 and 1035 to 1038 ms; Llama 50, 188 and 781 ms. None of the 51 lengths is
+  slower than on main. Lengths 137, 192 and 193 are within 1 ms of the values
+  expected in the entry above. All texts equal main's.
+- **Boot B, `slm outcheck`**: PASS (identical) on both models. Its prompt has 12
+  tokens, so it covers a short step only.
+- **Boot B, race**: 400 rounds beside Qwen prompts of 2048 tokens, 1600 results, 0
+  wrong, 0 errors, slowest round 136 ms.
+- **Boot B, `slm gpu inject hang`**: the 2048-token prompt gave main's text after
+  the recovery; the next two prompts took 1038 and 252 ms to the first token.
+- **Boot B, `slm gpu opcheck 0`** (`B/opcheck-serial.txt`): 0 failed on both
+  models at all eight row counts. SM_CONFIG 17/34/42 on pf8, 26/42/42 on pf16,
+  unset elsewhere. Qwen's `mm_k` is less exact than on b8: largest error 0.25
+  against 0.001, within the unchanged limit.
+
+Each board image needed one trip through SD Linux. Afterwards the session slot was
+cleared, SD Linux was at 25W, and the board was left off.

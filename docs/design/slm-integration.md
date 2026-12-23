@@ -150,7 +150,7 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
 | Workspace pool (2 MB blocks) | 128 MB | 256 MB | 256 MB | per-layer scratch (ONNX engine; SLM scratch is on the heap) |
 | Rust heap | 4 MB | 256 MB | 1024 MB | CPU-path KV cache, `ForwardScratch`, tokenizer tables |
 | Boot-model pages (Jetson) | — | — | size of the GGUFs on the ESP | models the EFI stub read at boot, borrowed by `slm load /boot/models/<name>.gguf` and never freed (ADR 0002) |
-| GPU program arena (Jetson) | — | — | per session; 118 MB at `--ctx 4096` | activations, KV cache, QMDs, cbufs, pushbuffers ([`slm-gpu-program.md`](slm-gpu-program.md)) |
+| GPU program arena (Jetson) | — | — | per session; 132 MB for Qwen2.5-1.5B at `--ctx 4096` | activations, KV cache, QMDs, cbufs, pushbuffers ([`slm-gpu-program.md`](slm-gpu-program.md)) |
 
 - **Weights are used in place.** No decode pass at load: Q4_K and Q6_K blocks
   stay packed and are dequantised inside the matmul (CPU) or the kernel (GPU).

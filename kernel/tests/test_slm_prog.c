@@ -464,7 +464,7 @@ static void test_encode_kernels(void)
         .kernel = SLM_PROG_K_MM_Q4K, .rows = 8, .dim = { 1536, 8960 },
         .ptr = { 0x1000, 0x2000, 0x3000, 0x4000 }, .scal = { SLM_PROG_MM_OUT_F16 },
     };
-    /* Choice of kernel, as the harness's add_mm. */
+    /* Choice of kernel. */
     TEST_ASSERT_EQUAL_UINT32(SLM_SASS_MM_Q4K_HMMA_B8, (uint32_t)slm_prog_op_sass(&op));
     TEST_ASSERT_EQUAL_INT(0, slm_prog_encode(&op, SLM_SASS_MM_Q4K_HMMA_B8, 0xA000, &l, a));
     TEST_ASSERT_EQUAL_HEX64(0xA000, l.shader_gpu_va);
