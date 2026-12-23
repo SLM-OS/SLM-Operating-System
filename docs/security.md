@@ -332,8 +332,8 @@ board this is checked for files in `/mnt/files`, not for the key and the users
 themselves (#1551). When the boot log says that
 `/mnt/files is a RAM disk`, the Pi 5 also makes a new key and has no users.
 
-- `host_ed25519_key` — 32-byte raw seed (SLM-OS-native, not the
-  OpenSSH PEM envelope); not meant for export, though any shell session can read it (see [What is not protected](#what-is-not-protected)).
+- `host_ed25519_key` — 64 bytes: the 32-byte raw seed, then the 32-byte
+  public key (SLM-OS-native, not the OpenSSH PEM envelope); not meant for export, though any shell session can read it (see [What is not protected](#what-is-not-protected)).
 - `host_ed25519_key.pub` — an OpenSSH public-key line,
   `ssh-ed25519 <base64> SLM-OS`. A `known_hosts` entry is that line with
   the host field in front: `[<board-ip>]:2222 ssh-ed25519 <base64>`
@@ -341,8 +341,19 @@ themselves (#1551). When the boot log says that
   prints it; there is no scp). It changes when the key does.
 
 Atomic write (`.tmp` + rename); an interrupted write leaves either
-the prior key or the new key, never a torn half. The fingerprint
-(`sshd fingerprint`) is the SHA-256 of the RFC 4253 ssh-ed25519
+the prior key or the new key, never a torn half.
+
+Only a missing key file means "no key yet" (#1609). A key file that is there
+but cannot be read, or is not 64 bytes, is not replaced: sshd does not start
+and says why on the console, and `sshd regenerate-host-key` makes a new key
+when the operator chooses to. Before #1609 a failed read made sshd generate and
+save a new key, a fingerprint change that clients could not tell apart from an
+impostor. `/mnt/files/etc/passwd` follows the same rule: a change to the user
+list made after a failed read no longer replaces the file with one user, and a
+power cut or kill during `passwd` leaves the old list or the new one, whole
+([`ssh.md`](ssh.md#commands)).
+
+The fingerprint (`sshd fingerprint`) is the SHA-256 of the RFC 4253 ssh-ed25519
 blob, base64-encoded without padding, prefixed with `SHA256:` —
 matches what OpenSSH 6.8+ prompts for on first connection.
 

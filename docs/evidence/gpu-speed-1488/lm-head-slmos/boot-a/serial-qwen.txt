@@ -1,0 +1,87 @@
+[Captured 86 lines in 48.3s, pattern 'closed: reason' matched]
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm-prog] EMC was 3199 MHz; floor request rc=0, now 3199 MHz
+[opcheck] mm_q rows=1 ok: max 0 rms 0 milli, 0 over, gpu 31 us
+[opcheck] mm_q vs q8k rows=1 BAD: max 85 rms 12 milli, 24 over, gpu 29 us
+[opcheck] mm_k rows=1 ok: max 0 rms 0 milli, 0 over, gpu 15 us
+[opcheck] mm_k vs q8k rows=1 ok: max 125 rms 17 milli, 0 over, gpu 14 us
+[opcheck] mm_gate rows=1 ok: max 0 rms 0 milli, 0 over, gpu 132 us
+[opcheck] mm_gate vs q8k rows=1 ok: max 33 rms 6 milli, 0 over, gpu 132 us
+[opcheck] mm_down rows=1 ok: max 0 rms 0 milli, 0 over, gpu 180 us
+[opcheck] mm_o rows=1 ok: max 0 rms 0 milli, 0 over, gpu 28 us
+[opcheck] mm_o vs q8k rows=1 BAD: max 39 rms 8 milli, 1 over, gpu 28 us
+[opcheck] embed rows=1 ok: max 0 rms 0 milli, 0 over, gpu 23 us
+[opcheck] rmsnorm rows=1 ok: max 0 rms 0 milli, 0 over, gpu 12 us
+[opcheck] add rows=1 ok: max 0 rms 0 milli, 0 over, gpu 5 us
+[opcheck] swiglu rows=1 ok: max 0 rms 0 milli, 0 over, gpu 11 us
+[opcheck] rope rows=1 ok: max 0 rms 0 milli, 0 over, gpu 8 us
+[opcheck] rope_norm rows=1 ok: max 0 rms 0 milli, 0 over, gpu 8 us
+[opcheck] gqa rows=1 ok: max 0 rms 0 milli, 0 over, gpu 15 us
+[opcheck] mm_q rows=2 ok: max 0 rms 0 milli, 0 over, gpu 60 us
+[opcheck] mm_k rows=2 ok: max 0 rms 0 milli, 0 over, gpu 57 us
+[opcheck] mm_gate rows=2 ok: max 1 rms 0 milli, 0 over, gpu 219 us
+[opcheck] mm_down rows=2 ok: max 1 rms 0 milli, 0 over, gpu 520 us
+[opcheck] mm_o rows=2 ok: max 0 rms 0 milli, 0 over, gpu 60 us
+[opcheck] embed rows=2 ok: max 0 rms 0 milli, 0 over, gpu 21 us
+[opcheck] rmsnorm rows=2 ok: max 0 rms 0 milli, 0 over, gpu 12 us
+[opcheck] add rows=2 ok: max 0 rms 0 milli, 0 over, gpu 6 us
+[opcheck] swiglu rows=2 ok: max 0 rms 0 milli, 0 over, gpu 15 us
+[opcheck] rope rows=2 ok: max 0 rms 0 milli, 0 over, gpu 7 us
+[opcheck] rope_norm rows=2 ok: max 0 rms 0 milli, 0 over, gpu 8 us
+[opcheck] gqa rows=2 ok: max 1 rms 0 milli, 0 over, gpu 16 us
+[opcheck] mm_q rows=9 ok: max 0 rms 0 milli, 0 over, gpu 102 us
+[opcheck] mm_k rows=9 ok: max 0 rms 0 milli, 0 over, gpu 57 us
+[opcheck] mm_gate rows=9 ok: max 1 rms 0 milli, 0 over, gpu 474 us
+[opcheck] mm_down rows=9 ok: max 1 rms 0 milli, 0 over, gpu 803 us
+[opcheck] mm_o rows=9 ok: max 3 rms 0 milli, 0 over, gpu 101 us
+[opcheck] embed rows=9 ok: max 0 rms 0 milli, 0 over, gpu 22 us
+[opcheck] rmsnorm rows=9 ok: max 1 rms 0 milli, 0 over, gpu 11 us
+[opcheck] add rows=9 ok: max 0 rms 0 milli, 0 over, gpu 9 us
+[opcheck] swiglu rows=9 ok: max 0 rms 0 milli, 0 over, gpu 48 us
+[opcheck] rope rows=9 ok: max 0 rms 0 milli, 0 over, gpu 8 us
+[opcheck] rope_norm rows=9 ok: max 0 rms 0 milli, 0 over, gpu 8 us
+[opcheck] gqa rows=9 ok: max 1 rms 0 milli, 0 over, gpu 25 us
+[opcheck] mm_q rows=63 ok: max 3 rms 0 milli, 0 over, gpu 107 us
+[opcheck] mm_k rows=63 ok: max 1 rms 0 milli, 0 over, gpu 81 us
+[opcheck] mm_gate rows=63 ok: max 3 rms 0 milli, 0 over, gpu 501 us
+[opcheck] mm_down rows=63 ok: max 7 rms 0 milli, 0 over, gpu 861 us
+[opcheck] mm_o rows=63 ok: max 3 rms 0 milli, 0 over, gpu 106 us
+[opcheck] embed rows=63 ok: max 0 rms 0 milli, 0 over, gpu 22 us
+[opcheck] rmsnorm rows=63 ok: max 1 rms 0 milli, 0 over, gpu 20 us
+[opcheck] add rows=63 ok: max 0 rms 0 milli, 0 over, gpu 39 us
+[opcheck] swiglu rows=63 ok: max 0 rms 0 milli, 0 over, gpu 306 us
+[opcheck] rope rows=63 ok: max 0 rms 0 milli, 0 over, gpu 19 us
+[opcheck] rope_norm rows=63 ok: max 0 rms 0 milli, 0 over, gpu 20 us
+[opcheck] gqa rows=63 ok: max 1 rms 0 milli, 0 over, gpu 33 us
+[opcheck] mm_q rows=64 ok: max 3 rms 0 milli, 0 over, gpu 108 us
+[opcheck] mm_k rows=64 ok: max 1 rms 0 milli, 0 over, gpu 83 us
+[opcheck] mm_gate rows=64 ok: max 3 rms 0 milli, 0 over, gpu 499 us
+[opcheck] mm_down rows=64 ok: max 7 rms 0 milli, 0 over, gpu 866 us
+[opcheck] mm_o rows=64 ok: max 3 rms 0 milli, 0 over, gpu 107 us
+[opcheck] embed rows=64 ok: max 0 rms 0 milli, 0 over, gpu 22 us
+[opcheck] rmsnorm rows=64 ok: max 1 rms 0 milli, 0 over, gpu 19 us
+[opcheck] add rows=64 ok: max 0 rms 0 milli, 0 over, gpu 39 us
+[opcheck] swiglu rows=64 ok: max 0 rms 0 milli, 0 over, gpu 312 us
+[opcheck] rope rows=64 ok: max 0 rms 0 milli, 0 over, gpu 20 us
+[opcheck] rope_norm rows=64 ok: max 0 rms 0 milli, 0 over, gpu 20 us
+[opcheck] gqa rows=64 ok: max 1 rms 0 milli, 0 over, gpu 33 us
+[opcheck] lm_head rows=1 ok: max 0 rms 0 milli, 0 over, gpu 1911 us
+[slm] outcheck GPU program: [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU path   : [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU top-2 margins (milli): 4651 2701 1482 5734 6217 1050 7485 4375 2616 1219 5374 6320 2382 7813 4333 2705
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3830 at 68765 rms(d)=0.0814 rms(cpu)=2.9933 cos=0.999636 (n=151936)
+[slm] decode 31 steps: gpu 16568 us, wait 16580 us, evict 47 us, whole step 17066 us; last prefill 7 rows gpu 32032 us
+[slm]   EmbedQ4k N=0: 1 launches, 21 us
+[slm]   RmsNorm N=0: 57 launches, 540 us
+[slm]   MmQ4k N=1536: 70 launches, 3308 us
+[slm]   MmQ4k N=256: 42 launches, 460 us
+[slm]   MmQ6k N=256: 14 launches, 209 us
+[slm]   Rope N=0: 56 launches, 306 us
+[slm]   Gqa N=0: 28 launches, 261 us
+[slm]   Add N=0: 56 launches, 251 us
+[slm]   MmQ4k N=8960: 56 launches, 6882 us
+[slm]   SwiGlu N=0: 28 launches, 238 us
+[slm]   MmQ6k N=1536: 14 launches, 2203 us
+[slm]   MmQ6k N=151936: 1 launches, 1895 us
+[INFO] Task 'shell-tcp1' (id=14) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-
