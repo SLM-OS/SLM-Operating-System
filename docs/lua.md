@@ -79,6 +79,10 @@ remote session, which keeps its globals until the session closes.
   The heap holds at most 21845 blocks; `test_lua_heap_release_time` measures
   the pass on a heap split that far: about 0.15 ms on a Pi 5 (pi-5-2,
   2026-12-16), 0.4 to 2.1 ms in QEMU on a loaded host.
+  There is no quota per state, so one session's script can use up the heap.
+  Another session's `lua` or `lua-admin` then fails with an error such as
+  `Failed to create Lua state: not enough memory`, and its shell goes on
+  (#1696).
 - **No language-model functions.** `slm prompt`, `slm load` and the other
   language-model commands have no binding; `slm.shell_exec("slm ...")` on the
   admin surface runs them, with the output going to the shell session. The
