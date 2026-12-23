@@ -155,16 +155,22 @@ static void teardown_prompt(void)
     rust_slm_test_reset();
 }
 
-static void start_job_as(task_entry_t entry)
+/* `t`: a task just created, or NULL. */
+static void start_job_task(struct task *t)
 {
     job.done = false;
     job.tokens = 0;
     job.rc = -99;
-    job.task = task_create("prompt_kill", entry, NULL);
+    job.task = t;
     TEST_ASSERT_NOT_NULL(job.task);
     job.generation = job.task->generation;
     task_set_affinity(job.task, cpu_count > 1u ? 1u : 0u);
     scheduler_add_task(job.task);
+}
+
+static void start_job_as(task_entry_t entry)
+{
+    start_job_task(task_create("prompt_kill", entry, NULL));
 }
 
 static void start_job(void)
@@ -178,14 +184,19 @@ static bool job_has_tokens(void *ctx)
     return job.tokens >= 3u;
 }
 
-/* A prompt running in its own task, some tokens out. */
-static void start_running_prompt(void)
+static void wait_running_prompt(void)
 {
-    start_job();
     TEST_ASSERT_TRUE_MESSAGE(test_wait_until("prompt decoding", job_has_tokens,
                                              NULL, TEST_WAIT_S(3)) >= 0,
                              "the prompt did not start");
     TEST_ASSERT_FALSE(job.done);
+}
+
+/* A prompt running in its own task, some tokens out. */
+static void start_running_prompt(void)
+{
+    start_job();
+    wait_running_prompt();
 }
 
 static bool job_task_is_gone(void *ctx)
@@ -1015,6 +1026,31 @@ static void test_leaked_kill_keeps_the_request(void)
     teardown_prompt();
 }
 
+/* Frees the slot of a task that was never queued. */
+static void drop_unrun(struct task *t)
+{
+    t->state = TASK_TERMINATED;
+    (void)task_destroy_gen(t, t->generation);
+}
+
+/* A new prompt task in `slot`, not queued yet, or NULL. A task gets the first
+ * free slot, and a task of an earlier test that ends now can free one before
+ * `slot` (#1800): create tasks until it is the turn of `slot`. */
+static struct task *create_job_in(const struct task *slot)
+{
+    static struct task *others[MAX_TASKS];
+    uint32_t n = 0;
+    struct task *t = task_create("prompt_kill", job_entry, NULL);
+    while (t != NULL && t != slot && n < MAX_TASKS) {
+        others[n++] = t;
+        t = task_create("prompt_kill", job_entry, NULL);
+    }
+    while (n > 0) {
+        drop_unrun(others[--n]);
+    }
+    return t;
+}
+
 /* The request stays in the slot's word after the task ended. The slot's next
  * task has another generation, so it prompts, and is killed, as any other. */
 static void test_request_does_not_outlive_its_task(void)
@@ -1022,13 +1058,21 @@ static void test_request_does_not_outlive_its_task(void)
     setup_prompt();
     size_t heap = 0;
     settle_heap(&heap);
+    struct task *const earlier = task_create("earlier", job_entry, NULL);
+    TEST_ASSERT_NOT_NULL(earlier);
     start_running_prompt();
     struct task *const slot = job.task;
     const uint32_t old_gen = job.generation;
-    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, task_kill_deferring(slot, old_gen));
+    const int rc = task_kill_deferring(slot, old_gen);
+    drop_unrun(earlier);        /* a slot before `slot` comes free */
+    TEST_ASSERT_EQUAL_INT(TASK_KILL_OK, rc);
     TEST_ASSERT_TRUE(kill_defer_pending_for_test(slot, old_gen));
-    start_running_prompt();
-    TEST_ASSERT_TRUE_MESSAGE(job.task == slot, "the slot was not reused");
+    TEST_ASSERT_TRUE(test_wait_until("killed prompt reclaimed", job_task_is_gone, NULL,
+                                     TEST_WAIT_S(5)) >= 0);
+    struct task *const next = create_job_in(slot);
+    TEST_ASSERT_TRUE_MESSAGE(next == slot, "the slot was not reused");
+    start_job_task(next);
+    wait_running_prompt();
     TEST_ASSERT_TRUE(job.generation != old_gen);
     TEST_ASSERT_FALSE(kill_defer_pending_for_test(job.task, job.generation));
     TEST_ASSERT_TRUE(kill_defer_in_section_for_test(job.task, job.generation));
