@@ -115,7 +115,8 @@ pub(crate) fn greedy_session(
 ) -> Result<(), &'static str> {
     let mut s = Session::open_with(model, ctx, Sampler::Greedy, 0, how).ok_or("session open")?;
     let vocab = s.vocab_size as usize;
-    let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, vocab, s.rope_factors.as_deref());
+    let mut scratch = ForwardScratch::new(&s.arch, s.max_ctx, vocab, s.rope_factors.as_deref())
+        .ok_or("out of memory for the CPU scratch")?;
     let step = |s: &mut Session, t: u32, scratch: &mut ForwardScratch| -> Result<(), &'static str> {
         registry::with_loaded_slm(model as usize, |slm| forward_one(s, slm, t, scratch))
             .flatten()
