@@ -1,0 +1,1104 @@
+=== 1797966626.59 19:10:26Z iperf3d start
+iperf3d start
+iperf3d: listening on port 5201
+slmos> 
+=== 1797966626.59 19:10:26Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966626.64 19:10:26Z clocks
+clocks
+  mode       auto, 27 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 8000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 104 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966626.64 19:10:26Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966630.66 19:10:30Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966634.67 19:10:34Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966638.69 19:10:38Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966642.70 19:10:42Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966646.72 19:10:46Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966650.73 19:10:50Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966654.74 19:10:54Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966658.76 19:10:58Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966662.77 19:11:02Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966666.79 19:11:06Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966670.80 19:11:10Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966674.82 19:11:14Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966678.83 19:11:18Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966682.85 19:11:22Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966686.87 19:11:26Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966690.88 19:11:30Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966695.00 19:11:35Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966699.22 19:11:39Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966703.40 19:11:43Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966707.47 19:11:47Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966711.74 19:11:51Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966715.78 19:11:55Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966720.35 19:12:00Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966724.79 19:12:04Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966728.81 19:12:08Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966733.08 19:12:13Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966737.46 19:12:17Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966741.48 19:12:21Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966745.55 19:12:25Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966749.57 19:12:29Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966753.58 19:12:33Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966757.60 19:12:37Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966761.62 19:12:41Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966765.63 19:12:45Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966769.64 19:12:49Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966773.66 19:12:53Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966777.67 19:12:57Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966781.69 19:13:01Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966785.70 19:13:05Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966789.71 19:13:09Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966793.73 19:13:13Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966797.76 19:13:17Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966801.77 19:13:21Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966805.78 19:13:25Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966809.80 19:13:29Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966813.81 19:13:33Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966817.83 19:13:37Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966821.84 19:13:41Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966825.86 19:13:45Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966829.87 19:13:49Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966833.89 19:13:53Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966837.90 19:13:57Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966841.92 19:14:01Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966845.94 19:14:05Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966849.95 19:14:09Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966853.97 19:14:13Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966857.98 19:14:17Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966862.00 19:14:21Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966866.01 19:14:26Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966870.03 19:14:30Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966874.04 19:14:34Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966878.05 19:14:38Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966882.06 19:14:42Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966886.08 19:14:46Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=0 failed=0 denied=0
+slmos> 
+=== 1797966890.09 19:14:50Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=1 failed=0 denied=0
+  last: 1121949496 bytes in 10003756 us (897.2 Mbit/s) retransmits=0 udp_lost=0/0 cpu=67.406%
+slmos> 
+=== 1797966894.10 19:14:54Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=1 failed=0 denied=0
+  last: 1121949496 bytes in 10003756 us (897.2 Mbit/s) retransmits=0 udp_lost=0/0 cpu=67.406%
+slmos> 
+=== 1797966898.12 19:14:58Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=1 failed=0 denied=0
+  last: 1121949496 bytes in 10003756 us (897.2 Mbit/s) retransmits=0 udp_lost=0/0 cpu=67.406%
+slmos> 
+=== 1797966902.13 19:15:02Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=1 failed=0 denied=0
+  last: 1121949496 bytes in 10003756 us (897.2 Mbit/s) retransmits=0 udp_lost=0/0 cpu=67.406%
+slmos> 
+=== 1797966906.14 19:15:06Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=1 failed=0 denied=0
+  last: 1121949496 bytes in 10003756 us (897.2 Mbit/s) retransmits=0 udp_lost=0/0 cpu=67.406%
+slmos> 
+=== 1797966910.16 19:15:10Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=1 failed=0 denied=0
+  last: 1121949496 bytes in 10003756 us (897.2 Mbit/s) retransmits=0 udp_lost=0/0 cpu=67.406%
+slmos> 
+=== 1797966914.18 19:15:14Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966914.22 19:15:14Z clocks
+clocks
+  mode       auto, 35 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 1 0 1 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 248 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966918.24 19:15:18Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966918.29 19:15:18Z clocks
+clocks
+  mode       auto, 35 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 250 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966922.30 19:15:22Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966922.35 19:15:22Z clocks
+clocks
+  mode       auto, 35 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 252 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966926.36 19:15:26Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966926.41 19:15:26Z clocks
+clocks
+  mode       auto, 35 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 254 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966930.42 19:15:30Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966930.46 19:15:30Z clocks
+clocks
+  mode       auto, 37 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   77 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 256 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966934.47 19:15:34Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966934.52 19:15:34Z clocks
+clocks
+  mode       auto, 37 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   77 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1727 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 258 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966938.53 19:15:38Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966938.58 19:15:38Z clocks
+clocks
+  mode       auto, 37 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   77 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 260 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966942.59 19:15:42Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966942.64 19:15:42Z clocks
+clocks
+  mode       auto, 37 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   77 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 262 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966946.64 19:15:46Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=2 failed=0 denied=0
+  last: 1162936319 bytes in 10004855 us (929.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=90.172%
+slmos> 
+=== 1797966946.69 19:15:46Z clocks
+clocks
+  mode       auto, 37 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   77 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 264 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966950.70 19:15:50Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966950.75 19:15:50Z clocks
+clocks
+  mode       auto, 39 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 266 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966954.76 19:15:54Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966954.81 19:15:54Z clocks
+clocks
+  mode       auto, 39 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 268 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966958.83 19:15:58Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966958.88 19:15:58Z clocks
+clocks
+  mode       auto, 39 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 270 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966962.90 19:16:02Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966962.95 19:16:02Z clocks
+clocks
+  mode       auto, 39 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 272 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966966.97 19:16:06Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966967.03 19:16:07Z clocks
+clocks
+  mode       auto, 41 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   81 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 274 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966971.05 19:16:11Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966971.12 19:16:11Z clocks
+clocks
+  mode       auto, 41 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   82 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 276 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966975.14 19:16:15Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966975.20 19:16:15Z clocks
+clocks
+  mode       auto, 41 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   82 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 278 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966979.22 19:16:19Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966979.29 19:16:19Z clocks
+clocks
+  mode       auto, 41 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   81 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 280 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966983.30 19:16:23Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=3 failed=0 denied=0
+  last: 2317729616 bytes in 20004765 us (926.8 Mbit/s) retransmits=0 udp_lost=0/0 cpu=64.224%
+slmos> 
+=== 1797966983.36 19:16:23Z clocks
+clocks
+  mode       auto, 41 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   78 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 283 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966987.38 19:16:27Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797966987.43 19:16:27Z clocks
+clocks
+  mode       auto, 43 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 285 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966991.44 19:16:31Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797966991.48 19:16:31Z clocks
+clocks
+  mode       auto, 43 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 287 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966995.50 19:16:35Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797966995.55 19:16:35Z clocks
+clocks
+  mode       auto, 43 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 289 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797966999.56 19:16:39Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797966999.61 19:16:39Z clocks
+clocks
+  mode       auto, 43 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 291 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967003.62 19:16:43Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797967003.66 19:16:43Z clocks
+clocks
+  mode       auto, 45 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   34 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 293 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967007.67 19:16:47Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797967007.72 19:16:47Z clocks
+clocks
+  mode       auto, 45 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   34 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 295 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967011.72 19:16:51Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797967011.77 19:16:51Z clocks
+clocks
+  mode       auto, 45 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   34 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 297 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967015.78 19:16:55Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797967015.83 19:16:55Z clocks
+clocks
+  mode       auto, 45 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   34 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 299 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967019.84 19:16:59Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=4 failed=0 denied=0
+  last: 2333671423 bytes in 19998588 us (933.5 Mbit/s) retransmits=0 udp_lost=0/0 cpu=92.420%
+slmos> 
+=== 1797967019.89 19:16:59Z clocks
+clocks
+  mode       auto, 45 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   34 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1728 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 301 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967023.91 19:17:03Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=5 failed=0 denied=0
+  last: 1050080752 bytes in 20000079 us (420.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=25.000%
+slmos> 
+=== 1797967023.95 19:17:03Z clocks
+clocks
+  mode       auto, 47 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 303 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967027.97 19:17:07Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=5 failed=0 denied=0
+  last: 1050080752 bytes in 20000079 us (420.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=25.000%
+slmos> 
+=== 1797967028.01 19:17:08Z clocks
+clocks
+  mode       auto, 47 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 305 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967032.03 19:17:12Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=5 failed=0 denied=0
+  last: 1050080752 bytes in 20000079 us (420.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=25.000%
+slmos> 
+=== 1797967032.07 19:17:12Z clocks
+clocks
+  mode       auto, 47 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 307 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967036.08 19:17:16Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=5 failed=0 denied=0
+  last: 1050080752 bytes in 20000079 us (420.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=25.000%
+slmos> 
+=== 1797967036.12 19:17:16Z clocks
+clocks
+  mode       auto, 47 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   38 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 309 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967040.13 19:17:20Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=5 failed=0 denied=0
+  last: 1050080752 bytes in 20000079 us (420.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=25.000%
+slmos> 
+=== 1797967040.18 19:17:20Z clocks
+clocks
+  mode       auto, 49 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   39 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1728 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 311 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967044.19 19:17:24Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=5 failed=0 denied=0
+  last: 1050080752 bytes in 20000079 us (420.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=25.000%
+slmos> 
+=== 1797967044.24 19:17:24Z clocks
+clocks
+  mode       auto, 49 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   38 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 313 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967048.25 19:17:28Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=5 failed=0 denied=0
+  last: 1050080752 bytes in 20000079 us (420.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=25.000%
+slmos> 
+=== 1797967048.29 19:17:28Z clocks
+clocks
+  mode       auto, 49 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   38 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 315 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967052.30 19:17:32Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, test running
+  tests completed=5 failed=0 denied=0
+  last: 1050080752 bytes in 20000079 us (420.0 Mbit/s) retransmits=0 udp_lost=0/0 cpu=25.000%
+slmos> 
+=== 1797967052.35 19:17:32Z clocks
+clocks
+  mode       auto, 49 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   39 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 317 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797967056.36 19:17:36Z iperf3d status
+iperf3d status
+iperf3d: listening on port 5201, idle
+  tests completed=6 failed=0 denied=0
+  last: 1749993432 bytes in 19999992 us (699.9 Mbit/s) retransmits=0 udp_lost=0/0 cpu=18.709%
+slmos> 
+=== 1797967056.41 19:17:36Z clocks
+clocks
+  mode       auto, 49 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 7 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   22 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 319 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
