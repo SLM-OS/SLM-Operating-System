@@ -25,6 +25,7 @@ use core::panic::PanicInfo;
 
 pub mod kernel_ffi;
 pub mod sync;
+pub mod try_vec;
 pub mod log;
 pub mod ml;
 pub mod mm;
@@ -684,7 +685,8 @@ mod test_ffi_stubs {
             USES.with(|u| u.borrow_mut().push(use_));
         }
         pub fn clear() {
-            USES.with(|u| u.borrow_mut().clear());
+            // Freed, not emptied: tests that count heap bytes call this.
+            USES.with(|u| *u.borrow_mut() = Vec::new());
         }
         pub fn uses() -> Vec<u32> {
             USES.with(|u| u.borrow().clone())
@@ -7401,8 +7403,9 @@ pub extern "C" fn rust_slm_session_open(
 /// Apply `slm launch --gpu` / `--threads` to an open session.
 ///
 /// `gpu_mode` is one of the `SLM_GPU_*` constants. `threads` must be
-/// `1..=MAX_THREADS`. Returns 0 on success, -1 on a bad argument or
-/// unknown session, `SLM_ERR_BUSY` while a prompt runs on it.
+/// `1..=MAX_THREADS`. Returns 0 on success, -1 on a bad argument, an
+/// unknown session or no memory to move a session off the GPU program,
+/// `SLM_ERR_BUSY` while a prompt runs on it.
 #[no_mangle]
 #[cfg(feature = "slm")]
 pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, threads: u32) -> i32 {
@@ -7425,6 +7428,7 @@ pub extern "C" fn rust_slm_session_configure(session_id: u32, gpu_mode: u32, thr
         lease.threads = threads;
         match lease.choose_path(mode) {
             Ok(()) => 0,
+            Err(_) if mode == slm::session::GpuMode::Cpu => -1,
             Err(_) => SLM_ERR_GPU_PROGRAM,
         }
     })
@@ -7995,7 +7999,8 @@ pub unsafe extern "C" fn rust_slm_prompt(
 ///
 /// Returns 0 when the prompt ran (including when it stopped early or
 /// didn't fit), -1 on error (invalid pointers, invalid UTF-8, no such
-/// session), `SLM_ERR_BUSY` when a prompt is already running.
+/// session, no memory for the prompt's buffers), `SLM_ERR_BUSY` when a
+/// prompt is already running.
 ///
 /// # Safety
 /// - `prompt` must be a valid pointer to `prompt_len` bytes of UTF-8

@@ -27,9 +27,10 @@
 
 extern crate alloc;
 
-use alloc::vec;
 use alloc::vec::Vec;
 use core::mem::size_of;
+
+use crate::try_vec;
 
 /// Per-session KV cache.
 ///
@@ -53,11 +54,12 @@ pub struct KvCache {
 impl KvCache {
     /// Allocate the cache for the given dimensions.
     ///
-    /// Returns `None` if any dim is zero or if
+    /// Returns `None` if any dim is zero, if
     /// `n_layers * max_ctx * n_kv_heads * head_dim` overflows
-    /// [`usize`]. This is the FFI / parsed-input boundary, so all size
-    /// math goes through [`usize::checked_mul`] per
-    /// `runtime/CLAUDE.md`'s checked-arithmetic policy.
+    /// [`usize`], or if the heap can't hold K and V (#1698). This is the
+    /// FFI / parsed-input boundary, so all size math goes through
+    /// [`usize::checked_mul`] per `runtime/CLAUDE.md`'s
+    /// checked-arithmetic policy.
     pub fn new(
         n_layers: usize,
         max_ctx: usize,
@@ -67,23 +69,17 @@ impl KvCache {
         if n_layers == 0 || max_ctx == 0 || n_kv_heads == 0 || head_dim == 0 {
             return None;
         }
-        let per_pos = n_kv_heads.checked_mul(head_dim)?;
-        let per_layer = max_ctx.checked_mul(per_pos)?;
-        let total = n_layers.checked_mul(per_layer)?;
-        // The Vec allocation itself has a `total * size_of::<u16>()` byte
-        // requirement; check that too so we don't punt the overflow into
-        // the global allocator.
-        let _ = total.checked_mul(size_of::<u16>())?;
-
-        Some(Self {
+        let mut cache = Self {
             n_layers,
             max_ctx,
             n_kv_heads,
             head_dim,
-            k: vec![0u16; total],
-            v: vec![0u16; total],
+            k: Vec::new(),
+            v: Vec::new(),
             len: 0,
-        })
+        };
+        cache.ensure_storage()?;
+        Some(cache)
     }
 
     /// Slot stride for a single position within one layer (in FP16
@@ -259,12 +255,26 @@ impl KvCache {
 
     /// Reallocate after [`KvCache::release_storage`]; the contents are
     /// whatever gets appended next, so `len` must be reset by the caller.
-    pub fn ensure_storage(&mut self) {
-        if self.k.is_empty() {
-            let total = self.n_layers * self.per_layer();
-            self.k = vec![0u16; total];
-            self.v = vec![0u16; total];
+    /// `None` if the heap can't hold both buffers: the cache then has none.
+    #[must_use]
+    pub fn ensure_storage(&mut self) -> Option<()> {
+        if self.has_storage() {
+            return Some(());
         }
+        let per_pos = self.n_kv_heads.checked_mul(self.head_dim)?;
+        let per_layer = self.max_ctx.checked_mul(per_pos)?;
+        let total = self.n_layers.checked_mul(per_layer)?;
+        let k = try_vec::zeroed(total)?;
+        let v = try_vec::zeroed(total)?;
+        self.k = k;
+        self.v = v;
+        Some(())
+    }
+
+    /// Whether the buffers are here: not after [`KvCache::release_storage`],
+    /// until an [`KvCache::ensure_storage`] succeeds.
+    pub fn has_storage(&self) -> bool {
+        !self.k.is_empty()
     }
 
     /// Total resident bytes across the K and V buffers (for `slm stats`).
