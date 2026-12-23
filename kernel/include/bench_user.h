@@ -241,6 +241,16 @@ bool bench_user_active(void);
 uint32_t bench_user_history_rounds(void);           /* of the next hardened call */
 uint32_t bench_user_runs_started(void);             /* since boot */
 uint32_t bench_user_calls_made(uint32_t sysno);     /* of a bench number, since the last run began */
+
+/* The hardening steps done since the last run began, each counted where it is
+ * done. */
+struct bench_user_work {
+    uint64_t rounds;                /* of the branch-history loop */
+    uint64_t lookups;               /* handles found good */
+    uint64_t ldtr_in, sttr_out;     /* bytes copied with LDTR, with STTR */
+    uint64_t plain_in, plain_out;   /* bytes the plain calls copied */
+};
+struct bench_user_work bench_user_work_done(void);
 #endif
 
 #endif /* BENCH_USER_H */

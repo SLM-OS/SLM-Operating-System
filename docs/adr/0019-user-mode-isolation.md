@@ -144,7 +144,7 @@ are **(estimate)**.
 | **Drivers without DMA** (camera sensor over I2C, fan policy) | Small, not reachable from outside | Stage 6 | 2.7 µs per brokered transfer, against tens of µs or more for an I2C register write | Crash containment |
 | **DMA drivers** (NIC, xHCI, SD, camera capture) | Program devices that can write any memory they can address | Stage 6, one at a time, where DMA can be confined | As network frames above | Crash containment, and protection only with confined DMA |
 | **GPU driver and program builder** | Holds the only channel; the GPU address space holds every session's buffers | **Stays** | Moving it costs at least a round trip per step and gains little: whoever owns the channel can reach all GPU memory | - |
-| **Scheduler and eviction policies, learned ones included** | Weights compiled in, so trusted | **Stays** | A round trip per decision would take 9 to 10 times as long as the switch it serves (measured, 8 bytes on one CPU: 1.39 µs against 161 ns on the Jetson, 2.32 µs against 234 ns on the Pi 5) | - |
+| **Scheduler and eviction policies, learned ones included** | Weights compiled in, so trusted | **Stays** | A round trip per decision would take about 9 to 10 times as long as the switch it serves (measured, 8 bytes on one CPU: 1.39 µs against 161 ns on the Jetson, 2.32 µs against 234 ns on the Pi 5) | - |
 | **Serial console monitor** (`poke`, probes, `lua-admin`, benches) | Needs physical access | **Stays** | - | Lab work and bring-up keep working |
 | **File systems** (LittleFS, FAT), VFS | Parse a trusted card | **Stays** for now; access goes through handles | - | - |
 
@@ -382,7 +382,11 @@ nothing a user sees; (d) is the visible step.
 - *Stop rule.* If a system call costs over 0.6 µs or a same-CPU round trip between
   processes over 4 µs, the tables in this ADR are redone before stage 2. Measured on
   2026-12-23, the slowest figures are 0.374 µs and 3.57 µs, both on the Pi 5: the rule is
-  **not hit** ([Cost basis](#cost-basis)).
+  **not hit** ([Cost basis](#cost-basis)). That is decided on a model of stage 1's calls,
+  because the calls do not exist yet: the real ones are measured against the same limits
+  before stage 2. The Jetson was measured at `clocks fixed` (CPU 1728 MHz, EMC 3199 MHz).
+  It has not been measured at its idle clocks (730 and 204 MHz), where it will be slower
+  and the 256-byte round trip could exceed 4 µs.
 
 **Stage 2: CPU inference in a model process** ([#1674](https://github.com/SLM-OS/SLM-Operating-System/issues/1674), not started). The runtime splits
 into a kernel part (policies, model memory, router) and an inference crate (GGUF,
@@ -523,11 +527,11 @@ written.
 | Kernel context switch | 160.8 ns | 233.6 ns | measured (`bench context`) |
 | Blocking IPC round trip, kernel tasks, same CPU | 682.7 ns | 919.0 ns | measured |
 | The same across CPUs | 2.0-2.2 µs | 2.9 µs (n=3, below method) | measured |
-| Enter and leave the kernel | 0.15-0.35 µs | 0.15-0.35 µs | estimate: the exception path saves and restores an 800-byte frame, all 32 vector registers included (0.1-0.25 µs), plus the branch-history loop of 24-32 rounds (0.05-0.1 µs) |
+| Enter and leave the kernel | 0.15-0.35 µs | 0.15-0.35 µs | estimate, superseded by the next row: the exception path saves and restores an 800-byte frame, all 32 vector registers included (0.1-0.25 µs), plus the branch-history loop of 24-32 rounds (0.05-0.1 µs) |
 | - without / with the loop | 0.092 / 0.145 µs | 0.244 / 0.335 µs | **measured** (`ubench`) |
 | System call with a handle check and a copy, 16 / 256 bytes | **0.165 / 0.173 µs** | **0.365 / 0.374 µs** | **measured** (`ubench`) |
 | Switch the user table | 20-50 ns | 20-50 ns | estimate: one register write and barriers; ASIDs avoid a flush |
-| Round trip between processes, same CPU | 1.0-1.5 µs | 1.3-1.7 µs | estimate: the measured round trip plus two crossings and two table switches |
+| Round trip between processes, same CPU | 1.0-1.5 µs | 1.3-1.7 µs | estimate, superseded by the next row: the measured round trip plus two crossings and two table switches |
 | - 8 / 64 / 256 bytes | **1.39 / 1.55 / 2.12 µs** | **2.32 / 2.62 / 3.57 µs** | **measured** (`ubench`), with three calls (`call`, `receive`, `reply`), handle checks and copies |
 | - the same across CPUs | 2.85 / 3.11 / 3.75 µs | 4.03 / 4.36 / 5.51 µs | **measured** (`ubench`) |
 | **Planning value**, same CPU / across CPUs, up to 64 bytes | **2.7 µs / 4.4 µs** | **2.7 µs / 4.4 µs** | the Pi 5's measured figures rounded up |
@@ -535,7 +539,8 @@ written.
 The planning value for one system call is 0.4 µs, and for a round trip of 256 bytes
 3.6 µs on one CPU and 5.6 µs across CPUs, by the same rule. The first version planned
 with estimates of 0.35, 2 and 4 µs, all of which the Pi 5 exceeds; every figure derived
-from them has been recalculated. The Jetson is faster than the planning values.
+from them has been recalculated. At `clocks fixed` the Jetson is faster than the planning
+values; at its idle clocks it has not been measured.
 
 The measured figures are means of 5 cold boots on jetson-nano-1 at fixed clocks and on
 pi-5-2 at its idle clock ([method and results](../benchmarks.md#user-mode-system-call-and-round-trip-ubench),

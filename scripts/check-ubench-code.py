@@ -3,9 +3,9 @@
 
 The bench system calls (kernel/src/bench_user.c) cost what they do because
 they clear the branch history, mask process-supplied indices and copy user
-memory with LDTR/STTR. If an edit loses one of these steps, every test still
-passes and the figures are too good. No test can see it at run time, so this
-reads the disassembly:
+memory with LDTR/STTR. If an edit loses one of these steps, the figures are
+too good. The boot tests count the steps, but only in test kernels. This reads
+the disassembly of every image, those that are measured included:
 
   - bench_user_syscall() has the whole history loop, barriers included,
     followed by the masked call number (CSDB);
@@ -15,8 +15,17 @@ reads the disassembly:
   - the plain and the null handlers have none of it, so that the comparison
     shows the difference.
 
+What it cannot see: it finds instructions, not whether they run.
+  - A loop that some calls branch around is found only if the branch moves the
+    masked call number away from the loop.
+  - It does not know how many rounds the loop runs, which call a line of
+    `ubench` makes, or how many bytes a call copies.
+test_bench_user.c counts all of these at run time, in test kernels. A
+difference that exists only outside test kernels (an #if on ENABLE_BOOT_TESTS)
+escapes both.
+
 CMake runs it after linking every kernel with USER_BENCH=ON; a failure fails
-the build.
+the build. Self-test: scripts/tests/test-check-ubench-code.sh.
 
 Usage: check-ubench-code.py --objdump <objdump> <slmos.elf>
 """

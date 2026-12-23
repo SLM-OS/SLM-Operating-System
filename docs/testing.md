@@ -1165,13 +1165,16 @@ is in [`benchmarks.md`](benchmarks.md#user-mode-system-call-and-round-trip-ubenc
 without it the EL0 programs outgrow their page, and the figures would be those of
 other code.
 
-`test_suite_bench_user` (`kernel/tests/test_bench_user.c`) checks the counts,
-the number of system calls of each kind per round trip (counted in test kernels
-only), that each printed mean is that of its samples, the refusals of the bench
-system calls, the timeout paths, the kill of a caller in the middle of a run, and
-that no run leaves a task, page, address-space id or queue behind. It checks no
-latency. A lost hardening step makes no test fail, so the build checks the
-disassembly of every `USER_BENCH=ON` image for them (`scripts/check-ubench-code.py`).
+`test_suite_bench_user` (`kernel/tests/test_bench_user.c`) checks, for every line of
+`ubench`, how many system calls of each kind a run made and what they did: rounds of
+the branch-history loop, handle lookups, bytes copied. Test kernels count these, and
+no other image does. It also checks that each printed mean is that of its samples,
+which lines print a `[stop rule]` verdict and with which limit, the refusals of the
+bench system calls, the timeout paths, the kill of a caller in the middle of a run,
+and that no run leaves a task, page, address-space id or queue behind. It checks no
+latency. The build looks for the hardening steps in the disassembly of every
+`USER_BENCH=ON` image, production ones included (`scripts/check-ubench-code.py`;
+`make check-ubench-code` runs its self-test).
 Test kernels do not register the `ubench` command, because `help.c` has no
 entry for it; the suite calls it directly.
 

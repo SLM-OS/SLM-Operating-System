@@ -107,8 +107,18 @@ static struct {
     uint32_t n_probes;
     uint32_t next_probe;
     uint32_t made[SYS_UB_LIMIT - SYS_UB_BASE];  /* calls of each number */
+    struct bench_user_work work;
 #endif
 } ub;
+
+/* Counts a hardening step where it is done. Boot tests only: in the images
+ * that are measured it is no code at all. */
+#if defined(ENABLE_BOOT_TESTS)
+#define UB_COUNT(what, n) \
+    ((void)__atomic_fetch_add(&ub.work.what, (uint64_t)(n), __ATOMIC_RELAXED))
+#else
+#define UB_COUNT(what, n)   ((void)0)
+#endif
 
 /* Rounds of the history loop. Never 0, which the loop would count down from
  * 2^64: any task can make a hardened call, also before the first run, and the
@@ -138,6 +148,11 @@ uint32_t bench_user_calls_made(uint32_t sysno)
     return __atomic_load_n(&ub.made[sysno - SYS_UB_BASE], __ATOMIC_ACQUIRE);
 }
 
+struct bench_user_work bench_user_work_done(void)
+{
+    return ub.work;
+}
+
 bool bench_user_active(void)
 {
     return __atomic_load_n(&ub.active, __ATOMIC_ACQUIRE) != 0;
@@ -151,6 +166,9 @@ bool bench_user_active(void)
 static inline __attribute__((always_inline)) void ub_clear_branch_history(void)
 {
     uint64_t n = ub_bhb_rounds;
+#if defined(ENABLE_BOOT_TESTS)
+    const uint64_t start = n;
+#endif
     __asm__ volatile(
         "1: b    . + 4\n"
         "   subs %0, %0, #1\n"
@@ -158,6 +176,11 @@ static inline __attribute__((always_inline)) void ub_clear_branch_history(void)
         "   dsb  nsh\n"
         "   isb\n"
         : "+r"(n) : : "cc", "memory");
+    /* Each round took 1 off n (check-ubench-code.py checks the step), so this
+     * is what ran, not what was asked for. The loop itself stays as measured. */
+#if defined(ENABLE_BOOT_TESTS)
+    UB_COUNT(rounds, start - n);
+#endif
 }
 
 /* Rounds per core, from Linux's spectre_bhb_loop_affected()
@@ -236,6 +259,7 @@ int64_t ub_handle_get(struct ub_proc *p, uint64_t h, uint8_t type,
         return UB_E_RIGHT;
     }
     *obj = e->obj;
+    UB_COUNT(lookups, 1);
     return 0;
 }
 
@@ -261,10 +285,12 @@ int64_t ub_copy_in(uint64_t *dst, uint64_t va, uint64_t len, bool hardened)
         const uint64_t *src = (const uint64_t *)(uintptr_t)va;
         for (uint64_t w = 0; w < len / 8u; w++) {
             dst[w] = src[w];
+            UB_COUNT(plain_in, 8);
         }
         return 0;
     }
     for (; len >= 32u; len -= 32u, va += 32u, dst += 4) {
+        UB_COUNT(ldtr_in, 32);
         __asm__ volatile(
             "ldtr %0, [%4]\n"
             "ldtr %1, [%4, #8]\n"
@@ -274,6 +300,7 @@ int64_t ub_copy_in(uint64_t *dst, uint64_t va, uint64_t len, bool hardened)
             : "r"(va) : "memory");
     }
     for (; len != 0; len -= 8u, va += 8u, dst++) {
+        UB_COUNT(ldtr_in, 8);
         __asm__ volatile("ldtr %0, [%1]" : "=r"(*dst) : "r"(va) : "memory");
     }
     return 0;
@@ -289,10 +316,12 @@ int64_t ub_copy_out(uint64_t va, const uint64_t *src, uint64_t len, bool hardene
         uint64_t *dst = (uint64_t *)(uintptr_t)va;
         for (uint64_t w = 0; w < len / 8u; w++) {
             dst[w] = src[w];
+            UB_COUNT(plain_out, 8);
         }
         return 0;
     }
     for (; len >= 32u; len -= 32u, va += 32u, src += 4) {
+        UB_COUNT(sttr_out, 32);
         __asm__ volatile(
             "sttr %0, [%4]\n"
             "sttr %1, [%4, #8]\n"
@@ -302,6 +331,7 @@ int64_t ub_copy_out(uint64_t va, const uint64_t *src, uint64_t len, bool hardene
             : "memory");
     }
     for (; len != 0; len -= 8u, va += 8u, src++) {
+        UB_COUNT(sttr_out, 8);
         __asm__ volatile("sttr %0, [%1]" : : "r"(*src), "r"(va) : "memory");
     }
     return 0;
@@ -710,6 +740,7 @@ static bool ub_acquire(void)
     ub_runs_started++;
     ub.probes = NULL;
     memset(ub.made, 0, sizeof(ub.made));
+    memset(&ub.work, 0, sizeof(ub.work));
 #endif
     return true;
 }

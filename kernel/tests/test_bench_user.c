@@ -16,6 +16,9 @@
 #include "../include/kill_defer.h"
 #include "../include/pmm.h"
 #include "../include/sched.h"
+#include "../include/shell.h"
+#include "../include/shell_io.h"
+#include "../include/shell_session.h"
 #include "../include/smp.h"
 #include "../include/string.h"
 #include "../include/syscall.h"
@@ -182,10 +185,32 @@ static void check_mean(uint64_t mean_ns_x10, uint64_t per_sample,
                              "mean is not that of the samples");
 }
 
+/* Rounds of Linux's branch-history loop per hardened call, written out here
+ * and not read from the bench. */
+#if defined(PLATFORM_JETSON_ORIN_NANO)
+#define ROUNDS  32u     /* Cortex-A78AE */
+#else
+#define ROUNDS  24u     /* Cortex-A76: the Pi 5 and QEMU */
+#endif
+
+static void check_work(uint64_t hardened_calls, uint64_t lookups,
+                       uint64_t ldtr_in, uint64_t sttr_out, uint64_t plain_each_way)
+{
+    const struct bench_user_work w = bench_user_work_done();
+    TEST_ASSERT_EQUAL_UINT64(ROUNDS * hardened_calls, w.rounds);
+    TEST_ASSERT_EQUAL_UINT64(lookups, w.lookups);
+    TEST_ASSERT_EQUAL_UINT64(ldtr_in, w.ldtr_in);
+    TEST_ASSERT_EQUAL_UINT64(sttr_out, w.sttr_out);
+    TEST_ASSERT_EQUAL_UINT64(plain_each_way, w.plain_in);
+    TEST_ASSERT_EQUAL_UINT64(plain_each_way, w.plain_out);
+}
+
 /* The server's and the client's system calls, warm-up included: each trip
  * takes one `call` and the server's one or two; the server's last wait ends
- * the run. */
-static void check_calls_per_trip(enum bench_user_ipc_mode mode, uint32_t trips)
+ * the run. Every trip copies the payload in twice (request, reply) and out
+ * twice. */
+static void check_calls_per_trip(enum bench_user_ipc_mode mode, uint32_t trips,
+                                 uint32_t bytes)
 {
     const bool separate = mode == BENCH_USER_IPC_SEPARATE;
     const bool combined = mode == BENCH_USER_IPC_COMBINED;
@@ -205,6 +230,42 @@ static void check_calls_per_trip(enum bench_user_ipc_mode mode, uint32_t trips)
         all += made;
     }
     TEST_ASSERT_EQUAL_UINT32((separate ? 3u : 2u) * trips + 1u, all);
+    const uint64_t copied = 2ull * trips * bytes;
+    if (plain) {
+        check_work(0, 0, 0, 0, copied);
+    } else {
+        check_work(all, all, copied, copied, 0);
+    }
+}
+
+/* What each line of `ubench syscall` stands for. Written out here: the
+ * bench's own table is what is checked. */
+static const struct {
+    uint32_t nr;        /* 0: SYS_YIELD, which is no bench number */
+    uint32_t hardened;  /* 1: clears the history */
+    uint32_t bytes;     /* copied in, after a handle lookup */
+} sys_want[] = {
+    [BENCH_USER_NULL]        = { SYS_UB_NULL,     0, 0 },
+    [BENCH_USER_NULL_BHB]    = { SYS_UB_NULL_BHB, 1, 0 },
+    [BENCH_USER_PLANNED_16]  = { SYS_UB_PLANNED,  1, 16 },
+    [BENCH_USER_PLANNED_256] = { SYS_UB_PLANNED,  1, 256 },
+    [BENCH_USER_YIELD]       = { 0,               0, 0 },
+};
+_Static_assert(sizeof(sys_want) / sizeof(sys_want[0]) == BENCH_USER_VARIANTS,
+               "a variant without an expectation");
+
+/* The run made `made` calls of this variant's number, each with all its
+ * steps, and no other call than the time stamps and the one that ends it. */
+static void check_syscalls_made(uint32_t v, uint32_t made, uint32_t batches)
+{
+    for (uint32_t nr = SYS_UB_BASE; nr < SYS_UB_LIMIT; nr++) {
+        const uint32_t want = nr == sys_want[v].nr ? made :
+                              nr == SYS_UB_MARK ? 2u * (16u + batches) :
+                              nr == SYS_UB_DONE ? 1u : 0u;
+        TEST_ASSERT_EQUAL_UINT32(want, bench_user_calls_made(nr));
+    }
+    check_work((uint64_t)sys_want[v].hardened * made, sys_want[v].bytes ? made : 0u,
+               (uint64_t)sys_want[v].bytes * made, 0, 0);
 }
 
 static void test_ubench_limit_is_on_the_whole_mean(void)
@@ -235,11 +296,8 @@ static void test_ubench_syscall_makes_every_call(void)
         TEST_ASSERT_TRUE(r.batch.min_ns <= r.batch.p50_ns);
         TEST_ASSERT_TRUE(r.batch.p50_ns <= r.batch.max_ns);
         check_mean(r.mean_ns_x10, calls, &r.batch);
-#if defined(PLATFORM_JETSON_ORIN_NANO)
-        TEST_ASSERT_EQUAL_UINT32(32u, r.bhb_rounds);
-#else
-        TEST_ASSERT_EQUAL_UINT32(24u, r.bhb_rounds);    /* Cortex-A76 */
-#endif
+        TEST_ASSERT_EQUAL_UINT32(ROUNDS, r.bhb_rounds);     /* as printed */
+        check_syscalls_made(v, 500u, batches);
     }
 }
 
@@ -267,7 +325,7 @@ static void check_ipc(uint32_t server_cpu)
         TEST_ASSERT_TRUE(r.lat.min_ns <= r.lat.p50_ns);
         TEST_ASSERT_TRUE(r.lat.p50_ns <= r.lat.max_ns);
         check_mean(r.mean_ns_x10, 1, &r.lat);
-        check_calls_per_trip(mode, calls);
+        check_calls_per_trip(mode, calls, sizes[i / modes]);
         if (server_cpu == bench_cpu()) {
             TEST_ASSERT_TRUE_MESSAGE(r.switches[0] >= calls && r.switches[1] >= calls,
                                      "the two tasks did not take turns");
@@ -587,6 +645,134 @@ static void test_ubench_verb(void)
     TEST_ASSERT_EQUAL_INT(1, run_verb(5, "ipc", "same", "20", "264"));
 }
 
+/* ---- Verdict lines ---- */
+
+static struct {
+    char   buf[6144];
+    size_t len;
+} out;
+
+static int out_read(struct shell_io *io)
+{
+    (void)io;
+    return -1;
+}
+
+static void out_write(struct shell_io *io, const char *buf, size_t len)
+{
+    (void)io;
+    for (size_t i = 0; i < len && out.len + 1u < sizeof(out.buf); i++) {
+        out.buf[out.len++] = buf[i];
+    }
+    out.buf[out.len] = '\0';
+}
+
+static void out_nothing(struct shell_io *io)
+{
+    (void)io;
+}
+
+static bool out_is_open(struct shell_io *io)
+{
+    (void)io;
+    return true;
+}
+
+/* run_verb() with its output in `out`. */
+static int run_verb_captured(int argc, const char *a1, const char *a2, const char *a3)
+{
+    struct shell_io io;
+    memset(&io, 0, sizeof(io));
+    io.read_char = out_read;
+    io.try_read_char = out_read;
+    io.write = out_write;
+    io.flush = out_nothing;
+    io.close = out_nothing;
+    io.is_open = out_is_open;
+    memset(&out, 0, sizeof(out));
+    struct shell_session *s = shell_session_alloc();
+    if (!s) {
+        return -1;
+    }
+    s->io = &io;
+    shell_session_bind(task_current(), s);
+    const int rc = run_verb(argc, a1, a2, a3, NULL);
+    shell_session_unbind(task_current());
+    s->io = NULL;
+    shell_session_free(s);
+    return rc;
+}
+
+/* The unsigned number at p, and where it ends. */
+static uint64_t number_at(const char *p, const char **end)
+{
+    uint64_t v = 0;
+    for (; *p >= '0' && *p <= '9'; p++) {
+        v = v * 10u + (uint64_t)(*p - '0');
+    }
+    *end = p;
+    return v;
+}
+
+/* The figure lines `labels`, in this order and no others, are each followed
+ * by a verdict with this limit that agrees with the mean printed above it. */
+static void check_verdicts(const char *const *labels, uint32_t n, uint64_t limit)
+{
+    static const char rule[] = "    [stop rule] limit ";
+    const char *figure = NULL;
+    uint32_t seen = 0;
+    for (char *line = out.buf; *line != '\0';) {
+        char *next = line;
+        while (*next != '\0' && *next != '\n') {
+            next++;
+        }
+        if (*next == '\n') {
+            *next++ = '\0';
+        }
+        if (strncmp(line, rule, sizeof(rule) - 1u) != 0) {
+            figure = line;
+            line = next;
+            continue;
+        }
+        TEST_ASSERT_TRUE_MESSAGE(seen < n, "more [stop rule] lines than expected");
+        TEST_ASSERT_NOT_NULL(figure);
+        TEST_ASSERT_TRUE_MESSAGE(strncmp(figure, labels[seen], strlen(labels[seen])) == 0,
+                                 figure);
+        const char *p;
+        TEST_ASSERT_EQUAL_UINT64(limit, number_at(line + sizeof(rule) - 1u, &p));
+        const bool within = strncmp(p, " ns: within", 11) == 0;
+        TEST_ASSERT_TRUE_MESSAGE(within || strncmp(p, " ns: OVER", 9) == 0, line);
+        const char *mean = strstr(figure, "mean ");
+        TEST_ASSERT_NOT_NULL(mean);
+        const uint64_t whole = number_at(mean + 5, &p);
+        TEST_ASSERT_TRUE_MESSAGE(within ? whole <= limit : whole >= limit, line);
+        seen++;
+        line = next;
+    }
+    TEST_ASSERT_EQUAL_UINT32(n, seen);
+}
+
+/* ADR 0019's stop rule: 0.6 us for the two calls with a handle, 4 us for a
+ * same-CPU round trip with `receive` and `reply` at every size. */
+static void test_ubench_stop_rule_lines(void)
+{
+    static const char *const calls[] = {
+        "  + handle, 16 bytes in ", "  + handle, 256 bytes in ",
+    };
+    static const char *const trips[] = {
+        "    8 bytes, receive + reply ", "   64 bytes, receive + reply ",
+        "  256 bytes, receive + reply ",
+    };
+    TEST_ASSERT_EQUAL_INT(0, run_verb_captured(4, "syscall", "0", "20"));
+    check_verdicts(calls, 2, 600);
+    TEST_ASSERT_EQUAL_INT(0, run_verb_captured(4, "ipc", "same", "20"));
+    check_verdicts(trips, 3, 4000);
+    if (cpu_count > 1) {
+        TEST_ASSERT_EQUAL_INT(0, run_verb_captured(4, "ipc", "cross", "20"));
+        check_verdicts(NULL, 0, 0);
+    }
+}
+
 int test_suite_bench_user(void)
 {
     UnityBegin("EL0 system call and round trip bench (#1673)");
@@ -606,6 +792,7 @@ int test_suite_bench_user(void)
     RUN_TEST(test_ubench_killed_caller_cleans_up);
     RUN_TEST(test_ubench_repeated_runs_leak_nothing);
     RUN_TEST(test_ubench_verb);
+    RUN_TEST(test_ubench_stop_rule_lines);
 
     return UnityEnd();
 }

@@ -249,8 +249,12 @@ instruction sequence in the linked image (`scripts/check-ubench-code.py`): the
 history loop in the bench calls' common entry, the index mask in a hardened
 handler, or `LDTR`/`STTR` in one that copies. The second is a call number on the
 wrong side of the boundary from which that entry clears the history (static
-asserts in `bench_user.c`). Neither checks how many rounds the loop runs or which
-calls a trip makes; the boot tests do.
+asserts in `bench_user.c`). Both look at the code only. The boot tests count what a
+run does, for every line of the output, against numbers written out in the test: the
+calls of each bench system call, the rounds the history loop ran, the handle
+lookups, and the bytes copied with `LDTR`, with `STTR` and by the plain calls. The
+counters exist in test kernels only. `SYS_YIELD` is the exception: the test shows
+that its line makes none of the bench calls, not that it makes `SYS_YIELD`.
 
 **Results**, 2026-12-23: means of 5 cold boots, commit `417febf3a`, jetson-nano-1
 with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
@@ -266,6 +270,14 @@ with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
 limit on both boards. The tightest is the Pi 5's round trip with 256 bytes. It has
 0.43 µs left, about 0.14 µs for each of its three system calls, and the steps
 listed next still have to fit into that.
+
+The verdict has two conditions:
+
+- It is decided on a model of stage 1's calls, which do not exist yet. The real calls
+  are measured against the same limits before stage 2.
+- The Jetson was measured at `clocks fixed` (CPU 1728 MHz, EMC 3199 MHz). It has not
+  been measured at its idle clocks (CPU 730 MHz, EMC 204 MHz), where it will be slower
+  and the 256-byte round trip could exceed 4 µs.
 
 **What the hardened calls leave out.** Stage 1's calls will do more, so the
 figures are a lower bound:

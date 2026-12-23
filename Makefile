@@ -2100,6 +2100,8 @@ $(eval $(call checker_selftest,check-nic25-wiring,scripts/tests/test-check-nic25
     scripts/check-nic25-wiring.py))
 $(eval $(call checker_selftest,check-neon-kernels,scripts/tests/test-check-neon-kernels.sh,\
     scripts/check-neon-kernels.py))
+$(eval $(call checker_selftest,check-ubench-code,scripts/tests/test-check-ubench-code.sh,\
+    scripts/check-ubench-code.py))
 
 .PHONY: test-check-braces
 test-check-braces: $(SELFTEST_STAMP_DIR)/check-braces.pass
@@ -2248,6 +2250,13 @@ check-neon-kernels: $(SELFTEST_STAMP_DIR)/check-neon-kernels.pass kernel-test
 ifneq ($(PLATFORM),X86_64)
 test: check-neon-kernels
 endif
+
+# #1673: the self-test only. The checker itself runs in every USER_BENCH=ON
+# build, on the linked image (CMakeLists.txt).
+.PHONY: check-ubench-code
+check-ubench-code: $(SELFTEST_STAMP_DIR)/check-ubench-code.pass
+	$(call selftest_note,check-ubench-code)
+test: check-ubench-code
 
 .PHONY: test
 test: check-deploy-configs check-preempt-config check-build-signatures check-gpu-shell-lock check-gpu-lock-print check-emc-rate-path check-cpu-cache-maint check-trylock-strong check-cam-i2c-cold-order check-jetson-entry-order check-imx219-session check-pcie-c8-cold-order check-nic25-wiring test-ensure-oplib-shaders kernel-test $(SDHCI_TEST_IMG)
