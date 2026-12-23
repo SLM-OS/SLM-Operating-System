@@ -144,8 +144,9 @@ bool rng_boot_entropy_ok(void);
 /* Stable string for a class. Never NULL. */
 const char *rng_boot_entropy_name(enum rng_boot_entropy e);
 
-/* Copy what rng_init recorded. `out` may not be NULL. */
-void rng_get_boot_seeds(struct rng_boot_seeds *out);
+/* Copy what rng_init recorded (all zero, efi_status "n/a", before it ran).
+ * Always the real record: the test hook below does not change it. */
+void rng_boot_seeds(struct rng_boot_seeds *out);
 
 /*
  * Format the refusal line for `what` (e.g. "sshd start") from `s`:

@@ -38,7 +38,7 @@ static void print_status(void)
                 rng_source_name(s), bool_str(rng_has_trng()));
     {
         struct rng_boot_seeds seeds;
-        rng_get_boot_seeds(&seeds);
+        rng_boot_seeds(&seeds);
         uart_printf("  boot entropy: %s (rng-seed %uB, kaslr-seed %uB, "
                     "efi_rng %uB [%s])%s\r\n",
                     rng_boot_entropy_name(rng_boot_entropy()),

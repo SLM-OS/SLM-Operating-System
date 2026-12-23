@@ -485,21 +485,13 @@ const char *rng_boot_entropy_name(enum rng_boot_entropy e)
     }
 }
 
-void rng_get_boot_seeds(struct rng_boot_seeds *out)
+void rng_boot_seeds(struct rng_boot_seeds *out)
 {
     if (out == NULL) return;
     *out = g_boot_seeds;
     if (out->efi_status == NULL) {
         out->efi_status = "n/a";
     }
-#if defined(ENABLE_BOOT_TESTS)
-    if (g_force_jitter_only) {
-        out->rng_seed_bytes   = 0u;
-        out->kaslr_seed_bytes = 0u;
-        out->efi_seed_bytes   = 0u;
-        out->trng             = false;
-    }
-#endif
 }
 
 /* Append `s` at buf[*pos], keeping room for the NUL. */
@@ -553,7 +545,16 @@ bool rng_require_seeded_boot(const char *what)
     }
     struct rng_boot_seeds s;
     char line[320];
-    rng_get_boot_seeds(&s);
+    rng_boot_seeds(&s);
+#if defined(ENABLE_BOOT_TESTS)
+    if (g_force_jitter_only) {
+        /* The forced class: report it as a boot without any source. */
+        s.rng_seed_bytes   = 0u;
+        s.kaslr_seed_bytes = 0u;
+        s.efi_seed_bytes   = 0u;
+        s.trng             = false;
+    }
+#endif
     (void)rng_format_entropy_refusal(line, sizeof(line), what, &s);
     uart_puts(line);
     return false;

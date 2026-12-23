@@ -212,7 +212,7 @@ static void test_boot_entropy_matches_recorded_seeds(void)
 {
     (void)rng_test_force_jitter_only(false);
     struct rng_boot_seeds s;
-    rng_get_boot_seeds(&s);
+    rng_boot_seeds(&s);
     TEST_ASSERT_NOT_EQUAL(RNG_BOOT_ENTROPY_UNKNOWN, rng_boot_entropy());
     TEST_ASSERT_EQUAL_INT(rng_classify_boot_entropy(&s), rng_boot_entropy());
     TEST_ASSERT_EQUAL_INT(rng_has_trng(), s.trng);
@@ -259,10 +259,10 @@ static void test_forced_jitter_only_boot_is_refused(void)
     TEST_ASSERT_EQUAL_INT(RNG_BOOT_ENTROPY_JITTER_ONLY, rng_boot_entropy());
     TEST_ASSERT_FALSE(rng_boot_entropy_ok());
     TEST_ASSERT_FALSE(rng_require_seeded_boot("the #1648 unit test"));
+    /* The record itself is untouched: the hook changes the class only. */
     struct rng_boot_seeds s;
-    rng_get_boot_seeds(&s);
-    TEST_ASSERT_EQUAL_INT(0, (int)(s.rng_seed_bytes + s.kaslr_seed_bytes + s.efi_seed_bytes));
-    TEST_ASSERT_FALSE(s.trng);
+    rng_boot_seeds(&s);
+    TEST_ASSERT_EQUAL_INT(real_ok, rng_classify_boot_entropy(&s) != RNG_BOOT_ENTROPY_JITTER_ONLY);
     TEST_ASSERT_TRUE(rng_test_force_jitter_only(false));
     TEST_ASSERT_EQUAL_INT(real_ok, rng_boot_entropy_ok());
     TEST_ASSERT_EQUAL_INT(real_ok, rng_require_seeded_boot("the #1648 unit test"));
