@@ -924,6 +924,28 @@ static void test_regs_every_cpu_reports(void)
     }
 }
 
+#if COH_MP_ACCEPT_HELD
+/* *in_time: one of `passes` passes of the MP rows had fewer than half of its
+ * `rows` held. `held` is the count of the first, already made. A busy host
+ * holds back the virtual CPUs now and then, a late start holds back every pass
+ * (#1775). */
+static void check_readers_start(const struct coh_run_opts *opts, uint32_t rows,
+                                uint32_t held, uint32_t passes, bool *in_time)
+{
+    static struct coh_summary again;
+    *in_time = held < rows - rows / 2u;
+    for (uint32_t i = 1; i < passes && !*in_time; i++) {
+        cap_reset();
+        int rc = coherency_litmus_run_opts(opts, cap_out, &again);
+        TEST_ASSERT_EQUAL_INT(0, rc);
+        TEST_ASSERT_EQUAL_UINT32(rows, again.rows);
+        *in_time = again.mp_held_rows < rows - rows / 2u;
+        uart_printf("[INFO] coherency litmus: pass %u, MP held rows %u of %u\r\n",
+                    (unsigned)(i + 1u), (unsigned)again.mp_held_rows, (unsigned)rows);
+    }
+}
+#endif
+
 static void test_litmus_patterns_pass(void)
 {
     if (cpu_count < 2) {
@@ -967,10 +989,10 @@ static void test_litmus_patterns_pass(void)
 #if !COH_MP_ACCEPT_HELD
     TEST_ASSERT_EQUAL_UINT32(0, sum.mp_held_rows);
 #else
-    /* QEMU: a few held rows are the #1230 stall (at most 7 of 36 in 103
-     * runs); half or more would mean readers start late as a rule (start
-     * barrier, worker dispatch), which the hold must not hide. */
-    TEST_ASSERT_TRUE(sum.mp_held_rows * 2u < 3u * pairs);
+    /* QEMU: held rows are the #1230 stall, up to 23 of 36 on a loaded host.
+     * Readers that start late as a rule (start barrier, worker dispatch) are
+     * something else, which the hold must not hide: they hold half of the
+     * rows or more in every pass. Judged at the end. */
 #endif
     uart_printf("[INFO] coherency litmus: MP held rows %u of %u (%s)\r\n",
                 (unsigned)sum.mp_held_rows, (unsigned)(3u * pairs),
@@ -1006,7 +1028,32 @@ static void test_litmus_patterns_pass(void)
                 (unsigned long long)sum.timeouts[COH_S1],
                 (unsigned long long)sum.forbidden[COH_S2],
                 (unsigned long long)sum.timeouts[COH_S2]);
+#if COH_MP_ACCEPT_HELD
+    opts.patterns = COH_PAT_BIT(COH_P1) | COH_PAT_BIT(COH_P2) | COH_PAT_BIT(COH_S1);
+    bool in_time;
+    check_readers_start(&opts, 3u * pairs, sum.mp_held_rows, 10u, &in_time);
+    TEST_ASSERT_TRUE_MESSAGE(in_time, "readers start late as a rule");
+#endif
 }
+
+#if COH_MP_ACCEPT_HELD
+/* The other side of the check above (#1775): late in every pass. */
+static void test_litmus_late_readers_stay_late(void)
+{
+    if (cpu_count < 2) {
+        TEST_IGNORE_MESSAGE("needs 2+ CPUs");
+    }
+    const struct coh_run_opts opts = {
+        .scale = TEST_COH_INJECT_SCALE,
+        .patterns = COH_PAT_BIT(COH_P1),
+        .inject = COH_INJECT_MP_LATE_READER,
+    };
+    const uint32_t rows = cpu_count * (cpu_count - 1);
+    bool in_time;
+    check_readers_start(&opts, rows, rows, 3u, &in_time);
+    TEST_ASSERT_FALSE(in_time);
+}
+#endif
 
 /* ------------------------------------------------------------------------
  * #1204 per-row timing (`coherency litmus [scale] rowtime`)
@@ -1500,6 +1547,9 @@ int test_suite_coherency(void)
     RUN_TEST(test_iteration_counts);
     RUN_TEST(test_regs_every_cpu_reports);
     RUN_TEST(test_litmus_patterns_pass);
+#if COH_MP_ACCEPT_HELD
+    RUN_TEST(test_litmus_late_readers_stay_late);
+#endif
     RUN_TEST(test_subset_without_injection_passes);
     RUN_TEST(test_rowtime_cluster_from_mpidr);
     RUN_TEST(test_rowtime_row_class);
