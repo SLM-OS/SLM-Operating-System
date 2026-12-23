@@ -147,6 +147,30 @@ leaves 2.4 to 3.6 ms for the norm and head, 1 to 2 ms less than the 4.6. No
 measurement explains that difference. A comparison at equal positions (one
 more prompt, of 536 tokens) was prepared but not run.
 
+**Measured for the last layer (#1744)** on jetson-nano-2, 2026-12-23: two cold
+power-on boots of `43983cbfa` against #1811, which has the same kernels and the whole
+last layer in every step. First token in ms; decode did not change (within 0.1 %):
+
+| Model | Prompt tokens | Before | Predicted | Measured |
+|---|---|---|---|---|
+| Qwen2.5-1.5B | 64 | 45 | 44 | 44 |
+| Qwen2.5-1.5B | 512 | 252 | 244 | 244 |
+| Qwen2.5-1.5B | 2048 | 1033 to 1038 | 998 | 999, 1002 |
+| Llama-3.2-1B | 66 | 50 | 48 | 48 |
+| Llama-3.2-1B | 512 | 188 | 177 | 177 |
+| Llama-3.2-1B | 2048 | 781 | 733 | 734 |
+
+None of 51 prompt lengths became slower, and the 30 texts compared are the same. Of
+Llama's 48 ms at 66 tokens, about 42 are kernels over 66 rows, 3 the LM head and the
+last row, and 3.8 the CPU path's buffers, which are filled before the first step
+whether or not they are used. The matmuls compute whole groups of 64 rows, so 66 rows
+cost nearly what 128 do ([log and what could still be
+saved](../evidence/ttft-1744/program/LOG.md#where-llamas-48-ms-at-66-tokens-go)).
+
+Setting the QMD's shared memory fields on every prompt launch was measured on the same
+day and gained nothing (at most 0.3 %, limit 0.5 %), so `write_sm_config` still sets
+them only where a kernel needs them.
+
 ### Barriers and drains
 
 A barrier is a pushbuffer immediate between two launches that depend on each
@@ -253,6 +277,9 @@ masked spins masked for that long. On Qwen the longest step takes, in ms:
 | At position 0 (measured) | 46 | 120 |
 | Mean over a prompt of 2048 tokens (measured) | 48 | 128 |
 | Last step of that prompt (derived: linear in the position, plus the LM head) | about 53 | about 138 |
+
+These are from before the last layer was cut, which shortened them: 117 ms at position 0
+and 122 ms on average, both measured.
 
 With `nvgpu cold race` beside prompts of 2048 tokens, the slowest round took 136 ms;
 all 1600 results were right. The 5 s step deadline is far off. The cost to the other
