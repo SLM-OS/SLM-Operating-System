@@ -18,6 +18,7 @@
 #include "../include/littlefs_vfs.h"
 #include "../include/vfs.h"
 #include "../include/pmm.h"
+#include "../include/shell.h"
 #include "../include/uart.h"
 #include <stdint.h>
 #include <string.h>
@@ -29,6 +30,7 @@ extern size_t strlen(const char *s);
 extern char *strcpy(char *dest, const char *src);
 extern void *memset(void *s, int c, size_t n);
 extern void *memcpy(void *dest, const void *src, size_t n);
+extern int snprintf(char *str, size_t size, const char *format, ...);
 
 /* ============================================================================
  * RAM Disk Tests
@@ -712,6 +714,226 @@ static void test_rename_replaces_existing_destination(void)
     littlefs_remove(mnt, "/replace_dst.txt");
 }
 
+static bool file_holds(struct lfs_mount *mnt, const char *path, const char *want)
+{
+    char buf[32] = {0};
+    int fd = littlefs_file_open(mnt, path, LFS_O_RDONLY);
+    if (fd < 0) {
+        return false;
+    }
+    int n = littlefs_file_read(mnt, fd, buf, sizeof(buf) - 1);
+    littlefs_file_close(mnt, fd);
+    return n == (int)strlen(want) && strcmp(buf, want) == 0;
+}
+
+static bool dir_lists(struct lfs_mount *mnt, const char *path, const char *name)
+{
+    struct lfs_entry_info info;
+    bool found = false;
+    int fd = littlefs_dir_open(mnt, path);
+    if (fd < 0) {
+        return false;
+    }
+    while (littlefs_dir_read(mnt, fd, &info) > 0) {
+        found = found || strcmp(info.name, name) == 0;
+    }
+    littlefs_dir_close(mnt, fd);
+    return found;
+}
+
+/* The tree of the #1690 tests below base ("" for the root of the mount). */
+static bool tree_1690_make(struct lfs_mount *mnt, const char *base)
+{
+    static const char *const dirs[] = { "/d", "/d/sub", "/d/sub/deep", "/e" };
+    static const char *const files[] = { "/d/keep", "/d/sub/deep/inner", "/f" };
+    char path[64];
+
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+        snprintf(path, sizeof(path), "%s%s", base, dirs[i]);
+        if (littlefs_mkdir(mnt, path) != 0) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        snprintf(path, sizeof(path), "%s%s", base, files[i]);
+        if (littlefs_put_file(mnt, path, "precious", 8) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool tree_1690_intact(struct lfs_mount *mnt, const char *base)
+{
+    static const char *const files[] = { "/d/keep", "/d/sub/deep/inner", "/f" };
+    char path[64];
+
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        snprintf(path, sizeof(path), "%s%s", base, files[i]);
+        if (!file_holds(mnt, path, "precious")) {
+            return false;
+        }
+    }
+    snprintf(path, sizeof(path), "%s/", base);
+    if (!dir_lists(mnt, path, "d") || !dir_lists(mnt, path, "e")) {
+        return false;
+    }
+    snprintf(path, sizeof(path), "%s/d", base);
+    return dir_lists(mnt, path, "sub") && !dir_lists(mnt, path, "x");
+}
+
+/*
+ * #1690: a directory renamed into itself was cut off from the root, with all
+ * its files, and the call returned 0. One mount per case, so that a case that
+ * loses the tree does not hide the next one.
+ */
+static void test_rename_dir_into_itself_refused(void)
+{
+    static const char *const cases[][2] = {
+        { "/d", "/d/x" },
+        { "/d", "/d/sub" },              /* an existing, non-empty target */
+        { "/d", "/d/sub/deep/x" },
+        { "/d", "/d/none/x" },
+        { "/d/sub", "/d/sub/deep/x" },
+        { "/d/", "/d/x" },
+        { "/d", "//d///x" },
+        { "d", "/d/x" },
+        { "/d", "d/x" },
+        { "/d/.", "/./d/./x" },
+        { "/d", "/e/../d/x" },
+        { "/d/sub/..", "/d/x" },
+        { "/d", "/d/sub/../x" },
+        { "/d", "/d/sub/deep/../../x" },
+        { "/d", "/d/./../x" },           /* LittleFS reads this as /d/x */
+    };
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        const char *from = cases[i][0];
+        const char *to = cases[i][1];
+        struct blkdev *dev = ramdisk_create("test_mv_self", 4096, 32);
+        TEST_ASSERT_NOT_NULL(dev);
+        struct lfs_mount *mnt = littlefs_mount(dev, true);
+        TEST_ASSERT_NOT_NULL(mnt);
+        TEST_ASSERT_TRUE(tree_1690_make(mnt, ""));
+
+        int err = littlefs_rename(mnt, from, to);
+        bool intact = tree_1690_intact(mnt, "");
+        littlefs_unmount(mnt);
+        mnt = littlefs_mount(dev, false);
+        bool intact_after_remount = mnt && tree_1690_intact(mnt, "");
+        if (mnt) {
+            littlefs_unmount(mnt);
+        }
+        ramdisk_destroy(dev);
+
+        TEST_ASSERT_TRUE_MESSAGE(err == LFS_ERR_INVAL, to);
+        TEST_ASSERT_TRUE_MESSAGE(intact, to);
+        TEST_ASSERT_TRUE_MESSAGE(intact_after_remount, to);
+    }
+}
+
+/* The renames that look like the ones above and are none of them. */
+static void test_rename_not_into_itself_unchanged(void)
+{
+    struct blkdev *dev = ramdisk_create("test_mv_near", 4096, 32);
+    TEST_ASSERT_NOT_NULL(dev);
+    struct lfs_mount *mnt = littlefs_mount(dev, true);
+    TEST_ASSERT_NOT_NULL(mnt);
+    TEST_ASSERT_TRUE(tree_1690_make(mnt, ""));
+
+    /* Onto itself: a no-op. */
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/d", "/d"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/d/", "//e/../d"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/f", "/f"));
+    TEST_ASSERT_TRUE(tree_1690_intact(mnt, ""));
+
+    /* The errors of LittleFS itself. */
+    TEST_ASSERT_EQUAL_INT(LFS_ERR_NOTDIR, littlefs_rename(mnt, "/f", "/f/x"));
+    TEST_ASSERT_EQUAL_INT(LFS_ERR_NOENT, littlefs_rename(mnt, "/no", "/no/x"));
+    TEST_ASSERT_EQUAL_INT(LFS_ERR_NOTEMPTY, littlefs_rename(mnt, "/d/sub", "/d"));
+    TEST_ASSERT_TRUE(tree_1690_intact(mnt, ""));
+
+    /* Names that share only their start, in both directions. */
+    TEST_ASSERT_EQUAL_INT(0, littlefs_mkdir(mnt, "/ab"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_mkdir(mnt, "/abc"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_put_file(mnt, "/ab/k", "1", 1));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/ab", "/abc/x"));
+    TEST_ASSERT_TRUE(file_holds(mnt, "/abc/x/k", "1"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_mkdir(mnt, "/a"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/abc", "/a/y"));
+    TEST_ASSERT_TRUE(file_holds(mnt, "/a/y/x/k", "1"));
+
+    /* The new path starts with the old one and leaves it again. */
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/a", "/a/../a2"));
+    TEST_ASSERT_TRUE(file_holds(mnt, "/a2/y/x/k", "1"));
+
+    /* Up, down, and over an empty directory. */
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/a2/y/x", "/top"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/top", "/d/sub/top"));
+    TEST_ASSERT_TRUE(file_holds(mnt, "/d/sub/top/k", "1"));
+    TEST_ASSERT_EQUAL_INT(0, littlefs_rename(mnt, "/d", "/e"));
+    TEST_ASSERT_TRUE(file_holds(mnt, "/e/sub/top/k", "1"));
+    TEST_ASSERT_TRUE(file_holds(mnt, "/e/keep", "precious"));
+
+    TEST_ASSERT_EQUAL_INT(0, littlefs_unmount(mnt));
+    mnt = littlefs_mount(dev, false);
+    TEST_ASSERT_NOT_NULL(mnt);
+    TEST_ASSERT_TRUE(file_holds(mnt, "/e/sub/top/k", "1"));
+    TEST_ASSERT_TRUE(file_holds(mnt, "/e/sub/deep/inner", "precious"));
+
+    TEST_ASSERT_EQUAL_INT(0, littlefs_unmount(mnt));
+    ramdisk_destroy(dev);
+}
+
+/* #1690 through the shell, on a mount of its own: relative paths, and a move
+ * to a path that is below the source only on another mount. */
+#define MV_MNT "/mnt/t1690"
+static void test_shell_mv_dir_into_itself(void)
+{
+    static const char *const refused[] = {
+        "mv d d/x",
+        "mv ./d/ d/sub/deep/x",
+        "mv " MV_MNT "/b/d d/x",
+        "mv ../b/d ../b//d/x/",
+        "mv . d/x",
+        "mv .. d/x",
+    };
+    struct blkdev *dev = ramdisk_create("test_mv_sh", 4096, 32);
+    TEST_ASSERT_NOT_NULL(dev);
+    struct lfs_mount *mnt = littlefs_mount_at(MV_MNT, dev, true);
+    TEST_ASSERT_NOT_NULL(mnt);
+    bool made = littlefs_mkdir(mnt, "/b") == 0 && tree_1690_make(mnt, "/b");
+
+    int cd = shell_execute("cd " MV_MNT "/b");
+    const char *failed = NULL;
+    for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]) && !failed; i++) {
+        if (shell_execute(refused[i]) == 0 || !tree_1690_intact(mnt, "/b")) {
+            failed = refused[i];
+        }
+    }
+    int onto_itself = shell_execute("mv d ../b/d/");
+    int other_mount = shell_execute("mv d /mnt/files/d1690");
+    bool intact = tree_1690_intact(mnt, "/b");
+    int plain = shell_execute("mv d e/moved");
+    bool moved = file_holds(mnt, "/b/e/moved/sub/deep/inner", "precious");
+
+    shell_execute("cd /");
+    const char *sub = NULL;
+    int unmounted = vfs_unmount(vfs_lookup_mount(MV_MNT, &sub));
+    littlefs_unmount(mnt);
+    ramdisk_destroy(dev);
+
+    TEST_ASSERT_TRUE(made);
+    TEST_ASSERT_EQUAL_INT(0, cd);
+    TEST_ASSERT_TRUE_MESSAGE(failed == NULL, failed);
+    TEST_ASSERT_EQUAL_INT(0, onto_itself);
+    TEST_ASSERT_EQUAL_INT(-1, other_mount);
+    TEST_ASSERT_TRUE(intact);
+    TEST_ASSERT_EQUAL_INT(0, plain);
+    TEST_ASSERT_TRUE(moved);
+    TEST_ASSERT_EQUAL_INT(0, unmounted);
+}
+
 /**
  * Test truncate through mount context.
  */
@@ -1006,6 +1228,9 @@ int test_suite_littlefs(void)
     RUN_TEST(test_mkdir_through_mount);
     RUN_TEST(test_rename_through_mount);
     RUN_TEST(test_rename_replaces_existing_destination);
+    RUN_TEST(test_rename_dir_into_itself_refused);
+    RUN_TEST(test_rename_not_into_itself_unchanged);
+    RUN_TEST(test_shell_mv_dir_into_itself);
     RUN_TEST(test_truncate_through_mount);
     RUN_TEST(test_append_through_mount);
     RUN_TEST(test_stale_handle_rejected);

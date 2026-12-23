@@ -177,6 +177,10 @@ buffer's old bytes once the card worked again: metadata then failed its CRC
   `littlefs_remove()`, `littlefs_rename()`, `littlefs_stat_path()`;
   `littlefs_stat()` for block usage. Flags and error codes are LittleFS's own
   (`LFS_O_*`, `LFS_ERR_*` in `lfs.h`).
+- **Rename** of a directory into itself (`mv d d/sub/x`), however the two paths
+  are spelled, is refused with `LFS_ERR_INVAL` and changes nothing (#1690):
+  LittleFS does not check for it and would lose the directory. A rename onto
+  itself does nothing and succeeds.
 - **Handles** carry a generation number, so a handle kept after its file was
   closed is refused instead of reaching whichever file now uses the slot.
 - **Locking:** each mount has its own sleeping lock (`kernel/include/fs_lock.h`,
