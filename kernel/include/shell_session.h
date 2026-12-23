@@ -64,11 +64,9 @@ struct shell_xput_session {
      * = 4, so 4 such teardowns wedge the mount), and (b) churns LFS
      * COW metadata to the point where opens fail entirely.
      *
-     * `fd` is set to -1 in the no-handle state but DO NOT use
-     * `fd < 0` to test "is a handle held": littlefs_slm.c's
-     * encode_file_handle packs the generation into bits 16-31, so
-     * any handle with `gen & 0x8000` is a negative int. Use
-     * `mnt != NULL` as the authoritative held-fd signal. */
+     * `fd` is -1 in the no-handle state (0 is a valid handle; a
+     * handle is never negative, #1707). Test `mnt != NULL`, not
+     * `fd`, for "is a handle held". */
     int      fd;
     /* Mount that owns `fd`, AND the "fd is held" signal. NULL
      * means no fd is open. Cached at begin so chunks don't have to

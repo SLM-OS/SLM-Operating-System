@@ -38,7 +38,10 @@
  *   - test_lua_close_twice: a second lua_slm_close() right after the first
  *     does nothing (a best-effort net, not a supported use);
  *   - test_lua_oom_*: not kills: each Lua allocation of a state's set-up, of
- *     the `lua` commands and of error printing fails in turn (#1696).
+ *     the `lua` commands and of error printing fails in turn (#1696);
+ *   - test_lua_callback_*: message callbacks that yield, sleep or read input
+ *     (#1697), one of them killed while its callback sleeps. Here and not in
+ *     test_lua.c, which x86-64 does not build.
  *
  * Exactly once: every test also fails if a context was released while not in
  * use (idle_releases), which is what a second release of a finished task is
@@ -1174,6 +1177,407 @@ static void test_lua_oom_task_state(void)
     lk_end("oom_task_state", 12, bad_setup, 0, &base);
 }
 
+/* ---------- Message callbacks that dispatch again (#1697) ---------- */
+
+/*
+ * slm.yield, sleep, msg_drain, read_line and try_getc run pending message
+ * callbacks. A callback that uses one of them must not get its own message
+ * again, nor another callback inside it. Each callback below stops nesting
+ * after a few levels: without the fix it would overflow the task's stack
+ * before Lua's own limit, and take the kernel down instead of failing.
+ */
+
+/* `nest(f)`: call f unless callbacks are already 10 deep. */
+#define CB_NEST                                                            \
+    "depth = 0\n"                                                          \
+    "function nest(f)\n"                                                   \
+    "  if depth < 10 then depth = depth + 1 f() depth = depth - 1 end\n"   \
+    "end\n"
+
+/* `ways`: each function that dispatches, by name. read_line and try_getc read
+ * from the session cb_begin() binds. */
+#define CB_WAYS                                                            \
+    CB_NEST                                                                \
+    "ways = {\n"                                                         \
+    "  { 'yield', slm.yield },\n"                                          \
+    "  { 'sleep', function() slm.sleep(1) end },\n"                        \
+    "  { 'msg_drain', slm.msg_drain },\n"                                  \
+    "  { 'read_line', slm.read_line },\n"                                  \
+    "  { 'try_getc', slm.try_getc },\n"                                    \
+    "}\n"
+
+static struct shell_io cb_io = {
+    .read_char = oom_read_char,
+    .try_read_char = oom_read_char,
+    .write = oom_write,
+    .flush = oom_no_op,
+    .close = oom_no_op,
+    .is_open = oom_is_open,
+};
+static struct shell_session *cb_sess;
+static struct shell_session *cb_old_sess;
+
+static void cb_begin(struct lk_usage *base)
+{
+    lk_begin(base);
+    memset(&oom, 0, sizeof(oom));
+    cb_old_sess = shell_session_current();
+    cb_sess = shell_session_alloc();
+    TEST_ASSERT_NOT_NULL(cb_sess);
+    cb_sess->io = &cb_io;
+    shell_session_bind(task_current(), cb_sess);
+}
+
+static void cb_unbind(void)
+{
+    if (cb_sess) {
+        shell_session_bind(task_current(), cb_old_sess);
+        cb_sess->io = NULL;
+        shell_session_free(cb_sess);
+        cb_sess = NULL;
+    }
+}
+
+static bool cb_run(const char *name, const char *code)
+{
+    const bool ok = luaL_dostring(lk_L, code) == LUA_OK;
+    if (!ok) {
+        const char *msg = lua_tostring(lk_L, -1);
+        uart_printf("  lua-callback %s: %s\n", name, msg ? msg : "(no text)");
+    }
+    lua_settop(lk_L, 0);
+    return ok;
+}
+
+static int cb_global(const char *name)
+{
+    lua_getglobal(lk_L, name);
+    int n = (int)lua_tointeger(lk_L, -1);
+    lua_pop(lk_L, 1);
+    return n;
+}
+
+/* Every way to dispatch, inside a callback run by every way. */
+static void test_lua_callback_one_call(void)
+{
+    struct lk_usage base;
+    cb_begin(&base);
+    const bool ok = cb_run("one_call", CB_WAYS
+        "local bad, inner = '', nil\n"
+        "assert(slm.msg_subscribe('/cb/one', function(t, d)\n"
+        "  calls = calls + 1\n"
+        "  assert(t == '/cb/one' and d == 'm')\n"
+        "  nest(inner)\n"
+        "  ended = ended + 1\n"
+        "end))\n"
+        "for o = 1, #ways do\n"
+        "  for i = 1, #ways do\n"
+        "    calls, ended, inner = 0, 0, ways[i][2]\n"
+        "    assert(slm.msg_publish('/cb/one', 'm') == 1)\n"
+        "    ways[o][2]()\n"
+        "    local first = calls\n"
+        "    ways[o][2]()\n"
+        "    if first ~= 1 or calls ~= 1 or ended ~= 1 then\n"
+        "      bad = bad .. ' ' .. ways[o][1] .. '/' .. ways[i][1] .. '=' .. calls\n"
+        "    end\n"
+        "  end\n"
+        "end\n"
+        "assert(bad == '', 'calls for one message:' .. bad)");
+    cb_unbind();
+    lk_end("callback_one_call", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(ok, "not one call for one message (#1697)");
+}
+
+/* Several messages are waiting and each callback dispatches: every callback
+ * ends before the next starts, highest priority first. */
+static void test_lua_callback_order(void)
+{
+    struct lk_usage base;
+    cb_begin(&base);
+    const bool ok = cb_run("order", CB_WAYS
+        "local log, inner, own\n"
+        "local function sub(topic, name)\n"
+        "  assert(slm.msg_subscribe(topic, function(_, d)\n"
+        "    log = log .. name .. d .. '<'\n"
+        "    if name == 'b' then own = slm.msg_publish(topic, 'again') end\n"
+        "    if name == 'c' then slm.msg_publish('/cb/d', '5') end\n"
+        "    nest(inner)\n"
+        "    log = log .. '>'\n"
+        "  end))\n"
+        "end\n"
+        "sub('/cb/a', 'a') sub('/cb/a', 'A') sub('/cb/b', 'b')\n"
+        "sub('/cb/c', 'c') sub('/cb/w/*', 'w') sub('/cb/d', 'd')\n"
+        "for i = 1, #ways do\n"
+        "  log, inner, own = '', ways[i][2], nil\n"
+        "  assert(slm.msg_publish('/cb/a', '1') == 1)\n"
+        "  assert(slm.msg_publish_priority('/cb/b', '2', 5) == 1)\n"
+        "  assert(slm.msg_publish_priority('/cb/c', '3', 9) == 1)\n"
+        "  assert(slm.msg_publish_priority('/cb/w/x', '4', 2) == 1)\n"
+        "  slm.msg_drain()\n"
+        "  slm.msg_drain()\n"
+        "  assert(log == 'c3<>b2<>w4<>a1<>A1<>d5<>', ways[i][1] .. ': ' .. log)\n"
+        "  assert(own == 0, 'a callback refilled its own mailbox')\n"
+        "end");
+    cb_unbind();
+    lk_end("callback_order", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(ok, "callbacks nested, or a message was lost or "
+                                 "delivered twice (#1697)");
+}
+
+/* A callback that raises after dispatching: later messages still arrive. */
+static void test_lua_callback_error(void)
+{
+    struct lk_usage base;
+    cb_begin(&base);
+    const bool ok = cb_run("error", CB_WAYS
+        "local errs = { 'text', 42, {}, false }\n"
+        "local calls, good, inner, err = 0, 0, nil, nil\n"
+        "assert(slm.msg_subscribe('/cb/err', function()\n"
+        "  calls = calls + 1\n"
+        "  nest(inner)\n"
+        "  error(err)\n"
+        "end))\n"
+        "assert(slm.msg_subscribe('/cb/err', function() good = good + 1 end))\n"
+        "for i = 1, #ways do\n"
+        "  for e = 1, #errs do\n"
+        "    calls, good, inner, err = 0, 0, ways[i][2], errs[e]\n"
+        "    for n = 1, 3 do\n"
+        "      assert(slm.msg_publish('/cb/err', 'm') == 1)\n"
+        "      slm.yield()\n"
+        "      assert(calls == n and good == n,\n"
+        "             ways[i][1] .. ' error ' .. e .. ' message ' .. n ..\n"
+        "             ': calls ' .. calls .. ' ' .. good)\n"
+        "    end\n"
+        "  end\n"
+        "end");
+    cb_unbind();
+    lk_end("callback_error", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(ok, "messages stopped or repeated after a "
+                                 "callback error (#1697)");
+}
+
+/* slm.sleep in a callback takes its time, slm.yield lets a task run. */
+static volatile uint32_t cb_peer_runs;
+static volatile bool cb_peer_stop;
+
+static void cb_peer(void *arg)
+{
+    (void)arg;
+    while (!__atomic_load_n(&cb_peer_stop, __ATOMIC_ACQUIRE)) {
+        __atomic_fetch_add(&cb_peer_runs, 1u, __ATOMIC_RELAXED);
+        yield();
+    }
+}
+
+static int cb_l_peer_runs(lua_State *L)
+{
+    lua_pushinteger(L, (lua_Integer)__atomic_load_n(&cb_peer_runs, __ATOMIC_RELAXED));
+    return 1;
+}
+
+static void test_lua_callback_sleep_yield(void)
+{
+    struct lk_usage base;
+    cb_begin(&base);
+    cb_peer_runs = 0;
+    __atomic_store_n(&cb_peer_stop, false, __ATOMIC_RELEASE);
+    /* On this CPU, so it runs only when this task gives the CPU up. */
+    struct task *peer = task_create("lua-cb-peer", cb_peer, NULL);
+    struct lk_wait w = { 0 };
+    if (peer) {
+        w.id = peer->id;
+        task_set_affinity(peer, task_current()->assigned_cpu);
+        scheduler_add_task(peer);
+    }
+    lua_pushcfunction(lk_L, cb_l_peer_runs);
+    lua_setglobal(lk_L, "peer_runs");
+    const bool ok = peer && cb_run("sleep_yield", CB_NEST
+        "us, runs = 0, 0\n"
+        "assert(slm.msg_subscribe('/cb/time', function()\n"
+        "  nest(function()\n"
+        "    local r = peer_runs()\n"
+        "    for i = 1, 100 do slm.yield() end\n"
+        "    runs = peer_runs() - r\n"
+        "    local t = slm.uptime_us()\n"
+        "    slm.sleep(50)\n"
+        "    us = slm.uptime_us() - t\n"
+        "  end)\n"
+        "end))\n"
+        "assert(slm.msg_publish('/cb/time', 'm') == 1)\n"
+        "slm.msg_drain()");
+    const int us = cb_global("us"), runs = cb_global("runs");
+    __atomic_store_n(&cb_peer_stop, true, __ATOMIC_RELEASE);
+    const bool peer_over = lk_wait_end("lua-cb-peer", w.id);
+    uart_printf("  lua-callback sleep_yield: sleep(50)=%d us, other task's "
+                "turns in 100 yields=%d\n", us, runs);
+    cb_unbind();
+    lk_end("callback_sleep_yield", 1, peer_over ? 0u : 1u, 0, &base);
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_TRUE_MESSAGE(us >= 50000, "slm.sleep in a callback was short");
+    TEST_ASSERT_TRUE_MESSAGE(runs > 10, "slm.yield in a callback did not yield");
+}
+
+/* A publisher on another task is ready to refill the mailbox as soon as it is
+ * free: the second callback of a message must still see that message. */
+static void test_lua_callback_data_stable(void)
+{
+    struct lk_usage base;
+    cb_begin(&base);
+    bool ok = cb_run("data_stable", CB_NEST
+        "n1, n2, order, differ = 0, 0, 0, 0\n"
+        "local open = {}\n"
+        "local function num(d) return tonumber(d:sub(1, 2)) end\n"
+        "assert(slm.msg_subscribe('/cb/data', function(_, d)\n"
+        "  n1 = n1 + 1\n"
+        "  if num(d) ~= n1 then order = order + 1 end\n"
+        "  open[#open + 1] = d\n"
+        "  nest(function() slm.sleep(2) end)\n"
+        "end))\n"
+        "assert(slm.msg_subscribe('/cb/data', function(_, d)\n"
+        "  n2 = n2 + 1\n"
+        "  if d ~= table.remove(open) then differ = differ + 1 end\n"
+        "end))");
+    struct lk_wait w = { 0 };
+    w.id = lk_spawn("tid = slm.task_create('lk_pub', function()\n"
+                    "  for i = 10, 29 do\n"
+                    "    local d = string.format('%02d', i - 9) .. string.rep('x', 10 * i)\n"
+                    "    assert(slm.msg_publish('/cb/data', d) == 1)\n"
+                    "  end\n"
+                    "end)");
+    ok = ok && w.id != 0 &&
+         test_wait_until("lk_pub", lk_drained_and_ended, &w, TEST_WAIT_S(10)) >= 0 &&
+         lk_wait_end("lk_pub", w.id);
+    const int n1 = cb_global("n1"), n2 = cb_global("n2");
+    const int order = cb_global("order"), differ = cb_global("differ");
+    uart_printf("  lua-callback data_stable: messages=20 first=%d second=%d "
+                "out_of_order=%d changed_between_callbacks=%d\n",
+                n1, n2, order, differ);
+    cb_unbind();
+    lk_end("callback_data_stable", 1, 0, 0, &base);
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_EQUAL_INT(0, differ);
+    TEST_ASSERT_EQUAL_INT(0, order);
+    TEST_ASSERT_EQUAL_INT(20, n1);
+    TEST_ASSERT_EQUAL_INT(20, n2);
+}
+
+/* Killed while a callback sleeps. Other states get their messages meanwhile,
+ * and so does the next state in the killed one's slot. */
+static void test_lua_callback_kill(void)
+{
+    struct lk_usage base;
+    cb_begin(&base);
+    uint32_t bad_setup = 0, bad_kill = 0;
+    bool ok = cb_run("kill", "got = 0\n"
+        "assert(slm.msg_subscribe('/cb/main', function() got = got + 1 end))");
+    struct lk_wait w = { .id = 0, .subs = lk_subs() + 1u };
+    w.id = lk_spawn("tid = slm.task_create('lk_cb', function()\n"
+                    CB_NEST
+                    "  slm.msg_subscribe('/cb/kill', function()\n"
+                    "    nest(function() slm.sleep(600000) end)\n"
+                    "  end)\n"
+                    "  slm.msg_publish('/cb/kill', 'm')\n"
+                    "  slm.yield()\n"
+                    "end)");
+    if (w.id == 0 ||
+        test_wait_until("lk_cb", lk_is_sleeping, &w, TEST_WAIT_S(2)) < 0) {
+        bad_setup++;
+    }
+    ok = ok && cb_run("kill", "assert(slm.msg_publish('/cb/main', 'm') == 1)\n"
+                              "slm.yield()");
+    const int while_asleep = cb_global("got");
+    if (w.id == 0 || !lk_lua_kill(w.id)) {
+        bad_kill++;
+    }
+    w.id = lk_spawn("tid = slm.task_create('lk_cb2', function()\n"
+                    "  local n = 0\n"
+                    "  slm.msg_subscribe('/cb/kill', function() n = n + 1 end)\n"
+                    "  slm.msg_publish('/cb/kill', 'm')\n"
+                    "  slm.yield()\n"
+                    "  if n == 1 then slm.msg_publish('/cb/main', 'm') end\n"
+                    "end)");
+    if (w.id == 0 ||
+        test_wait_until("lk_cb2", lk_drained_and_ended, &w, TEST_WAIT_S(2)) < 0 ||
+        !lk_wait_end("lk_cb2", w.id)) {
+        bad_setup++;
+    }
+    ok = ok && cb_run("kill", "slm.yield()");
+    const int next_state = cb_global("got") - while_asleep;
+    uart_printf("  lua-callback kill: other state got %d, next state in the "
+                "slot got %d\n", while_asleep, next_state);
+    cb_unbind();
+    lk_end("callback_kill", 2, bad_setup, bad_kill, &base);
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_TRUE_MESSAGE(while_asleep == 1,
+                             "a sleeping callback stopped another state's messages");
+    TEST_ASSERT_TRUE_MESSAGE(next_state == 1,
+                             "a killed callback stopped the next state's messages");
+}
+
+/* Out of memory at every allocation of a dispatch: a callback that cannot be
+ * called misses the message, none gets it twice, and later ones arrive. */
+static void test_lua_callback_oom(void)
+{
+    struct lk_usage base;
+    cb_begin(&base);
+    static const uint32_t modes[] = { OOM_ALL, 2u };
+    uint32_t rounds = 0, twice = 0, raised = 0, stopped = 0, missed = 0;
+    /* Every call allocates its payload: too long to be interned, and the
+     * collection empties lua_pushstring()'s cache. So does the text of a
+     * number that is raised as the error. */
+    bool ok = cb_run("oom",
+        "c1, c2, c3, seq = 0, 0, 0, 1000\n"
+        "local function sub(f) assert(slm.msg_subscribe('/cb/oom', f)) end\n"
+        "sub(function(_, d) c1 = c1 + 1 d = nil collectgarbage() end)\n"
+        "sub(function(_, d) c2 = c2 + 1 d = nil collectgarbage() error(seq) end)\n"
+        "sub(function() c3 = c3 + 1 end)\n"
+        "function publish()\n"
+        "  c1, c2, c3, seq = 0, 0, 0, seq + 1\n"
+        "  assert(slm.msg_publish('/cb/oom', seq .. string.rep('y', 60)) == 1)\n"
+        "end\n"
+        "drain = slm.msg_drain\n");
+    oom.task = task_current();
+    for (uint32_t m = 0; ok && m < 2u; m++) {
+        for (oom.n = 1;; oom.n++) {
+            lua_getglobal(lk_L, "publish");
+            ok = lua_pcall(lk_L, 0, 0, 0) == LUA_OK;
+            lua_getglobal(lk_L, "drain");
+            oom.fired = 0;
+            oom.pass = oom.n - 1u;
+            oom.fails = modes[m];
+            oom.armed = true;
+            lua_slm_alloc_fail_for_test = oom_fail_hook;
+            const int rc = ok ? lua_pcall(lk_L, 0, 0, 0) : LUA_OK;
+            lua_slm_alloc_fail_for_test = NULL;
+            oom.armed = false;
+            raised += rc != LUA_OK ? 1u : 0u;
+            lua_settop(lk_L, 0);
+            ok = ok && cb_run("oom", "slm.msg_drain()");
+            const int c1 = cb_global("c1"), c2 = cb_global("c2"), c3 = cb_global("c3");
+            twice += c1 > 1 || c2 > 1 || c3 > 1 ? 1u : 0u;
+            missed += c1 == 0 || c2 == 0 || c3 == 0 ? 1u : 0u;
+            ok = ok && cb_run("oom", "publish() slm.msg_drain()");
+            stopped += cb_global("c1") == 1 && cb_global("c2") == 1 &&
+                       cb_global("c3") == 1 ? 0u : 1u;
+            if (!ok || oom.fired == 0 || oom.n > 1000u) {
+                break;
+            }
+            rounds++;
+        }
+    }
+    uart_printf("  lua-callback oom: rounds=%u raised=%u twice=%u missed=%u "
+                "stopped=%u\n", rounds, raised, twice, missed, stopped);
+    cb_unbind();
+    lk_end("callback_oom", 0, 0, 0, &base);
+    TEST_ASSERT_TRUE_MESSAGE(stopped == 0, "messages stopped after an allocation "
+                                           "failed in a dispatch (#1697)");
+    TEST_ASSERT_TRUE_MESSAGE(twice == 0, "a message was delivered twice after an "
+                                         "allocation failed (#1697)");
+    TEST_ASSERT_TRUE_MESSAGE(raised == 0, "the dispatch raised an error");
+    TEST_ASSERT_TRUE(ok);
+    TEST_ASSERT_TRUE_MESSAGE(rounds >= 6u, "no allocation was made to fail");
+}
+
 int test_suite_lua_task_kill(void)
 {
     UNITY_BEGIN();
@@ -1203,6 +1607,27 @@ int test_suite_lua_task_kill(void)
     RUN_TEST(test_lua_oom_error_in_close);
     lk_close_all();
     RUN_TEST(test_lua_oom_task_state);
+    lk_close_all();
+    RUN_TEST(test_lua_callback_one_call);
+    cb_unbind();
+    lk_close_all();
+    RUN_TEST(test_lua_callback_order);
+    cb_unbind();
+    lk_close_all();
+    RUN_TEST(test_lua_callback_error);
+    cb_unbind();
+    lk_close_all();
+    RUN_TEST(test_lua_callback_sleep_yield);
+    cb_unbind();
+    lk_close_all();
+    RUN_TEST(test_lua_callback_data_stable);
+    cb_unbind();
+    lk_close_all();
+    RUN_TEST(test_lua_callback_kill);
+    cb_unbind();
+    lk_close_all();
+    RUN_TEST(test_lua_callback_oom);
+    cb_unbind();
     lk_close_all();
     /* Last: a failure here can leave the shell lock held. */
     RUN_TEST(test_lua_oom_lua_admin_command);

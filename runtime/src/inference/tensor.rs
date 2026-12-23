@@ -13,6 +13,8 @@ pub enum TensorElemType {
     Float32 = 0,
     Float16 = 1,
     Int8 = 2,
+    /// Shape data (a Reshape target), not for arithmetic.
+    Int64 = 3,
 }
 
 /// Quantization parameters for INT8 tensors.
@@ -28,7 +30,8 @@ pub struct QuantParams {
 ///
 /// Points to data stored in workspace or weight memory blocks.
 /// Supports FP32 (default) and FP16 (weights loaded from FP16 ONNX models
-/// when `skip_fp16_conversion` is enabled in the loader).
+/// when `skip_fp16_conversion` is enabled in the loader), and INT64 for
+/// Reshape targets.
 #[derive(Clone, Copy)]
 pub struct Tensor {
     pub data: *const f32,
@@ -103,6 +106,19 @@ impl Tensor {
         t
     }
 
+    /// Create an INT64 tensor. `data` may be aligned to 4 bytes only: the
+    /// loader packs the weights.
+    pub fn new_int64(data: *const i64, shape: &[u32]) -> Self {
+        let mut t = Self::new(data as *const f32, shape);
+        t.elem_type = TensorElemType::Int64;
+        t
+    }
+
+    /// Whether this tensor holds INT64 data.
+    pub fn is_int64(&self) -> bool {
+        self.elem_type == TensorElemType::Int64
+    }
+
     /// Whether this tensor holds FP16 data.
     pub fn is_fp16(&self) -> bool {
         self.elem_type == TensorElemType::Float16
@@ -131,6 +147,7 @@ impl Tensor {
             TensorElemType::Float32 => 4,
             TensorElemType::Float16 => 2,
             TensorElemType::Int8 => 1,
+            TensorElemType::Int64 => 8,
         };
         self.num_elements() * elem_size
     }

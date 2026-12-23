@@ -2281,16 +2281,29 @@ static void start_busy_task(bool yields)
 
 /* CPU and EMC rise, the GPU does not, the EMC last; they come down after the
  * hold, whether the task ended or was killed in the middle of a look. `round`:
- * how many busy periods came right before this one. Each doubles the hold. */
+ * how many busy periods came right before this one. Each doubles the hold.
+ *
+ * If the clocks rose, but the busy task did not begin this period, or it was not
+ * the only one, sets `disturbed` and judges nothing else (#1759). Does nothing
+ * once that is set. Only the wait instruction counts as idle, so a virtual CPU
+ * that the host takes away outside of it has a load, which raises the clocks and
+ * doubles the next hold.
+ * The same can shorten the time to the rise, which is not checked here:
+ * test_busy_window() has the length of a window, on counts of its own. */
+static bool disturbed;
+
 static void check_busy(uint32_t round, bool yields, bool kill, const char *what)
 {
+    if (disturbed) {
+        return;
+    }
     const uint32_t hold_ms = BUSY_HOLD_MS << round;
     jet_sets = 0;
     const uint64_t t0 = timer_get_count();
     start_busy_task(yields);
     const bool rose = wait_rates(CPU_EMC_HIGH);
     const struct cpu_boost_status s = status();
-    const uint32_t rose_ms = ms_between(t0, jet[CPUS].set_at);
+    const bool too_soon = jet[CPUS].set_at < t0;
     quiet_sleep_ms(round == 0 ? hold_ms + 2u * BUSY_PERIOD_MS : 20u);
     const bool stayed = rates_are(CPU_EMC_HIGH);
     const uint32_t sets = jet_sets;
@@ -2300,41 +2313,57 @@ static void check_busy(uint32_t round, bool yields, bool kill, const char *what)
     } else {
         spin.run = false;
     }
+    const bool fell = wait_rates(ALL_LOW);
+    const struct cpu_boost_status end = status();
+    const uint32_t all_sets = jet_sets;
+    uint32_t start_cpus;
+    const uint32_t starts = cpu_boost_busy_starts_for_test(&start_cpus);
     TEST_ASSERT_TRUE_MESSAGE(rose, what);
-    /* A window that began before the task did can be up to 10 % of it. */
-    TEST_ASSERT_TRUE_MESSAGE(rose_ms >= BUSY_PERIOD_MS * 8u / 10u, what);
-    TEST_ASSERT_EQUAL_HEX32(1u << BUSY_CPU, s.busy_cpus);
+    if (too_soon || starts != round + 1u || start_cpus != 1u << BUSY_CPU) {
+        uart_printf("  %s: disturbed, %u busy periods, the last from CPUs 0x%x%s\n", what,
+                    starts, start_cpus, too_soon ? ", up before the task" : "");
+        disturbed = true;
+        return;
+    }
+    /* Others may count as well by now: the lower threshold holds. */
+    TEST_ASSERT_TRUE_MESSAGE((s.busy_cpus & 1u << BUSY_CPU) != 0, what);
     TEST_ASSERT_EQUAL_UINT32(0u, s.holders);
     TEST_ASSERT_TRUE_MESSAGE(stayed, what);
     TEST_ASSERT_EQUAL_UINT32(2u, sets);
     TEST_ASSERT_EQUAL_UINT32(CPUS, jet_order[0]);
     TEST_ASSERT_EQUAL_UINT32(EMC, jet_order[1]);
 
-    TEST_ASSERT_TRUE_MESSAGE(wait_rates(ALL_LOW), what);
+    TEST_ASSERT_TRUE_MESSAGE(fell, what);
     /* The hold counts from the last look that found it busy. */
-    TEST_ASSERT_TRUE_MESSAGE(status().busy_hold_ms == hold_ms, what);
+    TEST_ASSERT_TRUE_MESSAGE(end.busy_hold_ms == hold_ms, what);
     TEST_ASSERT_TRUE_MESSAGE(ms_between(t1, jet[EMC].set_at) >=
                              hold_ms - BUSY_PERIOD_MS - 20u, what);
-    TEST_ASSERT_EQUAL_UINT32(4u, jet_sets);
+    TEST_ASSERT_EQUAL_UINT32(4u, all_sets);
     TEST_ASSERT_EQUAL_UINT32(EMC, jet_order[2]);
     TEST_ASSERT_EQUAL_UINT32(CPUS, jet_order[3]);
-    TEST_ASSERT_EQUAL_HEX32(0u, status().busy_cpus);
+    TEST_ASSERT_EQUAL_HEX32(0u, end.busy_cpus);
     TEST_ASSERT_EQUAL_UINT32(1u, jet[GPU].sets);        /* the lowering after boot */
-    TEST_ASSERT_EQUAL_UINT32(0u, status().warnings);
+    TEST_ASSERT_EQUAL_UINT32(0u, end.warnings);
 }
 
 /* With the governor task and real time; the rest of the rule is simulated
- * below. */
+ * below. Disturbed rounds start again from the first, which has the short hold.
+ * A governor that takes the wrong CPU for busy is disturbed every time. */
 static void test_busy_cpu_raises_cpu_and_emc(void)
 {
     if (cpu_count <= BUSY_CPU) {
         TEST_IGNORE_MESSAGE("needs 3 CPUs");
     }
-    setup_busy();
-    check_busy(0, false, false, "a task that computes");
-    check_busy(1u, true, false, "a task that yields");
-    check_busy(2u, false, true, "a computing task that is killed");
-    teardown_busy();
+    uint32_t tries = 0;
+    do {
+        disturbed = false;
+        setup_busy();
+        check_busy(0, false, false, "a task that computes");
+        check_busy(1u, true, false, "a task that yields");
+        check_busy(2u, false, true, "a computing task that is killed");
+        teardown_busy();
+    } while (disturbed && ++tries < 5u);
+    TEST_ASSERT_FALSE_MESSAGE(disturbed, "disturbed five times");
 }
 
 /* Real tasks and the idle loop's own count. A load of 60 % does not raise the

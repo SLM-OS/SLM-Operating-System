@@ -1,0 +1,16 @@
+2026-12-22T15:36:54Z
+ 07:36:54 up 0 min,  0 users,  load average: 0.87, 0.27, 0.09
+NV Power Mode: 25W
+1
+inactive
+clk/gpc0clk/rate = 306000000
+clk/gpc0clk/pto_counter = 305995776
+clk/gpc0clk/state = 1
+clk/gpusysclk/rate = 306000000
+clk/emc/rate = 2133000000
+clk/emc/pto_counter = 2127511552
+adc/gpu_adc/uv = logic: 668750
+powergate/gpu/state = 1
+gpu devfreq nvhost_podgov min 306000000 max 918000000 cur 306000000; runtime active
+emc cap/lock 0
+gpu temp 51093

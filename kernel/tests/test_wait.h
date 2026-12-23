@@ -128,8 +128,8 @@ long long test_wait_us_between(uint64_t a, uint64_t b);
  * released exits without reporting or spinning when it finally runs; begin
  * counts only reports tagged with its own epoch.
  *
- * Platforms: tested by the ARM64 scheduler suite (QEMU virt, 4 CPUs) and
- * used on ARM64 and x86-64 by the not-running-CPU tests in
+ * Platforms: used by the scheduler and integration suites, which are built
+ * for ARM64 only, and on ARM64 and x86-64 by the not-running-CPU tests in
  * test_sched_lifecycle.c (#1692).
  */
 bool test_cpu_fence_begin(const char *what, uint64_t timeout_us,
