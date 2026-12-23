@@ -167,6 +167,14 @@ class Workflow(unittest.TestCase):
                                       'test_el0_loop_killed_while_queued,'
                                       'test_el0_registers_kept_when_preempted"'],
             "qemu-test-X86_64": ['"PLATFORM=X86_64"']})
+        # What STEAL_RACES=ON runs: the four race tests, and the forced tick
+        # of #1515, which no other job forces.
+        with open(os.path.join(ROOT, "Makefile")) as f:
+            races = re.search(r"(?m)^STEAL_RACE_TESTS := (\S+)$", f.read())
+        self.assertEqual(races[1].split(","), [
+            "test_steal_aba_recycled_slot", "test_steal_midswitch_outgoing_task",
+            "test_pi_mutex_waiter_steal", "test_task_current_migration",
+            "test_stress_mixed_priorities"])
         x86 = dict(entries)["qemu-test-X86_64"]
         self.assertIn("qemu: qemu-system-x86_64\n", x86)
         pkgs = re.search(r"packages: (.*)\n", x86)[1].split()

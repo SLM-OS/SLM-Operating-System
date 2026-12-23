@@ -113,8 +113,8 @@ commit `af7d7d1a`, with the clock governor of
   the default remote shell on the Pi 5 and the Jetson is an unauthenticated
   telnet server. User/kernel separation is planned
   ([#29](https://github.com/SLM-OS/SLM-Operating-System/issues/29)); a
-  [proposed design](docs/adr/0019-user-mode-isolation.md) exists and no part of
-  it is built.
+  [design in six stages](docs/adr/0019-user-mode-isolation.md) is accepted and no
+  stage of it has shipped.
 - **Platform gaps.** The Jetson has no persistent file storage (models are read
   from the boot partition at boot). On the Pi 5, Qwen2.5-1.5B does not fit the
   model pool and Ethernet collapses under bulk traffic

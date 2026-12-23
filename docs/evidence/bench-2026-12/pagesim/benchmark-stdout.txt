@@ -1,5 +1,5 @@
-  Loaded XGBoost model: /home/john/projects/slm-os-page-sim/data/models/xgb_model.json
-  Loaded MLP model: /home/john/projects/slm-os-page-sim/data/models/mlp_model.pt
+  Loaded XGBoost model: ~/projects/slm-os-page-sim/data/models/xgb_model.json
+  Loaded MLP model: ~/projects/slm-os-page-sim/data/models/mlp_model.pt
   Created CACHEUS selector with 5 experts
 
 Running benchmarks (8 policies x 8 scenarios x 5 seeds = 320 runs)...

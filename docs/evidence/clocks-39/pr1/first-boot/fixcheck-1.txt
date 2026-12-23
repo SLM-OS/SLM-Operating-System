@@ -2,7 +2,7 @@
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946300.15
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946300.15
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a memory management technique that allows an operating system to give each process its own private address space, even when the physical memory is limited. This technique is used to improve the performance of computer systems by allowing the system to use virtual memory, which is a combination of physical and virtual memory.
 When a program touches a page that is not currently resident in physical memory, the hardware and the kernel take the following steps:
@@ -14,7 +14,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946304.82
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946304.82
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a feature of modern operating systems that allows them to efficiently manage memory usage by storing programs and data on external storage devices, such as hard disks or solid-state drives. Virtual memory allows an operating system to give every process its own private address space, which means that each process has its own set of virtual addresses that it can use to access memory. This allows the operating system to manage memory more effectively by allocating and deallocating memory as needed.
 When a program touches a page that is not currently resident in physical memory, the operating system performs the following actions in hardware and in the kernel:
@@ -25,7 +25,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946309.48
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946309.48
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a memory management technique used by operating systems to manage memory by using a combination of physical and virtual memory. It allows an operating system to give every process its own private address space, which means that each process has its own set of virtual memory addresses that it can use to access its own data.
 
@@ -38,7 +38,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946314.14
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946314.14
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a system that allows an operating system to give every process its own private address space, which is a region of virtual memory that is used by that process. This is accomplished by using a combination of hardware and software.
 
@@ -49,7 +49,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946318.80
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946318.80
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. In virtual memory, the operating system creates a virtual address space for each process, which is a contiguous block of virtual memory addresses. The virtual address space is the address space that the process sees and uses, and it is different from the physical memory addresses that the process can actually use.
 When a program touches a page that is not currently resident in physical memory, the operating system performs a page fault. A page fault is an error condition that occurs when a program tries to access a page of virtual memory that is not currently present in
@@ -59,7 +59,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946323.46
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946323.46
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a technique that allows an operating system to give every process its own private address space, even if the process is running on a machine with limited physical memory. This is achieved by the operating system dividing the available physical memory into a set of pages, each containing a fixed number of bytes, and then mapping each page to a unique virtual address. The virtual address is an address that is used by the program itself, while the physical address is the actual address in the physical memory where the page is stored.
 
@@ -83,7 +83,7 @@ slmos>
 slm reset 0
 Reset session 0
 slmos> 
-=== @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946328.13
+=== @prompt:~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:128 1797946328.13
 slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space, even if the physical memory is limited. The virtual memory technique works by mapping the logical address space of the process to a physical address space that consists of multiple physical pages. This allows the operating system to use a larger amount of physical memory than is available to the process.
 

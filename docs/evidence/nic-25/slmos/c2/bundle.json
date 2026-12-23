@@ -50,10 +50,10 @@
  },
  "mac_address": {
   "samples": [
-   "3c:6d:66:b5:49:08"
+   "<mac>"
   ],
   "unit": "MAC0/MAC4",
-  "value": "3c:6d:66:b5:49:08"
+  "value": "<mac>"
  },
  "notes": {
   "cpu_per_byte": "TCP DUT-TX 940.6 Mbit/s at 30.8 % of one CPU, DUT-RX 941.5 Mbit/s at 77.7 % (iperf3 remote_total: scheduler running ticks over all CPUs, net_pump polling included); Linux 931.4 at 3.1 % and 941.4 at 21.6 % (iperf3 process time only, TSO/SG on)",
