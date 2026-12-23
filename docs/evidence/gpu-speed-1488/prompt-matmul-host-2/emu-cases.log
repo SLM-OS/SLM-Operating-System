@@ -1,0 +1,459 @@
+mm_bs16_emu_test: slm_mm_bs16.cu
+  bs       q4k K 512 N 1 B 64 nw 8 plain bias f32         max_err 3.50e-07 (1.9e-07 of rms, 0.0e+00 of its row's) at b 36 n 0, 0 over: PASS
+  bs16     q4k K 512 N 1 B 64 nw 8 plain bias f32         max_err 2.14e-07 (1.2e-07 of rms, 0.0e+00 of its row's) at b 9 n 0, 0 over: PASS
+  bs16/S   q4k K 512 N 1 B 64 nw 8 plain bias f32         max_err 2.14e-07 (1.2e-07 of rms, 0.0e+00 of its row's) at b 9 n 0, 0 over: PASS
+  bs16/R   q4k K 512 N 1 B 64 nw 8 plain bias f32         max_err 2.14e-07 (1.2e-07 of rms, 0.0e+00 of its row's) at b 9 n 0, 0 over: PASS
+  bs16/E   q4k K 512 N 1 B 64 nw 8 plain bias f32         max_err 2.14e-07 (1.2e-07 of rms, 0.0e+00 of its row's) at b 9 n 0, 0 over: PASS
+  bs16/SE  q4k K 512 N 1 B 64 nw 8 plain bias f32         max_err 2.14e-07 (1.2e-07 of rms, 0.0e+00 of its row's) at b 9 n 0, 0 over: PASS
+  bs16/RE  q4k K 512 N 1 B 64 nw 8 plain bias f32         max_err 2.14e-07 (1.2e-07 of rms, 0.0e+00 of its row's) at b 9 n 0, 0 over: PASS
+  bs       q4k K 512 N 7 B 64 nw 8 plain bias f32         max_err 3.28e-07 (2.8e-07 of rms, 0.0e+00 of its row's) at b 23 n 0, 0 over: PASS
+  bs16     q4k K 512 N 7 B 64 nw 8 plain bias f32         max_err 2.99e-07 (2.6e-07 of rms, 0.0e+00 of its row's) at b 17 n 0, 0 over: PASS
+  bs16/S   q4k K 512 N 7 B 64 nw 8 plain bias f32         max_err 2.99e-07 (2.6e-07 of rms, 0.0e+00 of its row's) at b 17 n 0, 0 over: PASS
+  bs16/R   q4k K 512 N 7 B 64 nw 8 plain bias f32         max_err 2.99e-07 (2.6e-07 of rms, 0.0e+00 of its row's) at b 17 n 0, 0 over: PASS
+  bs16/E   q4k K 512 N 7 B 64 nw 8 plain bias f32         max_err 2.99e-07 (2.6e-07 of rms, 0.0e+00 of its row's) at b 17 n 0, 0 over: PASS
+  bs16/SE  q4k K 512 N 7 B 64 nw 8 plain bias f32         max_err 2.99e-07 (2.6e-07 of rms, 0.0e+00 of its row's) at b 17 n 0, 0 over: PASS
+  bs16/RE  q4k K 512 N 7 B 64 nw 8 plain bias f32         max_err 2.99e-07 (2.6e-07 of rms, 0.0e+00 of its row's) at b 17 n 0, 0 over: PASS
+  bs       q4k K 768 N 8 B 41 nw 8 plain f32              max_err 3.68e-07 (6.5e-07 of rms, 0.0e+00 of its row's) at b 28 n 3, 0 over: PASS
+  bs16     q4k K 768 N 8 B 41 nw 8 plain f32              max_err 3.23e-07 (5.7e-07 of rms, 0.0e+00 of its row's) at b 34 n 2, 0 over: PASS
+  bs16/S   q4k K 768 N 8 B 41 nw 8 plain f32              max_err 3.23e-07 (5.7e-07 of rms, 0.0e+00 of its row's) at b 34 n 2, 0 over: PASS
+  bs16/R   q4k K 768 N 8 B 41 nw 8 plain f32              max_err 3.23e-07 (5.7e-07 of rms, 0.0e+00 of its row's) at b 34 n 2, 0 over: PASS
+  bs16/E   q4k K 768 N 8 B 41 nw 8 plain f32              max_err 3.23e-07 (5.7e-07 of rms, 0.0e+00 of its row's) at b 34 n 2, 0 over: PASS
+  bs16/SE  q4k K 768 N 8 B 41 nw 8 plain f32              max_err 3.23e-07 (5.7e-07 of rms, 0.0e+00 of its row's) at b 34 n 2, 0 over: PASS
+  bs16/RE  q4k K 768 N 8 B 41 nw 8 plain f32              max_err 3.23e-07 (5.7e-07 of rms, 0.0e+00 of its row's) at b 34 n 2, 0 over: PASS
+  bs       q4k K 256 N 9 B 64 nw 8 plain bias f16         max_err 8.86e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 33 n 6, 0 over: PASS
+  bs16     q4k K 256 N 9 B 64 nw 8 plain bias f16         max_err 8.86e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 33 n 6, 0 over: PASS
+  bs16/S   q4k K 256 N 9 B 64 nw 8 plain bias f16         max_err 8.86e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 33 n 6, 0 over: PASS
+  bs16/R   q4k K 256 N 9 B 64 nw 8 plain bias f16         max_err 8.86e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 33 n 6, 0 over: PASS
+  bs16/E   q4k K 256 N 9 B 64 nw 8 plain bias f16         max_err 8.86e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 33 n 6, 0 over: PASS
+  bs16/SE  q4k K 256 N 9 B 64 nw 8 plain bias f16         max_err 8.86e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 33 n 6, 0 over: PASS
+  bs16/RE  q4k K 256 N 9 B 64 nw 8 plain bias f16         max_err 8.86e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 33 n 6, 0 over: PASS
+  bs       q4k K 256 N 15 B 64 nw 8 plain bias f16        max_err 8.80e-04 (7.8e-04 of rms, 0.0e+00 of its row's) at b 47 n 5, 0 over: PASS
+  bs16     q4k K 256 N 15 B 64 nw 8 plain bias f16        max_err 8.80e-04 (7.8e-04 of rms, 0.0e+00 of its row's) at b 47 n 5, 0 over: PASS
+  bs16/S   q4k K 256 N 15 B 64 nw 8 plain bias f16        max_err 8.80e-04 (7.8e-04 of rms, 0.0e+00 of its row's) at b 47 n 5, 0 over: PASS
+  bs16/R   q4k K 256 N 15 B 64 nw 8 plain bias f16        max_err 8.80e-04 (7.8e-04 of rms, 0.0e+00 of its row's) at b 47 n 5, 0 over: PASS
+  bs16/E   q4k K 256 N 15 B 64 nw 8 plain bias f16        max_err 8.80e-04 (7.8e-04 of rms, 0.0e+00 of its row's) at b 47 n 5, 0 over: PASS
+  bs16/SE  q4k K 256 N 15 B 64 nw 8 plain bias f16        max_err 8.80e-04 (7.8e-04 of rms, 0.0e+00 of its row's) at b 47 n 5, 0 over: PASS
+  bs16/RE  q4k K 256 N 15 B 64 nw 8 plain bias f16        max_err 8.80e-04 (7.8e-04 of rms, 0.0e+00 of its row's) at b 47 n 5, 0 over: PASS
+  bs       q4k K 512 N 16 B 41 nw 8 plain f32             max_err 2.16e-07 (5.1e-07 of rms, 0.0e+00 of its row's) at b 20 n 3, 0 over: PASS
+  bs16     q4k K 512 N 16 B 41 nw 8 plain f32             max_err 1.60e-07 (3.8e-07 of rms, 0.0e+00 of its row's) at b 40 n 6, 0 over: PASS
+  bs16/S   q4k K 512 N 16 B 41 nw 8 plain f32             max_err 1.60e-07 (3.8e-07 of rms, 0.0e+00 of its row's) at b 40 n 6, 0 over: PASS
+  bs16/R   q4k K 512 N 16 B 41 nw 8 plain f32             max_err 1.60e-07 (3.8e-07 of rms, 0.0e+00 of its row's) at b 40 n 6, 0 over: PASS
+  bs16/E   q4k K 512 N 16 B 41 nw 8 plain f32             max_err 1.60e-07 (3.8e-07 of rms, 0.0e+00 of its row's) at b 40 n 6, 0 over: PASS
+  bs16/SE  q4k K 512 N 16 B 41 nw 8 plain f32             max_err 1.60e-07 (3.8e-07 of rms, 0.0e+00 of its row's) at b 40 n 6, 0 over: PASS
+  bs16/RE  q4k K 512 N 16 B 41 nw 8 plain f32             max_err 1.60e-07 (3.8e-07 of rms, 0.0e+00 of its row's) at b 40 n 6, 0 over: PASS
+  bs       q4k K 768 N 17 B 64 nw 8 plain bias f32        max_err 6.31e-07 (5.2e-07 of rms, 0.0e+00 of its row's) at b 11 n 11, 0 over: PASS
+  bs16     q4k K 768 N 17 B 64 nw 8 plain bias f32        max_err 5.05e-07 (4.1e-07 of rms, 0.0e+00 of its row's) at b 56 n 15, 0 over: PASS
+  bs16/S   q4k K 768 N 17 B 64 nw 8 plain bias f32        max_err 5.05e-07 (4.1e-07 of rms, 0.0e+00 of its row's) at b 56 n 15, 0 over: PASS
+  bs16/R   q4k K 768 N 17 B 64 nw 8 plain bias f32        max_err 5.05e-07 (4.1e-07 of rms, 0.0e+00 of its row's) at b 56 n 15, 0 over: PASS
+  bs16/E   q4k K 768 N 17 B 64 nw 8 plain bias f32        max_err 5.05e-07 (4.1e-07 of rms, 0.0e+00 of its row's) at b 56 n 15, 0 over: PASS
+  bs16/SE  q4k K 768 N 17 B 64 nw 8 plain bias f32        max_err 5.05e-07 (4.1e-07 of rms, 0.0e+00 of its row's) at b 56 n 15, 0 over: PASS
+  bs16/RE  q4k K 768 N 17 B 64 nw 8 plain bias f32        max_err 5.05e-07 (4.1e-07 of rms, 0.0e+00 of its row's) at b 56 n 15, 0 over: PASS
+  bs       q4k K 512 N 31 B 64 nw 8 plain bias f32        max_err 3.98e-07 (3.1e-07 of rms, 0.0e+00 of its row's) at b 40 n 6, 0 over: PASS
+  bs16     q4k K 512 N 31 B 64 nw 8 plain bias f32        max_err 2.69e-07 (2.1e-07 of rms, 0.0e+00 of its row's) at b 2 n 5, 0 over: PASS
+  bs16/S   q4k K 512 N 31 B 64 nw 8 plain bias f32        max_err 2.69e-07 (2.1e-07 of rms, 0.0e+00 of its row's) at b 2 n 5, 0 over: PASS
+  bs16/R   q4k K 512 N 31 B 64 nw 8 plain bias f32        max_err 2.69e-07 (2.1e-07 of rms, 0.0e+00 of its row's) at b 2 n 5, 0 over: PASS
+  bs16/E   q4k K 512 N 31 B 64 nw 8 plain bias f32        max_err 2.69e-07 (2.1e-07 of rms, 0.0e+00 of its row's) at b 2 n 5, 0 over: PASS
+  bs16/SE  q4k K 512 N 31 B 64 nw 8 plain bias f32        max_err 2.69e-07 (2.1e-07 of rms, 0.0e+00 of its row's) at b 2 n 5, 0 over: PASS
+  bs16/RE  q4k K 512 N 31 B 64 nw 8 plain bias f32        max_err 2.69e-07 (2.1e-07 of rms, 0.0e+00 of its row's) at b 2 n 5, 0 over: PASS
+  bs       q4k K 256 N 63 B 64 nw 8 plain bias f16        max_err 9.75e-04 (7.7e-04 of rms, 8.0e-04 of its row's) at b 2 n 18, 0 over: PASS
+  bs16     q4k K 256 N 63 B 64 nw 8 plain bias f16        max_err 9.75e-04 (7.7e-04 of rms, 8.0e-04 of its row's) at b 2 n 18, 0 over: PASS
+  bs16/S   q4k K 256 N 63 B 64 nw 8 plain bias f16        max_err 9.75e-04 (7.7e-04 of rms, 8.0e-04 of its row's) at b 2 n 18, 0 over: PASS
+  bs16/R   q4k K 256 N 63 B 64 nw 8 plain bias f16        max_err 9.75e-04 (7.7e-04 of rms, 8.0e-04 of its row's) at b 2 n 18, 0 over: PASS
+  bs16/E   q4k K 256 N 63 B 64 nw 8 plain bias f16        max_err 9.75e-04 (7.7e-04 of rms, 8.0e-04 of its row's) at b 2 n 18, 0 over: PASS
+  bs16/SE  q4k K 256 N 63 B 64 nw 8 plain bias f16        max_err 9.75e-04 (7.7e-04 of rms, 8.0e-04 of its row's) at b 2 n 18, 0 over: PASS
+  bs16/RE  q4k K 256 N 63 B 64 nw 8 plain bias f16        max_err 9.75e-04 (7.7e-04 of rms, 8.0e-04 of its row's) at b 2 n 18, 0 over: PASS
+  bs       q4k K 512 N 64 B 41 nw 8 plain f32             max_err 2.77e-07 (6.0e-07 of rms, 7.3e-07 of its row's) at b 2 n 49, 0 over: PASS
+  bs16     q4k K 512 N 64 B 41 nw 8 plain f32             max_err 2.37e-07 (5.2e-07 of rms, 5.9e-07 of its row's) at b 3 n 51, 0 over: PASS
+  bs16/S   q4k K 512 N 64 B 41 nw 8 plain f32             max_err 2.37e-07 (5.2e-07 of rms, 5.9e-07 of its row's) at b 3 n 51, 0 over: PASS
+  bs16/R   q4k K 512 N 64 B 41 nw 8 plain f32             max_err 2.37e-07 (5.2e-07 of rms, 5.9e-07 of its row's) at b 3 n 51, 0 over: PASS
+  bs16/E   q4k K 512 N 64 B 41 nw 8 plain f32             max_err 2.37e-07 (5.2e-07 of rms, 5.9e-07 of its row's) at b 3 n 51, 0 over: PASS
+  bs16/SE  q4k K 512 N 64 B 41 nw 8 plain f32             max_err 2.37e-07 (5.2e-07 of rms, 5.9e-07 of its row's) at b 3 n 51, 0 over: PASS
+  bs16/RE  q4k K 512 N 64 B 41 nw 8 plain f32             max_err 2.37e-07 (5.2e-07 of rms, 5.9e-07 of its row's) at b 3 n 51, 0 over: PASS
+  bs       q4k K 768 N 65 B 64 nw 8 plain bias f32        max_err 5.73e-07 (4.5e-07 of rms, 4.5e-07 of its row's) at b 9 n 64, 0 over: PASS
+  bs16     q4k K 768 N 65 B 64 nw 8 plain bias f32        max_err 4.77e-07 (3.7e-07 of rms, 3.4e-07 of its row's) at b 28 n 49, 0 over: PASS
+  bs16/S   q4k K 768 N 65 B 64 nw 8 plain bias f32        max_err 4.77e-07 (3.7e-07 of rms, 3.4e-07 of its row's) at b 28 n 49, 0 over: PASS
+  bs16/R   q4k K 768 N 65 B 64 nw 8 plain bias f32        max_err 4.77e-07 (3.7e-07 of rms, 3.4e-07 of its row's) at b 28 n 49, 0 over: PASS
+  bs16/E   q4k K 768 N 65 B 64 nw 8 plain bias f32        max_err 4.77e-07 (3.7e-07 of rms, 3.4e-07 of its row's) at b 28 n 49, 0 over: PASS
+  bs16/SE  q4k K 768 N 65 B 64 nw 8 plain bias f32        max_err 4.77e-07 (3.7e-07 of rms, 3.4e-07 of its row's) at b 28 n 49, 0 over: PASS
+  bs16/RE  q4k K 768 N 65 B 64 nw 8 plain bias f32        max_err 4.77e-07 (3.7e-07 of rms, 3.4e-07 of its row's) at b 28 n 49, 0 over: PASS
+  bs       q4k K 512 N 130 B 41 nw 8 plain f32            max_err 4.70e-07 (9.7e-07 of rms, 9.6e-07 of its row's) at b 7 n 79, 0 over: PASS
+  bs16     q4k K 512 N 130 B 41 nw 8 plain f32            max_err 3.17e-07 (6.5e-07 of rms, 6.7e-07 of its row's) at b 13 n 114, 0 over: PASS
+  bs16/S   q4k K 512 N 130 B 41 nw 8 plain f32            max_err 3.17e-07 (6.5e-07 of rms, 6.7e-07 of its row's) at b 13 n 114, 0 over: PASS
+  bs16/R   q4k K 512 N 130 B 41 nw 8 plain f32            max_err 3.17e-07 (6.5e-07 of rms, 6.7e-07 of its row's) at b 13 n 114, 0 over: PASS
+  bs16/E   q4k K 512 N 130 B 41 nw 8 plain f32            max_err 3.17e-07 (6.5e-07 of rms, 6.7e-07 of its row's) at b 13 n 114, 0 over: PASS
+  bs16/SE  q4k K 512 N 130 B 41 nw 8 plain f32            max_err 3.17e-07 (6.5e-07 of rms, 6.7e-07 of its row's) at b 13 n 114, 0 over: PASS
+  bs16/RE  q4k K 512 N 130 B 41 nw 8 plain f32            max_err 3.17e-07 (6.5e-07 of rms, 6.7e-07 of its row's) at b 13 n 114, 0 over: PASS
+  bs       q4k K 768 N 40 B 9 nw 8 plain f32              max_err 4.91e-07 (7.5e-07 of rms, 7.2e-07 of its row's) at b 0 n 32, 0 over: PASS
+  bs16     q4k K 768 N 40 B 9 nw 8 plain f32              max_err 2.49e-07 (3.8e-07 of rms, 4.1e-07 of its row's) at b 8 n 30, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 9 nw 8 plain f32              max_err 2.49e-07 (3.8e-07 of rms, 4.1e-07 of its row's) at b 8 n 30, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 9 nw 8 plain f32              max_err 2.49e-07 (3.8e-07 of rms, 4.1e-07 of its row's) at b 8 n 30, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 9 nw 8 plain f32              max_err 2.49e-07 (3.8e-07 of rms, 4.1e-07 of its row's) at b 8 n 30, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 9 nw 8 plain f32              max_err 2.49e-07 (3.8e-07 of rms, 4.1e-07 of its row's) at b 8 n 30, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 9 nw 8 plain f32              max_err 2.49e-07 (3.8e-07 of rms, 4.1e-07 of its row's) at b 8 n 30, 0 over: PASS
+  bs       q4k K 768 N 40 B 16 nw 8 plain f32             max_err 4.75e-07 (8.1e-07 of rms, 1.0e-06 of its row's) at b 6 n 15, 0 over: PASS
+  bs16     q4k K 768 N 40 B 16 nw 8 plain f32             max_err 2.91e-07 (5.0e-07 of rms, 4.8e-07 of its row's) at b 15 n 4, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 16 nw 8 plain f32             max_err 2.91e-07 (5.0e-07 of rms, 4.8e-07 of its row's) at b 15 n 4, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 16 nw 8 plain f32             max_err 2.91e-07 (5.0e-07 of rms, 4.8e-07 of its row's) at b 15 n 4, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 16 nw 8 plain f32             max_err 2.91e-07 (5.0e-07 of rms, 4.8e-07 of its row's) at b 15 n 4, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 16 nw 8 plain f32             max_err 2.91e-07 (5.0e-07 of rms, 4.8e-07 of its row's) at b 15 n 4, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 16 nw 8 plain f32             max_err 2.91e-07 (5.0e-07 of rms, 4.8e-07 of its row's) at b 15 n 4, 0 over: PASS
+  bs       q4k K 768 N 40 B 17 nw 8 plain f32             max_err 4.31e-07 (6.3e-07 of rms, 5.1e-07 of its row's) at b 0 n 4, 0 over: PASS
+  bs16     q4k K 768 N 40 B 17 nw 8 plain f32             max_err 4.22e-07 (6.1e-07 of rms, 5.1e-07 of its row's) at b 0 n 19, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 17 nw 8 plain f32             max_err 4.22e-07 (6.1e-07 of rms, 5.1e-07 of its row's) at b 0 n 19, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 17 nw 8 plain f32             max_err 4.22e-07 (6.1e-07 of rms, 5.1e-07 of its row's) at b 0 n 19, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 17 nw 8 plain f32             max_err 4.22e-07 (6.1e-07 of rms, 5.1e-07 of its row's) at b 0 n 19, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 17 nw 8 plain f32             max_err 4.22e-07 (6.1e-07 of rms, 5.1e-07 of its row's) at b 0 n 19, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 17 nw 8 plain f32             max_err 4.22e-07 (6.1e-07 of rms, 5.1e-07 of its row's) at b 0 n 19, 0 over: PASS
+  bs       q4k K 768 N 40 B 31 nw 8 plain f32             max_err 4.48e-07 (7.8e-07 of rms, 7.3e-07 of its row's) at b 24 n 36, 0 over: PASS
+  bs16     q4k K 768 N 40 B 31 nw 8 plain f32             max_err 4.37e-07 (7.6e-07 of rms, 7.3e-07 of its row's) at b 8 n 7, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 31 nw 8 plain f32             max_err 4.37e-07 (7.6e-07 of rms, 7.3e-07 of its row's) at b 8 n 7, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 31 nw 8 plain f32             max_err 4.37e-07 (7.6e-07 of rms, 7.3e-07 of its row's) at b 8 n 7, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 31 nw 8 plain f32             max_err 4.37e-07 (7.6e-07 of rms, 7.3e-07 of its row's) at b 8 n 7, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 31 nw 8 plain f32             max_err 4.37e-07 (7.6e-07 of rms, 7.3e-07 of its row's) at b 8 n 7, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 31 nw 8 plain f32             max_err 4.37e-07 (7.6e-07 of rms, 7.3e-07 of its row's) at b 8 n 7, 0 over: PASS
+  bs       q4k K 768 N 40 B 32 nw 8 plain f32             max_err 5.44e-07 (8.5e-07 of rms, 1.0e-06 of its row's) at b 11 n 10, 0 over: PASS
+  bs16     q4k K 768 N 40 B 32 nw 8 plain f32             max_err 3.48e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 29 n 28, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 32 nw 8 plain f32             max_err 3.48e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 29 n 28, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 32 nw 8 plain f32             max_err 3.48e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 29 n 28, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 32 nw 8 plain f32             max_err 3.48e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 29 n 28, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 32 nw 8 plain f32             max_err 3.48e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 29 n 28, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 32 nw 8 plain f32             max_err 3.48e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 29 n 28, 0 over: PASS
+  bs       q4k K 768 N 40 B 33 nw 8 plain f32             max_err 6.70e-07 (1.1e-06 of rms, 9.6e-07 of its row's) at b 2 n 24, 0 over: PASS
+  bs16     q4k K 768 N 40 B 33 nw 8 plain f32             max_err 3.21e-07 (5.2e-07 of rms, 5.8e-07 of its row's) at b 6 n 16, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 33 nw 8 plain f32             max_err 3.21e-07 (5.2e-07 of rms, 5.8e-07 of its row's) at b 6 n 16, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 33 nw 8 plain f32             max_err 3.21e-07 (5.2e-07 of rms, 5.8e-07 of its row's) at b 6 n 16, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 33 nw 8 plain f32             max_err 3.21e-07 (5.2e-07 of rms, 5.8e-07 of its row's) at b 6 n 16, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 33 nw 8 plain f32             max_err 3.21e-07 (5.2e-07 of rms, 5.8e-07 of its row's) at b 6 n 16, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 33 nw 8 plain f32             max_err 3.21e-07 (5.2e-07 of rms, 5.8e-07 of its row's) at b 6 n 16, 0 over: PASS
+  bs       q4k K 768 N 40 B 47 nw 8 plain f32             max_err 5.30e-07 (9.2e-07 of rms, 1.1e-06 of its row's) at b 17 n 31, 0 over: PASS
+  bs16     q4k K 768 N 40 B 47 nw 8 plain f32             max_err 3.91e-07 (6.8e-07 of rms, 7.2e-07 of its row's) at b 21 n 22, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 47 nw 8 plain f32             max_err 3.91e-07 (6.8e-07 of rms, 7.2e-07 of its row's) at b 21 n 22, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 47 nw 8 plain f32             max_err 3.91e-07 (6.8e-07 of rms, 7.2e-07 of its row's) at b 21 n 22, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 47 nw 8 plain f32             max_err 3.91e-07 (6.8e-07 of rms, 7.2e-07 of its row's) at b 21 n 22, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 47 nw 8 plain f32             max_err 3.91e-07 (6.8e-07 of rms, 7.2e-07 of its row's) at b 21 n 22, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 47 nw 8 plain f32             max_err 3.91e-07 (6.8e-07 of rms, 7.2e-07 of its row's) at b 21 n 22, 0 over: PASS
+  bs       q4k K 768 N 40 B 48 nw 8 plain f32             max_err 6.22e-07 (9.4e-07 of rms, 8.4e-07 of its row's) at b 28 n 37, 0 over: PASS
+  bs16     q4k K 768 N 40 B 48 nw 8 plain f32             max_err 3.83e-07 (5.8e-07 of rms, 5.3e-07 of its row's) at b 40 n 39, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 48 nw 8 plain f32             max_err 3.83e-07 (5.8e-07 of rms, 5.3e-07 of its row's) at b 40 n 39, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 48 nw 8 plain f32             max_err 3.83e-07 (5.8e-07 of rms, 5.3e-07 of its row's) at b 40 n 39, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 48 nw 8 plain f32             max_err 3.83e-07 (5.8e-07 of rms, 5.3e-07 of its row's) at b 40 n 39, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 48 nw 8 plain f32             max_err 3.83e-07 (5.8e-07 of rms, 5.3e-07 of its row's) at b 40 n 39, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 48 nw 8 plain f32             max_err 3.83e-07 (5.8e-07 of rms, 5.3e-07 of its row's) at b 40 n 39, 0 over: PASS
+  bs       q4k K 768 N 40 B 49 nw 8 plain f32             max_err 5.73e-07 (9.1e-07 of rms, 7.7e-07 of its row's) at b 11 n 33, 0 over: PASS
+  bs16     q4k K 768 N 40 B 49 nw 8 plain f32             max_err 3.28e-07 (5.2e-07 of rms, 5.6e-07 of its row's) at b 34 n 1, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 49 nw 8 plain f32             max_err 3.28e-07 (5.2e-07 of rms, 5.6e-07 of its row's) at b 34 n 1, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 49 nw 8 plain f32             max_err 3.28e-07 (5.2e-07 of rms, 5.6e-07 of its row's) at b 34 n 1, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 49 nw 8 plain f32             max_err 3.28e-07 (5.2e-07 of rms, 5.6e-07 of its row's) at b 34 n 1, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 49 nw 8 plain f32             max_err 3.28e-07 (5.2e-07 of rms, 5.6e-07 of its row's) at b 34 n 1, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 49 nw 8 plain f32             max_err 3.28e-07 (5.2e-07 of rms, 5.6e-07 of its row's) at b 34 n 1, 0 over: PASS
+  bs       q4k K 768 N 40 B 63 nw 8 plain f32             max_err 5.11e-07 (8.9e-07 of rms, 1.0e-06 of its row's) at b 59 n 32, 0 over: PASS
+  bs16     q4k K 768 N 40 B 63 nw 8 plain f32             max_err 3.13e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 13 n 25, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 63 nw 8 plain f32             max_err 3.13e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 13 n 25, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 63 nw 8 plain f32             max_err 3.13e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 13 n 25, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 63 nw 8 plain f32             max_err 3.13e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 13 n 25, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 63 nw 8 plain f32             max_err 3.13e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 13 n 25, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 63 nw 8 plain f32             max_err 3.13e-07 (5.5e-07 of rms, 5.6e-07 of its row's) at b 13 n 25, 0 over: PASS
+  bs       q4k K 768 N 40 B 64 nw 8 plain f32             max_err 5.71e-07 (9.3e-07 of rms, 8.6e-07 of its row's) at b 59 n 7, 0 over: PASS
+  bs16     q4k K 768 N 40 B 64 nw 8 plain f32             max_err 3.98e-07 (6.5e-07 of rms, 5.4e-07 of its row's) at b 11 n 39, 0 over: PASS
+  bs16/S   q4k K 768 N 40 B 64 nw 8 plain f32             max_err 3.98e-07 (6.5e-07 of rms, 5.4e-07 of its row's) at b 11 n 39, 0 over: PASS
+  bs16/R   q4k K 768 N 40 B 64 nw 8 plain f32             max_err 3.98e-07 (6.5e-07 of rms, 5.4e-07 of its row's) at b 11 n 39, 0 over: PASS
+  bs16/E   q4k K 768 N 40 B 64 nw 8 plain f32             max_err 3.98e-07 (6.5e-07 of rms, 5.4e-07 of its row's) at b 11 n 39, 0 over: PASS
+  bs16/SE  q4k K 768 N 40 B 64 nw 8 plain f32             max_err 3.98e-07 (6.5e-07 of rms, 5.4e-07 of its row's) at b 11 n 39, 0 over: PASS
+  bs16/RE  q4k K 768 N 40 B 64 nw 8 plain f32             max_err 3.98e-07 (6.5e-07 of rms, 5.4e-07 of its row's) at b 11 n 39, 0 over: PASS
+  bs       q4k K 1536 N 64 B 64 nw 8 mean f32             max_err 3.66e-05 (1.1e-06 of rms, 1.3e-06 of its row's) at b 24 n 0, 0 over: PASS
+  bs16     q4k K 1536 N 64 B 64 nw 8 mean f32             max_err 3.70e-05 (1.1e-06 of rms, 8.8e-07 of its row's) at b 55 n 37, 0 over: PASS
+  bs16/S   q4k K 1536 N 64 B 64 nw 8 mean f32             max_err 3.70e-05 (1.1e-06 of rms, 8.8e-07 of its row's) at b 55 n 37, 0 over: PASS
+  bs16/R   q4k K 1536 N 64 B 64 nw 8 mean f32             max_err 3.70e-05 (1.1e-06 of rms, 8.8e-07 of its row's) at b 55 n 37, 0 over: PASS
+  bs16/E   q4k K 1536 N 64 B 64 nw 8 mean f32             max_err 3.70e-05 (1.1e-06 of rms, 8.8e-07 of its row's) at b 55 n 37, 0 over: PASS
+  bs16/SE  q4k K 1536 N 64 B 64 nw 8 mean f32             max_err 3.70e-05 (1.1e-06 of rms, 8.8e-07 of its row's) at b 55 n 37, 0 over: PASS
+  bs16/RE  q4k K 1536 N 64 B 64 nw 8 mean f32             max_err 3.70e-05 (1.1e-06 of rms, 8.8e-07 of its row's) at b 55 n 37, 0 over: PASS
+  bs       q4k K 1536 N 64 B 64 nw 8 spike f32            max_err 8.97e-04 (1.4e-06 of rms, 1.3e-06 of its row's) at b 36 n 28, 0 over: PASS
+  bs16     q4k K 1536 N 64 B 64 nw 8 spike f32            max_err 9.04e-04 (1.4e-06 of rms, 1.1e-06 of its row's) at b 4 n 4, 0 over: PASS
+  bs16/S   q4k K 1536 N 64 B 64 nw 8 spike f32            max_err 9.04e-04 (1.4e-06 of rms, 1.1e-06 of its row's) at b 4 n 4, 0 over: PASS
+  bs16/R   q4k K 1536 N 64 B 64 nw 8 spike f32            max_err 9.04e-04 (1.4e-06 of rms, 1.1e-06 of its row's) at b 4 n 4, 0 over: PASS
+  bs16/E   q4k K 1536 N 64 B 64 nw 8 spike f32            max_err 9.04e-04 (1.4e-06 of rms, 1.1e-06 of its row's) at b 4 n 4, 0 over: PASS
+  bs16/SE  q4k K 1536 N 64 B 64 nw 8 spike f32            max_err 9.04e-04 (1.4e-06 of rms, 1.1e-06 of its row's) at b 4 n 4, 0 over: PASS
+  bs16/RE  q4k K 1536 N 64 B 64 nw 8 spike f32            max_err 9.04e-04 (1.4e-06 of rms, 1.1e-06 of its row's) at b 4 n 4, 0 over: PASS
+  bs       q4k K 768 N 64 B 64 nw 8 6e-4 f32              max_err 1.61e-10 (9.1e-07 of rms, 9.0e-07 of its row's) at b 51 n 32, 0 over: PASS
+  bs16     q4k K 768 N 64 B 64 nw 8 6e-4 f32              max_err 9.62e-11 (5.4e-07 of rms, 5.2e-07 of its row's) at b 13 n 45, 0 over: PASS
+  bs16/S   q4k K 768 N 64 B 64 nw 8 6e-4 f32              max_err 9.62e-11 (5.4e-07 of rms, 5.2e-07 of its row's) at b 13 n 45, 0 over: PASS
+  bs16/R   q4k K 768 N 64 B 64 nw 8 6e-4 f32              max_err 9.62e-11 (5.4e-07 of rms, 5.2e-07 of its row's) at b 13 n 45, 0 over: PASS
+  bs16/E   q4k K 768 N 64 B 64 nw 8 6e-4 f32              max_err 9.62e-11 (5.4e-07 of rms, 5.2e-07 of its row's) at b 13 n 45, 0 over: PASS
+  bs16/SE  q4k K 768 N 64 B 64 nw 8 6e-4 f32              max_err 9.62e-11 (5.4e-07 of rms, 5.2e-07 of its row's) at b 13 n 45, 0 over: PASS
+  bs16/RE  q4k K 768 N 64 B 64 nw 8 6e-4 f32              max_err 9.62e-11 (5.4e-07 of rms, 5.2e-07 of its row's) at b 13 n 45, 0 over: PASS
+  bs       q4k K 768 N 64 B 64 nw 8 2e-4 f32              max_err 5.57e-11 (9.4e-07 of rms, 8.0e-07 of its row's) at b 49 n 5, 0 over: PASS
+  bs16     q4k K 768 N 64 B 64 nw 8 2e-4 f32              max_err 4.12e-11 (6.9e-07 of rms, 5.9e-07 of its row's) at b 49 n 5, 0 over: PASS
+  bs16/S   q4k K 768 N 64 B 64 nw 8 2e-4 f32              max_err 4.12e-11 (6.9e-07 of rms, 5.9e-07 of its row's) at b 49 n 5, 0 over: PASS
+  bs16/R   q4k K 768 N 64 B 64 nw 8 2e-4 f32              max_err 4.12e-11 (6.9e-07 of rms, 5.9e-07 of its row's) at b 49 n 5, 0 over: PASS
+  bs16/E   q4k K 768 N 64 B 64 nw 8 2e-4 f32              max_err 4.12e-11 (6.9e-07 of rms, 5.9e-07 of its row's) at b 49 n 5, 0 over: PASS
+  bs16/SE  q4k K 768 N 64 B 64 nw 8 2e-4 f32              max_err 4.12e-11 (6.9e-07 of rms, 5.9e-07 of its row's) at b 49 n 5, 0 over: PASS
+  bs16/RE  q4k K 768 N 64 B 64 nw 8 2e-4 f32              max_err 4.12e-11 (6.9e-07 of rms, 5.9e-07 of its row's) at b 49 n 5, 0 over: PASS
+  bs       q4k K 768 N 64 B 64 nw 8 2e-5 f32              max_err 6.81e-12 (1.1e-06 of rms, 8.8e-07 of its row's) at b 29 n 35, 0 over: PASS
+  bs16     q4k K 768 N 64 B 64 nw 8 2e-5 f32              max_err 4.39e-12 (7.1e-07 of rms, 6.9e-07 of its row's) at b 28 n 42, 0 over: PASS
+  bs16/S   q4k K 768 N 64 B 64 nw 8 2e-5 f32              max_err 4.39e-12 (7.1e-07 of rms, 6.9e-07 of its row's) at b 28 n 42, 0 over: PASS
+  bs16/R   q4k K 768 N 64 B 64 nw 8 2e-5 f32              max_err 4.39e-12 (7.1e-07 of rms, 6.9e-07 of its row's) at b 28 n 42, 0 over: PASS
+  bs16/E   q4k K 768 N 64 B 64 nw 8 2e-5 f32              max_err 4.39e-12 (7.1e-07 of rms, 6.9e-07 of its row's) at b 28 n 42, 0 over: PASS
+  bs16/SE  q4k K 768 N 64 B 64 nw 8 2e-5 f32              max_err 4.39e-12 (7.1e-07 of rms, 6.9e-07 of its row's) at b 28 n 42, 0 over: PASS
+  bs16/RE  q4k K 768 N 64 B 64 nw 8 2e-5 f32              max_err 4.39e-12 (7.1e-07 of rms, 6.9e-07 of its row's) at b 28 n 42, 0 over: PASS
+  bs       q4k K 768 N 64 B 64 nw 8 pos f32               max_err 8.31e-10 (7.3e-07 of rms, 7.4e-07 of its row's) at b 32 n 22, 0 over: PASS
+  bs16     q4k K 768 N 64 B 64 nw 8 pos f32               max_err 6.95e-10 (6.1e-07 of rms, 5.9e-07 of its row's) at b 60 n 19, 0 over: PASS
+  bs16/S   q4k K 768 N 64 B 64 nw 8 pos f32               max_err 6.95e-10 (6.1e-07 of rms, 5.9e-07 of its row's) at b 60 n 19, 0 over: PASS
+  bs16/R   q4k K 768 N 64 B 64 nw 8 pos f32               max_err 6.95e-10 (6.1e-07 of rms, 5.9e-07 of its row's) at b 60 n 19, 0 over: PASS
+  bs16/E   q4k K 768 N 64 B 64 nw 8 pos f32               max_err 6.95e-10 (6.1e-07 of rms, 5.9e-07 of its row's) at b 60 n 19, 0 over: PASS
+  bs16/SE  q4k K 768 N 64 B 64 nw 8 pos f32               max_err 6.95e-10 (6.1e-07 of rms, 5.9e-07 of its row's) at b 60 n 19, 0 over: PASS
+  bs16/RE  q4k K 768 N 64 B 64 nw 8 pos f32               max_err 6.95e-10 (6.1e-07 of rms, 5.9e-07 of its row's) at b 60 n 19, 0 over: PASS
+  bs       q4k K 768 N 64 B 64 nw 8 mix f32               max_err 8.51e-07 (1.5e-06 of rms, 1.2e-06 of its row's) at b 48 n 26, 0 over: PASS
+  bs16     q4k K 768 N 64 B 64 nw 8 mix f32               max_err 4.37e-07 (7.8e-07 of rms, 6.6e-07 of its row's) at b 40 n 61, 0 over: PASS
+  bs16/S   q4k K 768 N 64 B 64 nw 8 mix f32               max_err 4.37e-07 (7.8e-07 of rms, 6.6e-07 of its row's) at b 40 n 61, 0 over: PASS
+  bs16/R   q4k K 768 N 64 B 64 nw 8 mix f32               max_err 4.37e-07 (7.8e-07 of rms, 6.6e-07 of its row's) at b 40 n 61, 0 over: PASS
+  bs16/E   q4k K 768 N 64 B 64 nw 8 mix f32               max_err 4.37e-07 (7.8e-07 of rms, 6.6e-07 of its row's) at b 40 n 61, 0 over: PASS
+  bs16/SE  q4k K 768 N 64 B 64 nw 8 mix f32               max_err 4.37e-07 (7.8e-07 of rms, 6.6e-07 of its row's) at b 40 n 61, 0 over: PASS
+  bs16/RE  q4k K 768 N 64 B 64 nw 8 mix f32               max_err 4.37e-07 (7.8e-07 of rms, 6.6e-07 of its row's) at b 40 n 61, 0 over: PASS
+  bs       q4k K 768 N 64 B 64 nw 8 big f32               max_err 1.89e-02 (1.1e-06 of rms, 1.2e-06 of its row's) at b 37 n 13, 0 over: PASS
+  bs16     q4k K 768 N 64 B 64 nw 8 big f32               max_err 1.20e-02 (6.8e-07 of rms, 7.2e-07 of its row's) at b 49 n 53, 0 over: PASS
+  bs16/S   q4k K 768 N 64 B 64 nw 8 big f32               max_err 1.20e-02 (6.8e-07 of rms, 7.2e-07 of its row's) at b 49 n 53, 0 over: PASS
+  bs16/R   q4k K 768 N 64 B 64 nw 8 big f32               max_err 1.20e-02 (6.8e-07 of rms, 7.2e-07 of its row's) at b 49 n 53, 0 over: PASS
+  bs16/E   q4k K 768 N 64 B 64 nw 8 big f32               max_err 1.20e-02 (6.8e-07 of rms, 7.2e-07 of its row's) at b 49 n 53, 0 over: PASS
+  bs16/SE  q4k K 768 N 64 B 64 nw 8 big f32               max_err 1.20e-02 (6.8e-07 of rms, 7.2e-07 of its row's) at b 49 n 53, 0 over: PASS
+  bs16/RE  q4k K 768 N 64 B 64 nw 8 big f32               max_err 1.20e-02 (6.8e-07 of rms, 7.2e-07 of its row's) at b 49 n 53, 0 over: PASS
+  bs       q4k K 768 N 64 B 64 nw 8 bigpos f32            max_err 1.65e-01 (9.5e-07 of rms, 9.3e-07 of its row's) at b 25 n 14, 0 over: PASS
+  bs16     q4k K 768 N 64 B 64 nw 8 bigpos f32            max_err 1.27e-01 (7.3e-07 of rms, 7.5e-07 of its row's) at b 34 n 17, 0 over: PASS
+  bs16/S   q4k K 768 N 64 B 64 nw 8 bigpos f32            max_err 1.27e-01 (7.3e-07 of rms, 7.5e-07 of its row's) at b 34 n 17, 0 over: PASS
+  bs16/R   q4k K 768 N 64 B 64 nw 8 bigpos f32            max_err 1.27e-01 (7.3e-07 of rms, 7.5e-07 of its row's) at b 34 n 17, 0 over: PASS
+  bs16/E   q4k K 768 N 64 B 64 nw 8 bigpos f32            max_err 1.27e-01 (7.3e-07 of rms, 7.5e-07 of its row's) at b 34 n 17, 0 over: PASS
+  bs16/SE  q4k K 768 N 64 B 64 nw 8 bigpos f32            max_err 1.27e-01 (7.3e-07 of rms, 7.5e-07 of its row's) at b 34 n 17, 0 over: PASS
+  bs16/RE  q4k K 768 N 64 B 64 nw 8 bigpos f32            max_err 1.27e-01 (7.3e-07 of rms, 7.5e-07 of its row's) at b 34 n 17, 0 over: PASS
+  bs       q4k K 1536 N 64 B 64 nw 8 2e-4 f16             max_err 1.14e-07 (1.3e-03 of rms, 1.3e-03 of its row's) at b 53 n 4, 0 over: PASS
+  bs16     q4k K 1536 N 64 B 64 nw 8 2e-4 f16             max_err 1.14e-07 (1.3e-03 of rms, 1.3e-03 of its row's) at b 53 n 4, 0 over: PASS
+  bs16/S   q4k K 1536 N 64 B 64 nw 8 2e-4 f16             max_err 1.14e-07 (1.3e-03 of rms, 1.3e-03 of its row's) at b 53 n 4, 0 over: PASS
+  bs16/R   q4k K 1536 N 64 B 64 nw 8 2e-4 f16             max_err 1.14e-07 (1.3e-03 of rms, 1.3e-03 of its row's) at b 53 n 4, 0 over: PASS
+  bs16/E   q4k K 1536 N 64 B 64 nw 8 2e-4 f16             max_err 1.14e-07 (1.3e-03 of rms, 1.3e-03 of its row's) at b 53 n 4, 0 over: PASS
+  bs16/SE  q4k K 1536 N 64 B 64 nw 8 2e-4 f16             max_err 1.14e-07 (1.3e-03 of rms, 1.3e-03 of its row's) at b 53 n 4, 0 over: PASS
+  bs16/RE  q4k K 1536 N 64 B 64 nw 8 2e-4 f16             max_err 1.14e-07 (1.3e-03 of rms, 1.3e-03 of its row's) at b 53 n 4, 0 over: PASS
+  bs       q4k K 2048 N 48 B 64 nw 8 mean bias f16        max_err 5.95e-02 (1.3e-03 of rms, 1.0e-03 of its row's) at b 63 n 29, 0 over: PASS
+  bs16     q4k K 2048 N 48 B 64 nw 8 mean bias f16        max_err 5.95e-02 (1.3e-03 of rms, 1.0e-03 of its row's) at b 63 n 29, 0 over: PASS
+  bs16/S   q4k K 2048 N 48 B 64 nw 8 mean bias f16        max_err 5.95e-02 (1.3e-03 of rms, 1.0e-03 of its row's) at b 63 n 29, 0 over: PASS
+  bs16/R   q4k K 2048 N 48 B 64 nw 8 mean bias f16        max_err 5.95e-02 (1.3e-03 of rms, 1.0e-03 of its row's) at b 63 n 29, 0 over: PASS
+  bs16/E   q4k K 2048 N 48 B 64 nw 8 mean bias f16        max_err 5.95e-02 (1.3e-03 of rms, 1.0e-03 of its row's) at b 63 n 29, 0 over: PASS
+  bs16/SE  q4k K 2048 N 48 B 64 nw 8 mean bias f16        max_err 5.95e-02 (1.3e-03 of rms, 1.0e-03 of its row's) at b 63 n 29, 0 over: PASS
+  bs16/RE  q4k K 2048 N 48 B 64 nw 8 mean bias f16        max_err 5.95e-02 (1.3e-03 of rms, 1.0e-03 of its row's) at b 63 n 29, 0 over: PASS
+  bs       q4k K 8960 N 32 B 64 nw 8 plain f32            max_err 5.89e-06 (2.9e-06 of rms, 2.5e-06 of its row's) at b 20 n 17, 0 over: PASS
+  bs16     q4k K 8960 N 32 B 64 nw 8 plain f32            max_err 4.17e-06 (2.0e-06 of rms, 1.8e-06 of its row's) at b 38 n 9, 0 over: PASS
+  bs16/S   q4k K 8960 N 32 B 64 nw 8 plain f32            max_err 4.17e-06 (2.0e-06 of rms, 1.8e-06 of its row's) at b 38 n 9, 0 over: PASS
+  bs16/R   q4k K 8960 N 32 B 64 nw 8 plain f32            max_err 4.17e-06 (2.0e-06 of rms, 1.8e-06 of its row's) at b 38 n 9, 0 over: PASS
+  bs16/E   q4k K 8960 N 32 B 64 nw 8 plain f32            max_err 4.17e-06 (2.0e-06 of rms, 1.8e-06 of its row's) at b 38 n 9, 0 over: PASS
+  bs16/SE  q4k K 8960 N 32 B 64 nw 8 plain f32            max_err 4.17e-06 (2.0e-06 of rms, 1.8e-06 of its row's) at b 38 n 9, 0 over: PASS
+  bs16/RE  q4k K 8960 N 32 B 64 nw 8 plain f32            max_err 4.17e-06 (2.0e-06 of rms, 1.8e-06 of its row's) at b 38 n 9, 0 over: PASS
+  bs       q4k K 256 N 1300 B 64 nw 8 plain f32           max_err 3.53e-07 (1.0e-06 of rms, 9.7e-07 of its row's) at b 4 n 553, 0 over: PASS
+  bs16     q4k K 256 N 1300 B 64 nw 8 plain f32           max_err 3.01e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 44 n 14, 0 over: PASS
+  bs16/S   q4k K 256 N 1300 B 64 nw 8 plain f32           max_err 3.01e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 44 n 14, 0 over: PASS
+  bs16/R   q4k K 256 N 1300 B 64 nw 8 plain f32           max_err 3.01e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 44 n 14, 0 over: PASS
+  bs16/E   q4k K 256 N 1300 B 64 nw 8 plain f32           max_err 3.01e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 44 n 14, 0 over: PASS
+  bs16/SE  q4k K 256 N 1300 B 64 nw 8 plain f32           max_err 3.01e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 44 n 14, 0 over: PASS
+  bs16/RE  q4k K 256 N 1300 B 64 nw 8 plain f32           max_err 3.01e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 44 n 14, 0 over: PASS
+  bs       q4k K 512 N 1530 B 64 nw 8 plain f32           max_err 5.64e-07 (1.2e-06 of rms, 1.1e-06 of its row's) at b 35 n 1236, 0 over: PASS
+  bs16     q4k K 512 N 1530 B 64 nw 8 plain f32           max_err 4.64e-07 (9.7e-07 of rms, 9.0e-07 of its row's) at b 35 n 1059, 0 over: PASS
+  bs16/S   q4k K 512 N 1530 B 64 nw 8 plain f32           max_err 4.64e-07 (9.7e-07 of rms, 9.0e-07 of its row's) at b 35 n 1059, 0 over: PASS
+  bs16/R   q4k K 512 N 1530 B 64 nw 8 plain f32           max_err 4.64e-07 (9.7e-07 of rms, 9.0e-07 of its row's) at b 35 n 1059, 0 over: PASS
+  bs16/E   q4k K 512 N 1530 B 64 nw 8 plain f32           max_err 4.64e-07 (9.7e-07 of rms, 9.0e-07 of its row's) at b 35 n 1059, 0 over: PASS
+  bs16/SE  q4k K 512 N 1530 B 64 nw 8 plain f32           max_err 4.64e-07 (9.7e-07 of rms, 9.0e-07 of its row's) at b 35 n 1059, 0 over: PASS
+  bs16/RE  q4k K 512 N 1530 B 64 nw 8 plain f32           max_err 4.64e-07 (9.7e-07 of rms, 9.0e-07 of its row's) at b 35 n 1059, 0 over: PASS
+  bs       q4k K 512 N 1536 B 64 nw 8 mean bias f16       max_err 3.12e-02 (1.4e-03 of rms, 1.3e-03 of its row's) at b 43 n 370, 0 over: PASS
+  bs16     q4k K 512 N 1536 B 64 nw 8 mean bias f16       max_err 3.12e-02 (1.4e-03 of rms, 1.3e-03 of its row's) at b 43 n 370, 0 over: PASS
+  bs16/S   q4k K 512 N 1536 B 64 nw 8 mean bias f16       max_err 3.12e-02 (1.4e-03 of rms, 1.3e-03 of its row's) at b 43 n 370, 0 over: PASS
+  bs16/R   q4k K 512 N 1536 B 64 nw 8 mean bias f16       max_err 3.12e-02 (1.4e-03 of rms, 1.3e-03 of its row's) at b 43 n 370, 0 over: PASS
+  bs16/E   q4k K 512 N 1536 B 64 nw 8 mean bias f16       max_err 3.12e-02 (1.4e-03 of rms, 1.3e-03 of its row's) at b 43 n 370, 0 over: PASS
+  bs16/SE  q4k K 512 N 1536 B 64 nw 8 mean bias f16       max_err 3.12e-02 (1.4e-03 of rms, 1.3e-03 of its row's) at b 43 n 370, 0 over: PASS
+  bs16/RE  q4k K 512 N 1536 B 64 nw 8 mean bias f16       max_err 3.12e-02 (1.4e-03 of rms, 1.3e-03 of its row's) at b 43 n 370, 0 over: PASS
+  bs       q4k K 256 N 1700 B 50 nw 8 plain f32           max_err 3.63e-07 (1.0e-06 of rms, 9.3e-07 of its row's) at b 34 n 1063, 0 over: PASS
+  bs16     q4k K 256 N 1700 B 50 nw 8 plain f32           max_err 2.26e-07 (6.4e-07 of rms, 8.7e-07 of its row's) at b 49 n 674, 0 over: PASS
+  bs16/S   q4k K 256 N 1700 B 50 nw 8 plain f32           max_err 2.26e-07 (6.4e-07 of rms, 8.7e-07 of its row's) at b 49 n 674, 0 over: PASS
+  bs16/R   q4k K 256 N 1700 B 50 nw 8 plain f32           max_err 2.26e-07 (6.4e-07 of rms, 8.7e-07 of its row's) at b 49 n 674, 0 over: PASS
+  bs16/E   q4k K 256 N 1700 B 50 nw 8 plain f32           max_err 2.26e-07 (6.4e-07 of rms, 8.7e-07 of its row's) at b 49 n 674, 0 over: PASS
+  bs16/SE  q4k K 256 N 1700 B 50 nw 8 plain f32           max_err 2.26e-07 (6.4e-07 of rms, 8.7e-07 of its row's) at b 49 n 674, 0 over: PASS
+  bs16/RE  q4k K 256 N 1700 B 50 nw 8 plain f32           max_err 2.26e-07 (6.4e-07 of rms, 8.7e-07 of its row's) at b 49 n 674, 0 over: PASS
+  bs       q4k K 256 N 2048 B 64 nw 8 plain f32           max_err 3.28e-07 (9.3e-07 of rms, 8.6e-07 of its row's) at b 23 n 1042, 0 over: PASS
+  bs16     q4k K 256 N 2048 B 64 nw 8 plain f32           max_err 2.98e-07 (8.4e-07 of rms, 6.6e-07 of its row's) at b 57 n 1141, 0 over: PASS
+  bs16/S   q4k K 256 N 2048 B 64 nw 8 plain f32           max_err 2.98e-07 (8.4e-07 of rms, 6.6e-07 of its row's) at b 57 n 1141, 0 over: PASS
+  bs16/R   q4k K 256 N 2048 B 64 nw 8 plain f32           max_err 2.98e-07 (8.4e-07 of rms, 6.6e-07 of its row's) at b 57 n 1141, 0 over: PASS
+  bs16/E   q4k K 256 N 2048 B 64 nw 8 plain f32           max_err 2.98e-07 (8.4e-07 of rms, 6.6e-07 of its row's) at b 57 n 1141, 0 over: PASS
+  bs16/SE  q4k K 256 N 2048 B 64 nw 8 plain f32           max_err 2.98e-07 (8.4e-07 of rms, 6.6e-07 of its row's) at b 57 n 1141, 0 over: PASS
+  bs16/RE  q4k K 256 N 2048 B 64 nw 8 plain f32           max_err 2.98e-07 (8.4e-07 of rms, 6.6e-07 of its row's) at b 57 n 1141, 0 over: PASS
+  bs       q4k K 256 N 2057 B 64 nw 8 plain f32           max_err 3.53e-07 (1.0e-06 of rms, 1.1e-06 of its row's) at b 45 n 1881, 0 over: PASS
+  bs16     q4k K 256 N 2057 B 64 nw 8 plain f32           max_err 2.53e-07 (7.2e-07 of rms, 7.3e-07 of its row's) at b 5 n 557, 0 over: PASS
+  bs16/S   q4k K 256 N 2057 B 64 nw 8 plain f32           max_err 2.53e-07 (7.2e-07 of rms, 7.3e-07 of its row's) at b 5 n 557, 0 over: PASS
+  bs16/R   q4k K 256 N 2057 B 64 nw 8 plain f32           max_err 2.53e-07 (7.2e-07 of rms, 7.3e-07 of its row's) at b 5 n 557, 0 over: PASS
+  bs16/E   q4k K 256 N 2057 B 64 nw 8 plain f32           max_err 2.53e-07 (7.2e-07 of rms, 7.3e-07 of its row's) at b 5 n 557, 0 over: PASS
+  bs16/SE  q4k K 256 N 2057 B 64 nw 8 plain f32           max_err 2.53e-07 (7.2e-07 of rms, 7.3e-07 of its row's) at b 5 n 557, 0 over: PASS
+  bs16/RE  q4k K 256 N 2057 B 64 nw 8 plain f32           max_err 2.53e-07 (7.2e-07 of rms, 7.3e-07 of its row's) at b 5 n 557, 0 over: PASS
+  bs       q6k K 512 N 1 B 64 nw 4 plain bias f32         max_err 3.91e-07 (3.2e-07 of rms, 0.0e+00 of its row's) at b 58 n 0, 0 over: PASS
+  bs16     q6k K 512 N 1 B 64 nw 4 plain bias f32         max_err 4.80e-07 (3.9e-07 of rms, 0.0e+00 of its row's) at b 44 n 0, 0 over: PASS
+  bs16/S   q6k K 512 N 1 B 64 nw 4 plain bias f32         max_err 4.80e-07 (3.9e-07 of rms, 0.0e+00 of its row's) at b 44 n 0, 0 over: PASS
+  bs16/R   q6k K 512 N 1 B 64 nw 4 plain bias f32         max_err 4.80e-07 (3.9e-07 of rms, 0.0e+00 of its row's) at b 44 n 0, 0 over: PASS
+  bs       q6k K 512 N 7 B 64 nw 4 plain bias f32         max_err 7.63e-07 (4.5e-07 of rms, 0.0e+00 of its row's) at b 20 n 1, 0 over: PASS
+  bs16     q6k K 512 N 7 B 64 nw 4 plain bias f32         max_err 1.02e-06 (6.0e-07 of rms, 0.0e+00 of its row's) at b 29 n 2, 0 over: PASS
+  bs16/S   q6k K 512 N 7 B 64 nw 4 plain bias f32         max_err 1.02e-06 (6.0e-07 of rms, 0.0e+00 of its row's) at b 29 n 2, 0 over: PASS
+  bs16/R   q6k K 512 N 7 B 64 nw 4 plain bias f32         max_err 1.02e-06 (6.0e-07 of rms, 0.0e+00 of its row's) at b 29 n 2, 0 over: PASS
+  bs       q6k K 768 N 8 B 41 nw 4 plain f32              max_err 7.71e-07 (6.4e-07 of rms, 0.0e+00 of its row's) at b 31 n 3, 0 over: PASS
+  bs16     q6k K 768 N 8 B 41 nw 4 plain f32              max_err 1.07e-06 (8.8e-07 of rms, 0.0e+00 of its row's) at b 8 n 1, 0 over: PASS
+  bs16/S   q6k K 768 N 8 B 41 nw 4 plain f32              max_err 1.07e-06 (8.8e-07 of rms, 0.0e+00 of its row's) at b 8 n 1, 0 over: PASS
+  bs16/R   q6k K 768 N 8 B 41 nw 4 plain f32              max_err 1.07e-06 (8.8e-07 of rms, 0.0e+00 of its row's) at b 8 n 1, 0 over: PASS
+  bs       q6k K 256 N 9 B 64 nw 4 plain bias f16         max_err 9.57e-04 (9.1e-04 of rms, 0.0e+00 of its row's) at b 63 n 2, 0 over: PASS
+  bs16     q6k K 256 N 9 B 64 nw 4 plain bias f16         max_err 9.57e-04 (9.1e-04 of rms, 0.0e+00 of its row's) at b 63 n 2, 0 over: PASS
+  bs16/S   q6k K 256 N 9 B 64 nw 4 plain bias f16         max_err 9.57e-04 (9.1e-04 of rms, 0.0e+00 of its row's) at b 63 n 2, 0 over: PASS
+  bs16/R   q6k K 256 N 9 B 64 nw 4 plain bias f16         max_err 9.57e-04 (9.1e-04 of rms, 0.0e+00 of its row's) at b 63 n 2, 0 over: PASS
+  bs       q6k K 256 N 15 B 64 nw 4 plain bias f16        max_err 9.75e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 56 n 0, 0 over: PASS
+  bs16     q6k K 256 N 15 B 64 nw 4 plain bias f16        max_err 9.75e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 56 n 0, 0 over: PASS
+  bs16/S   q6k K 256 N 15 B 64 nw 4 plain bias f16        max_err 9.75e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 56 n 0, 0 over: PASS
+  bs16/R   q6k K 256 N 15 B 64 nw 4 plain bias f16        max_err 9.75e-04 (7.5e-04 of rms, 0.0e+00 of its row's) at b 56 n 0, 0 over: PASS
+  bs       q6k K 512 N 16 B 41 nw 4 plain f32             max_err 4.83e-07 (4.9e-07 of rms, 0.0e+00 of its row's) at b 35 n 8, 0 over: PASS
+  bs16     q6k K 512 N 16 B 41 nw 4 plain f32             max_err 8.36e-07 (8.5e-07 of rms, 0.0e+00 of its row's) at b 10 n 0, 0 over: PASS
+  bs16/S   q6k K 512 N 16 B 41 nw 4 plain f32             max_err 8.36e-07 (8.5e-07 of rms, 0.0e+00 of its row's) at b 10 n 0, 0 over: PASS
+  bs16/R   q6k K 512 N 16 B 41 nw 4 plain f32             max_err 8.36e-07 (8.5e-07 of rms, 0.0e+00 of its row's) at b 10 n 0, 0 over: PASS
+  bs       q6k K 768 N 17 B 64 nw 4 plain bias f32        max_err 7.83e-07 (4.9e-07 of rms, 0.0e+00 of its row's) at b 39 n 6, 0 over: PASS
+  bs16     q6k K 768 N 17 B 64 nw 4 plain bias f32        max_err 1.07e-06 (6.6e-07 of rms, 0.0e+00 of its row's) at b 36 n 6, 0 over: PASS
+  bs16/S   q6k K 768 N 17 B 64 nw 4 plain bias f32        max_err 1.07e-06 (6.6e-07 of rms, 0.0e+00 of its row's) at b 36 n 6, 0 over: PASS
+  bs16/R   q6k K 768 N 17 B 64 nw 4 plain bias f32        max_err 1.07e-06 (6.6e-07 of rms, 0.0e+00 of its row's) at b 36 n 6, 0 over: PASS
+  bs       q6k K 512 N 31 B 64 nw 4 plain bias f32        max_err 8.77e-07 (5.5e-07 of rms, 0.0e+00 of its row's) at b 19 n 3, 0 over: PASS
+  bs16     q6k K 512 N 31 B 64 nw 4 plain bias f32        max_err 1.07e-06 (6.8e-07 of rms, 0.0e+00 of its row's) at b 35 n 3, 0 over: PASS
+  bs16/S   q6k K 512 N 31 B 64 nw 4 plain bias f32        max_err 1.07e-06 (6.8e-07 of rms, 0.0e+00 of its row's) at b 35 n 3, 0 over: PASS
+  bs16/R   q6k K 512 N 31 B 64 nw 4 plain bias f32        max_err 1.07e-06 (6.8e-07 of rms, 0.0e+00 of its row's) at b 35 n 3, 0 over: PASS
+  bs       q6k K 256 N 63 B 64 nw 4 plain bias f16        max_err 9.76e-04 (7.6e-04 of rms, 8.3e-04 of its row's) at b 53 n 3, 0 over: PASS
+  bs16     q6k K 256 N 63 B 64 nw 4 plain bias f16        max_err 9.77e-04 (7.6e-04 of rms, 8.3e-04 of its row's) at b 53 n 3, 0 over: PASS
+  bs16/S   q6k K 256 N 63 B 64 nw 4 plain bias f16        max_err 9.77e-04 (7.6e-04 of rms, 8.3e-04 of its row's) at b 53 n 3, 0 over: PASS
+  bs16/R   q6k K 256 N 63 B 64 nw 4 plain bias f16        max_err 9.77e-04 (7.6e-04 of rms, 8.3e-04 of its row's) at b 53 n 3, 0 over: PASS
+  bs       q6k K 512 N 64 B 41 nw 4 plain f32             max_err 6.81e-07 (7.1e-07 of rms, 7.0e-07 of its row's) at b 14 n 56, 0 over: PASS
+  bs16     q6k K 512 N 64 B 41 nw 4 plain f32             max_err 9.93e-07 (1.0e-06 of rms, 9.9e-07 of its row's) at b 4 n 62, 0 over: PASS
+  bs16/S   q6k K 512 N 64 B 41 nw 4 plain f32             max_err 9.93e-07 (1.0e-06 of rms, 9.9e-07 of its row's) at b 4 n 62, 0 over: PASS
+  bs16/R   q6k K 512 N 64 B 41 nw 4 plain f32             max_err 9.93e-07 (1.0e-06 of rms, 9.9e-07 of its row's) at b 4 n 62, 0 over: PASS
+  bs       q6k K 768 N 65 B 64 nw 4 plain bias f32        max_err 9.65e-07 (5.7e-07 of rms, 6.1e-07 of its row's) at b 13 n 63, 0 over: PASS
+  bs16     q6k K 768 N 65 B 64 nw 4 plain bias f32        max_err 1.35e-06 (8.0e-07 of rms, 7.5e-07 of its row's) at b 52 n 55, 0 over: PASS
+  bs16/S   q6k K 768 N 65 B 64 nw 4 plain bias f32        max_err 1.35e-06 (8.0e-07 of rms, 7.5e-07 of its row's) at b 52 n 55, 0 over: PASS
+  bs16/R   q6k K 768 N 65 B 64 nw 4 plain bias f32        max_err 1.35e-06 (8.0e-07 of rms, 7.5e-07 of its row's) at b 52 n 55, 0 over: PASS
+  bs       q6k K 512 N 130 B 41 nw 4 plain f32            max_err 8.48e-07 (9.5e-07 of rms, 9.6e-07 of its row's) at b 28 n 116, 0 over: PASS
+  bs16     q6k K 512 N 130 B 41 nw 4 plain f32            max_err 1.03e-06 (1.2e-06 of rms, 1.2e-06 of its row's) at b 7 n 63, 0 over: PASS
+  bs16/S   q6k K 512 N 130 B 41 nw 4 plain f32            max_err 1.03e-06 (1.2e-06 of rms, 1.2e-06 of its row's) at b 7 n 63, 0 over: PASS
+  bs16/R   q6k K 512 N 130 B 41 nw 4 plain f32            max_err 1.03e-06 (1.2e-06 of rms, 1.2e-06 of its row's) at b 7 n 63, 0 over: PASS
+  bs       q6k K 768 N 40 B 9 nw 4 plain f32              max_err 5.31e-07 (4.5e-07 of rms, 5.0e-07 of its row's) at b 3 n 3, 0 over: PASS
+  bs16     q6k K 768 N 40 B 9 nw 4 plain f32              max_err 8.76e-07 (7.5e-07 of rms, 8.1e-07 of its row's) at b 2 n 15, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 9 nw 4 plain f32              max_err 8.76e-07 (7.5e-07 of rms, 8.1e-07 of its row's) at b 2 n 15, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 9 nw 4 plain f32              max_err 8.76e-07 (7.5e-07 of rms, 8.1e-07 of its row's) at b 2 n 15, 0 over: PASS
+  bs       q6k K 768 N 40 B 16 nw 4 plain f32             max_err 9.30e-07 (7.8e-07 of rms, 6.7e-07 of its row's) at b 15 n 6, 0 over: PASS
+  bs16     q6k K 768 N 40 B 16 nw 4 plain f32             max_err 8.96e-07 (7.5e-07 of rms, 7.4e-07 of its row's) at b 15 n 20, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 16 nw 4 plain f32             max_err 8.96e-07 (7.5e-07 of rms, 7.4e-07 of its row's) at b 15 n 20, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 16 nw 4 plain f32             max_err 8.96e-07 (7.5e-07 of rms, 7.4e-07 of its row's) at b 15 n 20, 0 over: PASS
+  bs       q6k K 768 N 40 B 17 nw 4 plain f32             max_err 1.06e-06 (9.3e-07 of rms, 9.0e-07 of its row's) at b 7 n 17, 0 over: PASS
+  bs16     q6k K 768 N 40 B 17 nw 4 plain f32             max_err 9.80e-07 (8.6e-07 of rms, 9.8e-07 of its row's) at b 9 n 26, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 17 nw 4 plain f32             max_err 9.80e-07 (8.6e-07 of rms, 9.8e-07 of its row's) at b 9 n 26, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 17 nw 4 plain f32             max_err 9.80e-07 (8.6e-07 of rms, 9.8e-07 of its row's) at b 9 n 26, 0 over: PASS
+  bs       q6k K 768 N 40 B 31 nw 4 plain f32             max_err 7.96e-07 (7.8e-07 of rms, 7.9e-07 of its row's) at b 22 n 16, 0 over: PASS
+  bs16     q6k K 768 N 40 B 31 nw 4 plain f32             max_err 8.64e-07 (8.5e-07 of rms, 8.1e-07 of its row's) at b 18 n 21, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 31 nw 4 plain f32             max_err 8.64e-07 (8.5e-07 of rms, 8.1e-07 of its row's) at b 18 n 21, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 31 nw 4 plain f32             max_err 8.64e-07 (8.5e-07 of rms, 8.1e-07 of its row's) at b 18 n 21, 0 over: PASS
+  bs       q6k K 768 N 40 B 32 nw 4 plain f32             max_err 7.52e-07 (7.3e-07 of rms, 7.6e-07 of its row's) at b 28 n 17, 0 over: PASS
+  bs16     q6k K 768 N 40 B 32 nw 4 plain f32             max_err 8.36e-07 (8.1e-07 of rms, 8.6e-07 of its row's) at b 9 n 23, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 32 nw 4 plain f32             max_err 8.36e-07 (8.1e-07 of rms, 8.6e-07 of its row's) at b 9 n 23, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 32 nw 4 plain f32             max_err 8.36e-07 (8.1e-07 of rms, 8.6e-07 of its row's) at b 9 n 23, 0 over: PASS
+  bs       q6k K 768 N 40 B 33 nw 4 plain f32             max_err 8.61e-07 (7.7e-07 of rms, 8.3e-07 of its row's) at b 8 n 3, 0 over: PASS
+  bs16     q6k K 768 N 40 B 33 nw 4 plain f32             max_err 9.59e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 8 n 9, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 33 nw 4 plain f32             max_err 9.59e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 8 n 9, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 33 nw 4 plain f32             max_err 9.59e-07 (8.6e-07 of rms, 9.0e-07 of its row's) at b 8 n 9, 0 over: PASS
+  bs       q6k K 768 N 40 B 47 nw 4 plain f32             max_err 1.01e-06 (8.4e-07 of rms, 8.8e-07 of its row's) at b 16 n 28, 0 over: PASS
+  bs16     q6k K 768 N 40 B 47 nw 4 plain f32             max_err 1.18e-06 (9.7e-07 of rms, 9.4e-07 of its row's) at b 22 n 31, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 47 nw 4 plain f32             max_err 1.18e-06 (9.7e-07 of rms, 9.4e-07 of its row's) at b 22 n 31, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 47 nw 4 plain f32             max_err 1.18e-06 (9.7e-07 of rms, 9.4e-07 of its row's) at b 22 n 31, 0 over: PASS
+  bs       q6k K 768 N 40 B 48 nw 4 plain f32             max_err 8.69e-07 (7.3e-07 of rms, 9.1e-07 of its row's) at b 21 n 7, 0 over: PASS
+  bs16     q6k K 768 N 40 B 48 nw 4 plain f32             max_err 1.48e-06 (1.2e-06 of rms, 1.2e-06 of its row's) at b 28 n 22, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 48 nw 4 plain f32             max_err 1.48e-06 (1.2e-06 of rms, 1.2e-06 of its row's) at b 28 n 22, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 48 nw 4 plain f32             max_err 1.48e-06 (1.2e-06 of rms, 1.2e-06 of its row's) at b 28 n 22, 0 over: PASS
+  bs       q6k K 768 N 40 B 49 nw 4 plain f32             max_err 1.03e-06 (8.9e-07 of rms, 9.2e-07 of its row's) at b 40 n 14, 0 over: PASS
+  bs16     q6k K 768 N 40 B 49 nw 4 plain f32             max_err 1.39e-06 (1.2e-06 of rms, 1.4e-06 of its row's) at b 32 n 30, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 49 nw 4 plain f32             max_err 1.39e-06 (1.2e-06 of rms, 1.4e-06 of its row's) at b 32 n 30, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 49 nw 4 plain f32             max_err 1.39e-06 (1.2e-06 of rms, 1.4e-06 of its row's) at b 32 n 30, 0 over: PASS
+  bs       q6k K 768 N 40 B 63 nw 4 plain f32             max_err 8.90e-07 (8.2e-07 of rms, 8.1e-07 of its row's) at b 18 n 15, 0 over: PASS
+  bs16     q6k K 768 N 40 B 63 nw 4 plain f32             max_err 1.65e-06 (1.5e-06 of rms, 1.7e-06 of its row's) at b 60 n 15, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 63 nw 4 plain f32             max_err 1.65e-06 (1.5e-06 of rms, 1.7e-06 of its row's) at b 60 n 15, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 63 nw 4 plain f32             max_err 1.65e-06 (1.5e-06 of rms, 1.7e-06 of its row's) at b 60 n 15, 0 over: PASS
+  bs       q6k K 768 N 40 B 64 nw 4 plain f32             max_err 1.33e-06 (1.2e-06 of rms, 1.3e-06 of its row's) at b 35 n 24, 0 over: PASS
+  bs16     q6k K 768 N 40 B 64 nw 4 plain f32             max_err 1.14e-06 (1.0e-06 of rms, 1.1e-06 of its row's) at b 43 n 30, 0 over: PASS
+  bs16/S   q6k K 768 N 40 B 64 nw 4 plain f32             max_err 1.14e-06 (1.0e-06 of rms, 1.1e-06 of its row's) at b 43 n 30, 0 over: PASS
+  bs16/R   q6k K 768 N 40 B 64 nw 4 plain f32             max_err 1.14e-06 (1.0e-06 of rms, 1.1e-06 of its row's) at b 43 n 30, 0 over: PASS
+  bs       q6k K 1536 N 64 B 64 nw 4 mean f32             max_err 1.19e-05 (1.4e-06 of rms, 1.1e-06 of its row's) at b 59 n 8, 0 over: PASS
+  bs16     q6k K 1536 N 64 B 64 nw 4 mean f32             max_err 2.68e-05 (3.1e-06 of rms, 2.9e-06 of its row's) at b 59 n 14, 0 over: PASS
+  bs16/S   q6k K 1536 N 64 B 64 nw 4 mean f32             max_err 2.68e-05 (3.1e-06 of rms, 2.9e-06 of its row's) at b 59 n 14, 0 over: PASS
+  bs16/R   q6k K 1536 N 64 B 64 nw 4 mean f32             max_err 2.68e-05 (3.1e-06 of rms, 2.9e-06 of its row's) at b 59 n 14, 0 over: PASS
+  bs       q6k K 1536 N 64 B 64 nw 4 spike f32            max_err 3.07e-03 (2.4e-06 of rms, 2.4e-06 of its row's) at b 9 n 26, 0 over: PASS
+  bs16     q6k K 1536 N 64 B 64 nw 4 spike f32            max_err 3.21e-03 (2.5e-06 of rms, 2.7e-06 of its row's) at b 30 n 58, 0 over: PASS
+  bs16/S   q6k K 1536 N 64 B 64 nw 4 spike f32            max_err 3.21e-03 (2.5e-06 of rms, 2.7e-06 of its row's) at b 30 n 58, 0 over: PASS
+  bs16/R   q6k K 1536 N 64 B 64 nw 4 spike f32            max_err 3.21e-03 (2.5e-06 of rms, 2.7e-06 of its row's) at b 30 n 58, 0 over: PASS
+  bs       q6k K 768 N 64 B 64 nw 4 6e-4 f32              max_err 2.87e-10 (8.6e-07 of rms, 7.7e-07 of its row's) at b 37 n 25, 0 over: PASS
+  bs16     q6k K 768 N 64 B 64 nw 4 6e-4 f32              max_err 4.59e-10 (1.4e-06 of rms, 1.3e-06 of its row's) at b 21 n 46, 0 over: PASS
+  bs16/S   q6k K 768 N 64 B 64 nw 4 6e-4 f32              max_err 4.59e-10 (1.4e-06 of rms, 1.3e-06 of its row's) at b 21 n 46, 0 over: PASS
+  bs16/R   q6k K 768 N 64 B 64 nw 4 6e-4 f32              max_err 4.59e-10 (1.4e-06 of rms, 1.3e-06 of its row's) at b 21 n 46, 0 over: PASS
+  bs       q6k K 768 N 64 B 64 nw 4 2e-4 f32              max_err 1.14e-10 (9.9e-07 of rms, 9.8e-07 of its row's) at b 28 n 10, 0 over: PASS
+  bs16     q6k K 768 N 64 B 64 nw 4 2e-4 f32              max_err 1.35e-10 (1.2e-06 of rms, 9.7e-07 of its row's) at b 52 n 62, 0 over: PASS
+  bs16/S   q6k K 768 N 64 B 64 nw 4 2e-4 f32              max_err 1.35e-10 (1.2e-06 of rms, 9.7e-07 of its row's) at b 52 n 62, 0 over: PASS
+  bs16/R   q6k K 768 N 64 B 64 nw 4 2e-4 f32              max_err 1.35e-10 (1.2e-06 of rms, 9.7e-07 of its row's) at b 52 n 62, 0 over: PASS
+  bs       q6k K 768 N 64 B 64 nw 4 2e-5 f32              max_err 1.22e-11 (1.1e-06 of rms, 9.7e-07 of its row's) at b 20 n 4, 0 over: PASS
+  bs16     q6k K 768 N 64 B 64 nw 4 2e-5 f32              max_err 1.40e-11 (1.3e-06 of rms, 1.2e-06 of its row's) at b 29 n 47, 0 over: PASS
+  bs16/S   q6k K 768 N 64 B 64 nw 4 2e-5 f32              max_err 1.40e-11 (1.3e-06 of rms, 1.2e-06 of its row's) at b 29 n 47, 0 over: PASS
+  bs16/R   q6k K 768 N 64 B 64 nw 4 2e-5 f32              max_err 1.40e-11 (1.3e-06 of rms, 1.2e-06 of its row's) at b 29 n 47, 0 over: PASS
+  bs       q6k K 768 N 64 B 64 nw 4 pos f32               max_err 2.94e-10 (8.8e-07 of rms, 9.4e-07 of its row's) at b 20 n 20, 0 over: PASS
+  bs16     q6k K 768 N 64 B 64 nw 4 pos f32               max_err 9.92e-10 (3.0e-06 of rms, 2.9e-06 of its row's) at b 10 n 56, 0 over: PASS
+  bs16/S   q6k K 768 N 64 B 64 nw 4 pos f32               max_err 9.92e-10 (3.0e-06 of rms, 2.9e-06 of its row's) at b 10 n 56, 0 over: PASS
+  bs16/R   q6k K 768 N 64 B 64 nw 4 pos f32               max_err 9.92e-10 (3.0e-06 of rms, 2.9e-06 of its row's) at b 10 n 56, 0 over: PASS
+  bs       q6k K 768 N 64 B 64 nw 4 mix f32               max_err 1.04e-06 (1.0e-06 of rms, 8.7e-07 of its row's) at b 37 n 61, 0 over: PASS
+  bs16     q6k K 768 N 64 B 64 nw 4 mix f32               max_err 1.25e-06 (1.2e-06 of rms, 1.1e-06 of its row's) at b 14 n 25, 0 over: PASS
+  bs16/S   q6k K 768 N 64 B 64 nw 4 mix f32               max_err 1.25e-06 (1.2e-06 of rms, 1.1e-06 of its row's) at b 14 n 25, 0 over: PASS
+  bs16/R   q6k K 768 N 64 B 64 nw 4 mix f32               max_err 1.25e-06 (1.2e-06 of rms, 1.1e-06 of its row's) at b 14 n 25, 0 over: PASS
+  bs       q6k K 768 N 64 B 64 nw 4 big f32               max_err 3.22e-02 (9.4e-07 of rms, 8.2e-07 of its row's) at b 10 n 13, 0 over: PASS
+  bs16     q6k K 768 N 64 B 64 nw 4 big f32               max_err 4.24e-02 (1.2e-06 of rms, 1.3e-06 of its row's) at b 22 n 26, 0 over: PASS
+  bs16/S   q6k K 768 N 64 B 64 nw 4 big f32               max_err 4.24e-02 (1.2e-06 of rms, 1.3e-06 of its row's) at b 22 n 26, 0 over: PASS
+  bs16/R   q6k K 768 N 64 B 64 nw 4 big f32               max_err 4.24e-02 (1.2e-06 of rms, 1.3e-06 of its row's) at b 22 n 26, 0 over: PASS
+  bs       q6k K 768 N 64 B 64 nw 4 bigpos f32            max_err 4.32e-02 (1.1e-06 of rms, 1.0e-06 of its row's) at b 29 n 41, 0 over: PASS
+  bs16     q6k K 768 N 64 B 64 nw 4 bigpos f32            max_err 1.28e-01 (3.1e-06 of rms, 3.2e-06 of its row's) at b 25 n 60, 0 over: PASS
+  bs16/S   q6k K 768 N 64 B 64 nw 4 bigpos f32            max_err 1.28e-01 (3.1e-06 of rms, 3.2e-06 of its row's) at b 25 n 60, 0 over: PASS
+  bs16/R   q6k K 768 N 64 B 64 nw 4 bigpos f32            max_err 1.28e-01 (3.1e-06 of rms, 3.2e-06 of its row's) at b 25 n 60, 0 over: PASS
+  bs       q6k K 1536 N 64 B 64 nw 4 2e-4 f16             max_err 2.36e-07 (1.5e-03 of rms, 1.5e-03 of its row's) at b 28 n 37, 0 over: PASS
+  bs16     q6k K 1536 N 64 B 64 nw 4 2e-4 f16             max_err 2.36e-07 (1.5e-03 of rms, 1.5e-03 of its row's) at b 28 n 37, 0 over: PASS
+  bs16/S   q6k K 1536 N 64 B 64 nw 4 2e-4 f16             max_err 2.36e-07 (1.5e-03 of rms, 1.5e-03 of its row's) at b 28 n 37, 0 over: PASS
+  bs16/R   q6k K 1536 N 64 B 64 nw 4 2e-4 f16             max_err 2.36e-07 (1.5e-03 of rms, 1.5e-03 of its row's) at b 28 n 37, 0 over: PASS
+  bs       q6k K 2048 N 48 B 64 nw 4 mean bias f16        max_err 1.49e-02 (1.5e-03 of rms, 1.1e-03 of its row's) at b 61 n 16, 0 over: PASS
+  bs16     q6k K 2048 N 48 B 64 nw 4 mean bias f16        max_err 1.49e-02 (1.5e-03 of rms, 1.1e-03 of its row's) at b 61 n 16, 0 over: PASS
+  bs16/S   q6k K 2048 N 48 B 64 nw 4 mean bias f16        max_err 1.49e-02 (1.5e-03 of rms, 1.1e-03 of its row's) at b 61 n 16, 0 over: PASS
+  bs16/R   q6k K 2048 N 48 B 64 nw 4 mean bias f16        max_err 1.49e-02 (1.5e-03 of rms, 1.1e-03 of its row's) at b 61 n 16, 0 over: PASS
+  bs       q6k K 8960 N 32 B 64 nw 4 plain f32            max_err 1.02e-05 (2.6e-06 of rms, 2.7e-06 of its row's) at b 7 n 1, 0 over: PASS
+  bs16     q6k K 8960 N 32 B 64 nw 4 plain f32            max_err 1.10e-05 (2.8e-06 of rms, 2.5e-06 of its row's) at b 5 n 16, 0 over: PASS
+  bs16/S   q6k K 8960 N 32 B 64 nw 4 plain f32            max_err 1.10e-05 (2.8e-06 of rms, 2.5e-06 of its row's) at b 5 n 16, 0 over: PASS
+  bs16/R   q6k K 8960 N 32 B 64 nw 4 plain f32            max_err 1.10e-05 (2.8e-06 of rms, 2.5e-06 of its row's) at b 5 n 16, 0 over: PASS
+  bs       q6k K 256 N 1300 B 64 nw 6 plain f32           max_err 4.98e-07 (7.7e-07 of rms, 7.7e-07 of its row's) at b 48 n 893, 0 over: PASS
+  bs16     q6k K 256 N 1300 B 64 nw 6 plain f32           max_err 1.22e-06 (1.9e-06 of rms, 1.9e-06 of its row's) at b 36 n 93, 0 over: PASS
+  bs16/S   q6k K 256 N 1300 B 64 nw 6 plain f32           max_err 1.22e-06 (1.9e-06 of rms, 1.9e-06 of its row's) at b 36 n 93, 0 over: PASS
+  bs16/R   q6k K 256 N 1300 B 64 nw 6 plain f32           max_err 1.22e-06 (1.9e-06 of rms, 1.9e-06 of its row's) at b 36 n 93, 0 over: PASS
+  bs       q6k K 512 N 1530 B 64 nw 6 plain f32           max_err 1.70e-06 (1.8e-06 of rms, 1.8e-06 of its row's) at b 35 n 1227, 0 over: PASS
+  bs16     q6k K 512 N 1530 B 64 nw 6 plain f32           max_err 1.46e-06 (1.6e-06 of rms, 1.6e-06 of its row's) at b 33 n 54, 0 over: PASS
+  bs16/S   q6k K 512 N 1530 B 64 nw 6 plain f32           max_err 1.46e-06 (1.6e-06 of rms, 1.6e-06 of its row's) at b 33 n 54, 0 over: PASS
+  bs16/R   q6k K 512 N 1530 B 64 nw 6 plain f32           max_err 1.46e-06 (1.6e-06 of rms, 1.6e-06 of its row's) at b 33 n 54, 0 over: PASS
+  bs       q6k K 512 N 1536 B 64 nw 6 mean bias f16       max_err 1.22e-02 (2.3e-03 of rms, 2.1e-03 of its row's) at b 57 n 274, 0 over: PASS
+  bs16     q6k K 512 N 1536 B 64 nw 6 mean bias f16       max_err 1.22e-02 (2.3e-03 of rms, 2.1e-03 of its row's) at b 57 n 274, 0 over: PASS
+  bs16/S   q6k K 512 N 1536 B 64 nw 6 mean bias f16       max_err 1.22e-02 (2.3e-03 of rms, 2.1e-03 of its row's) at b 57 n 274, 0 over: PASS
+  bs16/R   q6k K 512 N 1536 B 64 nw 6 mean bias f16       max_err 1.22e-02 (2.3e-03 of rms, 2.1e-03 of its row's) at b 57 n 274, 0 over: PASS
+  bs       q6k K 256 N 1700 B 50 nw 7 plain f32           max_err 5.65e-07 (8.7e-07 of rms, 8.9e-07 of its row's) at b 16 n 928, 0 over: PASS
+  bs16     q6k K 256 N 1700 B 50 nw 7 plain f32           max_err 1.24e-06 (1.9e-06 of rms, 2.0e-06 of its row's) at b 13 n 1626, 0 over: PASS
+  bs16/S   q6k K 256 N 1700 B 50 nw 7 plain f32           max_err 1.24e-06 (1.9e-06 of rms, 2.0e-06 of its row's) at b 13 n 1626, 0 over: PASS
+  bs16/R   q6k K 256 N 1700 B 50 nw 7 plain f32           max_err 1.24e-06 (1.9e-06 of rms, 2.0e-06 of its row's) at b 13 n 1626, 0 over: PASS
+  bs       q6k K 256 N 2048 B 64 nw 8 plain f32           max_err 6.98e-07 (1.1e-06 of rms, 1.1e-06 of its row's) at b 48 n 911, 0 over: PASS
+  bs16     q6k K 256 N 2048 B 64 nw 8 plain f32           max_err 1.93e-06 (3.0e-06 of rms, 2.8e-06 of its row's) at b 28 n 557, 0 over: PASS
+  bs16/S   q6k K 256 N 2048 B 64 nw 8 plain f32           max_err 1.93e-06 (3.0e-06 of rms, 2.8e-06 of its row's) at b 28 n 557, 0 over: PASS
+  bs16/R   q6k K 256 N 2048 B 64 nw 8 plain f32           max_err 1.93e-06 (3.0e-06 of rms, 2.8e-06 of its row's) at b 28 n 557, 0 over: PASS
+  bs       q6k K 256 N 2057 B 64 nw 8 plain f32           max_err 6.24e-07 (9.7e-07 of rms, 9.4e-07 of its row's) at b 54 n 201, 0 over: PASS
+  bs16     q6k K 256 N 2057 B 64 nw 8 plain f32           max_err 1.17e-06 (1.8e-06 of rms, 1.8e-06 of its row's) at b 60 n 1937, 0 over: PASS
+  bs16/S   q6k K 256 N 2057 B 64 nw 8 plain f32           max_err 1.17e-06 (1.8e-06 of rms, 1.8e-06 of its row's) at b 60 n 1937, 0 over: PASS
+  bs16/R   q6k K 256 N 2057 B 64 nw 8 plain f32           max_err 1.17e-06 (1.8e-06 of rms, 1.8e-06 of its row's) at b 60 n 1937, 0 over: PASS
+  bs       q4k K 1536 N 1536 B 64 nw 8 plain f16          max_err 1.33e-03 (1.6e-03 of rms, 1.5e-03 of its row's) at b 22 n 1422, 0 over: PASS
+  bs16     q4k K 1536 N 1536 B 64 nw 8 plain f16          max_err 1.33e-03 (1.6e-03 of rms, 1.5e-03 of its row's) at b 22 n 1422, 0 over: PASS
+  bs       q6k K 8960 N 1536 B 64 nw 6 plain f16          max_err 3.91e-03 (1.0e-03 of rms, 1.0e-03 of its row's) at b 39 n 417, 0 over: PASS
+  bs16     q6k K 8960 N 1536 B 64 nw 6 plain f16          max_err 3.91e-03 (1.0e-03 of rms, 1.0e-03 of its row's) at b 34 n 261, 0 over: PASS
+  bs       q6k K 8960 N 1536 B 40 nw 6 mean f32           max_err 7.54e-05 (4.4e-06 of rms, 3.7e-06 of its row's) at b 39 n 81, 0 over: PASS
+  bs16     q6k K 8960 N 1536 B 40 nw 6 mean f32           max_err 8.59e-05 (5.0e-06 of rms, 4.1e-06 of its row's) at b 32 n 976, 0 over: PASS
+mm_bs16_emu_test: 0 of 457 checks failed (5256384 mma emulated)

@@ -220,6 +220,11 @@ uint32_t slm_prog_max_batch(bool simt);
  * of it running, as for slm_prog_clean. */
 uint32_t slm_prog_profile(int32_t h, uint32_t shape, uint64_t *ns, uint32_t cap);
 
+/* The shared memory configuration in launch `idx`'s QMD, read back from the
+ * memory the GPU takes it from: MIN | TARGET << 8 | MAX << 16, each KB / 4 + 1,
+ * or 0 when unset. UINT32_MAX for no such launch. No lock, as slm_prog_profile. */
+uint32_t slm_prog_sm_config(int32_t h, uint32_t shape, uint32_t idx);
+
 /* EMC and GPU clocks, in Hz (0 when unknown). */
 void slm_prog_clocks(uint64_t *emc_hz, uint64_t *gpc_hz);
 
@@ -319,8 +324,6 @@ struct slm_prog_backend {
     /* Timeout: GR + MMU fault state to the console. */
     void (*dump_fault)(const char *why);
     bool (*irqs_enabled)(void);
-    /* Optional: raise memory clocks for compute, once per boot. */
-    void (*prepare_clocks)(void);
     /* Optional (#1171): after a timed-out step or a failed evict, bring
      * the channel back (preempt / engine reset, context reload, probe).
      * `t_timeout_us` is when the failure was seen (now_us). Runs with

@@ -16,7 +16,7 @@ which still lists several items that have shipped since, is archived at
 
 ## Language models and GPU inference
 
-- ☐🎫 Run the SLM CPU forward pass on more than one core (`slm launch --threads` has no effect today) — #1170
+- ☐🎫 Measure the SLM CPU forward pass on several CPUs on the boards (speed, energy, heat, `slm threads wait spin` against `wfe`) and set the default `--threads` from it. On the Pi 5, energy and 3 and 4 threads wait for the official 27 W supply — #1170
 - ☐🎫 Faster prefill: time to first token trails llama.cpp CUDA ([`results.md`](results.md), "Language-model inference against Linux") — #1166
 - ☐🎫 Demand-paged weights during live inference — #980
 - ⏸️🎫 Multi-block model memory allocator, lifting the single-block weight size limit — #550

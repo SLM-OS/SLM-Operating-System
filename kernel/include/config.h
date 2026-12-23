@@ -221,6 +221,24 @@ _Static_assert(RUST_HEAP_MB > 0u, "RUST_HEAP_MB must be positive");
  * were ever stripped. */
 _Static_assert(RUST_HEAP_MB <= 4096u, "RUST_HEAP_MB cannot exceed 4096 (4 GiB sanity ceiling)");
 
+/* CPUs an SLM forward step runs on when `--threads` is not given (#1170,
+ * cpu_par.h). The runtime reads it through slm_default_threads(). The Pi 5
+ * value is provisional: 2 was the most that did not throttle in a preliminary
+ * run, in which pi-5-1, on a 15 W supply, reported under-voltage (throttle
+ * word 0x50005) with 3 and 4 threads at 2.4 GHz
+ * (docs/evidence/cpu-par-1170/preliminary-pi5/). The supply is the likely
+ * cause, not a shown one; the value is set again after a run on the official
+ * 27 W supply. Jetson and x86-64 hardware stay at 1 until they are measured.
+ * An explicit `--threads K` works everywhere. QEMU uses 4 so that the test
+ * suite runs the threaded path. */
+#if defined(PLATFORM_JETSON_ORIN_NANO) || defined(PLATFORM_X86_64)
+#define SLM_DEFAULT_THREADS     1u
+#elif defined(PLATFORM_RASPI5)
+#define SLM_DEFAULT_THREADS     2u
+#else /* PLATFORM_QEMU_VIRT, host harness */
+#define SLM_DEFAULT_THREADS     4u
+#endif
+
 /* ============================================================================
  * RAM disk — sized to hold staged model files
  * ============================================================================

@@ -1,0 +1,80 @@
+===== 2026-12-23T00:27:19Z cmd: slm gpu opts wfi lean
+slm gpu opts wfi lean
+ok, for the next `slm launch`
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-23T00:27:19Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 46.5 s, prompt)
+===== 2026-12-23T00:28:06Z cmd: slm gpu opts wfi lean smcfg
+slm gpu opts wfi lean smcfg
+ok, for the next `slm launch`
+slmos> 
+===== end (67 B, 0.0 s, prompt)
+===== 2026-12-23T00:28:06Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 46.6 s, prompt)
+===== 2026-12-23T00:28:53Z cmd: slm gpu opts wfi lean
+slm gpu opts wfi lean
+ok, for the next `slm launch`
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-23T00:28:53Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 46.6 s, prompt)
+===== 2026-12-23T00:29:39Z cmd: slm gpu opts wfi lean smcfg
+slm gpu opts wfi lean smcfg
+ok, for the next `slm launch`
+slmos> 
+===== end (67 B, 0.0 s, prompt)
+===== 2026-12-23T00:29:39Z cmd: slm gpu opcheck 0
+slm gpu opcheck 0
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 46.6 s, prompt)
+===== 2026-12-23T00:30:26Z cmd: slm gpu opts wfi lean
+slm gpu opts wfi lean
+ok, for the next `slm launch`
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-23T00:30:26Z cmd: slm gpu opcheck 1
+slm gpu opcheck 1
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 59.5 s, prompt)
+===== 2026-12-23T00:31:25Z cmd: slm gpu opts wfi lean smcfg
+slm gpu opts wfi lean smcfg
+ok, for the next `slm launch`
+slmos> 
+===== end (67 B, 0.0 s, prompt)
+===== 2026-12-23T00:31:25Z cmd: slm gpu opcheck 1
+slm gpu opcheck 1
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 59.5 s, prompt)
+===== 2026-12-23T00:32:25Z cmd: slm gpu opts wfi lean
+slm gpu opts wfi lean
+ok, for the next `slm launch`
+slmos> 
+===== end (61 B, 0.0 s, prompt)
+===== 2026-12-23T00:32:25Z cmd: slm gpu opcheck 1
+slm gpu opcheck 1
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 59.5 s, prompt)
+===== 2026-12-23T00:33:24Z cmd: slm gpu opts wfi lean smcfg
+slm gpu opts wfi lean smcfg
+ok, for the next `slm launch`
+slmos> 
+===== end (67 B, 0.0 s, prompt)
+===== 2026-12-23T00:33:24Z cmd: slm gpu opcheck 1
+slm gpu opcheck 1
+slm gpu opcheck: 0 failed
+slmos> 
+===== end (53 B, 59.5 s, prompt)

@@ -1,0 +1,126 @@
+gqa_bench: Orin, 8 SMs, L2 2048 KB, CUDA 12060
+shape llama: nhq 32 nhkv 8 hd 64, 16 layers
+kernel slm_gqa_w8    slm_gqa_w8 from ops.cubin: regs 40 smem 8256 max threads 1024
+kernel hmma_dec      slm_gqa_hmma_dec_hd64 from hmma.cubin: regs 91 smem 8704 max threads 256
+kernel hmma_dec_p16  slm_gqa_hmma_dec_hd64_p16 from variants.cubin: regs 80 smem 8704 max threads 256
+kernel hmma_dec_s16  slm_gqa_hmma_dec_hd64_s16 from variants.cubin: regs 77 smem 4608 max threads 256
+kernel hmma_pf       slm_gqa_hmma_pf_hd64 from hmma.cubin: regs 100 smem 8192 max threads 128
+kernel hmma_pf_p16   slm_gqa_hmma_pf_hd64_p16 from variants.cubin: regs 96 smem 8192 max threads 128
+
+timing: 3 warm-up runs, 21 runs, 16 layers; us
+decode kv 64: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med     3.62; per token med      61.9 (min      57.8 max      66.2) | graph per token med      20.8 (min      20.4 max      24.1)
+  slm_gqa_w8    launch: per launch med    34.37; per token med     555.0 (min     550.1 max     559.6) | graph per token med     272.7 (min     271.7 max     273.6)
+  hmma_dec      launch: per launch med    13.92; per token med     222.1 (min     220.2 max     222.7) | graph per token med      90.0 (min      89.4 max      92.4)
+  hmma_dec_p16  launch: per launch med    13.92; per token med     221.2 (min     216.9 max     223.2) | graph per token med      88.3 (min      87.5 max      90.3)
+  hmma_dec_s16  launch: per launch med    16.03; per token med     256.6 (min     254.5 max     257.2) | graph per token med     133.6 (min     130.5 max     136.9)
+decode kv 128: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med     3.62; per token med      60.0 (min      57.5 max      69.2) | graph per token med      20.7 (min      20.4 max      23.5)
+  slm_gqa_w8    launch: per launch med    60.22; per token med     964.3 (min     962.4 max     967.6) | graph per token med     453.9 (min     451.8 max     456.4)
+  hmma_dec      launch: per launch med    15.01; per token med     240.3 (min     238.9 max     241.2) | graph per token med     106.2 (min     105.4 max     108.4)
+  hmma_dec_p16  launch: per launch med    15.04; per token med     240.6 (min     239.8 max     242.0) | graph per token med     103.3 (min     102.5 max     104.3)
+  hmma_dec_s16  launch: per launch med    16.70; per token med     267.6 (min     266.7 max     268.8) | graph per token med     150.5 (min     149.3 max     152.8)
+decode kv 256: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med     3.58; per token med      61.8 (min      57.2 max      67.5) | graph per token med      20.5 (min      20.4 max      23.3)
+  slm_gqa_w8    launch: per launch med   111.97; per token med    1787.8 (min    1780.6 max    1790.3) | graph per token med     812.5 (min     810.9 max     815.9)
+  hmma_dec      launch: per launch med    16.99; per token med     272.1 (min     271.0 max     274.6) | graph per token med     129.2 (min     128.5 max     132.5)
+  hmma_dec_p16  launch: per launch med    17.12; per token med     273.6 (min     272.8 max     274.6) | graph per token med     128.5 (min     128.1 max     131.3)
+  hmma_dec_s16  launch: per launch med    22.56; per token med     347.6 (min     341.1 max     354.8) | graph per token med     206.8 (min     202.4 max     210.6)
+decode kv 512: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med     3.62; per token med      60.0 (min      57.3 max      71.1) | graph per token med      20.7 (min      20.4 max      21.6)
+  slm_gqa_w8    launch: per launch med   213.06; per token med    3402.8 (min    3394.5 max    3413.4) | graph per token med    1527.4 (min    1525.5 max    1531.9)
+  hmma_dec      launch: per launch med    23.17; per token med     370.7 (min     369.7 max     372.4) | graph per token med     173.7 (min     173.1 max     174.3)
+  hmma_dec_p16  launch: per launch med    23.33; per token med     373.5 (min     372.4 max     374.9) | graph per token med     174.3 (min     173.7 max     177.0)
+  hmma_dec_s16  launch: per launch med    30.66; per token med     491.0 (min     489.0 max     494.9) | graph per token med     318.5 (min     315.7 max     320.0)
+decode kv 1024: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med     3.62; per token med      60.5 (min      57.6 max      68.5) | graph per token med      20.7 (min      20.3 max      22.8)
+  slm_gqa_w8    launch: per launch med   414.40; per token med    6632.3 (min    6627.2 max    6637.1) | graph per token med    3265.2 (min    3263.6 max    3271.0)
+  hmma_dec      launch: per launch med    35.52; per token med     568.4 (min     567.3 max     569.7) | graph per token med     293.3 (min     292.2 max     297.4)
+  hmma_dec_p16  launch: per launch med    36.10; per token med     577.3 (min     576.7 max     578.8) | graph per token med     295.1 (min     294.1 max     303.2)
+  hmma_dec_s16  launch: per launch med    48.90; per token med     789.5 (min     782.9 max     798.4) | graph per token med     564.3 (min     559.4 max     570.9)
+decode kv 2048: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med     3.62; per token med      61.7 (min      57.4 max      65.9) | graph per token med      20.7 (min      20.4 max      23.6)
+  slm_gqa_w8    launch: per launch med   819.10; per token med   13105.2 (min   13098.3 max   13110.2) | graph per token med   13017.8 (min   13011.7 max   13024.6)
+  hmma_dec      launch: per launch med    57.66; per token med     922.9 (min     921.3 max     925.3) | graph per token med     845.1 (min     843.3 max     848.3)
+  hmma_dec_p16  launch: per launch med    58.98; per token med     943.5 (min     942.0 max     946.5) | graph per token med     871.3 (min     870.6 max     875.0)
+  hmma_dec_s16  launch: per launch med    93.18; per token med    1489.6 (min    1484.4 max    1496.3) | graph per token med    1404.3 (min    1399.6 max    1412.8)
+decode kv 4096: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med     3.62; per token med      61.9 (min      57.2 max      64.7) | graph per token med      20.8 (min      20.5 max      21.6)
+  slm_gqa_w8    launch: per launch med  1626.59; per token med   26027.2 (min   26013.2 max   26034.2) | graph per token med   25933.1 (min   25921.8 max   25942.0)
+  hmma_dec      launch: per launch med   104.35; per token med    1667.3 (min    1663.9 max    1671.5) | graph per token med    1578.7 (min    1575.4 max    1582.6)
+  hmma_dec_p16  launch: per launch med   106.98; per token med    1712.6 (min    1709.8 max    1717.6) | graph per token med    1632.9 (min    1631.5 max    1641.3)
+  hmma_dec_s16  launch: per launch med   181.15; per token med    2932.1 (min    2843.0 max    2981.9) | graph per token med    2682.4 (min    2672.1 max    2691.0)
+prefill kv 64: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med    15.42; per token med     246.9 (min     245.4 max     248.8) | graph per token med     210.8 (min     210.2 max     214.7)
+  slm_gqa_w8    launch: per launch med   454.43; per token med    7275.1 (min    7267.8 max    7293.4) | graph per token med    6287.3 (min    6276.4 max    6292.7)
+  hmma_pf       launch: per launch med    24.16; per token med     386.6 (min     385.3 max     390.3) | graph per token med     259.7 (min     258.5 max     263.8)
+  hmma_pf_p16   launch: per launch med    23.97; per token med     376.6 (min     371.3 max     382.3) | graph per token med     240.3 (min     239.6 max     242.6)
+prefill kv 128: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med    15.42; per token med     246.8 (min     246.0 max     248.5) | graph per token med     210.9 (min     210.5 max     216.5)
+  slm_gqa_w8    launch: per launch med   982.78; per token med   15722.0 (min   15702.2 max   15739.9) | graph per token med   14771.9 (min   14751.7 max   14783.7)
+  hmma_pf       launch: per launch med    31.71; per token med     519.6 (min     508.4 max     530.2) | graph per token med     398.3 (min     397.0 max     401.4)
+  hmma_pf_p16   launch: per launch med    31.42; per token med     498.2 (min     492.8 max     502.3) | graph per token med     358.6 (min     357.4 max     361.8)
+prefill kv 256: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med    15.42; per token med     246.8 (min     246.0 max     248.3) | graph per token med     210.9 (min     210.3 max     215.4)
+  slm_gqa_w8    launch: per launch med  2096.67; per token med   33546.4 (min   33536.0 max   33575.2) | graph per token med   32094.0 (min   32049.7 max   32108.4)
+  hmma_pf       launch: per launch med    50.50; per token med     805.7 (min     801.1 max     809.8) | graph per token med     666.0 (min     662.8 max     670.0)
+  hmma_pf_p16   launch: per launch med    45.76; per token med     730.8 (min     728.3 max     734.0) | graph per token med     591.3 (min     590.4 max     595.6)
+prefill kv 512: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med    15.42; per token med     246.7 (min     245.9 max     248.6) | graph per token med     210.8 (min     210.4 max     213.9)
+  slm_gqa_w8    launch: per launch med  4210.53; per token med   67361.1 (min   67310.8 max   67397.4) | graph per token med   65051.1 (min   65014.5 max   65091.0)
+  hmma_pf       launch: per launch med    83.74; per token med    1340.2 (min    1335.3 max    1344.4) | graph per token med    1205.2 (min    1202.5 max    1213.0)
+  hmma_pf_p16   launch: per launch med    74.27; per token med    1188.0 (min    1184.0 max    1191.3) | graph per token med    1051.9 (min    1050.4 max    1053.7)
+prefill kv 1024: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med    15.42; per token med     246.7 (min     246.1 max     249.9) | graph per token med     210.7 (min     210.4 max     213.2)
+  slm_gqa_w8    launch: per launch med  8504.42; per token med  136072.4 (min  135896.0 max  136194.0) | graph per token med  131869.7 (min  131689.8 max  132657.1)
+  hmma_pf       launch: per launch med   150.21; per token med    2402.9 (min    2400.2 max    2408.8) | graph per token med    2307.0 (min    2303.7 max    2310.9)
+  hmma_pf_p16   launch: per launch med   131.14; per token med    2090.8 (min    2085.3 max    2099.9) | graph per token med    1997.7 (min    1994.0 max    2010.6)
+prefill kv 2048: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med    15.42; per token med     246.7 (min     245.6 max     251.5) | graph per token med     209.7 (min     209.3 max     212.6)
+  slm_gqa_w8    launch: per launch med 34320.29; per token med  549134.3 (min  547355.0 max  549250.8) | graph per token med  546969.4 (min  546903.9 max  547040.2)
+  hmma_pf       launch: per launch med   281.57; per token med    4510.1 (min    4484.0 max    4514.6) | graph per token med    4399.7 (min    4396.3 max    4402.0)
+  hmma_pf_p16   launch: per launch med   243.23; per token med    3890.6 (min    3858.0 max    3896.1) | graph per token med    3781.1 (min    3777.7 max    3784.2)
+prefill kv 4096: gpu freq 1020000000 -> 1020000000, emc 3199000000 -> 3199000000
+  null          launch: per launch med    15.39; per token med     246.5 (min     245.9 max     248.0) | graph per token med     209.7 (min     209.3 max     211.3)
+  slm_gqa_w8    launch: per launch med 68741.15; per token med 1099829.6 (min 1099684.4 max 1100070.9) | graph per token med 1098996.2 (min 1098878.9 max 1099122.1)
+  hmma_pf       launch: per launch med   539.74; per token med    8637.1 (min    8630.0 max    8643.9) | graph per token med    8527.5 (min    8490.8 max    8560.1)
+  hmma_pf_p16   launch: per launch med   462.53; per token med    7400.3 (min    7391.4 max    7406.1) | graph per token med    7296.2 (min    7293.1 max    7310.1)
+
+summary (launch method, medians; win = >= 20% faster per launch and >= 50 us per token):
+  mode        kv kernel         us/launch      w8 us    ratio  save us/tok  verdict
+  decode      64 hmma_dec           13.92      34.37    0.405        332.9  WIN
+  decode      64 hmma_dec_p16       13.92      34.37    0.405        333.8  WIN
+  decode      64 hmma_dec_s16       16.03      34.37    0.466        298.3  WIN
+  decode     128 hmma_dec           15.01      60.22    0.249        724.1  WIN
+  decode     128 hmma_dec_p16       15.04      60.22    0.250        723.7  WIN
+  decode     128 hmma_dec_s16       16.70      60.22    0.277        696.7  WIN
+  decode     256 hmma_dec           16.99     111.97    0.152       1515.7  WIN
+  decode     256 hmma_dec_p16       17.12     111.97    0.153       1514.2  WIN
+  decode     256 hmma_dec_s16       22.56     111.97    0.201       1440.2  WIN
+  decode     512 hmma_dec           23.17     213.06    0.109       3032.2  WIN
+  decode     512 hmma_dec_p16       23.33     213.06    0.109       3029.3  WIN
+  decode     512 hmma_dec_s16       30.66     213.06    0.144       2911.8  WIN
+  decode    1024 hmma_dec           35.52     414.40    0.086       6063.8  WIN
+  decode    1024 hmma_dec_p16       36.10     414.40    0.087       6054.9  WIN
+  decode    1024 hmma_dec_s16       48.90     414.40    0.118       5842.8  WIN
+  decode    2048 hmma_dec           57.66     819.10    0.070      12182.2  WIN
+  decode    2048 hmma_dec_p16       58.98     819.10    0.072      12161.6  WIN
+  decode    2048 hmma_dec_s16       93.18     819.10    0.114      11615.6  WIN
+  decode    4096 hmma_dec          104.35    1626.59    0.064      24359.9  WIN
+  decode    4096 hmma_dec_p16      106.98    1626.59    0.066      24314.6  WIN
+  decode    4096 hmma_dec_s16      181.15    1626.59    0.111      23095.1  WIN
+  prefill     64 hmma_pf            24.16     454.43    0.053       6888.5  WIN
+  prefill     64 hmma_pf_p16        23.97     454.43    0.053       6898.5  WIN
+  prefill    128 hmma_pf            31.71     982.78    0.032      15202.4  WIN
+  prefill    128 hmma_pf_p16        31.42     982.78    0.032      15223.8  WIN
+  prefill    256 hmma_pf            50.50    2096.67    0.024      32740.7  WIN
+  prefill    256 hmma_pf_p16        45.76    2096.67    0.022      32815.6  WIN
+  prefill    512 hmma_pf            83.74    4210.53    0.020      66020.9  WIN
+  prefill    512 hmma_pf_p16        74.27    4210.53    0.018      66173.1  WIN
+  prefill   1024 hmma_pf           150.21    8504.42    0.018     133669.5  WIN
+  prefill   1024 hmma_pf_p16       131.14    8504.42    0.015     133981.5  WIN
+  prefill   2048 hmma_pf           281.57   34320.29    0.008     544624.3  WIN
+  prefill   2048 hmma_pf_p16       243.23   34320.29    0.007     545243.8  WIN
+  prefill   4096 hmma_pf           539.74   68741.15    0.008    1091192.5  WIN
+  prefill   4096 hmma_pf_p16       462.53   68741.15    0.007    1092429.3  WIN
+null kernel (launch + events): decode 3.62 us, prefill 15.42 us per launch (kv 64)

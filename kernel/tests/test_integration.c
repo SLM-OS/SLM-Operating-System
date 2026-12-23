@@ -192,10 +192,11 @@ void tearDown(void)
              * cpu_supervisor_resurrect() inline at the dormancy-enter
              * threshold. The recovery path runs on CPU 0 (same as the
              * supervisor task would) and lets the next test see a
-             * working CPU. Tasks already queued on the dormant CPU
-             * are leaked — the same trade-off the Tier 2 supervisor
-             * makes — and the diagnostic uart_printf above pins the
-             * culprit test before recovery scrubs the queue. */
+             * working CPU. It restarts only a CPU that PSCI reports
+             * off (#1686); a busy one gives rc=-2 and is unchanged.
+             * Tasks queued on a CPU that was off are leaked — the
+             * same trade-off the Tier 2 supervisor makes — and the
+             * uart_printf above pins the culprit test first. */
             int rc = cpu_supervisor_resurrect(c);
             uart_printf("  [dormancy-recover-attempt] CPU %lu rc=%d\n",
                         (unsigned long)c, rc);

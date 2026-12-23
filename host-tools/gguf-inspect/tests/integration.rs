@@ -7,8 +7,8 @@
 
 use gguf_inspect::{
     read_vocab_blob, write_vocab_blob, BlobError, GgmlType, Gguf, GgufBuilder, GgufError,
-    MetaArray, MetaType, MetaValue, SpecialTokenIds, TensorInfo, HEADER_SIZE, VOCB_MAGIC,
-    VOCB_VERSION,
+    MetaArray, MetaType, MetaValue, SpecialTokenIds, TensorInfo, HEADER_SIZE,
+    MAX_ARRAY_DEPTH, VOCB_MAGIC, VOCB_VERSION,
 };
 
 /// Helper: assert a tensor descriptor matches the expected fields.
@@ -433,6 +433,40 @@ fn rejects_oversized_nested_array_length() {
         Err(GgufError::ArrayTooLong(n)) if n == u64::MAX => {}
         other => panic!("expected ArrayTooLong (nested), got {other:?}"),
     }
+}
+
+/// One key whose value is `levels` arrays inside each other, one element
+/// each, the innermost holding one u8.
+fn nested_array_bytes(levels: usize) -> Vec<u8> {
+    let mut bytes = minimal_header_bytes(0, 1);
+    bytes.extend_from_slice(&1u64.to_le_bytes());
+    bytes.extend_from_slice(b"a");
+    bytes.extend_from_slice(&MetaType::Array.as_u32().to_le_bytes());
+    for level in 1..=levels {
+        let elem = if level < levels { MetaType::Array } else { MetaType::Uint8 };
+        bytes.extend_from_slice(&elem.as_u32().to_le_bytes());
+        bytes.extend_from_slice(&1u64.to_le_bytes());
+    }
+    bytes.push(7);
+    bytes
+}
+
+#[test]
+fn rejects_deeply_nested_array() {
+    // #1699: one recursion per level ran off the stack, which aborts the
+    // whole test process.
+    let bytes = nested_array_bytes(200_000);
+    assert!(matches!(Gguf::parse(&bytes), Err(GgufError::ArrayTooDeep)));
+}
+
+#[test]
+fn array_depth_limit_is_exact() {
+    let limit = MAX_ARRAY_DEPTH as usize;
+    assert!(Gguf::parse(&nested_array_bytes(limit)).is_ok());
+    assert!(matches!(
+        Gguf::parse(&nested_array_bytes(limit + 1)),
+        Err(GgufError::ArrayTooDeep)
+    ));
 }
 
 #[test]

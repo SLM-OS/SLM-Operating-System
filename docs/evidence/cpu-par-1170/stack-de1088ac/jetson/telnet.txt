@@ -1,0 +1,1439 @@
+##### 2026-12-23T02:12:28.097Z..2026-12-23T02:12:28.098Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223020301, sha de1088ac)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-23T02:12:28.098Z..2026-12-23T02:12:28.144Z [after boot] clocks
+clocks
+  mode       auto, 5 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:28.145Z..2026-12-23T02:12:28.162Z thermal
+thermal
+thermal (C): cpu=36.9 gpu=38.3 soc0=37.3 soc1=36.8 soc2=36.8 tj=38.3
+slmos> 
+##### 2026-12-23T02:12:28.162Z..2026-12-23T02:12:28.526Z slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 362 ms
+slmos> 
+##### 2026-12-23T02:12:28.526Z..2026-12-23T02:12:28.597Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-23T02:12:28.597Z..2026-12-23T02:12:28.645Z [before] clocks
+clocks
+  mode       auto, 7 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 4 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   12 0 2 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1727 1727 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:29.147Z..2026-12-23T02:12:29.190Z [before] clocks
+clocks
+  mode       auto, 7 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 4 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   51 0 1 0 0 1 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:29.690Z..2026-12-23T02:12:29.731Z [before] clocks
+clocks
+  mode       auto, 9 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 4 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   4 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:29.732Z..2026-12-23T02:12:29.800Z [during] clocks
+clocks
+  mode       auto, 9 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 4 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   4 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 729 1689 1727 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 68 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:30.301Z..2026-12-23T02:12:30.380Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running
+  cpu load   80 75 75 75 0 3 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1727 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 69 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:30.880Z..2026-12-23T02:12:30.948Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 69 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:31.450Z..2026-12-23T02:12:31.571Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 69 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:32.072Z..2026-12-23T02:12:32.227Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:32.728Z..2026-12-23T02:12:32.837Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:33.337Z..2026-12-23T02:12:33.418Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:33.918Z..2026-12-23T02:12:33.997Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:34.497Z..2026-12-23T02:12:34.578Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:35.079Z..2026-12-23T02:12:35.159Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:35.659Z..2026-12-23T02:12:35.740Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:36.242Z..2026-12-23T02:12:36.317Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 98 98 98 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:36.819Z..2026-12-23T02:12:36.908Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:37.409Z..2026-12-23T02:12:37.484Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:37.992Z..2026-12-23T02:12:38.071Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:38.577Z..2026-12-23T02:12:38.658Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:39.158Z..2026-12-23T02:12:39.229Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 98 98 98 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:39.730Z..2026-12-23T02:12:39.811Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 98 98 98 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:40.312Z..2026-12-23T02:12:40.455Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:40.955Z..2026-12-23T02:12:41.084Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:41.584Z..2026-12-23T02:12:41.674Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:42.174Z..2026-12-23T02:12:42.258Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 75 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:42.758Z..2026-12-23T02:12:42.879Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 75 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:43.379Z..2026-12-23T02:12:43.510Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1728 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 75 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:44.010Z..2026-12-23T02:12:44.092Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 98 98 98 2 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 75 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:44.594Z..2026-12-23T02:12:44.725Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1727 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 76 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:45.225Z..2026-12-23T02:12:45.299Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 76 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:45.804Z..2026-12-23T02:12:45.895Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 76 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:46.395Z..2026-12-23T02:12:46.480Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 77 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:46.980Z..2026-12-23T02:12:47.114Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 98 98 98 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 77 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:47.614Z..2026-12-23T02:12:47.682Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1728 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 77 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:48.182Z..2026-12-23T02:12:48.251Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 78 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:48.751Z..2026-12-23T02:12:48.829Z [during] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 1 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0 1 2 3
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 78 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:29.732Z..2026-12-23T02:12:48.859Z @prompt:scripts/bench/prompts/p1.txt:128
+slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by
+[slm] ttft=6385 ms  decode=9.975 tok/s  total=19117 ms tokens=128 bytes=712 stop=max
+slmos> 
+##### 2026-12-23T02:12:49.329Z..2026-12-23T02:12:49.390Z [after] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 1 2 3 (CPU and EMC only)
+  cpu load   25 20 20 20 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 78 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:49.640Z..2026-12-23T02:12:49.703Z [after] clocks
+clocks
+  mode       auto, 12 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 1 2 3 (CPU and EMC only)
+  cpu load   25 20 20 20 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 78 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:49.954Z..2026-12-23T02:12:50.012Z [after] clocks
+clocks
+  mode       auto, 13 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   9 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1727 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 78 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:50.262Z..2026-12-23T02:12:50.321Z [after] clocks
+clocks
+  mode       auto, 13 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   9 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 79 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:50.571Z..2026-12-23T02:12:50.631Z [after] clocks
+clocks
+  mode       auto, 15 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   7 2 2 2 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        665 MHz (665600000 Hz); BPMP still holds the memory higher, it comes down within seconds
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 79 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:50.882Z..2026-12-23T02:12:50.941Z [after] clocks
+clocks
+  mode       auto, 15 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   4 0 0 0 0 1 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        665 MHz (665600000 Hz); BPMP still holds the memory higher, it comes down within seconds
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 79 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:51.191Z..2026-12-23T02:12:51.252Z [after] clocks
+clocks
+  mode       auto, 15 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 5 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   4 0 0 0 0 1 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 79 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:12:51.252Z..2026-12-23T02:12:51.270Z slm threads
+slm threads
+workers  : 3 alive, 3 asleep, up to 6 CPUs per step, wait=spin
+steps    : 191 threaded, 0 found the pool taken, 19018589 us in all
+loops    : 42835 shared, 272 posts taken back, 0 redone, 60710 us waiting for workers
+tasks    : 3 created, 0 failed, 697 wakes, 0 naps, 0 pools reclaimed
+caller   : 3096954 chunks
+CPU 1    : 3016183 chunks, 17899266 us working, 1047356 us waiting awake
+CPU 2    : 2990653 chunks, 17897300 us working, 1046771 us waiting awake
+CPU 3    : 2992444 chunks, 17899225 us working, 1046920 us waiting awake
+slmos> 
+##### 2026-12-23T02:12:51.270Z..2026-12-23T02:12:51.272Z tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  1320
+   2  idle_2           RUNNING       4    2  260
+   3  idle_5           RUNNING       4    5  190
+   4  idle_1           RUNNING       4    1  266
+   5  idle_4           RUNNING       4    4  110
+   6  idle_3           RUNNING       4    3  260
+  10  net_pump         READY         0    0  2132
+   8  fan_ctl          BLOCKED       4    5  14
+   9  cpu_boost        BLOCKED       6    5  62
+  11  shell            BLOCKED       0    0  2673
+  13  rtl_watch        BLOCKED       4    4  265
+  14  shell-tcp1       RUNNING       0    0  19632
+  15  shell-tcp2       BLOCKED       0    0  19649
+  43  cpu_par/1        BLOCKED       4    1  287
+  44  cpu_par/2        BLOCKED       4    2  281
+  45  cpu_par/3        BLOCKED       4    3  286
+
+slmos> 
+##### 2026-12-23T02:12:51.272Z..2026-12-23T02:12:51.274Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:12:51.274Z..2026-12-23T02:13:10.272Z @prompt:scripts/bench/prompts/p1.txt:128
+slm prompt 0 --raw --max 128 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process has its own private address space.
+
+When a program touches a page that is not currently resident in physical memory, the hardware and kernel work together to handle the situation. Here's what happens:
+
+1. The hardware detects that the program is accessing a page that is not currently resident in physical memory. This is typically done by
+[slm] ttft=6343 ms  decode=10.045 tok/s  total=18986 ms tokens=128 bytes=712 stop=max
+slmos> 
+##### 2026-12-23T02:13:10.272Z..2026-12-23T02:13:10.275Z thermal
+thermal
+thermal (C): cpu=43.8 gpu=44.5 soc0=42.6 soc1=42.0 soc2=43.0 tj=44.5
+slmos> 
+##### 2026-12-23T02:13:10.275Z..2026-12-23T02:13:10.278Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-23T02:13:10.278Z..2026-12-23T02:13:10.345Z clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 6 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 89 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:13:10.345Z..2026-12-23T02:13:10.423Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-23T02:13:10.423Z..2026-12-23T02:13:10.425Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:13:13.428Z..2026-12-23T02:13:13.501Z [1 threads, discarded request] clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 1 inference(s) or load(s) running, 9 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 90 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:13:10.426Z..2026-12-23T02:13:48.204Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=18982 ms  decode=3.354 tok/s  total=37767 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:13:48.204Z..2026-12-23T02:13:48.207Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:13:48.207Z..2026-12-23T02:13:48.212Z slm threads reset
+slm threads reset
+slmos> 
+##### 2026-12-23T02:13:48.212Z..2026-12-23T02:14:26.008Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=18978 ms  decode=3.353 tok/s  total=37767 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:14:26.008Z..2026-12-23T02:14:26.029Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:14:26.030Z..2026-12-23T02:15:03.812Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=18983 ms  decode=3.353 tok/s  total=37770 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:15:03.812Z..2026-12-23T02:15:03.815Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:15:03.815Z..2026-12-23T02:15:41.585Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=18976 ms  decode=3.354 tok/s  total=37761 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:15:41.586Z..2026-12-23T02:15:41.588Z slm threads
+slm threads
+workers  : 3 alive, 3 asleep, up to 6 CPUs per step, wait=spin
+steps    : 0 threaded, 0 found the pool taken, 0 us in all
+loops    : 0 shared, 0 posts taken back, 0 redone, 0 us waiting for workers
+tasks    : 0 created, 0 failed, 0 wakes, 0 naps, 0 pools reclaimed
+caller   : 0 chunks
+CPU 1    : 0 chunks, 0 us working, 0 us waiting awake
+CPU 2    : 0 chunks, 0 us working, 0 us waiting awake
+slmos> 
+##### 2026-12-23T02:15:41.588Z..2026-12-23T02:15:41.635Z [1 threads, after] clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 12 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 164 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:15:41.635Z..2026-12-23T02:15:41.650Z thermal
+thermal
+thermal (C): cpu=48.2 gpu=49.8 soc0=48.1 soc1=47.5 soc2=48.0 tj=49.6
+slmos> 
+##### 2026-12-23T02:15:41.650Z..2026-12-23T02:15:41.653Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-23T02:15:41.653Z..2026-12-23T02:15:41.736Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-23T02:15:41.736Z..2026-12-23T02:15:41.738Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:15:44.738Z..2026-12-23T02:15:44.813Z [4 threads, discarded request] clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 1 inference(s) or load(s) running, 15 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 166 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:15:41.738Z..2026-12-23T02:15:54.345Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6342 ms  decode=10.065 tok/s  total=12602 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:15:54.345Z..2026-12-23T02:15:54.347Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:15:54.347Z..2026-12-23T02:15:54.348Z slm threads reset
+slm threads reset
+slmos> 
+##### 2026-12-23T02:15:54.348Z..2026-12-23T02:16:06.957Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6339 ms  decode=10.066 tok/s  total=12598 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:16:06.957Z..2026-12-23T02:16:06.961Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:16:06.962Z..2026-12-23T02:16:19.572Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6338 ms  decode=10.066 tok/s  total=12596 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:16:19.572Z..2026-12-23T02:16:19.574Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:16:19.575Z..2026-12-23T02:16:32.180Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6338 ms  decode=10.066 tok/s  total=12597 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:16:32.180Z..2026-12-23T02:16:32.213Z slm threads
+slm threads
+workers  : 3 alive, 3 asleep, up to 6 CPUs per step, wait=spin
+steps    : 381 threaded, 0 found the pool taken, 37608491 us in all
+loops    : 85305 shared, 0 posts taken back, 0 redone, 118984 us waiting for workers
+tasks    : 0 created, 0 failed, 1143 wakes, 0 naps, 0 pools reclaimed
+caller   : 6171414 chunks
+CPU 1    : 6016373 chunks, 35620384 us working, 1963854 us waiting awake
+CPU 2    : 5967803 chunks, 35620859 us working, 1962761 us waiting awake
+CPU 3    : 5972984 chunks, 35620197 us working, 1964620 us waiting awake
+slmos> 
+##### 2026-12-23T02:16:32.213Z..2026-12-23T02:16:32.262Z [4 threads, after] clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 18 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 189 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:16:32.263Z..2026-12-23T02:16:32.277Z thermal
+thermal
+thermal (C): cpu=51.0 gpu=52.4 soc0=50.4 soc1=50.0 soc2=50.4 tj=52.4
+slmos> 
+##### 2026-12-23T02:16:32.278Z..2026-12-23T02:16:32.281Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-23T02:16:32.281Z..2026-12-23T02:16:32.367Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 6
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 6
+[slm] session=0 backend=CPU(--gpu cpu) threads=6 sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-23T02:16:32.367Z..2026-12-23T02:16:32.390Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:16:35.391Z..2026-12-23T02:16:35.697Z [6 threads, discarded request] clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 1 inference(s) or load(s) running, 21 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 99 99 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 191 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:16:32.391Z..2026-12-23T02:16:40.975Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=4299 ms  decode=14.822 tok/s  total=8549 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:16:40.975Z..2026-12-23T02:16:41.054Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:16:41.054Z..2026-12-23T02:16:41.087Z slm threads reset
+slm threads reset
+slmos> 
+##### 2026-12-23T02:16:41.087Z..2026-12-23T02:16:49.640Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=4295 ms  decode=14.822 tok/s  total=8546 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:16:49.640Z..2026-12-23T02:16:49.643Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:16:49.643Z..2026-12-23T02:16:58.209Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=4295 ms  decode=14.821 tok/s  total=8546 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:16:58.209Z..2026-12-23T02:16:58.216Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:16:58.217Z..2026-12-23T02:17:06.783Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=4296 ms  decode=14.822 tok/s  total=8546 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:17:06.796Z..2026-12-23T02:17:06.819Z slm threads
+slm threads
+workers  : 5 alive, 5 asleep, up to 6 CPUs per step, wait=spin
+steps    : 381 threaded, 0 found the pool taken, 25453137 us in all
+loops    : 85305 shared, 13 posts taken back, 0 redone, 140754 us waiting for workers
+tasks    : 0 created, 0 failed, 1905 wakes, 0 naps, 0 pools reclaimed
+caller   : 3841996 chunks
+CPU 1    : 3785043 chunks, 23419245 us working, 2004958 us waiting awake
+CPU 2    : 3752461 chunks, 23407116 us working, 2017033 us waiting awake
+CPU 3    : 3761190 chunks, 23412824 us working, 2006493 us waiting awake
+CPU 4    : 4495427 chunks, 23148591 us working, 2272944 us waiting awake
+CPU 5    : 4492457 chunks, 23137915 us working, 2284810 us waiting awake
+slmos> 
+##### 2026-12-23T02:17:06.819Z..2026-12-23T02:17:06.872Z [6 threads, after] clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 24 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 99 99 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 207 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:17:06.872Z..2026-12-23T02:17:06.886Z thermal
+thermal
+thermal (C): cpu=53.1 gpu=54.5 soc0=52.2 soc1=52.1 soc2=52.4 tj=54.5
+slmos> 
+##### 2026-12-23T02:17:06.887Z..2026-12-23T02:17:06.888Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-23T02:17:06.888Z..2026-12-23T02:17:07.070Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-23T02:17:07.070Z..2026-12-23T02:17:07.074Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:07.576Z..2026-12-23T02:17:07.846Z [GPU program, discarded request] clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 1 inference(s) or load(s) running, 27 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1726 1727 1726 1726 1726 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 207 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:17:07.076Z..2026-12-23T02:17:08.156Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=69 ms  decode=62.874 tok/s  total=1071 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:17:08.156Z..2026-12-23T02:17:08.157Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:08.157Z..2026-12-23T02:17:09.241Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=68 ms  decode=62.875 tok/s  total=1070 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:17:09.241Z..2026-12-23T02:17:09.242Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:09.242Z..2026-12-23T02:17:10.317Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=68 ms  decode=62.863 tok/s  total=1070 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:17:10.317Z..2026-12-23T02:17:10.319Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:10.319Z..2026-12-23T02:17:11.396Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=68 ms  decode=62.877 tok/s  total=1070 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:17:11.397Z..2026-12-23T02:17:11.445Z [GPU program, after] clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 30 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 209 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:17:11.445Z..2026-12-23T02:17:11.448Z thermal
+thermal
+thermal (C): cpu=54.1 gpu=57.0 soc0=53.2 soc1=52.6 soc2=53.9 tj=57.0
+slmos> 
+##### 2026-12-23T02:17:11.448Z..2026-12-23T02:17:11.451Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-23T02:17:11.451Z..2026-12-23T02:17:19.966Z slm outcheck 0
+slm outcheck 0
+slm outcheck: PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15291 us/token
+slmos> 
+##### 2026-12-23T02:17:19.967Z..2026-12-23T02:17:19.968Z thermal
+thermal
+thermal (C): cpu=52.7 gpu=54.4 soc0=52.4 soc1=52.2 soc2=52.3 tj=54.4
+slmos> 
+##### 2026-12-23T02:17:20.977Z..2026-12-23T02:17:21.215Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  1630
+   2  idle_2           RUNNING       4    2  1840
+   3  idle_5           RUNNING       4    5  1714
+   4  idle_1           RUNNING       4    1  1807
+   5  idle_4           RUNNING       4    4  1318
+   6  idle_3           RUNNING       4    3  1750
+  10  net_pump         BLOCKED       0    0  18638
+   8  fan_ctl          BLOCKED       4    5  150
+   9  cpu_boost        BLOCKED       6    5  614
+  11  shell            READY         0    0  29609
+  13  rtl_watch        BLOCKED       4    3  2886
+  15  shell-tcp2       RUNNING       0    0  47766
+  313  cpu_par/4        BLOCKED       4    4  621
+  43  cpu_par/1        BLOCKED       4    1  1590
+  44  cpu_par/2        BLOCKED       4    2  1634
+  45  cpu_par/3        BLOCKED       4    3  1595
+  314  cpu_par/5        BLOCKED       4    5  709
+
+slmos> 
+##### 2026-12-23T02:17:21.220Z..2026-12-23T02:17:21.222Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  1630
+   2  idle_2           RUNNING       4    2  1840
+   3  idle_5           RUNNING       4    5  1714
+   4  idle_1           RUNNING       4    1  1807
+   5  idle_4           RUNNING       4    4  1318
+   6  idle_3           RUNNING       4    3  1750
+  10  net_pump         READY         0    0  18655
+   8  fan_ctl          BLOCKED       4    5  150
+   9  cpu_boost        BLOCKED       6    5  614
+  11  shell            BLOCKED       0    0  29611
+  13  rtl_watch        BLOCKED       4    0  2887
+  339  shell-tcp1       READY         0    0  6249
+  15  shell-tcp2       RUNNING       0    0  54026
+  313  cpu_par/4        BLOCKED       4    4  621
+  43  cpu_par/1        BLOCKED       4    1  1590
+  44  cpu_par/2        BLOCKED       4    2  1634
+  45  cpu_par/3        BLOCKED       4    3  1595
+  314  cpu_par/5        BLOCKED       4    5  709
+
+slmos> 
+##### 2026-12-23T02:17:21.222Z..2026-12-23T02:17:21.298Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+slmos> 
+##### 2026-12-23T02:17:21.298Z..2026-12-23T02:17:21.300Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:23.302Z..2026-12-23T02:17:23.537Z [second session] slm stop 0
+slm stop 0
+Stop signaled for session 0
+slmos> 
+##### 2026-12-23T02:17:21.301Z..2026-12-23T02:17:23.602Z [first session] @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+
+[slm] ttft=0 ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=stopped
+[slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one
+slmos> 
+##### 2026-12-23T02:17:23.603Z..2026-12-23T02:17:23.605Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:23.605Z..2026-12-23T02:17:36.221Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6340 ms  decode=10.064 tok/s  total=12600 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:17:36.221Z..2026-12-23T02:17:36.222Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:44.564Z..2026-12-23T02:17:44.797Z [second session] slm stop 0
+slm stop 0
+Stop signaled for session 0
+slmos> 
+##### 2026-12-23T02:17:36.224Z..2026-12-23T02:17:44.862Z [first session] @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means
+[slm] ttft=6339 ms  decode=10.075 tok/s  total=8622 ms tokens=24 bytes=143 stop=stopped
+[slm] stopped: the next prompt continues this conversation; `slm reset` for a fresh one
+slmos> 
+##### 2026-12-23T02:17:44.862Z..2026-12-23T02:17:44.864Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:44.864Z..2026-12-23T02:17:57.474Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6340 ms  decode=10.062 tok/s  total=12600 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:17:57.474Z..2026-12-23T02:17:57.477Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:17:59.478Z..2026-12-23T02:17:59.774Z [second session] kill 339
+kill 339
+Killing task 'shell-tcp1' (pid=339)...
+Task terminated.
+slmos> 
+##### 2026-12-23T02:18:22.480Z..2026-12-23T02:18:22.711Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  7187
+   2  idle_2           RUNNING       4    2  2270
+   3  idle_5           RUNNING       4    5  2027
+   4  idle_1           RUNNING       4    1  2229
+   5  idle_4           RUNNING       4    4  1470
+   6  idle_3           RUNNING       4    3  2187
+  10  net_pump         BLOCKED       0    0  22748
+   8  fan_ctl          BLOCKED       4    5  180
+   9  cpu_boost        BLOCKED       6    5  740
+  11  shell            BLOCKED       0    0  35758
+  13  rtl_watch        BLOCKED       4    4  3486
+  15  shell-tcp2       RUNNING       0    0  64380
+  313  cpu_par/4        BLOCKED       4    4  622
+  43  cpu_par/1        BLOCKED       4    1  2030
+  44  cpu_par/2        BLOCKED       4    2  2063
+  45  cpu_par/3        BLOCKED       4    3  2018
+  314  cpu_par/5        BLOCKED       4    5  710
+
+slmos> 
+##### 2026-12-23T02:18:22.718Z..2026-12-23T02:18:22.721Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  7187
+   2  idle_2           RUNNING       4    2  2270
+   3  idle_5           RUNNING       4    5  2027
+   4  idle_1           RUNNING       4    1  2229
+   5  idle_4           RUNNING       4    4  1470
+   6  idle_3           RUNNING       4    3  2187
+  10  net_pump         READY         0    0  22763
+   8  fan_ctl          BLOCKED       4    5  180
+   9  cpu_boost        BLOCKED       6    5  740
+  11  shell            BLOCKED       0    0  35759
+  13  rtl_watch        BLOCKED       4    4  3486
+  340  shell-tcp3       READY         0    0  7850
+  15  shell-tcp2       RUNNING       0    0  72239
+  313  cpu_par/4        BLOCKED       4    4  622
+  43  cpu_par/1        BLOCKED       4    1  2030
+  44  cpu_par/2        BLOCKED       4    2  2063
+  45  cpu_par/3        BLOCKED       4    3  2018
+  314  cpu_par/5        BLOCKED       4    5  710
+
+slmos> 
+##### 2026-12-23T02:18:22.721Z..2026-12-23T02:18:22.723Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:18:22.723Z..2026-12-23T02:18:35.333Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6339 ms  decode=10.063 tok/s  total=12600 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:18:35.333Z..2026-12-23T02:18:35.335Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:18:43.675Z..2026-12-23T02:18:43.963Z [second session] kill 340
+kill 340
+Killing task 'shell-tcp3' (pid=340)...
+Task terminated.
+slmos> 
+##### 2026-12-23T02:19:00.369Z..2026-12-23T02:19:00.598Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  9872
+   2  idle_2           RUNNING       4    2  2518
+   3  idle_5           RUNNING       4    5  2214
+   4  idle_1           RUNNING       4    1  2468
+   5  idle_4           RUNNING       4    4  1562
+   6  idle_3           RUNNING       4    3  2434
+  10  net_pump         BLOCKED       0    0  25323
+   8  fan_ctl          BLOCKED       4    5  199
+   9  cpu_boost        BLOCKED       6    5  818
+  11  shell            BLOCKED       0    0  39547
+  13  rtl_watch        BLOCKED       4    4  3855
+  15  shell-tcp2       RUNNING       0    0  88489
+  313  cpu_par/4        BLOCKED       4    4  622
+  43  cpu_par/1        BLOCKED       4    1  2274
+  44  cpu_par/2        BLOCKED       4    2  2303
+  45  cpu_par/3        BLOCKED       4    3  2248
+  314  cpu_par/5        BLOCKED       4    5  710
+
+slmos> 
+##### 2026-12-23T02:19:00.606Z..2026-12-23T02:19:00.610Z [second session] tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  9872
+   2  idle_2           RUNNING       4    2  2518
+   3  idle_5           RUNNING       4    5  2214
+   4  idle_1           RUNNING       4    1  2468
+   5  idle_4           RUNNING       4    4  1562
+   6  idle_3           RUNNING       4    3  2434
+  10  net_pump         READY         0    0  25338
+   8  fan_ctl          BLOCKED       4    5  199
+   9  cpu_boost        BLOCKED       6    5  818
+  11  shell            BLOCKED       0    0  39548
+  13  rtl_watch        BLOCKED       4    4  3855
+  341  shell-tcp4       READY         0    0  10428
+  15  shell-tcp2       RUNNING       0    0  98927
+  313  cpu_par/4        BLOCKED       4    4  622
+  43  cpu_par/1        BLOCKED       4    1  2274
+  44  cpu_par/2        BLOCKED       4    2  2303
+  45  cpu_par/3        BLOCKED       4    3  2248
+  314  cpu_par/5        BLOCKED       4    5  710
+
+slmos> 
+##### 2026-12-23T02:19:00.610Z..2026-12-23T02:19:00.612Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+##### 2026-12-23T02:19:00.612Z..2026-12-23T02:19:13.226Z @prompt:scripts/bench/prompts/p1.txt:64
+slm prompt 0 --raw --max 64 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of virtual addresses, which are mapped to physical addresses using a technique called page tables. The hardware and kernel work together to manage the virtual memory and ensure that each process
+[slm] ttft=6340 ms  decode=10.062 tok/s  total=12601 ms tokens=64 bytes=372 stop=max
+slmos> 
+##### 2026-12-23T02:19:13.226Z..2026-12-23T02:19:13.229Z slm threads
+slm threads
+workers  : 5 alive, 5 asleep, up to 6 CPUs per step, wait=spin
+steps    : 1109 threaded, 0 found the pool taken, 97302057 us in all
+loops    : 247985 shared, 13 posts taken back, 0 redone, 365608 us waiting for workers
+tasks    : 0 created, 0 failed, 4089 wakes, 0 naps, 0 pools reclaimed
+caller   : 15632792 chunks
+CPU 1    : 15281022 chunks, 91457811 us working, 5769282 us waiting awake
+CPU 2    : 15155393 chunks, 91447240 us working, 5778249 us waiting awake
+CPU 3    : 15174155 chunks, 91451767 us working, 5771401 us waiting awake
+CPU 4    : 4495427 chunks, 23148591 us working, 2272944 us waiting awake
+CPU 5    : 4492457 chunks, 23137915 us working, 2284810 us waiting awake
+slmos> 
+##### 2026-12-23T02:19:13.229Z..2026-12-23T02:19:13.236Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+##### 2026-12-23T02:19:13.236Z..2026-12-23T02:19:13.241Z thermal
+thermal
+thermal (C): cpu=52.2 gpu=53.2 soc0=51.0 soc1=50.8 soc2=51.3 tj=53.2
+slmos> 
+##### 2026-12-23T02:19:13.241Z..2026-12-23T02:19:13.286Z clocks auto
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 41 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 1 2 3 (CPU and EMC only)
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 270 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:19:13.286Z..2026-12-23T02:19:13.336Z [auto again] clocks
+clocks
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 41 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 1 2 3 (CPU and EMC only)
+  cpu load   100 99 99 99 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 270 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:19:13.836Z..2026-12-23T02:19:13.881Z [auto again] clocks
+clocks
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 41 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 1 2 3 (CPU and EMC only)
+  cpu load   40 33 33 33 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 270 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:19:14.382Z..2026-12-23T02:19:14.425Z [auto again] clocks
+clocks
+  mode       auto, 1 clock changes since it was set
+  governor   clocks high until the hold ends; 0 inference(s) or load(s) running, 41 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference, a model load or a busy CPU
+  cpu load   4 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 3199 MHz: 270 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:19:14.925Z..2026-12-23T02:19:14.969Z [auto again] clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 41 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   5 0 0 0 1 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        665 MHz (665600000 Hz); BPMP still holds the memory higher, it comes down within seconds
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 271 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:19:15.469Z..2026-12-23T02:19:15.515Z [auto again] clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 41 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   4 0 0 0 0 2 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 271 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-23T02:19:15.515Z..2026-12-23T02:19:15.517Z tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  10315
+   2  idle_2           RUNNING       4    2  2655
+   3  idle_5           RUNNING       4    5  2306
+   4  idle_1           RUNNING       4    1  2604
+   5  idle_4           RUNNING       4    4  1610
+   6  idle_3           RUNNING       4    3  2571
+  10  net_pump         READY         0    0  26334
+   8  fan_ctl          BLOCKED       4    5  207
+   9  cpu_boost        BLOCKED       6    5  848
+  11  shell            BLOCKED       0    0  41039
+  13  rtl_watch        BLOCKED       4    2  4001
+  341  shell-tcp4       RUNNING       0    0  25224
+  15  shell-tcp2       BLOCKED       0    0  113633
+  313  cpu_par/4        BLOCKED       4    4  623
+  43  cpu_par/1        BLOCKED       4    1  2417
+  44  cpu_par/2        BLOCKED       4    2  2443
+  45  cpu_par/3        BLOCKED       4    3  2387
+  314  cpu_par/5        BLOCKED       4    5  711
+
+slmos> 

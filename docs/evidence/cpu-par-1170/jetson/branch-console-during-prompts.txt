@@ -1,0 +1,29 @@
+### capture ended 2026-12-22T17:04:32.886Z
+[Captured 3 lines in 240.0s, timeout]
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+### capture ended 2026-12-22T17:08:00.790Z
+[Captured 5 lines in 200.0s, timeout]
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=13) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB+1 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'shell-tcp1' (id=20) exiting
+### capture ended 2026-12-22T17:12:19.842Z
+[Captured 15 lines in 140.0s, timeout]
+[INFO] Task 'shell-tcp2' (id=21) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB+1 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=23) exiting
+[INFO] Task 'shell-tcp4' (id=24) exiting
+[slm-prog] EMC was 3199 MHz; floor request rc=0, now 3199 MHz
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[slm] outcheck GPU program: [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU path   : [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU top-2 margins (milli): 4651 2701 1482 5734 6217 1050 7485 4375 2616 1219 5374 6320 2382 7813 4333 2705
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3802 at 30465 rms(d)=0.0810 rms(cpu)=2.9933 cos=0.999639 (n=151936)
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp5' (id=25) exiting
+[INFO] Task 'shell-tcp3' (id=22) exiting
+[INFO] shell-tcp: session 5 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-3 TCP_SEG-2 PBUF_POOL-1
+[INFO] shell-tcp: session 3 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-2 TCP_SEG-2 PBUF_POOL-1

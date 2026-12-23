@@ -1,0 +1,486 @@
+=== 1797956101.66 kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261222160853, sha 0db2e349)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+=== 1797956104.70 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 69 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956106.74 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 70 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956108.78 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956110.82 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 72 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956110.84 lua local t=os.clock and 0; for i=1,60000000 do t=t+i%7 end print(t)
+lua local t=os.clock and 0; for i=1,60000000 do t=t+i%7 end print(t)
+lua: cannot open /local
+Lua error: [string "local"]:1: <name> expected near <eof>
+Command returned error: -1
+slmos> 
+=== 1797956111.46 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956112.10 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956112.74 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 73 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956113.38 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956114.03 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956114.67 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956114.72 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 74 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956117.75 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 76 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956120.29 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 0 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 77 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956120.31 ls /boot/models
+ls /boot/models
+/boot/models:
+  qwen2.5-1.5b-instruct-q4_k_m.gguf  (1117320736 bytes)
+  llama-3.2-1b-instruct-q4_k_m.gguf  (807694464 bytes)
+slmos> 
+=== 1797956121.04 slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 711 ms
+slmos> 
+=== 1797956121.16 slm launch 0 --gpu on
+slm launch 0 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=61MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=topkp ctx=2048 temp=0.700 top_k=40 top_p=0.900 seed=1
+slmos> 
+=== 1797956125.18 slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+=== 1797956130.04 @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+### How Virtual Memory Works
+
+Virtual memory is a system design that allows an operating system to address a larger address space than is physically available. It does this by using a combination of a smaller "virtual" address space and a larger "physical" address space. The virtual address space is the space that the program is using, and the physical address space is the space that the operating system is using to map the program's address space.
+
+When a program starts running, the operating system initializes a new address space for the program. This address space is a contiguous block of virtual addresses that the program can use to access memory. The program's code and data are loaded into this virtual address space from the program's source code or other files. The address space is divided into pages, each of which can hold a fixed amount of data (typically 4 KB).
+
+### When a Page is Not Currently Resident in Physical Memory
+
+When a program touches a page that is not currently resident in physical memory, the operating system needs to take the following steps:
+
+1. **Faulting the Page:**
+   - The program writes to a page that is not in physical memory. This triggers a fault, which is an error or a request for the operating system to perform an action.
+   - The
+[slm] ttft=79 ms  decode=53.520 tok/s  total=4844 ms tokens=256 bytes=1285 stop=max
+slmos> 
+=== 1797956133.05 slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+=== 1797956137.89 @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a technique used by operating systems to manage memory usage by dividing it into two spaces: the virtual address space and the physical address space. The virtual address space is the address space that the program sees and can use to access memory. The physical address space is the actual physical memory that the program is accessing.
+
+In virtual memory, the operating system creates a separate address space for each process. Each process has its own virtual address space, which contains all the memory addresses that the process can use. The operating system can then manage the physical memory by allocating pages of memory to each process's virtual address space. This means that each process has its own private address space, and the pages of memory that the process needs are allocated from the physical memory.
+
+When a program touches a page that is not currently resident in physical memory, the operating system needs to move that page from the swap space (which is a storage area that the operating system uses for storing data that is not currently in physical memory) to the physical memory. This is done by the operating system's page fault handler, which is a special routine that is called when the program tries to access a page that is not currently in physical memory. The page fault handler uses the hardware to move the page from the swap space
+[slm] ttft=74 ms  decode=53.521 tok/s  total=4839 ms tokens=256 bytes=1387 stop=max
+slmos> 
+=== 1797956140.91 slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+=== 1797956141.94 clocks
+clocks
+  mode       auto, 22 clock changes since it was set
+  governor   clocks high; 1 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    1 inference(s) running; busy CPU: 0
+  cpu ran at 1725 1726 1726 1726 1726 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 88 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956145.75 @prompt:/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/39/scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give each process its own private address space, even when the physical memory is limited. This technique is used to improve the performance of computer systems by allowing the system to use virtual memory, which is a combination of physical and virtual memory.
+When a program touches a page that is not currently resident in physical memory, the hardware and the kernel take the following steps:
+1. The hardware sends a page fault interrupt to the CPU, which is the instruction fetch and execution interrupt for accessing a page of memory that is not currently resident in physical memory.
+2. The kernel handles the page fault interrupt and determines the reason for the fault. If the page fault is due to a page not being in physical memory, the kernel will request additional physical memory from the operating system.
+3. If additional physical memory is not available, the kernel will allocate a new page from the virtual memory and transfer it to physical memory. This is done by updating the page table in the kernel, which maps virtual addresses to physical addresses.
+4. Once the new page is in physical memory, the kernel will update the page table to reflect the new mapping, and the CPU will be able to access the new page.
+5. The kernel will then process
+[slm] ttft=74 ms  decode=53.505 tok/s  total=4840 ms tokens=256 bytes=1349 stop=max
+slmos> 
+=== 1797956150.29 clocks
+clocks
+  mode       auto, 25 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 92 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956150.33 clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu ran at 1728 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 92 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956150.41 clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu ran at 1728 1728 1727 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 92 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956150.46 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 416 ns
+    Mean: 162 ns (n=1000)
+    Round trip (two switches): 324 ns
+    Result: ok
+slmos> 
+=== 1797956150.48 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== 1797956150.52 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== 1797956150.54 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 224 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== 1797956150.58 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 128 ns   p50: 160 ns   p95: 192 ns   p99: 192 ns   Max: 192 ns
+    Mean: 161 ns (n=1000)
+    Round trip (two switches): 322 ns
+    Result: ok
+slmos> 
+=== 1797956150.64 clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 92 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956150.70 cpu ndiv 105
+cpu ndiv 105
+cpu ndiv: every core asks for 1344 MHz; `clocks auto` ends manual mode
+slmos> 
+=== 1797956150.76 clocks
+clocks
+  mode       manual, 0 clock changes since it was set
+  governor   changing nothing; 0 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    a rate was set by hand
+  cpu ran at 1343 1343 1344 1344 1344 1344 MHz, measured over 2 ms each
+  cpu asks   1344 1344 1344 1344 1344 1344 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 92 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956150.81 clocks auto
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high, about to be lowered; 0 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    hold after an inference or a busy CPU
+  cpu ran at 1343 1344 1344 1343 1343 1344 MHz, measured over 2 ms each
+  cpu asks   1344 1344 1344 1344 1344 1344 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 92 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956155.85 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 95 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+=== 1797956155.89 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 320 ns   p50: 352 ns   p95: 384 ns   p99: 416 ns   Max: 864 ns
+    Mean: 367 ns (n=1000)
+    Round trip (two switches): 734 ns
+    Result: ok
+slmos> 
+=== 1797956155.90 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 320 ns   p50: 352 ns   p95: 384 ns   p99: 416 ns   Max: 480 ns
+    Mean: 367 ns (n=1000)
+    Round trip (two switches): 734 ns
+    Result: ok
+slmos> 
+=== 1797956155.95 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 320 ns   p50: 352 ns   p95: 384 ns   p99: 416 ns   Max: 448 ns
+    Mean: 365 ns (n=1000)
+    Round trip (two switches): 730 ns
+    Result: ok
+slmos> 
+=== 1797956155.96 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 320 ns   p50: 352 ns   p95: 384 ns   p99: 416 ns   Max: 480 ns
+    Mean: 365 ns (n=1000)
+    Round trip (two switches): 730 ns
+    Result: ok
+slmos> 
+=== 1797956156.01 bench context 1 1000
+bench context 1 1000
+
+Context Switch Benchmark
+========================
+  Task-to-task switch, two TASK_PRIORITY_HIGH tasks on CPU 1 (yield -> partner resumes):
+    Switches timed: 1000   switch_to into the pair: 1004   switch_to on CPU 1 during the run: 1005
+    Min: 320 ns   p50: 352 ns   p95: 384 ns   p99: 416 ns   Max: 704 ns
+    Mean: 367 ns (n=1000)
+    Round trip (two switches): 734 ns
+    Result: ok
+slmos> 
+=== 1797956161.04 clocks
+clocks
+  mode       auto, 3 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) running, 3 since boot, 0 failed raises, 0 failed restores
+  because    no inference and no busy CPU
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 97 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 

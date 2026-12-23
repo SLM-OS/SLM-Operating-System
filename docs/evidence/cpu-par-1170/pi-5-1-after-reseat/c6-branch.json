@@ -1,0 +1,235 @@
+{
+ "boot": "c6-branch",
+ "settings": [
+  "1",
+  "2",
+  "long"
+ ],
+ "requests": [
+  {
+   "setting": "1",
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-23T00:30:47.888Z",
+   "tok_s": 44.233,
+   "ttft_ms": 1354,
+   "tokens": 256,
+   "same_text": true,
+   "waiting_us": "0",
+   "wakes": "0",
+   "naps": "0",
+   "redone": "0",
+   "caller_chunks": "0",
+   "cpu1": null,
+   "temp": 40.5
+  },
+  {
+   "setting": "1",
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-23T00:30:55.128Z",
+   "tok_s": 44.256,
+   "ttft_ms": 1354,
+   "tokens": 256,
+   "same_text": true,
+   "waiting_us": "0",
+   "wakes": "0",
+   "naps": "0",
+   "redone": "0",
+   "caller_chunks": "0",
+   "cpu1": null,
+   "temp": 40.0
+  },
+  {
+   "setting": "1",
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-23T00:31:02.563Z",
+   "tok_s": 44.228,
+   "ttft_ms": 1456,
+   "tokens": 256,
+   "same_text": true,
+   "waiting_us": "0",
+   "wakes": "0",
+   "naps": "0",
+   "redone": "0",
+   "caller_chunks": "0",
+   "cpu1": null,
+   "temp": 41.1
+  },
+  {
+   "setting": "1",
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-23T00:31:09.979Z",
+   "tok_s": 44.223,
+   "ttft_ms": 1458,
+   "tokens": 256,
+   "same_text": true,
+   "waiting_us": "0",
+   "wakes": "0",
+   "naps": "0",
+   "redone": "0",
+   "caller_chunks": "0",
+   "cpu1": null,
+   "temp": 41.1
+  },
+  {
+   "setting": "2",
+   "n": 0,
+   "counted": false,
+   "start": "2026-12-23T00:31:17.449Z",
+   "tok_s": 68.765,
+   "ttft_ms": 874,
+   "tokens": 256,
+   "same_text": true,
+   "waiting_us": "133339",
+   "wakes": "324",
+   "naps": "0",
+   "redone": "0",
+   "caller_chunks": "1066683",
+   "cpu1": "1051812 chunks, 3970821 us working, 523512 us waiting awake",
+   "temp": 43.8
+  },
+  {
+   "setting": "2",
+   "n": 1,
+   "counted": true,
+   "start": "2026-12-23T00:31:22.199Z",
+   "tok_s": 68.736,
+   "ttft_ms": 874,
+   "tokens": 256,
+   "same_text": true,
+   "waiting_us": "131378",
+   "wakes": "326",
+   "naps": "0",
+   "redone": "0",
+   "caller_chunks": "1066830",
+   "cpu1": "1051665 chunks, 3969619 us working, 525852 us waiting awake",
+   "temp": 44.9
+  },
+  {
+   "setting": "2",
+   "n": 2,
+   "counted": true,
+   "start": "2026-12-23T00:31:26.940Z",
+   "tok_s": 68.742,
+   "ttft_ms": 874,
+   "tokens": 256,
+   "same_text": true,
+   "waiting_us": "135428",
+   "wakes": "325",
+   "naps": "0",
+   "redone": "0",
+   "caller_chunks": "1066366",
+   "cpu1": "1052129 chunks, 3973435 us working, 521744 us waiting awake",
+   "temp": 45.5
+  },
+  {
+   "setting": "2",
+   "n": 3,
+   "counted": true,
+   "start": "2026-12-23T00:31:31.680Z",
+   "tok_s": 68.753,
+   "ttft_ms": 874,
+   "tokens": 256,
+   "same_text": true,
+   "waiting_us": "134287",
+   "wakes": "325",
+   "naps": "0",
+   "redone": "0",
+   "caller_chunks": "1066648",
+   "cpu1": "1051847 chunks, 3971712 us working, 522797 us waiting awake",
+   "temp": 44.9
+  },
+  {
+   "setting": "long",
+   "n": 0,
+   "counted": false,
+   "prompt": "p1",
+   "start": "2026-12-23T00:31:36.520Z",
+   "end": "2026-12-23T00:31:54.527Z",
+   "tok_s": 58.373,
+   "ttft_ms": 874,
+   "total_ms": 17988,
+   "tokens": 1000,
+   "stop": "max",
+   "pool": [
+    "slm threads",
+    "workers  : 1 alive, 1 asleep, up to 4 CPUs per step, wait=spin",
+    "steps    : 1063 threaded, 0 found the pool taken, 17763793 us in all",
+    "loops    : 255763 shared, 0 posts taken back, 0 redone, 1161770 us waiting for workers",
+    "tasks    : 0 created, 0 failed, 1090 wakes, 0 naps, 0 pools reclaimed",
+    "caller   : 3551559 chunks",
+    "CPU 1    : 3510816 chunks, 15227185 us working, 2287091 us waiting awake",
+    "slmos>"
+   ],
+   "same_text": true,
+   "starts_with_256_reference": true,
+   "temp": 46.6
+  }
+ ],
+ "thermal": [
+  [
+   "before the load",
+   34.5,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "after the load",
+   35.0,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "1 request 0",
+   40.5,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "1 request 1",
+   40.0,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "1 request 2",
+   41.1,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "1 request 3",
+   41.1,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2 request 0",
+   43.8,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2 request 1",
+   44.9,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2 request 2",
+   45.5,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "2 request 3",
+   44.9,
+   "0x0 (now: none; since boot: none)"
+  ],
+  [
+   "long p1",
+   46.6,
+   "0x0 (now: none; since boot: none)"
+  ]
+ ],
+ "sha": "4f933bc2",
+ "load": [
+  "ok",
+  38.5
+ ],
+ "load_at": "2026-12-23T00:30:09.181Z"
+}

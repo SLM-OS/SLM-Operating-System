@@ -192,6 +192,14 @@ impl ParsedShape {
         dims: [0; MAX_DIMS],
         ndim: 0,
     };
+
+    /// Number of elements (1 for a scalar, which has no dimensions). None if a
+    /// dimension is negative or does not fit u32, or if the product overflows.
+    pub fn checked_num_elements(&self) -> Option<usize> {
+        self.dims[..self.ndim as usize].iter().try_fold(1usize, |n, &d| {
+            n.checked_mul(u32::try_from(d).ok()? as usize)
+        })
+    }
 }
 
 /// A weight tensor (initializer) with zero-copy reference to data.
@@ -219,20 +227,34 @@ impl<'a> TensorInfo<'a> {
         int64_data: None,
     };
 
-    /// Total number of elements.
+    /// Total number of elements. `parse_onnx` refuses a shape without a count,
+    /// so the 0 is never returned for a parsed tensor.
     pub fn num_elements(&self) -> usize {
-        if self.shape.ndim == 0 {
-            return 0;
+        self.shape.checked_num_elements().unwrap_or(0)
+    }
+
+    /// Whether the data in the file is exactly what the shape and type declare
+    /// (#1700). The engine reads as many elements as the shape says.
+    ///
+    /// True for a tensor without data and for a type of unknown size: the
+    /// loader hands neither to the engine.
+    pub fn data_matches_shape(&self) -> bool {
+        let bytes = if let Some(raw) = self.raw_data {
+            Some(raw.len())
+        } else if let Some(floats) = self.float_data {
+            Some(floats.len())
+        } else if let Some(list) = self.int64_data {
+            // Varints here, eight bytes each once decoded.
+            protobuf::packed_varint_i64(list)
+                .try_fold(0usize, |n, v| v.ok().and_then(|_| n.checked_add(8)))
+        } else {
+            return true;
+        };
+        match (bytes, self.data_type.element_size()) {
+            (None, _) => false,
+            (Some(_), 0) => true,
+            (Some(bytes), size) => self.num_elements().checked_mul(size) == Some(bytes),
         }
-        let mut total: usize = 1;
-        for i in 0..self.shape.ndim as usize {
-            let d = self.shape.dims[i];
-            if d <= 0 {
-                return 0;
-            }
-            total = total.saturating_mul(d as usize);
-        }
-        total
     }
 
     /// Total weight data size in bytes.
@@ -246,9 +268,8 @@ impl<'a> TensorInfo<'a> {
         if let Some(i64s) = self.int64_data {
             return i64s.len();
         }
-        // `num_elements` already saturates; pair with saturating_mul so a
-        // malformed tensor (huge shape, no data payload) returns
-        // `usize::MAX` rather than wrapping.
+        // saturating_mul: a huge shape without data gives `usize::MAX`
+        // rather than wrapping.
         self.num_elements().saturating_mul(self.data_type.element_size())
     }
 }
@@ -607,25 +628,10 @@ fn parse_tensor_proto<'a>(data: &'a [u8]) -> Result<TensorInfo<'a>, ParseError> 
                 match field.data {
                     FieldData::Bytes(packed) => {
                         for val in protobuf::packed_varint_i64(packed) {
-                            let val = val?;
-                            if (tensor.shape.ndim as usize) < MAX_DIMS {
-                                tensor.shape.dims[tensor.shape.ndim as usize] = val;
-                                tensor.shape.ndim += 1;
-                            }
+                            push_dim(&mut tensor.shape, val?)?;
                         }
                     }
-                    FieldData::Varint(v) => {
-                        if (tensor.shape.ndim as usize) < MAX_DIMS {
-                            // u64 -> i64 cast: reject values that
-                            // would flip sign rather than silently
-                            // letting a near-u64::MAX dim become a
-                            // negative shape entry.
-                            let dim = i64::try_from(v)
-                                .map_err(|_| ParseError::LengthOverflow)?;
-                            tensor.shape.dims[tensor.shape.ndim as usize] = dim;
-                            tensor.shape.ndim += 1;
-                        }
-                    }
+                    FieldData::Varint(v) => push_dim(&mut tensor.shape, v as i64)?,
                     _ => {}
                 }
             }
@@ -657,7 +663,18 @@ fn parse_tensor_proto<'a>(data: &'a [u8]) -> Result<TensorInfo<'a>, ParseError> 
         }
     }
 
+    // Also refuses negative dimensions and those that do not fit u32.
+    tensor.shape.checked_num_elements().ok_or(ParseError::InvalidShape)?;
     Ok(tensor)
+}
+
+/// Append an initializer dimension. One too many is an error: without it the
+/// shape would describe a smaller tensor.
+fn push_dim(shape: &mut ParsedShape, dim: i64) -> Result<(), ParseError> {
+    let slot = shape.dims.get_mut(shape.ndim as usize).ok_or(ParseError::InvalidShape)?;
+    *slot = dim;
+    shape.ndim += 1;
+    Ok(())
 }
 
 /// Parse a ValueInfoProto message (graph input/output).
@@ -799,7 +816,7 @@ pub fn build_graph(parsed: &ParsedOnnx) -> Result<OperatorGraph, LoadError> {
             break;
         }
         graph.input_names[real_input_count] = TensorName::from_bytes(vi.name.as_bytes());
-        graph.input_shapes[real_input_count] = parsed_shape_to_tensor_shape(&vi.shape, vi.elem_type);
+        graph.input_shapes[real_input_count] = parsed_shape_to_tensor_shape(&vi.shape, vi.elem_type)?;
         real_input_count += 1;
     }
     graph.input_count = real_input_count;
@@ -810,23 +827,30 @@ pub fn build_graph(parsed: &ParsedOnnx) -> Result<OperatorGraph, LoadError> {
         }
         let vi = &parsed.outputs[i];
         graph.output_names[i] = TensorName::from_bytes(vi.name.as_bytes());
-        graph.output_shapes[i] = parsed_shape_to_tensor_shape(&vi.shape, vi.elem_type);
+        graph.output_shapes[i] = parsed_shape_to_tensor_shape(&vi.shape, vi.elem_type)?;
     }
     graph.output_count = parsed.output_count;
 
     Ok(graph)
 }
 
-/// Convert a ParsedShape + OnnxDataType to a TensorShape.
-fn parsed_shape_to_tensor_shape(ps: &ParsedShape, dt: OnnxDataType) -> TensorShape {
+/// Convert the shape of a graph input or output to a TensorShape. A zero or
+/// negative dimension stands for a dynamic one and becomes 1. A dimension or an
+/// element count that does not fit u32 is refused: cut to u32 it could become 0,
+/// which Flatten divides by (#1700).
+fn parsed_shape_to_tensor_shape(ps: &ParsedShape, dt: OnnxDataType)
+        -> Result<TensorShape, LoadError> {
     let mut ts = TensorShape::EMPTY;
     ts.elem_type = ElemType::from_onnx(dt as u32);
     let ndim = core::cmp::min(ps.ndim as usize, MAX_DIMS);
+    let mut count: u32 = 1;
     for i in 0..ndim {
-        ts.dims[i] = if ps.dims[i] > 0 { ps.dims[i] as u32 } else { 1 };
+        let dim = u32::try_from(ps.dims[i].max(1)).map_err(|_| LoadError::CorruptedData)?;
+        count = count.checked_mul(dim).ok_or(LoadError::CorruptedData)?;
+        ts.dims[i] = dim;
     }
     ts.ndim = ndim as u8;
-    ts
+    Ok(ts)
 }
 
 #[cfg(test)]
