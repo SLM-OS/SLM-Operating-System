@@ -33,6 +33,6 @@ EXP = {('qwen', 137): 92.6, ('qwen', 192): 98, ('qwen', 193): 111, ('llama', 137
 for k, e in EXP.items(): ok(abs(b[k] - e) <= 3, '%s %.1f ms, expected %.1f' % (k, b[k], e))
 def texts(d): return {(r['model'], r['n']): {k: v for k, v in r.items() if 'text' in k or 'sha' in k} for r in rows(d) if r['kind'] == 'text'}
 x, y = texts(M), texts(N)
-print('text keys', next(iter(x.values())).keys())
-ok(len(y) == 24, '24 odd-length texts')
+same = [k for k in y if k in x and x[k]['text'] == y[k]['text']]
+ok(len(y) == 24 and len(same) == 24, '24 odd-length texts equal main\'s (%d)' % len(same))
 print('FAILED: %d' % len(bad)); sys.exit(bool(bad))

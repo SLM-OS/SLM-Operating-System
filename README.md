@@ -74,7 +74,10 @@ commit `af7d7d1a`, with the clock governor of
   so the real gaps are wider. Decode is faster, so SLM-OS still finishes a
   256-token reply first, but llama.cpp is done earlier with short replies: up to
   about 17 tokens at 512 prompt tokens and 74 at 2048 on Qwen, and 6, 10 and 46 at
-  66, 512 and 2048 on Llama. Prompt processing is tracked in
+  66, 512 and 2048 on Llama. SLM-OS's first token has become shorter since this
+  comparison, which has to be run again
+  ([newer figures](docs/results.md#language-model-inference-against-linux-jetson)).
+  Prompt processing is tracked in
   [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
   [Source](docs/results.md#language-model-inference-against-linux-jetson)
 - **Only two models run on the GPU.** Qwen2.5-1.5B and Llama-3.2-1B have GPU

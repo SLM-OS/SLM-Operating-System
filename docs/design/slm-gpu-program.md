@@ -227,10 +227,11 @@ the other GPU consumers. This is a choice, not a limit.
 rows are left. `prompt_step_rows` (`gpu_program.rs`) therefore cuts 65 rows at 64,
 and 129 to 193 at 128. No measured length is more than 1.7 ms from its best cut.
 
-**Other consumers of the channel** wait for a whole step: up to about 120 ms at
-256 rows on Qwen, 37 at 64. With `nvgpu cold race` beside prompts of 2048 tokens,
-the slowest round took 136 ms; all 1600 results were right. The 5 s step deadline
-is far off.
+**Other consumers of the channel** wait for a whole step. On Qwen one of 256 rows
+takes 120 ms at position 0 (64 rows: 37 ms) and 128 ms on average over a prompt of
+2048 tokens; the last ones take longest and were not timed one by one. With
+`nvgpu cold race` beside prompts of 2048 tokens, the slowest round took 136 ms;
+all 1600 results were right. The 5 s step deadline is far off.
 
 **Time to first token** on jetson-nano-2, 2026-12-23, `clocks fixed`, ms. Before:
 `4eb0b1e38`, one cold boot. After: `3f480a999`, two cold boots, which agreed to
@@ -1120,7 +1121,7 @@ slmos> slm golden 0 drop-bias
 
 | Command | Expected |
 |---|---|
-| `slm golden <handle>` | Per case a `[slm] real golden <case>: GPU program(launches=.. barriers=.. batch=64 arena=..MB) ...` line, one `[slm] real golden <case> step N` line per step (largest error and where, top token against llama.cpp's), then `slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token ...` |
+| `slm golden <handle>` | Per case a `[slm] real golden <case>: GPU program(launches=.. barriers=.. batch=256 arena=..MB) ...` line, one `[slm] real golden <case> step N` line per step (largest error and where, top token against llama.cpp's), then `slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token ...` |
 | `slm golden <handle> batch` | The same with each prompt first in two prefill steps, the first without logits, then in one, as `slm prompt` feeds it. Step 0 is compared for both, so each case has one step more: `PASS (GPU program, batch), 2 cases, largest step 64 rows` |
 | `slm golden <handle> drop-bias` | The deliberate mutation: the Q, K and V biases of layer 0 are zeroed in the weights the GPU program maps for this run and put back afterwards. Must print `FAIL` and `restored: yes`. Refused while a session's GPU program maps that handle's weights |
 

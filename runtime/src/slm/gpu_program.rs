@@ -2992,6 +2992,57 @@ pub(crate) mod tests {
         assert_eq!(steps(3, 1), [1, 1, 1]);
     }
 
+    /// #1744: a build with weights that the kernels of a long step can't read
+    /// stays at 64 rows.
+    #[test]
+    fn misaligned_weights_build_a_64_row_program() {
+        soft::reset_knobs();
+        soft::knobs().max_batch = 256;
+        let model = load_tiny();
+        let vocab = registry::get_info(model as usize).unwrap().vocab_size;
+        for (shift, want) in [(0, 256), (1, SHORT_STEP_ROWS)] {
+            let mut input = with_loaded_slm(model as usize, |slm| GpuProgram::prepare(slm, vocab))
+                .unwrap()
+                .map_err(|_| ())
+                .expect("prepare");
+            // Moved down, so that the tensor stays inside the file.
+            input.desc.layers[0].q.w_off -= shift;
+            let head_dim = input.desc.dims.head_dim as usize;
+            let p = GpuProgram::build_prepared(input, 16, &alloc::vec![0.0; 16 * head_dim])
+                .map_err(|_| ())
+                .expect("build");
+            assert_eq!(p.max_batch, want, "q moved by {shift}");
+        }
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
+    /// #1744: the decoder feeds a prompt in the steps of `prompt_step_rows`,
+    /// with the answer of 64-row steps. The tiny model takes 128 tokens, too
+    /// few for the cut at 128.
+    #[test]
+    fn a_prompt_runs_in_the_cut_steps() {
+        for (tokens, steps) in [(65usize, &[64u32, 1][..]), (100, &[100])] {
+            let mut answers = Vec::new();
+            for max_batch in [64, 256] {
+                soft::reset_knobs();
+                soft::knobs().max_batch = max_batch;
+                let sid = crate::rust_slm_session_open(load_tiny(), 128, 0, 0.0, 0, 0.0, 0) as u32;
+                assert_eq!(crate::rust_slm_session_configure(sid, 2, 4), 0);
+                answers.push(prompt_on_session(sid, &b"!".repeat(tokens), 2));
+                let snap = snapshot(sid);
+                assert_eq!((snap.tokens_in as usize, snap.path), (tokens, ForwardPath::Program));
+                if max_batch == 256 {
+                    assert_eq!(&soft::knobs().run_rows[..steps.len()], steps, "{tokens} tokens");
+                }
+                assert_eq!(crate::rust_slm_session_close(sid), 0);
+            }
+            assert_eq!(answers[0], answers[1], "{tokens} tokens");
+        }
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
     /// #1744: the kernels of a long step load 16 bytes of Q4_K at a time and
     /// Q6_K in 16-bit halves; other weights keep the program at 64 rows.
     #[test]

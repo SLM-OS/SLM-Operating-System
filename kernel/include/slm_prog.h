@@ -123,7 +123,8 @@ struct slm_prog_run_stats {
 #define SLM_PROG_ERR_RECOVERED   (-12)
 
 /* Bounds a wait no step on this hardware should come near: the ADR 0001
- * bar is 23 ms per token and 74 ms for a 64-token prefill. */
+ * bar is 23 ms per token and 74 ms for a 64-token prefill, and a prompt step
+ * of 256 rows takes about 130 ms on Qwen2.5-1.5B (#1744). */
 #define SLM_PROG_STEP_TIMEOUT_MS 5000u
 
 /* ---- API (called from Rust; all sleepable, IRQs on) ----
