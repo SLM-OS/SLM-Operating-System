@@ -1,0 +1,4 @@
+m3 sha 43fa93b58 uptime 0:00:07 30.6 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  default: 88.640 tok/s, ttft 804 ms, reference text; 41.6 C, word 0x0
+DONE

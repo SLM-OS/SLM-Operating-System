@@ -1369,8 +1369,8 @@ static void el0_probe_print(const char *what, const struct user_reg_probe *p)
  * past the point where the other one had run in between, else what went
  * wrong. *preempted says whether the sleeper was seen to finish a round
  * inside one spin, that is, whether an interrupt descheduled the spinner
- * at EL0 (QEMU does that; Pi 5 and Jetson reschedule only tasks interrupted
- * in the kernel, preempt.c).
+ * at EL0. Only QEMU waits for that: Pi 5 and Jetson preempt EL0 code too
+ * (#1673, preempt.c), but not in a build without SECONDARY_PREEMPT.
  */
 static const char *el0_run_interleaved(struct user_reg_probe *sleeper_out,
                                        struct user_reg_probe *spinner_out,

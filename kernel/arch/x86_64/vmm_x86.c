@@ -2,7 +2,8 @@
  * vmm_x86.c - the kernel's x86-64 page tables
  *
  * x86_kernel_map_init() builds the identity map that every CPU runs on:
- * write-back, and executable only inside the kernel image (#1693).
+ * write-back, with only the kernel's code executable, and its code and
+ * constants read-only (#1693).
  * vmm_map_region() adds device registers above it (#1564): firmware may put
  * a 64-bit PCI BAR far above the RAM.
  */
@@ -40,14 +41,20 @@
 #define MSR_EFER            0xC0000080U
 #define EFER_NXE            (1U << 11)
 #define CR4_LA57            (1ULL << 12)
+#define CR0_WP              (1ULL << 16)
 
 /* entry64.S. Every CPU runs on pml4. */
 extern uint64_t pml4[], pdpt[], pd[];
 extern uint64_t boot_pdpt[], boot_pd[];
-#define IMAGE_EDGE_TABLES 2     /* entry64.S reserves this many */
+#define IMAGE_EDGE_TABLES 3     /* entry64.S reserves this many */
 extern uint64_t pt_image_edge[IMAGE_EDGE_TABLES][512];
 
-extern char KERNEL_PHYS[], __kernel_end[];      /* linker script */
+/* Where the permissions change in RAM; the linker scripts align all three to
+ * a page. The writable data has the permissions of the RAM after it. */
+extern char KERNEL_PHYS[], __rodata_start[], __data_start[];
+#define CODE_START          ((uint64_t)(uintptr_t)KERNEL_PHYS)
+#define CONST_START         ((uint64_t)(uintptr_t)__rodata_start)
+#define DATA_START          ((uint64_t)(uintptr_t)__data_start)
 
 /* EFER_NXE, or 0 on a CPU without no-execute pages. ap_trampoline.S reads it. */
 uint32_t x86_efer_nxe;
@@ -61,33 +68,39 @@ static uint64_t nx_bit(void)
     return x86_efer_nxe != 0 ? X86_PTE_NX : 0;
 }
 
-/* The page-directory entry for the 2 MB at `pa`. A 2 MB page that holds both
- * the image and other memory gets a page table; the image has two ends, so
- * there are at most two of those. */
+/* The permission bits for the page at `pa` (#1693). */
+static uint64_t ram_bits(uint64_t pa)
+{
+    if (pa < CODE_START || pa >= DATA_START) {
+        return X86_PTE_PRESENT | X86_PTE_WRITE | nx_bit();
+    }
+    return X86_PTE_PRESENT | (pa < CONST_START ? 0 : nx_bit());
+}
+
+/* The page-directory entry for the 2 MB at `pa`: one page, or a page table
+ * when the permissions change inside it. */
 static uint64_t make_pd_entry(uint64_t pa)
 {
     static uint32_t edge_tables_used;
-    const uint64_t image_start = (uint64_t)(uintptr_t)KERNEL_PHYS;
-    const uint64_t image_end = (uint64_t)(uintptr_t)__kernel_end;
-    const uint64_t rw = X86_PTE_PRESENT | X86_PTE_WRITE;
+    const uint64_t edges[] = { CODE_START, CONST_START, DATA_START };
+    bool split = false;
 
-    if (pa >= image_end || pa + BLOCK_2MB <= image_start) {
-        return pa | rw | X86_PTE_2MB | nx_bit();
+    for (size_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++) {
+        split = split || (edges[i] > pa && edges[i] < pa + BLOCK_2MB);
     }
-    if (pa >= image_start && pa + BLOCK_2MB <= image_end) {
-        return pa | rw | X86_PTE_2MB;
+    if (!split) {
+        return pa | X86_PTE_2MB | ram_bits(pa);
     }
 
     if (edge_tables_used >= IMAGE_EDGE_TABLES) {
-        panic("VMM: more than two image edge blocks");
+        panic("VMM: no page table left for the edges of the image");
     }
     uint64_t *pt = pt_image_edge[edge_tables_used++];
     for (uint64_t i = 0; i < 512; i++) {
         const uint64_t page = pa + i * PAGE_SIZE;
-        const bool in_image = page >= image_start && page < image_end;
-        pt[i] = page | rw | (in_image ? 0 : nx_bit());
+        pt[i] = page | ram_bits(page);
     }
-    return (uint64_t)(uintptr_t)pt | rw;
+    return (uint64_t)(uintptr_t)pt | X86_PTE_PRESENT | X86_PTE_WRITE;
 }
 
 void x86_kernel_map_init(uint64_t gb)
@@ -124,6 +137,12 @@ void x86_kernel_map_init(uint64_t gb)
     __asm__ volatile("rdmsr" : "=a"(eax), "=d"(edx) : "c"(MSR_EFER));
     __asm__ volatile("wrmsr" :: "a"(eax | x86_efer_nxe), "d"(edx), "c"(MSR_EFER));
     __asm__ volatile("mov %0, %%cr3" :: "r"(pml4) : "memory");
+
+    /* Without WP the kernel may write to read-only pages. The other CPUs set
+     * it in ap_trampoline.S. */
+    uint64_t cr0;
+    __asm__ volatile("mov %%cr0, %0" : "=r"(cr0));
+    __asm__ volatile("mov %0, %%cr0" :: "r"(cr0 | CR0_WP) : "memory");
 
     /* The boot tables are free now. The APs start on them, and a bzImage
      * entry never filled them (it arrives on the loader's tables). */
@@ -222,6 +241,12 @@ int vmm_unmap_block(uint64_t virt)
 {
     (void)virt;
     return -1;
+}
+
+/* The identity map is the only view of the image. */
+bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len)
+{
+    return virt < CODE_START ? len > CODE_START - virt : virt < DATA_START;
 }
 
 #endif /* PLATFORM_X86_64 */

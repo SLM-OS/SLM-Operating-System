@@ -24,6 +24,9 @@ Two later questions from the shared series have their own folders, both from 202
 - `drift/`: the decode that gets about 1 % slower once the board is warm (pi-5-1).
 - `ipc-layout/`: `bench ipc same`, 0.6 % slower on jetson-nano-1.
 
+Part 2 (code read-only, constants and data not executable, PR #1843) has its boot series
+and its relink test in `part2/`, with a README of its own.
+
 LAN addresses are replaced by `<board>`, MAC addresses by `<mac>`.
 `measure-session-1.py` is the script of session 1 with its paths made relative to the
 repository.

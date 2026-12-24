@@ -1,0 +1,47 @@
+===== 2026-12-24T17:27:48Z cmd: slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 347 ms
+slmos> 
+===== end (299 B, 0.4 s, prompt)
+===== 2026-12-24T17:27:48Z cmd: slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+slmos> 
+===== end (149 B, 0.1 s, prompt)
+===== 2026-12-24T17:27:48Z cmd: slm prompt 0 --raw --max 31 @<tree>/docs/evidence/ttft-1744/cpu/tools/p1-llama-I.txt
+slm prompt 0 --raw --max 31 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nI"
+'d be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+
+[slm] ttft=17249 ms  decode=3.863 tok/s  total=25014 ms tokens=31 bytes=169 stop=max
+slmos> 
+===== end (751 B, 25.0 s, prompt)
+===== 2026-12-24T17:28:13Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=67  tokens_out=31
+  ttft     : 17249 ms
+  prefill  : 67 tokens, 17245 ms, 3.8 tok/s
+  decode   : 31 tokens, 7765 ms total, 3.8 tok/s
+  stop     : max
+  kv_used  : 97 / 4096
+  peak mem : 898 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 243
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(--gpu cpu)
+  threads  : 1
+slmos> 
+===== end (441 B, 0.0 s, prompt)
+===== 2026-12-24T17:28:13Z cmd: slm close 0
+slm close 0
+Closed session 0
+slmos> 
+===== end (38 B, 0.0 s, prompt)
+===== 2026-12-24T17:28:13Z cmd: slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+===== end (44 B, 0.0 s, prompt)

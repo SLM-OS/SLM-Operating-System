@@ -33,7 +33,7 @@ computed as if it filled the next 64. Its energy per token,
 from the same boots at the wall plug, is 16.1 % (Qwen) and 9.1 % (Llama) below
 llama.cpp's, or 15.5 % and 8.2 % against an earlier set of Linux boots of that day, most of
 them before an unexplained rise in power that was seen under Linux only. The CPU forward pass is
-slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and three, the Pi 5 default, decode SmolLM2-135M 1.97 times as fast as one on [pi-5-1, five boots](evidence/cpu-par-1170/pi-5-1-27w/README.md). SLM-OS reaches its
+slower than llama.cpp's (on one Pi 5 thread at the same clock 3.4 % in decode and 1.67 times to the first token); it can use several CPUs since #1170, and three, the Pi 5 default, decode SmolLM2-135M 1.97 times as fast as one on [pi-5-1, five boots](evidence/cpu-par-1170/pi-5-1-27w/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. With the clock governor (#39) lowering its clocks, it idles at 6.6 W at the wall
 plug, 1.2 W below Linux in the board's default 25W mode, and on Qwen uses 12-13 %

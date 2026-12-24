@@ -241,11 +241,11 @@ void maybe_arm_resched_trampoline_on(struct trap_frame *tf,
 #if defined(ENABLE_BOOT_TESTS)
 struct preempt_el0_counts preempt_el0_counts;   /* preempt.h */
 
-static bool irqs_masked_now(void)
+static uint64_t daif_now(void)
 {
     uint64_t daif;
     __asm__ volatile("mrs %0, daif" : "=r"(daif));
-    return (daif & PSR_I) != 0;
+    return daif;
 }
 
 static void count_if(uint64_t *counter, bool happened)
@@ -301,7 +301,7 @@ void preempt_el0_irq_exit(struct trap_frame *tf)
 #if defined(ENABLE_BOOT_TESTS)
     if (!task_runs_masked(task_current())) {
         count_if(&preempt_el0_counts.calls, true);
-        count_if(&preempt_el0_counts.masked, irqs_masked_now());
+        count_if(&preempt_el0_counts.masked, (daif_now() & PSR_I) != 0);
     }
 #endif
 
@@ -312,7 +312,11 @@ void preempt_el0_irq_exit(struct trap_frame *tf)
      * come back from schedule(). */
     __asm__ volatile("msr daif, %0" :: "r"(daif_entry) : "memory");
 #if defined(ENABLE_BOOT_TESTS)
-    count_if(&preempt_el0_counts.open_return, !irqs_masked_now());
+    /* All of DAIF: an FIQ or SError before the eret does the same damage. The
+     * look at I catches a daif_entry that was read with IRQs open. */
+    uint64_t daif_return = daif_now();
+    count_if(&preempt_el0_counts.open_return,
+             daif_return != daif_entry || !(daif_return & PSR_I));
 #endif
 }
 

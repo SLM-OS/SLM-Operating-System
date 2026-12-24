@@ -166,6 +166,13 @@ static void test_cr0_paging_enabled(void)
     TEST_ASSERT_TRUE((cr0 & 1) != 0);             /* Protection */
 }
 
+/* #1693: without WP the kernel may write to read-only pages. The other CPUs
+ * are covered by test_memory_permissions_on_every_cpu. */
+static void test_cr0_write_protect_enabled(void)
+{
+    TEST_ASSERT_TRUE((read_cr0() & (1UL << 16)) != 0);
+}
+
 static void test_cr4_pae_enabled(void)
 {
     uint64_t cr4 = read_cr4();
@@ -180,7 +187,7 @@ static void test_efer_long_mode(void)
 }
 
 /* #1693: without NXE the CPU ignores no-execute pages. The other CPUs are
- * covered by test_ram_is_not_executable_on_any_cpu. */
+ * covered by test_memory_permissions_on_every_cpu. */
 static void test_efer_no_execute_enabled(void)
 {
     TEST_ASSERT_TRUE((read_efer() & (1UL << 11)) != 0);
@@ -225,13 +232,12 @@ static void test_pd_2mb_pages(void)
     TEST_ASSERT_TRUE((entry0 & PAGE_2MB) == 0);
     const uint64_t *pt = (const uint64_t *)(uintptr_t)(entry0 & PAGE_FRAME);
     TEST_ASSERT_EQUAL_HEX64(0, pt[0] & PAGE_FRAME);
-    TEST_ASSERT_TRUE((pt[0xFF] & PAGE_NX) != 0);        /* 1 MB - 4 KB */
-    TEST_ASSERT_TRUE((pt[0x100] & PAGE_NX) == 0);       /* the image's first page */
+    /* 1 MB - 4 KB is ordinary memory, 1 MB is the kernel's first code page */
+    TEST_ASSERT_EQUAL_HEX64(PAGE_NX | PAGE_WRITABLE, pt[0xFF] & (PAGE_NX | PAGE_WRITABLE));
+    TEST_ASSERT_EQUAL_HEX64(0, pt[0x100] & (PAGE_NX | PAGE_WRITABLE));
 
-    uint64_t entry1 = pd[1];
-    TEST_ASSERT_TRUE((entry1 & PAGE_PRESENT) != 0);
-    TEST_ASSERT_EQUAL_HEX64(PAGE_SIZE_2MB, entry1 & 0xFFFFFFE00000UL);
-
+    /* 2 MB and up can be split too, by the size of the kernel's code:
+     * test_pd_full_1gb_mapping checks those entries. */
     uint64_t entry255 = pd[255];
     TEST_ASSERT_TRUE((entry255 & PAGE_PRESENT) != 0);
     TEST_ASSERT_EQUAL_HEX64(255UL * PAGE_SIZE_2MB, entry255 & 0xFFFFFFE00000UL);
@@ -243,7 +249,8 @@ static void test_pd_2mb_pages(void)
 static void test_pd_full_1gb_mapping(void)
 {
     /* 4 GB = 2048 PD entries across PD[0]-PD[3]. All are 2 MB pages except
-     * the ones the image shares with other memory, at most two (#1693). */
+     * the ones in which the kernel's code, constants or data start (#1693);
+     * test_code_and_constants_are_mapped_read_only checks the permissions. */
     int split = 0;
     for (int i = 0; i < 2048; i++) {
         uint64_t entry = pd[i];
@@ -256,12 +263,11 @@ static void test_pd_full_1gb_mapping(void)
         split++;
         const uint64_t *pt = (const uint64_t *)(uintptr_t)(entry & PAGE_FRAME);
         for (uint64_t j = 0; j < 512; j++) {
-            TEST_ASSERT_EQUAL_HEX64(PAGE_PRESENT | PAGE_WRITABLE,
-                                    pt[j] & (PAGE_PRESENT | PAGE_WRITABLE));
+            TEST_ASSERT_TRUE((pt[j] & PAGE_PRESENT) != 0);
             TEST_ASSERT_EQUAL_HEX64(expected_phys + j * PAGE_SIZE, pt[j] & PAGE_FRAME);
         }
     }
-    TEST_ASSERT_TRUE(split >= 1 && split <= 2);
+    TEST_ASSERT_TRUE(split >= 1 && split <= 3);
 }
 
 /*
@@ -4380,6 +4386,7 @@ int test_suite_x86_boot(void)
 
     /* Control register tests */
     RUN_TEST(test_cr0_paging_enabled);
+    RUN_TEST(test_cr0_write_protect_enabled);
     RUN_TEST(test_cr4_pae_enabled);
     RUN_TEST(test_efer_long_mode);
     RUN_TEST(test_efer_no_execute_enabled);

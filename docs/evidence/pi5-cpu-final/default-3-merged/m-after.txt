@@ -1,0 +1,46 @@
+# m1
+##### 2026-12-24T10:18:03.445Z uptime
+Uptime: 0:01:15
+slmos> 
+##### 2026-12-24T10:18:03.515Z thermal
+SoC temperature: 32.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+# m2
+##### 2026-12-24T10:20:11.429Z uptime
+Uptime: 0:00:56
+slmos> 
+##### 2026-12-24T10:20:11.503Z thermal
+SoC temperature: 33.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+# m3
+##### 2026-12-24T10:22:19.682Z uptime
+Uptime: 0:00:56
+slmos> 
+##### 2026-12-24T10:22:19.762Z thermal
+SoC temperature: 36.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+# restored
+##### 2026-12-24T10:24:16.875Z kernel status
+running kernel: SLM-OS 0.4.0 (build 20261218065330, sha 402bbab2)
+staged image:   none
+active kernel:  kernel_2712.img (7998064 bytes)
+slmos> 
+##### 2026-12-24T10:24:16.891Z uptime
+Uptime: 0:00:27
+slmos> 
+##### 2026-12-24T10:24:16.905Z thermal
+Unknown command: thermal
+Type 'help' for available commands.
+slmos> 

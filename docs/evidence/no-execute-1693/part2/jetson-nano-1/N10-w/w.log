@@ -1,0 +1,1276 @@
+== telnet
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5443272 KB (1360818 pages)
+  Free:      2892472 KB (723118 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      4 KB (1%)
+  Free:      1048572 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5443272 KB (1360818 pages)
+  Free:      2892472 KB (723118 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      4 KB (1%)
+  Free:      1048572 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 
+uptime
+Uptime: 0:00:57
+slmos> 
+uptime
+Uptime: 0:00:57
+slmos> 
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5443272 KB (1360818 pages)
+  Free:      2892472 KB (723118 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      4 KB (1%)
+  Free:      1048572 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5443272 KB (1360818 pages)
+  Free:      2892472 KB (723118 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      4 KB (1%)
+  Free:      1048572 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 
+uptime
+Uptime: 0:00:57
+slmos> 
+uptime
+Uptime: 0:00:57
+slmos> 
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5443272 KB (1360818 pages)
+  Free:      2892472 KB (723118 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      4 KB (1%)
+  Free:      1048572 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5443272 KB (1360818 pages)
+  Free:      2892472 KB (723118 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      4 KB (1%)
+  Free:      1048572 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 
+ok   two sessions at once: 10 of 10 commands answered
+>>> 2026-12-24T16:47:54.077Z telnetd sessions
+telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  <host>    51094  0 s
+    2  <host>    51106  0 s
+    3  <host>    51112  0 s
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.078Z uptime
+uptime
+Uptime: 0:00:58
+slmos> 
+<<< 0.0 s
+ok   the other session goes on after one is closed
+== files
+>>> upload w1693.bin
+uploaded 195.3 KB to /mnt/files/w1693.bin via telnet:<board> protocol=binary in 0s (4.74 MB/s avg)
+  128.0 KB/195.3 KB (65.5%) | 106.02 MB/s avg | ETA 0s
+  195.3 KB/195.3 KB (100.0%) | 17.97 MB/s avg | ETA ?
+
+ok   upload of 200000 bytes
+>>> download /mnt/files/w1693.bin
+
+ok   read back, sha256 499c1a94ae1c1904, sent 499c1a94ae1c1904
+>>> 2026-12-24T16:47:55.396Z mkdir /mnt/files/wd
+mkdir /mnt/files/wd
+Created directory /mnt/files/wd
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.407Z write /mnt/files/wd/a.txt first-line
+write /mnt/files/wd/a.txt first-line
+Wrote 10 bytes to /mnt/files/wd/a.txt
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.407Z append /mnt/files/wd/a.txt second-line
+append /mnt/files/wd/a.txt second-line
+Appended 12 bytes to /mnt/files/wd/a.txt
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.408Z cp /mnt/files/wd/a.txt /mnt/files/wd/b.txt
+cp /mnt/files/wd/a.txt /mnt/files/wd/b.txt
+Copied 22 bytes: /mnt/files/wd/a.txt -> /mnt/files/wd/b.txt
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.408Z mv /mnt/files/wd/b.txt /mnt/files/wd/c.txt
+mv /mnt/files/wd/b.txt /mnt/files/wd/c.txt
+Moved /mnt/files/wd/b.txt -> /mnt/files/wd/c.txt
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.409Z cat /mnt/files/wd/c.txt
+cat /mnt/files/wd/c.txt
+first-linesecond-line
+slmos> 
+<<< 0.0 s
+ok   write, append, cp, mv: contents as written
+>>> 2026-12-24T16:47:55.410Z ls /mnt/files/wd
+ls /mnt/files/wd
+/mnt/files/wd:
+  a.txt  (22 bytes)
+  c.txt  (22 bytes)
+slmos> 
+<<< 0.0 s
+ok   the directory lists the two files
+>>> 2026-12-24T16:47:55.410Z rm /mnt/files/wd/a.txt
+rm /mnt/files/wd/a.txt
+Removed /mnt/files/wd/a.txt
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.410Z rm /mnt/files/wd/c.txt
+rm /mnt/files/wd/c.txt
+Removed /mnt/files/wd/c.txt
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.411Z rm /mnt/files/wd
+rm /mnt/files/wd
+Removed /mnt/files/wd
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.412Z ls /mnt/files
+ls /mnt/files
+/mnt/files:
+  admin.lua  (10020 bytes)
+  autoload/
+  blob_autoload.conf  (157 bytes)
+  camera_flatfield.lua  (10640 bytes)
+  camera_heatmap.lua  (4769 bytes)
+  camera_metrics.lua  (16137 bytes)
+  camera_sweep.lua  (5866 bytes)
+  demo.lua  (8125 bytes)
+  demo_auto.lua  (6688 bytes)
+  demo_hailo.lua  (10949 bytes)
+  demo_imx219_mnist.lua  (5587 bytes)
+  demo_menu.lua  (21957 bytes)
+  hello.txt  (28 bytes)
+  help/
+  models/
+  multiproc_demo.lua  (17747 bytes)
+  policies/
+  preload.conf  (196 bytes)
+  readme.txt  (165 bytes)
+  w1693.bin  (200000 bytes)
+slmos> 
+<<< 0.0 s
+ok   rm: files and directory gone
+>>> 2026-12-24T16:47:55.412Z sync
+sync
+sync: no errors, but /mnt/files is a RAM disk: its files are lost at a reset or power-off
+slmos> 
+<<< 0.0 s
+sync: no errors, but /mnt/files is a RAM disk: its files are lost at a reset or power-off
+slmos> 
+== lua
+>>> upload w1693.lua
+uploaded 996 B to /mnt/files/w1693.lua via telnet:<board> protocol=binary in 0s (294.8 KB/s avg)
+  996 B/996 B (100.0%) | 525.1 KB/s avg | ETA ?
+
+>>> upload w1693-fail.lua
+uploaded 48 B to /mnt/files/w1693-fail.lua via telnet:<board> protocol=binary in 0s (23.3 KB/s avg)
+  48 B/48 B (100.0%) | 46.9 KB/s avg | ETA ?
+
+ok   two scripts uploaded
+>>> 2026-12-24T16:47:55.534Z lua /mnt/files/w1693.lua
+lua /mnt/files/w1693.lua
+W table 2000 first 2000:xxxxxxxxxxx
+W words 35 SO-MLS a;b;c
+W caught false attempt to index a nil value 
+W gc true
+W cpus 6 policy heuristic
+W done
+slmos> 
+<<< 0.0 s
+ok   lua: every line of the script
+>>> 2026-12-24T16:47:55.578Z lua-admin /mnt/files/w1693.lua
+lua-admin /mnt/files/w1693.lua
+W table 2000 first 2000:xxxxxxxxxxx
+W words 35 SO-MLS a;b;c
+W caught false attempt to index a nil value 
+W gc true
+W cpus 6 policy heuristic
+Wrote 16 bytes to /mnt/files/w-lua.txt
+written-from-lua
+W done
+slmos> 
+<<< 0.0 s
+ok   lua-admin: every line of the script
+>>> 2026-12-24T16:47:55.628Z lua /mnt/files/w1693-fail.lua
+lua /mnt/files/w1693-fail.lua
+W fail starts
+Lua error: [string "/mnt/files/w1693-fail.lua"]:1: W wanted error
+Lua error: [string "/mnt/files/w1693-fail.lua"]:1: unexpected symbol near '/'
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+ok   the script that fails says so and the shell goes on
+>>> 2026-12-24T16:47:55.629Z lua -e "print(6*7)"
+lua -e "print(6*7)"
+42
+slmos> 
+<<< 0.0 s
+ok   lua -e
+== policies
+>>> 2026-12-24T16:47:55.630Z sched policy
+sched policy
+Available policies (5):
+  heuristic (active)
+  ai_mlp
+  ai_ppo
+  ai_xgb
+  ai_hailo
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.630Z sched policy ai_mlp
+sched policy ai_mlp
+Switched to policy: ai_mlp
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.637Z sched policy
+sched policy
+Available policies (5):
+  heuristic
+  ai_mlp (active)
+  ai_ppo
+  ai_xgb
+  ai_hailo
+slmos> 
+<<< 0.0 s
+ok   sched policy ai_mlp
+>>> 2026-12-24T16:47:55.637Z bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  Dispatched 'smp4' to CPU 4
+  Dispatched 'smp5' to CPU 5
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 3)
+  CPU 4: COMPLETED (ran on CPU 3)
+  CPU 5: COMPLETED (ran on CPU 5)
+
+slmos> 
+<<< 0.0 s
+ok   bench smp under ai_mlp
+>>> 2026-12-24T16:47:55.638Z sched policy heuristic
+sched policy heuristic
+Switched to policy: heuristic
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.641Z sched policy
+sched policy
+Available policies (5):
+  heuristic (active)
+  ai_mlp
+  ai_ppo
+  ai_xgb
+  ai_hailo
+slmos> 
+<<< 0.0 s
+ok   sched policy heuristic
+>>> 2026-12-24T16:47:55.641Z bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  Dispatched 'smp4' to CPU 4
+  Dispatched 'smp5' to CPU 5
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 1)
+  CPU 3: COMPLETED (ran on CPU 1)
+  CPU 4: COMPLETED (ran on CPU 1)
+  CPU 5: COMPLETED (ran on CPU 1)
+
+slmos> 
+<<< 0.0 s
+ok   bench smp under heuristic
+>>> 2026-12-24T16:47:55.642Z eviction policy cacheus
+eviction policy cacheus
+Switched weight pool to: CACHEUS (workspace reset to LRU)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.642Z eviction policy
+eviction policy
+Weight pool policy:    CACHEUS
+Workspace pool policy: LRU
+
+Available eviction policies:
+  lru
+  lfu
+  arc
+  slm
+  xgboost
+  mlp
+  cacheus
+  first_candidate
+
+Usage:
+  eviction policy <name>           — set both pools
+  eviction policy weight <name>    — set weight pool only
+  eviction policy workspace <name> — set workspace pool only
+slmos> 
+<<< 0.0 s
+ok   eviction policy cacheus
+>>> 2026-12-24T16:47:55.643Z eviction policy lru
+eviction policy lru
+Switched weight pool to: LRU (workspace reset to LRU)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:55.643Z eviction policy
+eviction policy
+Weight pool policy:    LRU
+Workspace pool policy: LRU
+
+Available eviction policies:
+  lru
+  lfu
+  arc
+  slm
+  xgboost
+  mlp
+  cacheus
+  first_candidate
+
+Usage:
+  eviction policy <name>           — set both pools
+  eviction policy weight <name>    — set weight pool only
+  eviction policy workspace <name> — set workspace pool only
+slmos> 
+<<< 0.0 s
+ok   eviction policy lru
+== programs
+>>> 2026-12-24T16:47:55.644Z run hello
+run hello
+Starting 'hello' in user mode (task 116)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:47:58.651Z userelf
+userelf
+userelf: ok
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:01.664Z usertest
+usertest
+usertest: ok
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:04.681Z mmaptest
+mmaptest
+mmaptest: ok
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:07.695Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0xf16
+    0      3862   1661000  1702765        51455
+    1      3885     57987   60267        57641
+    2      3885     27903   20179        57615
+    3      3885      7917     173        47636
+    4      3885      7886     125        47632
+    5      3884      8065     308        47719
+  timer_handler_count: 20771
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   1605068        12        70   8024857         0
+    1     22488        22        19     99829         0
+    2     27087        19        15    127640         0
+    3      7857        24        29     35046         0
+    4      7845        19        68     39030         0
+    5      7904        21        66     39254         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+ok   after the user programs: 6 CPUs online
+>>> 2026-12-24T16:48:07.735Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+ok   after the user programs: canaries intact
+== errors
+>>> 2026-12-24T16:48:07.805Z nosuchcommand
+nosuchcommand
+Unknown command: nosuchcommand
+Type 'help' for available commands.
+slmos> 
+<<< 0.0 s
+ok   nosuchcommand: Unknown command: nosuchcommand Type 'help' for available commands. slmos>
+>>> 2026-12-24T16:48:07.806Z cat /mnt/files/none.txt
+cat /mnt/files/none.txt
+cat: /mnt/files/none.txt: Read error or is a directory
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+ok   cat /mnt/files/none.txt: cat: /mnt/files/none.txt: Read error or is a directory Command returned error: -1 slmos>
+>>> 2026-12-24T16:48:07.806Z slm load /mnt/files/none.gguf
+slm load /mnt/files/none.gguf
+slm load: /mnt/files/none.gguf: file not found
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+ok   slm load /mnt/files/none.gguf: slm load: /mnt/files/none.gguf: file not found Command returned error: -1 slmos>
+>>> 2026-12-24T16:48:07.807Z model load /mnt/files/none.onnx
+model load /mnt/files/none.onnx
+model load: /mnt/files/none.onnx: file not found
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+ok   model load /mnt/files/none.onnx: model load: /mnt/files/none.onnx: file not found Command returned error: -1 slmos>
+>>> 2026-12-24T16:48:07.807Z run test
+run test
+Unknown program: test
+Use 'run' to list available programs.
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+ok   run test: Unknown program: test Use 'run' to list available programs. Command returned error: -1 slm
+== onnx
+>>> upload mnist.onnx
+uploaded 25.5 KB to /mnt/files/w-mnist.onnx via telnet:<board> protocol=binary in 0s (1.27 MB/s avg)
+  25.5 KB/25.5 KB (100.0%) | 22.59 MB/s avg | ETA ?
+
+ok   ONNX file uploaded
+>>> 2026-12-24T16:48:07.883Z model load /mnt/files/w-mnist.onnx
+model load /mnt/files/w-mnist.onnx
+Loaded model 'w-mnist' (slot 1)
+  Format:     ONNX
+  Parameters: 5998
+  Weights:    24008 bytes
+  Nodes:      12
+  Inputs:     1
+  Outputs:    1
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:07.898Z model list
+model list
+Loaded models (2):
+  Idx  Name                     Weights   Uses  Pin  Last(ms)
+  ---  ----                     -------   ----  ---  --------
+  0    mnist                    24008     0     no   32131
+  1    w-mnist                  24008     0     no   71016
+slmos> 
+<<< 0.0 s
+ok   model list shows it
+>>> 2026-12-24T16:48:07.899Z model info 1
+model info 1
+Model: w-mnist (slot 1)
+  Format:      ONNX
+  Parameters:  5998
+  Weight size: 24008 bytes
+  Workspace:   65536 bytes
+  Nodes:       12
+  Inputs:      1
+  Outputs:     1
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:07.899Z model infer 1
+model infer 1
+Inference on 'w-mnist' completed in 2123 us
+  Outputs (10 values):
+    [0] = 0.000
+    [1] = 0.007
+    [2] = 0.068
+    [3] = 0.029
+    [4] = 0.000
+    [5] = 0.140
+    [6] = 0.000
+    [7] = 0.000
+    [8] = 0.084
+    [9] = 0.000
+  Predicted class: 5
+slmos> 
+<<< 0.0 s
+ok   it infers
+>>> 2026-12-24T16:48:07.902Z model unload 1
+model unload 1
+Unloaded model from slot 1
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:07.902Z model list
+model list
+Loaded models (1):
+  Idx  Name                     Weights   Uses  Pin  Last(ms)
+  ---  ----                     -------   ----  ---  --------
+  0    mnist                    24008     0     no   32131
+slmos> 
+<<< 0.0 s
+ok   gone after unload
+>>> 2026-12-24T16:48:07.944Z rm /mnt/files/w-mnist.onnx
+rm /mnt/files/w-mnist.onnx
+Removed /mnt/files/w-mnist.onnx
+slmos> 
+<<< 0.0 s
+== slm
+>>> 2026-12-24T16:48:07.955Z slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 222 ms
+slmos> 
+<<< 0.2 s
+>>> 2026-12-24T16:48:08.188Z slm launch 0 --ctx 4096 --sampler greedy --seed 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+<<< 0.2 s
+>>> 2026-12-24T16:48:08.349Z @prompt:<tree>/scripts/bench/prompts/p1.txt:32
+slm prompt 0 --raw --max 32 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of
+[slm] ttft=37 ms  decode=62.976 tok/s  total=529 ms tokens=32 bytes=180 stop=max
+slmos> 
+<<< 0.5 s
+>>> 2026-12-24T16:48:08.890Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:08.890Z @prompt:<tree>/scripts/bench/prompts/p1.txt:32
+slm prompt 0 --raw --max 32 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of
+[slm] ttft=36 ms  decode=62.981 tok/s  total=528 ms tokens=32 bytes=180 stop=max
+slmos> 
+<<< 0.5 s
+>>> 2026-12-24T16:48:09.420Z slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=64  tokens_out=32
+  ttft     : 36 ms
+  prefill  : 64 tokens, 36 ms, 1761.5 tok/s
+  decode   : 32 tokens, 492 ms total, 62.9 tok/s
+  stop     : max
+  kv_used  : 95 / 4096
+  peak mem : 1197 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB)
+  threads  : 1(not used by the GPU program)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:09.420Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:09.421Z slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:09.426Z slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 221 ms
+slmos> 
+<<< 0.2 s
+>>> 2026-12-24T16:48:09.648Z slm launch 0 --ctx 4096 --sampler greedy --seed 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+<<< 0.2 s
+>>> 2026-12-24T16:48:09.809Z @prompt:<tree>/scripts/bench/prompts/p1.txt:32
+slm prompt 0 --raw --max 32 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. This means that each process has its own set of
+[slm] ttft=37 ms  decode=62.957 tok/s  total=529 ms tokens=32 bytes=180 stop=max
+slmos> 
+<<< 0.5 s
+>>> 2026-12-24T16:48:10.340Z slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=64  tokens_out=32
+  ttft     : 37 ms
+  prefill  : 64 tokens, 36 ms, 1730.4 tok/s
+  decode   : 32 tokens, 492 ms total, 62.9 tok/s
+  stop     : max
+  kv_used  : 95 / 4096
+  peak mem : 1197 MB (weights + KV + GPU arena)
+  ops/token: tier-1 225, tier-2 198, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB)
+  threads  : 1(not used by the GPU program)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:10.340Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:10.341Z slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+<<< 0.0 s
+ok   qwen: text after reset and after unload and load equals the first, 'Virtual memory is a memory management technique th'
+>>> 2026-12-24T16:48:10.346Z slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 330 ms
+slmos> 
+<<< 0.3 s
+>>> 2026-12-24T16:48:10.678Z slm launch 0 --ctx 4096 --sampler greedy --seed 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+<<< 0.2 s
+>>> 2026-12-24T16:48:10.843Z @prompt:<tree>/scripts/bench/prompts/llama32/p1.txt:32
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+
+[slm] ttft=44 ms  decode=80.534 tok/s  total=429 ms tokens=32 bytes=170 stop=max
+slmos> 
+<<< 0.4 s
+>>> 2026-12-24T16:48:11.275Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:11.276Z @prompt:<tree>/scripts/bench/prompts/llama32/p1.txt:32
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+
+[slm] ttft=44 ms  decode=80.552 tok/s  total=428 ms tokens=32 bytes=170 stop=max
+slmos> 
+<<< 0.4 s
+>>> 2026-12-24T16:48:11.708Z slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=66  tokens_out=32
+  ttft     : 44 ms
+  prefill  : 66 tokens, 43 ms, 1500.7 tok/s
+  decode   : 32 tokens, 384 ms total, 80.5 tok/s
+  stop     : max
+  kv_used  : 97 / 4096
+  peak mem : 917 MB (weights + KV + GPU arena)
+  ops/token: tier-1 129, tier-2 114, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB)
+  threads  : 1(not used by the GPU program)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:11.709Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:11.709Z slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:11.714Z slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 327 ms
+slmos> 
+<<< 0.3 s
+>>> 2026-12-24T16:48:12.055Z slm launch 0 --ctx 4096 --sampler greedy --seed 1
+slm launch 0 --ctx 4096 --sampler greedy --seed 1
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+<<< 0.2 s
+>>> 2026-12-24T16:48:12.215Z @prompt:<tree>/scripts/bench/prompts/llama32/p1.txt:32
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+
+[slm] ttft=44 ms  decode=80.506 tok/s  total=429 ms tokens=32 bytes=170 stop=max
+slmos> 
+<<< 0.4 s
+>>> 2026-12-24T16:48:12.655Z slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=66  tokens_out=32
+  ttft     : 44 ms
+  prefill  : 66 tokens, 44 ms, 1486.8 tok/s
+  decode   : 32 tokens, 385 ms total, 80.5 tok/s
+  stop     : max
+  kv_used  : 97 / 4096
+  peak mem : 917 MB (weights + KV + GPU arena)
+  ops/token: tier-1 129, tier-2 114, CPU 0
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB)
+  threads  : 1(not used by the GPU program)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:12.656Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:12.657Z slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+<<< 0.0 s
+ok   llama: text after reset and after unload and load equals the first, "I'd be happy to explain how virtual memory works a"
+== jetson
+>>> 2026-12-24T16:48:12.661Z clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 21 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 87 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:12.702Z clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 21 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1727 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 87 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+<<< 0.0 s
+ok   clocks fixed
+>>> 2026-12-24T16:48:12.747Z clocks auto
+clocks auto
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 21 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 87 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+<<< 0.1 s
+>>> 2026-12-24T16:48:12.799Z clocks
+clocks
+  mode       auto, 0 clock changes since it was set
+  governor   clocks high; 0 inference(s) or load(s) running, 21 since boot, 0 failed raises, 0 failed restores
+  because    busy CPU: 0 (CPU and EMC only)
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 87 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+<<< 0.1 s
+ok   clocks auto
+>>> 2026-12-24T16:48:12.851Z thermal fan 120
+thermal fan 120
+fan: manual pwm=120/255 target=120 hottest=47.4 C
+fan: 1104 rpm  CSR=0x80780000  pwm3 clk=9600000 Hz
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:17.865Z thermal fan
+thermal fan
+fan: manual pwm=120/255 target=120 hottest=44.5 C
+fan: 2411 rpm  CSR=0x80780000  pwm3 clk=9600000 Hz
+slmos> 
+<<< 0.0 s
+ok   thermal fan 120
+>>> 2026-12-24T16:48:17.879Z thermal fan auto
+thermal fan auto
+fan: auto pwm=120/255 target=46 hottest=44.5 C
+fan: 2412 rpm  CSR=0x80780000  pwm3 clk=9600000 Hz
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:20.880Z thermal fan
+thermal fan
+fan: auto pwm=110/255 target=45 hottest=44.3 C
+fan: 2219 rpm  CSR=0x806e0000  pwm3 clk=9600000 Hz
+slmos> 
+<<< 0.0 s
+ok   thermal fan auto
+>>> 2026-12-24T16:48:20.891Z ifconfig
+ifconfig
+eth0: flags=UP,DHCP(bound),DEFAULT
+     ether <mac>
+     inet <board>  netmask 255.255.255.0
+     gateway <gateway>
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:20.891Z netstat
+netstat
+Network Statistics:
+  RX packets: 831  bytes: 293842
+  TX packets: 692  bytes: 287286
+  RX errors:  0  dropped: 0  no_buffers: 0
+  TX errors:  0
+RX-stall watchdog:
+  state:      armed  threshold: 60000 ms  idle: 0 ms
+  events:     stalls=0  recoveries=0
+  pbuf pool:  0/1024  (peak 2, alloc-err 0)   tcp pcbs: 1/32
+  lwip heap:  72/4194304  (peak 20688)
+Shell-tcp sessions:
+  opened:     9  closed: 8  active: 1  peak: 7
+  heap delta: last=-1568 max=0
+  leaks:      warnings=0  total=0 bytes
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:20.892Z rtl status
+rtl status
+chip:      RTL8168H/8111H, TxConfig 0x57100f80 (now), XID 0x541, r8168 CFG_METHOD_30, r8169 VER_46
+pci:       10ec:8168 rev 15, BAR2 0x3528004000, BAR4 0x3528000000, DevCtl 0x5010 (MRRS 4096)
+mac:       <mac>
+state:     running (init rc 0), registered yes (eth0)
+link:      up 1000 Mb/s full duplex, pause tx on rx on (PHYstatus 0xf3), carrier on
+link-up:   first carrier 3597 ms after the driver opened the chip
+rings:     tx 1024 (cur 693 dirty 693) rx 1024 (cur 831), irq masked 0
+msi:       vector 0 deliveries 1587
+phy mcu:   code version 0x0000 at open, 0x0000 now (r8168 expects 0x0083; SLM-OS loads no PHY code)
+reset:     last link-up rc 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:20.893Z xhci
+xhci
+slmos> 
+<<< 0.2 s
+== camera
+>>> 2026-12-24T16:48:21.046Z imx219
+imx219
+slmos> 
+<<< 0.1 s
+>>> 2026-12-24T16:48:21.147Z csidiag
+csidiag
+slmos> 
+<<< 0.4 s
+>>> 2026-12-24T16:48:21.500Z camstate
+camstate
+  camstate clk i2c2         id= 49 enabled=0 (rc=0) rate=136000000 (rc=0)
+  camstate clk i2c3         id= 50 enabled=1 (rc=0) rate=136000000 (rc=0)
+  camstate clk extperiph1   id= 36 enabled=1 (rc=0) rate=24000000 (rc=0)
+  camstate clk vi           id=166 enabled=0 (rc=0) rate=550400000 (rc=0)
+  camstate clk vi_const     id=196 enabled=0 (rc=0) rate=408000000 (rc=0)
+  camstate clk nvcsi        id= 81 enabled=0 (rc=0) rate=214300000 (rc=0)
+  camstate clk nvcsilp      id= 82 enabled=0 (rc=0) rate=204000000 (rc=0)
+  camstate clk rce_cpu_nic  id=113 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate clk rce_nic      id=114 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate clk rce_cpu      id=433 enabled=1 (rc=0) rate=230400000 (rc=0)
+  camstate pg  vi           id= 28 state=0 (rc=0)
+  camstate pg  ispa         id= 22 state=0 (rc=0)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:21.505Z lua-admin /mnt/files/camera_metrics.lua 20 imx219-0
+lua-admin /mnt/files/camera_metrics.lua 20 imx219-0
+metrics begin camera=imx219-0 n=20 reopen=no zeros=no reopen_n=5 bayer_frames=10
+metrics open phase=b2b ok=yes wall_us=129938
+metrics capture phase=b2b i=1 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=4 sof_ts=0x13bdf515e0 eof_ts=0x13bf584de0 wall_us=59771
+metrics capture phase=b2b i=2 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=6 sof_ts=0x13c1ee1cc0 eof_ts=0x13c35154c0 wall_us=66537
+metrics capture phase=b2b i=3 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=8 sof_ts=0x13c5e723e0 eof_ts=0x13c74a59c0 wall_us=66493
+metrics capture phase=b2b i=4 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=10 sof_ts=0x13c9e02b00 eof_ts=0x13cb4360e0 wall_us=66628
+metrics capture phase=b2b i=5 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=12 sof_ts=0x13cdd93240 eof_ts=0x13cf3c6800 wall_us=66631
+metrics capture phase=b2b i=6 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=14 sof_ts=0x13d1d23940 eof_ts=0x13d3356ee0 wall_us=66631
+metrics capture phase=b2b i=7 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=16 sof_ts=0x13d5cb4020 eof_ts=0x13d72e7620 wall_us=66631
+metrics capture phase=b2b i=8 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=18 sof_ts=0x13d9c44760 eof_ts=0x13db277d20 wall_us=66631
+metrics capture phase=b2b i=9 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=20 sof_ts=0x13ddbd4e80 eof_ts=0x13df208460 wall_us=66628
+metrics capture phase=b2b i=10 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=22 sof_ts=0x13e1b65580 eof_ts=0x13e3198b40 wall_us=66638
+metrics capture phase=b2b i=11 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=24 sof_ts=0x13e5af5ca0 eof_ts=0x13e7129260 wall_us=66625
+metrics capture phase=b2b i=12 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=26 sof_ts=0x13e9a863a0 eof_ts=0x13eb0b99a0 wall_us=66627
+metrics capture phase=b2b i=13 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=28 sof_ts=0x13eda16ac0 eof_ts=0x13ef04a0a0 wall_us=66627
+metrics capture phase=b2b i=14 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=30 sof_ts=0x13f19a71e0 eof_ts=0x13f2fda780 wall_us=66628
+metrics capture phase=b2b i=15 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=32 sof_ts=0x13f59378e0 eof_ts=0x13f6f6af00 wall_us=66629
+metrics capture phase=b2b i=16 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=34 sof_ts=0x13f98c8000 eof_ts=0x13faefb5e0 wall_us=66627
+metrics capture phase=b2b i=17 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=36 sof_ts=0x13fd858700 eof_ts=0x13fee8bce0 wall_us=66627
+metrics capture phase=b2b i=18 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=38 sof_ts=0x14017e8e40 eof_ts=0x1402e1c440 wall_us=66628
+metrics capture phase=b2b i=19 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=40 sof_ts=0x1405779540 eof_ts=0x1406dacb40 wall_us=66627
+metrics capture phase=b2b i=20 ok=yes capture_status=1 err_data=0x0 notify_bits=0x400000000000 frame_id=42 sof_ts=0x1409709c40 eof_ts=0x140ad3d240 wall_us=66626
+metrics summary phase=b2b n=20 success=20 status_hist=1:20 frame_id_monotonic=yes sof_eof_mean_ns=23279124 sof_eof_std_ns=171 sof_eof_mean_us=23279.1 sof_eof_std_us=0.2 sof_gap_mean_us=66651.9 capture_wall_mean_us=66275
+metrics bayer ch=R frames=10 mean=92.04 var=4216.2 std=64.93 frame_mean_std=0.053 min=29 max=1023 hist=68493,371169,33589,13120,8694,4565,2810,1303,620,246,149,210,91,15,9,38
+metrics bayer ch=Gr frames=10 mean=108.59 var=11391.1 std=106.73 frame_mean_std=0.044 min=31 max=1023 hist=51159,370495,31649,18470,10192,5517,5393,3499,2067,1831,1550,991,619,514,322,852
+metrics bayer ch=Gb frames=10 mean=107.97 var=11362.8 std=106.60 frame_mean_std=0.043 min=0 max=1023 hist=52515,369861,30491,18608,10392,5558,5472,3663,2090,1807,1530,895,592,511,307,828
+metrics bayer ch=B frames=10 mean=93.17 var=5313.5 std=72.89 frame_mean_std=0.043 min=0 max=1023 hist=74187,363018,34305,13690,7770,4470,2571,2375,1070,657,441,196,167,136,41,28
+metrics sweep i=1 A=192 D=0x0100 E=1600 ok=yes green_mean=75.69 first_green_mean=75.69 green_min=0 green_max=1023 green_p01=64 green_p99=128 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=2 A=192 D=0x0200 E=1600 ok=yes green_mean=83.12 first_green_mean=83.10 green_min=0 green_max=1023 green_p01=64 green_p99=256 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=3 A=192 D=0x0400 E=1600 ok=yes green_mean=97.41 first_green_mean=98.41 green_min=0 green_max=1023 green_p01=0 green_p99=448 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=4 A=232 D=0x0100 E=1600 ok=yes green_mean=87.44 first_green_mean=87.43 green_min=0 green_max=1023 green_p01=0 green_p99=320 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=5 A=232 D=0x0200 E=1600 ok=yes green_mean=107.31 first_green_mean=107.29 green_min=0 green_max=1023 green_p01=0 green_p99=576 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=6 A=232 D=0x0400 E=1600 ok=yes green_mean=142.52 first_green_mean=142.51 green_min=0 green_max=1023 green_p01=0 green_p99=960 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=7 A=232 D=0x0200 E=400 ok=yes green_mean=74.11 first_green_mean=107.39 green_min=0 green_max=1023 green_p01=0 green_p99=192 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=8 A=232 D=0x0200 E=800 ok=yes green_mean=85.20 first_green_mean=74.02 green_min=0 green_max=1023 green_p01=0 green_p99=320 set_gain_rc=0 set_exp_rc=0
+metrics sweep i=9 A=232 D=0x0200 E=1600 ok=yes green_mean=107.35 first_green_mean=85.14 green_min=0 green_max=1023 green_p01=0 green_p99=576 set_gain_rc=0 set_exp_rc=0
+metrics sweep_restore A=232 D=0x0200 E=1600
+metrics mnist ok=yes argmax=3 logits=-0.2167,-1.2937,-0.2888,1.4427,-2.3149,0.0722,0.0298,-0.8030,1.0008,-1.0498
+metrics end ok=yes captures=51 success=51
+slmos> 
+<<< 3.5 s
+ok   Lua captures: metrics end ok=yes captures=51 success=51
+>>> 2026-12-24T16:48:24.979Z imx219
+imx219
+slmos> 
+<<< 0.1 s
+== after
+>>> 2026-12-24T16:48:25.077Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x15ad
+    0      5549   2538107  2580982        54045
+    1      5622     61521   60339        59402
+    2      5622     31446   20255        59383
+    3      5622     11454     251        49397
+    4      5622     11416     194        49392
+    5      5620     11675     472        49512
+  timer_handler_count: 29711
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at 1728 1728 1728 1727 1728 1727 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   2475352        17       113  12375155         0
+    1     25990        31        26    114143         0
+    2     30596        26        29    142199         0
+    3     11363        30        37     49554         0
+    4     11339        21        97     56451         0
+    5     11432        27       100     56820         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+ok   after W: 6 CPUs online
+>>> 2026-12-24T16:48:25.121Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+ok   after W: canaries intact
+>>> 2026-12-24T16:48:25.184Z mem
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5443048 KB (1360762 pages)
+  Free:      2892696 KB (723174 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      4 KB (1%)
+  Free:      1048572 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:25.185Z ipc
+ipc
+IPC Statistics:
+
+  Message Queues:
+    Active queues:     0
+    Total msgs sent:   0
+    Total msgs recv:   0
+
+  Shared Buffers:
+    Active buffers:    0
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:48:25.185Z tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  8328
+   2  idle_2           RUNNING       4    2  10116
+   3  idle_1           RUNNING       4    1  10121
+   4  idle_3           RUNNING       4    3  127
+   5  idle_4           RUNNING       4    4  95
+   6  idle_5           RUNNING       4    5  234
+  10  net_pump         READY         0    0  6135
+   8  fan_ctl          BLOCKED       4    5  29
+   9  cpu_boost        BLOCKED       6    5  124
+  11  shell            BLOCKED       0    0  5551
+  13  rtl_watch        BLOCKED       4    2  548
+  99  shell-tcp1       RUNNING       0    0  26466
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:50:25.186Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x4495
+    0     17557   2731663  2750781        84883
+    1     17632     85863   60802        71503
+    2     17632     55856   20697        71562
+    3     17632     35855     713        61557
+    4     17632     35686     397        61551
+    5     17629     36368    1444        61711
+  timer_handler_count: 93721
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   2635181       107       241  13165229         0
+    1     50170        79        72    210765         0
+    2     54819        79       103    241156         0
+    3     35585        75       114    147664         0
+    4     35469        36       369    175941         0
+    5     35657        92       355    176788         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+ok   after 2 minutes idle: 6 CPUs online
+>>> 2026-12-24T16:50:25.224Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+ok   after 2 minutes idle: canaries intact
+>>> 2026-12-24T16:50:25.282Z poke
+poke
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+FAILED: 0
+== cut
+>>> 2026-12-24T17:19:08.080Z uptime
+uptime
+Uptime: 0:32:11
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T17:19:16.082Z tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  183279
+   2  idle_2           RUNNING       4    2  13451
+   3  idle_1           RUNNING       4    1  13602
+   4  idle_3           RUNNING       4    3  2942
+   5  idle_4           RUNNING       4    4  3340
+   6  idle_5           RUNNING       4    5  8484
+  10  net_pump         BLOCKED       0    0  127453
+   8  fan_ctl          BLOCKED       4    5  953
+   9  cpu_boost        BLOCKED       6    5  3843
+  11  shell            READY         0    0  190564
+  13  rtl_watch        BLOCKED       4    2  18408
+  192  shell-tcp1       RUNNING       0    0  19589
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T17:19:16.095Z telnetd sessions
+telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  <host>    59310  8 s
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T17:19:16.096Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x2e868
+    0    190568   5780206  5768037       265924
+    1    190705    437363   67317       246678
+    2    190705    406671   26959       246190
+    3    190705    386781    5890       236826
+    4    190701    387163    6690       236814
+    5    190697    394527   17053       239015
+  timer_handler_count: 858993
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0   5297539       295      1268  26332512         0
+    1    399121      1260      1701   1660664         0
+    2    403366       987      1093   1712963         0
+    3    384824      1113      2076   1619906         0
+    4    385387      1954      3139   1854424         0
+    5    387741      1462      2072   1821266         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+ok   after a session that was cut off: 6 CPUs online
+>>> 2026-12-24T17:19:16.142Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+ok   after a session that was cut off: canaries intact
+>>> 2026-12-24T17:19:16.200Z poke
+poke
+Command returned error: -1
+slmos> 
+<<< 0.0 s
+FAILED: 0

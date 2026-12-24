@@ -83,22 +83,22 @@ commit `af7d7d1a`, with the clock governor of
   llama.cpp's: it diverges at steps where the first two choices are close
   ([agreement](docs/results.md#output-agreement-with-llamacpp)).
 - **The CPU path is slower than llama.cpp.** On the Raspberry Pi 5,
-  SmolLM2-135M decodes at 33.7 tok/s on one thread (5 cold boots, 2026-12-20),
-  against 46.4 tok/s for llama.cpp on one thread at the same 2.4 GHz clock and
-  82.3 on four, and takes 0.222 J per token at the wall plug against 0.158 J on
-  one thread. A 10-minute decode held 2.4 GHz without throttling (peak
-  71.9-74.1 °C, still rising; room temperature not recorded); the firmware
-  starts throttling at about 80 °C, so a longer run or a warmer room may
-  throttle.
-  SLM-OS's CPU forward pass can use several CPUs
-  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)): two
-  threads were about 1.5 times as fast as one in
-  [one boot](docs/evidence/cpu-par-1170/merged-pi5/README.md). In a
-  [preliminary run](docs/evidence/cpu-par-1170/preliminary-pi5/README.md) with
-  three and four, the board, on a 15 W supply, reported under-voltage.
+  SmolLM2-135M decodes at 44.9 tok/s on one thread against 46.4 for llama.cpp at
+  the same 2.4 GHz clock (3.4 % slower, or 2.7 % without the slow firmware replies
+  of [#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732)), takes 0.160 J per token at the wall plug
+  against 0.142 J (12.7 % more), and needs 1.41 s against 0.85 s to the first
+  token of a 64-token prompt (5 cold boots per side, 2026-12-24, on a board with a
+  27 W supply and no heatsink or fan). SLM-OS uses three threads by default
+  ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)), which
+  gave 86.0 tok/s, 1.97 times one thread, on
+  [the other Pi 5](docs/evidence/cpu-par-1170/pi-5-1-27w/README.md), where llama.cpp
+  was not run and the cooling not recorded. **The
+  comparison at two, three and four threads is pending:** without a cooler
+  llama.cpp slowed down at about 80 °C with two threads and reached the
+  firmware's temperature limit with four, so it waits for an active cooler.
   [Source](docs/results.md#other-models-the-cpu-path-and-the-pi-5),
-  [evidence](docs/evidence/cpu-clock-1544/README.md)
-- **It draws more power while it decodes, and on the Raspberry Pi 5 while idle.**
+  [evidence](docs/evidence/pi5-cpu-final/README.md)
+- **It draws more power while it decodes on the Jetson, and while idle on the Raspberry Pi 5.**
   On the Jetson, decoding Qwen2.5-1.5B draws 29.6 W at the wall plug, 18-19 % more
   than llama.cpp or Ollama at the same clocks and 32-33 % more than in Linux's
   default power mode. It finishes sooner, so a token takes 0.480 J against 0.546 to
@@ -106,7 +106,9 @@ commit `af7d7d1a`, with the clock governor of
   in the default mode (n=5 cold boots). The first prompt after an idle spell then
   waits 2 to 9 ms longer, depending on the model and the prompt. On the Raspberry
   Pi 5 it
-  idles at 3.3 W against 3.0 W for Raspberry Pi OS (2026-12-15). These are
+  idles at 2.95 W against 2.73 W for Raspberry Pi OS, both with the model loaded
+  (n=5 cold boots, 2026-12-24), and running prompts on one
+  thread it draws 5.73 W against llama.cpp's 5.74 W. These are
   whole-board wall-plug readings at 1 to 3 Hz; the boards' own power sensors are not read yet
   ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).
   [Source](docs/results.md#power-and-energy)
@@ -123,7 +125,8 @@ commit `af7d7d1a`, with the clock governor of
 - **Scope of the comparison.** Each comparison is on one board. Most are from one
   campaign (D1, 2026-12-06/07); the language-model GPU speeds are from another
   Jetson (2026-12-24, five cold boots per side), as is one of the two energy rows below;
-  the other power figures are from 2026-12-15 and, on the Jetson, 2026-12-23. llama.cpp
+  the other power figures are from 2026-12-15 and, on the Jetson, 2026-12-23; the
+  Pi 5 CPU comparison is from 2026-12-24, its two sides some hours apart. llama.cpp
   and Ollama ran stock builds with default settings; a tuned llama.cpp might
   close part of the gaps.
 
@@ -303,7 +306,8 @@ The documentation index, by reader, is [`docs/README.md`](docs/README.md):
 
 - Faster processing of prompts just past a multiple of 64 tokens on the GPU; at 66 and 80
   tokens Llama's first token is still behind llama.cpp's ([#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)).
-- Measure the CPU forward pass on several CPUs on the boards
+- Compare the Pi 5 CPU path with llama.cpp at two to four threads under an active
+  cooler, and set the Jetson's default thread count
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
 - Power telemetry from the boards' own sensors
   ([#1465](https://github.com/SLM-OS/SLM-Operating-System/issues/1465)).

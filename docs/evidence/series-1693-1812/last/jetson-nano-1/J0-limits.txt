@@ -1,0 +1,6 @@
+qwen p1: main 36 ms, 62.791 tok/s -> at most 37 ms, at least 62.48 tok/s
+qwen L512: main 231 ms, 62.027 tok/s -> at most 234 ms, at least 61.72 tok/s
+qwen L2048: main 974 ms, 59.124 tok/s -> at most 984 ms, at least 58.83 tok/s
+llama p1: main 44 ms, 80.346 tok/s -> at most 45 ms, at least 79.94 tok/s
+llama L512: main 171 ms, 79.502 tok/s -> at most 173 ms, at least 79.10 tok/s
+llama L2048: main 721 ms, 76.516 tok/s -> at most 729 ms, at least 76.13 tok/s

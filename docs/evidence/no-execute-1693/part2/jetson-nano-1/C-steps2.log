@@ -1,0 +1,51 @@
+>>> 2026-12-24T15:31:11.899Z slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 335 ms
+slmos> 
+<<< 0.3 s
+>>> 2026-12-24T15:31:12.249Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos> 
+<<< 0.2 s
+>>> 2026-12-24T15:31:12.412Z @prompt:<tree>/scripts/bench/prompts/llama3
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+I'd be happy to explain how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview**
+
+
+[slm] ttft=44 ms  decode=80.500 tok/s  total=429 ms tokens=32 bytes=170 stop=max
+slmos> 
+<<< 0.4 s
+>>> 2026-12-24T15:31:12.852Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:31:12.853Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu --threads 4
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:31:12.897Z @prompt:<tree>/scripts/bench/prompts/llama3
+slm prompt 0 --raw --max 32 "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+Let's dive into the details of how virtual memory works and how it allows an operating system to give every process its own private address space.
+
+**Virtual Memory Overview
+[slm] ttft=5455 ms  decode=12.044 tok/s  total=8029 ms tokens=32 bytes=173 stop=max
+slmos> 
+<<< 8.0 s
+>>> 2026-12-24T15:31:20.929Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:31:20.930Z slm unload 0
+slm unload 0
+Unloaded SLM handle 0
+slmos> 
+<<< 0.0 s
+all steps done

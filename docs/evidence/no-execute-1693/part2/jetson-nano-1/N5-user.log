@@ -1,0 +1,62 @@
+>>> 2026-12-24T16:29:28.020Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224151058, sha 483afc296)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:29:28.026Z cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80bcc680 val[0]=0x22c
+    0       556     34139   33622        44627
+    1       575      1169      23        44274
+    2       575      1170      26        44273
+    3       575      1166      18        44273
+    4       575      1162      10        44273
+    5       575      1200      55        44288
+  timer_handler_count: 3333
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0     33088         0        12    165401         0
+    1      1165         2         6      5482         0
+    2      1169         6         2      5509         0
+    3      1162         1         4      5770         0
+    4      1160         1         8      5764         0
+    5      1181         6         8      5871         0
+  CPU 0 TTBR0: 0x80b9a000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T16:29:28.072Z canary
+canary
+All task stack canaries intact.
+slmos> 
+<<< 0.1 s
+all steps done

@@ -1,0 +1,566 @@
+[Captured 565 lines in 8.0s, timeout]
+�#��}ɕ���}ݥѡ}Ʌ���}��م����ѥ���(32 us)
+  [ITER 1/10]  [PASS] test_public_remap_invalidates_tlb (36 us)
+  [ITER 1/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 1/10]  [PASS] test_rapid_remap_stress (59 us)
+  [ITER 1/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 1/10]  [PASS] test_user_pages_not_executable_by_kernel (40 us)
+  [ITER 1/10]  [PASS] test_image_edge_pages_translate (60 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=15) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=16) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=17) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=18) exiting
+  [ITER 1/10]  [PASS] test_el0_fault_ends_only_the_program (62212 us)
+  [ITER 2/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (77 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 2/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11552 us)
+  [ITER 2/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 2/10]  [PASS] test_code_and_constants_are_mapped_read_only (26052 us)
+[INFO] Task 'exec_probe' (id=19) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 2/10]  [PASS] test_memory_permissions_on_every_cpu (31040 us)
+  [ITER 2/10]  [PASS] test_l1_block_mapping_detection (30 us)
+  [ITER 2/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 2/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 2/10]  [PASS] test_remap_with_range_invalidation (31 us)
+  [ITER 2/10]  [PASS] test_public_remap_invalidates_tlb (33 us)
+  [ITER 2/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 2/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 2/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 2/10]  [PASS] test_user_pages_not_executable_by_kernel (36 us)
+  [ITER 2/10]  [PASS] test_image_edge_pages_translate (59 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=25) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=26) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=27) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=28) exiting
+  [ITER 2/10]  [PASS] test_el0_fault_ends_only_the_program (62203 us)
+  [ITER 3/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (76 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 3/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11552 us)
+  [ITER 3/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 3/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=29) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 3/10]  [PASS] test_memory_permissions_on_every_cpu (31533 us)
+  [ITER 3/10]  [PASS] test_l1_block_mapping_detection (31 us)
+  [ITER 3/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 3/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 3/10]  [PASS] test_remap_with_range_invalidation (31 us)
+  [ITER 3/10]  [PASS] test_public_remap_invalidates_tlb (34 us)
+  [ITER 3/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 3/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 3/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 3/10]  [PASS] test_user_pages_not_executable_by_kernel (36 us)
+  [ITER 3/10]  [PASS] test_image_edge_pages_translate (59 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=35) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=36) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=37) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=38) exiting
+  [ITER 3/10]  [PASS] test_el0_fault_ends_only_the_program (62203 us)
+  [ITER 4/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (75 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 4/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11552 us)
+  [ITER 4/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 4/10]  [PASS] test_code_and_constants_are_mapped_read_only (26052 us)
+[INFO] Task 'exec_probe' (id=39) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 4/10]  [PASS] test_memory_permissions_on_every_cpu (30872 us)
+  [ITER 4/10]  [PASS] test_l1_block_mapping_detection (30 us)
+  [ITER 4/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 4/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 4/10]  [PASS] test_remap_with_range_invalidation (31 us)
+  [ITER 4/10]  [PASS] test_public_remap_invalidates_tlb (33 us)
+  [ITER 4/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 4/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 4/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 4/10]  [PASS] test_user_pages_not_executable_by_kernel (36 us)
+  [ITER 4/10]  [PASS] test_image_edge_pages_translate (59 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=45) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=46) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=47) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=48) exiting
+  [ITER 4/10]  [PASS] test_el0_fault_ends_only_the_program (62202 us)
+  [ITER 5/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (75 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 5/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11555 us)
+  [ITER 5/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 5/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=49) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 5/10]  [PASS] test_memory_permissions_on_every_cpu (31216 us)
+  [ITER 5/10]  [PASS] test_l1_block_mapping_detection (31 us)
+  [ITER 5/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 5/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 5/10]  [PASS] test_remap_with_range_invalidation (31 us)
+  [ITER 5/10]  [PASS] test_public_remap_invalidates_tlb (33 us)
+  [ITER 5/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 5/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 5/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 5/10]  [PASS] test_user_pages_not_executable_by_kernel (36 us)
+  [ITER 5/10]  [PASS] test_image_edge_pages_translate (59 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=55) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=56) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=57) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=58) exiting
+  [ITER 5/10]  [PASS] test_el0_fault_ends_only_the_program (62202 us)
+  [ITER 6/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (75 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 6/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11553 us)
+  [ITER 6/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 6/10]  [PASS] test_code_and_constants_are_mapped_read_only (26052 us)
+[INFO] Task 'exec_probe' (id=59) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 6/10]  [PASS] test_memory_permissions_on_every_cpu (31085 us)
+  [ITER 6/10]  [PASS] test_l1_block_mapping_detection (31 us)
+  [ITER 6/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 6/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 6/10]  [PASS] test_remap_with_range_invalidation (31 us)
+  [ITER 6/10]  [PASS] test_public_remap_invalidates_tlb (33 us)
+  [ITER 6/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 6/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 6/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 6/10]  [PASS] test_user_pages_not_executable_by_kernel (36 us)
+  [ITER 6/10]  [PASS] test_image_edge_pages_translate (59 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=65) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=66) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=67) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=68) exiting
+  [ITER 6/10]  [PASS] test_el0_fault_ends_only_the_program (62202 us)
+  [ITER 7/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (75 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 7/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11551 us)
+  [ITER 7/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 7/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=69) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 7/10]  [PASS] test_memory_permissions_on_every_cpu (31231 us)
+  [ITER 7/10]  [PASS] test_l1_block_mapping_detection (31 us)
+  [ITER 7/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 7/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 7/10]  [PASS] test_remap_with_range_invalidation (31 us)
+  [ITER 7/10]  [PASS] test_public_remap_invalidates_tlb (33 us)
+  [ITER 7/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 7/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 7/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 7/10]  [PASS] test_user_pages_not_executable_by_kernel (36 us)
+  [ITER 7/10]  [PASS] test_image_edge_pages_translate (59 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=75) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=76) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=77) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=78) exiting
+  [ITER 7/10]  [PASS] test_el0_fault_ends_only_the_program (62202 us)
+  [ITER 8/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (75 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 8/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11551 us)
+  [ITER 8/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 8/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=79) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 8/10]  [PASS] test_memory_permissions_on_every_cpu (30954 us)
+  [ITER 8/10]  [PASS] test_l1_block_mapping_detection (31 us)
+  [ITER 8/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 8/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 8/10]  [PASS] test_remap_with_range_invalidation (31 us)
+  [ITER 8/10]  [PASS] test_public_remap_invalidates_tlb (33 us)
+  [ITER 8/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 8/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 8/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 8/10]  [PASS] test_user_pages_not_executable_by_kernel (36 us)
+  [ITER 8/10]  [PASS] test_image_edge_pages_translate (59 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=85) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=86) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=87) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=88) exiting
+  [ITER 8/10]  [PASS] test_el0_fault_ends_only_the_program (62202 us)
+  [ITER 9/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (75 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 9/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11552 us)
+  [ITER 9/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 9/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=89) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 9/10]  [PASS] test_memory_permissions_on_every_cpu (30949 us)
+  [ITER 9/10]  [PASS] test_l1_block_mapping_detection (31 us)
+  [ITER 9/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 9/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 9/10]  [PASS] test_remap_with_range_invalidation (31 us)
+  [ITER 9/10]  [PASS] test_public_remap_invalidates_tlb (33 us)
+  [ITER 9/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 9/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 9/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 9/10]  [PASS] test_user_pages_not_executable_by_kernel (36 us)
+  [ITER 9/10]  [PASS] test_image_edge_pages_translate (59 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=95) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=96) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=97) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=98) exiting
+  [ITER 9/10]  [PASS] test_el0_fault_ends_only_the_program (62202 us)
+  [ITER 10/10]  [PASS] test_shell_cmd_poke_refuses_code_and_constants (75 us)
+[0x814f2740] <- 0x5a5a0000
+[0x80ad0000] <- 0x2d534f4d
+[0xffffff80814f2740] <- 0x5a5a0001
+[0xffffff8080ad0000] <- 0x2d534f4d
+  [ITER 10/10]  [PASS] test_shell_cmd_poke_writes_data_in_every_view (11551 us)
+  [ITER 10/10]  [PASS] test_code_and_constants_range_check (31 us)
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+[EXEC] code 0x80000000-0x8034f000, constants to 0x80ad0000: 2289 mappings, 336 of code, 0 executable outside it, 388 of constants, 0 writable with code or constants
+  [ITER 10/10]  [PASS] test_code_and_constants_are_mapped_read_only (26051 us)
+[INFO] Task 'exec_probe' (id=99) exiting
+[EXEC] cpu 0 ran code in: code; wrote to: data
+[EXEC] cpu 1 ran code in: code; wrote to: data
+[EXEC] cpu 2 ran code in: code; wrote to: data
+[EXEC] cpu 3 ran code in: code; wrote to: data
+[EXEC] cpu 4 ran code in: code; wrote to: data
+[EXEC] cpu 5 ran code in: code; wrote to: data
+  [ITER 10/10]  [PASS] test_memory_permissions_on_every_cpu (43677 us)
+  [ITER 10/10]  [PASS] test_l1_block_mapping_detection (31 us)
+  [ITER 10/10]  [PASS] test_remap_requires_invalidation (32 us)
+  [ITER 10/10]  [PASS] test_remap_with_full_flush (31 us)
+  [ITER 10/10]  [PASS] test_remap_with_range_invalidation (30 us)
+  [ITER 10/10]  [PASS] test_public_remap_invalidates_tlb (33 us)
+  [ITER 10/10]  [PASS] test_sequential_remaps (32 us)
+  [ITER 10/10]  [PASS] test_rapid_remap_stress (58 us)
+  [ITER 10/10]  [PASS] test_kernel_pte_global (30 us)
+  [ITER 10/10]  [PASS] test_user_pages_not_executable_by_kernel (37 us)
+  [ITER 10/10]  [PASS] test_image_edge_pages_translate (61 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x92000046
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=105) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=106) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=107) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=108) exiting
+  [ITER 10/10]  [PASS] test_el0_fault_ends_only_the_program (72466 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_code_and_constants_are_mapped_read_only: runs=10 passed=10 failed=0 ignored=0 us min=26051 avg=26052 max=26058
+[FILTER] [PASS] test_code_and_constants_range_check: runs=10 passed=10 failed=0 ignored=0 us min=31 avg=31 max=31
+[FILTER] [PASS] test_memory_permissions_on_every_cpu: runs=10 passed=10 failed=0 ignored=0 us min=30872 avg=34714 max=54579
+[FILTER] [PASS] test_shell_cmd_poke_refuses_code_and_constants: runs=10 passed=10 failed=0 ignored=0 us min=75 avg=77 max=96
+[FILTER] [PASS] test_shell_cmd_poke_writes_data_in_every_view: runs=10 passed=10 failed=0 ignored=0 us min=11550 avg=11552 max=11555
+[FILTER] [PASS] test_image_edge_pages_translate: runs=10 passed=10 failed=0 ignored=0 us min=59 avg=59 max=61
+[FILTER] [PASS] test_l1_block_mapping_detection: runs=10 passed=10 failed=0 ignored=0 us min=30 avg=31 max=36
+[FILTER] [PASS] test_kernel_pte_global: runs=10 passed=10 failed=0 ignored=0 us min=30 avg=30 max=30
+[FILTER] [PASS] test_user_pages_not_executable_by_kernel: runs=10 passed=10 failed=0 ignored=0 us min=36 avg=36 max=40
+[FILTER] [PASS] test_el0_fault_ends_only_the_program: runs=10 passed=10 failed=0 ignored=0 us min=62202 avg=63230 max=72466
+[FILTER] [PASS] test_remap_requires_invalidation: runs=10 passed=10 failed=0 ignored=0 us min=32 avg=32 max=33
+[FILTER] [PASS] test_remap_with_full_flush: runs=10 passed=10 failed=0 ignored=0 us min=31 avg=31 max=32
+[FILTER] [PASS] test_remap_with_range_invalidation: runs=10 passed=10 failed=0 ignored=0 us min=30 avg=31 max=32
+[FILTER] [PASS] test_sequential_remaps: runs=10 passed=10 failed=0 ignored=0 us min=32 avg=32 max=32
+[FILTER] [PASS] test_rapid_remap_stress: runs=10 passed=10 failed=0 ignored=0 us min=58 avg=58 max=59
+[FILTER] [PASS] test_public_remap_invalidates_tlb: runs=10 passed=10 failed=0 ignored=0 us min=33 avg=34 max=36
+
+[PDW] end of run: checks resume=263 exit=263 first-run=108 first-exit=108 owner=4263 early-ret=225408
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/213 exit=0/213 first-run=0/53 first-exit=0/53 owner=0/953 early-ret=0/222308
+[PDW]   cpu1: resume=0/10 exit=0/10 first-run=0/11 first-exit=0/11 owner=0/662 early-ret=0/620
+[PDW]   cpu2: resume=0/10 exit=0/10 first-run=0/11 first-exit=0/11 owner=0/662 early-ret=0/620
+[PDW]   cpu3: resume=0/10 exit=0/10 first-run=0/11 first-exit=0/11 owner=0/662 early-ret=0/620
+[PDW]   cpu4: resume=0/10 exit=0/10 first-run=0/11 first-exit=0/11 owner=0/662 early-ret=0/620
+[PDW]   cpu5: resume=0/10 exit=0/10 first-run=0/11 first-exit=0/11 owner=0/662 early-ret=0/620
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Task 'main' (id=7) exiting

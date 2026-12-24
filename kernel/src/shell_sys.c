@@ -5487,6 +5487,7 @@ int cmd_emmc_bringup(int argc, char *argv[])
  *
  * WARNING: writes to device memory can have side effects (doorbell
  * kicks, resets, etc.). Used for diagnosing MMIO firewall behavior.
+ * Refuses the kernel's code and constants.
  */
 int cmd_poke(int argc, char *argv[])
 {
@@ -5527,6 +5528,13 @@ int cmd_poke(int argc, char *argv[])
      * Reject with a readable message instead of crashing the shell. */
     if (addr & 0x3) {
         uart_puts("addr not 4-byte aligned\r\n");
+        return -1;
+    }
+
+    /* The write would fault and stop this CPU (#1693). */
+    if (vmm_touches_code_or_constants(addr, sizeof(uint32_t))) {
+        shell_printf("poke: 0x%lx is kernel code or a constant, which is "
+                     "read-only; nothing written\r\n", (unsigned long)addr);
         return -1;
     }
 

@@ -160,7 +160,7 @@ _start:
      * Set up page tables for identity mapping first 4GB.
      * Uses 2MB pages: 4 PD pages × 512 entries = 2048 × 2MB = 4GB.
      * These are boot tables: vmm_init() replaces them with the kernel's own,
-     * which cover all RAM and make only the image executable (#1693).
+     * which cover all RAM and make only the kernel's code executable (#1693).
      */
 
     /* Zero the boot tables (PML4 + PDPT + 4 PD pages = 6 pages) */
@@ -247,14 +247,17 @@ halt32:
     jmp halt32
 
 /*
- * 64-bit GDT
+ * 64-bit GDT. The Accessed bit (bit 0 of 0x9B and 0x93) is set in advance:
+ * the CPU sets it when it loads a segment and finds it clear, and the kernel
+ * maps this table read-only later (#1693), so a load after that could fault.
+ * A precaution: today both bits would be set before the table is read-only.
  */
 .section .rodata.gdt
 .align 16
 gdt64:
     .quad 0                         /* Null */
-    .quad 0x00AF9A000000FFFF        /* Code64: base=0, limit=0xFFFFF, DPL=0, Code, 64-bit */
-    .quad 0x00CF92000000FFFF        /* Data64: base=0, limit=0xFFFFF, DPL=0, Data */
+    .quad 0x00AF9B000000FFFF        /* Code64: base=0, limit=0xFFFFF, DPL=0, Code, 64-bit */
+    .quad 0x00CF93000000FFFF        /* Data64: base=0, limit=0xFFFFF, DPL=0, Data */
 gdt64_end:
 
 .align 4

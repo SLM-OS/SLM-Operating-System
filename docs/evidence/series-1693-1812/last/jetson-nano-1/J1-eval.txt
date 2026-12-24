@@ -1,0 +1,33 @@
+qwen p1: main 36 ms, 62.791 tok/s -> at most 37 ms, at least 62.48 tok/s
+qwen L512: main 231 ms, 62.027 tok/s -> at most 234 ms, at least 61.72 tok/s
+qwen L2048: main 974 ms, 59.124 tok/s -> at most 984 ms, at least 58.83 tok/s
+llama p1: main 44 ms, 80.346 tok/s -> at most 45 ms, at least 79.94 tok/s
+llama L512: main 171 ms, 79.502 tok/s -> at most 173 ms, at least 79.10 tok/s
+llama L2048: main 721 ms, 76.516 tok/s -> at most 729 ms, at least 76.13 tok/s
+ok   main: clocks fixed (start)
+ok   main: clocks fixed (end)
+ok   main qwen p1: 3 texts equal the stored one
+ok   main qwen L512: 3 texts equal the stored one
+ok   main qwen L2048: 3 texts equal the stored one
+ok   main llama p1: 3 texts equal the stored one
+ok   main llama L512: 3 texts equal the stored one
+ok   main llama L2048: 3 texts equal the stored one
+ok   main: 24 odd-length texts equal the stored ones
+ok   new: clocks fixed (start)
+ok   new: clocks fixed (end)
+ok   new qwen p1: 3 texts equal the stored one
+ok   new qwen L512: 3 texts equal the stored one
+ok   new qwen L2048: 3 texts equal the stored one
+ok   new llama p1: 3 texts equal the stored one
+ok   new llama L512: 3 texts equal the stored one
+ok   new llama L2048: 3 texts equal the stored one
+ok   new: 24 odd-length texts equal the stored ones
+ok   qwen p1: 36 ms (at most 37), 62.775 tok/s (at least 62.48)
+ok   qwen L512: 231 ms (at most 234), 62.006 tok/s (at least 61.72)
+ok   qwen L2048: 974 ms (at most 984), 59.105 tok/s (at least 58.83)
+ok   llama p1: 44 ms (at most 45), 80.335 tok/s (at least 79.94)
+ok   llama L512: 171 ms (at most 173), 79.498 tok/s (at least 79.10)
+ok   llama L2048: 721 ms (at most 729), 76.5 tok/s (at least 76.13)
+ok   102 lengths
+     worst length against main: +0.18 ms GPU at ('llama', 2048) (no limit, one boot each)
+FAILED: 0

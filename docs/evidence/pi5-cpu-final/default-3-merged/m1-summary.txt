@@ -1,0 +1,10 @@
+m1 sha 43fa93b58 uptime 0:00:07 25.7 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  default: 88.608 tok/s, ttft 805 ms, reference text; 36.7 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+  --threads 1: 44.398 tok/s, ttft 1345 ms, reference text; 33.4 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  --threads 2: 70.517 tok/s, ttft 861 ms, reference text; 36.7 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  --threads 4: 83.521 tok/s, ttft 696 ms, reference text; 40.0 C, word 0x0
+DONE

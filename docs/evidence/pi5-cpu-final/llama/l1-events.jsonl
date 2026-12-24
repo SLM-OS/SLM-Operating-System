@@ -1,0 +1,10 @@
+{"boot": "l1", "at": "2026-12-24T10:07:51.336Z", "kind": "up", "uptime_s": 14.07, "booted_at": "2026-12-24T10:07:37.266Z"}
+{"boot": "l1", "at": "2026-12-24T10:09:08.034Z", "kind": "state", "tag": "boot", "temp": 35.1, "word": "0x0"}
+{"boot": "l1", "at": "2026-12-24T10:09:10.337Z", "kind": "check", "build": "version: 1.1.1-dev (build 12977, commit 1579b0254)\nbuilt with GNU 14.2.0 for Linux aarch64", "model_sha256": "8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684", "other_llama": ""}
+{"boot": "l1", "at": "2026-12-24T10:10:47.204Z", "kind": "window", "label": "t4/idle-pre", "since": "2026-12-24T10:09:32.204Z", "until": "2026-12-24T10:10:47.204Z"}
+{"boot": "l1", "at": "2026-12-24T10:10:47.736Z", "kind": "state", "tag": "t4 after idle-pre", "temp": 36.7, "word": "0x0"}
+{"boot": "l1", "at": "2026-12-24T10:10:59.475Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 38.9, "word": "0x0"}
+{"boot": "l1", "at": "2026-12-24T10:11:11.232Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 38.9, "word": "0x0"}
+{"boot": "l1", "at": "2026-12-24T10:11:23.123Z", "kind": "state", "tag": "waiting for the start temperature", "temp": 40.0, "word": "0x0"}
+{"boot": "l1", "at": "2026-12-24T10:11:23.123Z", "kind": "start-temperature", "temp": 40.0, "waited_s": 35.4}
+{"boot": "l1", "at": "2026-12-24T10:12:28.086Z", "kind": "stop", "why": "board_loop t4: exit 3 {\"kind\": \"stop\", \"why\": \"throttle word 0x80000 warm 18\"} "}
