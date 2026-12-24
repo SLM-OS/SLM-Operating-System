@@ -14,7 +14,7 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 | Models measured (D1, [results](../results.md#other-models-the-cpu-path-and-the-pi-5)) | none in D1 | SmolLM2-135M on the CPU; Qwen2.5-1.5B does not fit the 512 MB weight pool | Qwen2.5-1.5B (GPU and CPU), Llama-3.2-1B (CPU in D1; GPU measured after #1468), SmolLM2-135M (CPU) | none in D1 |
 | GGUF v3 parser, multi-quant dispatch (Q4_0, Q4_K, Q5_0, Q6_K, Q8_0) | ✅ | ✅ | ✅ | 🟡 |
 | Transformer op set on the CPU (RMSNorm, RoPE, GQA, SwiGLU), NEON | ✅ | ✅ | ✅ | 🟡 SSE port |
-| CPU forward pass on `--threads` CPUs ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)) | ✅ default 4 | 🟡 default 2, provisional, 1.49 times one thread on `main` ([five boots](../evidence/cpu-par-1170/speed-pi-5-2/README.md)); [preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md), under-voltage with 3 and 4 on a 15 W supply | 🟡 default 1; 2, 4 and 6 run in [one boot](../evidence/cpu-par-1170/jetson/README.md) | 🟡 default 1; tested in QEMU |
+| CPU forward pass on `--threads` CPUs ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)) | ✅ default 4 | ✅ default 3, 1.97 times one thread with SmolLM2-135M ([five boots of pi-5-1 on a 27 W supply](../evidence/cpu-par-1170/pi-5-1-27w/README.md)); on a 15 W supply `--threads 2`: [3 and 4 set under-voltage on pi-5-1](../pi5-baremetal-status.md#threads-and-power-supply) | 🟡 default 1; 2, 4 and 6 run in [one boot](../evidence/cpu-par-1170/jetson/README.md) | 🟡 default 1; tested in QEMU |
 | KV cache | ✅ Rust heap | ✅ | ✅ (CPU path); GPU arena (GPU program) | 🟡 |
 | BBPE tokenizer, chat template, sampler (greedy, temperature, top-k, top-p) | ✅ | ✅ | ✅ | 🟡 |
 | Streaming output, `slm` shell verbs, per-session telemetry | ✅ | ✅ | ✅ | 🟡 |
@@ -28,7 +28,8 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 ## Skipped / Blocked
 
 - **Board measurements of the CPU forward pass on several CPUs** (speed, energy,
-  heat) — [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170).
+  heat): done on pi-5-1; the Jetson default and pi-5-2 on a 27 W supply are
+  open — [#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170).
 - **Faster prefill on the GPU program** —
   [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
 - **Big.LITTLE-aware decode-thread placement** (Jetson 6× A78AE, two clusters)
@@ -51,4 +52,4 @@ Legend: ✅ shipped · 🟡 partial · ❌ not available on this platform · ☐
 - [`../tutorials/slm-component.md`](../tutorials/slm-component.md) — the
   `slm-runner` topics and lifecycle.
 
-*Last updated: 7 December 2026*
+*Last updated: 24 December 2026*

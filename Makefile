@@ -1351,7 +1351,8 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg \
-    test-clock-governor test-bpmp-mrq check-evidence-scrub test-slm-trace-to-evt
+    test-clock-governor test-bpmp-mrq check-evidence-scrub test-slm-trace-to-evt \
+    check-slm-default-threads
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -2132,6 +2133,15 @@ $(eval $(call checker_selftest,check-neon-kernels,scripts/tests/test-check-neon-
     scripts/check-neon-kernels.py))
 $(eval $(call checker_selftest,check-evidence-scrub,scripts/tests/test-check-evidence-scrub.sh,\
     scripts/check-evidence-scrub.py,git tar xz gzip))
+$(eval $(call checker_selftest,check-slm-default-threads,scripts/tests/test-check-slm-default-threads.sh,\
+    scripts/check-slm-default-threads.sh kernel/include/config.h,gcc))
+
+# #1170: the default of `slm launch --threads` on each platform is the measured
+# one. The kernel tests only compare a session with the macro.
+.PHONY: check-slm-default-threads
+check-slm-default-threads: $(SELFTEST_STAMP_DIR)/check-slm-default-threads.pass
+	@bash scripts/check-slm-default-threads.sh
+	$(call selftest_note,check-slm-default-threads)
 
 # No MAC address and no /home/<user> path in docs/evidence/, archive members
 # included. In HOST_UNIT_TESTS, so CI's required host-test job runs it too.

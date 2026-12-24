@@ -1,0 +1,13 @@
+Output of scripts/check-slm-default-threads.sh, 2026-12-24, gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0.
+
+With the Pi 5 value 2 (a copy of config.h with only that line changed, given as the argument):
+237c237
+< #define SLM_DEFAULT_THREADS     3u
+---
+> #define SLM_DEFAULT_THREADS     2u
+check-slm-default-threads: FAIL: RASPI5 has SLM_DEFAULT_THREADS 2u, expected 3u (measured on a 27 W supply, docs/evidence/cpu-par-1170/pi-5-1-27w)
+exit 1
+
+With 3 (kernel/include/config.h of this branch):
+check-slm-default-threads: OK (Pi 5 3, Jetson 1, x86-64 1, QEMU 4)
+exit 0
