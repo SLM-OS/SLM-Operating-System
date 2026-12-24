@@ -274,7 +274,8 @@ with `clocks fixed` (1728 MHz) and pi-5-2 at 1500 MHz
 All `ubench` figures below are those of that commit. `main` has since changed how the
 message queues wake a waiting task, which every round trip does (#1765:
 `scheduler_wake_task()` instead of `scheduler_add_task()`), so the round trips of a
-newer kernel can differ. The code of the system-call lines is the same.
+newer kernel can differ. The code of the system-call lines is the same, except for
+`SYS_YIELD`, which runs the scheduler.
 
 | Figure | Jetson | Pi 5 | Limit |
 |---|---|---|---|
