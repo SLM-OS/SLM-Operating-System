@@ -1,59 +1,163 @@
 #!/usr/bin/env python3
-"""Tables of the boot series with 1 to 4 threads: analyse.py <name>...
+"""Tables of the boot series with 1 to 4 threads: analyse.py [--fit <name>]... <name>...
 
-A slow mailbox reply (#1732) holds the prompt up for about 0.101 s. The delays of a
-request are the whole number of 0.101 s steps by which its decode time exceeds that of
-the fastest request of the same setting in the same boot. "Without the delays" is the
-rate after those steps are taken off the decode time. The TTFT likewise, but against the
-fastest request of the setting in all boots, since in some boots every one was held up."""
-import collections
+A boot given with --fit helps to find the two times below but is in no table of results.
+
+Two things lengthen a decode, and both are separated here:
+- a slow mailbox reply (#1732), a whole number of times about 0.101 s in single requests;
+- a slowdown of about 1 % that begins once in a boot and lasts to its end (cause unknown).
+
+The model per setting k has two decode times, fast[k] and slow[k], common to all boots. Per
+boot one change point is fitted: requests before it belong to "before", the others to
+"after". A request's delays are the whole number of 0.101 s steps that brings it closest to
+the time of its own state, so the 1 % step can't be counted as a delay. Requests next to
+the change that lie more than 10 ms from the time of their state are "between" and in
+neither. fast[k] and slow[k] are medians of the requests of that state, without the two
+next to the change on each side, refitted until they stay the same. "Without the delays"
+takes only the delays off, never the 1 % step."""
 import json
 import statistics as st
 import sys
 
-D = 0.101
-boots = {n: json.load(open(f'{n}.json')) for n in sys.argv[1:]}
-per = collections.defaultdict(dict)
-allr = collections.defaultdict(list)
-F0 = {k: min(r['ttft_ms'] for b in boots.values() for r in b['requests'] if r['step'] == str(k)) for k in range(1, 5)}
+D = 101.0       # ms
+BETWEEN = 10.0  # ms
+args = sys.argv[1:]
+fit = [args.pop(i + 1) for i in range(len(args) - 1, -1, -1) if args[i] == '--fit']
+names = [a for a in args if a != '--fit']
+boots = {n: json.load(open(f'{n}.json')) for n in fit + names}
+K = range(1, 5)
+req = {}
 for n, b in boots.items():
-    for k in range(1, 5):
-        rs = [r for r in b['requests'] if r['step'] == str(k) and r['counted']]
-        same = [r for r in b['requests'] if r['step'] == str(k)]
-        t = [256 / r['tok_s'] for r in rs]
-        t0 = min(256 / r['tok_s'] for r in same)
-        d = [round((x - t0) / D) for x in t]
-        f = [round((r['ttft_ms'] - F0[k]) / 1000 / D) for r in rs]
-        clean = [256 / (x - i * D) for x, i in zip(t, d)]
-        temps = [x[2] for x in b['thermal'] if x[1].startswith(f'{k} thread')]
-        per[k][n] = dict(raw=st.mean(r['tok_s'] for r in rs), clean=st.mean(clean),
-                         ttft=st.mean(r['ttft_ms'] for r in rs),
-                         ttft_clean=st.mean(r['ttft_ms'] - 101 * i for r, i in zip(rs, f)),
-                         delays=sum(d) + sum(f), secs=sum(r['total_ms'] for r in rs) / 1000, temp=max(temps),
-                         residue=max(abs((x - t0) / D - i) for x, i in zip(t, d)))
-        allr[k] += [r['tok_s'] for r in rs]
+    req[n] = [dict(k=int(r['step']), counted=r['counted'], ms=256000 / r['tok_s'], tok_s=r['tok_s'],
+                   ttft=r['ttft_ms'], total=r['total_ms'], start=r['start'], n=r['n'],
+                   temp=next(t[2] for t in b['thermal'] if t[1] == f'{r["step"]} threads, request {r["n"]}'))
+              for r in b['requests']]
+
+
+def delays(x, base):
+    return max(0, round((x - base) / D))
+
+
+def rest(x, base):
+    return x - base - D * delays(x, base)
+
+
+fast = {k: min(r['ms'] for rs in req.values() for r in rs if r['k'] == k) for k in K}
+slow = {k: fast[k] * 1.011 for k in K}
+for _ in range(20):
+    old = dict(fast), dict(slow)
+    change = {}
+    for n, rs in req.items():
+        change[n] = min(range(len(rs) + 1), key=lambda c: sum(
+            min(abs(rest(r['ms'], (fast if i < c else slow)[r['k']])), 25) for i, r in enumerate(rs)))
+    for state, late in ((fast, False), (slow, True)):
+        for k in K:
+            v = [r['ms'] - D * delays(r['ms'], state[k]) for n, rs in req.items() for i, r in enumerate(rs)
+                 if r['k'] == k and (i >= change[n] + 2 if late else i < change[n] - 2 or change[n] == len(rs))]
+            if v:
+                state[k] = st.median(v)
+    if old == (fast, slow):
+        break
+
+for n, rs in req.items():
+    c = change[n]
+    for i, r in enumerate(rs):
+        base = (fast if i < c else slow)[r['k']]
+        r['state'] = 'before' if i < c else 'after'
+        r['delays'] = delays(r['ms'], base)
+        r['rest'] = rest(r['ms'], base)
+        r['clean'] = 256000 / (r['ms'] - D * r['delays'])
+    if c < len(rs):
+        for idx in (range(c - 1, -1, -1), range(c, len(rs))):
+            for i in idx:
+                if abs(rs[i]['rest']) <= BETWEEN:
+                    break
+                rs[i]['state'] = 'between'
+F0 = {k: min(r['ttft'] for rs in req.values() for r in rs if r['k'] == k) for k in K}
+for rs in req.values():
+    for r in rs:
+        r['fdelays'] = delays(r['ttft'], F0[r['k']])
+        r['fclean'] = r['ttft'] - D * r['fdelays']
 
 
 def ms(v, p=2):
-    return f'{st.mean(v):.{p}f} ± {st.stdev(v):.{p}f}'
+    return f'{st.mean(v):.{p}f}' + (f' ± {st.stdev(v):.{p}f}' if len(v) > 1 else '')
 
 
-print('| boot | order | ' + ' | '.join(f'{k} thr. raw / without' for k in range(1, 5)) + ' | 4-3 raw | 4-3 without | words | °C |')
+def mean(n, k, x, state=None):
+    v = [r[x] for r in req[n] if r['k'] == k and r['counted'] and state in (None, r['state'])]
+    return st.mean(v) if v else None
+
+
+print('## Every request\n')
+print('decode ms = as measured; rest = distance in ms from the time of its state after the delays are taken off\n')
+print('| boot | # | start UTC | threads | counted | decode ms | delays | rest | state | TTFT ms | °C after it |')
+print('|---|---:|---|---:|---|---:|---:|---:|---|---:|---:|')
+for n, rs in req.items():
+    for i, r in enumerate(rs, 1):
+        print(f'| {n} | {i} | {r["start"][11:19]} | {r["k"]} | {"yes" if r["counted"] else "no"} | {r["ms"]:.1f} | {r["delays"]} | '
+              f'{r["rest"]:+.1f} | {r["state"]} | {r["ttft"]} | {r["temp"]} |')
+
+print('\n## The step\n')
+print('| threads | before, ms | after, ms | longer by |')
+print('|---:|---:|---:|---:|')
+for k in K:
+    print(f'| {k} | {fast[k]:.1f} | {slow[k]:.1f} | {slow[k] - fast[k]:.1f} ms, {100 * (slow[k] / fast[k] - 1):.2f} % |')
+print('\n| boot | last request before | first request after | between | s from the driver\'s first command |')
+print('|---|---:|---:|---|---|')
+for n, rs in req.items():
+    s = [r['state'] for r in rs]
+    if 'after' not in s:
+        print(f'| {n} | {len(s)} | none | | |')
+        continue
+    last = max((i for i, x in enumerate(s, 1) if x == 'before'), default=0)
+    first = min(i for i, x in enumerate(s, 1) if x == 'after')
+    sec = lambda t: int(t[11:13]) * 3600 + int(t[14:16]) * 60 + int(t[17:19])
+    t0 = sec(boots[n]['thermal'][0][0])
+    print(f'| {n} | {last} | {first} | {", ".join(str(i) for i in range(last + 1, first)) or "none"} | '
+          f'{sec(rs[last - 1]["start"]) - t0} to {sec(rs[first - 1]["start"]) - t0} |')
+
+print('\n## Per boot, all states mixed: tok/s as measured / without the delays\n')
+print('| boot | order | 1 | 2 | 3 | 4 | 4-3 as measured | 4-3 without | words | max °C |')
 print('|---|---|' + '---:|' * 8)
-for n, b in boots.items():
-    print(f'| {n} | {" ".join(b["steps"])} | ' + ' | '.join(f'{per[k][n]["raw"]:.2f} / {per[k][n]["clean"]:.2f}' for k in range(1, 5))
-          + f' | {per[4][n]["raw"] - per[3][n]["raw"]:+.2f} | {per[4][n]["clean"] - per[3][n]["clean"]:+.2f}'
+for n in names:
+    b = boots[n]
+    print(f'| {n} | {" ".join(b["steps"])} | ' + ' | '.join(f'{mean(n, k, "tok_s"):.2f} / {mean(n, k, "clean"):.2f}' for k in K)
+          + f' | {mean(n, 4, "tok_s") - mean(n, 3, "tok_s"):+.2f} | {mean(n, 4, "clean") - mean(n, 3, "clean"):+.2f}'
           + f' | {", ".join(sorted({t[4].split()[0] for t in b["thermal"]}))} | {max(t[2] for t in b["thermal"])} |')
-print()
-print('| threads | decode as measured | without delays | TTFT ms | TTFT without | delays | per s | single requests | max °C |')
-print('|---:|' + '---:|' * 8)
-for k in range(1, 5):
-    p = list(per[k].values())
-    g = lambda x: [q[x] for q in p]
-    print(f'| {k} | {ms(g("raw"))} | {ms(g("clean"))} | {ms(g("ttft"), 0)} | {ms(g("ttft_clean"), 0)} | {sum(g("delays"))} | '
-          f'{sum(g("delays")) / sum(g("secs")):.3f} | {min(allr[k]):.2f}-{max(allr[k]):.2f}, sd {st.stdev(allr[k]):.2f} | {max(g("temp"))} |')
-for x in ('raw', 'clean', 'ttft', 'ttft_clean'):
-    d = [per[4][n][x] - per[3][n][x] for n in boots]
-    print(f'4 minus 3, {x}: {ms(d)} (n={len(d)}; {", ".join(f"{v:+.2f}" for v in d)}); t={st.mean(d) / (st.stdev(d) / len(d) ** .5):.2f}')
-print('largest distance of a delay from a whole step:', {k: round(max(q['residue'] for q in per[k].values()), 2) for k in per})
-print('all texts the reference:', all(r['same_text'] for b in boots.values() for r in b['requests']), sum(len(b['requests']) for b in boots.values()), 'requests')
+
+print('\n## Per setting, all states mixed: mean ± sd over the boot means\n')
+print('| threads | tok/s as measured | without the delays | TTFT ms | TTFT without | delays | per s | single requests tok/s |')
+print('|---:|' + '---:|' * 7)
+for k in K:
+    rs = [r for n in names for r in req[n] if r['k'] == k and r['counted']]
+    d = sum(r['delays'] + r['fdelays'] for r in rs)
+    print(f'| {k} | ' + ' | '.join(ms([mean(n, k, x) for n in names], p) for x, p in (('tok_s', 2), ('clean', 2), ('ttft', 0), ('fclean', 0)))
+          + f' | {d} | {d / sum(r["total"] / 1000 for r in rs):.3f} | {min(r["tok_s"] for r in rs):.2f}-{max(r["tok_s"] for r in rs):.2f}, '
+          f'sd {st.stdev(r["tok_s"] for r in rs):.2f} |')
+
+print('\n## Per setting and state: tok/s, mean ± sd over single timed requests\n')
+print('| threads | state | requests | boots | as measured | without the delays | TTFT without the delays, ms |')
+print('|---:|---|---:|---|---:|---:|---:|')
+for k in K:
+    for s in ('before', 'between', 'after'):
+        rs = [(n, r) for n in names for r in req[n] if r['k'] == k and r['counted'] and r['state'] == s]
+        if rs:
+            print(f'| {k} | {s} | {len(rs)} | {" ".join(sorted({n for n, _ in rs}))} | {ms([r["tok_s"] for _, r in rs])} | '
+                  f'{ms([r["clean"] for _, r in rs])} | {ms([r["fclean"] for _, r in rs], 0)} |')
+
+print('\n## 4 minus 3 threads, same boot and same state (timed requests)\n')
+print('| boot | state | n at 3, 4 | as measured | without the delays | in % |')
+print('|---|---|---|---:|---:|---:|')
+raw, clean, pct = [], [], []
+for n in names:
+    for s in ('before', 'after'):
+        c = [sum(r['k'] == k and r['counted'] and r['state'] == s for r in req[n]) for k in (3, 4)]
+        if all(c):
+            raw.append(mean(n, 4, 'tok_s', s) - mean(n, 3, 'tok_s', s))
+            clean.append(mean(n, 4, 'clean', s) - mean(n, 3, 'clean', s))
+            pct.append(100 * clean[-1] / mean(n, 3, 'clean', s))
+            print(f'| {n} | {s} | {c[0]}, {c[1]} | {raw[-1]:+.2f} | {clean[-1]:+.2f} | {pct[-1]:+.2f} |')
+print(f'| mean ± sd | | | {ms(raw)} | {ms(clean)} | {ms(pct)} |')
+print('\nall texts the reference:', all(r['same_text'] for n in names for r in boots[n]['requests']),
+      sum(len(boots[n]['requests']) for n in names), 'requests')
