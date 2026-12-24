@@ -43,8 +43,8 @@ against 63.8 after a 2048-token prompt ([`results.md`](../results.md#llama-32-1b
 tokenizes Llama 3 prompts with `llama-bpe`'s split, as llama.cpp does, and keeps
 llama.cpp's greedy tokens for the first 249, 25 and 244 tokens of the three short
 prompts ([`results.md`](../results.md#output-agreement-with-llamacpp)). The first
-token comes earlier than llama.cpp's at 19 of the 22 prompt lengths measured (0.73 s
-against 0.82 s after 2048 tokens).
+token comes earlier than llama.cpp's at 19 of the 22 prompt lengths measured over two
+boots per side (0.73 s against 0.82 s after 2048 tokens).
 Known gap: after 66 and 80 prompt tokens it comes later (44 ms against 41.4 ms at 66,
 [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166)). D1's Llama
 GPU captures predate the fix and show the old failure. Llama uses its own chat template, so prompts go in with `--raw`

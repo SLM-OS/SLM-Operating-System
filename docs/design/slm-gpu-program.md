@@ -15,7 +15,7 @@ and identical clocks (MAXN_SUPER plus `jetson_clocks`: GPU 1020 MHz, memory
 3199 MHz). Its first token comes after 36, 232 and 976 ms on Qwen (64, 512 and 2048
 prompt tokens) against 52.6, 272.1 and 1108.0 ms, and after 44, 172 and 725 ms on Llama
 (66, 512 and 2048) against 41.4, 201.8 and 816.7 ms. Over
-[22 prompt lengths](../results.md#first-token-at-other-prompt-lengths) it is ahead of
+[22 prompt lengths](../results.md#first-token-at-other-prompt-lengths), two boots per side, it is ahead of
 llama.cpp at all of them on Qwen and at 19 on Llama, and behind on Llama at 66 and 80
 tokens: a prompt just past a multiple of 64 pays for rows that are not used. Every other figure on this page is engineering
 history: a dated measurement on an older build, kept for the decision it

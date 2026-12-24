@@ -238,7 +238,7 @@ than Linux" result. What `results.md` supports:
   ([ADR 0004](adr/0004-fp16-activations.md)) and decode bound by memory
   bandwidth ([ADR 0005](adr/0005-dod6-decode-bandwidth.md)).
 - **Time to first token is shorter than llama.cpp's** at all 22 prompt lengths measured on
-  Qwen and at 19 of 22 on Llama. At 66 and 80 tokens on Llama llama.cpp is ahead (41.4
+  Qwen and at 19 of 22 on Llama (two boots per side). At 66 and 80 tokens on Llama llama.cpp is ahead (41.4
   against 44 ms at 66). Against Ollama three lengths per model were measured; SLM-OS leads
   at all but Llama's 66 tokens, where nothing is claimed.
 - **The CPU inference paths are much slower** than llama.cpp and ONNX Runtime

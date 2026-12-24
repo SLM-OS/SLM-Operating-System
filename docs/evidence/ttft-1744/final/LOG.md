@@ -285,3 +285,31 @@ before the first boot. Times are from the tools' records.
 Result (`lengths/tables.txt`): on Qwen SLM-OS is ahead of llama.cpp at all 22 lengths, on
 Llama at 19. On Llama it is behind at 66 tokens (+6.3 %) and 80 (+5.3 %), and at 96 nothing
 is claimed.
+
+## Correction, 2026-12-24, after the second review: the rise in power is a Linux finding
+
+This log calls the rise of 05:38 to 05:52 one of the board and, under "Power" above, the
+second Linux set "the like-for-like comparison" because SLM-OS ran after the rise. The data
+do not support that:
+
+- **SLM-OS's idle power did not rise.** Model loaded, clocks fixed, median over the idle
+  windows: 9.24 W (Qwen) and 9.25 W (Llama) on 2026-12-23 with `2f58a9ae`
+  (`../../gpu-speed-1488/after/windows.csv`), 9.25 and 9.26 W in the five boots here
+  (`slmos/windows.csv`). Under Linux it went from about 10.2 to about 10.4 W
+  (`linux/windows.csv`, `linux-2/windows.csv`). That the newer build idles lower by just
+  that amount is possible but not shown.
+- SLM-OS's power while decoding is 0.17 and 0.21 W higher than on 2026-12-23. The builds
+  differ and the newer one spends less of the window on the prompt, so this is no evidence of
+  the rise.
+- So the rise may be part of SLM-OS's energy lead. The second set stays the primary one
+  because `METHOD.md`'s rule, written beforehand, says so and because it was measured in the
+  same session, not because it is like for like.
+- SLM-OS's energy per token against the three Linux measurements (llama.cpp / Ollama):
+
+| Linux measured | Qwen | Llama |
+|---|---|---|
+| Second set, 2026-12-24, after the rise | -16.1 / -15.6 % | -9.1 / -8.4 % |
+| First set, 2026-12-24, four of five boots before it | -15.5 / -14.9 % | -8.2 / -7.6 % |
+| 2026-12-22 (`../../gpu-speed-1488/baseline/`) | -15.0 / -14.6 % | -7.9 / -7.3 % |
+
+All are beyond the 1 % limit, so the verdicts stand.

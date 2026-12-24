@@ -46,8 +46,8 @@ commit `af7d7d1a`, with the clock governor of
    gives 45.1 and 67.4 tok/s and Ollama 45.3 and 67.3, so SLM-OS is **38-39 %**
    faster on Qwen and **19 %** on Llama. After a 2048-token prompt the lead is
    34-35 % and 19-20 %. The first token comes earlier than llama.cpp's too, by
-   7 to 32 %, at all 22 prompt lengths measured on Qwen and at 19 of 22 on Llama. **Not
-   faster:** the first token of Llama prompts of 66 to 96 tokens ([Limits](#limits)).
+   7 to 32 %, at all 22 prompt lengths measured on Qwen and at 19 of 22 on Llama (two cold
+   boots per side; five for the other figures here). **Not faster:** the first token of Llama prompts of 66 to 96 tokens ([Limits](#limits)).
    Same board, same GGUF files, same prompts, greedy decoding,
    identical clocks, which are also Linux's fastest stock power mode.
    [Source](docs/results.md#language-model-inference-against-linux-jetson)
@@ -71,7 +71,7 @@ commit `af7d7d1a`, with the clock governor of
   both models, because the GPU computes prompts in groups of 64 tokens. On Qwen the lead
   over llama.cpp falls from 32 % at 64 tokens to 7 % at 66. **On Llama SLM-OS is behind
   there:** 44 ms against 41.4 ms at 66 tokens and 44.5 against 42.3 at 80 (5-6 % longer),
-  with no difference claimed at 96. The prompt lengths in the table below are multiples of
+  with no difference claimed at 96 (two boots per side). The prompt lengths in the table below are multiples of
   64, except 66. Against Ollama only those lengths were measured, and at 66 tokens no lead
   is claimed. The Linux times include HTTP and SLM-OS's do not, so these gaps are wider
   than shown and SLM-OS's leads smaller. llama.cpp and Ollama are stock builds with default
@@ -122,8 +122,8 @@ commit `af7d7d1a`, with the clock governor of
   ([#1425](https://github.com/SLM-OS/SLM-Operating-System/issues/1425)).
 - **Scope of the comparison.** Each comparison is on one board. Most are from one
   campaign (D1, 2026-12-06/07); the language-model GPU speeds are from another
-  Jetson (2026-12-24, five cold boots per side), and power is from 2026-12-15
-  and, on the Jetson, 2026-12-23. llama.cpp
+  Jetson (2026-12-24, five cold boots per side), as is one of the two energy rows below;
+  the other power figures are from 2026-12-15 and, on the Jetson, 2026-12-23. llama.cpp
   and Ollama ran stock builds with default settings; a tuned llama.cpp might
   close part of the gaps.
 
@@ -139,6 +139,7 @@ commit `af7d7d1a`, with the clock governor of
 | Llama-3.2-1B greedy output against llama.cpp CUDA (Jetson) | same tokens for the first 249, 25 and 244 tokens of three prompts, then diverges at low-margin steps (0.039-0.049); same prompt tokens as llama.cpp since #1486 | Ollama: identical for all 256 | [agreement](docs/results.md#output-agreement-with-llamacpp) |
 | Power-on to shell prompt (Jetson) | **39.1 s** (NVMe) | JetPack `login:` 52.6 s (SD card) | [boot](docs/results.md#boot-time) |
 | Wall-plug energy per token, Qwen2.5-1.5B decode (Jetson) | **0.480 J** (0.482 J with the clocks held high) | default 25W mode: llama.cpp 0.550 J, Ollama 0.546 J; matched clocks: 0.554 J, 0.551 J | [power](docs/results.md#power-and-energy) |
+| Wall-plug energy per token at matched clocks, newer build than the row above, another Jetson: Qwen2.5-1.5B / Llama-3.2-1B | **0.440 J / 0.351 J** | llama.cpp 0.525 J / 0.387 J; Ollama 0.522 J / 0.383 J. Linux drew less in earlier boots, for an unknown reason: against those the lead over llama.cpp is 15 % / 8 %, not 16 % / 9 % | [energy](docs/results.md#energy-per-token-at-matched-clocks) |
 | Wall-plug idle power at the prompt, no model loaded (Jetson) | **6.6 W** | 7.8 W in the default 25W mode; 10.5 W at SLM-OS's decode clocks | [power](docs/results.md#power-and-energy) |
 | TCP over the same USB Ethernet adapter, to / from board (Jetson) | 338.9 / 326.5 Mbit/s | **355.4 / 346.6 Mbit/s** | [network](docs/results.md#network) |
 | Blocking IPC round trip between two CPUs (Jetson) | 2.0-2.2 µs (n=5 boots); about 10 ms before the wake interrupt of #1396 | — | [IPC](docs/results.md#cross-cpu-ipc-after-the-wake-interrupt) |
