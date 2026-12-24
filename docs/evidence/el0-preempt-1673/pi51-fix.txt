@@ -1,0 +1,46 @@
+[Captured 45 lines in 13.0s, pattern 'slmos>|PANIC' matched]
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_registers_kept_when_preempted repeat=1 source=build index=3711
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27808146), EL0 loop 10 turns
+  [ITER 1/1]  [PASS] test_el0_loop_shares_its_cpu (199482 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 6 -> 6, asid 1 -> 1, free pages 763908 -> 763908
+  [ITER 1/1]  [PASS] test_el0_loop_can_be_killed (52888 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4306076, 6456898 and 6414296 comparisons
+  [ITER 1/1]  [PASS] test_el0_registers_kept_when_preempted (1637348 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_el0_loop_shares_its_cpu: runs=1 passed=1 failed=0 ignored=0 us min=199482 avg=199482 max=199482
+[FILTER] [PASS] test_el0_loop_can_be_killed: runs=1 passed=1 failed=0 ignored=0 us min=52888 avg=52888 max=52888
+[FILTER] [PASS] test_el0_registers_kept_when_preempted: runs=1 passed=1 failed=0 ignored=0 us min=1637348 avg=1637348 max=1637348
+
+[PDW] end of run: checks resume=190 exit=190 first-run=14 first-exit=14 owner=1380 early-ret=8940853
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/392 early-ret=0/8940127
+[PDW]   cpu1: resume=0/107 exit=0/107 first-run=0/10 first-exit=0/10 owner=0/300 early-ret=0/128
+[PDW]   cpu2: resume=0/83 exit=0/83 first-run=0/2 first-exit=0/2 owner=0/266 early-ret=0/178
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/422 early-ret=0/420
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Task 'main' (id=5) exiting
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
