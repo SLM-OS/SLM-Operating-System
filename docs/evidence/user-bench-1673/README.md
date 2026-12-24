@@ -24,10 +24,11 @@ shows it in each of the ten boot captures.
 ## How each run was made
 
 Five cold boots per board, one capture file per boot. `===== <command> =====`
-starts each part of a file, and the boot log comes first. In the five `pi-5-2`
-captures the board's MAC address was replaced with `<mac>` (three places per file)
-and the build machine's home directory with `~` (one place per file). Nothing else in
-them was changed, and none of the replaced text is in a line with a measured figure.
+starts each part of a file, and the boot log comes first. In these ten
+captures the board's MAC address was replaced with `<mac>` (two places per file on
+jetson-nano-1, three on pi-5-2), and in the pi-5-2 ones the build machine's home
+directory with `~` (one place per file). Nothing else in them was changed, and none
+of the replaced text is in a line with a measured figure.
 
 | Board | Start | Commands |
 |---|---|---|
