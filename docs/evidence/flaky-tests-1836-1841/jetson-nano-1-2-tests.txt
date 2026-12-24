@@ -1,0 +1,2682 @@
+# 1034 lines of the board's own firmware before SLM-OS's first line left out
+......[slmos] A efi_entry
+[slmos] CurrentEL=0x0000000000000008
+[slmos] HCR_EL2  =0x0000000088000000
+[slmos] load     =0x000000025AC70000
+[slmos] link     =0x0000000080000000
+[slmos] size     =0x00000000035B0000
+[slmos] fdt      =0x00000002679DF000
+[slmos] fdt_size =0x00000000000F39DC
+[slmos] rng: EFI_RNG_PROTOCOL seed, 32 bytes
+[slmos]  mm 07 0x0000000080000000 +0x0003E000 link
+[slmos]  mm 01 0x000000025AC61000 +0x000035C0 load
+[slmos]  mm 04 0x0000000266C90000 +0x00003CC0 fdt
+[slmos] reloc: copy to link address after EBS
+[slmos] model qwen2.5-1.5b-instruct-q4_k_m.gguf: reading 1117320736 bytes to 0x0
+0000001FD600000
+[slmos] model 128 / 1065 MiB
+[slmos] model 256 / 1065 MiB
+[slmos] model 384 / 1065 MiB
+[slmos] model 512 / 1065 MiB
+[slmos] model 640 / 1065 MiB
+[slmos] model 768 / 1065 MiB
+[slmos] model 896 / 1065 MiB
+[slmos] model 1024 / 1065 MiB
+[slmos] model qwen2.5-1.5b-instruct-q4_k_m.gguf: read 823 ms (1294 MiB/s), hash
+601 ms, clean 38 ms
+[slmos] model llama-3.2-1b-instruct-q4_k_m.gguf: reading 807694464 bytes to 0x00
+000001CD200000
+[slmos] model 128 / 770 MiB
+[slmos] model 256 / 770 MiB
+[slmos] model 384 / 770 MiB
+[slmos] model 512 / 770 MiB
+[slmos] model 640 / 770 MiB
+[slmos] model 768 / 770 MiB
+[slmos] model llama-3.2-1b-instruct-q4_k_m.gguf: read 581 ms (1325 MiB/s), hash
+437 ms, clean 27 ms
+[slmos] reloc: stub copy, caches on (dest all ConventionalMemory, stack clear)
+[slmos]  mm 07 0x0000000080000000 +0x0003E000 nc
+[slmos] nc block: OS-owned, clean+invalidate at exit
+[slmos] C calling ExitBootServices
+EL2
+
+========================================
+  SLM-OS v0.4.0 build 20261224133415 (28a9ced1e)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: UEFI-direct (EFI stub)
+[INFO] prerelocated flag: 2
+[INFO] prerelocated: stub copy, caches on
+[INFO] Running at EL2 (VHE) on Jetson Orin Nano
+[INFO] DTB parsed successfully at 0x2679df000
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x80000000 - 0x280000000 (8192 MB)
+  UART:      0xc280000 (IRQ 146)
+  GIC dist:  0xf400000
+  GIC cpu:   0xf440000
+  CPUs:      6
+  Timer IRQ: 26
+
+Memory Layout:
+  .text:   0x80000000 - 0x8034d580
+  .data:   0x80ad0000 - 0x80af9a00
+  .bss:    0x80b00000 - 0x835a4180
+  End:     0x835b0000
+  RAM:     0x80000000 - 0x280000000 (8192 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0x80d29000
+  Blocks mapped: 1025
+  Bytes mapped: 2050 MB
+  L1[0]: 0x80d25003 (covers VA 0x0)
+  L1[1]: 0x80d22003 (covers VA 0x40000000)
+  L1[2]: 0x80d26003 (covers VA 0x80000000)
+  L1[3]: 0x80d24003 (covers VA 0xc0000000)
+  L1[4]: 0x6000010000070d (covers VA 0x100000000)
+  L1[5]: 0x6000014000070d (covers VA 0x140000000)
+  L1[6]: 0x6000018000070d (covers VA 0x180000000)
+  L1[7]: 0x600001c000070d (covers VA 0x1c0000000)
+  L1[8]: 0x6000020000070d (covers VA 0x200000000)
+  L1[9]: 0x80d21003 (covers VA 0x240000000)
+  L1[212]: 0x80d23003 (covers VA 0x3500000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x80000000) = 0x80000000
+  [PASS] virt_to_phys(0xffffff8080000000) = 0x80000000
+  [PASS] is_mapped(0x80000000) = true
+  [PASS] is_mapped(0x2c0000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+[INFO] Boot model qwen2.5-1.5b-instruct-q4_k_m.gguf: 1065 MiB at 0x1fd600000 (stub read 823 ms, hash 601 ms, clean 38 ms; kernel verify 265 ms)
+[INFO] Boot model llama-3.2-1b-instruct-q4_k_m.gguf: 770 MiB at 0x1cd200000 (stub read 581 ms, hash 437 ms, clean 27 ms; kernel verify 158 ms)
+
+[INFO] PMM: DTB at 0x2679df000-0x267ad3000 (997852 bytes) is clear of every free block (heap starts 0x835b0000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x835b0000 - 0x280000000
+  Total pages:     2083408 (8333632 KB)
+  Free pages:      1333336 (5333344 KB)
+  Used pages:      750072 (3000288 KB)
+  Reserved:        13744 pages (kernel)
+
+  Free list distribution:
+    Order  3 (   32 KB): 1 blocks
+    Order  4 (   64 KB): 3 blocks
+    Order  5 (  128 KB): 3 blocks
+    Order  6 (  256 KB): 3 blocks
+    Order  7 (  512 KB): 2 blocks
+    Order  8 ( 1024 KB): 2 blocks
+    Order  9 ( 2048 KB): 4 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 4 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 6 blocks
+    Order 15 (131072 KB): 6 blocks
+    Order 16 (262144 KB): 3 blocks
+    Order 18 (1048576 KB): 1 blocks
+    Order 19 (2097152 KB): 1 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xbde00000 - 0xbe000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 53600 us; 0 changed, 0 restored in the first 4 KB (hash 0x168701ddf44c0b84 -> 0x168701ddf44c0b84)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv3
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=0B kaslr_seed=0B efi_rng=32B
+[RNG] boot entropy: firmware seed (credited seed bytes 32 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 6 CPUs configured
+[INFO] SMP: 5/5 secondary CPUs online
+[INFO] SMP: total 6 CPUs active
+[INFO] cpufreq: CPU 1 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 2 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 3 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 4 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+[INFO] cpufreq: CPU 5 NDIV 157 (2009 MHz) -> 135 (1728 MHz), matching CPU 0
+
+SMP Validation Tests:
+  [PASS] All 6 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU 4 online flag set
+  [PASS] CPU 5 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] Initializing VFS...
+[INFO]   2 boot model(s) at /boot/models
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0x180000000 (1024 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (1024 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[INFO] HSP@0x3c00000: DIMENSIONING=0x0008a228 (SM=8 SS=2 AS=2)
+[INFO] HSP doorbells: CCPLEX@0x3c90100 BPMP@0x3c90300
+[INFO] BPMP/IVC: TX@0x40070000 RX@0x40071000 (pre-handshake)
+[INFO] BPMP/IVC: initial TX state=0x00000000 count=696 (rx-count observed by us=696)
+[INFO] BPMP/IVC: initial RX state=0x00000000 count=696 (rx-count observed by us=696)
+[INFO] IVC: handshake complete (us=Established, peer observed Ack)
+[INFO] BPMP init: rc=0
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] BPMP: MRQ_PING round-trip OK
+[INFO] EMC: 204 MHz (rc=0) -> floor 3199 MHz, BPMP chose 3199, reads 3199 MHz (rc=0)
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] fan: PWM3 at 9600000 Hz (pfm 0), level 128/255, tachometer on
+[INFO] cam_i2c cold: I2C3 parent=102 rate=136000000 Hz, clock on, reset pulsed, controller programmed
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] pcie-c8: as found: PCIEX4CA pg=0 core clk=0 vpcie3v3 gpio cfg=0x3 ctl=0x0 out=0x1 in=0x0
+[INFO] pcie-c8: timeline s: efi_entry=20.399 efi_exit=23.843 kernel_entry=23.862 c8_start=30.448 c8_powered=30.562 perst_deassert=30.563 l0=30.663
+[INFO] pcie-c8: link up: LTSSM 0x11 Gen1 x1, 100 ms after PERST# release, t=30.663326 s
+[INFO] pcie-c8: bus 1 dev 0: 10ec:8168, BAR2 0x3528004000, BAR4 0x3528000000, I/O 0x0
+[preempt] IRQ taken pre-preempt_init (elr=0x800540d8 spsr=0x20000009) — bail
+[INFO] pcie-c8: MSI-X vector 0 -> iMSI-RX -> SPI: 500/500 delivered; event-to-handler ns min 13920 median 19968 p99 20064 max 23808
+[INFO] GPU raw BOOT_0 read: 0xb7b000a1 (expect 0xB7B000A1 for GA10B)
+[GPU] Registered driver: nvidia
+[GPU] Initializing nvidia driver...
+[INFO] GPU-NV: Probing NVIDIA GPU at 0x17000000...
+[GPU-NV] NVIDIA GPU detected: GA10B (Jetson Orin)
+[GPU-NV]   BOOT_0:  0xb7b000a1
+[GPU-NV]   BOOT_42: 0x17ba1000
+[GPU-NV]   Chip ID: 0x17b (arch=0x17, impl=0xb)
+[GPU-NV]   Silicon: rev 10.1
+[GPU-NV]   Ampere:  yes
+[GPU-NV]   Enable:  0x40000000
+[GPU] Initialization complete
+[GSP-JETSON] platform shim installed
+[INFO] ga10b-cold: step 1 (power)
+[INFO] ga10b-cold: clk gpusysclk at 1020 MHz
+[INFO] ga10b-cold: clk gpc0clk at 1020 MHz
+[INFO] ga10b-cold: power on, BOOT_0=0xb7b000a1 PMC_ENABLE=0x40000000 opt_gpc=0x2
+[INFO] ga10b-cold: step 2 (pri)
+[INFO] ga10b-cold: PRI ring up (fbp=0x2 gpc=0x1)
+[INFO] ga10b-cold: step 3 (engines)
+[INFO] ga10b-cold: engines up: DEVICE_ENABLE=0x00001002 PMC_ENABLE=0x50000000 FECS_MAILBOX0=0x00000000
+[INFO] ga10b-cold: step 4 (fb)
+[INFO] ga10b-cold: FB flush page 0x1fd448000, MMU debug wr 0x1fd449000 rd 0x1fd44a000
+[INFO] ga10b-cold: step 5 (gr_hw)
+[INFO] ga10b-cold: GR non-ctx loads done (582 writes)
+[INFO] ga10b-cold: step 6 (acr)
+[INFO] ga10b-cold: LS blob 0x1fd480000 (266496 bytes), desc 0x1fd44b000, WPR 0x27d000000+0x7e0000
+[INFO] ga10b-cold: ACR done CPUCTL=0x00000010 MAILBOX0=0x00000000 MAILBOX1=0x00000001
+[INFO] ga10b-cold: step 7 (pmu)
+[INFO] pmu-fw: ELF-in-place enabled, mapping all eligible sections as elf-in-place!
+[INFO] pmu-fw: ELF ODP copy-on-write enabled, double-mapping paged RW sections as copy-on-write run-in-place ELF
+[INFO] pmu-fw: Normalized section addrs for 5 run-in-place ELF sections!
+[INFO] pmu-fw: ***Initializing PMU application***
+[INFO] pmu-fw: initPmuApp
+[INFO] ga10b-cold: PMU RTOS up (cmd queue 1, 0 msgs)
+[INFO] ga10b-cold: step 8 (falcons)
+[INFO] ga10b-cold: FECS/GPCCS running, GR context image 0x7d500 bytes
+[INFO] ga10b-cold: step 9 (gr_init)
+[INFO] ga10b-cold: GR init support done (157 table writes)
+[INFO] ga10b-cold: step 10 (golden)
+[INFO] ga10b-cold: golden context image saved (0x7d500 bytes)
+[INFO] ga10b-cold: step 11 (channel)
+[INFO] ga10b-cold: channel 1 (TSG 1) on the runlist, doorbell token 0x1, inst 0x1fd450000
+[INFO] ga10b-cold: step 12 (mnist)
+[INFO] mnist-gpu: 8-op pipeline installed (v7): ops 0x23fff8000, input 0x23ffc6000, logits 0x23fff7000, QMD pool 0xfff80000 (1024 slots), shaders 3200/896/17664/3584 B
+[INFO] ga10b-cold: step 13 (policies)
+[INFO] sched-mlp-gpu: 8-op pipeline built (v7, kind 1, stored): ops 0x1cd1fe000, input 0x23fffd000 (432 B), result 0x1cd1fd000 (168 B), QMD pool 0xffc00000 (1024 slots)
+[INFO] eviction-qnet-gpu: 9-op pipeline built (v7, kind 2, stored): ops 0xffc9f000, input 0xffc7a000 (6912 B), result 0xffc9e000 (256 B), QMD pool 0xffcc0000 (1024 slots)
+[oplib] stage_to_gpu: 528512 B SASS staged at gpu_va=0x4266000 (cold-vm, self-allocated 768 KB pool, base phys=0xffd00000, cbuf gpu_va=0x4326000)
+[oplib-probe] RMSNORM=Simt ROPE=Simt EMBEDDING=Simt Q4K_DOT=Simt Q4K_GEMM=Cpu GQA_ATTN=Simt SWIGLU=Simt LM_HEAD=Cpu
+[oplib-cold] attached to channel 1 (inst 0x1fd450000): pool gpu_va=0x4266000, cbuf 0x4326000, QMD pool from handoff, weights pool 0 MB, 6 ops at Simt
+[INFO] ga10b-cold: clock gating on: 166 registers written, read-back 166 match, 0 differ, 0 unreadable
+[INFO] GA10B cold bring-up complete — GPU compute available
+[INFO] pcie: no backend available on this platform (-4)
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] rj45: PCIe C8 powered; RTL8168 driver may register
+[INFO] rtl8168: 10ec:8168 rev 15, RTL8168H/8111H (r8168 CFG_METHOD_30, r8169 VER_46, XID 541), BAR2 0x3528004000, MRRS 4096
+[INFO] xhci: UEFI-direct boot — bringing XUSB up from cold
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] xusb-cold: step 1/5
+[INFO] xusb-cold: step 2/5
+[INFO] xusb-cold: step 3/5
+[INFO] xusb-cold: fuse USB_CALIB=0x071c708e EXT=0x00002227 squelch=0 rpd=7
+[INFO] xusb-cold: step 4/5
+[INFO] xusb-cold: step 5/5
+[INFO] xusb-cold: controller ready, CAPLENGTH=0x20 USBSTS=0x00000011
+[INFO] xhci: FPCI dev/vendor=0x229810de (expect 0x229810de), BAR2[0]=0x00140009
+[INFO] xhci: pre-config CFG_1=0x00b00006 CFG_4=0x0360000c CFG_7=0x0365000c
+[INFO] xhci: post-config CFG_1=0x00b00007 CFG_4=0x0360000c CFG_7=0x0365000c
+[INFO] xhci: CSB probe FALC_CPUCTL=0xffffffff (STARTCPU=1 HALTED=1 STOPPED=1)
+[INFO] xhci: CSB probe MP_APMAP=0xffffffff (BOOTPATH=1)
+[INFO] xhci: CSB probe CSBRANGE readback=0x0000080c (expected 0x0000080c — MP_APMAP's page)
+[INFO] xhci: HCI v1.20, 36 slots, 8 ports, 5 intrs, 64-bit addr, 64-byte ctx
+[INFO] xhci: pre-reset USBCMD=0x00000000 USBSTS=0x00000011
+[INFO] xhci: skipping HCRST on Tegra (Falcon-reset is BPMP-only); using the freshly powered halted state as the init baseline
+[INFO] xhci: allocated 3 scratchpads (4096 bytes each)
+[INFO] xhci: pre-program DCBAAP=0000000000000000 CRCR=0000000000000000 CONFIG=0x00000000 USBSTS=0x00000011
+[INFO] xhci: post-RUN write USBCMD=0x00000001 USBSTS=0x00000010
+[INFO] xhci: controller running (USBSTS=0x00000010)
+[INFO] xhci: cached Tegra FPCI context hs_pls=0x00000000 fs_pls=0x00000000 hsfs_speed=0x00000000 hsfs_pp=0x00000000 aru_ctx=0x00000000 axi=0x00000005 cfg24=0x00002032 cfg16=0x00000000
+[INFO] xhci: NO_OP round-trip OK (cc=SUCCESS)
+[INFO] xhci: registered with usb_core — running Phase 3A Steps 5-7
+[INFO] xhci: cold boot — device on USB2 PORTSC[5]=0x000202e1, enumerating
+[INFO] xhci: pre-reset UTMI lane 1 mux 0x00000055->0x00000055 cap 0x00000111->0x00000111 bias 0x060e0338->0x060e0338 ctl0 0x02cc88ce->0x02cc88ce ctl1 0x1e101008->0x1e101008
+[INFO] xhci: PORTSC[5] acked change bits for pre-reset cleanup (0x000202e1 -> 0x000002e1)
+[INFO] xhci: PORTSC[5] reset complete (attempt 1, portsc=0x00200e03 -> 0x00000e03)
+[INFO] xhci: post-reset speed 3 (was 0 on pre-reset scan)
+[INFO] xhci: slot 1 enabled for port 6
+[INFO] xhci: address ctx route=0x0 speed_id=3 root_port=6 slot_dw0=0x08300000 slot_dw1=0x00060000 ep0_dw0=0x00000000 ep0_dw1=0x00400026 ep0_dw2=0xbde069c1 ep0_dw3=0x00000000 ep0_dw4=0x00000000
+[INFO] xhci: slot 1 addressed (speed=3, port=6, BSR=0, address 1)
+[INFO] xhci: post-address local devctx=0xbde05980 slot route=0x0 speed=3 ctx=1 root=6 addr=1 state=addressed dw0=0x08300000 dw1=0x00060000 dw2=0x00000000 dw3=0x10000001
+[INFO] xhci: post-address local devctx ep0 state=running type=4 mps=64 tr=0xbde069c0 dcs=1 avg=0 dw0=0x00000001 dw1=0x00400026 dw2=0xbde069c1 dw3=0x00000000 dw4=0x00000000
+[INFO] usb_core: retained descriptor bounce @0xbde06dc0 len=256
+[INFO] usb_core: using NC bounce for root initial descriptor buf=0xbde06dc0 len=64
+[INFO] usb_core: using HCD-assigned device address 1 after initial descriptor
+[INFO] xhci: batching CONFIGURE_ENDPOINT slot=1 endpoints=2 max_dci=3 first_ep=0x81
+[INFO] xhci: configure ep 0x81 slot=1 dci=3 speed=3 raw_interval=12 encoded_interval=11 ep_dw0=0x000b0000 ep_dw1=0x0001003e ep_dw2=0xbde06ec1 ep_dw3=0x00000000 ep_dw4=0x00010001
+[INFO] xhci: configure ep 0x81 slot=1 dci=3 speed=3 raw_interval=12 encoded_interval=11 ep_dw0=0x000b0000 ep_dw1=0x0001003e ep_dw2=0xbde072c1 ep_dw3=0x00000000 ep_dw4=0x00010001
+[INFO] xhci: ep 0x81 configured (dci=3, type=7, mps=1)
+[INFO] xhci: ep 0x81 configured (dci=3, type=7, mps=1)
+[INFO] xhci: ep 0x81 already configured (dci=3)
+[INFO] usb_core: device configured — vid=0x0bda pid=0x5489 class=0x09
+[INFO] usb_core: root device is a USB hub — walking downstream ports for a CDC-ECM child
+[INFO] usb_core: hub has no connected downstream device
+[INFO] xhci: hot-plug ready — waiting for USB device attach
+[INFO] EMC: 3199 MHz at the end of boot (65 checks, 0 drops)
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 65536 KB (16384 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (16384 blocks x 4096 bytes = 65536 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (16384 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (64 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_sleep_zero_returns_immediately,test_sleep_ms_duration,test_sleep_ms_short,test_sleep_us_wakes_on_tick,test_sleep_sequential,test_gic_resched_sgi_reaches_every_cpu,test_net_init_live,test_net_send_returns_quickly,test_net_send_pool_exhaustion,test_net_burst_8_sends_async,test_busy_clocks_command_says_why,test_litmus_patterns_pass,test_request_does_not_outlive_its_task repeat=10 source=build index=3781
+  [ITER 1/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (77 us)
+  [ITER 1/10]  [PASS] test_sleep_zero_returns_immediately (32 us)
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos>
+# --- a few seconds of console are missing here: the first capture stopped at the prompt
+[Captured 2324 lines in 38.6s, pattern 'All test suites passed|total failure' matched]
+BB??P1      0>1          100000         0        0       6 observed=289696 held=0
+P1      0>2          100000         0        0       7 observed=312592 held=0
+P1      0>3          100000         0        0       5 observed=249437 held=0
+P1      0>4          100000         0        0      16 observed=305461 held=0
+P1      0>5          100000         0        0      24 observed=443080 held=0
+P1      1>0          100000         0        0       7 observed=309908 held=0
+P1      1>2          100000         0        0       7 observed=314609 held=0
+P1      1>3          100000         0        0       4 observed=188707 held=0
+P1      1>4          100000         0        0      20 observed=373757 held=0
+P1      1>5          100000         0        0      20 observed=374438 held=0
+P1      2>0          100000         0        0       7 observed=316453 held=0
+P1      2>1          100000         0        0       7 observed=320337 held=0
+P1      2>3          100000         0        0       7 observed=321289 held=0
+P1      2>4          100000         0        0      20 observed=375336 held=0
+P1      2>5          100000         0        0      25 observed=469843 held=0
+P1      3>0          100000         0        0       7 observed=318370 held=0
+P1      3>1          100000         0        0       7 observed=316435 held=0
+P1      3>2          100000         0        0       7 observed=315144 held=0
+P1      3>4          100000         0        0      26 observed=472542 held=0
+P1      3>5          100000         0        0      20 observed=376966 held=0
+P1      4>0          100000         0        0      27 observed=491250 held=0
+P1      4>1          100000         0        0      26 observed=487221 held=0
+P1      4>2          100000         0        0      26 observed=487739 held=0
+P1      4>3          100000         0        0      26 observed=487464 held=0
+P1      4>5          100000         0        0       7 observed=300178 held=0
+P1      5>0          100000         0        0      27 observed=489896 held=0
+P1      5>1          100000         0        0      17 observed=317200 held=0
+P1      5>2          100000         0        0      20 observed=379400 held=0
+P1      5>3          100000         0        0      26 observed=488000 held=0
+P1      5>4          100000         0        0       4 observed=185003 held=0
+P2      0>1          100000         0        0       3 observed=115773 held=0
+P2      0>2          100000         0        0       3 observed=117051 held=0
+P2      0>3          100000         0        0       3 observed=117573 held=0
+P2      0>4          100000         0        0      13 observed=116010 held=0
+P2      0>5          100000         0        0      13 observed=113575 held=0
+P2      1>0          100000         0        0       3 observed=117209 held=0
+P2      1>2          100000         0        0       3 observed=118167 held=0
+P2      1>3          100000         0        0       3 observed=119046 held=0
+P2      1>4          100000         0        0      13 observed=111775 held=0
+P2      1>5          100000         0        0      13 observed=123495 held=0
+P2      2>0          100000         0        0       3 observed=118258 held=0
+P2      2>1          100000         0        0       3 observed=116710 held=0
+P2      2>3          100000         0        0       3 observed=117546 held=0
+P2      2>4          100000         0        0      13 observed=106684 held=0
+P2      2>5          100000         0        0      13 observed=114049 held=0
+P2      3>0          100000         0        0       3 observed=116901 held=0
+P2      3>1          100000         0        0       3 observed=117134 held=0
+P2      3>2          100000         0        0       3 observed=117811 held=0
+P2      3>4          100000         0        0      13 observed=109829 held=0
+P2      3>5          100000         0        0      13 observed=112434 held=0
+P2      4>0          100000         0        0      13 observed=108278 held=0
+P2      4>1          100000         0        0      13 observed=124714 held=0
+P2      4>2          100000         0        0      13 observed=104067 held=0
+P2      4>3          100000         0        0      13 observed=111773 held=0
+P2      4>5          100000         0        0       3 observed=118277 held=0
+P2      5>0          100000         0        0      13 observed=113652 held=0
+P2      5>1          100000         0        0      13 observed=110972 held=0
+P2      5>2          100000         0        0      13 observed=104116 held=0
+P2      5>3          100000         0        0      13 observed=106756 held=0
+P2      5>4          100000         0        0       3 observed=116260 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3436544         0        0       2 pairs=114432,63616,135296,202944,202432 straddles=664,502,803,1069,1034 coverage=ok
+P4      w1/0-5      2805760         0        0       2 pairs=126208,66688,116928,168384,168512 straddles=642,502,587,799,738 coverage=ok
+P4      w2/0-5      2990080         0        0       2 pairs=130368,72832,134528,182592,181568 straddles=756,502,751,878,853 coverage=ok
+P4      w3/0-5      3735552         0        0       3 pairs=158016,70848,122496,224512,223424 straddles=758,505,655,1134,1160 coverage=ok
+P4      w4/0-5      1978368         0        0       1 pairs=101888,86016,87680,103040,42048 straddles=707,727,732,725,507 coverage=ok
+P4      w5/0-5      1966080         0        0       1 pairs=103616,87104,87744,103168,47232 straddles=684,699,701,665,508 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4548        0       0 observed=9866 held=0
+S1      0>2          100000      3995        0       0 observed=9829 held=0
+S1      0>3          100000      4158        0       0 observed=9776 held=0
+S1      0>4          100000      2010        0       0 observed=4183 held=0
+S1      0>5          100000      1924        0       0 observed=4047 held=0
+S1      1>0          100000      4438        0       0 observed=9858 held=0
+S1      1>2          100000      4495        0       0 observed=10011 held=0
+S1      1>3          100000      4254        0       0 observed=9926 held=0
+S1      1>4          100000      1961        0       0 observed=4008 held=0
+S1      1>5          100000      1971        0       0 observed=4221 held=0
+S1      2>0          100000      3981        0       0 observed=9851 held=0
+S1      2>1          100000      4256        0       0 observed=9898 held=0
+S1      2>3          100000      4352        0       0 observed=9770 held=0
+S1      2>4          100000      2068        0       0 observed=4110 held=0
+S1      2>5          100000      1930        0       0 observed=4061 held=0
+S1      3>0          100000      4504        0       0 observed=9926 held=0
+S1      3>1          100000      4335        0       0 observed=9740 held=0
+S1      3>2          100000      4315        0       0 observed=9896 held=0
+S1      3>4          100000      1971        0       0 observed=4015 held=0
+S1      3>5          100000      1964        0       0 observed=4022 held=0
+S1      4>0          100000      1937        0       0 observed=4115 held=0
+S1      4>1          100000      2283        0       0 observed=4244 held=0
+S1      4>2          100000      2389        0       0 observed=4409 held=0
+S1      4>3          100000      2352        0       0 observed=4353 held=0
+S1      4>5          100000      4267        0       0 observed=9799 held=0
+S1      5>0          100000      1935        0       0 observed=4079 held=0
+S1      5>1          100000      2310        0       0 observed=4343 held=0
+S1      5>2          100000      2141        0       0 observed=4151 held=0
+S1      5>3          100000      3301        0       0 observed=5231 held=0
+S1      5>4          100000      4505        0       0 observed=9836 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       6
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         1        0       6
+S2      4>2           10000         0        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         1        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         0        0       2
+SENS cpus=0>1 S1=4548 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=3995 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4158 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=2010 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=1924 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=4438 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=4495 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4254 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=1961 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=1971 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=3981 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4256 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=4352 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=2068 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=1930 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4504 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=4335 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4315 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=1971 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=1964 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=1937 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=2283 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=4>2 S1=2389 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>3 S1=2352 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4267 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=5>0 S1=1935 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=2310 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2141 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=3301 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4505 S2=0 P2_sensitive=yes P3_sensitive=no
+# S1 relaxed outcomes: 94850, S2 relaxed outcomes: 2 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 502 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2570 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 94850, timeouts 0; S2 relaxed outcomes: 2, timeouts 0 (not judged)
+  [ITER 2/10]  [PASS] test_litmus_patterns_pass (2591114 us)
+[INFO] test_coherency.c: 2596 ms
+[INFO] Task 'cpu_mhz' (id=730) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=737) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=746) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'clocks_cmd' (id=745) exiting
+[INFO] Task 'cpu_mhz' (id=753) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'clocks_cmd' (id=752) exiting
+[INFO] Task 'cpu_mhz' (id=760) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 2/10]  [PASS] test_busy_clocks_command_says_why (1350710 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 2/10]  [PASS] test_request_does_not_outlive_its_task (49689 us)
+  [ITER 2/10]  [PASS] test_net_init_live (32 us)
+[INFO] DHCP bound on eth0: IP=<ip> GW=<ip> Mask=255.255.255.0
+  [ITER 2/10]  [PASS] test_net_send_returns_quickly (6958 us)
+  [ITER 2/10]  [PASS] test_net_send_pool_exhaustion (192 us)
+  [ITER 2/10]  [PASS] test_net_burst_8_sends_async (98 us)
+  [ITER 3/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (66 us)
+  [ITER 3/10]  [PASS] test_sleep_zero_returns_immediately (31 us)
+  [ITER 3/10]  [PASS] test_sleep_ms_duration (52690 us)
+  [ITER 3/10]  [PASS] test_sleep_ms_short (8066 us)
+  [ITER 3/10]  [PASS] test_sleep_us_wakes_on_tick (1022 us)
+  [ITER 3/10]  [PASS] test_sleep_sequential (63240 us)
+# coherency litmus: cpus=0-5 scale=10 timeout=1000ms caller=cpu0 p4_target=500 p4_budget_ms=2000
+# self-test run: patterns=0xff inject=none (not a spec run)
+pattern cpus          iters forbidden timeouts      ms
+P1      0>1          100000         0        0       7 observed=296361 held=0
+P1      0>2          100000         0        0       5 observed=245624 held=0
+P1      0>3          100000         0        0       4 observed=189268 held=0
+P1      0>4          100000         0        0      20 observed=374486 held=0
+P1      0>5          100000         0        0      20 observed=372099 held=0
+P1      1>0          100000         0        0       7 observed=313689 held=0
+P1      1>2          100000         0        0       7 observed=315928 held=0
+P1      1>3          100000         0        0       7 observed=311365 held=0
+P1      1>4          100000         0        0      26 observed=483638 held=0
+P1      1>5          100000         0        0      26 observed=481172 held=0
+P1      2>0          100000         0        0       7 observed=309731 held=0
+P1      2>1          100000         0        0       4 observed=189771 held=0
+P1      2>3          100000         0        0       7 observed=307316 held=0
+P1      2>4          100000         0        0      20 observed=374822 held=0
+P1      2>5          100000         0        0      26 observed=481128 held=0
+P1      3>0          100000         0        0       7 observed=315896 held=0
+P1      3>1          100000         0        0       4 observed=189799 held=0
+P1      3>2          100000         0        0       7 observed=317126 held=0
+P1      3>4          100000         0        0      16 observed=306580 held=0
+P1      3>5          100000         0        0      17 observed=307870 held=0
+P1      4>0          100000         0        0      27 observed=489817 held=0
+P1      4>1          100000         0        0      27 observed=489070 held=0
+P1      4>2          100000         0        0      20 observed=376862 held=0
+P1      4>3          100000         0        0      26 observed=485582 held=0
+P1      4>5          100000         0        0       4 observed=181774 held=0
+P1      5>0          100000         0        0      26 observed=488522 held=0
+P1      5>1          100000         0        0      24 observed=437214 held=0
+P1      5>2          100000         0        0      26 observed=489296 held=0
+P1      5>3          100000         0        0      26 observed=486184 held=0
+P1      5>4          100000         0        0       4 observed=183857 held=0
+P2      0>1          100000         0        0       3 observed=117579 held=0
+P2      0>2          100000         0        0       3 observed=118769 held=0
+P2      0>3          100000         0        0       3 observed=117187 held=0
+P2      0>4          100000         0        0      13 observed=107544 held=0
+P2      0>5          100000         0        0      13 observed=135958 held=0
+P2      1>0          100000         0        0       3 observed=115792 held=0
+P2      1>2          100000         0        0       3 observed=118266 held=0
+P2      1>3          100000         0        0       3 observed=118354 held=0
+P2      1>4          100000         0        0      13 observed=123790 held=0
+P2      1>5          100000         0        0      13 observed=135801 held=0
+P2      2>0          100000         0        0       3 observed=117759 held=0
+P2      2>1          100000         0        0       3 observed=117792 held=0
+P2      2>3          100000         0        0       3 observed=116190 held=0
+P2      2>4          100000         0        0      13 observed=107779 held=0
+P2      2>5          100000         0        0      13 observed=109564 held=0
+P2      3>0          100000         0        0       3 observed=117843 held=0
+P2      3>1          100000         0        0       3 observed=117422 held=0
+P2      3>2          100000         0        0       3 observed=115648 held=0
+P2      3>4          100000         0        0      13 observed=129852 held=0
+P2      3>5          100000         0        0      13 observed=130774 held=0
+P2      4>0          100000         0        0      13 observed=113424 held=0
+P2      4>1          100000         0        0      13 observed=120548 held=0
+P2      4>2          100000         0        0      13 observed=109298 held=0
+P2      4>3          100000         0        0      13 observed=119258 held=0
+P2      4>5          100000         0        0       3 observed=116143 held=0
+P2      5>0          100000         0        0      13 observed=117848 held=0
+P2      5>1          100000         0        0      13 observed=106792 held=0
+P2      5>2          100000         0        0      13 observed=108882 held=0
+P2      5>3          100000         0        0      13 observed=114960 held=0
+P2      5>4          100000         0        0       3 observed=117316 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3731456         0        0       3 pairs=120320,66624,147072,221568,221376 straddles=665,500,751,1127,1086 coverage=ok
+P4      w1/0-5      3100672         0        0       2 pairs=144320,71808,128000,187520,187008 straddles=689,503,746,870,899 coverage=ok
+P4      w2/0-5      2752512         0        0       2 pairs=117888,67648,122816,167296,166848 straddles=631,514,640,802,801 coverage=ok
+P4      w3/0-5      3637248         0        0       3 pairs=152256,68672,118272,218432,218944 straddles=797,503,696,1088,1105 coverage=ok
+P4      w4/0-5      2080768         0        0       1 pairs=109760,93440,93440,109888,45120 straddles=798,718,727,771,519 coverage=ok
+P4      w5/0-5      1888256         0        0       1 pairs=98752,83520,82432,98816,45184 straddles=647,651,640,692,503 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4319        0       0 observed=9913 held=0
+S1      0>2          100000      4314        0       0 observed=9855 held=0
+S1      0>3          100000      4621        0       0 observed=9764 held=0
+S1      0>4          100000      1992        0       0 observed=4131 held=0
+S1      0>5          100000      1893        0       0 observed=4636 held=0
+S1      1>0          100000      4204        0       0 observed=9728 held=0
+S1      1>2          100000      4576        0       0 observed=9966 held=0
+S1      1>3          100000      4278        0       0 observed=9803 held=0
+S1      1>4          100000      2411        0       0 observed=4411 held=0
+S1      1>5          100000      3479        0       0 observed=5312 held=0
+S1      2>0          100000      4048        0       0 observed=9882 held=0
+S1      2>1          100000      4394        0       0 observed=9877 held=0
+S1      2>3          100000      4429        0       0 observed=9825 held=0
+S1      2>4          100000      2043        0       0 observed=4093 held=0
+S1      2>5          100000      1990        0       0 observed=4096 held=0
+S1      3>0          100000      4173        0       0 observed=9898 held=0
+S1      3>1          100000      4234        0       0 observed=9820 held=0
+S1      3>2          100000      4349        0       0 observed=9941 held=0
+S1      3>4          100000      2048        0       0 observed=4096 held=0
+S1      3>5          100000      2199        0       0 observed=4213 held=0
+S1      4>0          100000      2240        0       0 observed=4234 held=0
+S1      4>1          100000      2216        0       0 observed=4217 held=0
+S1      4>2          100000      1995        0       0 observed=4044 held=0
+S1      4>3          100000      2298        0       0 observed=4328 held=0
+S1      4>5          100000      4509        0       0 observed=9871 held=0
+S1      5>0          100000      1922        0       0 observed=4372 held=0
+S1      5>1          100000      2238        0       0 observed=4243 held=0
+S1      5>2          100000      2459        0       0 observed=4476 held=0
+S1      5>3          100000      2301        0       0 observed=4319 held=0
+S1      5>4          100000      4217        0       0 observed=9895 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       6
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         0        0       6
+S2      4>2           10000         0        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         1        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         1        0       2
+SENS cpus=0>1 S1=4319 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=4314 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4621 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=1992 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=1893 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=4204 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=4576 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4278 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=2411 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=3479 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=4048 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4394 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=4429 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=2043 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=1990 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4173 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=4234 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4349 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=2048 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=2199 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=2240 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=2216 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>2 S1=1995 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>3 S1=2298 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4509 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=5>0 S1=1922 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=2238 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2459 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=2301 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4217 S2=1 P2_sensitive=yes P3_sensitive=yes
+# S1 relaxed outcomes: 96389, S2 relaxed outcomes: 2 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 500 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2570 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 96389, timeouts 0; S2 relaxed outcomes: 2, timeouts 0 (not judged)
+  [ITER 3/10]  [PASS] test_litmus_patterns_pass (2591193 us)
+[INFO] test_coherency.c: 2596 ms
+[INFO] Task 'cpu_mhz' (id=1112) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1119) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1128) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1135) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'clocks_cmd' (id=1134) exiting
+[INFO] Task 'cpu_mhz' (id=1142) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 3/10]  [PASS] test_busy_clocks_command_says_why (1350454 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 3/10]  [PASS] test_request_does_not_outlive_its_task (49873 us)
+  [ITER 3/10]  [PASS] test_net_init_live (32 us)
+  [ITER 3/10]  [PASS] test_net_send_returns_quickly (106 us)
+  [ITER 3/10]  [PASS] test_net_send_pool_exhaustion (186 us)
+  [ITER 3/10]  [PASS] test_net_burst_8_sends_async (97 us)
+  [ITER 4/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (67 us)
+  [ITER 4/10]  [PASS] test_sleep_zero_returns_immediately (31 us)
+  [ITER 4/10]  [PASS] test_sleep_ms_duration (50045 us)
+  [ITER 4/10]  [PASS] test_sleep_ms_short (7150 us)
+  [ITER 4/10]  [PASS] test_sleep_us_wakes_on_tick (1023 us)
+  [ITER 4/10]  [PASS] test_sleep_sequential (63832 us)
+# coherency litmus: cpus=0-5 scale=10 timeout=1000ms caller=cpu0 p4_target=500 p4_budget_ms=2000
+# self-test run: patterns=0xff inject=none (not a spec run)
+pattern cpus          iters forbidden timeouts      ms
+P1      0>1          100000         0        0       7 observed=300977 held=0
+P1      0>2          100000         0        0       4 observed=185618 held=0
+P1      0>3          100000         0        0       4 observed=182745 held=0
+P1      0>4          100000         0        0      20 observed=377185 held=0
+P1      0>5          100000         0        0      26 observed=480915 held=0
+P1      1>0          100000         0        0       7 observed=313742 held=0
+P1      1>2          100000         0        0       7 observed=306551 held=0
+P1      1>3          100000         0        0       7 observed=305204 held=0
+P1      1>4          100000         0        0      26 observed=481408 held=0
+P1      1>5          100000         0        0      20 observed=373664 held=0
+P1      2>0          100000         0        0       7 observed=299999 held=0
+P1      2>1          100000         0        0       7 observed=319653 held=0
+P1      2>3          100000         0        0       7 observed=314691 held=0
+P1      2>4          100000         0        0      26 observed=479029 held=0
+P1      2>5          100000         0        0      25 observed=460357 held=0
+P1      3>0          100000         0        0       7 observed=311821 held=0
+P1      3>1          100000         0        0       7 observed=305255 held=0
+P1      3>2          100000         0        0       4 observed=186679 held=0
+P1      3>4          100000         0        0      26 observed=483763 held=0
+P1      3>5          100000         0        0      25 observed=463992 held=0
+P1      4>0          100000         0        0      27 observed=489950 held=0
+P1      4>1          100000         0        0      26 observed=488778 held=0
+P1      4>2          100000         0        0      20 observed=373725 held=0
+P1      4>3          100000         0        0      26 observed=486740 held=0
+P1      4>5          100000         0        0       7 observed=294675 held=0
+P1      5>0          100000         0        0      26 observed=489315 held=0
+P1      5>1          100000         0        0      27 observed=488960 held=0
+P1      5>2          100000         0        0      27 observed=489579 held=0
+P1      5>3          100000         0        0      26 observed=486469 held=0
+P1      5>4          100000         0        0       7 observed=311408 held=0
+P2      0>1          100000         0        0       3 observed=118021 held=0
+P2      0>2          100000         0        0       3 observed=116998 held=0
+P2      0>3          100000         0        0       3 observed=117766 held=0
+P2      0>4          100000         0        0      13 observed=108386 held=0
+P2      0>5          100000         0        0      13 observed=129236 held=0
+P2      1>0          100000         0        0       3 observed=117110 held=0
+P2      1>2          100000         0        0       3 observed=117351 held=0
+P2      1>3          100000         0        0       3 observed=118457 held=0
+P2      1>4          100000         0        0      13 observed=137391 held=0
+P2      1>5          100000         0        0      13 observed=116104 held=0
+P2      2>0          100000         0        0       3 observed=116900 held=0
+P2      2>1          100000         0        0       3 observed=116812 held=0
+P2      2>3          100000         0        0       3 observed=118514 held=0
+P2      2>4          100000         0        0      13 observed=112685 held=0
+P2      2>5          100000         0        0      13 observed=118700 held=0
+P2      3>0          100000         0        0       3 observed=118005 held=0
+P2      3>1          100000         0        0       3 observed=118571 held=0
+P2      3>2          100000         0        0       3 observed=116976 held=0
+P2      3>4          100000         0        0      13 observed=100900 held=0
+P2      3>5          100000         0        0      13 observed=110258 held=0
+P2      4>0          100000         0        0      13 observed=127786 held=0
+P2      4>1          100000         0        0      13 observed=117224 held=0
+P2      4>2          100000         0        0      13 observed=114682 held=0
+P2      4>3          100000         0        0      13 observed=118439 held=0
+P2      4>5          100000         0        0       3 observed=116387 held=0
+P2      5>0          100000         0        0      13 observed=127540 held=0
+P2      5>1          100000         0        0      13 observed=108197 held=0
+P2      5>2          100000         0        0      13 observed=105213 held=0
+P2      5>3          100000         0        0      13 observed=118124 held=0
+P2      5>4          100000         0        0       3 observed=117669 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3915776         0        0       3 pairs=128704,71744,154816,232320,232192 straddles=679,504,771,1136,1242 coverage=ok
+P4      w1/0-5      6512640         0        0       5 pairs=272448,152256,273344,392128,392896 straddles=502,1076,1542,1841,1847 coverage=ok
+P4      w2/0-5      2932736         0        0       2 pairs=125952,71744,130368,176448,176960 straddles=756,505,693,841,802 coverage=ok
+P4      w3/0-5      3461120         0        0       2 pairs=147712,67648,112640,207424,205504 straddles=711,508,696,984,1089 coverage=ok
+P4      w4/0-5      2060288         0        0       1 pairs=108096,91456,90560,105984,44160 straddles=734,718,691,806,502 coverage=ok
+P4      w5/0-5      1593344         0        0       1 pairs=82112,71232,70464,82176,37952 straddles=615,574,568,559,500 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4078        0       0 observed=9746 held=0
+S1      0>2          100000      4397        0       0 observed=9830 held=0
+S1      0>3          100000      4343        0       0 observed=9813 held=0
+S1      0>4          100000      2008        0       0 observed=4077 held=0
+S1      0>5          100000      2025        0       0 observed=4052 held=0
+S1      1>0          100000      4520        0       0 observed=9852 held=0
+S1      1>2          100000      4153        0       0 observed=9855 held=0
+S1      1>3          100000      4417        0       0 observed=9930 held=0
+S1      1>4          100000      1905        0       0 observed=4568 held=0
+S1      1>5          100000      2228        0       0 observed=4263 held=0
+S1      2>0          100000      4412        0       0 observed=9746 held=0
+S1      2>1          100000      4255        0       0 observed=9732 held=0
+S1      2>3          100000      4482        0       0 observed=9817 held=0
+S1      2>4          100000      1983        0       0 observed=4087 held=0
+S1      2>5          100000      2217        0       0 observed=4234 held=0
+S1      3>0          100000      4387        0       0 observed=9870 held=0
+S1      3>1          100000      4655        0       0 observed=9696 held=0
+S1      3>2          100000      4337        0       0 observed=9881 held=0
+S1      3>4          100000      1776        0       0 observed=5927 held=0
+S1      3>5          100000      2223        0       0 observed=4249 held=0
+S1      4>0          100000      1987        0       0 observed=4125 held=0
+S1      4>1          100000      2003        0       0 observed=4011 held=0
+S1      4>2          100000      2008        0       0 observed=4029 held=0
+S1      4>3          100000      2558        0       0 observed=4532 held=0
+S1      4>5          100000      4448        0       0 observed=9885 held=0
+S1      5>0          100000      2058        0       0 observed=4101 held=0
+S1      5>1          100000      2041        0       0 observed=4002 held=0
+S1      5>2          100000      2493        0       0 observed=4465 held=0
+S1      5>3          100000      2008        0       0 observed=4063 held=0
+S1      5>4          100000      4418        0       0 observed=9882 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       6
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         0        0       6
+S2      4>2           10000         0        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         1        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         1        0       2
+SENS cpus=0>1 S1=4078 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=4397 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4343 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=2008 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=2025 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=4520 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=4153 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4417 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=1905 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=2228 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=4412 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4255 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=4482 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=1983 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=2217 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4387 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=4655 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4337 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=1776 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=2223 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=1987 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=2003 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>2 S1=2008 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>3 S1=2558 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4448 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=5>0 S1=2058 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=2041 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2493 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=2008 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4418 S2=1 P2_sensitive=yes P3_sensitive=yes
+# S1 relaxed outcomes: 94823, S2 relaxed outcomes: 2 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 500 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2616 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 94823, timeouts 0; S2 relaxed outcomes: 2, timeouts 0 (not judged)
+  [ITER 4/10]  [PASS] test_litmus_patterns_pass (2636360 us)
+[INFO] test_coherency.c: 2641 ms
+[INFO] Task 'cpu_mhz' (id=1494) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1501) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1510) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1517) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1524) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 4/10]  [PASS] test_busy_clocks_command_says_why (1500673 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 4/10]  [PASS] test_request_does_not_outlive_its_task (54701 us)
+  [ITER 4/10]  [PASS] test_net_init_live (32 us)
+  [ITER 4/10]  [PASS] test_net_send_returns_quickly (86 us)
+  [ITER 4/10]  [PASS] test_net_send_pool_exhaustion (189 us)
+  [ITER 4/10]  [PASS] test_net_burst_8_sends_async (98 us)
+  [ITER 5/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (67 us)
+  [ITER 5/10]  [PASS] test_sleep_zero_returns_immediately (31 us)
+  [ITER 5/10]  [PASS] test_sleep_ms_duration (50468 us)
+  [ITER 5/10]  [PASS] test_sleep_ms_short (6727 us)
+  [ITER 5/10]  [PASS] test_sleep_us_wakes_on_tick (1023 us)
+  [ITER 5/10]  [PASS] test_sleep_sequential (63457 us)
+# coherency litmus: cpus=0-5 scale=10 timeout=1000ms caller=cpu0 p4_target=500 p4_budget_ms=2000
+# self-test run: patterns=0xff inject=none (not a spec run)
+pattern cpus          iters forbidden timeouts      ms
+P1      0>1          100000         0        0       8 observed=335471 held=0
+P1      0>2          100000         0        0       4 observed=183155 held=0
+P1      0>3          100000         0        0       7 observed=298126 held=0
+P1      0>4          100000         0        0      24 observed=452683 held=0
+P1      0>5          100000         0        0      20 observed=376275 held=0
+P1      1>0          100000         0        0       7 observed=315299 held=0
+P1      1>2          100000         0        0       7 observed=321070 held=0
+P1      1>3          100000         0        0       6 observed=287174 held=0
+P1      1>4          100000         0        0      27 observed=488036 held=0
+P1      1>5          100000         0        0      25 observed=464151 held=0
+P1      2>0          100000         0        0       7 observed=312857 held=0
+P1      2>1          100000         0        0       7 observed=317452 held=0
+P1      2>3          100000         0        0       7 observed=297724 held=0
+P1      2>4          100000         0        0      26 observed=470883 held=0
+P1      2>5          100000         0        0      20 observed=372313 held=0
+P1      3>0          100000         0        0       7 observed=312177 held=0
+P1      3>1          100000         0        0       8 observed=323112 held=0
+P1      3>2          100000         0        0       7 observed=323861 held=0
+P1      3>4          100000         0        0      26 observed=474896 held=0
+P1      3>5          100000         0        0      26 observed=480054 held=0
+P1      4>0          100000         0        0      27 observed=489010 held=0
+P1      4>1          100000         0        0      27 observed=490447 held=0
+P1      4>2          100000         0        0      20 observed=364312 held=0
+P1      4>3          100000         0        0      25 observed=458048 held=0
+P1      4>5          100000         0        0       6 observed=272175 held=0
+P1      5>0          100000         0        0      27 observed=491294 held=0
+P1      5>1          100000         0        0      27 observed=488744 held=0
+P1      5>2          100000         0        0      27 observed=489487 held=0
+P1      5>3          100000         0        0      26 observed=487766 held=0
+P1      5>4          100000         0        0       7 observed=298168 held=0
+P2      0>1          100000         0        0       3 observed=118315 held=0
+P2      0>2          100000         0        0       3 observed=117855 held=0
+P2      0>3          100000         0        0       3 observed=117363 held=0
+P2      0>4          100000         0        0      13 observed=123381 held=0
+P2      0>5          100000         0        0      13 observed=114037 held=0
+P2      1>0          100000         0        0       3 observed=117776 held=0
+P2      1>2          100000         0        0       3 observed=116938 held=0
+P2      1>3          100000         0        0       3 observed=118519 held=0
+P2      1>4          100000         0        0      13 observed=126185 held=0
+P2      1>5          100000         0        0      13 observed=117959 held=0
+P2      2>0          100000         0        0       3 observed=117687 held=0
+P2      2>1          100000         0        0       3 observed=116224 held=0
+P2      2>3          100000         0        0       3 observed=118300 held=0
+P2      2>4          100000         0        0      13 observed=105198 held=0
+P2      2>5          100000         0        0      13 observed=118327 held=0
+P2      3>0          100000         0        0       3 observed=116348 held=0
+P2      3>1          100000         0        0       3 observed=117876 held=0
+P2      3>2          100000         0        0       3 observed=116743 held=0
+P2      3>4          100000         0        0      13 observed=112118 held=0
+P2      3>5          100000         0        0      13 observed=133116 held=0
+P2      4>0          100000         0        0      13 observed=116174 held=0
+P2      4>1          100000         0        0      13 observed=106746 held=0
+P2      4>2          100000         0        0      13 observed=118568 held=0
+P2      4>3          100000         0        0      13 observed=119075 held=0
+P2      4>5          100000         0        0       3 observed=115918 held=0
+P2      5>0          100000         0        0      13 observed=111792 held=0
+P2      5>1          100000         0        0      13 observed=112818 held=0
+P2      5>2          100000         0        0      13 observed=110600 held=0
+P2      5>3          100000         0        0      13 observed=125837 held=0
+P2      5>4          100000         0        0       3 observed=118025 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3878912         0        0       3 pairs=126656,70720,154496,229312,231424 straddles=718,500,779,1185,1155 coverage=ok
+P4      w1/0-5      3047424         0        0       2 pairs=134528,71808,127296,183616,182784 straddles=767,510,693,855,904 coverage=ok
+P4      w2/0-5      2736128         0        0       2 pairs=119232,65664,120256,165312,164224 straddles=682,504,666,827,815 coverage=ok
+P4      w3/0-5      3579904         0        0       3 pairs=145088,65600,113984,212736,212288 straddles=732,500,632,1050,1045 coverage=ok
+P4      w4/0-5      2027520         0        0       1 pairs=108096,91072,92032,107200,44096 straddles=718,779,751,734,500 coverage=ok
+P4      w5/0-5      1843200         0        0       1 pairs=97664,81280,80960,95872,45120 straddles=578,688,667,651,511 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4439        0       0 observed=10552 held=0
+S1      0>2          100000      4182        0       0 observed=9799 held=0
+S1      0>3          100000      4444        0       0 observed=10314 held=0
+S1      0>4          100000      1912        0       0 observed=4014 held=0
+S1      0>5          100000      2267        0       0 observed=4761 held=0
+S1      1>0          100000      4141        0       0 observed=9706 held=0
+S1      1>2          100000      4183        0       0 observed=9826 held=0
+S1      1>3          100000      4109        0       0 observed=9888 held=0
+S1      1>4          100000      1955        0       0 observed=4011 held=0
+S1      1>5          100000      2094        0       0 observed=4120 held=0
+S1      2>0          100000      4328        0       0 observed=9840 held=0
+S1      2>1          100000      4151        0       0 observed=9721 held=0
+S1      2>3          100000      3806        0       0 observed=9780 held=0
+S1      2>4          100000      2031        0       0 observed=4052 held=0
+S1      2>5          100000      2167        0       0 observed=4195 held=0
+S1      3>0          100000      4354        0       0 observed=9831 held=0
+S1      3>1          100000      4327        0       0 observed=9833 held=0
+S1      3>2          100000      4085        0       0 observed=9845 held=0
+S1      3>4          100000      1991        0       0 observed=4012 held=0
+S1      3>5          100000      2007        0       0 observed=4037 held=0
+S1      4>0          100000      2156        0       0 observed=4175 held=0
+S1      4>1          100000      1860        0       0 observed=4405 held=0
+S1      4>2          100000      3003        0       0 observed=4916 held=0
+S1      4>3          100000      1949        0       0 observed=4031 held=0
+S1      4>5          100000      4231        0       0 observed=10014 held=0
+S1      5>0          100000      1941        0       0 observed=4116 held=0
+S1      5>1          100000      2628        0       0 observed=4621 held=0
+S1      5>2          100000      2112        0       0 observed=4128 held=0
+S1      5>3          100000      2036        0       0 observed=4074 held=0
+S1      5>4          100000      4433        0       0 observed=9923 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       6
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         0        0       6
+S2      4>2           10000         0        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         1        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         1        0       2
+SENS cpus=0>1 S1=4439 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=4182 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4444 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=1912 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=2267 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=4141 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=4183 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4109 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=1955 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=2094 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=4328 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4151 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=3806 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=2031 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=2167 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4354 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=4327 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4085 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=1991 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=2007 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=2156 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=1860 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>2 S1=3003 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>3 S1=1949 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4231 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=5>0 S1=1941 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=2628 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2112 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=2036 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4433 S2=1 P2_sensitive=yes P3_sensitive=yes
+# S1 relaxed outcomes: 93322, S2 relaxed outcomes: 2 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 500 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2651 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 93322, timeouts 0; S2 relaxed outcomes: 2, timeouts 0 (not judged)
+  [ITER 5/10]  [PASS] test_litmus_patterns_pass (2671346 us)
+[INFO] test_coherency.c: 2676 ms
+[INFO] Task 'cpu_mhz' (id=1876) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1883) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1892) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1899) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=1906) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 5/10]  [PASS] test_busy_clocks_command_says_why (1350014 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 5/10]  [PASS] test_request_does_not_outlive_its_task (50308 us)
+  [ITER 5/10]  [PASS] test_net_init_live (31 us)
+  [ITER 5/10]  [PASS] test_net_send_returns_quickly (105 us)
+  [ITER 5/10]  [PASS] test_net_send_pool_exhaustion (189 us)
+  [ITER 5/10]  [PASS] test_net_burst_8_sends_async (98 us)
+  [ITER 6/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (67 us)
+  [ITER 6/10]  [PASS] test_sleep_zero_returns_immediately (31 us)
+  [ITER 6/10]  [PASS] test_sleep_ms_duration (50039 us)
+  [ITER 6/10]  [PASS] test_sleep_ms_short (7157 us)
+  [ITER 6/10]  [PASS] test_sleep_us_wakes_on_tick (1023 us)
+  [ITER 6/10]  [PASS] test_sleep_sequential (63852 us)
+# coherency litmus: cpus=0-5 scale=10 timeout=1000ms caller=cpu0 p4_target=500 p4_budget_ms=2000
+# self-test run: patterns=0xff inject=none (not a spec run)
+pattern cpus          iters forbidden timeouts      ms
+P1      0>1          100000         0        0       7 observed=293487 held=0
+P1      0>2          100000         0        0       4 observed=182652 held=0
+P1      0>3          100000         0        0       4 observed=181728 held=0
+P1      0>4          100000         0        0      17 observed=310495 held=0
+P1      0>5          100000         0        0      20 observed=375731 held=0
+P1      1>0          100000         0        0       7 observed=312768 held=0
+P1      1>2          100000         0        0       7 observed=320195 held=0
+P1      1>3          100000         0        0       7 observed=318044 held=0
+P1      1>4          100000         0        0      27 observed=488364 held=0
+P1      1>5          100000         0        0      26 observed=477942 held=0
+P1      2>0          100000         0        0       7 observed=306577 held=0
+P1      2>1          100000         0        0       7 observed=312302 held=0
+P1      2>3          100000         0        0       7 observed=302153 held=0
+P1      2>4          100000         0        0      27 observed=488484 held=0
+P1      2>5          100000         0        0      25 observed=462578 held=0
+P1      3>0          100000         0        0       7 observed=306739 held=0
+P1      3>1          100000         0        0       7 observed=317788 held=0
+P1      3>2          100000         0        0       7 observed=305264 held=0
+P1      3>4          100000         0        0      26 observed=473795 held=0
+P1      3>5          100000         0        0      20 observed=376951 held=0
+P1      4>0          100000         0        0      26 observed=488591 held=0
+P1      4>1          100000         0        0      27 observed=489246 held=0
+P1      4>2          100000         0        0      27 observed=487295 held=0
+P1      4>3          100000         0        0      26 observed=486973 held=0
+P1      4>5          100000         0        0       4 observed=184221 held=0
+P1      5>0          100000         0        0      26 observed=489212 held=0
+P1      5>1          100000         0        0      27 observed=488946 held=0
+P1      5>2          100000         0        0      26 observed=489054 held=0
+P1      5>3          100000         0        0      26 observed=487336 held=0
+P1      5>4          100000         0        0       7 observed=309506 held=0
+P2      0>1          100000         0        0       3 observed=118114 held=0
+P2      0>2          100000         0        0       3 observed=117655 held=0
+P2      0>3          100000         0        0       3 observed=116210 held=0
+P2      0>4          100000         0        0      13 observed=110197 held=0
+P2      0>5          100000         0        0      13 observed=116738 held=0
+P2      1>0          100000         0        0       3 observed=116900 held=0
+P2      1>2          100000         0        0       3 observed=117764 held=0
+P2      1>3          100000         0        0       3 observed=117349 held=0
+P2      1>4          100000         0        0      13 observed=116662 held=0
+P2      1>5          100000         0        0      13 observed=113777 held=0
+P2      2>0          100000         0        0       3 observed=116079 held=0
+P2      2>1          100000         0        0       3 observed=116084 held=0
+P2      2>3          100000         0        0       3 observed=118506 held=0
+P2      2>4          100000         0        0      13 observed=112685 held=0
+P2      2>5          100000         0        0      13 observed=120630 held=0
+P2      3>0          100000         0        0       3 observed=118536 held=0
+P2      3>1          100000         0        0       3 observed=117076 held=0
+P2      3>2          100000         0        0       3 observed=118061 held=0
+P2      3>4          100000         0        0      13 observed=105894 held=0
+P2      3>5          100000         0        0      13 observed=112431 held=0
+P2      4>0          100000         0        0      13 observed=123693 held=0
+P2      4>1          100000         0        0      13 observed=112652 held=0
+P2      4>2          100000         0        0      13 observed=107060 held=0
+P2      4>3          100000         0        0      13 observed=123126 held=0
+P2      4>5          100000         0        0       3 observed=115644 held=0
+P2      5>0          100000         0        0      13 observed=109796 held=0
+P2      5>1          100000         0        0      13 observed=137278 held=0
+P2      5>2          100000         0        0      13 observed=104583 held=0
+P2      5>3          100000         0        0      13 observed=104860 held=0
+P2      5>4          100000         0        0       3 observed=117078 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3842048         0        0       3 pairs=126208,71808,153536,227584,226240 straddles=743,504,885,1170,1160 coverage=ok
+P4      w1/0-5      2842624         0        0       2 pairs=130624,66624,118656,172544,171584 straddles=691,504,650,760,807 coverage=ok
+P4      w2/0-5      3022848         0        0       2 pairs=129920,73792,135040,184320,183808 straddles=682,507,788,869,805 coverage=ok
+P4      w3/0-5      3452928         0        0       2 pairs=144512,66624,110656,209344,208768 straddles=754,513,632,990,1009 coverage=ok
+P4      w4/0-5      2248704         0        0       1 pairs=111808,99392,98112,116672,48192 straddles=508,794,818,788,505 coverage=ok
+P4      w5/0-5      1765376         0        0       1 pairs=93632,77696,78528,92224,43072 straddles=594,671,577,615,509 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4441        0       0 observed=9770 held=0
+S1      0>2          100000      4249        0       0 observed=9888 held=0
+S1      0>3          100000      4343        0       0 observed=9844 held=0
+S1      0>4          100000      1896        0       0 observed=4061 held=0
+S1      0>5          100000      1985        0       0 observed=4259 held=0
+S1      1>0          100000      3865        0       0 observed=9640 held=0
+S1      1>2          100000      4323        0       0 observed=9818 held=0
+S1      1>3          100000      4351        0       0 observed=9752 held=0
+S1      1>4          100000      1779        0       0 observed=4800 held=0
+S1      1>5          100000      2036        0       0 observed=4096 held=0
+S1      2>0          100000      4283        0       0 observed=9809 held=0
+S1      2>1          100000      4316        0       0 observed=9779 held=0
+S1      2>3          100000      4323        0       0 observed=9853 held=0
+S1      2>4          100000      2022        0       0 observed=4037 held=0
+S1      2>5          100000      2242        0       0 observed=4254 held=0
+S1      3>0          100000      4294        0       0 observed=9788 held=0
+S1      3>1          100000      3990        0       0 observed=9926 held=0
+S1      3>2          100000      4522        0       0 observed=10009 held=0
+S1      3>4          100000      2118        0       0 observed=4138 held=0
+S1      3>5          100000      1981        0       0 observed=4190 held=0
+S1      4>0          100000      1922        0       0 observed=4271 held=0
+S1      4>1          100000      2408        0       0 observed=4431 held=0
+S1      4>2          100000      2319        0       0 observed=4335 held=0
+S1      4>3          100000      2110        0       0 observed=4147 held=0
+S1      4>5          100000      4664        0       0 observed=9919 held=0
+S1      5>0          100000      1924        0       0 observed=4386 held=0
+S1      5>1          100000      3180        0       0 observed=5079 held=0
+S1      5>2          100000      2733        0       0 observed=4702 held=0
+S1      5>3          100000      2499        0       0 observed=4478 held=0
+S1      5>4          100000      4421        0       0 observed=9766 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       5
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         1        0       6
+S2      4>2           10000         0        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         1        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         1        0       2
+SENS cpus=0>1 S1=4441 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=4249 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4343 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=1896 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=1985 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=3865 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=4323 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4351 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=1779 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=2036 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=4283 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4316 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=4323 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=2022 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=2242 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4294 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=3990 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4522 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=2118 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=1981 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=1922 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=2408 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=4>2 S1=2319 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>3 S1=2110 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4664 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=5>0 S1=1924 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=3180 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2733 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=2499 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4421 S2=1 P2_sensitive=yes P3_sensitive=yes
+# S1 relaxed outcomes: 95539, S2 relaxed outcomes: 3 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 504 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2616 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 95539, timeouts 0; S2 relaxed outcomes: 3, timeouts 0 (not judged)
+  [ITER 6/10]  [PASS] test_litmus_patterns_pass (2636452 us)
+[INFO] test_coherency.c: 2641 ms
+[INFO] Task 'cpu_mhz' (id=2258) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=2265) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=2274) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=2281) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=2288) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 6/10]  [PASS] test_busy_clocks_command_says_why (1490574 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 6/10]  [PASS] test_request_does_not_outlive_its_task (45989 us)
+  [ITER 6/10]  [PASS] test_net_init_live (32 us)
+  [ITER 6/10]  [PASS] test_net_send_returns_quickly (76 us)
+  [ITER 6/10]  [PASS] test_net_send_pool_exhaustion (188 us)
+  [ITER 6/10]  [PASS] test_net_burst_8_sends_async (99 us)
+  [ITER 7/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (67 us)
+  [ITER 7/10]  [PASS] test_sleep_zero_returns_immediately (31 us)
+  [ITER 7/10]  [PASS] test_sleep_ms_duration (58322 us)
+  [ITER 7/10]  [PASS] test_sleep_ms_short (8067 us)
+  [ITER 7/10]  [PASS] test_sleep_us_wakes_on_tick (1023 us)
+  [ITER 7/10]  [PASS] test_sleep_sequential (63591 us)
+# coherency litmus: cpus=0-5 scale=10 timeout=1000ms caller=cpu0 p4_target=500 p4_budget_ms=2000
+# self-test run: patterns=0xff inject=none (not a spec run)
+pattern cpus          iters forbidden timeouts      ms
+P1      0>1          100000         0        0       7 observed=298696 held=0
+P1      0>2          100000         0        0       6 observed=243032 held=0
+P1      0>3          100000         0        0       4 observed=181101 held=0
+P1      0>4          100000         0        0      20 observed=372936 held=0
+P1      0>5          100000         0        0      20 observed=373273 held=0
+P1      1>0          100000         0        0       7 observed=315764 held=0
+P1      1>2          100000         0        0       7 observed=315936 held=0
+P1      1>3          100000         0        0       4 observed=183944 held=0
+P1      1>4          100000         0        0      19 observed=356264 held=0
+P1      1>5          100000         0        0      26 observed=470843 held=0
+P1      2>0          100000         0        0       7 observed=317153 held=0
+P1      2>1          100000         0        0       7 observed=308133 held=0
+P1      2>3          100000         0        0       4 observed=184814 held=0
+P1      2>4          100000         0        0      19 observed=359058 held=0
+P1      2>5          100000         0        0      25 observed=477882 held=0
+P1      3>0          100000         0        0       7 observed=320754 held=0
+P1      3>1          100000         0        0       7 observed=316956 held=0
+P1      3>2          100000         0        0       4 observed=186342 held=0
+P1      3>4          100000         0        0      20 observed=377103 held=0
+P1      3>5          100000         0        0      26 observed=478627 held=0
+P1      4>0          100000         0        0      27 observed=490245 held=0
+P1      4>1          100000         0        0      26 observed=486016 held=0
+P1      4>2          100000         0        0      26 observed=484692 held=0
+P1      4>3          100000         0        0      26 observed=488091 held=0
+P1      4>5          100000         0        0       7 observed=304164 held=0
+P1      5>0          100000         0        0      27 observed=489930 held=0
+P1      5>1          100000         0        0      27 observed=488291 held=0
+P1      5>2          100000         0        0      27 observed=488952 held=0
+P1      5>3          100000         0        0      26 observed=489202 held=0
+P1      5>4          100000         0        0       7 observed=326762 held=0
+P2      0>1          100000         0        0       3 observed=118323 held=0
+P2      0>2          100000         0        0       3 observed=117202 held=0
+P2      0>3          100000         0        0       3 observed=118188 held=0
+P2      0>4          100000         0        0      13 observed=130604 held=0
+P2      0>5          100000         0        0      13 observed=139202 held=0
+P2      1>0          100000         0        0       3 observed=117477 held=0
+P2      1>2          100000         0        0       3 observed=115902 held=0
+P2      1>3          100000         0        0       3 observed=117745 held=0
+P2      1>4          100000         0        0      13 observed=109283 held=0
+P2      1>5          100000         0        0      13 observed=140328 held=0
+P2      2>0          100000         0        0       3 observed=118049 held=0
+P2      2>1          100000         0        0       3 observed=117038 held=0
+P2      2>3          100000         0        0       3 observed=116756 held=0
+P2      2>4          100000         0        0      13 observed=127761 held=0
+P2      2>5          100000         0        0      13 observed=115500 held=0
+P2      3>0          100000         0        0       3 observed=116672 held=0
+P2      3>1          100000         0        0       3 observed=116794 held=0
+P2      3>2          100000         0        0       3 observed=116886 held=0
+P2      3>4          100000         0        0      13 observed=104636 held=0
+P2      3>5          100000         0        0      13 observed=116588 held=0
+P2      4>0          100000         0        0      13 observed=108494 held=0
+P2      4>1          100000         0        0      13 observed=113480 held=0
+P2      4>2          100000         0        0      13 observed=108578 held=0
+P2      4>3          100000         0        0      13 observed=103608 held=0
+P2      4>5          100000         0        0       3 observed=118592 held=0
+P2      5>0          100000         0        0      13 observed=111302 held=0
+P2      5>1          100000         0        0      13 observed=109163 held=0
+P2      5>2          100000         0        0      13 observed=109584 held=0
+P2      5>3          100000         0        0      13 observed=112513 held=0
+P2      5>4          100000         0        0       3 observed=116976 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3723264         0        0       3 pairs=122240,68736,149440,220352,221056 straddles=689,505,816,1147,1078 coverage=ok
+P4      w1/0-5      2809856         0        0       2 pairs=126464,65600,115328,170176,170944 straddles=680,500,722,801,757 coverage=ok
+P4      w2/0-5      2719744         0        0       2 pairs=117056,66688,124224,164736,163968 straddles=639,504,668,827,826 coverage=ok
+P4      w3/0-5      3473408         0        0       2 pairs=142016,66624,110912,209856,208960 straddles=724,505,634,1002,1097 coverage=ok
+P4      w4/0-5      2076672         0        0       1 pairs=109696,92608,91968,109440,45184 straddles=774,723,784,753,509 coverage=ok
+P4      w5/0-5      1794048         0        0       1 pairs=94848,79936,80128,94336,42112 straddles=655,678,626,661,501 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4618        0       0 observed=9876 held=0
+S1      0>2          100000      4461        0       0 observed=9894 held=0
+S1      0>3          100000      4715        0       0 observed=9834 held=0
+S1      0>4          100000      1972        0       0 observed=4243 held=0
+S1      0>5          100000      1998        0       0 observed=4076 held=0
+S1      1>0          100000      4310        0       0 observed=9871 held=0
+S1      1>2          100000      4333        0       0 observed=9683 held=0
+S1      1>3          100000      4301        0       0 observed=9879 held=0
+S1      1>4          100000      2038        0       0 observed=4096 held=0
+S1      1>5          100000      2253        0       0 observed=4279 held=0
+S1      2>0          100000      4411        0       0 observed=9724 held=0
+S1      2>1          100000      4535        0       0 observed=9830 held=0
+S1      2>3          100000      4100        0       0 observed=10009 held=0
+S1      2>4          100000      2089        0       0 observed=4126 held=0
+S1      2>5          100000      2159        0       0 observed=4179 held=0
+S1      3>0          100000      4342        0       0 observed=9664 held=0
+S1      3>1          100000      4495        0       0 observed=9877 held=0
+S1      3>2          100000      4211        0       0 observed=9916 held=0
+S1      3>4          100000      2412        0       0 observed=4416 held=0
+S1      3>5          100000      2054        0       0 observed=4105 held=0
+S1      4>0          100000      1931        0       0 observed=4185 held=0
+S1      4>1          100000      3704        0       0 observed=5568 held=0
+S1      4>2          100000      2087        0       0 observed=4097 held=0
+S1      4>3          100000      2106        0       0 observed=4138 held=0
+S1      4>5          100000      4000        0       0 observed=9817 held=0
+S1      5>0          100000      2006        0       0 observed=4057 held=0
+S1      5>1          100000      2046        0       0 observed=4072 held=0
+S1      5>2          100000      2276        0       0 observed=4294 held=0
+S1      5>3          100000      2094        0       0 observed=4143 held=0
+S1      5>4          100000      4292        0       0 observed=9938 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       5
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         0        0       6
+S2      4>2           10000         0        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         1        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         1        0       2
+SENS cpus=0>1 S1=4618 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=4461 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4715 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=1972 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=1998 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=4310 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=4333 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4301 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=2038 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=2253 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=4411 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4535 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=4100 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=2089 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=2159 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4342 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=4495 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4211 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=2412 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=2054 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=1931 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=3704 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>2 S1=2087 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>3 S1=2106 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4000 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=5>0 S1=2006 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=2046 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2276 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=2094 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4292 S2=1 P2_sensitive=yes P3_sensitive=yes
+# S1 relaxed outcomes: 96349, S2 relaxed outcomes: 2 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 500 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2580 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 96349, timeouts 0; S2 relaxed outcomes: 2, timeouts 0 (not judged)
+  [ITER 7/10]  [PASS] test_litmus_patterns_pass (2600849 us)
+[INFO] test_coherency.c: 2606 ms
+[INFO] Task 'cpu_mhz' (id=2640) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=2647) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=2656) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=2663) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=2670) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 7/10]  [PASS] test_busy_clocks_command_says_why (1350017 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 7/10]  [PASS] test_request_does_not_outlive_its_task (41599 us)
+  [ITER 7/10]  [PASS] test_net_init_live (31 us)
+  [ITER 7/10]  [PASS] test_net_send_returns_quickly (111 us)
+  [ITER 7/10]  [PASS] test_net_send_pool_exhaustion (190 us)
+  [ITER 7/10]  [PASS] test_net_burst_8_sends_async (98 us)
+  [ITER 8/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (67 us)
+  [ITER 8/10]  [PASS] test_sleep_zero_returns_immediately (31 us)
+  [ITER 8/10]  [PASS] test_sleep_ms_duration (58448 us)
+  [ITER 8/10]  [PASS] test_sleep_ms_short (8066 us)
+  [ITER 8/10]  [PASS] test_sleep_us_wakes_on_tick (1023 us)
+  [ITER 8/10]  [PASS] test_sleep_sequential (63677 us)
+# coherency litmus: cpus=0-5 scale=10 timeout=1000ms caller=cpu0 p4_target=500 p4_budget_ms=2000
+# self-test run: patterns=0xff inject=none (not a spec run)
+pattern cpus          iters forbidden timeouts      ms
+P1      0>1          100000         0        0       7 observed=294415 held=0
+P1      0>2          100000         0        0       5 observed=220773 held=0
+P1      0>3          100000         0        0       5 observed=237046 held=0
+P1      0>4          100000         0        0      20 observed=373327 held=0
+P1      0>5          100000         0        0      20 observed=372506 held=0
+P1      1>0          100000         0        0       7 observed=311130 held=0
+P1      1>2          100000         0        0       4 observed=185538 held=0
+P1      1>3          100000         0        0       4 observed=183539 held=0
+P1      1>4          100000         0        0      19 observed=358879 held=0
+P1      1>5          100000         0        0      26 observed=471358 held=0
+P1      2>0          100000         0        0       7 observed=316537 held=0
+P1      2>1          100000         0        0       7 observed=324719 held=0
+P1      2>3          100000         0        0       7 observed=298980 held=0
+P1      2>4          100000         0        0      19 observed=359447 held=0
+P1      2>5          100000         0        0      26 observed=470992 held=0
+P1      3>0          100000         0        0       7 observed=321366 held=0
+P1      3>1          100000         0        0       4 observed=202624 held=0
+P1      3>2          100000         0        0       8 observed=334919 held=0
+P1      3>4          100000         0        0      17 observed=314562 held=0
+P1      3>5          100000         0        0      20 observed=378413 held=0
+P1      4>0          100000         0        0      27 observed=490555 held=0
+P1      4>1          100000         0        0      26 observed=477401 held=0
+P1      4>2          100000         0        0      27 observed=488839 held=0
+P1      4>3          100000         0        0      27 observed=489581 held=0
+P1      4>5          100000         0        0       4 observed=182603 held=0
+P1      5>0          100000         0        0      27 observed=489517 held=0
+P1      5>1          100000         0        0      26 observed=484756 held=0
+P1      5>2          100000         0        0      26 observed=486400 held=0
+P1      5>3          100000         0        0      26 observed=489276 held=0
+P1      5>4          100000         0        0       7 observed=319726 held=0
+P2      0>1          100000         0        0       3 observed=117095 held=0
+P2      0>2          100000         0        0       3 observed=117430 held=0
+P2      0>3          100000         0        0       3 observed=116298 held=0
+P2      0>4          100000         0        0      13 observed=119603 held=0
+P2      0>5          100000         0        0      13 observed=131633 held=0
+P2      1>0          100000         0        0       3 observed=117763 held=0
+P2      1>2          100000         0        0       3 observed=117971 held=0
+P2      1>3          100000         0        0       3 observed=117473 held=0
+P2      1>4          100000         0        0      13 observed=106252 held=0
+P2      1>5          100000         0        0      13 observed=124689 held=0
+P2      2>0          100000         0        0       3 observed=117386 held=0
+P2      2>1          100000         0        0       3 observed=118580 held=0
+P2      2>3          100000         0        0       3 observed=116619 held=0
+P2      2>4          100000         0        0      13 observed=106357 held=0
+P2      2>5          100000         0        0      13 observed=110309 held=0
+P2      3>0          100000         0        0       3 observed=119069 held=0
+P2      3>1          100000         0        0       3 observed=117401 held=0
+P2      3>2          100000         0        0       3 observed=118657 held=0
+P2      3>4          100000         0        0      13 observed=102428 held=0
+P2      3>5          100000         0        0      13 observed=119627 held=0
+P2      4>0          100000         0        0      13 observed=111291 held=0
+P2      4>1          100000         0        0      13 observed=105668 held=0
+P2      4>2          100000         0        0      13 observed=115724 held=0
+P2      4>3          100000         0        0      13 observed=159736 held=0
+P2      4>5          100000         0        0       3 observed=116687 held=0
+P2      5>0          100000         0        0      13 observed=123478 held=0
+P2      5>1          100000         0        0      13 observed=105637 held=0
+P2      5>2          100000         0        0      13 observed=105122 held=0
+P2      5>3          100000         0        0      13 observed=127768 held=0
+P2      5>4          100000         0        0       3 observed=116418 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3698688         0        0       3 pairs=119872,66624,146816,223104,220672 straddles=730,503,806,1096,1138 coverage=ok
+P4      w1/0-5      2744320         0        0       2 pairs=125056,62528,114752,166720,166016 straddles=722,506,636,751,799 coverage=ok
+P4      w2/0-5      2826240         0        0       2 pairs=122560,67648,125248,174592,173760 straddles=706,503,765,816,788 coverage=ok
+P4      w3/0-5      3485696         0        0       2 pairs=143808,65600,109696,208576,210048 straddles=739,503,588,1053,1003 coverage=ok
+P4      w4/0-5      2125824         0        0       1 pairs=115712,95296,96448,113024,46464 straddles=748,775,740,801,503 coverage=ok
+P4      w5/0-5      1896448         0        0       1 pairs=99776,82688,85376,99456,45120 straddles=688,668,667,701,504 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4392        0       0 observed=9886 held=0
+S1      0>2          100000      4120        0       0 observed=10008 held=0
+S1      0>3          100000      4168        0       0 observed=9946 held=0
+S1      0>4          100000      2008        0       0 observed=4140 held=0
+S1      0>5          100000      1807        0       0 observed=4485 held=0
+S1      1>0          100000      4293        0       0 observed=9772 held=0
+S1      1>2          100000      3937        0       0 observed=9886 held=0
+S1      1>3          100000      4306        0       0 observed=9957 held=0
+S1      1>4          100000      4291        0       0 observed=6124 held=0
+S1      1>5          100000      1997        0       0 observed=4067 held=0
+S1      2>0          100000      4238        0       0 observed=9888 held=0
+S1      2>1          100000      4360        0       0 observed=9774 held=0
+S1      2>3          100000      4443        0       0 observed=9876 held=0
+S1      2>4          100000      2030        0       0 observed=4066 held=0
+S1      2>5          100000      2198        0       0 observed=4175 held=0
+S1      3>0          100000      4421        0       0 observed=9816 held=0
+S1      3>1          100000      4689        0       0 observed=9949 held=0
+S1      3>2          100000      4450        0       0 observed=9837 held=0
+S1      3>4          100000      2028        0       0 observed=4055 held=0
+S1      3>5          100000      2003        0       0 observed=4057 held=0
+S1      4>0          100000      2183        0       0 observed=4253 held=0
+S1      4>1          100000      1930        0       0 observed=3964 held=0
+S1      4>2          100000      2179        0       0 observed=4204 held=0
+S1      4>3          100000      2015        0       0 observed=3974 held=0
+S1      4>5          100000      4288        0       0 observed=10007 held=0
+S1      5>0          100000      1930        0       0 observed=4337 held=0
+S1      5>1          100000      2121        0       0 observed=4157 held=0
+S1      5>2          100000      2144        0       0 observed=4165 held=0
+S1      5>3          100000      2061        0       0 observed=4054 held=0
+S1      5>4          100000      4424        0       0 observed=9843 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       6
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         0        0       6
+S2      4>2           10000         0        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         0        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         1        0       2
+SENS cpus=0>1 S1=4392 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=4120 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4168 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=2008 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=1807 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=4293 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=3937 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4306 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=4291 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=1997 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=4238 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4360 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=4443 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=2030 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=2198 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4421 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=4689 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4450 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=2028 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=2003 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=2183 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=1930 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>2 S1=2179 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>3 S1=2015 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4288 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>0 S1=1930 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=2121 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2144 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=2061 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4424 S2=1 P2_sensitive=yes P3_sensitive=yes
+# S1 relaxed outcomes: 95454, S2 relaxed outcomes: 1 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 503 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2578 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 95454, timeouts 0; S2 relaxed outcomes: 1, timeouts 0 (not judged)
+  [ITER 8/10]  [PASS] test_litmus_patterns_pass (2598751 us)
+[INFO] test_coherency.c: 2604 ms
+[INFO] Task 'cpu_mhz' (id=3022) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3029) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3038) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3045) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3052) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 8/10]  [PASS] test_busy_clocks_command_says_why (1360723 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 8/10]  [PASS] test_request_does_not_outlive_its_task (42910 us)
+  [ITER 8/10]  [PASS] test_net_init_live (32 us)
+  [ITER 8/10]  [PASS] test_net_send_returns_quickly (96 us)
+  [ITER 8/10]  [PASS] test_net_send_pool_exhaustion (189 us)
+  [ITER 8/10]  [PASS] test_net_burst_8_sends_async (97 us)
+  [ITER 9/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (66 us)
+  [ITER 9/10]  [PASS] test_sleep_zero_returns_immediately (31 us)
+  [ITER 9/10]  [PASS] test_sleep_ms_duration (58685 us)
+  [ITER 9/10]  [PASS] test_sleep_ms_short (8067 us)
+  [ITER 9/10]  [PASS] test_sleep_us_wakes_on_tick (1023 us)
+  [ITER 9/10]  [PASS] test_sleep_sequential (63772 us)
+# coherency litmus: cpus=0-5 scale=10 timeout=1000ms caller=cpu0 p4_target=500 p4_budget_ms=2000
+# self-test run: patterns=0xff inject=none (not a spec run)
+pattern cpus          iters forbidden timeouts      ms
+P1      0>1          100000         0        0       6 observed=275187 held=0
+P1      0>2          100000         0        0       7 observed=300469 held=0
+P1      0>3          100000         0        0       4 observed=182578 held=0
+P1      0>4          100000         0        0      20 observed=373373 held=0
+P1      0>5          100000         0        0      20 observed=372141 held=0
+P1      1>0          100000         0        0       7 observed=316776 held=0
+P1      1>2          100000         0        0       7 observed=314233 held=0
+P1      1>3          100000         0        0       4 observed=184242 held=0
+P1      1>4          100000         0        0      19 observed=358640 held=0
+P1      1>5          100000         0        0      26 observed=480530 held=0
+P1      2>0          100000         0        0       7 observed=311435 held=0
+P1      2>1          100000         0        0       4 observed=187461 held=0
+P1      2>3          100000         0        0       4 observed=182462 held=0
+P1      2>4          100000         0        0      19 observed=356062 held=0
+P1      2>5          100000         0        0      25 observed=470386 held=0
+P1      3>0          100000         0        0       7 observed=320847 held=0
+P1      3>1          100000         0        0       4 observed=183384 held=0
+P1      3>2          100000         0        0       7 observed=311820 held=0
+P1      3>4          100000         0        0      17 observed=316751 held=0
+P1      3>5          100000         0        0      20 observed=376483 held=0
+P1      4>0          100000         0        0      22 observed=409871 held=0
+P1      4>1          100000         0        0      26 observed=484015 held=0
+P1      4>2          100000         0        0      26 observed=486076 held=0
+P1      4>3          100000         0        0      19 observed=359768 held=0
+P1      4>5          100000         0        0       7 observed=309528 held=0
+P1      5>0          100000         0        0      27 observed=490108 held=0
+P1      5>1          100000         0        0      26 observed=482915 held=0
+P1      5>2          100000         0        0      26 observed=485156 held=0
+P1      5>3          100000         0        0      26 observed=488135 held=0
+P1      5>4          100000         0        0       8 observed=320524 held=0
+P2      0>1          100000         0        0       3 observed=118638 held=0
+P2      0>2          100000         0        0       3 observed=116762 held=0
+P2      0>3          100000         0        0       3 observed=117064 held=0
+P2      0>4          100000         0        0      13 observed=118719 held=0
+P2      0>5          100000         0        0      13 observed=124711 held=0
+P2      1>0          100000         0        0       3 observed=117101 held=0
+P2      1>2          100000         0        0       3 observed=116258 held=0
+P2      1>3          100000         0        0       3 observed=118763 held=0
+P2      1>4          100000         0        0      13 observed=115179 held=0
+P2      1>5          100000         0        0      13 observed=116680 held=0
+P2      2>0          100000         0        0       3 observed=117508 held=0
+P2      2>1          100000         0        0       3 observed=116939 held=0
+P2      2>3          100000         0        0       3 observed=117202 held=0
+P2      2>4          100000         0        0      13 observed=122413 held=0
+P2      2>5          100000         0        0      13 observed=124920 held=0
+P2      3>0          100000         0        0       3 observed=116349 held=0
+P2      3>1          100000         0        0       3 observed=116775 held=0
+P2      3>2          100000         0        0       3 observed=116243 held=0
+P2      3>4          100000         0        0      13 observed=134921 held=0
+P2      3>5          100000         0        0      13 observed=115921 held=0
+P2      4>0          100000         0        0      13 observed=118586 held=0
+P2      4>1          100000         0        0      13 observed=112351 held=0
+P2      4>2          100000         0        0      13 observed=112312 held=0
+P2      4>3          100000         0        0      13 observed=114353 held=0
+P2      4>5          100000         0        0       3 observed=118294 held=0
+P2      5>0          100000         0        0      13 observed=132794 held=0
+P2      5>1          100000         0        0      13 observed=123020 held=0
+P2      5>2          100000         0        0      13 observed=111128 held=0
+P2      5>3          100000         0        0      13 observed=119182 held=0
+P2      5>4          100000         0        0       3 observed=118886 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3899392         0        0       3 pairs=128960,72832,155712,232000,232000 straddles=671,501,813,1122,1172 coverage=ok
+P4      w1/0-5      3244032         0        0       2 pairs=144640,76864,139072,196608,196544 straddles=771,507,728,929,886 coverage=ok
+P4      w2/0-5      2924544         0        0       2 pairs=129088,72768,132672,177728,175680 straddles=679,503,702,799,894 coverage=ok
+P4      w3/0-5      3411968         0        0       2 pairs=141504,66624,108416,204416,202944 straddles=695,500,609,964,1064 coverage=ok
+P4      w4/0-5      2224128         0        0       1 pairs=117376,98240,100288,116032,48192 straddles=801,763,734,798,513 coverage=ok
+P4      w5/0-5      1839104         0        0       1 pairs=95616,81344,81024,95872,45120 straddles=626,662,636,664,508 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4658        0       0 observed=9848 held=0
+S1      0>2          100000      4594        0       0 observed=9794 held=0
+S1      0>3          100000      4424        0       0 observed=9974 held=0
+S1      0>4          100000      1926        0       0 observed=4425 held=0
+S1      0>5          100000      2009        0       0 observed=4273 held=0
+S1      1>0          100000      4256        0       0 observed=9910 held=0
+S1      1>2          100000      4273        0       0 observed=9944 held=0
+S1      1>3          100000      4295        0       0 observed=9907 held=0
+S1      1>4          100000      1949        0       0 observed=4426 held=0
+S1      1>5          100000      2026        0       0 observed=4081 held=0
+S1      2>0          100000      4343        0       0 observed=9798 held=0
+S1      2>1          100000      4343        0       0 observed=9887 held=0
+S1      2>3          100000      4220        0       0 observed=9838 held=0
+S1      2>4          100000      2189        0       0 observed=4204 held=0
+S1      2>5          100000      2155        0       0 observed=4170 held=0
+S1      3>0          100000      4293        0       0 observed=9847 held=0
+S1      3>1          100000      4242        0       0 observed=9891 held=0
+S1      3>2          100000      4253        0       0 observed=9833 held=0
+S1      3>4          100000      2014        0       0 observed=4047 held=0
+S1      3>5          100000      2107        0       0 observed=4149 held=0
+S1      4>0          100000      1899        0       0 observed=4239 held=0
+S1      4>1          100000      2262        0       0 observed=4293 held=0
+S1      4>2          100000      2147        0       0 observed=4144 held=0
+S1      4>3          100000      2232        0       0 observed=4245 held=0
+S1      4>5          100000      4339        0       0 observed=9713 held=0
+S1      5>0          100000      2181        0       0 observed=4204 held=0
+S1      5>1          100000      3783        0       0 observed=5621 held=0
+S1      5>2          100000      2076        0       0 observed=4087 held=0
+S1      5>3          100000      2133        0       0 observed=4159 held=0
+S1      5>4          100000      4343        0       0 observed=9891 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       6
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         1        0       6
+S2      4>2           10000         0        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         1        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         1        0       2
+SENS cpus=0>1 S1=4658 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=4594 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4424 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=1926 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=2009 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=4256 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=4273 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4295 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=1949 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=2026 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=4343 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4343 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=4220 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=2189 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=2155 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4293 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=4242 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4253 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=2014 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=2107 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=1899 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=2262 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=4>2 S1=2147 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>3 S1=2232 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4339 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=5>0 S1=2181 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=3783 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2076 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=2133 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4343 S2=1 P2_sensitive=yes P3_sensitive=yes
+# S1 relaxed outcomes: 95964, S2 relaxed outcomes: 3 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 500 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2575 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 95964, timeouts 0; S2 relaxed outcomes: 3, timeouts 0 (not judged)
+  [ITER 9/10]  [PASS] test_litmus_patterns_pass (2595740 us)
+[INFO] test_coherency.c: 2601 ms
+[INFO] Task 'cpu_mhz' (id=3404) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3411) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3420) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3427) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3434) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 9/10]  [PASS] test_busy_clocks_command_says_why (1500554 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 9/10]  [PASS] test_request_does_not_outlive_its_task (38514 us)
+  [ITER 9/10]  [PASS] test_net_init_live (32 us)
+  [ITER 9/10]  [PASS] test_net_send_returns_quickly (90 us)
+  [ITER 9/10]  [PASS] test_net_send_pool_exhaustion (189 us)
+  [ITER 9/10]  [PASS] test_net_burst_8_sends_async (98 us)
+  [ITER 10/10]  [PASS] test_gic_resched_sgi_reaches_every_cpu (66 us)
+  [ITER 10/10]  [PASS] test_sleep_zero_returns_immediately (31 us)
+  [ITER 10/10]  [PASS] test_sleep_ms_duration (55984 us)
+  [ITER 10/10]  [PASS] test_sleep_ms_short (7979 us)
+  [ITER 10/10]  [PASS] test_sleep_us_wakes_on_tick (1023 us)
+  [ITER 10/10]  [PASS] test_sleep_sequential (63700 us)
+# coherency litmus: cpus=0-5 scale=10 timeout=1000ms caller=cpu0 p4_target=500 p4_budget_ms=2000
+# self-test run: patterns=0xff inject=none (not a spec run)
+pattern cpus          iters forbidden timeouts      ms
+P1      0>1          100000         0        0       7 observed=313594 held=0
+P1      0>2          100000         0        0       7 observed=309767 held=0
+P1      0>3          100000         0        0       4 observed=179778 held=0
+P1      0>4          100000         0        0      20 observed=377161 held=0
+P1      0>5          100000         0        0      20 observed=372882 held=0
+P1      1>0          100000         0        0       7 observed=313226 held=0
+P1      1>2          100000         0        0       7 observed=311768 held=0
+P1      1>3          100000         0        0       7 observed=309736 held=0
+P1      1>4          100000         0        0      26 observed=476594 held=0
+P1      1>5          100000         0        0      19 observed=351986 held=0
+P1      2>0          100000         0        0       7 observed=317193 held=0
+P1      2>1          100000         0        0       4 observed=182159 held=0
+P1      2>3          100000         0        0       4 observed=183395 held=0
+P1      2>4          100000         0        0      19 observed=354728 held=0
+P1      2>5          100000         0        0      26 observed=480965 held=0
+P1      3>0          100000         0        0       7 observed=322766 held=0
+P1      3>1          100000         0        0       8 observed=332986 held=0
+P1      3>2          100000         0        0       4 observed=187170 held=0
+P1      3>4          100000         0        0      26 observed=483594 held=0
+P1      3>5          100000         0        0      20 observed=376138 held=0
+P1      4>0          100000         0        0      27 observed=485751 held=0
+P1      4>1          100000         0        0      27 observed=489159 held=0
+P1      4>2          100000         0        0      27 observed=489272 held=0
+P1      4>3          100000         0        0      26 observed=487761 held=0
+P1      4>5          100000         0        0       7 observed=312209 held=0
+P1      5>0          100000         0        0      27 observed=492062 held=0
+P1      5>1          100000         0        0      26 observed=490132 held=0
+P1      5>2          100000         0        0      26 observed=485534 held=0
+P1      5>3          100000         0        0      26 observed=489714 held=0
+P1      5>4          100000         0        0       8 observed=330642 held=0
+P2      0>1          100000         0        0       3 observed=117286 held=0
+P2      0>2          100000         0        0       3 observed=116933 held=0
+P2      0>3          100000         0        0       3 observed=119012 held=0
+P2      0>4          100000         0        0      13 observed=152005 held=0
+P2      0>5          100000         0        0      13 observed=109218 held=0
+P2      1>0          100000         0        0       3 observed=118517 held=0
+P2      1>2          100000         0        0       3 observed=117306 held=0
+P2      1>3          100000         0        0       3 observed=115310 held=0
+P2      1>4          100000         0        0      13 observed=115524 held=0
+P2      1>5          100000         0        0      13 observed=104793 held=0
+P2      2>0          100000         0        0       3 observed=116791 held=0
+P2      2>1          100000         0        0       3 observed=117855 held=0
+P2      2>3          100000         0        0       3 observed=116163 held=0
+P2      2>4          100000         0        0      13 observed=112875 held=0
+P2      2>5          100000         0        0      13 observed=149956 held=0
+P2      3>0          100000         0        0       3 observed=118263 held=0
+P2      3>1          100000         0        0       3 observed=118148 held=0
+P2      3>2          100000         0        0       3 observed=119167 held=0
+P2      3>4          100000         0        0      13 observed=108640 held=0
+P2      3>5          100000         0        0      13 observed=123550 held=0
+P2      4>0          100000         0        0      13 observed=118106 held=0
+P2      4>1          100000         0        0      13 observed=113768 held=0
+P2      4>2          100000         0        0      13 observed=106690 held=0
+P2      4>3          100000         0        0      13 observed=113334 held=0
+P2      4>5          100000         0        0       3 observed=115241 held=0
+P2      5>0          100000         0        0      13 observed=115360 held=0
+P2      5>1          100000         0        0      13 observed=102704 held=0
+P2      5>2          100000         0        0      13 observed=136606 held=0
+P2      5>3          100000         0        0      13 observed=120698 held=0
+P2      5>4          100000         0        0       3 observed=116255 held=0
+P3      0>1           10000         0        0       2
+P3      0>2           10000         0        0       2
+P3      0>3           10000         0        0       2
+P3      0>4           10000         0        0       6
+P3      0>5           10000         0        0       6
+P3      1>0           10000         0        0       2
+P3      1>2           10000         0        0       2
+P3      1>3           10000         0        0       2
+P3      1>4           10000         0        0       6
+P3      1>5           10000         0        0       6
+P3      2>0           10000         0        0       2
+P3      2>1           10000         0        0       2
+P3      2>3           10000         0        0       2
+P3      2>4           10000         0        0       6
+P3      2>5           10000         0        0       6
+P3      3>0           10000         0        0       2
+P3      3>1           10000         0        0       2
+P3      3>2           10000         0        0       2
+P3      3>4           10000         0        0       6
+P3      3>5           10000         0        0       6
+P3      4>0           10000         0        0       6
+P3      4>1           10000         0        0       6
+P3      4>2           10000         0        0       6
+P3      4>3           10000         0        0       6
+P3      4>5           10000         0        0       2
+P3      5>0           10000         0        0       6
+P3      5>1           10000         0        0       6
+P3      5>2           10000         0        0       6
+P3      5>3           10000         0        0       6
+P3      5>4           10000         0        0       2
+P4      w0/0-5      3858432         0        0       3 pairs=124032,70784,157120,224320,225024 straddles=740,507,792,1091,1249 coverage=ok
+P4      w1/0-5      3088384         0        0       2 pairs=140992,70720,129984,187520,187456 straddles=694,503,711,850,957 coverage=ok
+P4      w2/0-5      2871296         0        0       2 pairs=122944,69696,129088,172160,173312 straddles=699,504,677,768,797 coverage=ok
+P4      w3/0-5      3633152         0        0       3 pairs=153344,70784,116928,215680,219008 straddles=755,511,609,1099,1074 coverage=ok
+P4      w4/0-5      2146304         0        0       1 pairs=113088,95232,96768,112128,47168 straddles=759,760,758,757,507 coverage=ok
+P4      w5/0-5      1916928         0        0       1 pairs=99776,84864,85120,100800,47168 straddles=677,685,676,652,505 coverage=ok
+P5      0>1           10000         0        0       1
+P5      0>2           10000         0        0       1
+P5      0>3           10000         0        0       1
+P5      0>4           10000         0        0       5
+P5      0>5           10000         0        0       5
+P5      1>0           10000         0        0       1
+P5      1>2           10000         0        0       1
+P5      1>3           10000         0        0       1
+P5      1>4           10000         0        0       5
+P5      1>5           10000         0        0       5
+P5      2>0           10000         0        0       1
+P5      2>1           10000         0        0       1
+P5      2>3           10000         0        0       1
+P5      2>4           10000         0        0       5
+P5      2>5           10000         0        0       5
+P5      3>0           10000         0        0       1
+P5      3>1           10000         0        0       1
+P5      3>2           10000         0        0       1
+P5      3>4           10000         0        0       5
+P5      3>5           10000         0        0       5
+P5      4>0           10000         0        0       5
+P5      4>1           10000         0        0       5
+P5      4>2           10000         0        0       5
+P5      4>3           10000         0        0       5
+P5      4>5           10000         0        0       1
+P5      5>0           10000         0        0       5
+P5      5>1           10000         0        0       5
+P5      5>2           10000         0        0       5
+P5      5>3           10000         0        0       5
+P5      5>4           10000         0        0       1
+P6      0-5          100000         0        0      34
+S1      0>1          100000      4513        0       0 observed=9925 held=0
+S1      0>2          100000      4435        0       0 observed=9947 held=0
+S1      0>3          100000      4509        0       0 observed=9937 held=0
+S1      0>4          100000      1915        0       0 observed=4953 held=0
+S1      0>5          100000      1962        0       0 observed=4066 held=0
+S1      1>0          100000      4382        0       0 observed=9885 held=0
+S1      1>2          100000      4524        0       0 observed=9868 held=0
+S1      1>3          100000      4343        0       0 observed=9830 held=0
+S1      1>4          100000      2019        0       0 observed=4071 held=0
+S1      1>5          100000      2200        0       0 observed=4224 held=0
+S1      2>0          100000      3895        0       0 observed=9828 held=0
+S1      2>1          100000      4527        0       0 observed=9951 held=0
+S1      2>3          100000      4383        0       0 observed=9816 held=0
+S1      2>4          100000      2006        0       0 observed=4062 held=0
+S1      2>5          100000      2127        0       0 observed=4165 held=0
+S1      3>0          100000      4299        0       0 observed=9869 held=0
+S1      3>1          100000      4237        0       0 observed=9810 held=0
+S1      3>2          100000      4453        0       0 observed=9892 held=0
+S1      3>4          100000      3174        0       0 observed=5116 held=0
+S1      3>5          100000      2051        0       0 observed=4093 held=0
+S1      4>0          100000      1911        0       0 observed=4263 held=0
+S1      4>1          100000      2203        0       0 observed=4214 held=0
+S1      4>2          100000      2262        0       0 observed=4275 held=0
+S1      4>3          100000      2584        0       0 observed=4562 held=0
+S1      4>5          100000      4415        0       0 observed=9883 held=0
+S1      5>0          100000      1956        0       0 observed=4303 held=0
+S1      5>1          100000      1954        0       0 observed=4077 held=0
+S1      5>2          100000      2127        0       0 observed=4143 held=0
+S1      5>3          100000      2818        0       0 observed=4765 held=0
+S1      5>4          100000      4248        0       0 observed=9880 held=0
+S2      0>1           10000         0        0       2
+S2      0>2           10000         0        0       2
+S2      0>3           10000         0        0       2
+S2      0>4           10000         0        0       5
+S2      0>5           10000         0        0       6
+S2      1>0           10000         0        0       2
+S2      1>2           10000         0        0       2
+S2      1>3           10000         0        0       2
+S2      1>4           10000         0        0       6
+S2      1>5           10000         0        0       6
+S2      2>0           10000         0        0       2
+S2      2>1           10000         0        0       2
+S2      2>3           10000         0        0       2
+S2      2>4           10000         0        0       6
+S2      2>5           10000         0        0       6
+S2      3>0           10000         0        0       2
+S2      3>1           10000         0        0       2
+S2      3>2           10000         0        0       2
+S2      3>4           10000         0        0       6
+S2      3>5           10000         0        0       6
+S2      4>0           10000         0        0       6
+S2      4>1           10000         0        0       6
+S2      4>2           10000         1        0       6
+S2      4>3           10000         0        0       6
+S2      4>5           10000         0        0       2
+S2      5>0           10000         0        0       6
+S2      5>1           10000         0        0       6
+S2      5>2           10000         0        0       6
+S2      5>3           10000         0        0       6
+S2      5>4           10000         1        0       2
+SENS cpus=0>1 S1=4513 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>2 S1=4435 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>3 S1=4509 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>4 S1=1915 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=0>5 S1=1962 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>0 S1=4382 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>2 S1=4524 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>3 S1=4343 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>4 S1=2019 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=1>5 S1=2200 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>0 S1=3895 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>1 S1=4527 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>3 S1=4383 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>4 S1=2006 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=2>5 S1=2127 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>0 S1=4299 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>1 S1=4237 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>2 S1=4453 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>4 S1=3174 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=3>5 S1=2051 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>0 S1=1911 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>1 S1=2203 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>2 S1=2262 S2=1 P2_sensitive=yes P3_sensitive=yes
+SENS cpus=4>3 S1=2584 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=4>5 S1=4415 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>0 S1=1956 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>1 S1=1954 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>2 S1=2127 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>3 S1=2818 S2=0 P2_sensitive=yes P3_sensitive=no
+SENS cpus=5>4 S1=4248 S2=1 P2_sensitive=yes P3_sensitive=yes
+# S1 relaxed outcomes: 96432, S2 relaxed outcomes: 2 (reported, not judged)
+# MP weak rows (a reader observed nothing, or the row was held): 0
+# MP held rows (the writer waited for the reader before index n): 0, judged weak (counted above)
+# P4 weak rows: 0, fewest straddles of any reader: 503 (target 500)
+coherency: PASS
+[INFO] coherency litmus scale 10: 187 rows in 2610 ms
+[INFO] coherency litmus: MP held rows 0 of 90 (weak on this build)
+[INFO] coherency S1 relaxed outcomes: 96432, timeouts 0; S2 relaxed outcomes: 2, timeouts 0 (not judged)
+  [ITER 10/10]  [PASS] test_litmus_patterns_pass (2630480 us)
+[INFO] test_coherency.c: 2635 ms
+[INFO] Task 'cpu_mhz' (id=3786) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3793) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3802) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=3809) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'clocks_cmd' (id=3808) exiting
+[INFO] Task 'cpu_mhz' (id=3816) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+  [ITER 10/10]  [PASS] test_busy_clocks_command_says_why (1350339 us)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  prompt-kill kill in a reused slot: session busy 0, next prompt rc 0 (3 tokens), heap 40408 -> 40408 bytes, registry lock free
+  [ITER 10/10]  [PASS] test_request_does_not_outlive_its_task (39791 us)
+  [ITER 10/10]  [PASS] test_net_init_live (31 us)
+  [ITER 10/10]  [PASS] test_net_send_returns_quickly (86 us)
+  [ITER 10/10]  [PASS] test_net_send_pool_exhaustion (190 us)
+  [ITER 10/10]  [PASS] test_net_burst_8_sends_async (100 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_sleep_zero_returns_immediately: runs=10 passed=10 failed=0 ignored=0 us min=31 avg=31 max=32
+[FILTER] [PASS] test_sleep_ms_duration: runs=10 passed=10 failed=0 ignored=0 us min=50039 avg=53822 max=58685
+[FILTER] [PASS] test_sleep_ms_short: runs=10 passed=10 failed=0 ignored=0 us min=6727 avg=7741 max=8067
+[FILTER] [PASS] test_sleep_us_wakes_on_tick: runs=10 passed=10 failed=0 ignored=0 us min=1022 avg=1023 max=1024
+[FILTER] [PASS] test_sleep_sequential: runs=10 passed=10 failed=0 ignored=0 us min=63228 avg=64165 max=69304
+[FILTER] [PASS] test_gic_resched_sgi_reaches_every_cpu: runs=10 passed=10 failed=0 ignored=0 us min=66 avg=68 max=77
+[FILTER] [PASS] test_net_init_live: runs=10 passed=10 failed=0 ignored=0 us min=31 avg=361667 max=3616388
+[FILTER] [PASS] test_net_send_returns_quickly: runs=10 passed=10 failed=0 ignored=0 us min=76 avg=779 max=6958
+[FILTER] [PASS] test_net_send_pool_exhaustion: runs=10 passed=10 failed=0 ignored=0 us min=186 avg=189 max=192
+[FILTER] [PASS] test_net_burst_8_sends_async: runs=10 passed=10 failed=0 ignored=0 us min=97 avg=98 max=100
+[FILTER] [PASS] test_busy_clocks_command_says_why: runs=10 passed=10 failed=0 ignored=0 us min=1350014 avg=1396441 max=1500673
+[FILTER] [PASS] test_litmus_patterns_pass: runs=10 passed=10 failed=0 ignored=0 us min=2591114 avg=2618365 max=2671346
+[FILTER] [PASS] test_request_does_not_outlive_its_task: runs=10 passed=10 failed=0 ignored=0 us min=38514 avg=46333 max=54701
+
+[PDW] end of run: checks resume=20346 exit=20346 first-run=3789 first-exit=3789 owner=104208 early-ret=128266
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/14877 exit=0/14877 first-run=0/58 first-exit=0/58 owner=0/39032 early-ret=0/83592
+[PDW]   cpu1: resume=0/1464 exit=0/1464 first-run=0/789 first-exit=0/789 owner=0/13860 early-ret=0/9181
+[PDW]   cpu2: resume=0/950 exit=0/950 first-run=0/735 first-exit=0/735 owner=0/12726 early-ret=0/8496
+[PDW]   cpu3: resume=0/1159 exit=0/1159 first-run=0/741 first-exit=0/741 owner=0/13156 early-ret=0/9030
+[PDW]   cpu4: resume=0/955 exit=0/955 first-run=0/728 first-exit=0/728 owner=0/12720 early-ret=0/8995
+[PDW]   cpu5: resume=0/941 exit=0/941 first-run=0/738 first-exit=0/738 owner=0/12714 early-ret=0/8972
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!
+[INFO] Task 'main' (id=7) exiting

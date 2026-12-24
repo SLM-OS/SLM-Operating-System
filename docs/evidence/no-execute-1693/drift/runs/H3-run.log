@@ -1,0 +1,2172 @@
+>>> 2026-12-24T07:05:00.231Z kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224013140, sha d146e32f5)
+staged image:   none
+active kernel:  kernel_2712.img (8698720 bytes)
+slmos> 
+>>> 2026-12-24T07:05:00.307Z slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu cpu
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+slmos> 
+>>> 2026-12-24T07:05:00.324Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=0  tokens_in=0  tokens_out=0
+  ttft     : 0 ms
+  prefill  : 0 tokens, 0 ms, 0.0 tok/s
+  decode   : 0 tokens, 0 ms total, 0.0 tok/s
+  stop     : none
+  kv_used  : 0 / 4096
+  peak mem : 0 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 0 tokens timed
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:00.404Z thermal
+thermal
+SoC temperature: 38.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=0 restores=0 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:00.425Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:05.006Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=870 ms  decode=69.166 tok/s  total=4556 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:05.035Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 870 ms
+  prefill  : 64 tokens, 862 ms, 74.1 tok/s
+  decode   : 256 tokens, 3686 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.26 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.51 ms  2.52 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.42 ms  1.40 ms
+    matmul-mlp    90  CPU         7.53 ms  7.55 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.31 ms  2.31 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:05.045Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:05.134Z thermal
+thermal
+SoC temperature: 43.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 1 cold t=10 before=38.3 after=43.3 decode=3686 raw=3686 over=+0 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.40 matmul-mlp=7.55 lm_head=2.31
+>>> 2026-12-24T07:05:05.205Z thermal
+thermal
+SoC temperature: 42.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=1 restores=1 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:05.224Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:09.900Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=972 ms  decode=69.148 tok/s  total=4660 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:09.915Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 972 ms
+  prefill  : 64 tokens, 965 ms, 66.3 tok/s
+  decode   : 256 tokens, 3687 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.31 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.51 ms  2.52 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.48 ms  1.41 ms
+    matmul-mlp    90  CPU         7.52 ms  7.87 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.02 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.31 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:09.925Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:10.005Z thermal
+thermal
+SoC temperature: 43.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=2 restores=2 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 2 cold t=15 before=42.2 after=43.3 decode=3688 raw=3688 over=+1 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.87 lm_head=2.31
+>>> 2026-12-24T07:05:10.085Z thermal
+thermal
+SoC temperature: 42.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=2 restores=2 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:10.105Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:14.785Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=972 ms  decode=69.149 tok/s  total=4660 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:14.795Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 972 ms
+  prefill  : 64 tokens, 965 ms, 66.3 tok/s
+  decode   : 256 tokens, 3687 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.24 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.51 ms  2.52 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.41 ms  1.41 ms
+    matmul-mlp    90  CPU         7.52 ms  7.87 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.02 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.32 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:14.805Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:14.895Z thermal
+thermal
+SoC temperature: 43.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=3 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 3 cold t=20 before=42.7 after=43.8 decode=3688 raw=3688 over=+0 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.87 lm_head=2.32
+>>> 2026-12-24T07:05:14.915Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:16.445Z thermal
+thermal
+SoC temperature: 44.9 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=4 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:16.775Z thermal
+thermal
+SoC temperature: 44.9 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=4 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:17.110Z thermal
+thermal
+SoC temperature: 45.5 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=4 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:17.441Z thermal
+thermal
+SoC temperature: 44.9 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=4 restores=3 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WATCH fast t=24 (C, MHz measured) [('44.9', '2400.0'), ('44.9', '2400.0'), ('45.5', '2400.0'), ('44.9', '2400.0')]
+>>> 2026-12-24T07:05:19.635Z thermal
+thermal
+SoC temperature: 44.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=4 restores=4 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:19.655Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:24.336Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=973 ms  decode=69.166 tok/s  total=4660 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:24.346Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 973 ms
+  prefill  : 64 tokens, 966 ms, 66.2 tok/s
+  decode   : 256 tokens, 3686 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.27 ms, last 32 avg 15.17 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.52 ms  2.52 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.43 ms  1.41 ms
+    matmul-mlp    90  CPU         7.52 ms  7.87 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.31 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:24.365Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:24.446Z thermal
+thermal
+SoC temperature: 44.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=5 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 4 warming t=29 before=44.4 after=44.9 decode=3687 raw=3687 over=-1 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.87 lm_head=2.31
+>>> 2026-12-24T07:05:24.525Z thermal
+thermal
+SoC temperature: 43.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=5 restores=5 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:24.545Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:29.220Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=972 ms  decode=69.143 tok/s  total=4660 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:29.236Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 972 ms
+  prefill  : 64 tokens, 965 ms, 66.3 tok/s
+  decode   : 256 tokens, 3687 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.25 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.52 ms  2.52 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.41 ms  1.41 ms
+    matmul-mlp    90  CPU         7.51 ms  7.87 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.32 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:29.246Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:29.280Z thermal
+thermal
+SoC temperature: 45.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=6 restores=6 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 5 warming t=34 before=43.8 after=45.5 decode=3688 raw=3688 over=+0 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.87 lm_head=2.32
+>>> 2026-12-24T07:05:29.356Z thermal
+thermal
+SoC temperature: 45.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=6 restores=6 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:29.425Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:34.116Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=972 ms  decode=69.150 tok/s  total=4660 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:34.126Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 972 ms
+  prefill  : 64 tokens, 965 ms, 66.2 tok/s
+  decode   : 256 tokens, 3687 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.26 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.51 ms  2.84 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.43 ms  1.41 ms
+    matmul-mlp    90  CPU         7.52 ms  7.55 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.32 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:34.196Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:34.266Z thermal
+thermal
+SoC temperature: 44.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 6 warming t=39 before=45.5 after=44.4 decode=3688 raw=3688 over=+0 rmsnorm=0.20 matmul-attn=2.84 rope=0.02 gqa=1.41 matmul-mlp=7.55 lm_head=2.32
+>>> 2026-12-24T07:05:34.346Z thermal
+thermal
+SoC temperature: 45.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=7 restores=7 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:34.366Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:38.936Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=866 ms  decode=69.126 tok/s  total=4555 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:38.946Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 866 ms
+  prefill  : 64 tokens, 856 ms, 74.7 tok/s
+  decode   : 256 tokens, 3688 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.28 ms, last 32 avg 15.19 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.52 ms  2.51 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.45 ms  1.41 ms
+    matmul-mlp    90  CPU         7.51 ms  7.53 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.31 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:38.956Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:39.026Z thermal
+thermal
+SoC temperature: 48.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=8 restores=8 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 7 warming t=44 before=45.5 after=48.2 decode=3689 raw=3689 over=+1 rmsnorm=0.20 matmul-attn=2.51 rope=0.02 gqa=1.41 matmul-mlp=7.53 lm_head=2.31
+>>> 2026-12-24T07:05:39.106Z thermal
+thermal
+SoC temperature: 47.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=8 restores=8 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:39.126Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:43.746Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=866 ms  decode=68.462 tok/s  total=4591 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:43.766Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 866 ms
+  prefill  : 64 tokens, 856 ms, 74.7 tok/s
+  decode   : 256 tokens, 3724 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.62 ms, last 32 avg 15.32 ms = 65.2 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.53 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.47 ms  1.42 ms
+    matmul-mlp    90  CPU         7.59 ms  7.59 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.54 ms  2.34 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:43.776Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:43.846Z thermal
+thermal
+SoC temperature: 47.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=9 restores=9 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 8 warming t=49 before=47.1 after=47.7 decode=3725 raw=3725 over=+37 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.42 matmul-mlp=7.59 lm_head=2.34
+>>> 2026-12-24T07:05:43.926Z thermal
+thermal
+SoC temperature: 45.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=9 restores=9 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:43.946Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:48.677Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.434 tok/s  total=4704 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:48.706Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.25 ms, last 32 avg 15.35 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.47 ms  1.42 ms
+    matmul-mlp    90  CPU         8.40 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:48.736Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:48.816Z thermal
+thermal
+SoC temperature: 46.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=10 restores=10 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 9 warming t=54 before=45.5 after=46.6 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.42 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:05:48.896Z thermal
+thermal
+SoC temperature: 47.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=10 restores=10 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:48.926Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:53.667Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=977 ms  decode=68.451 tok/s  total=4703 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:53.697Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 977 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3725 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.23 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.56 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.45 ms  1.43 ms
+    matmul-mlp    90  CPU         8.39 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:53.726Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:53.806Z thermal
+thermal
+SoC temperature: 47.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=11 restores=11 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 10 warming t=59 before=47.7 after=47.1 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:05:53.886Z thermal
+thermal
+SoC temperature: 47.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=11 restores=11 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:05:53.916Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:05:58.647Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.401 tok/s  total=4706 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:05:58.677Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3727 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.23 ms, last 32 avg 15.35 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.54 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.44 ms  1.75 ms
+    matmul-mlp    90  CPU         8.41 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.34 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:05:58.747Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:05:58.827Z thermal
+thermal
+SoC temperature: 46.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=12 restores=12 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 11 warming t=64 before=47.1 after=46.6 decode=3728 raw=3728 over=+40 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.75 matmul-mlp=7.60 lm_head=2.35
+slow in a row 4
+>>> 2026-12-24T07:05:58.857Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:00.389Z thermal
+thermal
+SoC temperature: 49.3 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=13 restores=12 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:00.717Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=13 restores=12 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:01.052Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=13 restores=12 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:01.372Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=13 restores=12 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WATCH slow t=68 (C, MHz measured) [('49.3', '2400.0'), ('49.9', '2400.0'), ('49.9', '2400.0'), ('49.9', '2400.0')]
+>>> 2026-12-24T07:06:03.617Z thermal
+thermal
+SoC temperature: 48.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=13 restores=13 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:03.647Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:08.274Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=875 ms  decode=68.410 tok/s  total=4602 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:08.287Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 875 ms
+  prefill  : 64 tokens, 864 ms, 74.0 tok/s
+  decode   : 256 tokens, 3727 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.25 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         3.35 ms  2.54 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.46 ms  1.43 ms
+    matmul-mlp    90  CPU         7.61 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:08.297Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:08.377Z thermal
+thermal
+SoC temperature: 48.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=14 restores=14 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 12 slow t=73 before=48.2 after=48.8 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.43 matmul-mlp=7.60 lm_head=2.35
+>>> 2026-12-24T07:06:08.457Z thermal
+thermal
+SoC temperature: 47.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=14 restores=14 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:08.487Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:13.227Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.436 tok/s  total=4704 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:13.257Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.25 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         3.36 ms  2.86 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.45 ms  1.42 ms
+    matmul-mlp    90  CPU         7.61 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:13.327Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:13.407Z thermal
+thermal
+SoC temperature: 48.2 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=15 restores=15 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 13 long t=78 before=47.7 after=48.2 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.86 rope=0.02 gqa=1.42 matmul-mlp=7.60 lm_head=2.35
+>>> 2026-12-24T07:06:13.487Z thermal
+thermal
+SoC temperature: 47.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=15 restores=15 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:13.517Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:18.258Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.437 tok/s  total=4704 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:18.288Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.23 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.54 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         3.24 ms  1.43 ms
+    matmul-mlp    90  CPU         7.61 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:18.367Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:18.447Z thermal
+thermal
+SoC temperature: 49.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=16 restores=16 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 14 long t=83 before=47.1 after=49.3 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:06:18.528Z thermal
+thermal
+SoC temperature: 47.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=16 restores=16 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:18.557Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:23.288Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.446 tok/s  total=4703 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:23.298Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3725 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.25 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.86 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         3.28 ms  1.43 ms
+    matmul-mlp    90  CPU         7.59 ms  7.59 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:23.368Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:23.448Z thermal
+thermal
+SoC temperature: 48.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=17 restores=17 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 15 long t=88 before=47.1 after=48.8 decode=3725 raw=3725 over=+37 rmsnorm=0.20 matmul-attn=2.86 rope=0.02 gqa=1.43 matmul-mlp=7.59 lm_head=2.35
+>>> 2026-12-24T07:06:23.528Z thermal
+thermal
+SoC temperature: 48.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=17 restores=17 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:23.558Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:28.288Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.436 tok/s  total=4704 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:28.298Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.23 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         3.26 ms  1.43 ms
+    matmul-mlp    90  CPU         7.59 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.36 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:28.318Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:28.388Z thermal
+thermal
+SoC temperature: 49.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=18 restores=18 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 16 long t=93 before=48.8 after=49.3 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:06:28.468Z thermal
+thermal
+SoC temperature: 48.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=18 restores=18 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:28.498Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:33.125Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=875 ms  decode=68.429 tok/s  total=4602 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:33.138Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 875 ms
+  prefill  : 64 tokens, 864 ms, 73.9 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.21 ms, last 32 avg 15.33 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.52 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.47 ms  1.43 ms
+    matmul-mlp    90  CPU         8.38 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.36 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:33.148Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:33.228Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=19 restores=19 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 17 long t=98 before=48.8 after=49.9 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.60 lm_head=2.35
+>>> 2026-12-24T07:06:33.308Z thermal
+thermal
+SoC temperature: 49.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=19 restores=19 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:33.338Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:38.079Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=979 ms  decode=68.407 tok/s  total=4706 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:38.108Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 979 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3727 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.43 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.86 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.46 ms  1.42 ms
+    matmul-mlp    90  CPU         7.61 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:38.138Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:38.228Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=20 restores=20 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 18 long t=103 before=49.3 after=49.9 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.86 rope=0.02 gqa=1.42 matmul-mlp=7.60 lm_head=2.35
+>>> 2026-12-24T07:06:38.308Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=20 restores=20 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:38.338Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:43.069Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.435 tok/s  total=4704 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:43.079Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.26 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         3.29 ms  1.43 ms
+    matmul-mlp    90  CPU         7.60 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:43.099Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:43.168Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=21 restores=21 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 19 long t=108 before=49.9 after=49.9 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:06:43.248Z thermal
+thermal
+SoC temperature: 50.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=21 restores=21 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:43.278Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:48.019Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.448 tok/s  total=4703 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:48.049Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3725 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.25 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.21 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         3.26 ms  1.75 ms
+    matmul-mlp    90  CPU         7.61 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.36 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:48.079Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:48.159Z thermal
+thermal
+SoC temperature: 49.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=22 restores=22 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 20 long t=113 before=50.4 after=49.3 decode=3725 raw=3725 over=+37 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.75 matmul-mlp=7.60 lm_head=2.35
+>>> 2026-12-24T07:06:48.239Z thermal
+thermal
+SoC temperature: 49.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=22 restores=22 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:48.269Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:53.009Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.405 tok/s  total=4705 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:53.039Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3727 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.23 ms, last 32 avg 15.33 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.52 ms
+    matmul-attn  120  CPU         2.53 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         3.26 ms  1.43 ms
+    matmul-mlp    90  CPU         7.60 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:53.069Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:53.149Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=23 restores=23 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 21 long t=118 before=49.3 after=49.9 decode=3727 raw=3727 over=+39 rmsnorm=0.52 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.60 lm_head=2.35
+>>> 2026-12-24T07:06:53.229Z thermal
+thermal
+SoC temperature: 48.8 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=23 restores=23 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:53.259Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:06:57.999Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.443 tok/s  total=4703 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:06:58.029Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3725 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.21 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.53 ms  2.54 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         3.25 ms  1.43 ms
+    matmul-mlp    90  CPU         7.59 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:06:58.059Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:06:58.139Z thermal
+thermal
+SoC temperature: 51.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=24 restores=24 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 22 long t=123 before=48.8 after=51.0 decode=3725 raw=3725 over=+37 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:06:58.219Z thermal
+thermal
+SoC temperature: 51.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=24 restores=24 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:06:58.249Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:07:02.880Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=875 ms  decode=68.427 tok/s  total=4602 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:07:02.890Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 875 ms
+  prefill  : 64 tokens, 864 ms, 73.9 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.13 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.42 ms  1.43 ms
+    matmul-mlp    90  CPU         8.32 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:07:02.909Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:07:02.979Z thermal
+thermal
+SoC temperature: 51.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=25 restores=25 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 23 long t=128 before=51.0 after=51.0 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.60 lm_head=2.35
+>>> 2026-12-24T07:07:03.059Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=25 restores=25 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:07:03.089Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:07:07.716Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=875 ms  decode=68.424 tok/s  total=4602 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:07:07.730Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 875 ms
+  prefill  : 64 tokens, 864 ms, 74.0 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.17 ms, last 32 avg 15.33 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.53 ms  2.54 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.44 ms  1.42 ms
+    matmul-mlp    90  CPU         8.36 ms  7.60 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.36 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:07:07.740Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:07:07.820Z thermal
+thermal
+SoC temperature: 52.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=26 restores=26 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 24 long t=133 before=49.9 after=52.6 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.42 matmul-mlp=7.60 lm_head=2.35
+>>> 2026-12-24T07:07:07.899Z thermal
+thermal
+SoC temperature: 51.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=26 restores=26 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:07:07.929Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:07:12.670Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=977 ms  decode=68.444 tok/s  total=4703 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:07:12.700Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 977 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3725 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.22 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.53 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.46 ms  1.42 ms
+    matmul-mlp    90  CPU         8.39 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:07:12.730Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:07:12.810Z thermal
+thermal
+SoC temperature: 52.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=27 restores=27 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 25 long t=138 before=51.5 after=52.1 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.42 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:07:12.890Z thermal
+thermal
+SoC temperature: 49.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=27 restores=27 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:07:12.920Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:07:17.650Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.411 tok/s  total=4705 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:07:17.660Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3727 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.23 ms, last 32 avg 15.33 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.54 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.44 ms  1.42 ms
+    matmul-mlp    90  CPU         8.41 ms  7.93 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:07:17.680Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:07:17.710Z thermal
+thermal
+SoC temperature: 51.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=28 restores=28 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 26 long t=142 before=49.9 after=51.5 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.42 matmul-mlp=7.93 lm_head=2.35
+>>> 2026-12-24T07:07:17.780Z thermal
+thermal
+SoC temperature: 52.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=28 restores=28 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:07:17.810Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:07:22.540Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=978 ms  decode=68.431 tok/s  total=4704 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:07:22.570Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 978 ms
+  prefill  : 64 tokens, 967 ms, 66.1 tok/s
+  decode   : 256 tokens, 3726 ms total, 68.4 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.26 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.54 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.48 ms  1.43 ms
+    matmul-mlp    90  CPU         8.40 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:07:22.600Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:07:22.680Z thermal
+thermal
+SoC temperature: 51.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=29 restores=29 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 27 long t=147 before=52.6 after=51.5 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:08:22.707Z thermal
+thermal
+SoC temperature: 41.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=29 restores=29 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:08:22.722Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:08:27.446Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=974 ms  decode=68.394 tok/s  total=4703 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:08:27.476Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 974 ms
+  prefill  : 64 tokens, 963 ms, 66.4 tok/s
+  decode   : 256 tokens, 3728 ms total, 68.3 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.44 ms, last 32 avg 15.34 ms = 65.1 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.53 ms  2.53 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.48 ms  1.43 ms
+    matmul-mlp    90  CPU         7.60 ms  7.92 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.35 ms  2.35 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:08:27.505Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:08:27.593Z thermal
+thermal
+SoC temperature: 46.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=30 restores=30 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 28 idle60 t=212 before=41.6 after=46.0 decode=3729 raw=3729 over=+41 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+>>> 2026-12-24T07:11:27.614Z thermal
+thermal
+SoC temperature: 38.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=30 restores=30 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:11:27.629Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:11:32.200Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=866 ms  decode=69.133 tok/s  total=4555 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:11:32.210Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 866 ms
+  prefill  : 64 tokens, 856 ms, 74.7 tok/s
+  decode   : 256 tokens, 3688 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.27 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.52 ms  2.51 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.43 ms  1.42 ms
+    matmul-mlp    90  CPU         7.53 ms  7.53 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.31 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:11:32.220Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:11:32.290Z thermal
+thermal
+SoC temperature: 43.3 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=31 restores=31 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 29 idle180 t=397 before=38.3 after=43.3 decode=3689 raw=3689 over=+1 rmsnorm=0.20 matmul-attn=2.51 rope=0.02 gqa=1.42 matmul-mlp=7.53 lm_head=2.31
+>>> 2026-12-24T07:11:32.370Z thermal
+thermal
+SoC temperature: 42.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=31 restores=31 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:11:32.390Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:11:36.960Z @prompt:scripts/bench/prompts/p1.txt:256
+slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
+Virtual memory is a feature of operating systems that allows a program to give itself a private address space. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+
+When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+Here's how it works:
+
+1. When a program accesses a page in the kernel, it is mapped into a page table. The page table contains the address of each page of memory that the program is currently using.
+2. However, when the program accesses a page in the kernel, it is not mapped into the page table. Instead, it is mapped into a page that is not currently resident in physical memory.
+
+When a program accesses a page in the kernel, it is mapped into a page that is not currently resident in physical memory. This is because
+[slm] ttft=866 ms  decode=69.142 tok/s  total=4554 ms tokens=256 bytes=1161 stop=max
+slmos> 
+>>> 2026-12-24T07:11:36.970Z slm stats 0 --profile on
+slm stats 0 --profile on
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 866 ms
+  prefill  : 64 tokens, 856 ms, 74.7 tok/s
+  decode   : 256 tokens, 3688 ms total, 69.1 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 15.25 ms, last 32 avg 15.19 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.51 ms  2.52 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.43 ms  1.41 ms
+    matmul-mlp    90  CPU         7.52 ms  7.53 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.31 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+>>> 2026-12-24T07:11:36.980Z poke
+poke
+Command returned error: -1
+slmos> 
+>>> 2026-12-24T07:11:37.050Z thermal
+thermal
+SoC temperature: 44.4 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=32 restores=32 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+REQ 30 idle180 t=402 before=42.7 after=44.4 decode=3688 raw=3688 over=+0 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.53 lm_head=2.31
+>>> 2026-12-24T07:11:37.080Z slm reset 0
+slm reset 0
+Reset session 0
+slmos> 
+>>> 2026-12-24T07:11:38.610Z thermal
+thermal
+SoC temperature: 47.7 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=33 restores=32 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:11:38.940Z thermal
+thermal
+SoC temperature: 46.0 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=33 restores=32 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:11:39.272Z thermal
+thermal
+SoC temperature: 46.0 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=33 restores=32 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+>>> 2026-12-24T07:11:39.607Z thermal
+thermal
+SoC temperature: 46.6 C
+ARM clock:       2400.0 MHz set, 2400.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: raised, 1 prompt(s), goes back to 1500.0 MHz
+                 raises=33 restores=32 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+WATCH fast again t=407 (C, MHz measured) [('47.7', '2400.0'), ('46.0', '2400.0'), ('46.0', '2400.0'), ('46.6', '2400.0')]
+texts 1
+>>> 2026-12-24T07:11:41.840Z slm stats 0 --profile
+slm stats 0 --profile
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 969 ms
+  prefill  : 64 tokens, 958 ms, 66.7 tok/s
+  decode   : 256 tokens, 3737 ms total, 68.2 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.09 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.53 ms  2.51 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.42 ms  1.49 ms
+    matmul-mlp    90  CPU         7.52 ms  7.88 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.34 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+slm stats 0 --profile
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 969 ms
+  prefill  : 64 tokens, 958 ms, 66.7 tok/s
+  decode   : 256 tokens, 3737 ms total, 68.2 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.09 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.53 ms  2.51 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.42 ms  1.49 ms
+    matmul-mlp    90  CPU         7.52 ms  7.88 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.34 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+done

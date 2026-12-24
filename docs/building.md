@@ -221,13 +221,14 @@ Any other CMake option is passed with
 | `AI_SCHED` | OFF | ON | ON | OFF | AI scheduler policies (MLP, PPO) with compiled-in weights |
 | `AI_WEIGHTS` | synthetic | synthetic | synthetic | synthetic | `real` for the fine-tuned scheduler weights (only with `AI_SCHED=ON`) |
 | `WORK_STEALING` | OFF | ON | ON | ON | Per-CPU work stealing |
-| `SECONDARY_PREEMPT` | OFF | ON | ON | OFF | Timer preemption on every CPU through the ELR trampoline |
+| `SECONDARY_PREEMPT` | OFF | ON | ON | OFF | Timer preemption on every CPU through the ELR trampoline; on QEMU an opt-in for tests (#1673) |
 | `JETSON_HW_TICK` | – | – | ON | – | Jetson per-CPU hardware timer; needs the patched BL31. `OFF` for stock-BL31 boards (cooperative fallback) |
 | `SETWAY_INVAL` | – | ON | ON | – | Post-MMU set/way invalidate on secondary CPUs (#1193) |
 | `LOCKDEP` | OFF | OFF | OFF | OFF | Lockdep-lite and the Rust lock checks; test kernels default to ON ([`lockdep.md`](lockdep.md)) |
 | `DISABLE_EVICTION` | OFF | OFF | OFF | OFF | Compile the eviction framework out |
 | `EVICTION_MODELS` | OFF | OFF | OFF | OFF | Trained XGBoost and MLP eviction weights; run `scripts/import_eviction_weights.sh` first ([`eviction.md`](eviction.md)) |
 | `EVICTION_DEFAULT_POLICY` | lru | lru | lru | lru | Compiled-in default eviction policy |
+| `WEIGHT_PAGER` | OFF | OFF | OFF | OFF | `slm pager`: SLM weights paged through the 2 MB weight pool, for measuring eviction policies; test kernels default to ON ([`eviction.md`](eviction.md#slm-weight-pager-1534)) |
 | `EMBED_DEMO_SCRIPTS` | ON | ON | ON | ON | Embed `scripts/*.lua` into `/mnt/files` |
 | `NET_SSHD` | OFF | OFF | OFF | – | SSH daemon (vendored wolfSSH 1.4.18 and wolfCrypt, port 2222); not built for x86-64 |
 | `NET_SSHD_AUTOSTART` | OFF | ON | ON | – | Start sshd at boot (only with `NET_SSHD=ON`); it refuses every login until a console `adduser` |
@@ -340,6 +341,7 @@ five kinds of job:
 | `build` (one job per cell) | Builds every platform's default kernel, test kernel, production kernel with `LOCKDEP=ON PD_WITNESS=ON` (`debug-checks`, #1701) and the wide configuration `make check-braces` configures, the x86-64 kexec and bzImage variants, and every build option flipped from its platform default one at a time; nothing runs. Cells come from `scripts/ci/build_matrix.py`. | **Yes**: a failed build fails the cell's job, except for the cells allowed to fail (below); compiler warnings fail nothing |
 | `summary` | Lists each cell's result and new warnings. Fails if any cell that is not allowed to fail failed or left no result (cancelled, timed out, artifact missing), or if the `build` job as a whole did not succeed, because a re-run can still see an earlier attempt's results (#1619); an allowed cell that times out does not count | **Yes** |
 | `qemu-test-default`, `qemu-test-NET_SSHD=ON`, `qemu-test-steal-races`, `qemu-test-board-config` | `make test` on QEMU ARM64 (the default job includes the runtime host tests; the `NET_SSHD=ON` and board-config jobs pass `RUNTIME_TEST=OFF`; `STEAL_RACES=ON` the forced-window race tests; board-config the suite with `AI_SCHED=ON WORK_STEALING=ON`, the scheduler options both boards ship, #1702), with `TEST_TIMEOUT=600`, through `scripts/ci/make_test_quarantine.sh` | **Yes**: any failing test fails the job |
+| `qemu-test-el0-preempt` | The EL0 preemption tests alone on QEMU ARM64 with `SECONDARY_PREEMPT=ON`, the boards' preemption path (#1673), through the same script, then a check that the kernel has that path | **Yes**: any failing test fails the job |
 | `qemu-test-X86_64` | `make test PLATFORM=X86_64` on QEMU x86-64 (#1616): the test kernel from a GRUB ISO, `make test-x86-memmap` first, with `TEST_TIMEOUT=600`, through the same script | **Yes**: any failing test fails the job |
 | `test-sched-wake-QEMU_VIRT`, `test-sched-wake-X86_64` | `make test-sched-wake` for the platform (#1396, `docs/testing.md` "Cross-CPU Wake Tests") | **Yes** |
 | `host-test` | `make -k host-unit-tests` with the host `gcc` and `clang-tidy` (without the ARM toolchain or QEMU; `-k` runs every test so each failure shows) | **Yes** |

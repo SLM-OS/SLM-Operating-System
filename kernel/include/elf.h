@@ -1,15 +1,10 @@
 /*
  * elf.h - ELF64 loader for SLM-OS
  *
- * Minimal ELF64 parser and loader for ARM64 executables.
- * Supports loading PT_LOAD segments into kernel address space.
+ * ELF64 header check and the loader for ARM64 user-mode (EL0) programs.
+ * Programs are not loaded into the kernel's address space.
  *
- * Usage:
- *   struct elf_info info;
- *   int ret = elf_load(buffer, size, &info);
- *   if (ret == 0) {
- *       // Create task with info.entry as entry point
- *   }
+ * Usage: task_create_user_elf() (task.h), which calls elf_load_user().
  */
 
 #ifndef ELF_H
@@ -80,23 +75,6 @@ typedef struct {
 /* Maximum number of loadable segments */
 #define ELF_MAX_SEGMENTS    8
 
-/* Loaded segment information */
-struct elf_segment {
-    uint64_t    vaddr;          /* Virtual address */
-    uint64_t    size;           /* Size in memory */
-    uint32_t    flags;          /* PF_R | PF_W | PF_X */
-    void       *data;           /* Allocated memory */
-};
-
-/* ELF load result */
-struct elf_info {
-    uint64_t            entry;          /* Entry point address */
-    uint64_t            load_base;      /* Base address of loaded image */
-    uint64_t            load_size;      /* Total size of loaded image */
-    size_t              num_segments;   /* Number of loaded segments */
-    struct elf_segment  segments[ELF_MAX_SEGMENTS];
-};
-
 /* Error codes */
 #define ELF_OK                  0
 #define ELF_ERR_INVALID         (-1)   /* Not a valid ELF file */
@@ -105,10 +83,6 @@ struct elf_info {
 #define ELF_ERR_NOMEM           (-4)   /* Out of memory */
 #define ELF_ERR_SEGMENTS        (-5)   /* Too many segments */
 #define ELF_ERR_TRUNCATED       (-6)   /* File truncated */
-#define ELF_ERR_ARGV_TOO_LARGE  (-7)   /* argv strings exceed stack budget */
-
-/* Maximum number of argv entries supported by elf_create_task_with_args. */
-#define ELF_MAX_ARGV            16
 
 /*
  * Validate an ELF file without loading.
@@ -121,107 +95,13 @@ struct elf_info {
 int elf_validate(const void *buffer, size_t size);
 
 /*
- * Load an ELF file into memory.
- *
- * Allocates memory for all PT_LOAD segments, copies data, and zeros BSS.
- * The loaded segments share the kernel address space (no isolation).
- *
- * @buffer: Pointer to ELF file in memory
- * @size:   Size of buffer
- * @info:   Output structure for load information
- *
- * Returns: ELF_OK on success, error code otherwise.
- *          On success, info is populated with entry point and segment details.
- *          Caller is responsible for calling elf_unload() to free memory.
- */
-int elf_load(const void *buffer, size_t size, struct elf_info *info);
-
-/*
- * Unload a previously loaded ELF.
- *
- * Frees all memory allocated for segments.
- *
- * @info: Load information from elf_load()
- */
-void elf_unload(struct elf_info *info);
-
-/*
  * Get a human-readable error message.
  *
- * @err: Error code from elf_validate() or elf_load()
+ * @err: Error code from elf_validate() or elf_load_user()
  *
  * Returns: Static string describing the error.
  */
 const char *elf_strerror(int err);
-
-/* Forward declaration for task struct */
-struct task;
-
-/*
- * Create a kernel task from a loaded ELF.
- *
- * Creates a task that will execute the ELF's entry point. The task runs
- * in kernel space (no memory isolation). The ELF code can only use
- * kernel-provided functions via explicit FFI or must be self-contained.
- *
- * @info: Load information from elf_load()
- * @name: Task name (for debugging)
- *
- * Returns: Pointer to created task, or NULL on failure.
- *          The returned task is ready to be added to the scheduler.
- *          Caller retains ownership of info and must call elf_unload()
- *          after the task terminates.
- *
- * Note: Calls elf_create_task_with_args(info, name, 0, NULL).
- */
-struct task *elf_create_task(const struct elf_info *info, const char *name);
-
-/*
- * Create a kernel task from a loaded ELF with argc/argv support.
- *
- * Similar to elf_create_task, but passes argc and argv to the entry point.
- * The entry point signature should be: int main(int argc, char *argv[])
- *
- * @info: Load information from elf_load()
- * @name: Task name (for debugging)
- * @argc: Argument count
- * @argv: Argument vector (will be copied to task's stack)
- *
- * Returns: Pointer to created task, or NULL on failure.
- *          The returned task is ready to be added to the scheduler.
- *
- * Note: argv strings are copied to the task's stack, so the caller can
- *       free them after this function returns.
- */
-struct task *elf_create_task_with_args(const struct elf_info *info,
-                                        const char *name,
-                                        int argc, char *argv[]);
-
-/*
- * Copy argv strings into a bounded destination buffer, recording the
- * resulting pointers in arg_locations[]. This is the bounds-checked core
- * of elf_create_task_with_args's argv setup, extracted so it can be tested
- * without constructing a full ELF task.
- *
- * The function walks argv[0..argc-1], copying each string (including its
- * NUL terminator) into dst and recording the per-arg pointer in
- * arg_locations. It refuses to write past dst + dst_size; TOCTOU growth
- * of argv[i] between the caller's sizing pass and the copy is caught.
- *
- * @dst:           Destination buffer.
- * @dst_size:      Size of destination buffer in bytes.
- * @argc:          Number of arguments (must be 0..ELF_MAX_ARGV).
- * @argv:          Argument vector (each element NUL-terminated).
- * @arg_locations: Output array; arg_locations[i] receives a pointer into
- *                 dst for argv[i]'s copy. Must have room for argc entries.
- *
- * Returns: ELF_OK on success, ELF_ERR_ARGV_TOO_LARGE if the strings don't
- *          fit in dst, ELF_ERR_INVALID on NULL arguments or argc out of
- *          range.
- */
-int elf_copy_argv_strings(char *dst, size_t dst_size,
-                          int argc, char *const argv[],
-                          char *arg_locations[]);
 
 /*
  * Load a static ARM64 ELF into a per-task EL0 address space.

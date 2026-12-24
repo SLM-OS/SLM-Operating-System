@@ -1,0 +1,10 @@
+p1 sha 70a180864 uptime 0:00:07 25.7 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  default: 86.677 tok/s, ttft 817 ms, reference text; 35.6 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+  --threads 1: 44.400 tok/s, ttft 1457 ms, reference text; 33.9 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  --threads 2: 68.835 tok/s, ttft 975 ms, reference text; 37.2 C, word 0x0
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  --threads 4: 81.594 tok/s, ttft 811 ms, reference text; 40.5 C, word 0x0
+DONE

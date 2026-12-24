@@ -17,6 +17,24 @@ is restated against the
 because the GPU program became faster after this was written. Other Jetson GPU speeds
 and energies per token quoted here are still the ones published on 2026-12-22.
 
+**Note, 2026-12-23.** Two figures quoted below have changed with #1744, which raised a
+prompt step from 64 to up to 256 tokens. On Qwen2.5-1.5B the slowest normal step is
+longer than the 72 ms quoted: 120 ms at position 0, 128 ms on average over a
+2048-token prompt and about 138 ms (derived) for its last step. A session at a
+4096-token context takes 132 MB, not 118 MB (147 MB for Llama-3.2-1B)
+([measurements](../design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)).
+Decode, which stage 3's stop rule uses, has not changed.
+
+**Note, 2026-12-24.** The figures in `results.md` were measured again, at commit
+`429a2dac3`. Stage 3's base, given below for commit `2f58a9ae`, is therefore no longer
+the current one, as that stage's text provides for. Decode is within 0.1 % of it. The
+new energies per token are 0.440 J (Qwen) and 0.351 J (Llama), within 1 % of the earlier
+ones. The first token, listed below
+among the things where SLM-OS is behind, is now ahead of llama.cpp's at all 22 prompt
+lengths measured on Qwen and at 19 of 22 on Llama (two boots per side), and still behind on
+Llama at 66 and 80 tokens
+([results](../results.md#language-model-inference-against-linux-jetson)).
+
 ## Context
 
 The README's largest limit is "No isolation yet": models, the shell and drivers
@@ -34,12 +52,11 @@ boundary:
 1. **User pointers are not checked.** `validate_user_ptr()` rejects only NULL,
    zero length and wrap-around. A kernel address passes, and an unmapped address
    faults inside the kernel and stops the CPU.
-2. **An EL0 loop keeps its CPU on the boards.** On the default Pi 5 and Jetson
-   builds the tick only sets `reschedule_pending`; the switch happens in
-   `maybe_arm_resched_trampoline()`, which `el0_irq` does not call and which
-   accepts only an interrupted kernel context
-   (`kernel/arch/arm64/vectors.S`, `kernel/sched/preempt.c`). Only QEMU preempts
-   EL0.
+2. **An EL0 loop keeps its CPU on the boards.** Closed in stage 1 (#1673): on
+   the default Pi 5 and Jetson builds `el0_irq` and `el0_fiq` now call
+   `preempt_el0_irq_exit()`, which switches tasks when the tick has set
+   `reschedule_pending` (`kernel/arch/arm64/vectors.S`,
+   `kernel/sched/preempt.c`). When this ADR was written only QEMU preempted EL0.
 3. **Authority is ambient.** `SYS_SEND` publishes to any topic, `SYS_INFER`
    passes user pointers to the engine, `SYS_LOG` writes to the console, and
    `SYS_MMAP` limits one call to 64 MB but not the total.
@@ -623,7 +640,9 @@ Other inputs:
   [#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258) (ADR 0014).
 - Claims are bounded: until stage 5 a bug in lwIP, telnet or SSH parsing is still a
   kernel bug, and kernel memory stays writable and executable at once, which makes any
-  kernel bug easier to exploit. Making it write-xor-execute is separate work under #29.
+  kernel bug easier to exploit. Making it write-xor-execute is separate work, now under
+  way as #1693: memory outside the kernel image is no longer executable, and the image
+  itself (text read-only, data not executable) is that issue's second part.
 - Each process costs memory: a 256 KB kernel stack per task and its page tables; 3.4
   has the budget for model processes, and limits them to four at a time.
 - A conversation can end without the user asking: a session idle for five minutes loses

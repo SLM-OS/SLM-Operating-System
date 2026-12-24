@@ -1,0 +1,21 @@
+REQ 1 A t=10 before=37.8 after=43.3 decode=3687 raw=3687 over=+0
+REQ 2 A t=15 before=42.2 after=44.4 decode=3687 raw=3687 over=+0
+REQ 3 A t=20 before=43.8 after=46.0 decode=3687 raw=3687 over=+0
+REQ 4 A t=24 before=44.4 after=44.9 decode=3687 raw=3687 over=+0
+REQ 5 A t=29 before=45.5 after=46.0 decode=3687 raw=3687 over=+0
+REQ 6 A t=34 before=44.4 after=47.7 decode=3722 raw=3722 over=+35
+REQ 7 A t=39 before=46.0 after=47.1 decode=3725 raw=3725 over=+38
+REQ 8 A t=44 before=46.0 after=48.8 decode=3726 raw=3726 over=+39
+REQ 9 A t=49 before=46.6 after=49.9 decode=3725 raw=3725 over=+38
+REQ 10 A t=53 before=47.7 after=48.2 decode=3724 raw=3724 over=+37
+A ends: slow in a row 5
+REQ 11 B t=118 before=39.4 after=44.9 decode=3688 raw=3688 over=+1
+REQ 12 B t=183 before=38.9 after=43.8 decode=3695 raw=3998 over=+8
+B ends: fast in a row 2
+REQ 13 C t=188 before=42.7 after=45.5 decode=3692 raw=3894 over=+5
+REQ 14 C t=193 before=44.9 after=46.0 decode=3693 raw=3794 over=+6
+REQ 15 C t=198 before=44.9 after=46.0 decode=3702 raw=3702 over=+15
+REQ 16 C t=203 before=45.5 after=46.0 decode=3724 raw=4027 over=+37
+REQ 17 C t=208 before=47.1 after=46.6 decode=3727 raw=3727 over=+40
+C ends: slow in a row 3; texts 1
+done

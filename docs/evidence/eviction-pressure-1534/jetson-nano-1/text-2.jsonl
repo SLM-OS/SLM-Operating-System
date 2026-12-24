@@ -1,0 +1,126 @@
+{"cycle": "2", "arm": "fit-lru", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "fit-lru", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "switch-lru", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "switch-lfu", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "switch-first_candidate", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "over-lru", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "over-lru", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "over-lru", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "over-lru", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "over-lru", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "over-lru", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "over-lru", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "over-lru", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "over-lru", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "over-lru", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "over-lru", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "over-lru", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "over-lfu", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "over-first_candidate", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "resident", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "resident", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "resident", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "resident", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "resident", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "resident", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "resident", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "resident", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "resident", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "resident", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "resident", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "resident", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}
+{"cycle": "2", "arm": "resident", "req": 0, "tenant": "qwen", "text": "A suitable name for a small robot that waters plants could be \"SproutBot.\" \n\nSproutBot is a name that conveys the idea of growth and nurturing, which is\n"}
+{"cycle": "2", "arm": "resident", "req": 1, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used\n"}
+{"cycle": "2", "arm": "resident", "req": 2, "tenant": "qwen", "text": "Computers use hexadecimal numbers because they are a convenient and efficient way to represent binary numbers. Here\n"}
+{"cycle": "2", "arm": "resident", "req": 3, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well. I\n"}
+{"cycle": "2", "arm": "resident", "req": 4, "tenant": "qwen", "text": "Binary search is a very efficient algorithm used to find a specific value in\n"}
+{"cycle": "2", "arm": "resident", "req": 5, "tenant": "smol", "text": "A page table is a data structure used to represent the structure of a computer's address space. It is used to store the locations of all the pages of a program's address\n"}
+{"cycle": "2", "arm": "resident", "req": 6, "tenant": "smol", "text": "Imagine you have a list of numbers, and you want to find\n"}
+{"cycle": "2", "arm": "resident", "req": 7, "tenant": "llama", "text": "Here are four uses for a single-board computer at home:\n\n1. **Home Automation**: You can use a single-board computer to control and automate various devices in your home, such\n"}
+{"cycle": "2", "arm": "resident", "req": 8, "tenant": "qwen", "text": "Dear [Colleague's Name],\n\nI hope this message finds you well\n"}
+{"cycle": "2", "arm": "resident", "req": 9, "tenant": "qwen", "text": "1. Home automation: A single-board computer can be used to control and monitor various home devices such as lights, ther\n"}
+{"cycle": "2", "arm": "resident", "req": 10, "tenant": "qwen", "text": "A cache line is a small amount of memory that is used to store frequently accessed data. It is a small block of memory that is used to store data that is likely to be accessed again\n"}
+{"cycle": "2", "arm": "resident", "req": 11, "tenant": "qwen", "text": "A page table is a data structure used in computer systems to map virtual addresses to physical addresses,\n"}

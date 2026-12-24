@@ -65,6 +65,11 @@ SLM_SASS = {
     # #1166: the prefill matmuls, slm_mm_*_hmma_bs's arguments.
     "slm_mm_q4k_hmma_ahead": MM,
     "slm_mm_q6k_hmma_bs16": MM,
+    # #1744: the matmuls of prompt steps of 2 rows and up, or 9 and up for N > 2048.
+    "slm_mm_q4k_hmma_pf8": MM,
+    "slm_mm_q4k_hmma_pf16": MM,
+    "slm_mm_q6k_hmma_pf8": MM,
+    "slm_mm_q6k_hmma_pf16": MM,
 }
 
 

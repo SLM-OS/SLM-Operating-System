@@ -1,0 +1,55 @@
+Connection to 192.168.4.5 2323 port [tcp/*] succeeded!
+'kernel status': 178 B, 0.0 s, prompt
+'clocks fixed': 672 B, 0.0 s, prompt
+'clocks': 666 B, 0.1 s, prompt
+'slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf': 300 B, 0.4 s, prompt
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos>
+{'model': 'qwen', 'kind': 'text', 'ctx': 4096, 'case': 100, 'want': 70, 'arena_mb': 132, 'n': 70, 'ttft': 63, 'gpu_ms': 55.53, 'steps': 1, 'decode': 62.653, 'tokens': 31, 'stop': 'max', 'text': 'The document provides an overview of the system as it stands on main in November 2026, detailing the components and their connections. It includes a', 'batch': 256}
+{'model': 'qwen', 'kind': 'text', 'ctx': 4096, 'case': 100, 'want': 99, 'arena_mb': 132, 'n': 99, 'ttft': 66, 'gpu_ms': 58.56, 'steps': 1, 'decode': 62.579, 'tokens': 2, 'stop': 'max', 'text': 'The document', 'batch': 256}
+{'model': 'qwen', 'kind': 'text', 'ctx': 4096, 'case': 100, 'want': 100, 'arena_mb': 132, 'n': 100, 'ttft': 67, 'gpu_ms': 58.66, 'steps': 1, 'decode': 0.0, 'tokens': 1, 'stop': 'max', 'text': 'The', 'batch': 256}
+{'model': 'qwen', 'kind': 'text', 'ctx': 4096, 'case': 65, 'want': 64, 'arena_mb': 132, 'n': 64, 'ttft': 44, 'gpu_ms': 36.12, 'steps': 1, 'decode': 62.683, 'tokens': 2, 'stop': 'max', 'text': 'The system', 'batch': 256}
+{'model': 'qwen', 'kind': 'text', 'ctx': 4096, 'case': 65, 'want': 65, 'arena_mb': 132, 'n': 65, 'ttft': 57, 'gpu_ms': 49.08, 'steps': 2, 'decode': 0.0, 'tokens': 1, 'stop': 'max', 'text': 'The', 'batch': 256}
+slm launch 0 --ctx 100 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=100 arena=10MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=100 seed=1
+slmos>
+{'model': 'qwen', 'kind': 'text', 'ctx': 100, 'case': 100, 'want': 70, 'arena_mb': 10, 'n': 70, 'ttft': 57, 'gpu_ms': 55.72, 'steps': 1, 'decode': 62.573, 'tokens': 31, 'stop': 'ctx', 'text': 'The document provides an overview of the system as it stands on main in November 2026, detailing the components and their connections. It includes a', 'batch': 100}
+{'model': 'qwen', 'kind': 'text', 'ctx': 100, 'case': 100, 'want': 99, 'arena_mb': 10, 'n': 99, 'ttft': 60, 'gpu_ms': 58.64, 'steps': 1, 'decode': 62.53, 'tokens': 2, 'stop': 'ctx', 'text': 'The document', 'batch': 100}
+{'model': 'qwen', 'kind': 'text', 'ctx': 100, 'case': 100, 'want': 100, 'arena_mb': 10, 'n': 100, 'ttft': 60, 'gpu_ms': 58.68, 'steps': 1, 'decode': 0.0, 'tokens': 1, 'stop': 'ctx', 'text': 'The', 'batch': 100}
+over 100 'n<|im_start|>assistant\\n"\n\n[slm] ttft=0 ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=ctx-full\n[slm] context full: `slm reset` for a fresh conversation, or `slm launch --ctx` larger\nslmos> '
+slm launch 0 --ctx 65 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=65 arena=6MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=65 seed=1
+slmos>
+{'model': 'qwen', 'kind': 'text', 'ctx': 65, 'case': 65, 'want': 64, 'arena_mb': 6, 'n': 64, 'ttft': 38, 'gpu_ms': 36.25, 'steps': 1, 'decode': 62.661, 'tokens': 2, 'stop': 'ctx', 'text': 'The system', 'batch': 65}
+{'model': 'qwen', 'kind': 'text', 'ctx': 65, 'case': 65, 'want': 65, 'arena_mb': 6, 'n': 65, 'ttft': 50, 'gpu_ms': 49.05, 'steps': 2, 'decode': 0.0, 'tokens': 1, 'stop': 'ctx', 'text': 'The', 'batch': 65}
+over 65 'n<|im_start|>assistant\\n"\n\n[slm] ttft=0 ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=ctx-full\n[slm] context full: `slm reset` for a fresh conversation, or `slm launch --ctx` larger\nslmos> '
+'slm outcheck 0': 180 B, 8.6 s, prompt
+'clocks': 672 B, 0.0 s, prompt
+'slm unload 0': 44 B, 57.1 s, prompt
+'slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf': 299 B, 0.6 s, prompt
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos>
+{'model': 'llama', 'kind': 'text', 'ctx': 4096, 'case': 100, 'want': 70, 'arena_mb': 147, 'n': 70, 'ttft': 48, 'gpu_ms': 44.13, 'steps': 1, 'decode': 79.482, 'tokens': 31, 'stop': 'max', 'text': "Unfortunately, there is no document provided for me to summarize. Please share the document with me, and I'll be happy to assist you in summarizing it", 'batch': 256}
+{'model': 'llama', 'kind': 'text', 'ctx': 4096, 'case': 100, 'want': 99, 'arena_mb': 147, 'n': 99, 'ttft': 50, 'gpu_ms': 46.14, 'steps': 1, 'decode': 80.007, 'tokens': 2, 'stop': 'max', 'text': 'Here is', 'batch': 256}
+{'model': 'llama', 'kind': 'text', 'ctx': 4096, 'case': 100, 'want': 100, 'arena_mb': 147, 'n': 100, 'ttft': 50, 'gpu_ms': 46.2, 'steps': 1, 'decode': 0.0, 'tokens': 1, 'stop': 'max', 'text': 'Here', 'batch': 256}
+{'model': 'llama', 'kind': 'text', 'ctx': 4096, 'case': 65, 'want': 64, 'arena_mb': 147, 'n': 64, 'ttft': 29, 'gpu_ms': 25.62, 'steps': 1, 'decode': 80.266, 'tokens': 2, 'stop': 'max', 'text': 'Unfortunately,', 'batch': 256}
+{'model': 'llama', 'kind': 'text', 'ctx': 4096, 'case': 65, 'want': 65, 'arena_mb': 147, 'n': 65, 'ttft': 39, 'gpu_ms': 34.82, 'steps': 2, 'decode': 0.0, 'tokens': 1, 'stop': 'max', 'text': 'Unfortunately', 'batch': 256}
+slm launch 0 --ctx 100 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=100 arena=10MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=100 seed=1
+slmos>
+{'model': 'llama', 'kind': 'text', 'ctx': 100, 'case': 100, 'want': 70, 'arena_mb': 10, 'n': 70, 'ttft': 45, 'gpu_ms': 44.3, 'steps': 1, 'decode': 80.162, 'tokens': 31, 'stop': 'ctx', 'text': "Unfortunately, there is no document provided for me to summarize. Please share the document with me, and I'll be happy to assist you in summarizing it", 'batch': 100}
+{'model': 'llama', 'kind': 'text', 'ctx': 100, 'case': 100, 'want': 99, 'arena_mb': 10, 'n': 99, 'ttft': 47, 'gpu_ms': 46.2, 'steps': 1, 'decode': 80.301, 'tokens': 2, 'stop': 'ctx', 'text': 'Here is', 'batch': 100}
+{'model': 'llama', 'kind': 'text', 'ctx': 100, 'case': 100, 'want': 100, 'arena_mb': 10, 'n': 100, 'ttft': 47, 'gpu_ms': 46.25, 'steps': 1, 'decode': 0.0, 'tokens': 1, 'stop': 'ctx', 'text': 'Here', 'batch': 100}
+over 100 'ant<|end_header_id|>\\n\\n"\n\n[slm] ttft=0 ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=ctx-full\n[slm] context full: `slm reset` for a fresh conversation, or `slm launch --ctx` larger\nslmos> '
+slm launch 0 --ctx 65 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=65 arena=7MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=65 seed=1
+slmos>
+{'model': 'llama', 'kind': 'text', 'ctx': 65, 'case': 65, 'want': 64, 'arena_mb': 7, 'n': 64, 'ttft': 26, 'gpu_ms': 25.77, 'steps': 1, 'decode': 80.119, 'tokens': 2, 'stop': 'ctx', 'text': 'Unfortunately,', 'batch': 65}
+{'model': 'llama', 'kind': 'text', 'ctx': 65, 'case': 65, 'want': 65, 'arena_mb': 7, 'n': 65, 'ttft': 35, 'gpu_ms': 34.84, 'steps': 2, 'decode': 0.0, 'tokens': 1, 'stop': 'ctx', 'text': 'Unfortunately', 'batch': 65}
+over 65 'ant<|end_header_id|>\\n\\n"\n\n[slm] ttft=0 ms  decode=0.000 tok/s  total=0 ms tokens=0 bytes=0 stop=ctx-full\n[slm] context full: `slm reset` for a fresh conversation, or `slm launch --ctx` larger\nslmos> '
+'slm outcheck 0': 180 B, 7.4 s, prompt
+'clocks': 673 B, 0.0 s, prompt
+'slm unload 0': 44 B, 65.5 s, prompt
+ALL DONE

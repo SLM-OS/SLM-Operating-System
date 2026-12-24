@@ -1,0 +1,26 @@
+A A1
+A A2
+B B1
+B B2
+A1: median first token 1446.0 ms, decode 45.434 tok/s; quartiles 1357.5 ms (lower), 45.541 tok/s (upper)
+  delayed 10 of 12 (first token 7, decode 3); median start 45.2 C
+  step, counted against the first five: -0.90 % (upper quartiles -0.94 %); last six against first six: -0.46 % (upper quartiles -0.97 %)
+A2: median first token 1352.5 ms, decode 45.471 tok/s; quartiles 1352.0 ms (lower), 45.473 tok/s (upper)
+  delayed 5 of 12 (first token 5, decode 0); median start 46.6 C
+  step, counted against the first five: +2.56 % (upper quartiles -1.06 %); last six against first six: +0.01 % (upper quartiles +0.01 %)
+B1: median first token 1352.5 ms, decode 45.844 tok/s; quartiles 1351.0 ms (lower), 45.857 tok/s (upper)
+  delayed 5 of 12 (first token 5, decode 0); median start 46.0 C
+  step, counted against the first five: -1.11 % (upper quartiles -1.10 %); last six against first six: +0.00 % (upper quartiles +0.01 %)
+B2: median first token 1403.5 ms, decode 45.856 tok/s; quartiles 1351.0 ms (lower), 45.861 tok/s (upper)
+  delayed 6 of 12 (first token 6, decode 0); median start 46.6 C
+  step, counted against the first five: -1.06 % (upper quartiles -1.06 %); last six against first six: -0.04 % (upper quartiles -0.01 %)
+A: 15 of 24 counted requests delayed (first token 12, decode 3)
+B: 11 of 24 counted requests delayed (first token 11, decode 0)
+median   first token: A 1402.000, B 1353.500, -3.46 % -> met
+median   decode: A 45.470, B 45.847, +0.83 % -> met
+quartile first token: A 1352.000, B 1351.000, -0.07 % -> met
+quartile decode: A 45.473, B 45.860, +0.85 % -> met
+first token: the bar is applied to the quartile (a side has more than a quarter delayed)
+decode: the bar is applied to the median
+TELL THE LEAD before any verdict: medians and upper quartiles put a boot on different sides of the slowdown
+TELL THE LEAD before any verdict: A1: medians and upper quartiles disagree on a decode change inside the counted requests

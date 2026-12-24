@@ -1,0 +1,7 @@
+[Captured 6 lines in 0.0s, pattern 'None' matched]
+run hello
+Starting 'hello' in user mode (task 82)
+slmos>
+slmos> [ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=82) exiting

@@ -1,0 +1,5 @@
+===== 2026-12-24T08:49:22Z cmd: uptime
+uptime
+Uptime: 0:00:49
+slmos> 
+===== end (32 B, 0.0 s, prompt)

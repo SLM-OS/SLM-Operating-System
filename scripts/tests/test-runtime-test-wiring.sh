@@ -97,7 +97,7 @@ fi
 
 # 5. Both feature sets still run.
 recipe=$("${MK[@]}" -n runtime-test 2>&1)
-for feats in "--features slm --" "--features slm,ai_eviction_models --"; do
+for feats in "--features slm --" "--features slm,ai_eviction_models,weight_pager --"; do
     if printf '%s\n' "$recipe" | grep -qF -- "$feats --test-threads=1"; then
         pass "runtime-test runs cargo test $feats"
     else

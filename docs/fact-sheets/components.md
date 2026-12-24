@@ -19,7 +19,7 @@ path it may one day run on. Concepts and how to write a component:
 | Per-task ASID | ✅ TLBI on slot recycle, no flush on switch (#738) | ✅ | ✅ | ❌ |
 | EL0 hardware verification | ✅ `usertest`, `mmaptest`, `userelf` shell commands | ✅ verified on pi-5-2 (cooperative and hardware preemption) | ✅ verified on jetson-nano-2, all three after UEFI-direct (2026-12-02, #1313; earlier also after the kexec boot removed in ADR 0018, #1079) | ❌ commands not built |
 | EL0 dynamic memory | ✅ `SYS_MMAP` returns a user VA; faults are served from PMM-owned pages | ✅ | ✅ | ❌ |
-| Shell | `component list/builtins/run/swap/send/register/unregister/status`, `msg send/list/subscribe`, plus `usertest/mmaptest/userelf` | Same | Same | Same, without the EL0 commands |
+| Shell | `component list/builtins/run/swap/send/register/unregister/status`, `msg send/list/subscribe`, plus `run/usertest/mmaptest/userelf` for EL0 programs | Same | Same | Same, without the EL0 commands (`run` prints an error) |
 | Lua bindings | `slm.component_count`, `component_list`, `component_find`; admin only (`lua-admin`): `slm.component_run`, `component_hot_swap`, `component_hot_swap_stateful` | Same | Same | Same |
 | Message routing | 16 topics, 4 subscribers each, topic names up to 15 bytes, messages up to 511 bytes | Same | Same | Same |
 | Monitoring | `component list` and `component status`; component tasks appear in `tasks` and `top` | Same | Same | Same |
@@ -34,7 +34,8 @@ path it may one day run on. Concepts and how to write a component:
 - **#731: `SYS_MMAP` and `SYS_MUNMAP` for EL0 dynamic memory.** Checked by
   `mmaptest` (`mmap+write+read+munmap ok`).
 - **#734: EL0 ELF loader.** `task_create_user_elf` parses an embedded ELF,
-  sets up TTBR0 and jumps to its entry point; checked by `userelf`.
+  sets up TTBR0 and jumps to its entry point; checked by `userelf`. `run`
+  starts its programs the same way (#1693).
 - **#738: per-task ASID tagging.** TLBI on slot recycle instead of a full
   flush on every switch.
 

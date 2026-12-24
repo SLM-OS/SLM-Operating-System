@@ -1,0 +1,9 @@
+Thu Dec 24 01:03:25 PM UTC 2026
+NV Power Mode: 25W
+1
+BootCurrent: 0001
+BootOrder: 0009,0001,0008,0007,0003,0005,0002,0004,0000,0006
+esp: EFI/SLMOS/SESSION.efi sha256=a2d0e634503e62f1 (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=000A ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on
+deploy rc 0

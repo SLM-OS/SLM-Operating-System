@@ -14,8 +14,8 @@
 //! 4. reads the last position's logits after one L2 evict.
 //!
 //! Only a prompt's last step needs its logits. The earlier ones run a second,
-//! shorter pushbuffer without the final norm and the LM head, and read nothing
-//! back ([`GpuProgram::run_no_logits`], #1166).
+//! shorter pushbuffer that ends once the last layer's K and V are in the
+//! cache, and read nothing back ([`GpuProgram::run_no_logits`], #1166, #1744).
 //!
 //! KV append is not a separate op: the K and V projections write straight
 //! into the cache slot of the current position, so nothing is copied.
@@ -127,6 +127,27 @@ pub const GOLDEN_EXACT_TOLERANCE: f32 = 0.1;
 const BENCH_RMS_EPS: f32 = crate::slm::gguf::DEFAULT_RMS_NORM_EPS;
 /// Keep in step with `slm_prog_encode` and `Q4K_TILE_ROWS` in the kernels.
 const MM_TILE_ROWS: u64 = 15;
+/// Most rows of a step whose matmuls can't all run on the pf kernels (#1744):
+/// the others in `slm_prog.c` take no more.
+const SHORT_STEP_ROWS: u32 = 64;
+
+/// Rows of the next step of a prompt with `left` tokens to go (#1744): all
+/// that fit, except that 65 is cut at 64, and 129 to 193 at 128. The matmul
+/// kernels take x in groups of 64 or 128 rows, so a group with few rows costs
+/// as much as a full one. On jetson-nano-2 no measured length of either
+/// benchmark model is more than 1.7 ms from its best cut with this rule; the
+/// other rules tried came to 4.5 or more (docs/evidence/ttft-1744/kernels/).
+pub fn prompt_step_rows(left: usize, max_batch: usize) -> usize {
+    if left > max_batch {
+        return max_batch;
+    }
+    match left {
+        65 => 64,
+        129..=193 => 128,
+        _ => left,
+    }
+}
+
 /// Put in `logits[0]` before a step whose logits are read. A NaN no kernel
 /// produces (GPU arithmetic gives the default NaN), so finding it afterwards
 /// means the LM head never wrote and the rest of the buffer is an older
@@ -224,6 +245,17 @@ fn mm_kernel(t: GgmlType) -> Option<Kernel> {
 }
 
 impl ModelDesc {
+    /// Whether every matmul of a prompt step can run on the pf kernels, with
+    /// the weights at address `base`: `pf_weights_ok` in `slm_prog.c`, which
+    /// sees the GPU address (the same offset in its page). GGUF aligns tensors
+    /// to 32 bytes unless the file says otherwise. The LM head runs one row.
+    fn weights_fit_long_steps(&self, base: u64) -> bool {
+        self.layers.iter().flat_map(|l| [l.q, l.k, l.v, l.o, l.gate, l.up, l.down]).all(|m| {
+            let align = if m.kernel as u32 == Kernel::MmQ6k as u32 { 2 } else { 16 };
+            base.wrapping_add(m.w_off) % align == 0
+        })
+    }
+
     /// Read every tensor's type and file offset. `Err` names what this
     /// program can't run; the session then stays on the CPU.
     pub fn from_slm(slm: &LoadedSlm, vocab: u32) -> Result<Self, &'static str> {
@@ -469,6 +501,8 @@ pub enum Ref {
     DataAtPos { off: u64, stride: u64 },
     /// `base + (rows - 1) * stride`: the last row of a batch.
     DataLastRow { off: u64, stride: u64 },
+    /// The same in the step page: the last row's token position.
+    StepLastRow { off: u64, stride: u64 },
 }
 
 /// Logical buffer ids for dependency tracking.
@@ -522,6 +556,7 @@ impl PlanOp {
             Ref::Step(o) => b.step + o,
             Ref::DataAtPos { off, stride } => b.data + off + (s.pos as u64) * stride,
             Ref::DataLastRow { off, stride } => b.data + off + (s.rows as u64 - 1) * stride,
+            Ref::StepLastRow { off, stride } => b.step + off + (s.rows as u64 - 1) * stride,
         }
     }
 
@@ -558,10 +593,18 @@ pub struct Plan {
     /// Indices of ops with position-dependent cbufs.
     pub patch: Vec<u32>,
     pub batched: bool,
-    /// The first op that only serves the logits: the final norm. Nothing
-    /// before it, and nothing in a later step, reads what it and the LM head
-    /// write.
+    /// The ops from here on only serve this step's logits: nothing in a later
+    /// step reads what they write ([`after_last_cache_write`]). In a prefill
+    /// plan they run on the batch's last row alone (#1744).
     pub logits_from: usize,
+}
+
+/// The number of ops up to the last one that writes the KV cache, the only
+/// buffers a later step reads before writing them itself.
+fn after_last_cache_write(ops: &[PlanOp]) -> usize {
+    ops.iter()
+        .rposition(|o| o.writes.iter().any(|b| matches!(b, Buf::KvK(_) | Buf::KvV(_))))
+        .map_or(0, |i| i + 1)
 }
 
 struct PlanBuilder {
@@ -642,7 +685,14 @@ fn mm_op(c: &PlanCtx, m: &Matmul, x: Ref, out: Ref, k: u32, n: u32, reads: Buf, 
 
 /// Build the launches for one program shape: `batched` covers prefill (one
 /// row per token, causal through the kernels' per-row positions), otherwise
-/// a single row. The ops are the same; only the rows differ.
+/// a single row. The ops are the same; the rows differ, and in prefill the
+/// order in the last layer.
+///
+/// Only the last row's logits are ever read, and nothing reads the last
+/// layer's output but the final norm. So a prefill plan computes that layer
+/// for the last row alone, except for the K and V every later token attends
+/// to. Those come first, so that a step without logits can stop after them
+/// (`Plan::logits_from`, #1744).
 pub fn build_plan(d: &ModelDesc, a: &Arena, batched: bool, simt: bool) -> Plan {
     let dims = &d.dims;
     let hidden = dims.hidden;
@@ -663,19 +713,18 @@ pub fn build_plan(d: &ModelDesc, a: &Arena, batched: bool, simt: bool) -> Plan {
         reads: alloc::vec![reads],
         writes: alloc::vec![writes],
     };
-    let add = |y: u64, other: Buf| PlanOp {
+    let add = |x: Ref, y: u64, other: Buf, batched: bool| PlanOp {
         kernel: Kernel::Add,
-        batched: true,
+        batched,
         dim: [hidden, 0, 0, 0],
-        ptr: [Ref::Data(a.x), Ref::Data(y), Ref::Data(a.x), Ref::Null, Ref::Null],
+        ptr: [x, Ref::Data(y), x, Ref::Null, Ref::Null],
         scal: [0, 0],
         reads: alloc::vec![Buf::X, other],
         writes: alloc::vec![Buf::X],
     };
-    let pos = Ref::Step(a.step_positions);
-    let rope = |vec: Ref, heads: u32, buf: Buf| PlanOp {
+    let rope = |vec: Ref, heads: u32, pos: Ref, buf: Buf, batched: bool| PlanOp {
         kernel: Kernel::Rope,
-        batched: true,
+        batched,
         dim: [heads, dims.head_dim, 0, 0],
         ptr: [vec, vec, Ref::Data(a.rope), pos, Ref::Null],
         scal: [if d.rope_interleaved { ROPE_NORM } else { 0 }, 0],
@@ -699,43 +748,52 @@ pub fn build_plan(d: &ModelDesc, a: &Arena, batched: bool, simt: bool) -> Plan {
         let k_at = Ref::DataAtPos { off: kv_k, stride: a.kv_per_pos };
         let v_at = Ref::DataAtPos { off: kv_v, stride: a.kv_per_pos };
         let (attn_norm, ffn_norm) = d.norms[i];
+        // The last row reads x, its norm and its position where the batch has
+        // them; what it computes goes to row 0 of the other buffers.
+        let one_row = batched && i + 1 == d.layers.len();
+        let rows = !one_row;
+        let row = |off: u64| if one_row { Ref::DataLastRow { off, stride: hidden_row } } else { Ref::Data(off) };
+        let all_pos = Ref::Step(a.step_positions);
+        let pos = if one_row { Ref::StepLastRow { off: a.step_positions, stride: 4 } } else { all_pos };
 
         pb.mm_class = OpClass::MatmulAttn;
         pb.push(norm(Ref::Data(a.x), attn_norm, Ref::Data(a.xn), Buf::X, Buf::Xn, true));
-        pb.push(mm_op(&c, &l.q, Ref::Data(a.xn), Ref::Data(a.q), hidden, nqhd, Buf::Xn, Buf::Q, true, true));
-        pb.push(mm_op(&c, &l.k, Ref::Data(a.xn), k_at, hidden, nkvhd, Buf::Xn, Buf::KvK(li), true, true));
-        pb.push(mm_op(&c, &l.v, Ref::Data(a.xn), v_at, hidden, nkvhd, Buf::Xn, Buf::KvV(li), true, true));
-        pb.push(rope(Ref::Data(a.q), dims.n_head, Buf::Q));
-        pb.push(rope(k_at, dims.n_head_kv, Buf::KvK(li)));
+        let q = mm_op(&c, &l.q, row(a.xn), Ref::Data(a.q), hidden, nqhd, Buf::Xn, Buf::Q, true, rows);
+        let k = mm_op(&c, &l.k, Ref::Data(a.xn), k_at, hidden, nkvhd, Buf::Xn, Buf::KvK(li), true, true);
+        let v = mm_op(&c, &l.v, Ref::Data(a.xn), v_at, hidden, nkvhd, Buf::Xn, Buf::KvV(li), true, true);
+        let rope_q = rope(Ref::Data(a.q), dims.n_head, pos, Buf::Q, rows);
+        let rope_k = rope(k_at, dims.n_head_kv, all_pos, Buf::KvK(li), true);
+        // Q doesn't touch the cache: either order gives the same result.
+        for op in if one_row { [k, v, rope_k, q, rope_q] } else { [q, k, v, rope_q, rope_k] } {
+            pb.push(op);
+        }
         pb.push(PlanOp {
             kernel: Kernel::Gqa,
-            batched: true,
+            batched: rows,
             dim: [dims.n_head, dims.n_head_kv, dims.head_dim, 0],
             ptr: [Ref::Data(a.q), Ref::Data(kv_k), Ref::Data(kv_v), pos, Ref::Data(a.attn)],
             scal: [0, 0],
             reads: alloc::vec![Buf::Q, Buf::KvK(li), Buf::KvV(li)],
             writes: alloc::vec![Buf::Attn],
         });
-        pb.push(mm_op(&c, &l.o, Ref::Data(a.attn), Ref::Data(a.o), nqhd, hidden, Buf::Attn, Buf::O, true, true));
-        pb.push(add(a.o, Buf::O));
+        pb.push(mm_op(&c, &l.o, Ref::Data(a.attn), Ref::Data(a.o), nqhd, hidden, Buf::Attn, Buf::O, true, rows));
+        pb.push(add(row(a.x), a.o, Buf::O, rows));
         pb.mm_class = OpClass::MatmulMlp;
-        pb.push(norm(Ref::Data(a.x), ffn_norm, Ref::Data(a.xn), Buf::X, Buf::Xn, true));
-        pb.push(mm_op(&c, &l.gate, Ref::Data(a.xn), Ref::Data(a.gate), hidden, inter, Buf::Xn, Buf::Gate, true, true));
-        pb.push(mm_op(&c, &l.up, Ref::Data(a.xn), Ref::Data(a.up), hidden, inter, Buf::Xn, Buf::Up, true, true));
+        pb.push(norm(row(a.x), ffn_norm, Ref::Data(a.xn), Buf::X, Buf::Xn, rows));
+        pb.push(mm_op(&c, &l.gate, Ref::Data(a.xn), Ref::Data(a.gate), hidden, inter, Buf::Xn, Buf::Gate, true, rows));
+        pb.push(mm_op(&c, &l.up, Ref::Data(a.xn), Ref::Data(a.up), hidden, inter, Buf::Xn, Buf::Up, true, rows));
         pb.push(PlanOp {
             kernel: Kernel::SwiGlu,
-            batched: true,
+            batched: rows,
             dim: [inter, 0, 0, 0],
             ptr: [Ref::Data(a.gate), Ref::Data(a.up), Ref::Data(a.silu), Ref::Null, Ref::Null],
             scal: [0, 0],
             reads: alloc::vec![Buf::Gate, Buf::Up],
             writes: alloc::vec![Buf::Silu],
         });
-        pb.push(mm_op(&c, &l.down, Ref::Data(a.silu), Ref::Data(a.m), inter, hidden, Buf::Silu, Buf::M, true, true));
-        pb.push(add(a.m, Buf::M));
+        pb.push(mm_op(&c, &l.down, Ref::Data(a.silu), Ref::Data(a.m), inter, hidden, Buf::Silu, Buf::M, true, rows));
+        pb.push(add(row(a.x), a.m, Buf::M, rows));
     }
-    // Only the last position produces logits.
-    pb.plan.logits_from = pb.plan.ops.len();
     pb.push(norm(
         Ref::DataLastRow { off: a.x, stride: hidden_row },
         d.out_norm,
@@ -746,7 +804,59 @@ pub fn build_plan(d: &ModelDesc, a: &Arena, batched: bool, simt: bool) -> Plan {
     ));
     pb.mm_class = OpClass::LmHead;
     pb.push(mm_op(&c, &d.lm_head, Ref::Data(a.xn), Ref::Data(a.logits), hidden, dims.vocab, Buf::Xn, Buf::Logits, false, false));
+    pb.plan.logits_from = after_last_cache_write(&pb.plan.ops);
     pb.plan
+}
+
+/// GPU time of a plan's launches that run the same kernel on the same kind
+/// of tensor, summed over the layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KernelTime {
+    pub kernel: Kernel,
+    /// Which weights a matmul uses; none for the other kernels.
+    pub tensor: Option<&'static str>,
+    /// A matmul's input and output width; 0 for the other kernels.
+    pub k: u32,
+    pub n: u32,
+    /// The launch does the last row of a batch only.
+    pub last_row: bool,
+    pub launches: u32,
+    pub ns: u64,
+}
+
+/// Group `ns` (launch i is op i) in the order the groups first run. Matmuls
+/// are kept apart by tensor: `attn_q` and `attn_output` often have the same
+/// shape, but not the same place in the graph (#1744). So are the launches of
+/// a prompt step that do every row and those that do one.
+fn kernel_times(plan: &Plan, ns: &[u64]) -> Vec<KernelTime> {
+    let mut rows: Vec<KernelTime> = Vec::new();
+    for (op, &ns) in plan.ops.iter().zip(ns) {
+        let tensor = match (op.kernel, op.writes.first()) {
+            (Kernel::MmQ4k | Kernel::MmQ6k, Some(out)) => match out {
+                Buf::Q => Some("attn_q"),
+                Buf::KvK(_) => Some("attn_k"),
+                Buf::KvV(_) => Some("attn_v"),
+                Buf::O => Some("attn_output"),
+                Buf::Gate => Some("ffn_gate"),
+                Buf::Up => Some("ffn_up"),
+                Buf::M => Some("ffn_down"),
+                Buf::Logits => Some("lm_head"),
+                _ => Some("matmul"),
+            },
+            _ => None,
+        };
+        let (k, n) = if tensor.is_some() { (op.dim[0], op.dim[1]) } else { (0, 0) };
+        let last_row = plan.batched && !op.batched;
+        let new = KernelTime { kernel: op.kernel, tensor, k, n, last_row, launches: 0, ns: 0 };
+        let at = rows.iter().position(|r| KernelTime { launches: 0, ns: 0, ..*r } == new);
+        let at = at.unwrap_or_else(|| {
+            rows.push(new);
+            rows.len() - 1
+        });
+        rows[at].launches += 1;
+        rows[at].ns += ns;
+    }
+    rows
 }
 
 // ---------------------------------------------------------------------------
@@ -1004,10 +1114,15 @@ impl GpuProgram {
         let inject_fault = flags & FLAG_INJECT_FAULT != 0;
         flags &= FLAG_LEAN_QMD | FLAG_PROFILE | FLAG_INJECT_HANG;
         // SAFETY: plain FFI query.
-        let max_batch = unsafe { slm_prog_max_batch(simt) };
+        let mut max_batch = unsafe { slm_prog_max_batch(simt) };
         if max_batch == 0 {
             return Err(BuildError::Failed(err_message(ERR_NO_KERNEL)));
         }
+        if !desc.weights_fit_long_steps(weights as u64) {
+            max_batch = max_batch.min(SHORT_STEP_ROWS);
+        }
+        // No step is longer than the context, and every row costs arena.
+        max_batch = max_batch.min(u32::try_from(max_ctx).unwrap_or(u32::MAX));
         let arena = Arena::compute(&desc.dims, max_ctx as u64, max_batch as u64)
             .ok_or(BuildError::Failed("session arena does not fit"))?;
         // A step appends to both, at most one entry a position: reserved here,
@@ -1240,8 +1355,8 @@ impl GpuProgram {
     }
 
     /// The same step for a caller that doesn't need the logits: it fills the
-    /// KV cache as [`run`](Self::run) does. A batch leaves out the final norm
-    /// and the LM head; a single row runs the whole decode program, and only
+    /// KV cache as [`run`](Self::run) does. A batch leaves out what follows the
+    /// last cache write; a single row runs the whole decode program, and only
     /// the copy of the logits is saved.
     pub fn run_no_logits(&mut self, tokens: &[u32], pos: usize) -> Result<(), &'static str> {
         self.run_step(tokens, pos, None)
@@ -1434,7 +1549,8 @@ impl GpuProgram {
     }
 
     /// Time per decode step, and with `slm gpu opts ... profile` what each
-    /// kernel took in the last one, to the console.
+    /// kernel took in the last decode step and the last prompt step, to the
+    /// console.
     pub fn print_profile(&self) {
         let n = self.decode_steps.max(1);
         let mut line = String::new();
@@ -1452,29 +1568,31 @@ impl GpuProgram {
             self.prefill_last_cut.1 / 1000
         );
         crate::kernel_ffi::print(line.as_bytes());
-        // One line per (kernel, output width), summed over the layers.
-        // Launch i is decode op i. Zeros unless opened with profile.
-        let n = self.decode.ops.len();
-        let mut times = alloc::vec![0u64; n];
-        let cap = u32::try_from(n).unwrap_or(u32::MAX);
+        self.print_kernel_times("decode", SHAPE_DECODE, &self.decode);
+        if let Some(p) = self.prefill.as_ref() {
+            self.print_kernel_times("prefill", SHAPE_PREFILL, p);
+        }
+    }
+
+    /// One line per group of [`kernel_times`] for the last step of `shape`.
+    /// Zeros unless opened with profile.
+    fn print_kernel_times(&self, step: &str, shape: u32, plan: &Plan) {
+        let mut times = alloc::vec![0u64; plan.ops.len()];
+        let cap = u32::try_from(times.len()).unwrap_or(u32::MAX);
         // SAFETY: the handle is open and `times` holds `cap` values. The
         // caller owns the session (it holds a lease, see
         // rust_slm_session_gpu_profile), so no step of it is running.
-        unsafe { slm_prog_profile(self.h, SHAPE_DECODE, times.as_mut_ptr(), cap) };
-        let mut rows: Vec<(Kernel, u32, u32, u64)> = Vec::new();
-        for (op, &ns) in self.decode.ops.iter().zip(times.iter()) {
-            let w = if matches!(op.kernel, Kernel::MmQ4k | Kernel::MmQ6k) { op.dim[1] } else { 0 };
-            match rows.iter_mut().find(|r| r.0 == op.kernel && r.1 == w) {
-                Some(r) => {
-                    r.2 += 1;
-                    r.3 += ns;
-                }
-                None => rows.push((op.kernel, w, 1, ns)),
-            }
-        }
-        for (k, w, count, ns) in rows {
+        unsafe { slm_prog_profile(self.h, shape, times.as_mut_ptr(), cap) };
+        for t in kernel_times(plan, &times) {
             let mut l = String::new();
-            let _ = write!(l, "[slm]   {k:?} N={w}: {count} launches, {} us\n\0", ns / 1000);
+            let _ = write!(l, "[slm]   {step} {:?}", t.kernel);
+            if let Some(name) = t.tensor {
+                let _ = write!(l, " {name} K={} N={}", t.k, t.n);
+            }
+            if t.last_row {
+                l.push_str(" last row");
+            }
+            let _ = write!(l, ": {} launches, {} us\n\0", t.launches, t.ns / 1000);
             crate::kernel_ffi::print(l.as_bytes());
         }
     }
@@ -2210,7 +2328,7 @@ impl OpCheck {
             if u < 0 { u } else { slm_prog_run(self.h, 0, &mut st) }
         };
         if rc != 0 {
-            self.report(name, op, 0, 0, 0, st.gpu_ns, err_message(rc));
+            self.report(name, op, [0; 3], 0, st.gpu_ns, err_message(rc));
             self.bad += 1;
             return;
         }
@@ -2228,13 +2346,15 @@ impl OpCheck {
         }
         fill(self);
         if let Err(why) = reference::exec(&self.mem, op) {
-            self.report(name, op, 0, 0, 0, st.gpu_ns, why);
+            self.report(name, op, [0; 3], 0, st.gpu_ns, why);
             self.bad += 1;
             return;
         }
         // SAFETY: as above.
         let cpu = unsafe { core::slice::from_raw_parts(outp, out_n * esz) };
-        let (mut max_err, mut sq, mut max_val, mut over) = (0.0f32, 0.0f32, 0.0f32, 0u32);
+        // `at`: the reference value where the largest error is, to compare that
+        // error with the spacing of FP16 numbers there.
+        let (mut max_err, mut sq, mut at, mut over) = (0.0f32, 0.0f32, 0.0f32, 0u32);
         for i in 0..out_n {
             let (g, c) = if f32_out {
                 let j = i * 4;
@@ -2252,9 +2372,9 @@ impl OpCheck {
             let e = (g - c).abs();
             if !(e <= max_err) {
                 max_err = e;
+                at = c;
             }
             sq += e * e;
-            max_val = max_val.max(c.abs());
             if !(e <= 0.002 * c.abs() + 0.03) {
                 over += 1;
             }
@@ -2264,17 +2384,19 @@ impl OpCheck {
         if over != 0 && count {
             self.bad += 1;
         }
-        self.report(name, op, (max_err * 1000.0) as i32, (rms * 1000.0) as i32, over, st.gpu_ns, verdict);
-        let _ = max_val;
+        let milli = [max_err, at, rms].map(|v| (v * 1000.0) as i32);
+        self.report(name, op, milli, over, st.gpu_ns, verdict);
     }
 
-    fn report(&self, name: &str, op: &ProgOp, max_m: i32, rms_m: i32, over: u32, gpu_ns: u64, verdict: &str) {
+    /// `milli`: the largest error, the reference value there, the RMS error.
+    fn report(&self, name: &str, op: &ProgOp, milli: [i32; 3], over: u32, gpu_ns: u64, verdict: &str) {
+        let [max_m, at_m, rms_m] = milli;
         // SAFETY: plain query of the program's one launch; no step of it runs.
         let sm = unsafe { slm_prog_sm_config(self.h, 0, 0) };
         let mut line = String::new();
         let _ = write!(
             line,
-            "[opcheck] {name} rows={} {verdict}: max {max_m} rms {rms_m} milli, {over} over, gpu {} us, smcfg {}/{}/{}\n\0",
+            "[opcheck] {name} rows={} {verdict}: max {max_m} (at {at_m}) rms {rms_m} milli, {over} over, gpu {} us, smcfg {}/{}/{}\n\0",
             op.rows,
             gpu_ns / 1000,
             sm & 0xFF,
@@ -2308,21 +2430,27 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
         dims.head_dim as usize,
     );
     const POSITIONS: usize = 16;
-    const ROWS: usize = 64;
+    // The longest step this library and these weights allow.
+    // SAFETY: plain FFI query.
+    let mut most = unsafe { slm_prog_max_batch(simt) };
+    if !d.weights_fit_long_steps(weights as u64) {
+        most = most.min(SHORT_STEP_ROWS);
+    }
+    let max_rows = most.max(1) as usize;
     let rope = crate::inference::ops_transformer::RopeTable::new(
         hd,
-        POSITIONS + ROWS,
+        POSITIONS + max_rows,
         rope_base,
         crate::inference::ops_transformer::RopePairing::for_arch(arch),
     );
-    // Two activation buffers, one output, all big enough for ROWS rows of the
+    // Two activation buffers, one output, all big enough for max_rows rows of the
     // widest vector, the RoPE table and the logits.
     let row_max = hidden.max(inter).max(nq * hd);
     let a_off = 0usize;
-    let b_off = align256((ROWS * row_max * 2) as u64) as usize;
+    let b_off = align256((max_rows * row_max * 2) as u64) as usize;
     let o_off = 2 * b_off;
     let k_off = o_off + b_off.max(dims.vocab as usize * 4);
-    let kv_bytes = align256(((POSITIONS + ROWS) * nkv * hd * 2) as u64) as usize;
+    let kv_bytes = align256(((POSITIONS + max_rows) * nkv * hd * 2) as u64) as usize;
     let v_off = k_off + kv_bytes;
     let rope_off = v_off + kv_bytes;
     let data_bytes = rope_off + rope.cos_sin.len() * 4 + 4096;
@@ -2373,9 +2501,12 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
         bad: 0,
     };
     // Positions and token ids, read by RoPE, GQA and the embedding.
-    let (ids_off, pos_off) = (0usize, 512usize);
-    for r in 0..ROWS {
-        // SAFETY: both arrays fit in the 4096 B step page.
+    let (ids_off, pos_off) = (0usize, 2048usize);
+    if max_rows > 512 {
+        return Err("the step page is too small for the longest step");
+    }
+    for r in 0..max_rows {
+        // SAFETY: both arrays (at most 512 x 4 B each) fit in the 4096 B step page.
         unsafe {
             ((out.step_cpu + ids_off) as *mut u32).add(r).write((17 + 13 * r as u32) % dims.vocab);
             ((out.step_cpu + pos_off) as *mut u32).add(r).write((POSITIONS + r) as u32);
@@ -2409,7 +2540,10 @@ pub fn opcheck(model: u32, simt: bool) -> Result<u32, &'static str> {
     let other_down = d.layers.iter().find(|l| l.down.kernel as u32 != l0.down.kernel as u32);
     let fill_a = |n: usize| move |c: &OpCheck| c.write_u16s(a_off, n, 0x1234);
 
-    for rows in [1usize, 2, 9, 63, ROWS] {
+    // Each kernel and launch that `slm_prog_op_sass` and `pf_sass` choose by the
+    // row count: pf8 with one full group and with three (129), pf16 with a
+    // partly filled group (65) and with two full ones.
+    for rows in [1usize, 2, 9, 63, 64, 65, 129, 256].into_iter().filter(|&r| r <= max_rows) {
         // Matmuls: both quant types, biased and not, FP16 and FP32 out.
         let mm = |c: &mut OpCheck, name: &str, m: &Matmul, k: usize, n: usize, f16: bool, r: usize| {
             let op = ProgOp {
@@ -2571,7 +2705,7 @@ pub mod soft {
         /// (the first op's rows), across programs.
         pub opens: u32,
         pub run_rows: Vec<u32>,
-        /// Which of those left out the final norm and the LM head (#1166).
+        /// Which of those stopped at the cut (#1166).
         pub run_cut: Vec<bool>,
         /// A whole prefill run does only what comes before the cut: logits
         /// that are an older step's.
@@ -2904,10 +3038,112 @@ pub(crate) mod tests {
         assert_eq!(b.xn - b.x, 64 * 1536 * 2);
         assert_eq!(b.logits - b.kv_k, a.logits - a.kv_k);
 
+        // What the 256-row step of #1744 costs in memory at 4096 tokens,
+        // against one of 64 rows.
+        let c = Arena::compute(&QWEN_1_5B, 4096, 256).unwrap();
+        assert_eq!(c.step_bytes, 2048);
+        let more = c.data_bytes - b.data_bytes;
+        assert!(more > 12 << 20 && more < 14 << 20, "{more}");
+
         // Overflow and nonsense are refused rather than wrapped.
         assert!(Arena::compute(&QWEN_1_5B, 0, 1).is_none());
         assert!(Arena::compute(&QWEN_1_5B, 1, 0).is_none());
         assert!(Arena::compute(&QWEN_1_5B, u64::MAX / 2, 1).is_none());
+    }
+
+    /// #1744: the steps a prompt is cut into.
+    #[test]
+    fn prompts_are_cut_where_a_few_rows_would_cost_a_group() {
+        let steps = |mut left: usize, max: usize| {
+            let mut v = Vec::new();
+            while left > 0 {
+                let n = prompt_step_rows(left, max);
+                assert!(n >= 1 && n <= left.min(max), "{n} of {left}, max {max}");
+                v.push(n);
+                left -= n;
+            }
+            v
+        };
+        for (n, want) in [
+            (1, vec![1]), (64, vec![64]), (65, vec![64, 1]), (66, vec![66]), (128, vec![128]),
+            (129, vec![128, 1]), (192, vec![128, 64]), (193, vec![128, 64, 1]), (194, vec![194]),
+            (256, vec![256]), (257, vec![256, 1]), (321, vec![256, 64, 1]), (511, vec![256, 255]),
+            (512, vec![256, 256]), (2048, vec![256; 8]),
+        ] {
+            assert_eq!(steps(n, 256), want, "{n} tokens");
+        }
+        // A program with shorter steps (older operator library, SIMT).
+        assert_eq!(steps(130, 64), [64, 64, 2]);
+        assert_eq!(steps(65, 64), [64, 1]);
+        assert_eq!(steps(20, 8), [8, 8, 4]);
+        assert_eq!(steps(3, 1), [1, 1, 1]);
+    }
+
+    /// #1744: a build with weights that the kernels of a long step can't read
+    /// stays at 64 rows.
+    #[test]
+    fn misaligned_weights_build_a_64_row_program() {
+        soft::reset_knobs();
+        soft::knobs().max_batch = 256;
+        let model = load_tiny();
+        let vocab = registry::get_info(model as usize).unwrap().vocab_size;
+        for (shift, want) in [(0, 256), (1, SHORT_STEP_ROWS)] {
+            let mut input = with_loaded_slm(model as usize, |slm| GpuProgram::prepare(slm, vocab))
+                .unwrap()
+                .map_err(|_| ())
+                .expect("prepare");
+            // Moved down, so that the tensor stays inside the file.
+            input.desc.layers[0].q.w_off -= shift;
+            let head_dim = input.desc.dims.head_dim as usize;
+            let p = GpuProgram::build_prepared(input, 256, &alloc::vec![0.0; 256 * head_dim])
+                .map_err(|_| ())
+                .expect("build");
+            assert_eq!(p.max_batch, want, "q moved by {shift}");
+        }
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
+    /// #1744: the decoder feeds a prompt in the steps of `prompt_step_rows`,
+    /// with the answer of 64-row steps. The tiny model takes 128 tokens, too
+    /// few for the cut at 128.
+    #[test]
+    fn a_prompt_runs_in_the_cut_steps() {
+        for (tokens, steps) in [(65usize, &[64u32, 1][..]), (100, &[100])] {
+            let mut answers = Vec::new();
+            for max_batch in [64, 256] {
+                soft::reset_knobs();
+                soft::knobs().max_batch = max_batch;
+                let sid = crate::rust_slm_session_open(load_tiny(), 128, 0, 0.0, 0, 0.0, 0) as u32;
+                assert_eq!(crate::rust_slm_session_configure(sid, 2, 4), 0);
+                answers.push(prompt_on_session(sid, &b"!".repeat(tokens), 2));
+                let snap = snapshot(sid);
+                assert_eq!((snap.tokens_in as usize, snap.path), (tokens, ForwardPath::Program));
+                if max_batch == 256 {
+                    assert_eq!(&soft::knobs().run_rows[..steps.len()], steps, "{tokens} tokens");
+                }
+                assert_eq!(crate::rust_slm_session_close(sid), 0);
+            }
+            assert_eq!(answers[0], answers[1], "{tokens} tokens");
+        }
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
+    /// #1744: the kernels of a long step load 16 bytes of Q4_K at a time and
+    /// Q6_K in 16-bit halves; other weights keep the program at 64 rows.
+    #[test]
+    fn long_steps_need_aligned_weights() {
+        let mut d = fake_desc(QWEN_1_5B);
+        assert!(d.weights_fit_long_steps(0x4000));
+        assert!(!d.weights_fit_long_steps(0x4008));
+        d.lm_head.w_off += 1;
+        d.embed.w_off += 1;
+        assert!(d.weights_fit_long_steps(0x4000), "neither runs on a pf kernel");
+        d.layers[27].down = Matmul { kernel: Kernel::MmQ6k, w_off: 0x1002, bias_off: None };
+        assert!(d.weights_fit_long_steps(0x4000));
+        d.layers[27].down.w_off = 0x1001;
+        assert!(!d.weights_fit_long_steps(0x4000));
     }
 
     #[test]
@@ -2935,7 +3171,7 @@ pub(crate) mod tests {
         assert!(p.barrier_before[16]);
         // The LM head reads the final norm's output.
         assert!(p.barrier_before[p.ops.len() - 1]);
-        // Only the final norm and LM head are single-row regardless of batch.
+        // The LM head has one row in every plan.
         let last = &p.ops[p.ops.len() - 1];
         assert!(!last.batched);
         assert_eq!(last.dim[1], 151936);
@@ -3084,6 +3320,11 @@ pub(crate) mod tests {
     }
 
     fn build_tiny(model: u32, ctx: usize) -> Box<GpuProgram> {
+        build_tiny_layers(model, ctx, None)
+    }
+
+    /// The tiny model's program, or that of its first `layers` layers.
+    fn build_tiny_layers(model: u32, ctx: usize, layers: Option<usize>) -> Box<GpuProgram> {
         let vocab = registry::get_info(model as usize).unwrap().vocab_size;
         with_loaded_slm(model as usize, |slm| {
             let a = slm.arch();
@@ -3093,7 +3334,14 @@ pub(crate) mod tests {
                 a.rope_freq_base,
                 crate::inference::ops_transformer::RopePairing::HalfSplit,
             );
-            GpuProgram::build(slm, ctx, vocab, &t.cos_sin)
+            let mut input = GpuProgram::prepare(slm, vocab)?;
+            if let Some(n) = layers {
+                assert!(n < input.desc.layers.len());
+                input.desc.layers.truncate(n);
+                input.desc.norms.truncate(n);
+                input.desc.dims.layers = n as u32;
+            }
+            GpuProgram::build_prepared(input, ctx, &t.cos_sin)
         })
         .unwrap()
         .map_err(|_| ())
@@ -3472,30 +3720,196 @@ pub(crate) mod tests {
         reset_for_tests();
     }
 
-    /// #1166: the cut keeps every op whose output a later step or the KV cache
-    /// needs, and drops the two that only make logits.
-    #[test]
-    fn logits_cut_drops_the_final_norm_and_the_lm_head() {
-        let d = fake_desc(QWEN_1_5B);
-        let a = Arena::compute(&d.dims, 4096, 64).unwrap();
-        for batched in [false, true] {
-            let p = build_plan(&d, &a, batched, false);
-            assert_eq!(p.logits_from, p.ops.len() - 2);
-            let (body, tail) = p.ops.split_at(p.logits_from);
-            assert_eq!(tail[0].kernel, Kernel::RmsNorm);
-            assert_eq!(tail[1].writes, [Buf::Logits]);
-            assert!(body.iter().all(|o| !o.writes.contains(&Buf::Logits)));
-            for li in 0..28 {
-                assert!(body.iter().any(|o| o.writes.contains(&Buf::KvK(li))));
-                assert!(body.iter().any(|o| o.writes.contains(&Buf::KvV(li))));
+    /// What is wrong with a step of `p` that stops after `cut` ops, for the
+    /// steps after it. Written from the graph's own rules, not from
+    /// `after_last_cache_write`: a later step finds in memory only what an
+    /// earlier one left, so whatever it reads before writing has to be
+    /// complete by then.
+    fn cut_problem(p: &Plan, next: &Plan, layers: u32, cut: usize) -> Option<String> {
+        let (body, tail) = p.ops.split_at(cut);
+        // In place counts as a read: RoPE needs the projection before it.
+        let mut written: Vec<Buf> = Vec::new();
+        let mut inherited: Vec<Buf> = Vec::new();
+        for op in &next.ops {
+            for b in op.reads.iter().filter(|b| !written.contains(b)) {
+                inherited.push(*b);
             }
-            // What the tail writes, the next step writes before reading.
-            for b in tail.iter().flat_map(|o| o.writes.iter()) {
-                let r = body.iter().position(|o| o.reads.contains(b)).unwrap_or(usize::MAX);
-                let w = body.iter().position(|o| o.writes.contains(b)).unwrap_or(0);
-                assert!(w < r, "{b:?} is read before it is written");
+            // A step writes only its own slots of the cache and reads the rest.
+            written.extend(op.writes.iter().filter(|b| !matches!(b, Buf::KvK(_) | Buf::KvV(_))));
+        }
+        for li in 0..layers {
+            // Projection and RoPE for K, projection for V.
+            for (b, n) in [(Buf::KvK(li), 2), (Buf::KvV(li), 1)] {
+                assert!(inherited.contains(&b), "{b:?} is not read from earlier steps?");
+                let got = body.iter().filter(|o| o.writes.contains(&b)).count();
+                if got != n {
+                    return Some(alloc::format!("{b:?}: {got} of {n} writes before the cut"));
+                }
             }
         }
+        if let Some(b) = tail.iter().flat_map(|o| o.writes.iter()).find(|b| inherited.contains(b)) {
+            return Some(alloc::format!("{b:?} is written after the cut and read by a later step"));
+        }
+        // Nothing before the cut that only the logits need: walk back from
+        // what is inherited.
+        let mut live = inherited;
+        for (i, op) in body.iter().enumerate().rev() {
+            if !op.writes.iter().any(|b| live.contains(b)) {
+                return Some(alloc::format!("op {i} ({:?} to {:?}) is before the cut for nothing", op.kernel, op.writes));
+            }
+            live.extend_from_slice(&op.reads);
+        }
+        None
+    }
+
+    /// #1166, #1744: a prompt step without logits stops right after the last
+    /// launch whose output a later step reads. One launch earlier the cache is
+    /// incomplete, one later there is a launch for nothing.
+    #[test]
+    fn the_cut_is_right_after_the_last_cache_write() {
+        for layers in [1, 2, 16, 28] {
+            let d = fake_desc(Dims { layers, ..QWEN_1_5B });
+            let a = Arena::compute(&d.dims, 4096, 256).unwrap();
+            let p = build_plan(&d, &a, true, false);
+            let decode = build_plan(&d, &a, false, false);
+            // The embedding, whole layers, then norm, K, V and RoPE on K.
+            assert_eq!(p.logits_from, 1 + 15 * (layers as usize - 1) + 4);
+            for next in [&p, &decode] {
+                assert_eq!(cut_problem(&p, next, layers, p.logits_from), None);
+                for wrong in (0..p.ops.len()).filter(|&c| c != p.logits_from) {
+                    assert!(cut_problem(&p, next, layers, wrong).is_some(), "{layers} layers, cut at {wrong}");
+                }
+            }
+        }
+    }
+
+    /// #1744: what follows the cut does the batch's last row alone, reading it
+    /// where the batch has it; everything before does every row.
+    #[test]
+    fn the_last_layer_runs_on_the_last_row() {
+        let d = fake_desc(Dims { layers: 2, ..QWEN_1_5B });
+        let a = Arena::compute(&d.dims, 4096, 256).unwrap();
+        let bases = Bases { weights: 0x1000_0000, data: 0x2000_0000, step: 0x3000_0000 };
+        let p = build_plan(&d, &a, true, false);
+        for (i, op) in p.ops.iter().enumerate() {
+            assert_eq!(op.batched, i < p.logits_from, "op {i}");
+        }
+        let s = StepArgs { pos: 512, rows: 200 };
+        let t: Vec<ProgOp> = p.ops[p.logits_from..].iter().map(|o| o.materialize(&bases, &s)).collect();
+        let row = |off: u64| bases.data + off + 199 * 1536 * 2;
+        let position = bases.step + a.step_positions + 199 * 4;
+        assert_eq!(t[0].ptr[0], row(a.xn), "q reads the last row's norm");
+        assert_eq!(t[1].ptr[3], position, "RoPE on q");
+        assert_eq!((t[2].kernel, t[2].ptr[3]), (Kernel::Gqa as u32, position));
+        assert_eq!((t[4].ptr[0], t[4].ptr[2]), (row(a.x), row(a.x)), "residual add");
+        assert_eq!((t[5].ptr[0], t[5].ptr[2]), (row(a.x), bases.data + a.xn), "FFN norm");
+        assert_eq!((t[10].ptr[0], t[10].ptr[2]), (row(a.x), row(a.x)), "residual add");
+        assert_eq!(t[11].ptr[0], row(a.x), "final norm");
+        assert_eq!(t.len(), 13);
+        // Apart from where that row is, they are the decode step's launches.
+        let decode = build_plan(&d, &a, false, false);
+        let tail_kinds = |p: &Plan| {
+            let mut v: Vec<_> = p.ops[1 + 15..].iter().map(|o| (o.kernel as u32, o.dim, o.scal)).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(tail_kinds(&p), tail_kinds(&decode));
+    }
+
+    /// #1744: end to end, with a model of one layer too: a prompt split in
+    /// any two gives the logits of the prompt as one step, bit for bit, and so
+    /// does the token after it. So does one token at a time, which runs the
+    /// decode plan and no last-row launch.
+    #[test]
+    fn split_prompts_give_the_same_logits() {
+        let ids = long_ids();
+        let n = ids.len() - 1;
+        for layers in [None, Some(1)] {
+            soft::reset_knobs();
+            let model = load_tiny();
+            let answer = |cuts: &[usize]| {
+                let mut p = build_tiny_layers(model, 64, layers);
+                let (mut out, mut next) = (Vec::new(), Vec::new());
+                let mut at = 0;
+                for &c in cuts {
+                    p.run_no_logits(&ids[at..c], at).unwrap();
+                    at = c;
+                }
+                p.run(&ids[at..n], at, &mut out).unwrap();
+                p.run(&ids[n..], n, &mut next).unwrap();
+                (out, next)
+            };
+            let singles: Vec<usize> = (1..n).collect();
+            let want = answer(&singles);
+            assert!(!want.0.is_empty() && want.0 != want.1);
+            assert_eq!(answer(&[]), want, "one step, {layers:?} layers");
+            for c in 1..n {
+                assert_eq!(answer(&[c]), want, "{c} + {}, {layers:?} layers", n - c);
+            }
+        }
+        reset_for_tests();
+    }
+
+    /// A batch is no longer than the context: at a small `--ctx` the arena
+    /// holds no rows that no step can use (#1744).
+    #[test]
+    fn a_small_context_gets_a_small_batch() {
+        soft::reset_knobs();
+        soft::knobs().max_batch = 256;
+        let model = load_tiny();
+        for (ctx, want) in [(16, 16), (64, 64), (128, 128)] {
+            let mut p = build_tiny(model, ctx);
+            assert_eq!(p.max_batch, want, "ctx {ctx}");
+            let arena = Arena::compute(&p.dims, ctx as u64, want as u64).unwrap();
+            assert_eq!(p.data_bytes, arena.data_bytes);
+            // A step that fills the context fits.
+            let mut out = Vec::new();
+            p.run(&alloc::vec![1; ctx], 0, &mut out).unwrap();
+        }
+        soft::reset_knobs();
+        reset_for_tests();
+    }
+
+    /// #1744: `slm gpu profile` groups by kernel and tensor. Every launch is
+    /// in one group, and tensors of one shape or two quant types stay apart.
+    #[test]
+    fn kernel_times_keeps_the_tensors_apart() {
+        let mut d = fake_desc(QWEN_1_5B);
+        for l in d.layers.iter_mut().take(14) {
+            l.down.kernel = Kernel::MmQ6k;
+        }
+        let a = Arena::compute(&d.dims, 4096, 64).unwrap();
+        let p = build_plan(&d, &a, true, false);
+        let ns: Vec<u64> = (0..p.ops.len() as u64).map(|i| 1000 + i).collect();
+        let t = kernel_times(&p, &ns);
+        assert_eq!(t.iter().map(|r| r.launches as usize).sum::<usize>(), p.ops.len());
+        assert_eq!(t.iter().map(|r| r.ns).sum::<u64>(), ns.iter().sum::<u64>());
+        let find = |kernel, tensor, last_row| {
+            *t.iter().find(|r| (r.kernel, r.tensor, r.last_row) == (kernel, tensor, last_row)).unwrap()
+        };
+        // The last layer's do one row, in groups of their own.
+        for (last_row, layers) in [(false, 27), (true, 1)] {
+            let q = find(Kernel::MmQ4k, Some("attn_q"), last_row);
+            let o = find(Kernel::MmQ4k, Some("attn_output"), last_row);
+            assert_eq!((q.k, q.n, q.launches), (1536, 1536, layers));
+            assert_eq!((o.k, o.n, o.launches), (1536, 1536, layers));
+            assert_ne!(q.ns, o.ns);
+        }
+        for (kernel, last_row, launches) in
+            [(Kernel::MmQ6k, false, 14), (Kernel::MmQ4k, false, 13), (Kernel::MmQ4k, true, 1)]
+        {
+            let r = find(kernel, Some("ffn_down"), last_row);
+            assert_eq!((r.k, r.n, r.launches), (8960, 1536, launches));
+        }
+        assert_eq!(find(Kernel::MmQ4k, Some("attn_k"), false).launches, 28);
+        assert_eq!(find(Kernel::MmQ4k, Some("lm_head"), true).launches, 1);
+        assert_eq!(find(Kernel::RmsNorm, None, false).launches, 55);
+        assert_eq!(find(Kernel::RmsNorm, None, true).launches, 2);
+        // A decode step has one row everywhere, which is not said.
+        let one = kernel_times(&build_plan(&d, &a, false, false), &ns);
+        assert!(one.iter().all(|r| !r.last_row));
+        // A profile that holds fewer launches gives fewer, not a panic.
+        assert_eq!(kernel_times(&p, &ns[..1]).len(), 1);
     }
 
     /// The fixture's prompt is three tokens; with its greedy reply there are
@@ -4098,6 +4512,11 @@ pub(crate) mod tests {
             // Prefill only (#1166): decode never runs them.
             ("slm_mm_q4k_hmma_ahead", 16000),
             ("slm_mm_q6k_hmma_bs16", 28032),
+            // Steps of up to 256 rows (#1744).
+            ("slm_mm_q4k_hmma_pf8", 21120),
+            ("slm_mm_q4k_hmma_pf16", 34432),
+            ("slm_mm_q6k_hmma_pf8", 23808),
+            ("slm_mm_q6k_hmma_pf16", 39424),
         ] {
             let got = code_bytes(name);
             assert!(got <= budget, "{name}: {got} bytes of SASS, budget {budget}");

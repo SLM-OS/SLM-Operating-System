@@ -1,0 +1,313 @@
+1
+  llama qwen-32.txt r1: ttft 161.2 ms decode 17.525104712500656
+  llama qwen-32.txt r2: ttft 40.1 ms decode 41.53226364680963
+  llama qwen-32.txt r3: ttft 40.0 ms decode 41.58638184615811
+  llama qwen-32.txt r4: ttft 40.0 ms decode 41.58638184615811
+  llama qwen-32.txt r5: ttft 40.1 ms decode 41.70083818684755
+  llama qwen-32.txt r6: ttft 39.8 ms decode 42.39323969137721
+1
+  llama qwen-64.txt r1: ttft 57.5 ms decode 41.96978175713486
+  llama qwen-64.txt r2: ttft 53.1 ms decode 42.028579434015136
+  llama qwen-64.txt r3: ttft 53.1 ms decode 42.08813254955878
+  llama qwen-64.txt r4: ttft 52.8 ms decode 42.09581006370499
+  llama qwen-64.txt r5: ttft 52.7 ms decode 42.0816383784542
+  llama qwen-64.txt r6: ttft 52.5 ms decode 42.34417344173442
+1
+  llama qwen-65.txt r1: ttft 65.4 ms decode 41.92461953407773
+  llama qwen-65.txt r2: ttft 59.7 ms decode 41.794371691278904
+  llama qwen-65.txt r3: ttft 59.8 ms decode 42.006216920104166
+  llama qwen-65.txt r4: ttft 59.7 ms decode 42.01504138481576
+  llama qwen-65.txt r5: ttft 59.5 ms decode 42.31729507849858
+  llama qwen-65.txt r6: ttft 59.2 ms decode 42.38964562256259
+1
+  llama qwen-66.txt r1: ttft 62.6 ms decode 42.27138227420036
+  llama qwen-66.txt r2: ttft 59.8 ms decode 42.27793514564749
+  llama qwen-66.txt r3: ttft 59.8 ms decode 42.2821062126508
+  llama qwen-66.txt r4: ttft 59.7 ms decode 42.323862193504695
+  llama qwen-66.txt r5: ttft 59.5 ms decode 42.37228287736049
+  llama qwen-66.txt r6: ttft 59.5 ms decode 42.392640637585316
+1
+  llama qwen-80.txt r1: ttft 64.0 ms decode 42.24638089337013
+  llama qwen-80.txt r2: ttft 61.0 ms decode 42.30893987899643
+  llama qwen-80.txt r3: ttft 61.0 ms decode 42.303570421343565
+  llama qwen-80.txt r4: ttft 60.7 ms decode 42.31968288450959
+  llama qwen-80.txt r5: ttft 60.7 ms decode 42.30536008912329
+  llama qwen-80.txt r6: ttft 60.7 ms decode 42.36390595212879
+1
+  llama qwen-96.txt r1: ttft 70.4 ms decode 42.18163411650568
+  llama qwen-96.txt r2: ttft 67.2 ms decode 42.33162595775304
+  llama qwen-96.txt r3: ttft 67.2 ms decode 42.377071179353884
+  llama qwen-96.txt r4: ttft 67.1 ms decode 42.356728366300985
+  llama qwen-96.txt r5: ttft 67.3 ms decode 42.2964132641552
+  llama qwen-96.txt r6: ttft 67.2 ms decode 42.350748902409755
+1
+  llama qwen-100.txt r1: ttft 77.3 ms decode 42.26244981334085
+  llama qwen-100.txt r2: ttft 74.3 ms decode 42.02799064176742
+  llama qwen-100.txt r3: ttft 74.5 ms decode 42.03564622800135
+  llama qwen-100.txt r4: ttft 74.4 ms decode 41.955108034403196
+  llama qwen-100.txt r5: ttft 74.5 ms decode 42.022103626507544
+  llama qwen-100.txt r6: ttft 74.3 ms decode 41.98799143444975
+1
+  llama qwen-127.txt r1: ttft 88.3 ms decode 41.21275397359636
+  llama qwen-127.txt r2: ttft 85.8 ms decode 41.423304751253056
+  llama qwen-127.txt r3: ttft 85.5 ms decode 41.44161567045627
+  llama qwen-127.txt r4: ttft 85.5 ms decode 41.44734115306503
+  llama qwen-127.txt r5: ttft 85.4 ms decode 41.454786646031394
+  llama qwen-127.txt r6: ttft 85.5 ms decode 41.45879686571495
+1
+  llama qwen-128.txt r1: ttft 88.1 ms decode 41.423304751253056
+  llama qwen-128.txt r2: ttft 85.5 ms decode 41.440470763747875
+  llama qwen-128.txt r3: ttft 85.4 ms decode 41.45822392968685
+  llama qwen-128.txt r4: ttft 85.3 ms decode 41.49951583898188
+  llama qwen-128.txt r5: ttft 85.5 ms decode 41.46911242276378
+  llama qwen-128.txt r6: ttft 85.5 ms decode 42.30476351637194
+1
+  llama qwen-129.txt r1: ttft 102.9 ms decode 42.20477758082215
+  llama qwen-129.txt r2: ttft 100.4 ms decode 42.29223937407485
+  llama qwen-129.txt r3: ttft 100.3 ms decode 42.291643171309346
+  llama qwen-129.txt r4: ttft 100.3 ms decode 42.16207100092757
+  llama qwen-129.txt r5: ttft 100.4 ms decode 42.17629692113033
+  llama qwen-129.txt r6: ttft 100.3 ms decode 42.20121539500338
+1
+  llama qwen-130.txt r1: ttft 103.3 ms decode 42.24638089337013
+  llama qwen-130.txt r2: ttft 100.3 ms decode 42.024458234692595
+  llama qwen-130.txt r3: ttft 100.4 ms decode 42.05214465937763
+  llama qwen-130.txt r4: ttft 100.3 ms decode 42.04271539884523
+  llama qwen-130.txt r5: ttft 100.6 ms decode 42.038591426929926
+  llama qwen-130.txt r6: ttft 100.3 ms decode 42.00680510242659
+1
+  llama qwen-160.txt r1: ttft 105.7 ms decode 41.421017024037994
+  llama qwen-160.txt r2: ttft 103.1 ms decode 41.49205427160699
+  llama qwen-160.txt r3: ttft 103.0 ms decode 41.504108906781774
+  llama qwen-160.txt r4: ttft 103.2 ms decode 41.47885960788652
+  llama qwen-160.txt r5: ttft 103.1 ms decode 41.52708950472024
+  llama qwen-160.txt r6: ttft 103.0 ms decode 42.35314048536699
+1
+  llama qwen-192.txt r1: ttft 118.3 ms decode 42.18578620243552
+  llama qwen-192.txt r2: ttft 114.9 ms decode 42.30655328510386
+  llama qwen-192.txt r3: ttft 115.0 ms decode 42.37467689308869
+  llama qwen-192.txt r4: ttft 115.0 ms decode 42.21546774738265
+  llama qwen-192.txt r5: ttft 114.7 ms decode 42.37228287736049
+  llama qwen-192.txt r6: ttft 114.3 ms decode 42.37048754307666
+1
+  llama qwen-193.txt r1: ttft 128.6 ms decode 42.23626969266075
+  llama qwen-193.txt r2: ttft 125.7 ms decode 41.94924141788436
+  llama qwen-193.txt r3: ttft 125.5 ms decode 42.1964667491842
+  llama qwen-193.txt r4: ttft 125.2 ms decode 42.17155388118867
+  llama qwen-193.txt r5: ttft 125.2 ms decode 42.102899486344626
+  llama qwen-193.txt r6: ttft 125.1 ms decode 42.222597534200304
+1
+  llama qwen-256.txt r1: ttft 146.0 ms decode 41.20482920598294
+  llama qwen-256.txt r2: ttft 142.7 ms decode 41.509277323481804
+  llama qwen-256.txt r3: ttft 142.5 ms decode 41.5788890120856
+  llama qwen-256.txt r4: ttft 142.0 ms decode 41.5979145578835
+  llama qwen-256.txt r5: ttft 142.0 ms decode 42.402227530352924
+  llama qwen-256.txt r6: ttft 141.9 ms decode 42.38365686191405
+1
+  llama qwen-257.txt r1: ttft 171.4 ms decode 42.10053608015943
+  llama qwen-257.txt r2: ttft 167.9 ms decode 42.04330460374185
+  llama qwen-257.txt r3: ttft 167.9 ms decode 42.00798151648813
+  llama qwen-257.txt r4: ttft 168.0 ms decode 42.031523642732054
+  llama qwen-257.txt r5: ttft 167.9 ms decode 42.098172939294436
+  llama qwen-257.txt r6: ttft 167.9 ms decode 42.04919756114654
+1
+  llama qwen-300.txt r1: ttft 191.8 ms decode 42.29283559365044
+  llama qwen-300.txt r2: ttft 188.2 ms decode 42.39863193747615
+  llama qwen-300.txt r3: ttft 188.5 ms decode 42.197653810448145
+  llama qwen-300.txt r4: ttft 188.5 ms decode 42.15673875468994
+  llama qwen-300.txt r5: ttft 188.0 ms decode 42.211309816943626
+  llama qwen-300.txt r6: ttft 187.9 ms decode 42.241622078287804
+1
+  llama qwen-512.txt r1: ttft 275.0 ms decode 41.142104830083106
+  llama qwen-512.txt r2: ttft 271.7 ms decode 41.35250251561057
+  llama qwen-512.txt r3: ttft 272.1 ms decode 42.1685900229116
+  llama qwen-512.txt r4: ttft 271.6 ms decode 42.22081486172683
+  llama qwen-512.txt r5: ttft 272.1 ms decode 42.24102730178397
+  llama qwen-512.txt r6: ttft 272.1 ms decode 42.211309816943626
+1
+  llama qwen-513.txt r1: ttft 294.1 ms decode 44.61364582713699
+  llama qwen-513.txt r2: ttft 291.7 ms decode 44.492562326664384
+  llama qwen-513.txt r3: ttft 287.7 ms decode 44.49916193245027
+  llama qwen-513.txt r4: ttft 287.5 ms decode 44.5275625612254
+  llama qwen-513.txt r5: ttft 287.7 ms decode 44.70539147021131
+  llama qwen-513.txt r6: ttft 287.1 ms decode 44.73272198613286
+1
+  llama qwen-1000.txt r1: ttft 539.9 ms decode 41.00265150479731
+  llama qwen-1000.txt r2: ttft 537.7 ms decode 41.03405826836274
+  llama qwen-1000.txt r3: ttft 536.6 ms decode 41.84275492698439
+  llama qwen-1000.txt r4: ttft 536.6 ms decode 41.87312443296811
+  llama qwen-1000.txt r5: ttft 536.4 ms decode 41.86903366270306
+  llama qwen-1000.txt r6: ttft 537.1 ms decode 41.73158246160694
+1
+  llama qwen-2048.txt r1: ttft 1106.3 ms decode 40.413837698027805
+  llama qwen-2048.txt r2: ttft 1107.0 ms decode 40.485283599411616
+  llama qwen-2048.txt r3: ttft 1106.7 ms decode 40.60528951571425
+  llama qwen-2048.txt r4: ttft 1107.1 ms decode 40.8002284812795
+  llama qwen-2048.txt r5: ttft 1106.5 ms decode 40.79856389055105
+  llama qwen-2048.txt r6: ttft 1106.7 ms decode 40.78358868391359
+1
+  llama qwen-2049.txt r1: ttft 1128.8 ms decode 42.98425343515825
+  llama qwen-2049.txt r2: ttft 1126.1 ms decode 43.16298342541437
+  llama qwen-2049.txt r3: ttft 1125.1 ms decode 43.49465015803056
+  llama qwen-2049.txt r4: ttft 1124.7 ms decode 43.51546974949594
+  llama qwen-2049.txt r5: ttft 1125.1 ms decode 43.44614849893557
+  llama qwen-2049.txt r6: ttft 1124.6 ms decode 43.46755147282554
+1
+  llama llama-32.nobos.txt r1: ttft 158.8 ms decode 60.172092183645226
+  llama llama-32.nobos.txt r2: ttft 28.0 ms decode 62.00140536518827
+  llama llama-32.nobos.txt r3: ttft 27.8 ms decode 62.109229431493524
+  llama llama-32.nobos.txt r4: ttft 27.8 ms decode 62.15169156187201
+  llama llama-32.nobos.txt r5: ttft 27.9 ms decode 62.07966890843249
+  llama llama-32.nobos.txt r6: ttft 27.8 ms decode 63.628072705677745
+1
+  llama llama-64.nobos.txt r1: ttft 40.5 ms decode 63.37001753237152
+  llama llama-64.nobos.txt r2: ttft 37.6 ms decode 63.619976672675215
+  llama llama-64.nobos.txt r3: ttft 37.7 ms decode 63.611882699688294
+  llama llama-64.nobos.txt r4: ttft 37.6 ms decode 63.749760938396484
+  llama llama-64.nobos.txt r5: ttft 37.5 ms decode 63.63887062217603
+  llama llama-64.nobos.txt r6: ttft 37.5 ms decode 63.686154629983434
+1
+  llama llama-65.nobos.txt r1: ttft 44.1 ms decode 61.72331495350177
+  llama llama-65.nobos.txt r2: ttft 41.2 ms decode 62.11308722747883
+  llama llama-65.nobos.txt r3: ttft 41.3 ms decode 62.07453082000455
+  llama llama-65.nobos.txt r4: ttft 41.2 ms decode 62.10280083631772
+  llama llama-65.nobos.txt r5: ttft 41.1 ms decode 62.09508827851717
+  llama llama-65.nobos.txt r6: ttft 41.2 ms decode 62.18260959684942
+1
+  llama llama-66.nobos.txt r1: ttft 46.1 ms decode 61.654815241070324
+  llama llama-66.nobos.txt r2: ttft 41.4 ms decode 61.937401932446946
+  llama llama-66.nobos.txt r3: ttft 41.4 ms decode 62.14267959234402
+  llama llama-66.nobos.txt r4: ttft 41.3 ms decode 62.118231701004234
+  llama llama-66.nobos.txt r5: ttft 41.4 ms decode 62.07838430658445
+  llama llama-66.nobos.txt r6: ttft 41.4 ms decode 62.16457033921134
+1
+  llama llama-80.nobos.txt r1: ttft 47.6 ms decode 63.522984733309336
+  llama llama-80.nobos.txt r2: ttft 42.1 ms decode 63.64697146494113
+  llama llama-80.nobos.txt r3: ttft 42.0 ms decode 63.68209896198178
+  llama llama-80.nobos.txt r4: ttft 42.1 ms decode 63.552589768033044
+  llama llama-80.nobos.txt r5: ttft 42.4 ms decode 63.71997196321233
+  llama llama-80.nobos.txt r6: ttft 42.2 ms decode 63.63347120585428
+1
+  llama llama-96.nobos.txt r1: ttft 49.6 ms decode 63.39144215530902
+  llama llama-96.nobos.txt r2: ttft 46.6 ms decode 63.52702015924106
+  llama llama-96.nobos.txt r3: ttft 46.5 ms decode 63.621325868431086
+  llama llama-96.nobos.txt r4: ttft 46.5 ms decode 63.54585892819317
+  llama llama-96.nobos.txt r5: ttft 46.5 ms decode 63.582222410613994
+  llama llama-96.nobos.txt r6: ttft 46.4 ms decode 63.63077184126244
+1
+  llama llama-100.nobos.txt r1: ttft 54.2 ms decode 63.33523339033505
+  llama llama-100.nobos.txt r2: ttft 51.2 ms decode 63.57683260219976
+  llama llama-100.nobos.txt r3: ttft 51.1 ms decode 63.619976672675215
+  llama llama-100.nobos.txt r4: ttft 51.0 ms decode 63.593004769475364
+  llama llama-100.nobos.txt r5: ttft 51.2 ms decode 63.54316699144285
+  llama llama-100.nobos.txt r6: ttft 51.2 ms decode 63.67398917542184
+1
+  llama llama-127.nobos.txt r1: ttft 60.8 ms decode 63.33657053582739
+  llama llama-127.nobos.txt r2: ttft 57.8 ms decode 63.547204982100865
+  llama llama-127.nobos.txt r3: ttft 58.0 ms decode 63.67398917542184
+  llama llama-127.nobos.txt r4: ttft 58.0 ms decode 63.61592942872895
+  llama llama-127.nobos.txt r5: ttft 57.9 ms decode 63.54451293130839
+  llama llama-127.nobos.txt r6: ttft 57.8 ms decode 63.56874960269532
+1
+  llama llama-128.nobos.txt r1: ttft 60.7 ms decode 61.69538929790647
+  llama llama-128.nobos.txt r2: ttft 57.4 ms decode 62.083523032987046
+  llama llama-128.nobos.txt r3: ttft 57.4 ms decode 61.82635039053644
+  llama llama-128.nobos.txt r4: ttft 57.3 ms decode 61.80469715698393
+  llama llama-128.nobos.txt r5: ttft 57.6 ms decode 61.85311945899137
+  llama llama-128.nobos.txt r6: ttft 57.4 ms decode 61.90800470500835
+1
+  llama llama-129.nobos.txt r1: ttft 74.9 ms decode 61.686509160446604
+  llama llama-129.nobos.txt r2: ttft 72.3 ms decode 61.76652254478073
+  llama llama-129.nobos.txt r3: ttft 72.2 ms decode 62.00140536518827
+  llama llama-129.nobos.txt r4: ttft 72.1 ms decode 61.85949646369878
+  llama llama-129.nobos.txt r5: ttft 72.2 ms decode 61.79069432143518
+  llama llama-129.nobos.txt r6: ttft 72.2 ms decode 61.8952320039613
+1
+  llama llama-130.nobos.txt r1: ttft 75.2 ms decode 61.58141062484604
+  llama llama-130.nobos.txt r2: ttft 72.4 ms decode 61.781786729272206
+  llama llama-130.nobos.txt r3: ttft 72.4 ms decode 62.057837904927396
+  llama llama-130.nobos.txt r4: ttft 72.3 ms decode 61.83399633118288
+  llama llama-130.nobos.txt r5: ttft 72.3 ms decode 61.84164416317948
+  llama llama-130.nobos.txt r6: ttft 72.4 ms decode 61.83782001071856
+1
+  llama llama-160.nobos.txt r1: ttft 77.4 ms decode 61.60923317041113
+  llama llama-160.nobos.txt r2: ttft 74.6 ms decode 61.86459901429072
+  llama llama-160.nobos.txt r3: ttft 74.6 ms decode 61.87353050365054
+  llama llama-160.nobos.txt r4: ttft 74.5 ms decode 61.71569635877391
+  llama llama-160.nobos.txt r5: ttft 74.8 ms decode 61.705541157595945
+  llama llama-160.nobos.txt r6: ttft 74.5 ms decode 61.771609768150554
+1
+  llama llama-192.nobos.txt r1: ttft 86.3 ms decode 61.58520312852832
+  llama llama-192.nobos.txt r2: ttft 83.4 ms decode 61.77669782957868
+  llama llama-192.nobos.txt r3: ttft 83.4 ms decode 61.87608283144955
+  llama llama-192.nobos.txt r4: ttft 83.4 ms decode 61.78305908519884
+  llama llama-192.nobos.txt r5: ttft 83.5 ms decode 61.72966521944897
+  llama llama-192.nobos.txt r6: ttft 83.5 ms decode 62.89176327540302
+1
+  llama llama-193.nobos.txt r1: ttft 93.6 ms decode 63.12068675307188
+  llama llama-193.nobos.txt r2: ttft 91.0 ms decode 63.40215990024727
+  llama llama-193.nobos.txt r3: ttft 90.9 ms decode 63.55528250323073
+  llama llama-193.nobos.txt r4: ttft 90.8 ms decode 63.5176049628422
+  llama llama-193.nobos.txt r5: ttft 90.8 ms decode 63.52163970525959
+  llama llama-193.nobos.txt r6: ttft 90.8 ms decode 63.489376111064075
+1
+  llama llama-256.nobos.txt r1: ttft 106.5 ms decode 62.46746486205102
+  llama llama-256.nobos.txt r2: ttft 103.6 ms decode 62.99080334271197
+  llama llama-256.nobos.txt r3: ttft 103.6 ms decode 62.99344868133714
+  llama llama-256.nobos.txt r4: ttft 103.5 ms decode 63.08086967492326
+  llama llama-256.nobos.txt r5: ttft 103.7 ms decode 63.03977809998109
+  llama llama-256.nobos.txt r6: ttft 103.3 ms decode 62.92474200855776
+1
+  llama llama-257.nobos.txt r1: ttft 122.7 ms decode 62.691994232336526
+  llama llama-257.nobos.txt r2: ttft 120.0 ms decode 63.0119722747322
+  llama llama-257.nobos.txt r3: ttft 120.1 ms decode 62.94454585510166
+  llama llama-257.nobos.txt r4: ttft 120.0 ms decode 62.93398225261701
+  llama llama-257.nobos.txt r5: ttft 120.0 ms decode 63.0609799676287
+  llama llama-257.nobos.txt r6: ttft 119.8 ms decode 63.086175716028094
+1
+  llama llama-300.nobos.txt r1: ttft 137.3 ms decode 61.172056604543045
+  llama llama-300.nobos.txt r2: ttft 134.6 ms decode 61.34342091810653
+  llama llama-300.nobos.txt r3: ttft 134.3 ms decode 61.28827963799056
+  llama llama-300.nobos.txt r4: ttft 134.2 ms decode 61.61555998274764
+  llama llama-300.nobos.txt r5: ttft 134.5 ms decode 61.360986684665896
+  llama llama-300.nobos.txt r6: ttft 134.3 ms decode 61.69538929790647
+1
+  llama llama-512.nobos.txt r1: ttft 205.0 ms decode 62.183898515877615
+  llama llama-512.nobos.txt r2: ttft 201.6 ms decode 62.40768862723888
+  llama llama-512.nobos.txt r3: ttft 201.6 ms decode 62.285892245406416
+  llama llama-512.nobos.txt r4: ttft 201.9 ms decode 62.437562437562434
+  llama llama-512.nobos.txt r5: ttft 202.0 ms decode 62.50911591273727
+  llama llama-512.nobos.txt r6: ttft 201.8 ms decode 62.50911591273727
+1
+  llama llama-513.nobos.txt r1: ttft 215.7 ms decode 64.85084306095979
+  llama llama-513.nobos.txt r2: ttft 214.9 ms decode 64.90556240669827
+  llama llama-513.nobos.txt r3: ttft 211.7 ms decode 65.08015706011237
+  llama llama-513.nobos.txt r4: ttft 211.5 ms decode 66.32179334129194
+  llama llama-513.nobos.txt r5: ttft 211.5 ms decode 66.28076532190357
+  llama llama-513.nobos.txt r6: ttft 211.5 ms decode 66.23393826996954
+1
+  llama llama-1000.nobos.txt r1: ttft 401.3 ms decode 60.0552508307643
+  llama llama-1000.nobos.txt r2: ttft 398.8 ms decode 60.33061175240317
+  llama llama-1000.nobos.txt r3: ttft 398.8 ms decode 61.737287263597636
+  llama llama-1000.nobos.txt r4: ttft 397.7 ms decode 61.79578552742703
+  llama llama-1000.nobos.txt r5: ttft 398.4 ms decode 61.72458490216653
+  llama llama-1000.nobos.txt r6: ttft 398.0 ms decode 61.777969975906586
+1
+  llama llama-2048.nobos.txt r1: ttft 817.8 ms decode 58.73140172278779
+  llama llama-2048.nobos.txt r2: ttft 816.7 ms decode 58.81084471976632
+  llama llama-2048.nobos.txt r3: ttft 816.7 ms decode 58.9066918001885
+  llama llama-2048.nobos.txt r4: ttft 816.1 ms decode 58.822376031842516
+  llama llama-2048.nobos.txt r5: ttft 816.8 ms decode 58.78203620973431
+  llama llama-2048.nobos.txt r6: ttft 816.8 ms decode 59.47542673618683
+1
+  llama llama-2049.nobos.txt r1: ttft 831.5 ms decode 62.454460289372335
+  llama llama-2049.nobos.txt r2: ttft 828.2 ms decode 63.551243485997546
+  llama llama-2049.nobos.txt r3: ttft 828.0 ms decode 63.71861858034917
+  llama llama-2049.nobos.txt r4: ttft 827.9 ms decode 63.67534066307255
+  llama llama-2049.nobos.txt r5: ttft 827.9 ms decode 63.684802683253025
+  llama llama-2049.nobos.txt r6: ttft 829.5 ms decode 63.621325868431086
+boot 1 qwen: 132 requests, 0 with another prompt_n than the length
+boot 1 llama: 132 requests, 0 with another prompt_n than the length
+boot 1: 88 state records, 0 faults; counters first oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0  last oc1_event_cnt:0 oc2_event_cnt:0 oc3_event_cnt:0 
+rc 0
+done

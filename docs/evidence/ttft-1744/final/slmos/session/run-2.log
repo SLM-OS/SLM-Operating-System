@@ -1,0 +1,66 @@
+2 clocks start ok
+2 clocks qwen p1 before ok
+2 qwen p1 1 37 62.336 256 max
+2 qwen p1 2 36 62.413 256 max
+2 qwen p1 3 36 62.564 256 max
+2 qwen p1 4 36 62.568 256 max
+2 qwen p1 5 36 62.556 256 max
+2 qwen p1 6 36 62.553 256 max
+2 clocks qwen p1 after ok
+2 clocks qwen L512 before ok
+2 qwen L512 1 233 61.91 113 eos
+2 qwen L512 2 232 61.905 113 eos
+2 qwen L512 3 232 61.902 113 eos
+2 qwen L512 4 232 61.908 113 eos
+2 qwen L512 5 232 61.898 113 eos
+2 qwen L512 6 232 61.896 113 eos
+2 clocks qwen L512 after ok
+2 clocks qwen L2048 before ok
+2 qwen L2048 1 976 58.885 256 max
+2 qwen L2048 2 975 58.879 256 max
+2 qwen L2048 3 976 58.887 256 max
+2 qwen L2048 4 975 58.879 256 max
+2 qwen L2048 5 978 58.994 256 max
+2 qwen L2048 6 978 58.984 256 max
+2 clocks qwen L2048 after ok
+2 clocks qwen energy before ok
+2 slmos-qwen/idle-pre 2026-12-24T10:32:35.929Z 2026-12-24T10:33:35.929Z 60.0 
+2 slmos-qwen/decode 2026-12-24T10:34:00.072Z 2026-12-24T10:35:06.097Z 66.0 4096
+2 slmos-qwen/idle-post 2026-12-24T10:35:26.099Z 2026-12-24T10:36:26.099Z 60.0 
+HOLD /tmp/claude-1000/s/234373499038/scratchpad/final/hold/2-slmos-qwen-1
+answer go
+2 clocks qwen energy after ok
+2 qwen outcheck PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 15290 us/token
+2 clocks llama p1 before ok
+2 llama p1 1 44 80.1 256 max
+2 llama p1 2 44 80.1 256 max
+2 llama p1 3 44 80.103 256 max
+2 llama p1 4 44 80.101 256 max
+2 llama p1 5 44 80.116 256 max
+2 llama p1 6 44 80.105 256 max
+2 clocks llama p1 after ok
+2 clocks llama L512 before ok
+2 llama L512 1 173 79.269 177 eos
+2 llama L512 2 172 79.262 177 eos
+2 llama L512 3 172 79.266 177 eos
+2 llama L512 4 172 79.27 177 eos
+2 llama L512 5 172 79.261 177 eos
+2 llama L512 6 172 79.271 177 eos
+2 clocks llama L512 after ok
+2 clocks llama L2048 before ok
+2 llama L2048 1 726 76.28 158 eos
+2 llama L2048 2 726 76.283 158 eos
+2 llama L2048 3 725 76.287 158 eos
+2 llama L2048 4 726 76.29 158 eos
+2 llama L2048 5 726 76.289 158 eos
+2 llama L2048 6 726 76.293 158 eos
+2 clocks llama L2048 after ok
+2 clocks llama energy before ok
+2 slmos-llama/idle-pre 2026-12-24T10:38:03.977Z 2026-12-24T10:39:03.977Z 60.0 
+2 slmos-llama/decode 2026-12-24T10:39:27.273Z 2026-12-24T10:40:35.411Z 68.1 5376
+2 slmos-llama/idle-post 2026-12-24T10:40:55.412Z 2026-12-24T10:41:55.412Z 60.0 
+HOLD /tmp/claude-1000/s/234373499038/scratchpad/final/hold/2-slmos-llama-1
+answer go
+2 clocks llama energy after ok
+2 llama outcheck PASS (identical), 12 prompt tokens, 16 steps, first difference at step -1, CPU top-2 margin there 0 milli (threshold 200), GPU 11925 us/token
+rc 0
