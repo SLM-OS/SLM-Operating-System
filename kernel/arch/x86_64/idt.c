@@ -12,6 +12,7 @@
 #include "fault_dump.h"
 #include "lockdep.h"
 #include "smp.h"
+#include "exec_probe.h"
 static void serial_puts(const char *s) { uart_puts(s); }
 static void serial_print_hex(uint64_t v) { uart_printf("0x%lx", v); }
 
@@ -193,6 +194,18 @@ static inline uint8_t inb(uint16_t port)
 void exception_handler(struct interrupt_frame *frame)
 {
     uint64_t vec = frame->vector;
+
+#if defined(ENABLE_BOOT_TESTS)
+    /* A test's expected fault (exec_probe.h): a fetch (bit 4) from a page
+     * that is present (bit 0). */
+    if (vec == 14 && (frame->error_code & 0x11) == 0x11) {
+        uint64_t cr2;
+        __asm__ volatile("mov %%cr2, %0" : "=r"(cr2));
+        if (exec_probe_take(cr2, &frame->rip)) {
+            return;
+        }
+    }
+#endif
 
     if (vec < 32) {
         /* CPU exception. Disable interrupts immediately: trap gates do not

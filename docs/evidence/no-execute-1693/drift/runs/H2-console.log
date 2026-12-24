@@ -1,0 +1,153 @@
+[Captured 152 lines in 531.0s, pattern 'Unmounted LittleFS|Powering off|PANIC|SYNC FAILED' matched]
+[INFO] Task 's3s_11' (id=26) exiting
+[INFO] Task 's3s_38' (id=53) exiting
+[INFO] Task 's3s_58' (id=255) exiting
+[INFO] Task 's3s_26' (id=286) exiting
+[INFO] Task 's3s_36' (id=296) exiting
+[INFO] Task 's3s_57' (id=316) exiting
+[INFO] Task 's3s_13' (id=336) exiting
+[INFO] Task 's3s_41' (id=364) exiting
+[INFO] Task 's3s_40' (id=363) exiting
+[INFO] Task 's3s_63' (id=384) exiting
+[INFO] Task 's3s_20' (id=404) exiting
+[INFO] Task 's3s_31' (id=415) exiting
+[INFO] Task 's3s_22' (id=450) exiting
+[INFO] Task 's3s_48' (id=476) exiting
+[INFO] Task 's3s_52' (id=480) exiting
+[INFO] Task 's3s_25' (id=513) exiting
+[INFO] Task 's3s_48' (id=535) exiting
+[INFO] Task 's3s_63' (id=549) exiting
+[INFO] Task 's3s_62' (id=548) exiting
+[INFO] Task 's3s_41' (id=589) exiting
+[INFO] Task 's3s_59' (id=546) exiting
+[INFO] Task 's3s_23' (id=634) exiting
+[INFO] Task 's3s_38' (id=649) exiting
+[INFO] Task 's3s_47' (id=658) exiting
+[INFO] Task 's3s_04' (id=678) exiting
+[INFO] Task 's3s_35' (id=708) exiting
+[INFO] Task 's3s_60' (id=732) exiting
+[INFO] Task 's3s_12' (id=748) exiting
+[INFO] Task 's3s_43' (id=778) exiting
+[INFO] Task 's3s_31' (id=876) exiting
+[INFO] Task 's3s_13' (id=983) exiting
+[INFO] Task 's3s_47' (id=1015) exiting
+[INFO] Task 's3s_56' (id=1024) exiting
+[INFO] Task 's3s_43' (id=1011) exiting
+[INFO] Task 's3s_30' (id=1062) exiting
+[INFO] Task 's3s_55' (id=1086) exiting
+[INFO] Task 's3s_11' (id=1106) exiting
+[INFO] Task 's3s_03' (id=1098) exiting
+[INFO] Task 's3s_17' (id=1175) exiting
+[INFO] Task 's3s_32' (id=1190) exiting
+[INFO] Task 's3s_42' (id=1199) exiting
+[INFO] Task 's3s_11' (id=1231) exiting
+[INFO] Task 's3s_35' (id=1293) exiting
+[INFO] Task 's3s_50' (id=1308) exiting
+[INFO] Task 's3s_14' (id=1332) exiting
+[INFO] Task 's3s_25' (id=1342) exiting
+[INFO] Task 's3s_60' (id=1318) exiting
+[INFO] Task 's3s_25' (id=1402) exiting
+[INFO] Task 's3s_42' (id=1483) exiting
+[INFO] Task 's3s_19' (id=1460) exiting
+[INFO] Task 's3s_03' (id=1507) exiting
+[INFO] Task 's3s_40' (id=1543) exiting
+[INFO] Task 's3s_59' (id=1562) exiting
+[INFO] Task 's3s_39' (id=1606) exiting
+[INFO] Task 's3s_05' (id=1635) exiting
+[INFO] Task 's3s_35' (id=1663) exiting
+[INFO] Task 's3s_39' (id=1667) exiting
+[INFO] Task 's3s_19' (id=1689) exiting
+[INFO] Task 's3s_52' (id=1722) exiting
+[INFO] Task 's3s_55' (id=1725) exiting
+[INFO] Task 's3s_26' (id=1754) exiting
+[INFO] Task 's3s_43' (id=1771) exiting
+[INFO] Task 's3s_22' (id=2100) exiting
+[INFO] Task 's3s_24' (id=2102) exiting
+[INFO] Task 's3s_57' (id=2135) exiting
+[INFO] Task 's3s_25' (id=2411) exiting
+[INFO] Task 's3s_49' (id=2371) exiting
+[INFO] Task 's3s_18' (id=2465) exiting
+[INFO] Task 's3s_38' (id=2485) exiting
+[INFO] Task 's3s_25' (id=2472) exiting
+[INFO] Task 's3s_29' (id=2516) exiting
+[INFO] Task 's3s_02' (id=2552) exiting
+[INFO] Task 's3s_13' (id=2621) exiting
+[INFO] Task 's3s_11' (id=2619) exiting
+[INFO] Task 's3s_40' (id=2707) exiting
+[INFO] Task 's3s_16' (id=2684) exiting
+[INFO] Task 's3s_26' (id=2756) exiting
+[INFO] Task 's3s_52' (id=2782) exiting
+[INFO] Task 's3s_61' (id=2791) exiting
+[INFO] Task 's3s_34' (id=2826) exiting
+[INFO] Task 's3s_43' (id=2897) exiting
+[INFO] Task 's3s_09' (id=2907) exiting
+[INFO] Task 's3s_06' (id=3209) exiting
+[INFO] Task 's3s_59' (id=3261) exiting
+[INFO] Task 's3s_17' (id=3282) exiting
+[INFO] Task 's3s_37' (id=3302) exiting
+[INFO] Task 's3s_36' (id=3342) exiting
+[INFO] Task 's3s_49' (id=3355) exiting
+[INFO] Task 's3s_58' (id=3364) exiting
+[INFO] Task 's3s_28' (id=3392) exiting
+[INFO] Task 's3s_53' (id=3417) exiting
+[INFO] Task 's3s_62' (id=3425) exiting
+[INFO] Task 's3s_35' (id=3461) exiting
+[INFO] Task 's3s_45' (id=3471) exiting
+[INFO] Task 's3s_60' (id=3671) exiting
+[INFO] Task 's3s_16' (id=3690) exiting
+[INFO] Task 's3s_32' (id=3706) exiting
+[INFO] Task 's3s_04' (id=4032) exiting
+[INFO] Task 's3s_18' (id=4046) exiting
+[INFO] Task 's3s_27' (id=4055) exiting
+[INFO] Task 's3s_63' (id=4090) exiting
+[INFO] Task 's3s_16' (id=4106) exiting
+[INFO] Task 's3s_22' (id=4112) exiting
+[INFO] Task 's3s_23' (id=4152) exiting
+[INFO] Task 's3s_47' (id=4176) exiting
+[INFO] Task 's3s_46' (id=4175) exiting
+[INFO] Task 's3s_30' (id=4219) exiting
+[INFO] Task 's3s_57' (id=4246) exiting
+[INFO] Task 's3s_61' (id=4250) exiting
+[INFO] Task 's3s_34' (id=4285) exiting
+[INFO] Task 's3s_09' (id=4323) exiting
+[INFO] Task 's3s_20' (id=4333) exiting
+[INFO] Task 's3s_07' (id=4444) exiting
+[INFO] Task 's3s_32' (id=4468) exiting
+[INFO] Task 's3s_31' (id=4530) exiting
+[INFO] Task 's3s_26' (id=4566) exiting
+[INFO] Task 's3s_62' (id=4602) exiting
+[INFO] Task 's3s_28' (id=4629) exiting
+[INFO] Task 's3s_03' (id=4665) exiting
+[INFO] Task 's3s_26' (id=4686) exiting
+[INFO] Task 's3s_51' (id=4711) exiting
+[INFO] Task 's3s_62' (id=4722) exiting
+[INFO] Task 's3s_22' (id=4746) exiting
+[INFO] Task 's3s_26' (id=4750) exiting
+[INFO] Task 's3s_58' (id=4780) exiting
+[INFO] Task 's3s_09' (id=4857) exiting
+[INFO] Task 's3s_28' (id=4938) exiting
+[INFO] Task 's3s_12' (id=4966) exiting
+[INFO] Task 's3s_35' (id=5393) exiting
+[INFO] Task 's3s_58' (id=5536) exiting
+[INFO] Task 's3s_03' (id=5545) exiting
+[INFO] Task 's3s_47' (id=5586) exiting
+[INFO] Task 's3s_28' (id=5568) exiting
+[INFO] Task 's3s_62' (id=5600) exiting
+[INFO] Task 's3s_23' (id=5789) exiting
+[INFO] Task 's3s_18' (id=6030) exiting
+[INFO] Task 's3s_31' (id=6103) exiting
+[INFO] Task 's3s_60' (id=6132) exiting
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 102 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[INFO] Unmounted LittleFS from 'filesstore0'

@@ -1,0 +1,12 @@
+[Captured 11 lines in 41.6s, pattern 'Unmounted LittleFS|PANIC|panic|PAGE FAULT|Unhandled Exception' matched]
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-3320 pool_delta= TCP_PCB-1 TCP_SEG-4 PBUF_POOL-1
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030004, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 100 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[INFO] Unmounted LittleFS from 'filesstore0'
