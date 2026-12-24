@@ -880,8 +880,13 @@ of that pool size.
 | Pi 5, just under the largest model | lru | 437 | −79 % | 1.230 (0.302) | 70.7 % |
 | Jetson, just under the largest model | first_candidate | 526 | −71.5 % | 7.319 (2.636) | 54.1 % |
 
-So eviction policy matters here only when the pool is smaller than the running
-model. Even there a hand-written rule (idle models' blocks first, then the running
+With a RAM copy as the fill (1.2 to 1.7 ms per fault), eviction policy matters
+here only when the pool is smaller than the largest model. If any one model fits,
+it takes a slower fill: from the Pi 5's SD card an optimal policy would save
+9.8 % of the run, and the worst Jetson trace reaches 5 % at 1.7 ms per fault
+(NVMe is estimated at 1.4 ms).
+
+In the smaller pool a hand-written rule (idle models' blocks first, then the running
 model's most recently used) takes 99 % of the possible gain on the Pi 5 and 71 to
 97 % on four of five Jetson traces in offline replay; on the fifth it is worse than
 `first_candidate`. A learned policy has to beat that rule. The fill is a RAM copy,

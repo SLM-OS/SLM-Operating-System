@@ -54,6 +54,10 @@ results of boots 1 and 2 known; none of them removes an arm or relaxes a criteri
     it. The rule was written, and "except the last two" chosen (from 0, 1, 2 and 4),
     after looking at seed 1; seeds 2 to 5 were not recorded yet and test it.
 
+Items 1 to 7 describe what was done before the counted runs, but this file was first
+committed at 01:16 UTC, after boots 1 and 2 had started (00:34 UTC). The runner that carries
+those changes was committed before them, at 00:32 UTC (`692d82786`).
+
 ## 2026-12-24, after the counted runs
 
 12. **`seed_table.py`** replays all five recorded traces of a board and gives the gain that
@@ -64,3 +68,6 @@ results of boots 1 and 2 known; none of them removes an arm or relaxes a criteri
     (`final-image/`): same text and fault counts as the counted boots. On the Jetson the
     script was started before the network was up and stopped with "No route to host"; it
     was started again on the same boot.
+14. **Break-even fill cost,** from the critic's second round: `seed_table.py` also gives the
+    cost per fault from which criterion 4 would be met. The first write-up said that no
+    better policy can matter if any one model fits; that holds for the RAM copy only.

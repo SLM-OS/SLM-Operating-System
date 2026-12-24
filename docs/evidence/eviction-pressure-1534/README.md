@@ -1,9 +1,17 @@
 # Eviction pressure, step 0 of #1534: results
 
 Does SLM-OS have a memory-pressure scenario in which the choice of eviction policy
-matters for real inference? **Yes, one: several models sharing a weight pool that is a
-little too small for the largest of them. If any one model fits, plain LRU is close
-enough to optimal that no better policy can matter.**
+matters for real inference? **Yes: several models sharing a weight pool.** How much it
+matters depends on the pool and on what a fault costs:
+
+- **Pool a little under the largest model:** it matters already at the 1.2 to 1.7 ms of
+  the RAM copy measured here. An optimal policy would save 54 to 71 % of the measured runs
+  (11 to 74 % over all ten recorded traces).
+- **Any one model fits:** at that RAM-copy cost nothing beats LRU by enough to matter
+  (at most 3.8 % of the run on any trace). This is about time, not fault counts: on the
+  Jetson LRU makes 1.1 to 3 times the faults of an optimal policy. With a slower fill it
+  can matter: it does when the Pi reads its SD card (9.8 %), and one Jetson trace gets
+  there at 1.7 ms per fault, little above the 1.4 ms estimated for NVMe.
 
 Measured 2026-12-24 (UTC) on pi-5-2 and jetson-nano-1: n=5 cold boots each, no failed
 boot. Every Jetson figure was taken with `clocks fixed`, checked before and after each
@@ -66,7 +74,9 @@ tests are in [results/pi-5-2.md](results/pi-5-2.md) and
 Bold: the best simple policy of each pool size. Faults per forward pass are those of the
 first run of the 12 requests, which starts with an empty pool (675 passes on the Pi, 739 on
 the Jetson, prompt tokens included). Later runs of `switch-lru` start warm: 353 instead of
-355 faults on the Pi, 927 instead of 1412 on the Jetson.
+355 faults on the Pi, 927 instead of 1412 on the Jetson. The J/token of the two Jetson
+`fit` rows is for their own requests only (longer or shorter answers from other models), so
+it does not compare with `resident` or with each other.
 
 - **On the Jetson most of the `switch`, lru slowdown is the pager, not eviction.** With
   everything resident the pager alone costs 17 to 18 %, because a matrix is multiplied in
@@ -95,17 +105,37 @@ the Jetson, prompt tokens included). Later runs of `switch-lru` start warm: 353 
 | Jetson switch | lru | 1412 | 1283 | **0.3 %: no** | 0.3 to 3.8 % |
 | Pi over | lru | 30430 | 2426 | **70.7 %: yes** | 65 to 66 % |
 | Jetson over | first_candidate | 78313 | 13541 | **54.1 %: yes** | 11 to 74 % |
-| Pi switch, from SD | lru | 355 | 318 | 9.8 %: yes, but at 1.25 tok/s | - |
+| Pi switch, from SD | lru | 355 | 318 | **9.8 %: yes**, at 1.25 tok/s | - |
+
+The two "no" rows hold for a fill from RAM. The faults of each recorded trace in `switch`,
+and the cost per fault from which an optimal policy would save 5 % of the run:
+
+| Trace | Jetson: lru | Belady | 5 % from | Pi: lru | Belady | 5 % from |
+|---|---|---|---|---|---|---|
+| seed 1 | 1412 | 1283 | 48 ms | 355 | 318 | 56 ms |
+| seed 2 | 979 | 574 | 9.6 ms | 204 | 191 | 358 ms |
+| seed 3 | 1392 | 957 | 5.1 ms | 255 | 242 | 4.2 s |
+| seed 4 | 1890 | 1356 | 7.2 ms | 254 | 229 | 84 ms |
+| seed 5 | 1958 | 647 | **1.7 ms** | 204 | 191 | 388 ms |
+
+Measured or estimated costs to compare: Jetson RAM 1.2 ms, NVMe about 1.4 ms (estimate);
+Pi RAM 1.7 ms, SD 671 ms. Modelled shares and break-even costs use the length of the
+traced run, which is longer than an untraced one (Pi seed 1: 22.1 s against 15.5 s), so the
+shares are a little low and the break-even costs a little high
+([Jetson](results/seeds-jetson-nano-1.md), [Pi](results/seeds-pi-5-2.md)).
 
 ## What this says about learned eviction
 
 - **There is room, but a hand-written rule takes most of it.** `model_aware` evicts idle
   models' blocks first, then the running model's most recently used block except the last
   two. It is an offline yardstick, not in SLM-OS. In `over` it takes 99 % of the gain on
-  the Pi in all five seeds, and 71 to 97 % on the Jetson in four of five
-  ([all seeds](results/seeds.md)).
+  the Pi in all five seeds, and 71 to 97 % on the Jetson in four of five. In `switch` on
+  the Jetson it takes 60 to 100 %, so it is the bar there too if a slower fill makes that
+  pool matter.
 - **It is not always better.** On Jetson seed 2 it faults more than `first_candidate`
-  (36331 against 27415; Belady 18100). The rule and its "two" were chosen on seed 1.
+  (36331 against 27415; Belady 18100). That trace is nearly one model alone in a pool too
+  small for it: 98 % of its accesses are Qwen's. The rule and its "two" were chosen on
+  seed 1.
 - **So a learned policy has to beat such a rule, not only LRU, LFU and ARC.** It needs to
   know which model a block belongs to and which model is running. The present policies
   and the learned policies' inputs have neither.
@@ -123,9 +153,12 @@ the Jetson, prompt tokens included). Later runs of `switch-lru` start warm: 353 
   prompts normally use the GPU. There, block eviction doesn't apply.
 - **Under ADR 0019 the kernel would see less.** It maps a model into the process, so a
   missing block is an MMU fault and a hit is invisible. This pager tells LRU and LFU about
-  every use of a block. LRU's figures here are therefore a best case; `first_candidate`
-  and "which model is running" need no hit information.
+  every use of a block. LRU's and LFU's figures here are therefore a best case, and so are
+  `model_aware`'s, which orders blocks by their last use. `first_candidate` and "which
+  model is running" need no hit information.
 - **The requests are synthetic:** a random order of models, short prompts, no think time.
+  Two of the five Jetson traces (seeds 2 and 5) happen to contain no request for Llama, so
+  only two models take turns in them.
 - **The Pi's three tenants are one model three times.**
 - `over-lru-sd` ran once, in a trial boot, and is not counted: one 4-token request took
   1076 s for 1582 faults.
@@ -135,5 +168,6 @@ the Jetson, prompt tokens included). Later runs of `switch-lru` start warm: 353 
 
 The counted boots ran `9b8524955`. Two changes to the image followed from the critic's
 first round (the trace names the model when it is started in the middle of a pass; the
-KV rollback after a failed step only runs with the pager on) and `main` was merged in. The final image, `72619dbd3`, was booted
-once on each board: same text, same fault counts (`final-image/`).
+KV rollback after a failed step only runs with the pager on) and `main` was merged in. The
+final image, `72619dbd3`, was booted once on each board: same text, same fault counts
+(`final-image/`).

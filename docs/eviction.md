@@ -673,10 +673,13 @@ jetson-nano-1, the Jetson with `clocks fixed`;
 [results](evidence/eviction-pressure-1534/README.md)). Three models took
 turns on the CPU path, sharing one pool:
 
-- **If any one model fits the pool, the policy choice beyond LRU can't
-  matter:** LRU evicts 17 to 21 blocks/s, and an optimal policy would save
-  at most 0.4 % of the run (3.8 % on the worst recorded trace). LFU and
-  `first_candidate` do badly there: 63 to 88 % slower than without paging.
+- **If any one model fits the pool, nothing beats LRU by enough to matter
+  while a fault is a RAM copy** (1.2 to 1.7 ms): LRU evicts 17 to 21
+  blocks/s, and an optimal policy would save 0.3 to 0.4 % of the run (3.8 %
+  on the worst recorded trace). LFU and `first_candidate` do badly there: 63
+  to 88 % slower than without paging. A slower fill changes this: from the
+  Pi 5's SD card an optimal policy would save 9.8 %, and one Jetson trace
+  reaches 5 % at 1.7 ms per fault, near the 1.4 ms estimated for NVMe.
 - **If the pool is a little under the largest model, it matters:** 437 to
   693 evictions/s, 71 to 91 % slower, and an optimal policy would save 54 %
   (Jetson) to 71 % (Pi 5) of the run against the best simple policy.
