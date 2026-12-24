@@ -6,22 +6,25 @@ head. The Pi 5 runs the same tokenizer and decoder; its prompts always make the 
 - **A**: main, **B**: the PR's head; both `make kernel PLATFORM=RASPI5`. Two cold boots
   each, in the order A B A B.
 - Model: SmolLM2-135M-Instruct Q4_K_M, the one the Pi 5's figures in `docs/results.md`
-  are for. If it isn't on the card, the run doesn't start and nothing is put on the card:
-  the lead is asked first. The way to propose is the one of #1544, an upload over the
-  network into RAM on each boot (`scripts/tools/slm-xload.py`, paced as in
-  `docs/evidence/neon-decode-1544/tools/pi_decode.py`), which leaves the card as it is.
+  are for; sha256 `8030f04528538d47bda434f6f0bdf3952c40a58123e4d5e755332f23731a8684`, the
+  same file for A and B. The card is looked at first, and whether it has the model is
+  logged. Nothing is put on it: every boot gets the file over the network into RAM
+  (`tools/pi5_upload.py`, agreed with the lead on 2026-12-24), over the network path the
+  board already has and with no setting that outlasts the boot. If an upload fails twice
+  on one boot, the run stops and the lead is told.
+- Every boot: `tools/pi5_boot.sh`, the steps below.
 - The supply and the throttling state (`cpu`, `thermal`) are recorded at the start and the
   end of each boot. One thread, so a 15 W supply should not throttle (three or more
   threads at 2.4 GHz do); a boot that throttled is void.
 
 | Step | Command | Expected |
 |---|---|---|
-| 1 | `kernel status` | the image's sha |
-| 2 | `cpu` | recorded |
-| 3 | `slm load <model>` | `handle=0` |
+| 1 | the upload, `slm xload smol <size>` | `handle=0` |
+| 2 | `kernel status` | the image's sha |
+| 3 | `cpu`, `thermal`, `mboxclk 3` (the clock) | recorded |
 | 4 | `slm launch 0 --ctx 2048 --sampler greedy --seed 1 --gpu cpu` | CPU, one thread |
 | 5 | the 64-token prompt, `--raw --max 128`, three times with `slm reset 0` between | see below |
-| 6 | `slm stats 0`, `cpu`, `thermal` | not throttled |
+| 6 | `slm stats 0`, `cpu`, `thermal`, `mboxclk 3` | not throttled |
 
 **Bars, medians of six runs each:**
 

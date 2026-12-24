@@ -126,13 +126,15 @@ claimed, no decode difference below 0.5 % and no energy difference below 1 %
 ([why](#linux-control-boots-and-void-windows)). A first-token lead smaller than
 the timing difference above is not claimed either.
 
-**Newer than this table (2026-12-24).** Prompt steps of up to 256 tokens and less
-CPU work before the first step
-([#1744](https://github.com/SLM-OS/SLM-Operating-System/issues/1744)) bring
-SLM-OS's first token to 37, 241 and 1013 ms on Qwen (64, 512, 2048 tokens) and
-46, 183 and 770 ms on Llama (66, 512, 2048). These come from two cold boots of
-SLM-OS alone, not from the five-boot comparison below, which has to be run again
-before anything is claimed against llama.cpp or Ollama
+**Measured apart from this table (2026-12-24).** The tables below don't have two later
+changes of [#1744](https://github.com/SLM-OS/SLM-Operating-System/issues/1744). On
+main 177729973, with prompt steps of up to 256 tokens, SLM-OS's first token took 45,
+251 and 1035 ms on Qwen (64, 512, 2048 tokens) and 50, 188 and 782 ms on Llama
+(66, 512, 2048). With less CPU work before the first step on top of that commit
+(37f9fb1ac) it took 37, 241 and 1013 ms, and 46, 183 and 770 ms. These are medians
+of two cold boots per side, in the order main, change, change, main, with SLM-OS
+alone. They are not part of the five-boot comparison below and say nothing about
+llama.cpp or Ollama; that comparison has to be run again first
 ([the matmuls](design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744),
 [the CPU part](design/slm-gpu-program.md#the-cpu-before-the-first-step-1744)).
 
