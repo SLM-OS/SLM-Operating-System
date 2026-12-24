@@ -33,9 +33,22 @@ length on either model. A real drop is looked into before the PR goes on.
    too, `resume_on_gpu` gives up and `fall_back_to_cpu` runs: it makes the CPU's KV
    cache and scratch at that moment, replays the prompt and goes on. Expected: the
    console says `GPU program failed (...); session continues on the CPU, replaying N
-   tokens`, `slm stats` shows CPU tokens, and the 32 tokens equal those of a session
-   on `--gpu cpu`. If the first tokens differ, the near ties of the GPU and the CPU path
-   (`slm outcheck` allows them) are looked at before it is called a failure.
+   tokens`, `slm stats` shows CPU tokens, and the text passes the rule below.
+
+**The fallback's rule** (changed on 2026-12-24, see below). The hang is in the first
+decode step, so the first token is the GPU's and the other 31 are the CPU's. Tokens 2 to
+32 must equal, without exception, what a session on `--gpu cpu` gives after the same
+first token. `tools/fallback.sh` runs that session too: on Llama the CPU alone picks
+another first token, so its prompt there is p1 with the GPU's first token added
+(`p1-llama-I.txt`). `tools/check_fallback.py` compares.
+
+The first version of this rule asked for all 32 tokens to equal the `--gpu cpu` session's
+and left near ties of the first token to be looked at. The first B boot ran under that
+version. The strict rule was written after its result was known, so the check is repeated
+under it on a later boot.
+
+This proves the fallback from a failed decode step. A GPU failure in the first prompt step
+has no proof on the board, only host tests (`oom_tests.rs`, `gpu_program.rs`).
 
 `slm outcheck` does not prove this: it calls `ForwardScratch::new` itself for a session
 opened on the CPU path (`output_check.rs`), so it shows that the scratch can be made and

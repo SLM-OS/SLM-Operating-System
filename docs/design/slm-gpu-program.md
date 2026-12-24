@@ -335,8 +335,18 @@ image on jetson-nano-2, 2026-12-23, `clocks fixed`, `--ctx 4096`, ms:
   ordered maps ([`slm-integration.md`](slm-integration.md#inference-runtime-stack)). The ids
   are the same.
 
-Where the timer starts and ends has not changed. Evidence, plans and the first-token
-figures: `docs/evidence/ttft-1744/cpu/`.
+First token, ms, medians of two cold boots each on jetson-nano-2 (2026-12-24, `clocks
+fixed`), main 177729973 against this change:
+
+| | 64 / 66 tokens | 512 | 2048 |
+|---|---|---|---|
+| Qwen | 45 to 37 | 251 to 241 | 1035 to 1013 |
+| Llama | 50 to 46 | 188 to 183 | 781.5 to 770 |
+
+Decode stayed within -0.10 to +0.16 % of main's. The fallback was seen on the board after a
+failed decode step; a failure in the first prompt step is covered by host tests only.
+Where the timer starts and ends has not changed. Evidence and plans:
+`docs/evidence/ttft-1744/cpu/`.
 
 ### Prefill matmuls with 16 rows per tile (#1166)
 

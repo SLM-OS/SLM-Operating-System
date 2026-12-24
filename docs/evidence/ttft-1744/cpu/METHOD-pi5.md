@@ -6,7 +6,10 @@ head. The Pi 5 runs the same tokenizer and decoder; its prompts always make the 
 - **A**: main, **B**: the PR's head; both `make kernel PLATFORM=RASPI5`. Two cold boots
   each, in the order A B A B.
 - Model: SmolLM2-135M-Instruct Q4_K_M, the one the Pi 5's figures in `docs/results.md`
-  are for, if it is on the card.
+  are for. If it isn't on the card, the run doesn't start and nothing is put on the card:
+  the lead is asked first. The way to propose is the one of #1544, an upload over the
+  network into RAM on each boot (`scripts/tools/slm-xload.py`, paced as in
+  `docs/evidence/neon-decode-1544/tools/pi_decode.py`), which leaves the card as it is.
 - The supply and the throttling state (`cpu`, `thermal`) are recorded at the start and the
   end of each boot. One thread, so a 15 W supply should not throttle (three or more
   threads at 2.4 GHz do); a boot that throttled is void.

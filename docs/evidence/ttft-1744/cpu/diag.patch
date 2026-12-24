@@ -1,5 +1,5 @@
 From db2c5ded5527400eb7156d4e330f61ef49235326 Mon Sep 17 00:00:00 2001
-From: John Jezl <john@jezl.com>
+From: John Jezl
 Date: Wed, 23 Dec 2026 12:30:41 -0800
 Subject: [PATCH] DIAGNOSTIC ONLY, not for main: CPU split of the first token
  (#1744)
