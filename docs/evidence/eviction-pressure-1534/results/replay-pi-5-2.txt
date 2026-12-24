@@ -1,0 +1,47 @@
+pi-seed1.sat.xz: 118123 accesses, 153 blocks
+  160 blocks: lru=153 lfu=153 arc=153 opt=153 first_candidate=153 model_aware=153
+  64 blocks: lru=355 lfu=62222 arc=357 opt=318 first_candidate=62664 model_aware=331
+  48 blocks: lru=30430 lfu=75647 arc=30332 opt=2426 first_candidate=82604 model_aware=2732
+  cycle 1 switch-lru: board 355 faults of 118123, replay 355 of 118123 
+  cycle 1 switch-lfu: board 62222 faults of 118123, replay 62222 of 118123 
+  cycle 1 switch-first_candidate: board 62664 faults of 118123, replay 62664 of 118123 
+  cycle 1 over-lru: board 30430 faults of 118123, replay 30430 of 118123 
+  cycle 1 over-lfu: board 75647 faults of 118123, replay 75647 of 118123 
+  cycle 1 over-first_candidate: board 82604 faults of 118123, replay 82604 of 118123 
+  cycle 1 switch-lru-sd: board 355 faults of 118123, replay 355 of 118123 
+  cycle 2 switch-lru: board 355 faults of 118123, replay 355 of 118123 
+  cycle 2 switch-lfu: board 62222 faults of 118123, replay 62222 of 118123 
+  cycle 2 switch-first_candidate: board 62664 faults of 118123, replay 62664 of 118123 
+  cycle 2 over-lru: board 30430 faults of 118123, replay 30430 of 118123 
+  cycle 2 over-lfu: board 75647 faults of 118123, replay 75647 of 118123 
+  cycle 2 over-first_candidate: board 82604 faults of 118123, replay 82604 of 118123 
+  cycle 2 switch-lru-sd: board 355 faults of 118123, replay 355 of 118123 
+  cycle 3 switch-lru: board 355 faults of 118123, replay 355 of 118123 
+  cycle 3 switch-lfu: board 62222 faults of 118123, replay 62222 of 118123 
+  cycle 3 switch-first_candidate: board 62664 faults of 118123, replay 62664 of 118123 
+  cycle 3 over-lru: board 30430 faults of 118123, replay 30430 of 118123 
+  cycle 3 over-lfu: board 75647 faults of 118123, replay 75647 of 118123 
+  cycle 3 over-first_candidate: board 82604 faults of 118123, replay 82604 of 118123 
+  cycle 3 switch-lru-sd: board 355 faults of 118123, replay 355 of 118123 
+  cycle 4 switch-lfu: board 62222 faults of 118123, replay 62222 of 118123 
+  cycle 4 switch-first_candidate: board 62664 faults of 118123, replay 62664 of 118123 
+  cycle 4 over-lru: board 30430 faults of 118123, replay 30430 of 118123 
+  cycle 4 over-lfu: board 75647 faults of 118123, replay 75647 of 118123 
+  cycle 4 over-first_candidate: board 82604 faults of 118123, replay 82604 of 118123 
+  cycle 4 switch-lru-sd: board 355 faults of 118123, replay 355 of 118123 
+  cycle 4 switch-lru: board 355 faults of 118123, replay 355 of 118123 
+  cycle 5 switch-first_candidate: board 62664 faults of 118123, replay 62664 of 118123 
+  cycle 5 over-lru: board 30430 faults of 118123, replay 30430 of 118123 
+  cycle 5 over-lfu: board 75647 faults of 118123, replay 75647 of 118123 
+  cycle 5 over-first_candidate: board 82604 faults of 118123, replay 82604 of 118123 
+  cycle 5 switch-lru-sd: board 355 faults of 118123, replay 355 of 118123 
+  cycle 5 switch-lru: board 355 faults of 118123, replay 355 of 118123 
+  cycle 5 switch-lfu: board 62222 faults of 118123, replay 62222 of 118123 
+35 of 35 arms equal
+  64 blocks, lru: 355 faults, Belady 318, 1.733 ms each; at most 0.06 s of 15.54 s to gain, 0.4 %
+  64 blocks, lfu: 62222 faults, Belady 318, 1.733 ms each; at most 107.28 s of 122.53 s to gain, 87.6 %
+  64 blocks, first_candidate: 62664 faults, Belady 318, 1.733 ms each; at most 108.05 s of 123.58 s to gain, 87.4 %
+  64 blocks, lru from SD: 355 faults, Belady 318, 671.013 ms each; at most 24.83 s of 252.79 s to gain, 9.8 %
+  48 blocks, lru: 30430 faults, Belady 2426, 1.733 ms each; at most 48.53 s of 68.65 s to gain, 70.7 %
+  48 blocks, lfu: 75647 faults, Belady 2426, 1.733 ms each; at most 126.89 s of 146.41 s to gain, 86.7 %
+  48 blocks, first_candidate: 82604 faults, Belady 2426, 1.733 ms each; at most 138.95 s of 158.36 s to gain, 87.7 %

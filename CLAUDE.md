@@ -208,6 +208,10 @@ make kernel PLATFORM=X86_64 AI_SCHED=ON        # x86-64 with AI scheduler (SSE)
 make test LOCKDEP=OFF                          # test kernel without lockdep
 make kernel LOCKDEP=ON                         # production image with lockdep
 
+# SLM weight pager (#1534, docs/eviction.md): `slm pager`, for measuring
+# eviction policies on real inference. OFF in production images, ON in test kernels:
+make kernel PLATFORM=RASPI5 WEIGHT_PAGER=ON
+
 # Coherency gauntlet switch (#1193, Pi 5 and Jetson only; default ON = current behavior):
 make kernel PLATFORM=RASPI5 SETWAY_INVAL=OFF   # no post-MMU set/way loop on secondaries
 ```

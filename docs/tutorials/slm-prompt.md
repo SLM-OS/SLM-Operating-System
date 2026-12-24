@@ -31,23 +31,21 @@ trusted networks only.
 
 ## Qwen2.5-1.5B on the Jetson, end to end
 
-Board capture, D1 boot 3, 2026-12-07 (`boot3/qwen-boot3.txt`; the prompt and
-the reply are shortened with `...`, and the benchmark's `slm reset 0` between
-launch and prompt is left out; other lines are verbatim):
+Board capture, 2026-12-23, `clocks fixed`
+(`docs/evidence/ttft-1744/kernels/slmos-4/D/`, `qwen-load.txt` and `qwen-bench.txt`;
+the prompt and the reply are shortened with `...`; other lines are verbatim):
 
 ```
 slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
-[slm] zero-copy from boot memory, 346 ms
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 355 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
-[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
-[slm] ttft=77 ms  decode=53.939 tok/s  total=4804 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=46 ms  decode=62.512 tok/s  total=4125 ms tokens=256 bytes=1376 stop=max
 ```
-
-Builds since #1170 print `threads=1(not used by the GPU program)` in the launch
-line, and the same in `slm stats`, in place of the `threads` text above.
 
 The launch line says which forward path the session got. `backend=GPU
 program(...)` means the whole forward pass runs as one GPU program of 423
@@ -155,12 +153,13 @@ reference on the model's real tensors, ending `slm gpu opcheck: <n> failed`;
 `0 failed` is a pass (D1 recorded 0 on boots 2 and 3).
 
 **3. `slm gpu`** prints the clocks and, for an open session, how many tokens
-ran where. Board capture, D1 boot 1, a GPU-program session after the benchmark
-runs:
+ran where. Board capture, 2026-12-23, a GPU-program session after one prompt of 64
+tokens and 256 generated
+(`docs/evidence/ttft-1744/kernels/slmos-5/F/qwen-outcheck.txt`):
 
 ```
 clocks: EMC 3199 MHz, GPC 1020 MHz
-session 0: GPU program, gpu_tokens=23629 cpu_tokens=0 gpu_us/token=6198 launches=423 barriers=310 batch=64 weights=64KB
+session 0: GPU program, gpu_tokens=319 cpu_tokens=0 gpu_us/token=12410 launches=423 barriers=310 batch=256 weights=64KB
 ```
 
 and for a `--gpu cpu` session: `session 0: CPU, gpu_tokens=0 cpu_tokens=237
@@ -253,19 +252,19 @@ buffers` and fails with `rc=-1`; the session stays open. In both cases lower
 `slm stats` reads a block the decode writes once per step and never waits on, so
 a second shell session can read it at any time without slowing the prompt.
 Figures cover the running prompt, or the last one, except the totals on the
-first line. Board capture, D1 boot 3, after a later repeat of the 256-token run
-above (hence `ttft : 76 ms`; `boot3/qwen-boot3.txt`, the tier list and the
+first line. Same board capture, after a repeat of the 256-token run
+above (hence `ttft : 45 ms`; the tier list and the
 per-op tensor-core lines shortened with `...`):
 
 ```
 slmos> slm stats 0 --gpu
 session 0  prompts=1  tokens_in=64  tokens_out=256
-  ttft     : 76 ms
-  prefill  : 64 tokens, 68 ms, 938.0 tok/s
-  decode   : 256 tokens, 4730 ms total, 53.9 tok/s
+  ttft     : 45 ms
+  prefill  : 64 tokens, 37 ms, 1721.1 tok/s
+  decode   : 256 tokens, 4073 ms total, 62.5 tok/s
   stop     : max
   kv_used  : 319 / 4096
-  peak mem : 1184 MB (weights + KV + GPU arena)
+  peak mem : 1197 MB (weights + KV + GPU arena)
   ops/token: tier-1 225, tier-2 198, CPU 0
   oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
   clocks   : EMC 3199 MHz, GPC 1020 MHz
@@ -275,16 +274,16 @@ session 0  prompts=1  tokens_in=64  tokens_out=256
     lm_head        1  tier-1 HMMA
   launches : 423 per token, 310 barriers, 310 timestamps with --profile
   dram est : 934 MB weights + 8 MB KV per token (plan, before L2)
-  dram bw  : decode 53.2 GB/s = 52.05 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 41.55 %: met
-  gpu busy : decode 4578.29 ms over 255 steps (decode wall 4730 ms), prefill 67.73 ms over 1 steps
-             last step 18.02 ms; evict 52 us per step
+  dram bw  : decode 61.8 GB/s = 60.45 % of 102.3 GB/s LPDDR5 peak (derived from plan bytes per pass); target llama.cpp parity 41.55 %: met
+  gpu busy : decode 3921.25 ms over 255 steps (decode wall 4073 ms), prefill 36.67 ms over 1 steps
+             last step 15.42 ms; evict 52 us per step
   tensor core utilization (information only, ADR 0005; prefill is where it is meaningful):
     mma issue time / matmul wall (derived): n/a (needs --profile tokens and a known GPC clock)
     tensor-core share of matmul+GQA MACs (derived): 100.00 %
     SM tensor-pipe counter: n/a (not read: signal selects are not public)
     ...
-  backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB)
-  threads  : 4 (stored; forward is single-threaded)
+  backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB)
+  threads  : 1(not used by the GPU program)
 ```
 
 `tier-1` ops run on tensor cores (HMMA), `tier-2` on the ordinary GPU cores
@@ -379,7 +378,7 @@ The `stop=` field of the summary line gives the reason:
 | `max` | Reached `--max`. |
 | `stopped` | `slm stop` or Ctrl-C. |
 | `ctx-full` | The context is full, or the prompt didn't fit and nothing ran. |
-| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. Also after a failed GPU step when the CPU's KV cache doesn't fit the Rust heap: a console line says so, and the next prompt starts a new conversation on the CPU. |
+| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. Also after a failed GPU step when the KV cache or the work buffers of the CPU path don't fit the Rust heap: a console line says so, and the next prompt starts a new conversation on the CPU. |
 | `empty` | The prompt text was empty; nothing ran. |
 
 `callback` (the token consumer asked to stop, which the runner's bus path can

@@ -228,6 +228,7 @@ Any other CMake option is passed with
 | `DISABLE_EVICTION` | OFF | OFF | OFF | OFF | Compile the eviction framework out |
 | `EVICTION_MODELS` | OFF | OFF | OFF | OFF | Trained XGBoost and MLP eviction weights; run `scripts/import_eviction_weights.sh` first ([`eviction.md`](eviction.md)) |
 | `EVICTION_DEFAULT_POLICY` | lru | lru | lru | lru | Compiled-in default eviction policy |
+| `WEIGHT_PAGER` | OFF | OFF | OFF | OFF | `slm pager`: SLM weights paged through the 2 MB weight pool, for measuring eviction policies; test kernels default to ON ([`eviction.md`](eviction.md#slm-weight-pager-1534)) |
 | `EMBED_DEMO_SCRIPTS` | ON | ON | ON | ON | Embed `scripts/*.lua` into `/mnt/files` |
 | `NET_SSHD` | OFF | OFF | OFF | – | SSH daemon (vendored wolfSSH 1.4.18 and wolfCrypt, port 2222); not built for x86-64 |
 | `NET_SSHD_AUTOSTART` | OFF | ON | ON | – | Start sshd at boot (only with `NET_SSHD=ON`); it refuses every login until a console `adduser` |

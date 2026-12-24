@@ -1,0 +1,34 @@
+{
+ "sbc_name": "pi-5-2",
+ "since": "2026-12-24T01:35:35.943000Z",
+ "until": "2026-12-24T01:36:37.872000Z",
+ "window_seconds": 61.929,
+ "sample_count": 106,
+ "covered_seconds": 61.929,
+ "coverage": 1.0,
+ "energy_joules": 387.964,
+ "mean_watts": 6.265,
+ "min_watts": 4.63,
+ "max_watts": 6.601,
+ "first_sample_at": "2026-12-24T01:35:36.393765Z",
+ "last_sample_at": "2026-12-24T01:36:37.589760Z",
+ "gap_count": 0,
+ "longest_gap_seconds": 0.0,
+ "gaps": [],
+ "server_time": "2026-12-24T01:41:44.160097Z",
+ "plug": {
+  "type": "kasa",
+  "address": "192.168.4.140",
+  "index": 6
+ },
+ "poller": {
+  "running": true,
+  "heartbeat_at": "2026-12-24T01:41:41.190209Z",
+  "sampling": {
+   "last_sample_at": "2026-12-24T01:41:40.762720Z",
+   "rate_hz": 1.55,
+   "state": "sampling",
+   "watched": true
+  }
+ }
+}

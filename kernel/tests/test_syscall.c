@@ -1025,6 +1025,53 @@ static void test_el0_sleep_loop_sleeps_every_time(void)
         "repeated sys_sleep(ms) slept too little: the stub hides the x0 overwrite (#1554)");
 }
 
+/* Condition: the task with id *ctx has ended. */
+static bool el0_task_ended(void *ctx)
+{
+    const struct task *t = task_get(*(const uint32_t *)ctx);
+
+    return !t || t->state == TASK_TERMINATED;
+}
+
+/* Test (#1693): a program that faults at EL0 ends alone. It never gets past
+ * the fault, and the next program runs to its end on the same CPU. */
+static void test_el0_fault_ends_only_the_program(void)
+{
+    const uint32_t cpu = cpu_id();
+    char r[USER_ABI_REPORT_LEN];
+
+    TEST_ASSERT_EQUAL_INT(0, msg_router_subscribe(USER_ABI_TOPIC, EL0_REPORT_IDX));
+    for (uintptr_t kind = 0; kind < USER_ABI_FAULT_COUNT; kind++) {
+        struct task *t = task_create_user("el0-fault", user_abi_fault_main,
+                                          (void *)kind, TASK_PRIORITY_NORMAL);
+        if (!t) {
+            msg_router_unsubscribe_all(EL0_REPORT_IDX);
+            TEST_FAIL_MESSAGE("task_create_user failed");
+        }
+        uint32_t id = t->id;
+        task_set_affinity(t, cpu);
+        scheduler_add_task(t);
+        bool ended = test_wait_until("el0-fault ends", el0_task_ended, &id,
+                                     TEST_WAIT_S(5)) >= 0;
+        bool survived = msg_router_receive(EL0_REPORT_IDX, NULL) != NULL;
+        if (!ended || survived) {
+            msg_router_unsubscribe_all(EL0_REPORT_IDX);
+            uart_printf("[el0] fault kind %u: ended=%d survived=%d\n",
+                        (unsigned)kind, ended, survived);
+            TEST_FAIL_MESSAGE("the kernel did not end the program at its fault");
+        }
+    }
+    msg_router_unsubscribe_all(EL0_REPORT_IDX);
+
+    struct task *next = task_create_user("el0-next", user_abi_log_then_munmap_main,
+                                         NULL, TASK_PRIORITY_NORMAL);
+    TEST_ASSERT_NOT_NULL(next);
+    task_set_affinity(next, cpu);
+    TEST_ASSERT_TRUE_MESSAGE(el0_run(next, r) >= 0,
+                             "the program after the faults never reported");
+    TEST_ASSERT_TRUE(r[0] == '1');
+}
+
 /* An EL0 task (not queued) running one sys_recv() into a buffer of
  * USER_ABI_RECV_LEN bytes. */
 static struct task *el0_recv_task(const char *name)
@@ -1613,6 +1660,9 @@ int test_suite_syscall(void)
     /* #1554: the EL0 stubs declare that the kernel overwrites x0 */
     RUN_TEST(test_el0_log_then_munmap_same_pointer);
     RUN_TEST(test_el0_sleep_loop_sleeps_every_time);
+
+    /* #1693: a faulting program does not take the CPU with it */
+    RUN_TEST(test_el0_fault_ends_only_the_program);
 
     /* #1554: whose messages SYS_RECV takes, and its NUL */
     RUN_TEST(test_el0_recv_leaves_other_components_message);

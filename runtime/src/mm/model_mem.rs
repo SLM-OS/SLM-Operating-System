@@ -176,6 +176,11 @@ struct BlockSlot {
     /// 1=RANDOM, 2=STRIDED, 3=BURST). Default 0. Set via
     /// `set_access_pattern`; feeds the `predicted_reuse_dist` feature.
     access_pattern: u8,
+    /// Which fill of the SLM weight pager (`slm::pager`) the slot holds; 0
+    /// for none. Never reused, unlike `generation`, which wraps after 256
+    /// reuses of the slot (#1524).
+    #[cfg(feature = "weight_pager")]
+    serial: u64,
 }
 
 impl BlockSlot {
@@ -197,6 +202,8 @@ impl BlockSlot {
             is_dirty: false,
             model_priority: 0,
             access_pattern: 0,
+            #[cfg(feature = "weight_pager")]
+            serial: 0,
         }
     }
 
@@ -223,6 +230,10 @@ impl BlockSlot {
         self.is_dirty = false;
         self.model_priority = 0;
         self.access_pattern = 0;
+        #[cfg(feature = "weight_pager")]
+        {
+            self.serial = 0;
+        }
     }
 }
 
@@ -1120,6 +1131,83 @@ impl Drop for BlockPin {
     fn drop(&mut self) {
         // Fails only if the pools were rebuilt since; nothing is left to undo.
         let _ = with_pool(self.0, |pool| pool.unpin(self.0));
+    }
+}
+
+/// The weight-pool calls of the SLM weight pager (`slm::pager`). A pager block
+/// is known by the serial number of its fill, never by its handle alone:
+/// a stale handle validates again after 256 reuses of the slot (#1524).
+#[cfg(feature = "weight_pager")]
+pub(crate) mod paged {
+    use super::*;
+
+    /// Name a block from `alloc_weights` with `serial` (not 0) and pin it.
+    pub fn adopt(handle: ModelHandle, serial: u64) -> Result<(BlockPin, *mut u8), AllocError> {
+        with_pool(handle, |pool| {
+            pool.pin(handle)?;
+            pool.slot_mut(handle)?.serial = serial;
+            pool.get_ptr(handle).ok_or(AllocError::StaleHandle)
+        })
+        .map(|p| (BlockPin(handle), p))
+    }
+
+    /// Pin the block if it still holds fill `serial`, and count an access if
+    /// `touch`. One step under the lock, so it can't be evicted in between.
+    pub fn pin(handle: ModelHandle, serial: u64, touch: bool) -> Result<(BlockPin, *mut u8), AllocError> {
+        with_pool(handle, |pool| {
+            if serial == 0 || pool.slot_mut(handle)?.serial != serial {
+                return Err(AllocError::StaleHandle);
+            }
+            pool.pin(handle)?;
+            if touch {
+                pool.touch(handle)?;
+            }
+            pool.get_ptr(handle).ok_or(AllocError::StaleHandle)
+        })
+        .map(|p| (BlockPin(handle), p))
+    }
+
+    /// Free the block if it still holds fill `serial` and nobody has it pinned.
+    pub fn free(handle: ModelHandle, serial: u64) -> Result<(), AllocError> {
+        with_pool(handle, |pool| {
+            let slot = pool.slot_mut(handle)?;
+            if serial == 0 || slot.serial != serial || slot.pins != 0 {
+                return Err(AllocError::StaleHandle);
+            }
+            pool.free(handle)
+        })
+    }
+
+    /// Free every pager block, pinned or not: a prompt that was killed in a
+    /// forward step leaves its pin behind. The caller must know that nothing
+    /// reads the blocks any more.
+    pub fn free_all() {
+        if !is_initialized() {
+            return;
+        }
+        let _g = LOCK.lock_irqsave();
+        // SAFETY: LOCK held — exclusive access to the pool static.
+        let pool = unsafe { &mut *addr_of_mut!(WEIGHT_POOL) };
+        for i in 0..pool.block_count {
+            if pool.blocks[i].serial != 0 {
+                pool.blocks[i].refcount = 1;
+                let h = ModelHandle {
+                    block_index: i as u16,
+                    pool_id: POOL_WEIGHT,
+                    generation: pool.blocks[i].generation,
+                    _reserved: 0,
+                };
+                let _ = pool.free(h);
+            }
+        }
+    }
+
+    /// Evictions from the weight pool since it was made, without the walk
+    /// over all slots that `weight_pool_stats` does.
+    pub fn evictions() -> u64 {
+        let _g = LOCK.lock_irqsave();
+        // SAFETY: LOCK held — exclusive access to the pool static.
+        unsafe { (*addr_of_mut!(WEIGHT_POOL)).evictions_total }
     }
 }
 

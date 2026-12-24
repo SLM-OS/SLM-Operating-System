@@ -17,11 +17,12 @@ write kernel memory, and cannot reach device registers. It asks the kernel for
 services with `SVC #0`. If it faults, the kernel ends that task and keeps
 running.
 
-Only the shell commands `usertest`, `mmaptest` and `userelf`
-(`kernel/src/shell_sys.c`) create EL0 tasks today. The example program is
-`user/hello/` (`start.S`, `main.c`, linked with `user/user.ld`); the build
-embeds its ELF file through `kernel/src/user_hello_embed.S`, and `userelf`
-runs it.
+Only the shell commands `run` (`kernel/src/shell_exec.c`), `usertest`,
+`mmaptest` and `userelf` (`kernel/src/shell_sys.c`) create EL0 tasks today.
+The example program is `user/hello/` (`start.S`, `main.c`, linked with
+`user/user.ld`); the build embeds its ELF file through
+`kernel/src/user_hello_embed.S`, and `run hello` and `userelf` run it. `run`
+passes no arguments to a program and refuses any that are given.
 
 On Pi 5 and Jetson the kernel runs at EL2 with VHE, and on QEMU at EL1. The
 steps below are the same on both: "the kernel" means whichever of the two

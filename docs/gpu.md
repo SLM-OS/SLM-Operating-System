@@ -239,7 +239,7 @@ page-table entry holds the CPU physical address.
 - **Weights are mapped in place.** The GPU program maps the GGUF's weight
   pages read-only and cacheable on 64 KB pages where they fit, without a
   copy; its activations, KV cache and command buffers live in a per-session
-  arena (118 MB for Qwen2.5-1.5B at a 4096-token context).
+  arena (132 MB for Qwen2.5-1.5B at a 4096-token context).
 - **The CPU's caches are not coherent with the GPU.** Every CPU write the GPU
   will read is cleaned to DRAM first (`cache_clean_range`), and data the GPU
   wrote is invalidated before the CPU reads it. GPFIFO, pushbuffer and

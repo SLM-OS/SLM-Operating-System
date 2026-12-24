@@ -1,0 +1,62 @@
+REQ 1 cold t=10 before=38.3 after=43.3 decode=3686 raw=3686 over=+0 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.40 matmul-mlp=7.55 lm_head=2.31
+REQ 2 cold t=15 before=42.2 after=43.3 decode=3688 raw=3688 over=+1 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.87 lm_head=2.31
+REQ 3 cold t=20 before=42.7 after=43.8 decode=3688 raw=3688 over=+0 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.87 lm_head=2.32
+WATCH fast t=24 (C, MHz measured) [('44.9', '2400.0'), ('44.9', '2400.0'), ('45.5', '2400.0'), ('44.9', '2400.0')]
+REQ 4 warming t=29 before=44.4 after=44.9 decode=3687 raw=3687 over=-1 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.87 lm_head=2.31
+REQ 5 warming t=34 before=43.8 after=45.5 decode=3688 raw=3688 over=+0 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.87 lm_head=2.32
+REQ 6 warming t=39 before=45.5 after=44.4 decode=3688 raw=3688 over=+0 rmsnorm=0.20 matmul-attn=2.84 rope=0.02 gqa=1.41 matmul-mlp=7.55 lm_head=2.32
+REQ 7 warming t=44 before=45.5 after=48.2 decode=3689 raw=3689 over=+1 rmsnorm=0.20 matmul-attn=2.51 rope=0.02 gqa=1.41 matmul-mlp=7.53 lm_head=2.31
+REQ 8 warming t=49 before=47.1 after=47.7 decode=3725 raw=3725 over=+37 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.42 matmul-mlp=7.59 lm_head=2.34
+REQ 9 warming t=54 before=45.5 after=46.6 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.42 matmul-mlp=7.92 lm_head=2.35
+REQ 10 warming t=59 before=47.7 after=47.1 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+REQ 11 warming t=64 before=47.1 after=46.6 decode=3728 raw=3728 over=+40 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.75 matmul-mlp=7.60 lm_head=2.35
+slow in a row 4
+WATCH slow t=68 (C, MHz measured) [('49.3', '2400.0'), ('49.9', '2400.0'), ('49.9', '2400.0'), ('49.9', '2400.0')]
+REQ 12 slow t=73 before=48.2 after=48.8 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.43 matmul-mlp=7.60 lm_head=2.35
+REQ 13 long t=78 before=47.7 after=48.2 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.86 rope=0.02 gqa=1.42 matmul-mlp=7.60 lm_head=2.35
+REQ 14 long t=83 before=47.1 after=49.3 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+REQ 15 long t=88 before=47.1 after=48.8 decode=3725 raw=3725 over=+37 rmsnorm=0.20 matmul-attn=2.86 rope=0.02 gqa=1.43 matmul-mlp=7.59 lm_head=2.35
+REQ 16 long t=93 before=48.8 after=49.3 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+REQ 17 long t=98 before=48.8 after=49.9 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.60 lm_head=2.35
+REQ 18 long t=103 before=49.3 after=49.9 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.86 rope=0.02 gqa=1.42 matmul-mlp=7.60 lm_head=2.35
+REQ 19 long t=108 before=49.9 after=49.9 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+REQ 20 long t=113 before=50.4 after=49.3 decode=3725 raw=3725 over=+37 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.75 matmul-mlp=7.60 lm_head=2.35
+REQ 21 long t=118 before=49.3 after=49.9 decode=3727 raw=3727 over=+39 rmsnorm=0.52 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.60 lm_head=2.35
+REQ 22 long t=123 before=48.8 after=51.0 decode=3725 raw=3725 over=+37 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+REQ 23 long t=128 before=51.0 after=51.0 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.60 lm_head=2.35
+REQ 24 long t=133 before=49.9 after=52.6 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.42 matmul-mlp=7.60 lm_head=2.35
+REQ 25 long t=138 before=51.5 after=52.1 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.42 matmul-mlp=7.92 lm_head=2.35
+REQ 26 long t=142 before=49.9 after=51.5 decode=3727 raw=3727 over=+39 rmsnorm=0.20 matmul-attn=2.54 rope=0.02 gqa=1.42 matmul-mlp=7.93 lm_head=2.35
+REQ 27 long t=147 before=52.6 after=51.5 decode=3726 raw=3726 over=+38 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+REQ 28 idle60 t=212 before=41.6 after=46.0 decode=3729 raw=3729 over=+41 rmsnorm=0.20 matmul-attn=2.53 rope=0.02 gqa=1.43 matmul-mlp=7.92 lm_head=2.35
+REQ 29 idle180 t=397 before=38.3 after=43.3 decode=3689 raw=3689 over=+1 rmsnorm=0.20 matmul-attn=2.51 rope=0.02 gqa=1.42 matmul-mlp=7.53 lm_head=2.31
+REQ 30 idle180 t=402 before=42.7 after=44.4 decode=3688 raw=3688 over=+0 rmsnorm=0.20 matmul-attn=2.52 rope=0.02 gqa=1.41 matmul-mlp=7.53 lm_head=2.31
+WATCH fast again t=407 (C, MHz measured) [('47.7', '2400.0'), ('46.0', '2400.0'), ('46.0', '2400.0'), ('46.6', '2400.0')]
+texts 1
+slm stats 0 --profile
+session 0  prompts=1  tokens_in=64  tokens_out=256
+  ttft     : 969 ms
+  prefill  : 64 tokens, 958 ms, 66.7 tok/s
+  decode   : 256 tokens, 3737 ms total, 68.2 tok/s
+  stop     : max
+  kv_used  : 319 / 4096
+  peak mem : 190 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  profile  : on, 319 tokens timed
+  rolling  : last 16.09 ms, last 32 avg 15.18 ms = 65.8 tok/s
+  per token (CPU timers):
+    class        ops  tier          last        avg
+    embed          1  CPU         0.00 ms  0.00 ms
+    rmsnorm       61  CPU         0.20 ms  0.20 ms
+    matmul-attn  120  CPU         2.53 ms  2.51 ms
+    rope          60  CPU         0.02 ms  0.02 ms
+    gqa           30  CPU         2.42 ms  1.49 ms
+    matmul-mlp    90  CPU         7.52 ms  7.88 ms
+    swiglu        30  CPU         0.00 ms  0.00 ms
+    add           60  CPU         0.03 ms  0.03 ms
+    lm_head        1  CPU         2.32 ms  2.34 ms
+  backend=CPU(--gpu cpu)
+  threads  : 2
+slmos> 
+done

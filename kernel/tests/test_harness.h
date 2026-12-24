@@ -69,6 +69,9 @@ int test_suite_slm_dispatch_stats(void);
  * logits and greedy tokens through the production FFI. All platforms. */
 int test_suite_slm_golden(void);
 
+/* SLM weight pager (#1534): shell verb, SD card source, greedy tokens. */
+int test_suite_slm_pager(void);
+
 /* Priority inheritance mutex tests */
 int test_suite_pi_mutex(void);
 int test_suite_sched_lifecycle(void);
@@ -268,6 +271,10 @@ int test_suite_passwd(void);
 /* Dedicated wolfssl heap (#199d/#199e wolf_heap.c) — alloc / free /
  * realloc / double-free regression + magic-stamp violation. */
 int test_suite_wolf_heap(void);
+
+/* AES-GCM known answers (NIST GCM test cases 2, 4, 14, 16) and an
+ * encrypt-rate print, through the hardened wolfCrypt (#1559). */
+int test_suite_wolf_aes_gcm(void);
 
 /* /etc/sshd.conf parser (#199c/#199e sshd_autostart.c) — decimal /
  * bool / line parsers in isolation. */

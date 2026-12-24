@@ -40,6 +40,15 @@ struct user_reg_probe {
     volatile uint64_t tls_want, tls_got;        /* TPIDR_EL0, first bad round */
 };
 
+/* What user_abi_fault_main() does to be ended by the kernel. */
+enum user_abi_fault {
+    USER_ABI_FAULT_NULL_WRITE,      /* data abort */
+    USER_ABI_FAULT_RUN_STACK,       /* instruction abort: no execute there */
+    USER_ABI_FAULT_UNDEFINED,       /* undefined instruction */
+    USER_ABI_FAULT_COUNT
+};
+
+void user_abi_fault_main(void *arg);
 void user_reg_probe_main(void *arg);
 
 void user_abi_log_then_munmap_main(void *arg);

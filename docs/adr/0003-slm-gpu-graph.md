@@ -11,7 +11,7 @@ At `slm launch --gpu auto|on`, build one GPU program per session on the cold cha
 1. Map the GGUF weights into the channel's VM without copying.
 2. A session arena holds activations, KV cache, QMDs, cbufs and pushbuffers.
 3. One prebuilt pushbuffer holds every launch, separated by compute barriers, ending in one semaphore. A step patches only token ids and positions. Only last-position logits reach the CPU, after one L2 evict.
-4. Prefill is the same program at up to 64 rows.
+4. Prefill is the same program at up to 64 rows (256 since #1744).
 5. The CPU waits with IRQs enabled and without the dispatch lock held.
 6. Matmuls use HMMA kernels that decode Q4_K/Q6_K on the fly, with FP32 accumulators and FP16 activations.
 7. A failure at build time leaves the session on the CPU path; `--gpu on` fails instead.

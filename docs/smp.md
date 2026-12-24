@@ -135,10 +135,15 @@ the number of set flags, not the highest running CPU.
 
 `smp_init()` in `kernel/arch/x86_64/platform_x86.c` reads the CPU list from the
 ACPI MADT, copies the trampoline (`ap_trampoline.S`) to 0x8000, and starts one AP
-at a time with `boot_ap()`: it allocates a stack, writes the page-table root,
+at a time with `boot_ap()`: it allocates a stack, writes the boot page-table root,
 GDT, IDT, stack and entry point at offset 0xF00 of the trampoline page, and sends
 INIT, then SIPI. It waits up to about a second for the AP's flag, sends a second
 SIPI, waits again, and otherwise prints `SIPI timeout` and leaves the CPU offline.
+
+The trampoline page is not executable in the kernel's page tables, so the AP
+reaches long mode on the boot tables, jumps to `ap_enter_kernel` in the kernel
+image, and switches to the kernel's tables there
+([mmu.md](mmu.md#x86-64-paging)).
 
 The AP enters `ap_entry_64()`, which installs its TSS before any interrupt can
 fire, initialises its local APIC and timer, marks itself online, waits for the

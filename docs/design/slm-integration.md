@@ -72,7 +72,7 @@ from the C shell through `rust_slm_*` FFI (`kernel/include/slm_ffi.h`).
 | Layer | Where | Notes |
 |---|---|---|
 | GGUF v3 parser | `runtime/src/slm/gguf.rs` | Header, metadata, tensor descriptors; weights are used in place (no decode pass; quantised blocks stay packed). |
-| Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. The pre-tokenizer comes from `tokenizer.ggml.pre`: Llama 3 (`llama-bpe` and llama.cpp's aliases, with its `ignore_merges`), Qwen2 (`qwen2` and aliases) or SmolLM2 (`smollm`); any other name, or none, is refused at load with the name printed, never guessed (#1486). Checked against llama.cpp's ids and chunks on a 516-string corpus (`docs/testing.md`). |
+| Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. The pre-tokenizer comes from `tokenizer.ggml.pre`: Llama 3 (`llama-bpe` and llama.cpp's aliases, with its `ignore_merges`), Qwen2 (`qwen2` and aliases) or SmolLM2 (`smollm`); any other name, or none, is refused at load with the name printed, never guessed (#1486). Checked against llama.cpp's ids and chunks on a 516-string corpus (`docs/testing.md`). The merges (`runtime/src/slm/bpe.rs`) work on token ids: flat arrays hold the rules by left piece, and chunks over 48 bytes use a heap, so a long word without a break costs n log n (#1744). |
 | Chat template | `runtime/src/slm/chat_template.rs` | Qwen ChatML; `slm prompt --raw` bypasses it and parses special-token names. |
 | CPU transformer ops | `runtime/src/inference/ops_transformer.rs` | RMSNorm, RoPE, GQA, SwiGLU, and the matmul dispatch by weight type. |
 | Quantised kernels | `runtime/src/inference/quant.rs`, `quant_dot.rs` | Q4_K, Q5_0, Q6_K, Q8_0 dequantisation (GGML's block layouts, MIT) and row dot products, NEON on ARM64 ("CPU path" below). |
@@ -148,9 +148,9 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
 |---|---|---|---|---|
 | Weight pool (2 MB blocks) | 256 MB | 512 MB | 1024 MB | weights of models loaded from VFS or `slm xload` |
 | Workspace pool (2 MB blocks) | 128 MB | 256 MB | 256 MB | per-layer scratch (ONNX engine; SLM scratch is on the heap) |
-| Rust heap | 4 MB | 256 MB | 1024 MB | CPU-path KV cache, `ForwardScratch`, tokenizer tables |
+| Rust heap | 4 MB | 256 MB | 1024 MB | CPU-path KV cache, `ForwardScratch` (for a prompt on the CPU path, or once a GPU step failed), tokenizer: 9.2 MB for Qwen2.5, 9.5 MB for Llama 3.2, of which lookup tables 3.9 and 5.0 MB (requested bytes, counted on the host; 26.6 and 35.9 MB before #1744) |
 | Boot-model pages (Jetson) | — | — | size of the GGUFs on the ESP | models the EFI stub read at boot, borrowed by `slm load /boot/models/<name>.gguf` and never freed (ADR 0002) |
-| GPU program arena (Jetson) | — | — | per session; 118 MB at `--ctx 4096` | activations, KV cache, QMDs, cbufs, pushbuffers ([`slm-gpu-program.md`](slm-gpu-program.md)) |
+| GPU program arena (Jetson) | — | — | per session; 132 MB for Qwen2.5-1.5B at `--ctx 4096` | activations, KV cache, QMDs, cbufs, pushbuffers ([`slm-gpu-program.md`](slm-gpu-program.md)) |
 
 - **Weights are used in place.** No decode pass at load: Q4_K and Q6_K blocks
   stay packed and are dequantised inside the matmul (CPU) or the kernel (GPU).
@@ -208,22 +208,23 @@ benchmarks are scripted from `slm reset`, `slm prompt` and `slm stats --gpu`
 
 ### Example session
 
-From D1's third Jetson boot (`evidence/bench-2026-12/jetson-slmos/boot3/qwen-boot3.txt`;
+From a cold boot of jetson-nano-2 on 2026-12-23, `clocks fixed`
+(`evidence/ttft-1744/kernels/slmos-4/D/`, `qwen-load.txt` and `qwen-bench.txt`;
 prompt and reply shortened with `...`, other lines verbatim):
 
 ```
 slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
-[slm] zero-copy from boot memory, 346 ms
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 355 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
-[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=4(stored; forward is single-threaded) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
-[slm] ttft=77 ms  decode=53.939 tok/s  total=4804 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=46 ms  decode=62.512 tok/s  total=4125 ms tokens=256 bytes=1376 stop=max
 ```
 
-Builds since #1170 print `threads=1(not used by the GPU program)` there. These
-lines are single runs; the medians are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson).
+These lines are single runs; the medians are in [`../results.md`](../results.md#language-model-inference-against-linux-jetson).
 
 ---
 

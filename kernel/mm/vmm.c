@@ -72,9 +72,15 @@ static uint64_t l1_table[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
  * Jetson: l2_kernel (RAM 0x80-0xBF), l2_ram_c0 (RAM 0xC2-0xFF around OP-TEE),
  *         l2_mmio (GIC+UART+GPU+TCU, all in 0x00-0x3F), plus L1 1GB blocks for >4GB
  * Pi 5:   l2_mmio_pcie (PCIe RC/MIP at L1[64]), l2_mmio_gic (GIC/GPIO at L1[65]),
- *          l2_mmio_rp1 (RP1 UART/INTC at L1[124])
- *         (RAM uses 1GB L1 block descriptors, no L2 needed)
+ *          l2_mmio_rp1 (RP1 UART/INTC at L1[124]), l2_ram_gb0 (first GB, which
+ *          holds the image), l2_ram_gb3 (last GB); the RAM between uses 1GB blocks
  */
+
+/* Page tables for the 2 MB blocks that the kernel image shares with other
+ * memory, one at each end of it at most (#1693). */
+#define IMAGE_EDGE_TABLES 2
+static uint64_t l3_image_edge[IMAGE_EDGE_TABLES][ENTRIES_PER_TABLE]
+    __attribute__((aligned(PAGE_SIZE)));
 #if defined(PLATFORM_QEMU_VIRT) || defined(PLATFORM_JETSON_ORIN_NANO)
 static uint64_t l2_kernel[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
 static uint64_t l2_mmio[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
@@ -98,6 +104,8 @@ static uint64_t l2_sysram[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)))
 static uint64_t l2_mmio_pcie[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
 static uint64_t l2_mmio_gic[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
 static uint64_t l2_mmio_rp1[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
+/* L2 table for the first GB: only the image in it is executable (#1693) */
+static uint64_t l2_ram_gb0[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
 /* L2 table for 4th GB: splits L1[3] so last 2MB can be non-cacheable */
 static uint64_t l2_ram_gb3[ENTRIES_PER_TABLE] __attribute__((aligned(PAGE_SIZE)));
 /* L2 table for pcie1's non-prefetchable outbound window. CPU addresses
@@ -318,7 +326,8 @@ static uint64_t make_page_desc(uint64_t pa, uint32_t flags)
         }
     }
 
-    if (!(flags & VMM_FLAG_EXEC)) {
+    /* The kernel never executes a page that EL0 can reach (#1693). */
+    if (!(flags & VMM_FLAG_EXEC) || (flags & VMM_FLAG_USER)) {
         desc |= PTE_PXN;
     }
     if (!(flags & VMM_FLAG_USER) || !(flags & VMM_FLAG_EXEC)) {
@@ -363,6 +372,61 @@ static uint64_t *get_l2_table(uint64_t va)
     /* Extract physical address of L2 table and convert to kernel VA */
     uint64_t l2_pa = l1_entry & PTE_ADDR_MASK;
     return (uint64_t *)PA_TO_KVA(l2_pa);
+}
+
+/*
+ * The boot table's L2 entry for the 2 MB of RAM at `pa` (#1693): executable
+ * inside the kernel image, not executable outside it. A block that holds
+ * both gets an L3 table that decides page by page. Runs with the MMU off,
+ * so nothing live changes and no TLB maintenance is needed.
+ */
+static uint64_t make_ram_entry(uint64_t pa)
+{
+    extern char _start[], __kernel_end[];
+    static uint32_t edge_tables_used;
+    const uint64_t image_start = (uint64_t)(uintptr_t)_start;
+    const uint64_t image_end = (uint64_t)(uintptr_t)__kernel_end;
+    const uint32_t exec = VMM_FLAGS_KERNEL_DATA | VMM_FLAG_EXEC;
+
+    if (pa >= image_end || pa + BLOCK_SIZE <= image_start) {
+        return make_block_desc(pa, VMM_FLAGS_KERNEL_DATA);
+    }
+    if (pa >= image_start && pa + BLOCK_SIZE <= image_end) {
+        return make_block_desc(pa, exec);
+    }
+
+    if (edge_tables_used >= IMAGE_EDGE_TABLES) {
+        panic("vmm: more than two image edge blocks");
+    }
+    uint64_t *l3 = l3_image_edge[edge_tables_used++];
+    for (uint32_t i = 0; i < ENTRIES_PER_TABLE; i++) {
+        const uint64_t page = pa + (uint64_t)i * PAGE_SIZE;
+        const bool in_image = page >= image_start && page < image_end;
+        l3[i] = make_page_desc(page, in_image ? exec : VMM_FLAGS_KERNEL_DATA);
+    }
+    return make_table_desc((uint64_t)(uintptr_t)l3);
+}
+
+/*
+ * The boot table's leaf entry for `virt` at whatever level it is mapped, or
+ * 0. *size is the size of that mapping.
+ */
+static uint64_t get_leaf(uint64_t virt, uint64_t *size)
+{
+    uint64_t entry = l1_table[L1_INDEX(virt)];
+
+    *size = L1_BLOCK_SIZE;
+    if ((entry & PTE_TYPE_MASK) == PTE_TYPE_TABLE) {
+        entry = get_l2_table(virt)[L2_INDEX(virt)];
+        *size = BLOCK_SIZE;
+        if ((entry & PTE_TYPE_MASK) == PTE_TYPE_TABLE) {
+            const uint64_t *l3 = (const uint64_t *)PA_TO_KVA(entry & PTE_ADDR_MASK);
+            entry = l3[L3_INDEX(virt)];
+            *size = PAGE_SIZE;
+            return (entry & PTE_TYPE_MASK) == PTE_TYPE_PAGE ? entry : 0;
+        }
+    }
+    return (entry & PTE_TYPE_MASK) == PTE_TYPE_BLOCK ? entry : 0;
 }
 
 /*
@@ -418,8 +482,8 @@ static int vmm_unmap_block_locked(uint64_t virt)
     }
 
     uint64_t l2_idx = L2_INDEX(virt);
-    if ((l2[l2_idx] & PTE_TYPE_MASK) == PTE_TYPE_INVALID) {
-        return -1;  /* Not mapped */
+    if ((l2[l2_idx] & PTE_TYPE_MASK) != PTE_TYPE_BLOCK) {
+        return -1;  /* Not mapped, or mapped by pages */
     }
 
     l2[l2_idx] = PTE_TYPE_INVALID;
@@ -588,34 +652,13 @@ int vmm_map_region(uint64_t virt, uint64_t phys, uint64_t size, uint32_t flags)
  */
 uint64_t vmm_virt_to_phys(uint64_t virt)
 {
-    uint64_t l1_idx = L1_INDEX(virt);
-    uint64_t l1_entry = l1_table[l1_idx];
+    uint64_t size;
+    uint64_t entry = get_leaf(virt, &size);
 
-    /* Check for L1 block descriptor (1GB mapping) */
-    if ((l1_entry & PTE_TYPE_MASK) == PTE_TYPE_BLOCK) {
-        uint64_t block_pa = l1_entry & 0x0000FFFFC0000000UL;
-        uint64_t offset = virt & (L1_BLOCK_SIZE - 1);
-        return block_pa | offset;
-    }
-
-    /* Otherwise look up L2 table */
-    uint64_t *l2 = get_l2_table(virt);
-    if (!l2) {
+    if (entry == 0) {
         return 0;
     }
-
-    uint64_t l2_idx = L2_INDEX(virt);
-    uint64_t entry = l2[l2_idx];
-
-    if ((entry & PTE_TYPE_MASK) != PTE_TYPE_BLOCK) {
-        return 0;
-    }
-
-    /* Extract physical address and add offset within block */
-    uint64_t block_pa = entry & 0x0000FFFFFFE00000UL;
-    uint64_t offset = virt & (BLOCK_SIZE - 1);
-
-    return block_pa | offset;
+    return (entry & PTE_ADDR_MASK & ~(size - 1)) | (virt & (size - 1));
 }
 
 /*
@@ -623,22 +666,9 @@ uint64_t vmm_virt_to_phys(uint64_t virt)
  */
 bool vmm_is_mapped(uint64_t virt)
 {
-    uint64_t l1_idx = L1_INDEX(virt);
-    uint64_t l1_entry = l1_table[l1_idx];
+    uint64_t size;
 
-    /* L1 block descriptor = 1GB region is mapped */
-    if ((l1_entry & PTE_TYPE_MASK) == PTE_TYPE_BLOCK) {
-        return true;
-    }
-
-    /* Check L2 table */
-    uint64_t *l2 = get_l2_table(virt);
-    if (!l2) {
-        return false;
-    }
-
-    uint64_t l2_idx = L2_INDEX(virt);
-    return (l2[l2_idx] & PTE_TYPE_MASK) != PTE_TYPE_INVALID;
+    return get_leaf(virt, &size) != 0;
 }
 
 /*
@@ -1413,7 +1443,9 @@ void vmm_dump(void)
  *   L1[2]  → L2 table for RAM  (0x80000000, 1GB of 8GB mapped)
  *
  * Raspberry Pi 5:
- *   L1[0-3] → 1GB block descs for RAM (0x00000000, 4GB)
+ *   L1[0]   → L2 table for RAM with the kernel image (0x00000000)
+ *   L1[1-2] → 1GB block descs for RAM (0x40000000)
+ *   L1[3]   → L2 table for RAM with the NC block at its end (0xC0000000)
  *   L1[65]  → L2 table for GIC/GPIO   (0x107FFF9000, 0x107D517C04)
  *   L1[124] → L2 table for RP1/UART   (0x1F00030000, 0x1F000D0000)
  *
@@ -1502,7 +1534,6 @@ static void vmm_setup_platform(void)
      * at EL1, so the kernel couldn't fetch its own code after MMU enable and
      * would loop on Prefetch Aborts. make_block_desc rejects VMM_FLAG_USER, and
      * EL0 uses AP[1]=1 only in per-task TTBR0 tables (docs/troubleshooting.md). */
-    uint32_t kernel_flags = VMM_FLAG_READ | VMM_FLAG_WRITE | VMM_FLAG_EXEC;
 
     /* L1 entry for MMIO region (GIC, UART, etc. all below 0x40000000) */
     l1_table[0] = make_table_desc((uint64_t)l2_mmio);
@@ -1524,7 +1555,7 @@ static void vmm_setup_platform(void)
     if (num_blocks > KERNEL_L2_LIMIT) num_blocks = KERNEL_L2_LIMIT;
     for (uint32_t i = 0; i < num_blocks; i++) {
         uint64_t pa = RAM_BASE + (i * BLOCK_SIZE);
-        l2_kernel[i] = make_block_desc(pa, kernel_flags);
+        l2_kernel[i] = make_ram_entry(pa);
         vmm_state.blocks_mapped++;
     }
 
@@ -1561,7 +1592,7 @@ static void vmm_setup_platform(void)
     /* Map 0xC2000000-0xFFFFFFFF as 2MB blocks (skip entries 0-15 = OP-TEE) */
     for (uint32_t i = 16; i < 512; i++) {  /* Entry 16 = 0xC2000000 */
         uint64_t pa = 0xC0000000UL + (i * BLOCK_SIZE);
-        l2_ram_c0[i] = make_block_desc(pa, kernel_flags);
+        l2_ram_c0[i] = make_block_desc(pa, VMM_FLAGS_KERNEL_DATA);
         vmm_state.blocks_mapped++;
     }
 
@@ -1570,7 +1601,7 @@ static void vmm_setup_platform(void)
      * but placed directly in L1 with 1GB-aligned addresses. */
     for (uint32_t idx = 4; idx <= 8; idx++) {
         uint64_t pa = (uint64_t)idx << 30;  /* idx * 1GB */
-        l1_table[idx] = make_block_desc(pa, kernel_flags);
+        l1_table[idx] = make_block_desc(pa, VMM_FLAGS_KERNEL_DATA);
         vmm_state.blocks_mapped++;
     }
 #endif
@@ -1830,18 +1861,17 @@ static void vmm_setup_platform(void)
  *   0x1040_0000_0000 region   : GIC-400, GPIO2      → L1[65]
  *   0x1F00_0000_0000 region   : RP1 (UART, GPIO)    → L1[124]
  *
- * RAM uses 1GB L1 block descriptors (no L2 tables needed).
+ * RAM uses 1GB L1 block descriptors, except for the first and last GB.
  * MMIO uses L2 tables for fine-grained 2MB device mappings.
  */
 static void vmm_setup_platform(void)
 {
-    uint32_t ram_flags = VMM_FLAG_READ | VMM_FLAG_WRITE | VMM_FLAG_EXEC;
-
     /*
-     * Map RAM using 1GB L1 block descriptors.
-     * Pi 5 has 4GB (or 8GB) starting at PA 0x0.
+     * Map RAM. Pi 5 has 4GB (or 8GB) starting at PA 0x0.
      *
-     * L1[0-2]: 1GB block descriptors (write-back cacheable).
+     * L1[0]:   L2 table — the kernel image is here, and only it is
+     *          executable (#1693).
+     * L1[1-2]: 1GB block descriptors (write-back cacheable).
      * L1[3]:   L2 table — 511 WB 2MB blocks + 1 NC 2MB block at the top.
      *          The NC block (PA 0xFFE00000) holds device DMA buffers that
      *          must bypass the CPU caches (see ncmem.h).
@@ -1849,10 +1879,17 @@ static void vmm_setup_platform(void)
     uint32_t ram_gb = RAM_SIZE / L1_BLOCK_SIZE;
     if (ram_gb > 512) ram_gb = 512;
 
-    /* Map first N-1 GBs as L1 block descriptors */
-    uint32_t l1_blocks = (ram_gb > 1) ? ram_gb - 1 : ram_gb;
-    for (uint32_t i = 0; i < l1_blocks; i++) {
-        l1_table[i] = make_l1_block_desc(i * L1_BLOCK_SIZE, ram_flags);
+    /* First GB: 2 MB entries */
+    for (uint32_t i = 0; i < ENTRIES_PER_TABLE; i++) {
+        l2_ram_gb0[i] = make_ram_entry((uint64_t)i * BLOCK_SIZE);
+    }
+    l1_table[0] = make_table_desc((uint64_t)l2_ram_gb0);
+    vmm_state.l2_tables_used++;
+    vmm_state.blocks_mapped += ENTRIES_PER_TABLE;
+
+    /* The GBs between the first and the last as L1 block descriptors */
+    for (uint32_t i = 1; i + 1 < ram_gb; i++) {
+        l1_table[i] = make_l1_block_desc(i * L1_BLOCK_SIZE, VMM_FLAGS_KERNEL_DATA);
         vmm_state.blocks_mapped += 512;
     }
 
@@ -1868,7 +1905,7 @@ static void vmm_setup_platform(void)
         /* L2[0-510]: WB cacheable 2MB blocks (same as original L1 block) */
         for (int i = 0; i < ENTRIES_PER_TABLE - 1; i++) {
             l2_ram_gb3[i] = make_block_desc(gb3_base + (uint64_t)i * BLOCK_SIZE,
-                                            ram_flags);
+                                            VMM_FLAGS_KERNEL_DATA);
         }
         /* L2[511]: Non-cacheable 2MB block for device DMA (ncmem.h) */
         l2_ram_gb3[ENTRIES_PER_TABLE - 1] = make_block_desc(
@@ -2107,6 +2144,13 @@ void vmm_init(void)
     {
         const char *p = (const char *)l2_ram_c0;
         const char *end = p + ENTRIES_PER_TABLE * sizeof(uint64_t);
+        for (; p < end; p += 64) {
+            __asm__ volatile("dc cvac, %0" :: "r"(p) : "memory");
+        }
+    }
+    {
+        const char *p = (const char *)l3_image_edge;
+        const char *end = p + sizeof(l3_image_edge);
         for (; p < end; p += 64) {
             __asm__ volatile("dc cvac, %0" :: "r"(p) : "memory");
         }

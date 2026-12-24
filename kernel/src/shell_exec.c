@@ -2,7 +2,7 @@
  * shell_exec.c - ELF execution commands for SLM-OS shell
  *
  * Commands: elftest, run, kill
- * Includes embedded test ELF binary and program registry.
+ * Includes the table of built-in programs that `run` starts.
  */
 
 #include "shell.h"
@@ -16,70 +16,28 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#if !defined(PLATFORM_X86_64)
 /* ============================================================================
- * Embedded ELF Registry
+ * Built-in programs
  *
- * Each entry contains a name and pointer to an embedded ELF binary.
- * Use `run` to list available programs, `run <name>` to execute.
+ * ELF files embedded in the kernel image. `run` lists them, `run <name>`
+ * starts one in user mode (EL0).
  * ============================================================================ */
 
 typedef struct {
     const char *name;           /* Program name */
     const char *description;    /* Short description */
-    const uint8_t *data;        /* Pointer to ELF binary */
-    size_t size;                /* Size of ELF binary */
+    const uint8_t *start;       /* First byte of the ELF file */
+    const uint8_t *end;         /* One past its last byte */
 } elf_program_t;
 
-/*
- * Minimal ARM64 ELF binary that just returns.
- *
- * Layout:
- *   0x00-0x3F: ELF64 header (64 bytes)
- *   0x40-0x77: Program header (56 bytes)
- *   0x78-0x7B: Code: ret instruction (4 bytes)
- *
- * Total: 124 bytes
- */
-static const uint8_t test_elf_binary[] = {
-    /* ELF Header (64 bytes) */
-    0x7f, 'E', 'L', 'F',     /* e_ident[0-3]: ELF magic */
-    2,                       /* e_ident[4]: ELFCLASS64 */
-    1,                       /* e_ident[5]: ELFDATA2LSB (little-endian) */
-    1,                       /* e_ident[6]: EV_CURRENT */
-    0,                       /* e_ident[7]: ELFOSABI_NONE */
-    0, 0, 0, 0, 0, 0, 0, 0,  /* e_ident[8-15]: padding */
-    2, 0,                    /* e_type: ET_EXEC */
-    0xB7, 0,                 /* e_machine: EM_AARCH64 (183) */
-    1, 0, 0, 0,              /* e_version: 1 */
-    0x78, 0, 0, 0, 0, 0, 0, 0,  /* e_entry: 0x78 (code offset) */
-    0x40, 0, 0, 0, 0, 0, 0, 0,  /* e_phoff: 0x40 (program header offset) */
-    0, 0, 0, 0, 0, 0, 0, 0,  /* e_shoff: 0 (no section headers) */
-    0, 0, 0, 0,              /* e_flags: 0 */
-    0x40, 0,                 /* e_ehsize: 64 */
-    0x38, 0,                 /* e_phentsize: 56 */
-    1, 0,                    /* e_phnum: 1 */
-    0, 0,                    /* e_shentsize: 0 */
-    0, 0,                    /* e_shnum: 0 */
-    0, 0,                    /* e_shstrndx: 0 */
+/* user/hello, embedded by user_hello_embed.S. */
+extern const uint8_t user_hello_elf_start[];
+extern const uint8_t user_hello_elf_end[];
 
-    /* Program Header (56 bytes at offset 0x40) */
-    1, 0, 0, 0,              /* p_type: PT_LOAD */
-    5, 0, 0, 0,              /* p_flags: PF_R | PF_X */
-    0x78, 0, 0, 0, 0, 0, 0, 0,  /* p_offset: 0x78 */
-    0x78, 0, 0, 0, 0, 0, 0, 0,  /* p_vaddr: 0x78 */
-    0x78, 0, 0, 0, 0, 0, 0, 0,  /* p_paddr: 0x78 */
-    4, 0, 0, 0, 0, 0, 0, 0,  /* p_filesz: 4 */
-    4, 0, 0, 0, 0, 0, 0, 0,  /* p_memsz: 4 */
-    4, 0, 0, 0, 0, 0, 0, 0,  /* p_align: 4 */
-
-    /* Code (4 bytes at offset 0x78) */
-    0xC0, 0x03, 0x5F, 0xD6   /* ret (ARM64: 0xD65F03C0) */
-};
-
-/* Registry of embedded ELF programs */
 static const elf_program_t elf_programs[] = {
-    {"test",    "Minimal ELF that returns immediately", test_elf_binary, sizeof(test_elf_binary)},
-    /* Add more embedded ELF programs here */
+    {"hello", "Print one line from user mode and exit",
+     user_hello_elf_start, user_hello_elf_end},
 };
 
 #define NUM_ELF_PROGRAMS (sizeof(elf_programs) / sizeof(elf_programs[0]))
@@ -96,6 +54,7 @@ static const elf_program_t *find_elf_program(const char *name)
     }
     return NULL;
 }
+#endif /* !PLATFORM_X86_64 */
 
 /*
  * elftest - Test ELF loader with a minimal handcrafted ELF
@@ -172,6 +131,18 @@ int cmd_elftest(int argc, char *argv[])
     return 0;
 }
 
+/*
+ * run [<name>] - List the built-in programs, or start one in user mode
+ */
+#if defined(PLATFORM_X86_64)
+int cmd_run(int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+    shell_puts("run: programs run in user mode, and x86-64 has no user mode yet\r\n");
+    return -1;
+}
+#else
 int cmd_run(int argc, char *argv[])
 {
     /* No arguments: list available programs */
@@ -194,51 +165,31 @@ int cmd_run(int argc, char *argv[])
         return -1;
     }
 
-    shell_printf("Loading '%s'...\r\n", prog->name);
-
-    /* Load the ELF */
-    struct elf_info info;
-    int ret = elf_load(prog->data, prog->size, &info);
-    if (ret != ELF_OK) {
-        shell_printf("  Failed to load ELF: %s\r\n", elf_strerror(ret));
+    /* A user task starts without argv, so say so instead of dropping them. */
+    if (argc > 2) {
+        shell_puts("run: programs take no arguments\r\n");
         return -1;
     }
 
-    shell_printf("  Loaded %zu segment(s), entry=0x%lx\r\n",
-                info.num_segments, info.entry);
-
-    /*
-     * Build argv for the ELF program.
-     * argv[0] = program name
-     * argv[1..n] = additional arguments from command line
-     */
-    int elf_argc = argc - 1;  /* Skip "run" */
-    char **elf_argv = &argv[1];  /* Points to program name */
-
-    /* Create task from ELF with arguments */
-    struct task *task = elf_create_task_with_args(&info, prog->name,
-                                                   elf_argc, elf_argv);
+    struct task *task = task_create_user_elf(prog->name, prog->start,
+                                             (size_t)(prog->end - prog->start),
+                                             TASK_PRIORITY_DEFAULT);
     if (!task) {
-        shell_puts("  Failed to create task\r\n");
-        elf_unload(&info);
+        shell_printf("run: could not start '%s'\r\n", prog->name);
         return -1;
     }
 
-    shell_printf("  Created task '%s' (id=%u) with %d arg(s)\r\n",
-                prog->name, task->id, elf_argc);
+    /* Before it is queued: from then on the task may exit and be freed. */
+    shell_printf("Starting '%s' in user mode (task %u)\r\n",
+                 prog->name, task->id);
 
-    /* Add to scheduler */
+    /* Runs on the CPU that copied its code in, like the other EL0 commands:
+     * the loader does not sync the instruction caches (#736). */
+    task_set_affinity(task, cpu_id());
     scheduler_add_task(task);
-    shell_puts("  Task added to scheduler\r\n");
-
-    /*
-     * Note: ELF segment memory is now automatically freed when the task
-     * terminates. The cleanup callback set by elf_create_task_with_args
-     * calls elf_unload() to free the segment memory.
-     */
-
     return 0;
 }
+#endif /* PLATFORM_X86_64 */
 
 /* The longest wait `kill` takes for a task in an SLM prompt. */
 #define KILL_WAIT_MAX_MS 600000u
