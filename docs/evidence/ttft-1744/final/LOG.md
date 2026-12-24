@@ -298,9 +298,11 @@ do not support that:
   (`slmos/windows.csv`). Under Linux it went from about 10.2 to about 10.4 W
   (`linux/windows.csv`, `linux-2/windows.csv`). That the newer build idles lower by just
   that amount is possible but not shown.
-- SLM-OS's power while decoding is 0.17 and 0.21 W higher than on 2026-12-23. The builds
-  differ and the newer one spends less of the window on the prompt, so this is no evidence of
-  the rise.
+- SLM-OS's power while decoding is 0.16 and 0.21 W higher than on 2026-12-23. The time between
+  requests, spent near idle power (about 18 W lower), is shorter now: 0.015 instead of 0.059 s
+  per request on Qwen and 0.017 instead of 0.042 s on Llama (medians from the two
+  `raw/windows.jsonl`). That accounts for about 0.19 and 0.14 W, so this is no evidence of the
+  rise.
 - So the rise may be part of SLM-OS's energy lead. The second set stays the primary one
   because `METHOD.md`'s rule, written beforehand, says so and because it was measured in the
   same session, not because it is like for like.
@@ -310,6 +312,6 @@ do not support that:
 |---|---|---|
 | Second set, 2026-12-24, after the rise | -16.1 / -15.6 % | -9.1 / -8.4 % |
 | First set, 2026-12-24, four of five boots before it | -15.5 / -14.9 % | -8.2 / -7.6 % |
-| 2026-12-22 (`../../gpu-speed-1488/baseline/`) | -15.0 / -14.6 % | -7.9 / -7.3 % |
+| 2026-12-22 (`../../gpu-speed-1488/baseline/`) | -15.1 / -14.6 % | -7.9 / -7.3 % |
 
 All are beyond the 1 % limit, so the verdicts stand.

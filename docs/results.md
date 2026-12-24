@@ -346,12 +346,14 @@ model loaded, the clocks held high and no request running. n = 5 boots, median
   the board began to draw about 0.24 W more under Linux, idle and under load, and every
   complete Linux boot since then shows it: idle about 10.4 W instead of 10.2 W. SLM-OS's
   idle power was the same before and after: 9.24 and 9.25 W on 2026-12-23 (earlier build),
-  9.25 and 9.26 W now. The cause is not known. The Linux boots of this table all ran after
-  the rise.
+  9.25 and 9.26 W now. Its power while decoding is 0.16 to 0.21 W above the earlier build's,
+  but the board spends less time between requests in these windows, which accounts for about
+  0.14 to 0.19 W of that (derived). The cause of the rise under Linux is not known. The Linux
+  boots of this table all ran after it.
 - **Against Linux as measured before the rise SLM-OS's lead is smaller.** Against the first
   set of that day, four of whose five counted boots ran before it, the lead is 15.5 %
   (llama.cpp) and 14.9 % (Ollama) on Qwen and 8.2 and 7.6 % on Llama; against the Linux boots
-  of [2026-12-22][gs-base] it is 15.0 and 14.6 %, and 7.9 and 7.3 %. This table uses the
+  of [2026-12-22][gs-base] it is 15.1 and 14.6 %, and 7.9 and 7.3 %. This table uses the
   second set because the rule written beforehand says so and because it was measured in the same
   session as SLM-OS, not because it is known to be the fairer one.
 - **The two SLM-OS builds are not compared on energy.** They were measured on different
