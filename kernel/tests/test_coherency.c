@@ -925,23 +925,27 @@ static void test_regs_every_cpu_reports(void)
 }
 
 #if COH_MP_ACCEPT_HELD
-/* *in_time: one of `passes` passes of the MP rows had fewer than half of its
- * `rows` held. `held` is the count of the first, already made. A busy host
- * holds back the virtual CPUs now and then, a late start holds back every pass
- * (#1775). */
+/* *in_time: after one of up to `passes` passes of the MP rows, fewer than half
+ * of all rows so far were held. `held` is the count of the first pass, already
+ * made, of `rows`. A busy host holds back the virtual CPUs in one pass and not
+ * in the next (#1775). Judging the sum, not each pass alone, keeps a fault that
+ * holds a little over half of the rows from passing by one lucky pass. */
 static void check_readers_start(const struct coh_run_opts *opts, uint32_t rows,
                                 uint32_t held, uint32_t passes, bool *in_time)
 {
     static struct coh_summary again;
-    *in_time = held < rows - rows / 2u;
+    *in_time = 2u * held < rows;
     for (uint32_t i = 1; i < passes && !*in_time; i++) {
         cap_reset();
         int rc = coherency_litmus_run_opts(opts, cap_out, &again);
         TEST_ASSERT_EQUAL_INT(0, rc);
         TEST_ASSERT_EQUAL_UINT32(rows, again.rows);
-        *in_time = again.mp_held_rows < rows - rows / 2u;
-        uart_printf("[INFO] coherency litmus: pass %u, MP held rows %u of %u\r\n",
-                    (unsigned)(i + 1u), (unsigned)again.mp_held_rows, (unsigned)rows);
+        held += again.mp_held_rows;
+        *in_time = 2u * held < (i + 1u) * rows;
+        uart_printf("[INFO] coherency litmus: pass %u, MP held rows %u of %u, "
+                    "%u of %u so far\r\n",
+                    (unsigned)(i + 1u), (unsigned)again.mp_held_rows, (unsigned)rows,
+                    (unsigned)held, (unsigned)((i + 1u) * rows));
     }
 }
 #endif
@@ -990,9 +994,9 @@ static void test_litmus_patterns_pass(void)
     TEST_ASSERT_EQUAL_UINT32(0, sum.mp_held_rows);
 #else
     /* QEMU: held rows are the #1230 stall, up to 23 of 36 on a loaded host.
-     * Readers that start late as a rule (start barrier, worker dispatch) are
-     * something else, which the hold must not hide: they hold half of the
-     * rows or more in every pass. Judged at the end. */
+     * Readers that start late as a rule are something else, which the hold
+     * must not hide: over several passes they hold half of the rows or more.
+     * Judged at the end. */
 #endif
     uart_printf("[INFO] coherency litmus: MP held rows %u of %u (%s)\r\n",
                 (unsigned)sum.mp_held_rows, (unsigned)(3u * pairs),
@@ -1037,7 +1041,7 @@ static void test_litmus_patterns_pass(void)
 }
 
 #if COH_MP_ACCEPT_HELD
-/* The other side of the check above (#1775): late in every pass. */
+/* The other side of the check above (#1775): every reader late, every pass. */
 static void test_litmus_late_readers_stay_late(void)
 {
     if (cpu_count < 2) {
