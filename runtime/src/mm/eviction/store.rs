@@ -90,6 +90,14 @@ impl KindStore {
 /// that run in tasks under the eviction registry lock. No IRQs-off path
 /// reaches it (the telemetry stats path reads neither blobs nor status).
 static STORE_LOCK: RtLock = RtLock::new("mm::eviction::store");
+
+/// Release the lock if a killed task holds it. Only for a holder that was in a
+/// policy decision, which reads the store and never changes it.
+#[cfg(feature = "weight_pager")]
+pub(crate) fn release_killed_reader() {
+    drop(STORE_LOCK.take_over_gone());
+}
+
 static mut STORES: [KindStore; 3] = [
     KindStore::new(),
     KindStore::new(),

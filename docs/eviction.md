@@ -67,8 +67,9 @@ and links in [`results.md`](results.md#eviction-quality)) found:
   burst_load clears and the out-of-distribution workloads do not. At 256
   candidates the threshold rises to 5.3-7.3 % (XGBoost, MLP) and
   10.3-13.8 % (CACHEUS); only burst_load's wins would clear it, and
-  CACHEUS's not at its conservative end. It is a cost model for a pager SLM-OS does not have
-  yet (#980).
+  CACHEUS's not at its conservative end. It is a cost model: production images have no
+  weight pager (#980), and the measurement build's is described
+  [below](#slm-weight-pager-1534).
 
 The second attempt (populate every input, fix the comparison defects,
 retrain on a documented split, promote only on held-out and
@@ -91,6 +92,7 @@ Eviction is on by default. The user-facing controls:
 | `EVICTION_MODELS=ON` | The trained 16-tree XGBoost (retrained in #989 on the 8-scenario dataset) and the int8 MLP |
 | `DISABLE_EVICTION=ON` | Compiles the eviction framework out entirely |
 | `EVICTION_DEFAULT_POLICY=<name>` | Chooses the compiled-in default policy (`lru`, `lfu`, `arc`, `slm`, `cacheus`, ...) |
+| `WEIGHT_PAGER=ON` | `slm pager`: SLM weights paged through the weight pool, for measurements ([below](#slm-weight-pager-1534)). OFF in production images, ON in the test kernels. Needs eviction |
 
 No platform turns `EVICTION_MODELS` on by default (`Makefile`,
 `EVICTION_MODELS ?= OFF`), so a default image selecting `xgboost` or
@@ -612,6 +614,84 @@ eight. They are access sequences, not paging: SLM-OS keeps the whole
 model resident (#980). Detail in
 [`results.md`](results.md#eviction-quality).
 
+### SLM weight pager (#1534)
+
+With `WEIGHT_PAGER=ON`, `slm pager on <MB>` makes prompts on the CPU path
+read every weight from the 2 MB weight pool instead of the loaded model
+(`runtime/src/slm/pager.rs`). All loaded models share the pool. It exists
+to measure eviction policies on real accesses with real refill costs; it
+saves no memory, because the loaded copy stays.
+
+- **Block.** One pool block holds one 2 MB piece of a GGUF file. The first
+  read fills it; a full pool evicts with the active policy (`eviction
+  policy weight <name>`).
+- **Fill.** From the loaded model in RAM, or with `sd` from the same file
+  on the boot FAT partition (Pi 5). The file's place on the card is looked
+  up once, and reads go to the block device, not through FatFs. A file of
+  another size is refused. The first fill of each block is compared with
+  the loaded model, with `--verify-all` every fill.
+- **Reads.** A matrix is multiplied in runs of whole rows inside one block;
+  a row across a border is copied together first. One block is pinned at a
+  time. The embedding reads one row. The output has the same bits as
+  without the pager, at any pool size and thread count.
+- **Errors.** A block that can't be read, differs from the loaded model or
+  finds no victim ends the prompt with no further token. The error is
+  printed and counted.
+- **Counting.** An access is a run of reads in one block, also across
+  tensors and tokens; it is a hit or a fault. A replay of the recorded
+  trace that joins such runs gives the same numbers.
+
+`slm pager stats` prints one line:
+
+```
+slm pager: state=on source=ram policy=LRU pool_blocks=448 resident=448 accesses=N hits=N faults=N evictions=N fill_bytes=N fill_ns=N fill_p50_ns=N fill_p99_ns=N decide_ns=N straddle_rows=N verified=N verify_fail=N errors=N
+```
+
+`fill_ns` is the reading alone, without the policy's decision (`decide_ns`)
+and the comparison. The percentiles are within 1/32. The counters stay
+after `off`; `reset` empties the pool, zeroes them and resets the policy.
+After a change of policy, `reset` gives a clean start.
+
+Limits: no GPU path (`--gpu auto` runs on the CPU while the pager is on,
+`--gpu on` is refused) and no KV paging. `on`, `off` and `reset` are
+refused while a prompt runs or a session has a GPU program, and `on` while
+an ONNX model is loaded; ONNX loads, `bench eviction-e2e` and pool resizes
+are refused while it is on. Ctrl-C takes effect between two tokens. The
+pool is one physically contiguous allocation of at most 1024 MB, rounded up
+to a power of two by the page allocator. With `sd`, a model loaded after
+`on` is refused at its first token.
+
+**Traces.** In these images `slm trace save` writes SAT1 version 2, which
+has the model's registry slot in each record; version 1 can't tell two
+models apart. `scripts/slm-trace-to-evt.py <in.sat> <out.evt>` converts
+both versions to EVT1: weights in pool 0 by (model, block), KV in pool 1.
+Two sessions on one model share KV blocks there, since the trace has no
+session.
+
+**What it measured** (2026-12-24, five cold boots each on pi-5-2 and
+jetson-nano-1, the Jetson with `clocks fixed`;
+[results](evidence/eviction-pressure-1534/README.md)). Three models took
+turns on the CPU path, sharing one pool:
+
+- **If any one model fits the pool, nothing beats LRU by enough to matter
+  while a fault is a RAM copy** (1.2 to 1.7 ms): LRU evicts 17 to 21
+  blocks/s, and an optimal policy would save 0.3 to 0.4 % of the run (3.8 %
+  on the worst recorded trace). LFU and `first_candidate` do badly there: 63
+  to 88 % slower than without paging. A slower fill changes this: from the
+  Pi 5's SD card an optimal policy would save 9.8 %, and one Jetson trace
+  reaches 5 % at 1.7 ms per fault, near the 1.4 ms estimated for NVMe.
+- **If the pool is a little under the largest model, it matters:** 437 to
+  693 evictions/s, 71 to 91 % slower, and an optimal policy would save 54 %
+  (Jetson) to 71 % (Pi 5) of the run against the best simple policy.
+- **A simple rule gets most of that without learning:** evict the blocks of
+  idle models first, then the running model's most recently used ones. In
+  offline replay it takes 99 % of the gain on the Pi 5 and 71 to 97 % on four
+  of five Jetson traces; on the fifth it is worse than `first_candidate`. It
+  is not implemented in SLM-OS, and it is the bar for a learned policy.
+- **A fault costs** 1.23 ms (Jetson) or 1.73 ms (Pi 5) from RAM, 671 ms from
+  the Pi 5's SD card. On the Jetson the pager itself costs 17 to 18 % of
+  request speed without any eviction.
+
 ### Deployment notes
 
 - **A runtime model blob shadows the compiled-in predictor (#983).** A
@@ -929,6 +1009,12 @@ Unity suite (47 `RUN_TEST` entries at the time of writing) alongside
   (see [GPU dispatch](#gpu-dispatch-jetson)) and a check that the
   decide bench lists every policy.
 
+The SLM weight pager has its own tests: `runtime/src/slm/pager_tests.rs`
+(host: same logit bits as without it, faults against an offline replay,
+pins, slot reuse, read errors, a killed prompt),
+`kernel/tests/test_slm_pager.c` (the shell verb, two models, the SD path on
+a RAM disk) and `scripts/tests/test-slm-trace-to-evt.py`.
+
 `rust_eviction_run_tests()` itself contains 182 `check!` sites
 (`runtime/src/lib.rs`; some are models-only, such as the int8-vs-f32
 cross-check and the Python-parity smoke cases). The groups, with the
@@ -1081,4 +1167,4 @@ The original Phase AI-Eviction TODO is
   of the training rows.
 - Online-learning status: [`eviction-online-retraining.md`](eviction-online-retraining.md).
 
-*Last updated: 14 December 2026*
+*Last updated: 23 December 2026*
