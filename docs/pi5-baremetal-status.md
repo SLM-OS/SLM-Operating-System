@@ -21,6 +21,9 @@ the test and benchmark results of April 2026, is
   8 GB board.
 - **Serial:** a 3.3 V USB-serial adapter at 115200 8N1 on GPIO14 (pin 8, TX),
   GPIO15 (pin 10, RX) and GND (pin 6).
+- **Power:** a 27 W USB-C supply. A 15 W (5 V / 3 A) charger is not enough for
+  language models at the default of three threads; with one, use `--threads 2`
+  ([threads and power supply](#threads-and-power-supply)).
 - **Lab boards:** pi-5-1 and pi-5-2, described in
   [`lab-operations.md`](lab-operations.md#raspberry-pi-5-boards).
 
@@ -35,7 +38,7 @@ the test and benchmark results of April 2026, is
 | Serial console | ✅ | polled in both directions |
 | SD card | ✅ | `/mnt/files` keeps its content over a reboot ([evidence](evidence/pi5-files-persistence-1551/README.md)) |
 | Ethernet | ⚠️ | DHCP, telnet and small transfers work; bulk traffic collapses (#1425) |
-| Language models on the CPU | ✅ | NEON kernels, and 2.4 GHz while a prompt runs ([CPU clock](#cpu-clock)); two threads by default, provisional (#1170); Qwen2.5-1.5B does not load |
+| Language models on the CPU | ✅ | NEON kernels, and 2.4 GHz while a prompt runs ([CPU clock](#cpu-clock)); three threads by default (#1170), which need a 27 W supply ([threads and power supply](#threads-and-power-supply)); Qwen2.5-1.5B does not load |
 | Kernel update from the shell | ✅ | `kernel stage`, `activate`, `promote` ([`shell.md`](shell.md#kernel-replacement-pi-5)) |
 | External PCIe (`pcie1`) | ✅ | SLM-OS trains the link ([registers](pi5-pcie1-registers.md)); only the AI HAT+ was used with it |
 | Serial input by interrupt | ⏸️🎫 | parked, #247 ([below](#serial-input-by-interrupt)) |
@@ -197,6 +200,32 @@ Timing does not depend on the CPU clock: delays, timeouts and the tick use the
 54 MHz system counter. The cycle counter does, so `pmu` and the AI scheduler's
 cache-miss input (misses per cycle) shift while a prompt runs.
 
+## Threads and power supply
+
+A prompt on the CPU uses three threads by default; `slm launch --threads K`
+changes it ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
+
+**Use a 27 W supply, or `--threads 2`.** On a 15 W (5 V / 3 A) charger, 3 and 4
+threads at 2.4 GHz set under-voltage and throttling (`0x50005`) on pi-5-1
+([preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)). With a
+27 W supply the same board read `0x0` throughout, also during ten minutes of
+prompts with 4 threads. The `Throttling:` line of `thermal`, read while a prompt
+runs, shows whether a supply is enough.
+
+SmolLM2-135M on pi-5-1 with the 27 W supply (2026-12-24, 2.4 GHz,
+[evidence](evidence/cpu-par-1170/pi-5-1-27w/README.md)):
+
+| Threads | Decode tok/s as measured, five boots | J per token at the wall, one boot |
+|---:|---:|---:|
+| 1 | 43.70 ± 0.53 | 0.2513 (one window) |
+| 2 | 67.96 ± 0.96 | 0.1941 (one window) |
+| 3 | 85.98 ± 0.40 | 0.1778 ± 0.0018 (five windows) |
+| 4 | 86.04 ± 1.10 | 0.1876 ± 0.0018 (five windows) |
+
+Three is the default because the fourth thread gains 0.5 % (with the board in
+the same state and without the firmware mailbox delays; as measured there is no
+difference), costs 5.5 % more energy per token and leaves no CPU free.
+
 ## Known problems
 
 | Problem | Issue |
@@ -311,4 +340,4 @@ External: [Circle](https://github.com/rsta2/circle), a bare-metal framework used
 as a reference, and the
 [config.txt documentation](https://www.raspberrypi.com/documentation/computers/config_txt.html).
 
-*Last updated: 21 December 2026*
+*Last updated: 24 December 2026*

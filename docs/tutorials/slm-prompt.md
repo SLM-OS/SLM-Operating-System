@@ -314,11 +314,11 @@ on the CPU path comes from CPU timers, and SwiGLU counts as `matmul-mlp` there.
 
 `--threads K` (1 to 64) is the number of CPUs a step on the CPU path may use
 ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)); the
-output does not depend on it. The default is 2 on the Pi 5, 4 on QEMU ARM64 and 1
-on the Jetson and x86-64. The Pi 5 value is provisional: with 3 and 4 threads
-one board on a 15 W supply reported under-voltage and throttled
-([preliminary run](../evidence/cpu-par-1170/preliminary-pi5/README.md)). With
-more than 2, look at the `Throttling:` line of `thermal` while a prompt runs.
+output does not depend on it. The default is 3 on the Pi 5, 4 on QEMU ARM64 and 1
+on the Jetson and x86-64. **A Pi 5 needs a 27 W supply for 3 or more threads.**
+On a 15 W (5 V / 3 A) charger pi-5-1 reported under-voltage and throttled
+(`0x50005`) with 3 and 4; with such a charger, use `--threads 2`
+([details](../pi5-baremetal-status.md#threads-and-power-supply)).
 More than the board has is the same as all of them,
 and the banner says so: `threads=64(4 CPUs available)`. The GPU program does not
 use it. `slm threads` shows what the worker tasks did, `slm threads reset`

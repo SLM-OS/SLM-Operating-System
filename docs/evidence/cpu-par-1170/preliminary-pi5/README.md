@@ -19,7 +19,9 @@ It is the likely cause of 4 threads being slower than 3 at 2.4 GHz: at 1.5 GHz
 they are faster (64.23 against 59.36 tok/s), and a chunk with 4 threads took
 the same time at both clocks (7.3 and 7.4 µs). The board was on a generic 5 V /
 3 A (15 W) USB-C charger. That supply as the reason for the under-voltage is
-likely, not shown: no run with another one exists yet.
+likely, not shown: no run with another one existed when this was written. On a
+27 W supply the same board later read 0x0 with up to 4 threads
+([runs of 2026-12-24](../pi-5-1-27w/README.md)).
 
 **The clock reading does not show it.** `thermal` read 2400 MHz measured in the
 same output as 0x50005.

@@ -5,6 +5,7 @@
 - **Speed (run B, 5 boots):** as measured there is no difference between 3 and 4 threads (paired +0.06 ± 1.47 tok/s). The 0.5 % shows only in the same state of the board and without the mailbox delays.
 - **Heat (run C):** 4 threads, one slowdown of about 1 % after 31 s, then level up to 68.0 °C.
 - **Energy (run D, 5 pairs of windows in one boot):** 0.1778 ± 0.0018 J per token with 3 threads, 0.1876 ± 0.0018 with 4.
+- **Limits of run D:** it is one boot, 3 threads always ran first in each pair, and 1 and 2 threads have one window each.
 
 Run B is a speed series of five boots, not a 10-boot reliability series.
 

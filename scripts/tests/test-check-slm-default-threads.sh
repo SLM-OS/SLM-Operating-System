@@ -1,0 +1,46 @@
+#!/bin/bash
+# Self-test for scripts/check-slm-default-threads.sh (#1170): the real
+# config.h passes; a copy with the Pi 5 value of 2, a Jetson value of 4 or no
+# macro fails and names the platform; a missing compiler or file exits 2.
+set -u
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+chk="$here/scripts/check-slm-default-threads.sh"
+config="$here/kernel/include/config.h"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+if ! bash "$chk" > "$tmp/out" 2>&1; then
+    echo "FAIL: the real config.h was rejected"; cat "$tmp/out"; exit 1
+fi
+
+# mutant <name> <sed expression> <expected text>
+mutant() {
+    sed "$2" "$config" > "$tmp/$1.h"
+    if cmp -s "$config" "$tmp/$1.h"; then
+        echo "FAIL: mutation $1 did not change config.h"; exit 1
+    fi
+    bash "$chk" "$tmp/$1.h" > "$tmp/out" 2>&1
+    local rc=$?
+    if [ "$rc" -ne 1 ] || ! grep -qF "$3" "$tmp/out"; then
+        echo "FAIL: mutation $1: exit $rc, expected 1 with '$3'"; cat "$tmp/out"; exit 1
+    fi
+}
+
+mutant pi5-2 's/^\(#define SLM_DEFAULT_THREADS  *\)3u$/\12u/' \
+    "FAIL: RASPI5 has SLM_DEFAULT_THREADS 2u, expected 3u"
+mutant jetson-4 's/^\(#define SLM_DEFAULT_THREADS  *\)1u$/\14u/' \
+    "FAIL: JETSON_ORIN_NANO has SLM_DEFAULT_THREADS 4u, expected 1u"
+mutant no-macro '/^#define SLM_DEFAULT_THREADS /d' \
+    "FAIL: RASPI5 has SLM_DEFAULT_THREADS SLM_DEFAULT_THREADS, expected 3u"
+
+# could_not_run <name>: the last run must have ended with exit 2 and said so.
+could_not_run() {
+    if [ "$2" -ne 2 ] || ! grep -qF "the check did not run" "$tmp/out"; then
+        echo "FAIL: $1: exit $2, expected 2"; cat "$tmp/out"; exit 1
+    fi
+}
+CC_HOST="$tmp/no-such-gcc" bash "$chk" > "$tmp/out" 2>&1; could_not_run "missing compiler" $?
+CC_HOST=false bash "$chk" > "$tmp/out" 2>&1; could_not_run "failing compiler" $?
+bash "$chk" "$tmp/no-such.h" > "$tmp/out" 2>&1; could_not_run "missing file" $?
+
+echo "check-slm-default-threads self-test passed"
