@@ -19,6 +19,11 @@ All three sessions ran on the old power supply, a generic 5 V / 3 A USB-C charge
 The owner swapped the supplies of the Pi 5 boards on 2026-12-24 at about 04:40 UTC;
 details in `../series-1693-1812/README.md`.
 
+Two later questions from the shared series have their own folders, both from 2026-12-24:
+
+- `drift/`: the decode that gets about 1 % slower once the board is warm (pi-5-1).
+- `ipc-layout/`: `bench ipc same`, 0.6 % slower on jetson-nano-1.
+
 LAN addresses are replaced by `<board>`, MAC addresses by `<mac>`.
 `measure-session-1.py` is the script of session 1 with its paths made relative to the
 repository.

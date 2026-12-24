@@ -1,0 +1,58 @@
+BENCH cold t=20 before=38.9 after=38.3
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800926 ns   min  2796222   max  2812648  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796240 ns   p99  2800815 ns   min  2796222   max  2812203  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2804575 ns   min  2796222   max  2812444  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801611 ns   min  2796222   max  2812093  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801074 ns   min  2796222   max  2811926  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   Write: 7304 MiB/s (81920000 bytes in 10695333 ns) Read:  7104 MiB/s (81920000 bytes in 10996556 ns)
+   Write: 7305 MiB/s (81920000 bytes in 10694315 ns) Read:  7104 MiB/s (81920000 bytes in 10996407 ns)
+   Write: 7297 MiB/s (81920000 bytes in 10706425 ns) Read:  7104 MiB/s (81920000 bytes in 10996408 ns)
+   Write: 7301 MiB/s (81920000 bytes in 10700130 ns) Read:  7104 MiB/s (81920000 bytes in 10996333 ns)
+   Write: 7305 MiB/s (81920000 bytes in 10694000 ns) Read:  7103 MiB/s (81920000 bytes in 10997500 ns)
+WARM 1 t=41 40.0 | bench stealing --sustain 20000 --depth 32 --work 64 Work-Stealing Sustained-Supply Benchmark (#1203) ================================================ Supply: 20000 ms, 32 tasks outstanding on CPU 1, w
+WARM 2 t=63 38.9
+WARM 3 t=84 39.4
+WARM 4 t=105 39.4
+WARM 5 t=127 39.4
+WARM 6 t=148 40.5
+WARM 7 t=170 41.6
+WARM 8 t=191 40.0
+WARM 9 t=213 40.5
+WARM 10 t=234 40.5
+WARM 11 t=255 40.0
+WARM 12 t=277 39.4
+WARM 13 t=298 39.4
+WARM 14 t=320 40.0
+WARM 15 t=341 40.0
+warm ends: readings from 47 C on in a row 0
+REQ 1 warmed t=346 before=40.5 after=46.0 decode=3687 raw=3687 over=+0
+REQ 2 warmed t=351 before=44.4 after=46.6 decode=3686 raw=3686 over=-1
+REQ 3 warmed t=355 before=44.9 after=45.5 decode=3686 raw=3686 over=-1
+BENCH hot t=370 before=46.0 after=40.5
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801889 ns   min  2796222   max  2813889  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801074 ns   min  2796222   max  2812612  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801648 ns   min  2796222   max  2811889  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2802500 ns   min  2796222   max  2812296  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800963 ns   min  2796222   max  2812278  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   Write: 7304 MiB/s (81920000 bytes in 10695481 ns) Read:  7101 MiB/s (81920000 bytes in 11001186 ns)
+   Write: 7296 MiB/s (81920000 bytes in 10706500 ns) Read:  7105 MiB/s (81920000 bytes in 10995333 ns)
+   Write: 7305 MiB/s (81920000 bytes in 10694018 ns) Read:  7103 MiB/s (81920000 bytes in 10997333 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10695019 ns) Read:  7104 MiB/s (81920000 bytes in 10996407 ns)
+   Write: 7305 MiB/s (81920000 bytes in 10693944 ns) Read:  7104 MiB/s (81920000 bytes in 10996537 ns)
+REQ 4 hot t=375 before=40.5 after=46.0 decode=3686 raw=3686 over=-1
+BENCH cooled t=510 before=37.8 after=37.8
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2803204 ns   min  2796222   max  2814518  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801334 ns   min  2796222   max  2812389  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800982 ns   min  2796222   max  2812037  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2801204 ns   min  2796222   max  2812111  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   fill 2 MB: copy from RAM           p50  2796241 ns   p99  2800889 ns   min  2796222   max  2801444  (n=32) Break-even: a policy's extra decision time pays only if it saves at least (extra ns per decis
+   Write: 7304 MiB/s (81920000 bytes in 10695760 ns) Read:  7104 MiB/s (81920000 bytes in 10996592 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10694741 ns) Read:  7104 MiB/s (81920000 bytes in 10996981 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10694833 ns) Read:  7104 MiB/s (81920000 bytes in 10995796 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10695314 ns) Read:  7104 MiB/s (81920000 bytes in 10996389 ns)
+   Write: 7304 MiB/s (81920000 bytes in 10695019 ns) Read:  7104 MiB/s (81920000 bytes in 10996462 ns)
+REQ 5 cooled t=515 before=38.3 after=43.8 decode=3687 raw=3687 over=+0
+REQ 6 cooled t=520 before=42.7 after=44.9 decode=3688 raw=3688 over=+1
+REQ 7 cooled t=525 before=43.3 after=44.9 decode=3693 raw=3996 over=+6
+texts 1
+done

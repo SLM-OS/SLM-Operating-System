@@ -1,0 +1,23 @@
+286 functions reachable by direct calls
+C: code on the path, offset from O: {'0x440': 178, '-0x80': 52, '0x40': 43, '0x0': 8, '0x140': ['vmm_boot_l1_pa', 'vmm_free_asid', 'task_destroy_impl', 'vmm_user_addrspace_switch'], '-0x8a0': ['slm_get_time_ns']}
+   data symbols, offset from O: {'0x2000': 737, '0x10000': 415, '0x0': 144, '0x10400': 121, '0x10408': 58, '0x8': ['secondary_mmu_mair', 'secondary_mmu_tcr', 'secondary_mmu_ttbr']}
+CT: code on the path, offset from O: {'0x0': 279, '0x254000': ['vmm_boot_l1_pa', 'vmm_free_asid', 'vmm_user_addrspace_switch'], '0x238280': ['maybe_arm_resched_trampoline_on', 'maybe_arm_resched_trampoline'], '0x1c0': ['task_destroy_impl'], '0x253f00': ['vmm_destroy_user_l1']}
+   data symbols, offset from O: {'0x2000': 737, '0x10000': 415, '0x0': 144, '0x10400': 121, '0x10408': 58, '0x8': ['secondary_mmu_mair', 'secondary_mmu_tcr', 'secondary_mmu_ttbr']}
+CD: code on the path, offset from O: {'0x440': 178, '-0x80': 52, '0x40': 43, '0x0': 8, '0x140': ['vmm_boot_l1_pa', 'vmm_free_asid', 'task_destroy_impl', 'vmm_user_addrspace_switch'], '-0x8a0': ['slm_get_time_ns']}
+   data symbols, offset from O: {'0x0': 1450, '0x276d000': 18, '0xd230': ['__aarch64_cpu_features', '__aarch64_have_lse_atomics', '__bss_end', '__stack_bottom', '__stack_top'], '0x276d008': ['secondary_mmu_mair', 'secondary_mmu_tcr', 'secondary_mmu_ttbr'], '0x10000': ['__kernel_end'], '0x276f000': ['l1_table']}
+CT functions 12071 differing from C beyond addresses: 7 ['resched_trampoline', 'secondary_entry', 'kbuf_test_set_force_slow_path', 'cmd_bench', 'test_fecs_ctx_data_and_tables', '_ZN17compiler_builtins4math9libm_math8lgamma_r8lgamma_r17hff4dbfd47ec9c622E', '_ZN17compiler_builtins4math9libm_math4asin4asin17h224fc2a6a2a3aff6E']
+CD functions 12071 differing from C beyond addresses: 4 ['secondary_spin', 'secondary_entry', 'run_out_write', 'run_captured']
+CT resched_trampoline ['- udf\t#0']
+CT secondary_entry ['- .word\t0x00000000']
+CT kbuf_test_set_force_slow_path ['- udf\t#0']
+CT cmd_bench ['- add\tx2, x4, #0xd98', '+ add\tx2, x4, #0x998']
+CT test_fecs_ctx_data_and_tables ['- ldr\tw3, [x0, LO]', '+ ldr\tw3, [x0]']
+CT _ZN17compiler_builtins4math9libm_math8lgamma_r8lgamma_r17hff4dbfd47ec9c622E ['- ldr\td4, [x8]', '+ ldr\td4, [x8, LO]', '- ldr\tq6, [x9]', '+ ldr\tq6, [x9, LO]']
+CT _ZN17compiler_builtins4math9libm_math4asin4asin17h224fc2a6a2a3aff6E ['- ldr\td4, [x10, LO]', '+ ldr\td4, [x10]']
+CT not at O: [(448, 'task_destroy_impl'), (2327168, 'maybe_arm_resched_trampoline'), (2327168, 'maybe_arm_resched_trampoline_on'), (2440960, 'vmm_destroy_user_l1'), (2441216, 'vmm_boot_l1_pa'), (2441216, 'vmm_free_asid'), (2441216, 'vmm_user_addrspace_switch')]
+CD secondary_spin ['- .word\t0x03398e80', '+ .word\t0x033960b0', '- .word\t0x03394e80', '+ .word\t0x033920b0']
+CD secondary_entry ['- .word\t0x80b8e090', '+ .word\t0x832fb090', '- .word\t0x80b8e098', '+ .word\t0x832fb098', '- .word\t0x80b8e0a0', '+ .word\t0x832fb0a0']
+CD run_out_write ['- ldr\tx8, [x9, LO]', '+ ldr\tx8, [x9]', '- str\tx2, [x9, LO]', '+ str\tx2, [x9]', '- str\tx0, [x9, LO]', '+ str\tx0, [x9]']
+CD run_captured ['- str\txzr, [x3, LO]', '+ str\txzr, [x3]']
+CD not at O: 
+task.o on the path at O: ['task_slot', 'task_destroy_gen', 'task_current', 'task_exit', 'task_set_current', 'task_block_begin', 'task_die_killed', 'task_destroy_impl', 'task_detach_wait_locked', 'task_wake_locked', 'task_current_on_cpu', 'task_wait_unlock', 'task_wait_lock_inspect', 'task_inspect_backoff']

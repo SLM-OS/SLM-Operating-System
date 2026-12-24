@@ -1,0 +1,207 @@
+[Captured 206 lines in 225.2s, pattern 'Unmounted LittleFS|Powering off|PANIC|SYNC FAILED' matched]
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2c61000 - 0xffe00000
+  Total pages:     1036703 (4146812 KB)
+  Free pages:      731459 (2925836 KB)
+  Used pages:      305244 (1220976 KB)
+  Reserved:        11361 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  8 ( 1024 KB): 1 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 2 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 3 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 167
+    Frees:       148
+    Splits:      147
+    Merges:      140
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2c61000 - 0xffe00000
+  Total pages:     1036703 (4146812 KB)
+  Free pages:      731395 (2925580 KB)
+  Used pages:      305308 (1221232 KB)
+  Reserved:        11361 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 2 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 3 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 168
+    Frees:       148
+    Splits:      149
+    Merges:      140
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2c61000 - 0xffe00000
+  Total pages:     1036703 (4146812 KB)
+  Free pages:      731395 (2925580 KB)
+  Used pages:      305308 (1221232 KB)
+  Reserved:        11361 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 2 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 3 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 168
+    Frees:       148
+    Splits:      149
+    Merges:      140
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+usage: poke <phys-hex> <val-hex>
+[INFO] Task 'shell-tcp1' (id=14) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1568 pool_delta= TCP_SEG-1 PBUF_POOL-1
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 100 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 100 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 102 ms
+usage: poke <phys-hex> <val-hex>
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2c61000 - 0xffe00000
+  Total pages:     1036703 (4146812 KB)
+  Free pages:      731395 (2925580 KB)
+  Used pages:      305308 (1221232 KB)
+  Reserved:        11361 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 2 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 3 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 169
+    Frees:       149
+    Splits:      149
+    Merges:      140
+usage: poke <phys-hex> <val-hex>
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+usage: poke <phys-hex> <val-hex>
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2c61000 - 0xffe00000
+  Total pages:     1036703 (4146812 KB)
+  Free pages:      731395 (2925580 KB)
+  Used pages:      305308 (1221232 KB)
+  Reserved:        11361 pages (kernel)
+
+  Free list distribution:
+    Order  0 (    4 KB): 1 blocks
+    Order  1 (    8 KB): 1 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 1 blocks
+    Order  6 (  256 KB): 1 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 2 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 3 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 169
+    Frees:       149
+    Splits:      149
+    Merges:      140
+[INFO] Unmounted LittleFS from 'filesstore0'

@@ -80,7 +80,9 @@ LAN addresses are replaced by `<board>` and `<gateway>`, MAC addresses by `<mac>
 | Qwen2.5-1.5B on the GPU, one request: first token, decode | 46 ms, 62.665 tok/s | 46 ms, 62.674 tok/s |
 
 `ipc same` is 3.8 ns slower without overlap of the runs. One boot per side does not show
-whether that is the image or the boot; on pi-5-1, with three, it was 3.7 ns faster.
+whether that is the image or the boot; on pi-5-1, with three, it was 3.7 ns faster. Later
+boots show that it is the image, and that the addresses of code and data explain it:
+`../no-execute-1693/ipc-layout/`.
 
 ## Boots on pi-5-1
 
@@ -123,10 +125,10 @@ out (101.5 ms each).
 - The fastest decode is 3659 to 3661 ms on the series image and 3686 to 3687 ms on plain
   main, 0.7 % less. The cause was not examined, and this is not claimed as a gain.
 - **The seventh decode of the series image is 15 to 40 ms slower than the fastest of its
-  boot, on all ten boots; on plain main it is 2 to 5 ms.** The cause is not known, and
-  seven requests do not show whether the time keeps growing. Temperature alone does not
-  explain it: F8 and O2 ended at 46.0 and 46.6 C. The throttle word was 0x0 at every
-  reading.
+  boot, on all ten boots; on plain main it is 2 to 5 ms.** Longer runs show the same step
+  on plain main, once the board is warm: `../no-execute-1693/drift/` and #1837. Why it
+  came by the seventh request on this image and not on plain main is not shown: F8 and O2
+  ended at 46.0 and 46.6 C. The throttle word was 0x0 at every reading.
 
 ## `bench context 1 1000`, `bench ipc`, pi-5-1
 
