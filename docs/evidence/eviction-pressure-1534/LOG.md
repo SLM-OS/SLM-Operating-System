@@ -53,3 +53,14 @@ results of boots 1 and 2 known; none of them removes an arm or relaxes a criteri
     much of the gap can be closed without learning. It is not in SLM-OS and no arm runs
     it. The rule was written, and "except the last two" chosen (from 0, 1, 2 and 4),
     after looking at seed 1; seeds 2 to 5 were not recorded yet and test it.
+
+## 2026-12-24, after the counted runs
+
+12. **`seed_table.py`** replays all five recorded traces of a board and gives the gain that
+    is left on each. The share of the run is modelled there, because only seed 1 was run
+    under every arm. On seed 2 of the Jetson the yardstick rule is worse than
+    `first_candidate`; it was not changed after that.
+13. **Final image.** `72619dbd3` was booted once per board with a shorter arm list
+    (`final-image/`): same text and fault counts as the counted boots. On the Jetson the
+    script was started before the network was up and stopped with "No route to host"; it
+    was started again on the same boot.

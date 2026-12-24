@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay a recorded trace offline and compare with the board (#1534 step 0).
 
-usage: replay.py <trace.sat> <blocks>[,<blocks>...] [--board <arms.jsonl> [--fault-ms <ms>]]
+usage: replay.py <trace.sat[.xz]> <blocks>[,<blocks>...] [--board <arms.jsonl> [--fault-ms <ms>]]
 
 Reads the weight accesses with scripts/slm-trace-to-evt.py and counts the faults of an
 empty pool of <blocks> 2 MB blocks: lru, lfu, arc and opt (Belady) with
@@ -14,8 +14,10 @@ model in this file. The check covers the cutting into blocks, the counting and t
 that the right bytes were read is shown by the text and by the pager's own comparison."""
 import importlib.util
 import json
+import lzma
 import os
 import sys
+import tempfile
 from collections import OrderedDict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -71,6 +73,11 @@ def model_aware(trace, cap, keep=2):
 
 
 def accesses(path):
+    if path.endswith('.xz'):
+        with tempfile.NamedTemporaryFile(suffix='.sat') as f:
+            f.write(lzma.open(path).read())
+            f.flush()
+            return accesses(f.name)
     _, recs, dropped = conv.read_sat(path)
     if dropped:
         sys.exit(f'{path}: {dropped} records dropped')

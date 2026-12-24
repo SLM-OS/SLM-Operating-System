@@ -67,8 +67,9 @@ and links in [`results.md`](results.md#eviction-quality)) found:
   burst_load clears and the out-of-distribution workloads do not. At 256
   candidates the threshold rises to 5.3-7.3 % (XGBoost, MLP) and
   10.3-13.8 % (CACHEUS); only burst_load's wins would clear it, and
-  CACHEUS's not at its conservative end. It is a cost model for a pager SLM-OS does not have
-  yet (#980).
+  CACHEUS's not at its conservative end. It is a cost model: production images have no
+  weight pager (#980), and the measurement build's is described
+  [below](#slm-weight-pager-1534).
 
 The second attempt (populate every input, fix the comparison defects,
 retrain on a documented split, promote only on held-out and
@@ -666,6 +667,27 @@ models apart. `scripts/slm-trace-to-evt.py <in.sat> <out.evt>` converts
 both versions to EVT1: weights in pool 0 by (model, block), KV in pool 1.
 Two sessions on one model share KV blocks there, since the trace has no
 session.
+
+**What it measured** (2026-12-24, five cold boots each on pi-5-2 and
+jetson-nano-1, the Jetson with `clocks fixed`;
+[results](evidence/eviction-pressure-1534/README.md)). Three models took
+turns on the CPU path, sharing one pool:
+
+- **If any one model fits the pool, the policy choice beyond LRU can't
+  matter:** LRU evicts 17 to 21 blocks/s, and an optimal policy would save
+  at most 0.4 % of the run (3.8 % on the worst recorded trace). LFU and
+  `first_candidate` do badly there: 63 to 88 % slower than without paging.
+- **If the pool is a little under the largest model, it matters:** 437 to
+  693 evictions/s, 71 to 91 % slower, and an optimal policy would save 54 %
+  (Jetson) to 71 % (Pi 5) of the run against the best simple policy.
+- **A simple rule gets most of that without learning:** evict the blocks of
+  idle models first, then the running model's most recently used ones. In
+  offline replay it takes 99 % of the gain on the Pi 5 and 71 to 97 % on four
+  of five Jetson traces; on the fifth it is worse than `first_candidate`. It
+  is not implemented in SLM-OS, and it is the bar for a learned policy.
+- **A fault costs** 1.23 ms (Jetson) or 1.73 ms (Pi 5) from RAM, 671 ms from
+  the Pi 5's SD card. On the Jetson the pager itself costs 17 to 18 % of
+  request speed without any eviction.
 
 ### Deployment notes
 
