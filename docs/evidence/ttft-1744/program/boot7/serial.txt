@@ -1,0 +1,40 @@
+[Captured 39 lines in 150.0s, timeout]
+[WARN] shell-tcp: session 1 closed with +1440 bytes still on lwIP heap (reason=peer_fin, threshold=1024, measured post-tcp_close) — suspect leak PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=16) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=22) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=15) exiting
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'shell-tcp1' (id=28) exiting
+[INFO] Task 'cpu_mhz' (id=30) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-4688 pool_delta= TCP_SEG-3 PBUF_POOL-1
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1328 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=36) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=29) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1904 pool_delta= TCP_PCB-2 TCP_SEG-4 PBUF_POOL-1
+[slm] outcheck GPU program: [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU path   : [19846 13 576 6722 315 15344 374 21718 13 576 6722 315 17689 374 24081 13] " Berlin. The capital of Italy is Rome. The capital of Spain is Madrid."
+[slm] outcheck CPU top-2 margins (milli): 4651 2701 1482 5734 6217 1050 7485 4375 2616 1219 5374 6320 2382 7813 4333 2705
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3830 at 68765 rms(d)=0.0814 rms(cpu)=2.9933 cos=0.999636 (n=151936)
+[INFO] Task 'cpu_mhz' (id=43) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=42) exiting
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'shell-tcp1' (id=49) exiting
+[INFO] Task 'cpu_mhz' (id=51) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[WARN] shell-tcp: session 1 closed with +1440 bytes still on lwIP heap (reason=peer_fin, threshold=1024, measured post-tcp_close) — suspect leak PBUF_POOL-1
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=57) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=50) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1904 pool_delta= TCP_PCB-2 TCP_SEG-4 PBUF_POOL-1
+[slm] outcheck GPU program: [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU path   : [20437 13 578 6864 315 15704 374 22463 13 578 6864 315 6457 374 27286 13] " Berlin. The capital of Italy is Rome. The capital of Japan is Tokyo."
+[slm] outcheck CPU top-2 margins (milli): 4340 3560 3298 5341 6527 606 5989 6893 1855 2976 5438 6194 217 5970 4980 1475
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3504 at 27066 rms(d)=0.0731 rms(cpu)=2.3466 cos=0.999517 (n=128256)
+[INFO] Task 'cpu_mhz' (id=64) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)

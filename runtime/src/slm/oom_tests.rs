@@ -310,6 +310,112 @@ fn gpu_failure_without_room_for_the_kv_cache_ends_the_prompt() {
     unload();
 }
 
+/// #1744: the tokenizer's lookup tables don't fit: the load says there is no
+/// memory, not that the file is bad, and the next load works. The size is the
+/// token index of the fixture's 256 tokens, 8 bytes each.
+#[test]
+fn a_model_whose_tokenizer_tables_dont_fit_is_refused() {
+    load();
+    registry::reset_for_tests();
+    let mut buf = alloc::vec![0u8; registry::PROGRAM_FIXTURE_MAX_BYTES];
+    let n = registry::build_program_test_fixture(&mut buf).unwrap();
+    let live = held();
+    let (failed, got) = with_heap_full(2048..=2048, 0, || load_slm(b"oom", &buf[..n]));
+    assert!(failed > 0, "no table of that size");
+    assert_eq!(got.err(), Some(crate::loader::error::LoadError::AllocFailed));
+    assert_eq!(held(), live, "leaked");
+    load_slm(b"oom", &buf[..n]).unwrap();
+    unload();
+}
+
+/// The two buffers of the CPU path's scratch whose sizes nothing else on a GPU
+/// session's way through a prompt has: the attention's, made among the
+/// first, and the RoPE table, the last.
+const SCRATCH_SIZES: [usize; 2] = [CTX * crate::inference::kv_attn::HEADS * 4, CTX * HEAD_DIM * 4];
+
+/// #1744: a prompt on the GPU program doesn't make the CPU path's scratch,
+/// which took 7 ms before the first step on a Jetson (Qwen2.5-1.5B).
+#[test]
+fn a_gpu_prompt_makes_no_cpu_scratch() {
+    let model = load();
+    let sid = open(model, GREEDY);
+    assert_eq!(crate::rust_slm_session_configure(sid as u32, GPU_ON, 1), 0);
+    let want = tokens(sid);
+    assert_eq!(want.len(), 4);
+    for size in SCRATCH_SIZES {
+        assert_eq!(crate::rust_slm_session_reset(sid as u32), 0);
+        let (failed, (rc, got)) = with_heap_full(size..=size, 0, || prompt(sid));
+        assert_eq!((failed, rc), (0, 0), "{size} bytes were asked for");
+        assert_eq!(&got.ids[..got.n], want);
+    }
+    assert_eq!(session::snapshot(sid as usize).unwrap().path, ForwardPath::Program);
+    close(sid);
+    // The CPU path does make them: the sizes above are the right ones.
+    for size in SCRATCH_SIZES {
+        let sid = open(model, GREEDY);
+        assert_eq!(crate::rust_slm_session_configure(sid as u32, GPU_CPU, 1), 0);
+        let (failed, (rc, _)) = with_heap_full(size..=size, 0, || prompt(sid));
+        assert_eq!((failed > 0, rc), (true, -1), "{size} bytes");
+        close(sid);
+    }
+    unload();
+}
+
+/// A GPU step fails, at the first step, midway in the prompt or in the
+/// decode, and the CPU's scratch, made only then, doesn't fit: the prompt
+/// ends without logits as it does without room for the KV cache, nothing
+/// leaks, and the next prompt starts a new conversation. With room, the
+/// CPU goes on and the tokens are its own.
+#[test]
+fn gpu_failure_without_room_for_the_scratch_ends_the_prompt() {
+    let model = load();
+    let sid = open(model, GREEDY);
+    assert_eq!(crate::rust_slm_session_configure(sid as u32, GPU_CPU, 1), 0);
+    let want = tokens(sid);
+    let prompt_len = session::snapshot(sid as usize).unwrap().tokens_in;
+    close(sid);
+    for run in [0, 1, 4] {
+        // The prompt goes in steps of two; run 4 is in the decode.
+        let fed = (2 * run).min(prompt_len);
+        assert_eq!(fed < prompt_len, run < 4, "{prompt_len} tokens");
+        let on_gpu = || {
+            soft::reset_knobs();
+            soft::knobs().max_batch = 2;
+            let sid = open(model, GREEDY);
+            assert_eq!(crate::rust_slm_session_configure(sid as u32, GPU_ON, 1), 0);
+            soft::knobs().fail_run = Some((run, -1));
+            sid
+        };
+        let sid = on_gpu();
+        let got = tokens(sid);
+        assert_eq!(got.len(), want.len(), "run {run}");
+        if run == 0 {
+            assert_eq!(got, want, "every token is the CPU's");
+        }
+        assert_eq!(session::snapshot(sid as usize).unwrap().path, ForwardPath::Cpu);
+        close(sid);
+        for size in SCRATCH_SIZES {
+            let live = held();
+            let sid = on_gpu();
+            let (failed, (rc, _)) = with_heap_full(size..=size, 0, || prompt(sid));
+            assert_eq!((failed > 0, rc), (true, 0), "run {run}, {size} bytes");
+            let s = session::snapshot(sid as usize).unwrap();
+            assert_eq!((s.path, s.last_stop_reason), (ForwardPath::Cpu, StopReason::NoLogits));
+            assert_eq!((s.busy, s.kv_len, s.cpu_tokens), (false, 0, 0), "nothing ran");
+            assert_eq!(s.tokens_in, fed, "run {run}: the prompt ends at the failed step");
+            let pending = session::with_session(sid as usize, |s| s.pending_token).unwrap();
+            assert_eq!(pending, None, "no reply to go on from");
+            // Still no room: an error, and the session stays.
+            let (failed, (rc, _)) = with_heap_full(size..=size, 0, || prompt(sid));
+            assert_eq!((failed > 0, rc), (true, -1));
+            assert_eq!(tokens(sid), want, "run {run}: a new conversation");
+            close(sid);
+            assert_eq!(held(), live, "leaked: run {run}, {size} bytes");
+        }
+    }
+    unload();
+}
+
 /// The scratch for more lanes doesn't fit: the attention runs on one lane
 /// with the scratch it has, and the tokens are the same.
 #[test]

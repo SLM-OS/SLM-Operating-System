@@ -1,0 +1,759 @@
+##### 2026-12-24T01:17:47.612Z kernel
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223234525, sha 9b8524955)
+staged image:   none
+active kernel:  kernel_2712.img (8723632 bytes)
+slmos> 
+##### 2026-12-24T01:17:47.635Z unload mnist
+model unload mnist
+Unloaded model from slot 0
+slmos> 
+##### 2026-12-24T01:18:31.148Z load a
+slm load /mnt/files/smol.gguf
+[slm] loaded handle=0  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+slmos> 
+##### 2026-12-24T01:18:31.827Z load b
+slm load /mnt/files/smol.gguf
+[slm] loaded handle=1  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+slmos> 
+##### 2026-12-24T01:18:32.502Z load c
+slm load /mnt/files/smol.gguf
+[slm] loaded handle=2  arch=llama  blocks=30 hidden=576 head=9/3 head_dim=64 vocab=49152 ctx=8192 source=100 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+slmos> 
+##### 2026-12-24T01:18:32.515Z list
+slm list
+Loaded SLMs (3):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    llama             49152     100         smol
+  1    llama             49152     100         smol
+  2    llama             49152     100         smol
+slmos> 
+##### 2026-12-24T01:18:32.588Z launch a
+slm launch 0 --ctx 512 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=512 seed=1
+slmos> 
+##### 2026-12-24T01:18:32.615Z launch b
+slm launch 1 --ctx 512 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=1 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=512 seed=1
+slmos> 
+##### 2026-12-24T01:18:32.687Z launch c
+slm launch 2 --ctx 512 --sampler greedy --seed 1 --gpu cpu --threads 1
+[slm] session=2 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=512 seed=1
+slmos> 
+##### 2026-12-24T01:18:32.714Z switch-lru policy
+eviction policy weight lru
+Set weight pool policy: LRU
+slmos> 
+##### 2026-12-24T01:18:32.738Z switch-lru on
+slm pager on 128 ram
+slm pager: state=on source=ram policy=LRU pool_blocks=64 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:19:46.889Z switch-lru stats
+slm pager stats
+slm pager: state=on source=ram policy=LRU pool_blocks=64 resident=64 accesses=472492 hits=471078 faults=1414 evictions=1350 fill_bytes=2923355904 fill_ns=2629957311 fill_p50_ns=1736704 fill_p99_ns=7995392 decide_ns=280474 straddle_rows=132300 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:19:46.969Z switch-lru off
+slm pager off
+slm pager: state=off source=ram policy=LRU pool_blocks=256 resident=0 accesses=472492 hits=471078 faults=1414 evictions=1350 fill_bytes=2923355904 fill_ns=2629957311 fill_p50_ns=1736704 fill_p99_ns=7995392 decide_ns=280474 straddle_rows=132300 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:19:47.119Z switch-lru cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0x3311
+    0     13073  18447833  21737687        43690
+    1     13120     26242       2        56812
+    2     13121     26243       2        56812
+    3     13120     26240       0        56811
+  timer_handler_count: 40002
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  15150324         0         0  45449261         0
+    1     26241         0         0     60260         0
+    2     26243         1         0     78287         0
+    3     26240         0         0     66995         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 62.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=48 restores=48 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-24T01:19:47.139Z switch-lfu policy
+eviction policy weight lfu
+Set weight pool policy: LFU
+slmos> 
+##### 2026-12-24T01:19:47.209Z switch-lfu on
+slm pager on 128 ram
+slm pager: state=on source=ram policy=LFU pool_blocks=64 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:22:00.555Z switch-lfu stats
+slm pager stats
+slm pager: state=on source=ram policy=LFU pool_blocks=64 resident=64 accesses=118123 hits=55901 faults=62222 evictions=62158 fill_bytes=128385139328 fill_ns=107707694750 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=14417438 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:22:00.575Z switch-lfu off
+slm pager off
+slm pager: state=off source=ram policy=LFU pool_blocks=256 resident=0 accesses=118123 hits=55901 faults=62222 evictions=62158 fill_bytes=128385139328 fill_ns=107707694750 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=14417438 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:22:00.714Z switch-lfu cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0x6741
+    0     26433  27806862  32068072        43690
+    1     26480     52962       2        70172
+    2     26480     52961       2        70171
+    3     26480     52960       0        70171
+  timer_handler_count: 70163
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  23530391         0         0  70588821         0
+    1     52961         0         0    112507         0
+    2     52961         1         0    139758         0
+    3     52960         0         0    127741         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 62.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=60 restores=60 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-24T01:22:00.744Z switch-first_candidate policy
+eviction policy weight first_candidate
+Set weight pool policy: FirstCandidate
+slmos> 
+##### 2026-12-24T01:22:00.774Z switch-first_candidate on
+slm pager on 128 ram
+slm pager: state=on source=ram policy=FirstCandidate pool_blocks=64 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:24:15.509Z switch-first_candidate stats
+slm pager stats
+slm pager: state=on source=ram policy=FirstCandidate pool_blocks=64 resident=64 accesses=118123 hits=55459 faults=62664 evictions=62600 fill_bytes=129312080512 fill_ns=108688745052 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=5456407 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:24:15.540Z switch-first_candidate off
+slm pager off
+slm pager: state=off source=ram policy=FirstCandidate pool_blocks=256 resident=0 accesses=118123 hits=55459 faults=62664 evictions=62600 fill_bytes=129312080512 fill_ns=108688745052 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=5456407 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:24:15.709Z switch-first_candidate cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0x9bf9
+    0     39929  37103426  42361971        43690
+    1     39977     79956       2        83669
+    2     39977     79955       2        83668
+    3     39977     79954       0        83668
+  timer_handler_count: 99440
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  31821996         0         0  95463266         0
+    1     79955         0         0    164319         0
+    2     79955         1         0    198675         0
+    3     79954         0         0    187997         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 63.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=72 restores=72 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-24T01:24:15.739Z over-lru policy
+eviction policy weight lru
+Set weight pool policy: LRU
+slmos> 
+##### 2026-12-24T01:24:15.750Z over-lru on
+slm pager on 96 ram
+slm pager: state=on source=ram policy=LRU pool_blocks=48 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:25:35.344Z over-lru stats
+slm pager stats
+slm pager: state=on source=ram policy=LRU pool_blocks=48 resident=48 accesses=118123 hits=87693 faults=30430 evictions=30382 fill_bytes=63805831104 fill_ns=54206787225 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=4816160 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:25:35.363Z over-lru off
+slm pager off
+slm pager: state=off source=ram policy=LRU pool_blocks=256 resident=0 accesses=118123 hits=87693 faults=30430 evictions=30382 fill_bytes=63805831104 fill_ns=54206787225 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=4816160 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:25:35.503Z over-lru cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0xbb27
+    0     47911  46336083  52554778        43690
+    1     47958     95918       2        91650
+    2     47958     95917       2        91649
+    3     47958     95916       0        91649
+  timer_handler_count: 116590
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  40089783         0         0  120266415         0
+    1     95917         0         0    194922         0
+    2     95917         1         0    232740         0
+    3     95916         0         0    222740         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 63.6 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=84 restores=84 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-24T01:25:35.533Z over-lfu policy
+eviction policy weight lfu
+Set weight pool policy: LFU
+slmos> 
+##### 2026-12-24T01:25:35.563Z over-lfu on
+slm pager on 96 ram
+slm pager: state=on source=ram policy=LFU pool_blocks=48 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:28:12.761Z over-lfu stats
+slm pager stats
+slm pager: state=on source=ram policy=LFU pool_blocks=48 resident=48 accesses=118123 hits=42476 faults=75647 evictions=75599 fill_bytes=156539404928 fill_ns=131240544575 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=14827648 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:28:12.788Z over-lfu off
+slm pager off
+slm pager: state=off source=ram policy=LFU pool_blocks=256 resident=0 accesses=118123 hits=42476 faults=75647 evictions=75599 fill_bytes=156539404928 fill_ns=131240544575 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=14827648 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:28:12.959Z over-lfu cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0xf8a5
+    0     63653  55690154  62933393        43690
+    1     63701    127404       2       107393
+    2     63701    127403       2       107392
+    3     63701    127402       0       107392
+  timer_handler_count: 150527
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  48410458         0         0  145228195         0
+    1    127403         0         0    254488         0
+    2    127403         1         0    300463         0
+    3    127402         0         0    292336         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 63.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=96 restores=96 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-24T01:28:12.987Z over-first_candidate policy
+eviction policy weight first_candidate
+Set weight pool policy: FirstCandidate
+slmos> 
+##### 2026-12-24T01:28:13.020Z over-first_candidate on
+slm pager on 96 ram
+slm pager: state=on source=ram policy=FirstCandidate pool_blocks=48 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:31:01.855Z over-first_candidate stats
+slm pager stats
+slm pager: state=on source=ram policy=FirstCandidate pool_blocks=48 resident=48 accesses=118123 hits=35519 faults=82604 evictions=82556 fill_bytes=171129291392 fill_ns=143344704617 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=7248670 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:31:01.877Z over-first_candidate off
+slm pager off
+slm pager: state=off source=ram policy=FirstCandidate pool_blocks=256 resident=0 accesses=118123 hits=35519 faults=82604 evictions=82556 fill_bytes=171129291392 fill_ns=143344704617 fill_p50_ns=1736704 fill_p99_ns=1736704 decide_ns=7248670 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:31:02.041Z over-first_candidate cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0x13ab1
+    0     80561  64989411  73234494        43690
+    1     80608    161218       2       124300
+    2     80608    161217       2       124299
+    3     80608    161216       0       124299
+  timer_handler_count: 187069
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  56698344         0         0  170091673         0
+    1    161217         0         0    318173         0
+    2    161217         1         0    373352         0
+    3    161216         0         0    367072         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 63.1 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=108 restores=108 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-24T01:31:02.053Z switch-lru-sd policy
+eviction policy weight lru
+Set weight pool policy: LRU
+slmos> 
+##### 2026-12-24T01:31:02.319Z switch-lru-sd on
+slm pager on 128 sd 0=0:/slmstore/smol1534.gguf 1=0:/slmstore/smol1534.gguf 2=0:/slmstore/smol1534.gguf
+slm pager: state=on source=sd policy=LRU pool_blocks=64 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:35:25.772Z switch-lru-sd stats
+slm pager stats
+slm pager: state=on source=sd policy=LRU pool_blocks=64 resident=64 accesses=118123 hits=117768 faults=355 evictions=291 fill_bytes=733984704 fill_ns=238087016164 fill_p50_ns=687865856 fill_p99_ns=687865856 decide_ns=74933 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:35:25.788Z switch-lru-sd off
+slm pager off
+slm pager: state=off source=sd policy=LRU pool_blocks=256 resident=0 accesses=118123 hits=117768 faults=355 evictions=291 fill_bytes=733984704 fill_ns=238087016164 fill_p50_ns=687865856 fill_p99_ns=687865856 decide_ns=74933 straddle_rows=33075 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:35:25.943Z switch-lru-sd cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0x1a1c7
+    0    106951  74252015  83462162        43690
+    1    106999    214000       2       150691
+    2    106999    213999       2       150690
+    3    106999    213998       0       150690
+  timer_handler_count: 247381
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  64981322         0         0  194940409         0
+    1    213999         0         0    423837         0
+    2    213999         1         0    488955         0
+    3    213998         0         0    485533         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 58.7 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=120 restores=120 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-24T01:36:38.001Z resident cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0x1bdef
+    0    114159  86221414  98609483        43690
+    1    114207    228416       2       157899
+    2    114207    228415       2       157898
+    3    114207    228414       0       157898
+  timer_handler_count: 263685
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  73768416         0         0  221300852         0
+    1    228415         0         0    453087         0
+    2    228415         1         0    520791         0
+    3    228414         0         0    518457         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 66.9 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=168 restores=168 killed prompts=0 failed raises=0 failed restores=0
+slmos> 
+##### 2026-12-24T01:36:38.033Z fit-lru policy
+eviction policy weight lru
+Set weight pool policy: LRU
+slmos> 
+##### 2026-12-24T01:36:38.061Z fit-lru on
+slm pager on 320 ram
+slm pager: state=on source=ram policy=LRU pool_blocks=160 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:37:50.529Z fit-lru stats
+slm pager stats
+slm pager: state=on source=ram policy=LRU pool_blocks=160 resident=153 accesses=472492 hits=472339 faults=153 evictions=0 fill_bytes=316362432 fill_ns=270405048 fill_p50_ns=1736704 fill_p99_ns=2818048 decide_ns=0 straddle_rows=132300 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:37:50.558Z fit-lru off
+slm pager off
+slm pager: state=off source=ram policy=LRU pool_blocks=256 resident=0 accesses=472492 hits=472339 faults=153 evictions=0 fill_bytes=316362432 fill_ns=270405048 fill_p50_ns=1736704 fill_p99_ns=2818048 decide_ns=0 straddle_rows=132300 verified=153 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T01:37:50.719Z fit-lru cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa31680 val[0]=0x1da53
+    0    121427  98298129  113967479        43690
+    1    121475    242952       2       165167
+    2    121475    242951       2       165166
+    3    121475    242950       0       165166
+  timer_handler_count: 280848
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  82559413         0         0  247673016         0
+    1    242951         0         0    483082         0
+    2    242951         1         0    552497         0
+    3    242950         0         0    551332         0
+  CPU 0 TTBR0: 0x9ff000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> thermal
+SoC temperature: 67.5 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=216 restores=216 killed prompts=0 failed raises=0 failed restores=0
+slmos> 

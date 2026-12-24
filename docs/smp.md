@@ -135,10 +135,15 @@ the number of set flags, not the highest running CPU.
 
 `smp_init()` in `kernel/arch/x86_64/platform_x86.c` reads the CPU list from the
 ACPI MADT, copies the trampoline (`ap_trampoline.S`) to 0x8000, and starts one AP
-at a time with `boot_ap()`: it allocates a stack, writes the page-table root,
+at a time with `boot_ap()`: it allocates a stack, writes the boot page-table root,
 GDT, IDT, stack and entry point at offset 0xF00 of the trampoline page, and sends
 INIT, then SIPI. It waits up to about a second for the AP's flag, sends a second
 SIPI, waits again, and otherwise prints `SIPI timeout` and leaves the CPU offline.
+
+The trampoline page is not executable in the kernel's page tables, so the AP
+reaches long mode on the boot tables, jumps to `ap_enter_kernel` in the kernel
+image, and switches to the kernel's tables there
+([mmu.md](mmu.md#x86-64-paging)).
 
 The AP enters `ap_entry_64()`, which installs its TSS before any interrupt can
 fire, initialises its local APIC and timer, marks itself online, waits for the
@@ -230,6 +235,19 @@ points the exception return at the trampoline, with interrupts masked.
 while `preempt_disabled[cpu]` is set or when the interrupted context is not
 EL1h or EL2h.
 
+A tick that interrupts EL0 needs no trampoline (#1673). `el0_irq` and `el0_fiq`
+call `preempt_el0_irq_exit()` once the handler has returned. If a
+reschedule is pending and `preempt_disabled[cpu]` is clear, it calls
+`schedule()` on the task's own kernel stack, where the trap frame holds the EL0
+state, as in `SYS_YIELD`. Unlike a `schedule()` inside the ISR, this one runs
+with the handler's C frames gone, after `lockdep_irq_exit()`, and with the
+task's DAIF. (The end-of-interrupt write is no difference: the tick handlers
+send it before `timer_handler()`.) The evidence that this works on hardware is
+the runs on jetson-nano-1 and pi-5-1 in `docs/evidence/el0-preempt-1673/`
+([`testing.md`](testing.md#preemption-of-el0-code-1673)).
+Pi 5 and Jetson builds without `SECONDARY_PREEMPT` are not covered: an EL0 loop
+without system calls can keep its CPU there.
+
 The feature is gated behind the `SECONDARY_PREEMPT` compile-time option:
 
 | Build invocation | Effect |
@@ -237,7 +255,7 @@ The feature is gated behind the `SECONDARY_PREEMPT` compile-time option:
 | *default* (QEMU, x86-64) | Trampoline not compiled. QEMU's emulated timer allows `schedule()` from the ISR; x86-64 has no ELR. |
 | *default* (Pi 5) | The Makefile sets `SECONDARY_PREEMPT ?= ON` for `PLATFORM=RASPI5`, and CMake defaults `COOP_PREEMPT` to OFF there (#777). Trampoline compiled; PPI 26 drives true HW preemption on every CPU. The patched BL31 is not needed for this: with the kernel at EL2 the ticks also arrive on the firmware's built-in BL31 (pi-5-2, 2026-12-07, [capture](evidence/bench-1394/pi5-2-final-72581507.txt)). |
 | *default* (Jetson) | `JETSON_HW_TICK=ON` implies `SECONDARY_PREEMPT=ON COOP_PREEMPT=OFF` (Makefile and CMake since #1050; before that the build kept `COOP_PREEMPT=ON` with no trampoline). Trampoline compiled; PPI 26 drives true HW preemption on every CPU under the patched tegra234 BL31. |
-| `make kernel SECONDARY_PREEMPT=ON` | The same, stated explicitly. `CMakeLists.txt` applies it to Pi 5 and Jetson only; on QEMU and x86-64 the option has no effect. |
+| `make kernel SECONDARY_PREEMPT=ON` | The same, stated explicitly. On QEMU ARM64 it is an opt-in that builds the boards' path there for tests (`make test SECONDARY_PREEMPT=ON`, #1673); on x86-64 the option has no effect. |
 | `make kernel PI5_SECONDARY_PREEMPT=ON` | Deprecated alias. Sets `SECONDARY_PREEMPT=ON`. Kept so existing Pi 5 Makefile invocations continue working. |
 
 **Boot-time MPIDR uniqueness check (#137):** when

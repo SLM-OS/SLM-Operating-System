@@ -1,0 +1,27 @@
+ok   clocks fixed, 0 changes (start)
+ok   clocks fixed, 0 changes (end)
+ok   qwen: 6 benchmark prompts
+ok   qwen prompt 1: first token 38 ms (at most 39), 62.376 tok/s (at least 62.29)
+ok   qwen prompt 1: first token 37 ms (at most 39), 62.530 tok/s (at least 62.29)
+ok   qwen prompt 2: first token 241 ms (at most 243), 61.833 tok/s (at least 61.54)
+ok   qwen prompt 2: first token 241 ms (at most 243), 61.851 tok/s (at least 61.54)
+ok   qwen prompt 3: first token 1016 ms (at most 1020), 58.941 tok/s (at least 58.64)
+ok   qwen prompt 3: first token 1016 ms (at most 1020), 58.936 tok/s (at least 58.64)
+ok   qwen: 6 benchmark texts equal the reference
+ok   qwen: outcheck
+FAIL qwen: the hang was injected and the channel recovered
+ok   qwen: both texts after the hang equal the usual one
+ok   qwen: next prompt 241 ms, 61.824 tok/s
+ok   llama: 6 benchmark prompts
+ok   llama prompt 1: first token 46 ms (at most 47), 80.151 tok/s (at least 79.67)
+ok   llama prompt 1: first token 46 ms (at most 47), 80.150 tok/s (at least 79.67)
+ok   llama prompt 2: first token 183 ms (at most 185), 79.311 tok/s (at least 78.83)
+ok   llama prompt 2: first token 183 ms (at most 185), 79.312 tok/s (at least 78.83)
+ok   llama prompt 3: first token 772 ms (at most 776), 76.336 tok/s (at least 75.86)
+ok   llama prompt 3: first token 772 ms (at most 776), 76.340 tok/s (at least 75.86)
+ok   llama: 6 benchmark texts equal the reference
+ok   llama: outcheck
+FAIL llama: the hang was injected and the channel recovered
+ok   llama: both texts after the hang equal the usual one
+ok   llama: next prompt 183 ms, 79.304 tok/s
+FAILED: 2

@@ -447,6 +447,17 @@ impl Session {
             self.gpu_mode = mode;
             return Ok(());
         }
+        #[cfg(feature = "weight_pager")]
+        if crate::slm::pager::active() {
+            const WHY: &str = "the weight pager is on, and pages for the CPU only";
+            self.gpu_note = Some(WHY);
+            if mode == GpuMode::On {
+                return Err(WHY);
+            }
+            self.gpu_mode = mode;
+            self.path = ForwardPath::Cpu;
+            return Ok(());
+        }
         // The program starts with an empty cache; a session with history
         // keeps what it has.
         if self.kv.len != 0 {

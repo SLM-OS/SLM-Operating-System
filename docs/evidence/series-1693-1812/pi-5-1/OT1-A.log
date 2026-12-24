@@ -1,0 +1,2545 @@
+[Captured 2544 lines in 198.6s, pattern 'All test suites passed|total failure|PANIC' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261224032306 (d146e32f5)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x38c130
+  .data:   0xa37000 - 0xa5f540
+  .bss:    0xa60000 - 0x2e7d1a0
+  End:     0x2e82000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xb7f000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0x4000000000070d (covers VA 0x0)
+  L1[1]: 0x4000004000070d (covers VA 0x40000000)
+  L1[2]: 0x4000008000070d (covers VA 0x80000000)
+  L1[3]: 0xb7b003 (covers VA 0xc0000000)
+  L1[64]: 0xb7e003 (covers VA 0x1000000000)
+  L1[65]: 0xb7d003 (covers VA 0x1040000000)
+  L1[110]: 0xb7a003 (covers VA 0x1b80000000)
+  L1[124]: 0xb7c003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79954 bytes) is clear of every free block (heap starts 0x2e82000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2e82000 - 0xffe00000
+  Total pages:     1036158 (4144632 KB)
+  Free pages:      1035114 (4140456 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11906 pages (kernel)
+
+  Free list distribution:
+    Order  1 (    8 KB): 1 blocks
+    Order  2 (   16 KB): 2 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  4 (   64 KB): 1 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 2 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  8 ( 1024 KB): 2 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6154 us; 0 changed, 0 restored in the first 4 KB (hash 0x1665006763620925 -> 0x1665006763620925)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[INFO] pcie1: link up (status=0x3e0bf) after 0 ms
+[INFO] pcie1: RC LNKCTL 0x0000 ASPM_L0S already off
+[INFO] pcie: 01:00.0 BAR0 assigned 0x80000000 (size 0x4000)
+[INFO] pcie: 01:00.0 BAR2 assigned 0x80004000 (size 0x1000)
+[INFO] pcie: 01:00.0 BAR4 assigned 0x80008000 (size 0x4000)
+[INFO] pcie: bcm2712-pcie1 backend, 2 device(s) enumerated
+[INFO] hailo: endpoint at 01:00.0
+[INFO] hailo: endpoint LNKCTL 0x0000 ASPM_L0S already off
+[INFO] hailo: endpoint DEVCTL=0x2910 MPS=128 MRRS=512 LNKSTA=0x1012 speed=Gen2 width=x1
+[INFO] hailo: platform 'pi5-pcie1' initialized
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_remap_requires_invalidation,test_remap_with_full_flush,test_remap_with_range_invalidation,test_sequential_remaps,test_rapid_remap_stress,test_public_remap_invalidates_tlb,test_only_the_image_is_executable,test_ram_is_not_executable_on_any_cpu,test_user_pages_not_executable_by_kernel,test_image_edge_pages_translate,test_l1_block_mapping_detection,test_kernel_pte_global,test_el0_fault_ends_only_the_program,test_shell_run_starts_program_in_user_mode,test_cpu_that_is_off_gets_no_tasks repeat=10 source=build index=3764
+[FILTER] test_only_the_image_is_executable is not in the test index; entering every suite
+[FILTER] test_ram_is_not_executable_on_any_cpu is not in the test index; entering every suite
+[FILTER] test_user_pages_not_executable_by_kernel is not in the test index; entering every suite
+[FILTER] test_image_edge_pages_translate is not in the test index; entering every suite
+[FILTER] test_el0_fault_ends_only_the_program is not in the test index; entering every suite
+[FILTER] test_shell_run_starts_program_in_user_mode is not in the test index; entering every suite
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] Task 'sv_any' (id=22) exiting
+[WARN] sched: task 'sv_pin' (id 24) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[WARN] cpu_supervisor: CPU 3 was started but did not signal within 5000000 us
+[WARN] sched: task 'sv' (id 25) not started: CPU 3 is not running
+[WARN] sched: task 'sv' (id 26) not started: CPU 3 is not running
+[WARN] sched: task 'sv' (id 25) not started: CPU 3 is not running
+[WARN] sched: task 'sv' (id 26) not started: CPU 3 is not running
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->3, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=0 progressing=0 of 2
+    FAILED at kernel/tests/test_cpu_supervisor.c:612 - online2
+  [ITER 1/10]  [FAIL] test_cpu_that_is_off_gets_no_tasks (45297938 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 1/10]  [PASS] test_l1_block_mapping_detection (33 us)
+  [ITER 1/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (30 us)
+  [dormancy-enter] CPU 3 dormant at test_remap_with_full_flush (idle_abs frozen at 43715 for 3 consecutive tests)
+[INFO] cpu_supervisor: CPU 3 is being started, not off; left alone
+  [dormancy-recover-attempt] CPU 3 rc=-2
+  [ITER 1/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (19531 us)
+  [ITER 1/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (30 us)
+  [ITER 1/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (30 us)
+  [ITER 1/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (30 us)
+  [ITER 1/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (30 us)
+  [ITER 1/10]  [PASS] test_kernel_pte_global (30 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[INFO] cdc_ecm: no USB device — will retry on hot-plug
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3532 us, max=7042 us (45 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+[INFO] Task 'sv_any' (id=37) exiting
+[WARN] sched: task 'sv_pin' (id 48) not started: CPU 2 is not running
+[INFO] cpu_supervisor: CPU 2 is off, restarting it
+[WARN] cpu_supervisor: CPU 2 was started but did not signal within 5000000 us
+[WARN] sched: task 'sv' (id 49) not started: CPU 2 is not running
+[WARN] sched: task 'sv' (id 50) not started: CPU 2 is not running
+[WARN] sched: task 'sv' (id 49) not started: CPU 2 is not running
+[WARN] sched: task 'sv' (id 50) not started: CPU 2 is not running
+[SV] no tasks while off: cpu2 online=0 cpus_online 3->2->2, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=0 progressing=0 of 2
+    FAILED at kernel/tests/test_cpu_supervisor.c:612 - online2
+  [ITER 2/10]  [FAIL] test_cpu_that_is_off_gets_no_tasks (45280152 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 2/10]  [PASS] test_l1_block_mapping_detection (60 us)
+  [ITER 2/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (58 us)
+  [dormancy-enter] CPU 2 dormant at test_remap_with_full_flush (idle_abs frozen at 48360 for 3 consecutive tests)
+[INFO] cpu_supervisor: CPU 2 is being started, not off; left alone
+  [dormancy-recover-attempt] CPU 2 rc=-2
+  [ITER 2/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (19530 us)
+  [ITER 2/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (59 us)
+  [ITER 2/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (58 us)
+  [ITER 2/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (58 us)
+  [ITER 2/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (58 us)
+  [ITER 2/10]  [PASS] test_kernel_pte_global (58 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (90 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+[INFO] Task 'sv_any' (id=56) exiting
+[INFO] Task 'sv_any' (id=57) exiting
+[INFO] Task 'sv_any' (id=58) exiting
+[INFO] Task 'sv_any' (id=59) exiting
+[INFO] Task 'sv_any' (id=60) exiting
+[INFO] Task 'sv_any' (id=61) exiting
+[INFO] Task 'sv_any' (id=62) exiting
+[INFO] Task 'sv_any' (id=63) exiting
+[INFO] Task 'sv_any' (id=64) exiting
+[INFO] Task 'sv_any' (id=65) exiting
+[INFO] Task 'sv_any' (id=66) exiting
+[INFO] Task 'sv_any' (id=67) exiting
+[INFO] Task 'sv_any' (id=68) exiting
+[INFO] Task 'sv_any' (id=69) exiting
+[INFO] Task 'sv_any' (id=70) exiting
+[INFO] Task 'sv_any' (id=71) exiting
+[WARN] sched: task 'sv_pin' (id 72) not started: CPU 1 is not running
+[INFO] cpu_supervisor: CPU 1 is off, restarting it
+[WARN] cpu_supervisor: CPU 1 was started but did not signal within 5000000 us
+[WARN] sched: task 'sv' (id 73) not started: CPU 1 is not running
+[WARN] sched: task 'sv' (id 74) not started: CPU 1 is not running
+[WARN] sched: task 'sv' (id 73) not started: CPU 1 is not running
+[WARN] sched: task 'sv' (id 74) not started: CPU 1 is not running
+[SV] no tasks while off: cpu1 online=0 cpus_online 2->1->1, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=0 progressing=0 of 2
+    FAILED at kernel/tests/test_cpu_supervisor.c:612 - online2
+  [ITER 3/10]  [FAIL] test_cpu_that_is_off_gets_no_tasks (85348952 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 3/10]  [PASS] test_l1_block_mapping_detection (50 us)
+  [ITER 3/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (48 us)
+  [dormancy-enter] CPU 1 dormant at test_remap_with_full_flush (idle_abs frozen at 53000 for 3 consecutive tests)
+[INFO] cpu_supervisor: CPU 1 is being started, not off; left alone
+  [dormancy-recover-attempt] CPU 1 rc=-2
+  [ITER 3/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (19530 us)
+  [ITER 3/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 3/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 3/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 3/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 3/10]  [PASS] test_kernel_pte_global (48 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+[INFO] Task 'infer-stress' (id=75) exiting
+[INFO] Task 'infer-stress' (id=76) exiting
+[INFO] Task 'infer-stress' (id=77) exiting
+[INFO] Task 'infer-stress' (id=78) exiting
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (135 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+  [ITER 4/10]  [IGNORE] test_cpu_that_is_off_gets_no_tasks - needs a secondary CPU (52 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 4/10]  [PASS] test_l1_block_mapping_detection (38 us)
+  [ITER 4/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (37 us)
+  [ITER 4/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (36 us)
+  [ITER 4/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (36 us)
+  [ITER 4/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (36 us)
+  [ITER 4/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (36 us)
+  [ITER 4/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (36 us)
+  [ITER 4/10]  [PASS] test_kernel_pte_global (36 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+[INFO] Task 'infer-stress' (id=79) exiting
+[INFO] Task 'infer-stress' (id=80) exiting
+[INFO] Task 'infer-stress' (id=81) exiting
+[INFO] Task 'infer-stress' (id=82) exiting
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (180 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+  [ITER 5/10]  [IGNORE] test_cpu_that_is_off_gets_no_tasks - needs a secondary CPU (40 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 5/10]  [PASS] test_l1_block_mapping_detection (27 us)
+  [ITER 5/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (25 us)
+  [ITER 5/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (25 us)
+  [ITER 5/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (25 us)
+  [ITER 5/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (25 us)
+  [ITER 5/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (25 us)
+  [ITER 5/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (25 us)
+  [ITER 5/10]  [PASS] test_kernel_pte_global (25 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+[INFO] Task 'infer-stress' (id=83) exiting
+[INFO] Task 'infer-stress' (id=84) exiting
+[INFO] Task 'infer-stress' (id=85) exiting
+[INFO] Task 'infer-stress' (id=86) exiting
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (225 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+  [ITER 6/10]  [IGNORE] test_cpu_that_is_off_gets_no_tasks - needs a secondary CPU (29 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 6/10]  [PASS] test_l1_block_mapping_detection (55 us)
+  [ITER 6/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (53 us)
+  [ITER 6/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (54 us)
+  [ITER 6/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (53 us)
+  [ITER 6/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (53 us)
+  [ITER 6/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (54 us)
+  [ITER 6/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (53 us)
+  [ITER 6/10]  [PASS] test_kernel_pte_global (53 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+[INFO] Task 'infer-stress' (id=87) exiting
+[INFO] Task 'infer-stress' (id=88) exiting
+[INFO] Task 'infer-stress' (id=89) exiting
+[INFO] Task 'infer-stress' (id=90) exiting
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (270 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+  [ITER 7/10]  [IGNORE] test_cpu_that_is_off_gets_no_tasks - needs a secondary CPU (57 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 7/10]  [PASS] test_l1_block_mapping_detection (44 us)
+  [ITER 7/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (42 us)
+  [ITER 7/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (42 us)
+  [ITER 7/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (42 us)
+  [ITER 7/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (42 us)
+  [ITER 7/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (42 us)
+  [ITER 7/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (42 us)
+  [ITER 7/10]  [PASS] test_kernel_pte_global (42 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+[INFO] Task 'infer-stress' (id=91) exiting
+[INFO] Task 'infer-stress' (id=92) exiting
+[INFO] Task 'infer-stress' (id=93) exiting
+[INFO] Task 'infer-stress' (id=94) exiting
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (315 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+  [ITER 8/10]  [IGNORE] test_cpu_that_is_off_gets_no_tasks - needs a secondary CPU (46 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 8/10]  [PASS] test_l1_block_mapping_detection (32 us)
+  [ITER 8/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (31 us)
+  [ITER 8/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (31 us)
+  [ITER 8/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (31 us)
+  [ITER 8/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (31 us)
+  [ITER 8/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (31 us)
+  [ITER 8/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (31 us)
+  [ITER 8/10]  [PASS] test_kernel_pte_global (31 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+[INFO] Task 'infer-stress' (id=95) exiting
+[INFO] Task 'infer-stress' (id=96) exiting
+[INFO] Task 'infer-stress' (id=97) exiting
+[INFO] Task 'infer-stress' (id=98) exiting
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (360 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+  [ITER 9/10]  [IGNORE] test_cpu_that_is_off_gets_no_tasks - needs a secondary CPU (34 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 9/10]  [PASS] test_l1_block_mapping_detection (61 us)
+  [ITER 9/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (59 us)
+  [ITER 9/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (59 us)
+  [ITER 9/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (59 us)
+  [ITER 9/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (59 us)
+  [ITER 9/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (59 us)
+  [ITER 9/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (59 us)
+  [ITER 9/10]  [PASS] test_kernel_pte_global (59 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+[INFO] Task 'infer-stress' (id=99) exiting
+[INFO] Task 'infer-stress' (id=100) exiting
+[INFO] Task 'infer-stress' (id=101) exiting
+[INFO] Task 'infer-stress' (id=102) exiting
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (405 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+[lockdep] CONFIG_LOCKDEP=1: UART-under-g_gpu_dispatch_lock check on
+  [ITER 10/10]  [IGNORE] test_cpu_that_is_off_gets_no_tasks - needs a secondary CPU (63 us)
+[INFO] VFS tests passed
+  [lockdep] seeded violations, one per check (LOCKDEP=ON)
+  [percpu_layout] one cache line per per-CPU element (#1263)
+
+[TEST] LittleFS Integration Tests
+
+[TEST] /mnt/files store on the SD card (#1551)
+
+[TEST] Writers report a failed close (#1579)
+[INFO] Component tests passed
+  [ITER 10/10]  [PASS] test_l1_block_mapping_detection (49 us)
+  [ITER 10/10]  [IGNORE] test_remap_requires_invalidation - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 10/10]  [IGNORE] test_remap_with_full_flush - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 10/10]  [IGNORE] test_remap_with_range_invalidation - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 10/10]  [IGNORE] test_public_remap_invalidates_tlb - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 10/10]  [IGNORE] test_sequential_remaps - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 10/10]  [IGNORE] test_rapid_remap_stress - L1 block mapping: no L2 entry to remap (48 us)
+  [ITER 10/10]  [PASS] test_kernel_pte_global (48 us)
+[INFO] test_coherency.c: 0 ms
+  [nc_axis] CPU-shared state in cacheable memory
+[netif-multi] eth0 carrier not up after 10000 ms (or eth0 absent)
+[TEST] Running model loader tests...
+  [PASS] protobuf: varint single byte
+  [PASS] protobuf: varint multi-byte (300)
+  [PASS] protobuf: varint EOF error
+  [PASS] protobuf: varint over-length rejected
+  [PASS] protobuf: varint u64::MAX (10 bytes)
+  [PASS] protobuf: MAX_VARINT_{BITS,BYTES} values
+  [PASS] protobuf: field iteration
+  [PASS] registry: init empty
+  [PASS] graph: OpType::from_name
+  [PASS] graph: TensorName ops
+  [PASS] graph: TensorShape sizing
+  [PASS] onnx: parse MNIST model
+  [PASS] onnx: ir_version > 0
+  [PASS] onnx: has nodes
+  [PASS] onnx: has initializers
+  [PASS] onnx: weight size > 0
+  [PASS] onnx: has inputs and outputs
+  [PASS] onnx: build_graph succeeds
+  [PASS] onnx: graph structure valid
+  [PASS] registry: load MNIST model
+  [PASS] registry: get_info after load
+  [PASS] registry: model metadata valid
+  [PASS] registry: find_by_name
+  [PASS] registry: count == 1
+  [PASS] registry: unload model
+  [PASS] registry: count == 0 after unload
+[TEST] Running model loader error/edge case tests...
+  [PASS] error: corrupted ONNX data handled
+  [PASS] error: empty input handled
+  [PASS] error: truncated ONNX handled
+  [PASS] error: truncated ONNX rejected by registry
+  [PASS] multi: load first model
+  [PASS] multi: load second model
+  [PASS] multi: count == 2
+  [PASS] multi: both findable by name
+  [PASS] multi: count == 0 after unload both
+  [PASS] registry: load 3 models
+  [PASS] registry: cleanup 3 models
+  [PASS] find: nonexistent returns None
+  [PASS] unload: invalid index returns Err
+  [PASS] double unload: load succeeds
+  [PASS] double unload: first unload succeeds
+  [PASS] double unload: second unload fails
+[TEST] Running FP16 conversion tests...
+  [PASS] fp16: ElemType::Float16 size is 2
+  [PASS] fp16: OnnxDataType::Float16 size is 2
+  [PASS] fp16: ElemType::from_onnx(10) = Float16
+  [PASS] fp16: 0x3C00 -> 1.0
+  [PASS] fp16: 0x3800 -> 0.5
+  [PASS] fp16: 0xC000 -> -2.0
+  [PASS] fp16: 0x0000 -> 0.0
+  [PASS] fp16: 0x8000 -> -0.0
+  [PASS] fp16: 0x7BFF -> 65504.0
+  [PASS] fp16: 0x7C00 -> +inf
+  [PASS] fp16: 0x0001 -> subnormal
+[TEST] Running LRU cache tests...
+  [PASS] lru: touch_model works
+  [PASS] lru: pin/unpin model
+  [PASS] lru: pin/unpin invalid index fails
+  [PASS] lru: touch invalid index no-op
+  [PASS] lru: fill 8 slots
+  [PASS] lru: 9th model triggers eviction
+  [PASS] lru: oldest model evicted
+  [PASS] lru: new model loaded in evicted slot
+  [PASS] lru: count still 8 after eviction
+  [PASS] lru: fill 8 + pin oldest
+  [PASS] lru: eviction skips pinned model
+  [PASS] lru: pinned model survives eviction
+  [PASS] lru: unpinned oldest evicted instead
+  [PASS] lru: share_weights returns handle
+  [PASS] lru: share_weights invalid index fails
+  [PASS] gpu-toggle: default enabled at load
+  [PASS] gpu-toggle: setter flips to OFF
+  [PASS] gpu-toggle: setter flips back to ON
+  [PASS] gpu-toggle: invalid index rejected cleanly
+  [PASS] gpu-toggle: unloaded slot reads FALSE
+  [PASS] shape: MNIST expects 784 fp32 input elements
+  [PASS] shape: inactive / OOB index returns None
+[INFO] Model loader tests passed
+[TEST] Running inference tests...
+  [PASS] workspace: bump alloc/reset
+  [PASS] workspace: tensor alloc
+  [PASS] ops: matmul 2x3 * 3x2
+  [PASS] ops: add broadcast [2,3]+[3]
+  [PASS] ops: relu
+  [PASS] ops: softmax sums to 1.0
+  [PASS] ops: reshape preserves elements
+  [PASS] ops: conv2d 1x1x4x4 k=2x2
+  [PASS] simd: conv2d 1x3x7x11 k=3x3 pad=1 (non-aligned)
+  [PASS] simd: layer_norm 2x5 with gamma+beta
+  [PASS] simd: layer_norm shape mismatch rejected
+  [PASS] simd: rms_norm 2x6 with gamma
+  [PASS] simd: gelu tanh approximation
+  [PASS] simd: mathf sqrtf 14 known values + neg guard
+  [PASS] simd: mathf tanhf 6 known values + saturation
+  [PASS] ops: maxpool2d 2x2 stride 2
+  [PASS] ops: gemm A*B+C
+  [PASS] ops: matmul shape mismatch
+  [PASS] workspace: exhaustion returns WorkspaceExhausted
+  [PASS] workspace: shape overflow returns ShapeOverflow
+  [PASS] workspace: alloc size overflow returns null
+  [PASS] loader: truncated ONNX rejected without panic
+  [PASS] loader: empty ONNX rejected without panic
+[msg] Topic name too long (max 15 bytes): 'AAAAAAAAAAAAAAA...'
+  [PASS] msg_router: oversized topic rejected (#69)
+  [PASS] component: find bounded deref (no over-read)
+  [PASS] protobuf: packed_varint_i64 decodes all entries
+  [PASS] protobuf: length overflow detected
+  [PASS] e2e: engine creation
+  [PASS] e2e: MNIST inference completes
+  [PASS] e2e: 10 outputs produced
+  [PASS] e2e: all outputs finite
+  [PASS] e2e: outputs not all zero
+  [PASS] e2e: accuracy argmax==5 (PyTorch ref)
+  [PASS] engine: nonexistent model error
+  [PASS] fp16: tensor creation
+  [PASS] fp16: FP32 tensor not FP16
+  [PASS] int8: tensor creation
+  [PASS] int8: quantize round-trip accuracy
+  [PASS] int8: matmul correctness
+  [PASS] simd: matmul 36x4 * 4x36 (4-aligned 4x4 kernel)
+  [PASS] simd: tiled matmul 64x64
+  [PASS] simd: matmul 33x37 * 37x41 (non-tile-aligned)
+  [PASS] fp16: matmul computation
+  [PASS] int8: matmul with real scale/zp
+  [PASS] fp16: f32_to_fp16 round-trip
+  [PASS] profile: reset/snapshot baseline
+  [PASS] profile: enable flag round-trip
+  [PASS] profile: disabled run records nothing
+  [PASS] profile: enabled run records Conv ops
+  [PASS] mnist: CPU logits match onnxruntime (#1086)
+[INFO] Inference tests passed
+[TEST] Running dynamic batching tests...
+  [PASS] batch: singleton baselines produced same N outputs
+  [PASS] batch: run_inference_batched(N=1) == run_inference
+  [PASS] batch: run_inference_batched(N=2) bit-equals 2x singleton
+  [PASS] batch: submit_sync(off) == singleton + counters
+  [PASS] batch: submit_sync(on,solo) -> singleton + slot freed
+  [PASS] batch: null input -> InvalidInput
+  [PASS] batch: set_batch_size clamps to [1, MAX_BATCH]
+  [PASS] batch: tight deadline -> bypass + singleton dispatch
+  [PASS] batch: timer flush dispatches partial batch via batched engine
+  [PASS] batch: admin FFI set/get round-trip
+[INFO] Task 'infer-stress' (id=103) exiting
+[INFO] Task 'infer-stress' (id=104) exiting
+[INFO] Task 'infer-stress' (id=105) exiting
+[INFO] Task 'infer-stress' (id=106) exiting
+  [PASS] batch: stress workload (4x8) completes + rejects bad args
+[INFO] Dynamic batching tests passed
+[TEST] Running model swap tests...
+  [PASS] swap: NULL name -> -1
+  [PASS] swap: NULL data -> -1
+  [PASS] swap: zero data_len -> -1
+  [PASS] swap: empty slot -> -2 (InvalidIndex)
+  [PASS] swap: out-of-range index -> -2
+  [PASS] swap: pre-test load mnist
+  [PASS] swap: pre-swap ModelLease acquire
+  [PASS] swap: pre-swap pointer non-null
+  [PASS] swap: pre-swap pin succeeds
+  [PASS] swap: load+swap success
+  [PASS] swap: post-swap name == 'mnist_swapped'
+  [PASS] swap: post-swap pin preserved
+  [PASS] swap: old weights still allocated (lease pin)
+  [PASS] swap: old workspace still allocated (lease pin)
+  [PASS] swap: post-swap pointer differs from pre-swap
+  [PASS] swap: old blocks freed with the lease
+[TEST] Running GPU compute tests...
+  [PASS] gpu: capabilities detect valid
+  [PASS] gpu: no-gpu forces CPU backend
+  [PASS] gpu: large MatMul routes to GPU
+  [PASS] gpu: small Relu stays on CPU
+  [PASS] gpu: matmul stub returns NotReady
+  [PASS] gpu: large Conv routes to GPU
+  [PASS] gpu: small MatMul stays on CPU
+GPU Status:
+  Driver:         stub
+  Device:         No GPU (QEMU virt)
+  Compute:        Not available
+  Unified memory: yes
+  Inference:      CPU only
+  [PASS] gpu: print_status no crash
+[INFO] GPU compute tests passed
+[TEST] Running component tests...
+  [PASS] classify: invalid model returns -1
+  [PASS] classify: valid return range
+  [PASS] stats: counters populated
+  [PASS] accuracy: MNIST reference (skipped)
+  [PASS] sharing: no model to share (skipped)
+  [INFO] Pipeline latency: avg=3691 us, min=3531 us, max=7042 us (450 inferences)
+  [PASS] latency: avg < 10s per inference
+  [PASS] stats: valid ranges
+  NEON self-test: 1024 compared (at least 1024 expected), 0 mismatches
+  [PASS] q4k_neon vs scalar (512 random and edge rows)
+  NEON self-test: 4554 compared (at least 4554 expected), 0 mismatches
+  [PASS] q5_0, q8_0, q6_k and act quantizer NEON vs scalar
+  NEON self-test: 893886 compared (at least 893886 expected), 0 mismatches
+  [PASS] fp16 convert, dot and axpy NEON vs scalar
+  NEON self-test: 66980 compared (at least 66980 expected), 0 mismatches
+  [PASS] three-head KV attention NEON vs scalar
+  NEON self-test: 475646 compared (at least 475646 expected), 0 mismatches
+  [PASS] exp, SiLU, softmax, norm, add and RoPE NEON vs scalar
+[INFO] Component tests passed
+
+[FILTER] Summary
+[FILTER] [PASS] test_remap_requires_invalidation: runs=10 passed=0 failed=0 ignored=10 us min=25 avg=43 max=59
+[FILTER] [PASS] test_remap_with_full_flush: runs=10 passed=0 failed=0 ignored=10 us min=25 avg=5889 max=19531
+[FILTER] [PASS] test_remap_with_range_invalidation: runs=10 passed=0 failed=0 ignored=10 us min=25 avg=43 max=59
+[FILTER] [PASS] test_sequential_remaps: runs=10 passed=0 failed=0 ignored=10 us min=25 avg=43 max=59
+[FILTER] [PASS] test_rapid_remap_stress: runs=10 passed=0 failed=0 ignored=10 us min=25 avg=43 max=59
+[FILTER] [PASS] test_public_remap_invalidates_tlb: runs=10 passed=0 failed=0 ignored=10 us min=25 avg=43 max=59
+[FILTER] [FAIL] test_only_the_image_is_executable: not found (0 runs)
+[FILTER] [FAIL] test_ram_is_not_executable_on_any_cpu: not found (0 runs)
+[FILTER] [FAIL] test_user_pages_not_executable_by_kernel: not found (0 runs)
+[FILTER] [FAIL] test_image_edge_pages_translate: not found (0 runs)
+[FILTER] [PASS] test_l1_block_mapping_detection: runs=10 passed=10 failed=0 ignored=0 us min=27 avg=45 max=61
+[FILTER] [PASS] test_kernel_pte_global: runs=10 passed=10 failed=0 ignored=0 us min=25 avg=43 max=59
+[FILTER] [FAIL] test_el0_fault_ends_only_the_program: not found (0 runs)
+[FILTER] [FAIL] test_shell_run_starts_program_in_user_mode: not found (0 runs)
+[FILTER] [FAIL] test_cpu_that_is_off_gets_no_tasks: runs=10 passed=0 failed=3 ignored=7 us min=29 avg=17592736 max=85348952
+
+[PDW] end of run: checks resume=48537 exit=48537 first-run=96 first-exit=96 owner=162543 early-ret=103424479
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/48446 exit=0/48446 first-run=0/53 first-exit=0/53 owner=0/134277 early-ret=0/103396489
+[PDW]   cpu1: resume=0/75 exit=0/75 first-run=0/31 first-exit=0/31 owner=0/18828 early-ret=0/18614
+[PDW]   cpu2: resume=0/16 exit=0/16 first-run=0/10 first-exit=0/10 owner=0/9386 early-ret=0/9328
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/2 first-exit=0/2 owner=0/52 early-ret=0/48
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[FAIL] 9 total failure(s)
+[INFO] Task 'm

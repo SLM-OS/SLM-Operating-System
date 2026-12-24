@@ -1,0 +1,17 @@
+b5 sha ae8957ea9 ['4', '3', '2', '1'] uptime Uptime: 0:00:14
+load ok 43.4 s
+  probe idle: n=16 uptime median 19.9 max 496.0 ms; ping median 9.43 max 806.0 ms, lost 0; failed=None
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  probe 4: n=8 uptime median 27.0 max 989.4 ms; ping median 9.76 max 147.0 ms, lost 1; failed=None
+  4: not counted 87.413; [87.056, 87.422, 87.372] mean 87.283; ttft [708, 708, 709]; 43.3-41.1 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  probe 3: n=11 uptime median 107.9 max 215.3 ms; ping median 103.0 max 344.0 ms, lost 0; failed=None
+  3: not counted 86.799; [85.858, 85.841, 85.762] mean 85.820; ttft [817, 715, 716]; 45.5-44.4 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  probe 2: n=22 uptime median 36.6 max 3673.9 ms; ping median 17.2 max 245.0 ms, lost 0; failed=None
+  2: not counted 68.163; [67.984, 64.727, 68.222] mean 66.978; ttft [873, 872, 878]; 42.2-41.6 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+  probe 1: n=57 uptime median 19.5 max 119.7 ms; ping median 7.57 max 20.1 ms, lost 0; failed=None
+  1: not counted 42.394; [43.869, 43.92, 43.928] mean 43.906; ttft [1367, 1468, 1468]; 44.9-46.0 C
+temperatures 36.7 - 46.6 words {'0x0 (now: none; since boot: none)'}
+DONE

@@ -126,6 +126,26 @@ claimed, no decode difference below 0.5 % and no energy difference below 1 %
 ([why](#linux-control-boots-and-void-windows)). A first-token lead smaller than
 the timing difference above is not claimed either.
 
+**Newer than this table (2026-12-23).** Prompt steps of up to 256 tokens
+([#1744](https://github.com/SLM-OS/SLM-Operating-System/issues/1744)) bring
+SLM-OS's first token to 45, 252 and 1038 ms on Qwen (64, 512, 2048 tokens) and
+50, 188 and 781 ms on Llama (66, 512, 2048). Leaving out the part of the last layer
+that nobody reads brings it to 44, 244 and 999 to 1002 ms, and 48, 177 and 734 ms
+([measurements](design/slm-gpu-program.md#prompt-steps-without-logits-1166)). Both
+come from two cold boots of SLM-OS alone, not from the five-boot comparison below, which has to be run again
+before anything is claimed against llama.cpp or Ollama
+([measurements](design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)).
+
+**Also newer, measured apart (2026-12-24).** Less CPU work before the first prompt step
+(#1744 too) was measured against main 177729973, which has the 256-token steps but
+still computes the unread part of the last layer. It brought the first token from
+45, 251 and 1035 ms to 37, 241 and 1013 ms on Qwen, and from 50, 188 and 782 ms to 46,
+183 and 770 ms on Llama. These are medians of two cold boots per side, in the order main,
+change, change, main, with SLM-OS alone. They don't include the last-layer change above,
+and the figures above don't include this one. They are not part of the
+five-boot comparison either and say nothing about llama.cpp or Ollama
+([measurements](design/slm-gpu-program.md#the-cpu-before-the-first-step-1744)).
+
 Time to first token (TTFT), ms. Lower is better; bold marks the best of the
 three runtimes:
 
@@ -456,8 +476,9 @@ prompt files in `scripts/bench/prompts/llama32/`. In short:
 - **Long contexts no longer slow it sharply.** After a 2048-token prompt it keeps
   95 % of its short-prompt speed, about as much as llama.cpp (95 %); the
   "before" build kept 59 %.
-- **The first token is still slower than llama.cpp's:** 56, 226 and 935 ms against
-  41.4, 201.8 and 817.1 ms.
+- **The first token was still slower than llama.cpp's in this comparison:** 56, 226
+  and 935 ms against 41.4, 201.8 and 817.1 ms. It is 48, 177 and 734 ms since #1744
+  (two boots, see the note above the first-token table).
 - **Energy per token is 7.4 % below llama.cpp's and 6.8 % below Ollama's**
   ([Energy per token at matched clocks](#energy-per-token-at-matched-clocks)).
 - **The decode drift of December did not appear:** the last run of each series is
@@ -833,8 +854,9 @@ because the VFS has no raw block read, would make the decision cheaper still
 by comparison. At 64 candidates, decision cost is not what holds learned
 eviction back; fault quality is. At 256 candidates only burst_load's wins
 would clear the threshold, and CACHEUS's not at its conservative end. All of
-this is a cost model for a pager SLM-OS does not have yet: no fault occurs in
-real inference today (#980).
+this is a cost model: production images have no weight pager, so no fault occurs
+in their inference (#980). The pressure runs below measured real faults with a
+measurement build.
 
 **`bench eviction` is deterministic since #1522.** Before it, XGBoost gave
 214 faults on some boots and 108 on others
@@ -855,13 +877,40 @@ out-of-distribution traces, with intervals excluding zero, and pays for its
 decision cost. It is deferred, by the owner's decision of 2026-12-14, until
 SLM-OS is more mature and stable.
 
-What it would settle: whether retrained models with every input populated
+**A pressure scenario with real inference (#1534 step 0, 2026-12-24).** Three
+models take turns on the CPU path and share one weight pool (`slm pager`,
+measurement builds only). n=5 cold boots per board, Jetson with `clocks fixed`.
+Whole-request speed is generated tokens over the full request time; J/token is
+wall energy with prompt processing included, so it does not compare with the
+decode-only figures elsewhere on this page. Each row is the best simple policy
+of that pool size.
+
+| Board, pool | Policy | Evictions/s | Request speed against no pager | J/token (no pager) | Optimal policy would save |
+|---|---|---|---|---|---|
+| Pi 5, any one model fits | lru | 21.0 | −4.6 % | 0.316 (0.302) | 0.4 % of the run |
+| Jetson, any one model fits | lru | 17.2 | −20.3 %, of which 17-18 % is the pager itself | 3.145 (2.636) | 0.3 % |
+| Pi 5, just under the largest model | lru | 437 | −79 % | 1.230 (0.302) | 70.7 % |
+| Jetson, just under the largest model | first_candidate | 526 | −71.5 % | 7.319 (2.636) | 54.1 % |
+
+With a RAM copy as the fill (1.2 to 1.7 ms per fault), eviction policy matters
+here only when the pool is smaller than the largest model. If any one model fits,
+it takes a slower fill: from the Pi 5's SD card an optimal policy would save
+9.8 % of the run, and the worst Jetson trace reaches 5 % at 1.7 ms per fault
+(NVMe is estimated at 1.4 ms).
+
+In the smaller pool a hand-written rule (idle models' blocks first, then the running
+model's most recently used) takes 99 % of the possible gain on the Pi 5 and 71 to
+97 % on four of five Jetson traces in offline replay; on the fifth it is worse than
+`first_candidate`. A learned policy has to beat that rule. The fill is a RAM copy,
+so no memory is saved, and the Jetson's GPU path can't page at all.
+[Results, traces and limits](evidence/eviction-pressure-1534/README.md).
+
+What the second attempt would settle: whether retrained models with every input populated
 beat the per-point best simple policy away from their training data. What it
 would not settle on its own: which of the review's candidate causes
 mattered, because it changes the inputs, the harness and the weights
-together; and whether learning helps under real paging, since its traces
-stay replayed residency traces unless #1534's real-pressure scenario or
-demand paging (#980) is in place. The per-point best simple policy is a
+together. Whether learning helps under real paging needs the traces of the
+pressure scenario above, or demand paging (#980). The per-point best simple policy is a
 higher bar than any single deployable policy, so the comparison against
 LRU is reported beside it.
 

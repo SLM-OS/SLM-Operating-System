@@ -1,0 +1,121 @@
+[Captured 119 lines in 19.3s, pattern 'None' matched]
+ktest test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_registers_kept_when_preempted 10
+[FILTER] tests=test_el0_loop_shares_its_cpu,test_el0_loop_can_be_killed,test_el0_registers_kept_when_preempted repeat=10 source=shell index=3711
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27807837), EL0 loop 10 turns
+  [ITER 1/10]  [PASS] test_el0_loop_shares_its_cpu (201456 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 1/10]  [PASS] test_el0_loop_can_be_killed (52801 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4328190, 6433674 and 6425987 comparisons
+  [ITER 1/10]  [PASS] test_el0_registers_kept_when_preempted (1627263 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27810621), EL0 loop 10 turns
+  [ITER 2/10]  [PASS] test_el0_loop_shares_its_cpu (205168 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 2/10]  [PASS] test_el0_loop_can_be_killed (52803 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4346508, 6465758 and 6507628 comparisons
+  [ITER 2/10]  [PASS] test_el0_registers_kept_when_preempted (1627265 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27810838), EL0 loop 10 turns
+  [ITER 3/10]  [PASS] test_el0_loop_shares_its_cpu (205165 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 3/10]  [PASS] test_el0_loop_can_be_killed (52802 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4361694, 6465653 and 6532023 comparisons
+  [ITER 3/10]  [PASS] test_el0_registers_kept_when_preempted (1627268 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27809346), EL0 loop 10 turns
+  [ITER 4/10]  [PASS] test_el0_loop_shares_its_cpu (205163 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 4/10]  [PASS] test_el0_loop_can_be_killed (52802 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4354982, 6465627 and 6525773 comparisons
+  [ITER 4/10]  [PASS] test_el0_registers_kept_when_preempted (1627272 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27809079), EL0 loop 10 turns
+  [ITER 5/10]  [PASS] test_el0_loop_shares_its_cpu (205161 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 5/10]  [PASS] test_el0_loop_can_be_killed (52802 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4368416, 6465988 and 6543767 comparisons
+  [ITER 5/10]  [PASS] test_el0_registers_kept_when_preempted (1627274 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27809652), EL0 loop 10 turns
+  [ITER 6/10]  [PASS] test_el0_loop_shares_its_cpu (205158 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 6/10]  [PASS] test_el0_loop_can_be_killed (52801 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4359531, 6487975 and 6567668 comparisons
+  [ITER 6/10]  [PASS] test_el0_registers_kept_when_preempted (1627278 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27809747), EL0 loop 10 turns
+  [ITER 7/10]  [PASS] test_el0_loop_shares_its_cpu (205155 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 7/10]  [PASS] test_el0_loop_can_be_killed (52802 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4359480, 6487773 and 6574318 comparisons
+  [ITER 7/10]  [PASS] test_el0_registers_kept_when_preempted (1627280 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27808727), EL0 loop 10 turns
+  [ITER 8/10]  [PASS] test_el0_loop_shares_its_cpu (205151 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 8/10]  [PASS] test_el0_loop_can_be_killed (52801 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4369152, 6487973 and 6583373 comparisons
+  [ITER 8/10]  [PASS] test_el0_registers_kept_when_preempted (1627284 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27806634), EL0 loop 10 turns
+  [ITER 9/10]  [PASS] test_el0_loop_shares_its_cpu (205149 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 9/10]  [PASS] test_el0_loop_can_be_killed (52802 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4359381, 6487920 and 6592257 comparisons
+  [ITER 9/10]  [PASS] test_el0_registers_kept_when_preempted (1627286 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] share: kernel task 10 turns (count 27812566), EL0 loop 10 turns
+  [ITER 10/10]  [PASS] test_el0_loop_shares_its_cpu (205146 us)
+[el0-preempt] kill: 5 kills, last rc 0, worst 9 ms; slots 5 -> 5, asid 1 -> 1, free pages 763972 -> 763972
+  [ITER 10/10]  [PASS] test_el0_loop_can_be_killed (52714 us)
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[SYSCALL] Task 'el0-loop' exiting with code 0
+[el0-preempt] registers: preempted 40 times on CPU 1, 40 on CPU 2; 4368859, 6511043 and 6582712 comparisons
+  [ITER 10/10]  [PASS] test_el0_registers_kept_when_preempted (1627201 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_el0_loop_shares_its_cpu: runs=10 passed=10 failed=0 ignored=0 us min=201456 avg=204787 max=205168
+[FILTER] [PASS] test_el0_loop_can_be_killed: runs=10 passed=10 failed=0 ignored=0 us min=52714 avg=52793 max=52803
+[FILTER] [PASS] test_el0_registers_kept_when_preempted: runs=10 passed=10 failed=0 ignored=0 us min=1627201 avg=1627267 max=1627286
+
+[PDW] end of ktest: checks resume=2090 exit=2090 first-run=115 first-exit=115 owner=17148 early-ret=41622738
+[PDW] end of ktest: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of ktest: owner violations by site: none
+[PDW]   cpu0: resume=0/0 exit=0/0 first-run=0/2 first-exit=0/2 owner=0/5004 early-ret=0/41613436
+[PDW]   cpu1: resume=0/1177 exit=0/1177 first-run=0/100 first-exit=0/100 owner=0/3732 early-ret=0/1850
+[PDW]   cpu2: resume=0/913 exit=0/913 first-run=0/12 first-exit=0/12 owner=0/3358 early-ret=0/2400
+[PDW]   cpu3: resume=0/0 exit=0/0 first-run=0/1 first-exit=0/1 owner=0/5054 early-ret=0/5052
+[PDW] [PASS] no unexpected witness report
+
+[FILTER] [PASS] ktest
+slmos> 
+s
