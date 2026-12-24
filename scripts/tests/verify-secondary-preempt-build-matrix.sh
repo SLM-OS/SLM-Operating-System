@@ -14,7 +14,7 @@
 #   - `#if defined(SECONDARY_PREEMPT)` guards in preempt.h / preempt.c /
 #     sched.c / vectors.S
 #
-# Expected runtime: ~1 minute (4 clean builds × ~15 s each).
+# Expected runtime: about 10 minutes (7 clean builds). CI does not run it.
 
 set -euo pipefail
 
@@ -75,12 +75,13 @@ check_build() {
 
 echo "== Prereq #2 — SECONDARY_PREEMPT build-matrix regression test =="
 
-# Default (OFF) — trampoline should NOT be linked on any ARM64 platform.
+# Defaults: OFF on QEMU; ON on Pi 5 (#777) and Jetson (JETSON_HW_TICK=ON,
+# #1050), whose kernels must have the trampoline.
 check_build "QEMU default (OFF)"                  no  PLATFORM=QEMU_VIRT
-check_build "Pi 5 default (OFF)"                  no  PLATFORM=RASPI5
-check_build "Jetson default (OFF)"                no  PLATFORM=JETSON_ORIN_NANO
+check_build "Pi 5 default (ON)"                   yes PLATFORM=RASPI5
+check_build "Jetson default (ON)"                 yes PLATFORM=JETSON_ORIN_NANO
 
-# New name — trampoline SHOULD be linked on NC-memory ARM64 platforms.
+# The same, stated explicitly.
 check_build "Pi 5 SECONDARY_PREEMPT=ON"           yes PLATFORM=RASPI5 SECONDARY_PREEMPT=ON
 check_build "Jetson SECONDARY_PREEMPT=ON"         yes PLATFORM=JETSON_ORIN_NANO SECONDARY_PREEMPT=ON
 

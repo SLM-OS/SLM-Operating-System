@@ -12,7 +12,11 @@ this check covers the board kernels, which CI only builds.
 
 preempt_el0_irq_exit() itself must call schedule() and then mask interrupts
 again (msr daif) on every path to its return: the caller restores ELR and SPSR,
-and an interrupt between those writes and the eret would overwrite them.
+and an interrupt between those writes and the eret would overwrite them. After
+schedule() it must also call nothing and write no memory but its stack: the task
+may be on another CPU, so a second `reschedule_pending[cpu].v = 0` there would
+drop a request that belongs to the old CPU. An atomic add is allowed, because a
+test kernel counts with it (struct preempt_el0_counts).
 
 A kernel without resched_trampoline was built without SECONDARY_PREEMPT and has
 nothing to check; --require makes that an error, for a build that must have it.
@@ -36,6 +40,8 @@ HOOK = "preempt_el0_irq_exit"
 HEADER = re.compile(r"^[0-9a-f]+ <(.+)>:$")
 INSN = re.compile(r"^\s*([0-9a-f]+):\s+([a-z][\w.]*)\s*(.*)$")
 BRANCH = re.compile(r"^(b|b\.\w+|cbn?z|tbn?z) (?:.*, )?([0-9a-f]+) <")
+# A call, or a write to memory other than the stack and other than stadd/ldadd.
+CALL_OR_WRITE = re.compile(r"^(blr?\w* |(st(?!add)|swp|cas)\w* (?!.*\[sp\b))")
 
 
 def functions(text):
@@ -69,6 +75,8 @@ def check_remask(code):
         if i is None or i >= len(code):
             return f"{HOOK}: a path after schedule() leaves the function without a return"
         insn = code[i][1]
+        if CALL_OR_WRITE.match(insn):
+            return f"{HOOK}: a call or a write to memory after schedule(), where `cpu` is stale: {insn}"
         if re.match(r"msr daif, x\d+$", insn):
             masked = True
         elif insn.startswith("msr daifclr"):

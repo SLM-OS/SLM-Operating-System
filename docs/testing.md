@@ -1147,15 +1147,19 @@ only the call removed all three failed. The captures are in
 The tests cannot see from the outside what `preempt_el0_irq_exit()` does with
 the pending flag and the interrupt mask. A test kernel therefore counts, inside
 that function (`struct preempt_el0_counts`), the calls of `schedule()` with the
-flag still set, the calls with interrupts still masked, and the returns with
-interrupts open. `test_el0_registers_kept_when_preempted` requires all three to
-be 0. It prints them in an `[el0-preempt] exit path` line.
+flag still set, the calls with interrupts still masked, and the returns after
+`schedule()` with interrupts open or with any DAIF bit (FIQ and SError too) not
+as it was on entry. `test_el0_registers_kept_when_preempted` requires all three
+to be 0. It prints them in an `[el0-preempt] exit path` line.
 
 `scripts/check-el0-preempt-hook.py <slmos.elf>` checks in the disassembly that
 the call is in `el0_irq` and `el0_fiq`, as the last one before the registers
 are restored, and that `preempt_el0_irq_exit()` masks interrupts again on every
-path from `schedule()` to its return. CI runs it on every Pi 5 and Jetson kernel
-it builds and on the kernel of `qemu-test-el0-preempt`.
+path from `schedule()` to its return. It also rejects a call or a write to
+memory after `schedule()`: the task may be on another CPU by then, and clearing
+`reschedule_pending` with the old CPU number would drop that CPU's request, which
+no test sees. CI runs it on every Pi 5 and Jetson kernel it builds and on the
+kernel of `qemu-test-el0-preempt`.
 
 ### Cross-CPU Wake Tests (`make test-sched-wake`, #1396)
 

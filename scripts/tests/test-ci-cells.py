@@ -371,6 +371,33 @@ class El0PreemptHook(unittest.TestCase):
             self.assertEqual(rc, 1, body)
             self.assertIn(message, out)
 
+    def test_no_write_after_schedule(self):
+        """The task may be on another CPU after schedule(): a second
+        reschedule_pending[cpu].v = 0 there clears the old CPU's flag."""
+        start, after = self.EXIT[:4], self.EXIT[6:]
+        call, mask = "bl 500 <schedule>", "msr daif, x21"
+        # A test kernel's counters, the function's own stack, and the clear
+        # before schedule(): good.
+        for body in ([*start, call, mask, "ldadd x0, x0, [x19]", *after],
+                     [*start, call, mask, "stadd x0, [x19]", *after],
+                     [*start, call, "str x0, [sp, #40]", mask, *after],
+                     [*start, "str wzr, [x20, x1]", call, mask, *after]):
+            rc, out = self.check(hook=body)
+            self.assertEqual(rc, 0, out)
+        for insn in ("str wzr, [x20, x1]", "stlr wzr, [x20]", "stur wzr, [x20, #-4]",
+                     "stp xzr, xzr, [x20]", "stxr w0, wzr, [x20]", "swp wzr, w0, [x20]",
+                     "swpal wzr, w0, [x20]", "casal w0, w1, [x20]",
+                     "bl 600 <other>", "blr x3"):
+            for body in ([*start, call, insn, mask, *after], [*start, call, mask, insn, *after]):
+                rc, out = self.check(hook=body)
+                self.assertEqual(rc, 1, body)
+                self.assertIn("a call or a write to memory after schedule()", out)
+        # On one path only.
+        rc, out = self.check(hook=[*start, call, mask, "cbz x0, 308 <preempt_el0_irq_exit+0x8>",
+                                   "ret", "str wzr, [x20]", "ret"])
+        self.assertEqual(rc, 1)
+        self.assertIn("a call or a write to memory after schedule()", out)
+
     def test_kernel_without_secondary_preempt(self):
         self.assertEqual(self.check(irq=[], fiq=[], trampoline=False)[0], 0)
         self.assertEqual(self.check(irq=[], fiq=[], trampoline=False, options=["--require"])[0], 1)
