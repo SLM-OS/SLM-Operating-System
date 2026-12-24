@@ -30,8 +30,8 @@ removed (`no-dmb.diff`); it was never pushed. Both test kernels were built with
 | 3 | 10 of 10 fail: forbidden outcomes in 295 of 300 P2 rows, in no row of P1 and P3 to P6 | 10 of 10 fail: forbidden outcomes in 113 of 120 P2 rows, in no row of P1 and P3 to P6 |
 
 P2 is message passing ordered by `dmb`, so it is the only judged pattern that uses the
-removed line. S1 and S2 have no barrier: their outcomes are allowed, and the test reports
-them without judging them. QEMU did not show the missing `dmb` (5 of 5 runs passed).
+removed line. S1 and S2 leave out the barrier between the two accesses on purpose: their
+outcomes are allowed, and the test reports them without judging them. QEMU did not show the missing `dmb` (5 of 5 runs passed).
 
 ## The rule for image 3
 
