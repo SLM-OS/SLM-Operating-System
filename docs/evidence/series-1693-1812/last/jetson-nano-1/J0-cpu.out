@@ -1,0 +1,57 @@
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 365 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 151 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+ALIVE before online=6 ticks=[205, 206, 206, 206, 205, 205] smp_done=5
+LAUNCH [slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+warm threads=1 n=0 temp=59.4 ttft=16985 decode=3.855
+req threads=1 n=1 temp=56.1 ttft=16984 decode=3.856
+req threads=1 n=2 temp=54.6 ttft=16984 decode=3.856
+req threads=1 n=3 temp=53.4 ttft=16984 decode=3.856
+POOL 1 workers : 0 alive, 0 asleep, up to 6 CPUs per step, wait=spin | steps : 0 threaded, 0 found the pool taken, 0 us in all | loops : 0 shared, 0 posts taken back, 0 redone, 0 us waiting for workers | tasks : 0 created, 0 failed, 0 wakes, 0 naps, 0 pools reclaimed | caller : 0 chunks
+LAUNCH [slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+warm threads=2 n=0 temp=52.9 ttft=9500 decode=6.898
+req threads=2 n=1 temp=53.3 ttft=9500 decode=6.898
+req threads=2 n=2 temp=53.1 ttft=9499 decode=6.899
+req threads=2 n=3 temp=53.2 ttft=9499 decode=6.899
+POOL 2 workers : 1 alive, 1 asleep, up to 6 CPUs per step, wait=spin | steps : 387 threaded, 0 found the pool taken, 55749758 us in all | loops : 49779 shared, 0 posts taken back, 0 redone, 29090 us waiting for workers | tasks : 0 created, 0 failed, 387 wakes, 0 naps, 0 pools reclaimed | caller : 10223436 chunks | CPU 1 : 10222557 chunks, 54581781 us working, 1147612 us waiting awake
+LAUNCH [slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+warm threads=4 n=0 temp=52.9 ttft=5461 decode=12.012
+req threads=4 n=1 temp=54.7 ttft=5461 decode=12.013
+req threads=4 n=2 temp=54.5 ttft=5460 decode=12.013
+req threads=4 n=3 temp=55.4 ttft=5461 decode=12.013
+POOL 4 workers : 3 alive, 3 asleep, up to 6 CPUs per step, wait=spin | steps : 387 threaded, 0 found the pool taken, 31969063 us in all | loops : 49779 shared, 0 posts taken back, 0 redone, 62549 us waiting for workers | tasks : 0 created, 0 failed, 1161 wakes, 0 naps, 0 pools reclaimed | caller : 5122416 chunks | CPU 1 : 5107140 chunks, 30759655 us working, 1188159 us waiting awake | CPU 2 : 5108343 chunks, 30759979 us working, 1186962 us waiting awake | CPU 3 : 5108094 chunks, 30756874 us working, 1190550 us waiting awake
+LAUNCH [slm] session=0 backend=CPU(--gpu cpu) threads=6 sampler=greedy ctx=4096 seed=1
+warm threads=6 n=0 temp=54.3 ttft=3697 decode=17.689
+req threads=6 n=1 temp=55.8 ttft=3697 decode=17.693
+req threads=6 n=2 temp=56.3 ttft=3697 decode=17.692
+req threads=6 n=3 temp=56.4 ttft=3697 decode=17.694
+POOL 6 workers : 5 alive, 5 asleep, up to 6 CPUs per step, wait=spin | steps : 387 threaded, 0 found the pool taken, 21627192 us in all | loops : 49779 shared, 5 posts taken back, 0 redone, 178139 us waiting for workers | tasks : 0 created, 0 failed, 1935 wakes, 0 naps, 0 pools reclaimed | caller : 3241288 chunks | CPU 1 : 3214961 chunks, 20313616 us working, 1289928 us waiting awake | CPU 2 : 3215566 chunks, 20302630 us working, 1300938 us waiting awake | CPU 3 : 3217956 chunks, 20309847 us working, 1292920 us waiting awake | CPU 4 : 3777249 chunks, 20321507 us working, 1279879 us waiting awake | CPU 5 : 3778973 chunks, 20334245 us working, 1266330 us waiting awake
+ALIVE after online=6 ticks=[207, 207, 207, 207, 206, 206] smp_done=5
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 389 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 293 checks, 0 drops (first after -, last after -), 0 restored
+slmos>
+thermal
+thermal (C): cpu=54.5 gpu=54.4 soc0=53.7 soc1=53.3 soc2=52.7 tj=54.5
+slmos>
+done
+12:44:38

@@ -1,0 +1,3 @@
+esp: EFI/SLMOS/SESSION.efi sha256=6e88edb93859ae3f (fresh mount, caches dropped)
+esp: fsck clean before and after; drive cache flushed
+BootNext=0003 ('SLM-OS Session'); powering off (no reboot): power_off after ping stops, >= 45 s off, then power_on

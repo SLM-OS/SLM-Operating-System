@@ -1,0 +1,210 @@
+[Captured 209 lines in 310.9s, pattern 'usage: poke' matched]
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=171) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=177) exiting
+[INFO] Task 'cpu_mhz' (id=183) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=199) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=200) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=201) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=202) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=203) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=204) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=205) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=206) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=207) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=208) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=209) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=210) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=211) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=212) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=213) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=214) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=215) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=216) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=217) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=218) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=219) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=220) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=221) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=222) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=223) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=224) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=225) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=226) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=227) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=228) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=229) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=230) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=231) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=232) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=233) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=234) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=235) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=236) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=237) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=238) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=239) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=240) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=241) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=242) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=243) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=244) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=245) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=246) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=247) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=248) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=249) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=250) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=251) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=252) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=253) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=254) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=255) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=256) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=257) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=258) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=259) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=260) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=261) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=262) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=263) exiting
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=264) exiting
+[INFO] Task 'cpu_mhz' (id=265) exiting
+[INFO] Task 'cpu_mhz' (id=271) exiting
+[INFO] Task 'cpu_mhz' (id=282) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+usage: poke <phys-hex> <val-hex>
