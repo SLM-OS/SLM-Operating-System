@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay a recorded trace offline and compare with the board (#1534 step 0).
 
-usage: replay.py <trace.sat> <blocks>[,<blocks>...] [--board <arms.jsonl>]
+usage: replay.py <trace.sat> <blocks>[,<blocks>...] [--board <arms.jsonl> [--fault-ms <ms>]]
 
 Reads the weight accesses with scripts/slm-trace-to-evt.py and counts the faults of an
 empty pool of <blocks> 2 MB blocks: lru, lfu, arc and opt (Belady) with
@@ -71,6 +71,7 @@ def main():
     if '--board' not in sys.argv:
         return 0
     bad = n = 0
+    spent = {}      # (blocks, policy) -> seconds of the first pass, per boot
     for line in open(sys.argv[sys.argv.index('--board') + 1]):
         a = json.loads(line)
         policy = a['arm'].removesuffix('-sd').split('-', 1)[-1]
@@ -83,7 +84,18 @@ def main():
         n, bad = n + 1, bad + (not same)
         print(f'  cycle {a["cycle"]} {a["arm"]}: board {f["faults"]} faults of {f["accesses"]},'
               f' replay {want} of {len(t)}', '' if same else '  DIFFERENT')
+        first = a['requests'][:len(a['requests']) // a['passes']]
+        own = (f['fill_ns'] + f['decide_ns']) / f['faults'] / 1e6
+        spent.setdefault((a['pool_mb'] // 2, want, policy, a['arm'].endswith('-sd')), []).append(
+            (sum(q['total_ms'] for q in first) / 1000, own))
     print(f'{n - bad} of {n} arms equal')
+    if '--fault-ms' in sys.argv:        # criterion 4; the SD arm uses its own fill time
+        for (cap, faults, policy, sd), v in sorted(spent.items(), key=lambda e: (-e[0][0], e[0][3], e[0][1])):
+            run, own = (sum(x) / len(v) for x in zip(*v))
+            cost = own if sd else float(sys.argv[sys.argv.index('--fault-ms') + 1])
+            save = (faults - got[cap]['opt']) * cost / 1000
+            print(f'  {cap} blocks, {policy}{" from SD" if sd else ""}: {faults} faults, Belady {got[cap]["opt"]}, '
+                  f'{cost:.3f} ms each; at most {save:.2f} s of {run:.2f} s to gain, {100 * save / run:.1f} %')
     return 1 if bad or not n else 0
 
 
