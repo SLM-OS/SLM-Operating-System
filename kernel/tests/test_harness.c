@@ -420,6 +420,9 @@ static int harness_run_suites(void)
 #if defined(ENABLE_BOOT_TESTS)
     /* Boot-test kernels only: the suite embeds about 1.1 MB of fixtures. */
     RUN_SUITE(test_suite_slm_golden);
+#if defined(CONFIG_WEIGHT_PAGER)
+    RUN_SUITE(test_suite_slm_pager);
+#endif
     RUN_SUITE(test_suite_slm_prog);
 #endif
     /* Networking tests run on all platforms with ENABLE_NETWORKING */

@@ -844,8 +844,9 @@ because the VFS has no raw block read, would make the decision cheaper still
 by comparison. At 64 candidates, decision cost is not what holds learned
 eviction back; fault quality is. At 256 candidates only burst_load's wins
 would clear the threshold, and CACHEUS's not at its conservative end. All of
-this is a cost model for a pager SLM-OS does not have yet: no fault occurs in
-real inference today (#980).
+this is a cost model: production images have no weight pager, so no fault occurs
+in their inference (#980). The pressure runs below measured real faults with a
+measurement build.
 
 **`bench eviction` is deterministic since #1522.** Before it, XGBoost gave
 214 faults on some boots and 108 on others
@@ -866,13 +867,40 @@ out-of-distribution traces, with intervals excluding zero, and pays for its
 decision cost. It is deferred, by the owner's decision of 2026-12-14, until
 SLM-OS is more mature and stable.
 
-What it would settle: whether retrained models with every input populated
+**A pressure scenario with real inference (#1534 step 0, 2026-12-24).** Three
+models take turns on the CPU path and share one weight pool (`slm pager`,
+measurement builds only). n=5 cold boots per board, Jetson with `clocks fixed`.
+Whole-request speed is generated tokens over the full request time; J/token is
+wall energy with prompt processing included, so it does not compare with the
+decode-only figures elsewhere on this page. Each row is the best simple policy
+of that pool size.
+
+| Board, pool | Policy | Evictions/s | Request speed against no pager | J/token (no pager) | Optimal policy would save |
+|---|---|---|---|---|---|
+| Pi 5, any one model fits | lru | 21.0 | −4.6 % | 0.316 (0.302) | 0.4 % of the run |
+| Jetson, any one model fits | lru | 17.2 | −20.3 %, of which 17-18 % is the pager itself | 3.145 (2.636) | 0.3 % |
+| Pi 5, just under the largest model | lru | 437 | −79 % | 1.230 (0.302) | 70.7 % |
+| Jetson, just under the largest model | first_candidate | 526 | −71.5 % | 7.319 (2.636) | 54.1 % |
+
+With a RAM copy as the fill (1.2 to 1.7 ms per fault), eviction policy matters
+here only when the pool is smaller than the largest model. If any one model fits,
+it takes a slower fill: from the Pi 5's SD card an optimal policy would save
+9.8 % of the run, and the worst Jetson trace reaches 5 % at 1.7 ms per fault
+(NVMe is estimated at 1.4 ms).
+
+In the smaller pool a hand-written rule (idle models' blocks first, then the running
+model's most recently used) takes 99 % of the possible gain on the Pi 5 and 71 to
+97 % on four of five Jetson traces in offline replay; on the fifth it is worse than
+`first_candidate`. A learned policy has to beat that rule. The fill is a RAM copy,
+so no memory is saved, and the Jetson's GPU path can't page at all.
+[Results, traces and limits](evidence/eviction-pressure-1534/README.md).
+
+What the second attempt would settle: whether retrained models with every input populated
 beat the per-point best simple policy away from their training data. What it
 would not settle on its own: which of the review's candidate causes
 mattered, because it changes the inputs, the harness and the weights
-together; and whether learning helps under real paging, since its traces
-stay replayed residency traces unless #1534's real-pressure scenario or
-demand paging (#980) is in place. The per-point best simple policy is a
+together. Whether learning helps under real paging needs the traces of the
+pressure scenario above, or demand paging (#980). The per-point best simple policy is a
 higher bar than any single deployable policy, so the comparison against
 LRU is reported beside it.
 
