@@ -16,6 +16,7 @@ import importlib.util
 import json
 import os
 import sys
+from collections import OrderedDict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '../../../..'))
@@ -48,6 +49,27 @@ def first_candidate(trace, cap):
     return faults
 
 
+def model_aware(trace, cap, keep=2):
+    """A rule that is not in SLM-OS, as a yardstick (LOG.md, 11): evict the least recently
+    used block of the models that are not running; if there is none, the running model's
+    most recently used block but `keep`. `trace` holds (model, block)."""
+    pool, faults = OrderedDict(), 0
+    for b in trace:
+        if b in pool:
+            pool.move_to_end(b)
+            continue
+        faults += 1
+        if len(pool) >= cap:
+            victim = next((x for x in pool if x[0] != b[0]), None)
+            if victim is None:
+                recent = reversed(pool)
+                for _ in range(keep + 1):
+                    victim = next(recent)
+            del pool[victim]
+        pool[b] = True
+    return faults
+
+
 def accesses(path):
     _, recs, dropped = conv.read_sat(path)
     if dropped:
@@ -60,12 +82,13 @@ def main():
     t = accesses(path)
     # refsim.opt breaks ties on integer keys.
     ids = {b: i for i, b in enumerate(dict.fromkeys(t))}
-    t = [ids[b] for b in t]
+    named, t = t, [ids[b] for b in t]
     print(f'{os.path.basename(path)}: {len(t)} accesses, {len(ids)} blocks')
     got = {}
     for cap in sizes:
         r = {p: refsim.sim(t, cap, p) for p in ('lru', 'lfu', 'arc', 'opt')}
         r['first_candidate'] = first_candidate(t, cap)
+        r['model_aware'] = model_aware(named, cap)
         got[cap] = r
         print(f'  {cap} blocks:', ' '.join(f'{k}={v}' for k, v in r.items()))
     if '--board' not in sys.argv:

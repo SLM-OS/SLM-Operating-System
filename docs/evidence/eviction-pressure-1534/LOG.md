@@ -47,3 +47,9 @@ results of boots 1 and 2 known; none of them removes an arm or relaxes a criteri
     of a block's first fill. The cost is the slope of request time on faults, with one
     constant per request, over all paged arms with the same source; requests in which a
     block was compared are left out. Criterion 4 uses this cost.
+11. **An offline yardstick, `model_aware`,** in `replay.py`: evict the blocks of models
+    that are not running first, then the running model's most recently used block except
+    the last two. Belady's count is a bound that needs the future; this rule shows how
+    much of the gap can be closed without learning. It is not in SLM-OS and no arm runs
+    it. The rule was written, and "except the last two" chosen (from 0, 1, 2 and 4),
+    after looking at seed 1; seeds 2 to 5 were not recorded yet and test it.
