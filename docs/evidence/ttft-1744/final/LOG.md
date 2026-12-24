@@ -154,3 +154,9 @@ likely to be needed in the SLM-OS session.
 - The first reading of the control boot's power came back averaged, because the spans
   asked for held more than 2000 readings; the same readings were fetched again in
   shorter pieces. No window was repeated.
+- 11:21-11:34, SLM-OS boot 3: complete, as boots 1 and 2 (17 clock checks ok, both
+  `outcheck` PASS, no `[ERROR]` line, windows covered, at most 0.021 s per request
+  outside the requests, text as published).
+- 11:35-12:10, Linux boot 2 of the second set (Ollama first): `oc3_event_cnt` went from
+  0 to 1 in the Ollama/Llama energy run. Void by the rule, the first of at most three;
+  boot 6 (the same order) replaces it, after boot 5. Clocks right, windows covered.
