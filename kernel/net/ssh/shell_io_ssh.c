@@ -36,6 +36,7 @@
 
 #include <wolfssh/ssh.h>
 #include <wolfssh/error.h>
+#include <wolfssh/internal.h>
 
 struct ssh_io_ctx {
     WOLFSSH         *ssh;        /* borrowed — owner is sshd_conn */
@@ -147,6 +148,8 @@ static bool write_can_continue(WOLFSSH *ssh, int rc)
          * the key exchange. Its message is handled only by a receive, and
          * the session's one task is here, not in a read (#1814). Input that
          * arrives meanwhile stays in the channel's buffer for the next read. */
+        ssh->error = WS_SUCCESS;    /* as wolfSSH_stream_read() does: a key
+                                     * exchange fails on an old error */
         rc = wolfSSH_worker(ssh, NULL);
         if (rc == WS_SUCCESS || rc == WS_CHAN_RXD || rc == WS_REKEYING) {
             return true;
