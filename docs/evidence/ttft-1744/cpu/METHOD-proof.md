@@ -56,7 +56,7 @@ Written on 2026-12-24, before either. The proof image 37f9fb1ac doesn't have wha
 in since: the weight pager (#1825; it changes `forward.rs`, `decoder.rs`, `registry.rs` and
 `session.rs`, its own code is off in this build), the wolfCrypt settings (#1809) and, by
 then, #1823. So the CPU path's checks are repeated, not only GPU prompts. The build is
-as before, from the final head; the image's sha256 goes into `LOG.md` before the first boot.
+as before, from the final head; the image's sha256 is written down before the first boot.
 
 Each of the two cold boots, both models:
 
@@ -67,8 +67,25 @@ Each of the two cold boots, both models:
    and `slm stats` shows CPU tokens.
 3. No `[ERROR]` line at boot outside the deploy skill's list, 0 clock changes.
 
-The speed bars are those for B, on the medians of the four runs per prompt over both boots.
-`check_boot.py` holds single runs against them; a FAIL line of a single run is reported,
+**The bars, set on 2026-12-24 before the first of these boots.** The bars for B above were set on
+#1811. Main now has #1823 (eecef182b), so these boots are judged against its first tokens, as
+its evidence and the lead give them (`../program/LOG.md`, boots 5 and 6): 44, 243 to 244 and
+1000 to 1002 ms on Qwen, 48, 177 and 733 to 734 ms on Llama. This change claims a gain at every
+length, so every median over the four runs of both boots must be below main's lowest:
+
+| | 64 / 66 tokens | 512 | 2048 |
+|---|---|---|---|
+| Qwen, at most | 43 ms | 242 ms | 999 ms |
+| Llama, at most | 47 ms | 176 ms | 732 ms |
+
+Expected, derived by subtracting the gain measured against 177729973 and not measured: 36, 234
+and 979 ms; 44, 172 and 722 ms. The decode bars stay (62.29 / 61.54 / 58.64 and 79.67 / 78.83 /
+75.86 tok/s). Main is not booted again: its figures are from other boots of the same board.
+
+The head must not move after these boots, so their captures, the image's sha256 and the results
+are kept outside the PR until it is merged.
+
+`check_boot.py` holds single runs against the bars; a FAIL line of a single run is reported,
 and the first p1 run after a launch was under the decode bar on main too (62.25 on A1).
 Any other failure stops the series and goes to the lead.
 

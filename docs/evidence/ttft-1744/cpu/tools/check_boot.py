@@ -18,7 +18,9 @@ def replies(t):
     return out
 for f in ('start', 'end'):
     ok(re.search(r'mode +fixed, 0 clock changes', read(N, f + '.txt')) is not None, f'clocks fixed, 0 changes ({f})')
-BARS = {'qwen': [(39, 62.29), (243, 61.54), (1020, 58.64)], 'llama': [(47, 79.67), (185, 78.83), (776, 75.86)]}
+# First token: below main with #1823 (METHOD-proof.md, the confirming boots). B1, B2 and B1-checks were held
+# against 39 / 243 / 1020 and 47 / 185 / 776 ms.
+BARS = {'qwen': [(43, 62.29), (242, 61.54), (999, 58.64)], 'llama': [(47, 79.67), (176, 78.83), (732, 75.86)]}
 for m in BARS:
     t = read(N, m + '-bench.txt')
     got = re.findall(r'ttft=(\d+) ms +decode=([\d.]+)', t)

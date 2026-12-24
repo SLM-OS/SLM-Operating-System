@@ -158,6 +158,12 @@ not broken on purpose. A review found that the test's last assertion, that the f
 in the cache, held without the roll-back it seemed to check. It is gone;
 `a_passing_sd_error_ends_the_prompt` checks that.
 
+## 2026-12-24: main with #1823 merged in, before the last boots
+
+Main eecef182b is in the head. No figure with both changes has been measured at this point; the
+bars for the confirming boots are in `METHOD-proof.md`. For the Pi 5 run image A is that main
+commit, and its default thread count there is 2 (`kernel/include/config.h`).
+
 ## Pi 5: not run yet
 
 The Review-2 session reports, from the owner, that the Pi 5 power supplies were swapped on
