@@ -199,19 +199,30 @@ says otherwise (#1520).
   minutes (735 s) after the last packet from the client. A client that is there
   but stops reading (Ctrl-S, or a suspended `ssh`) keeps its session too: the
   command that prints waits and goes on when the client reads again (#1814).
-- **A paused session is closed after 60 s if it blocks other commands.** The
-  commands marked † in [`shell.md`](shell.md#commands), `lua-admin` among them,
-  hold a lock that the † commands of every other session wait for, `kill` and
-  `sshd` included. When such a command has output to print and the client
-  accepts none for 60 s, the server closes the session: the console prints
-  `[WARN] sshd: client took no output for 60 s while its command holds a lock;
-  closing the session`, the command ends, and the waiting command runs. The
-  user of the paused client gets the output that was already sent and then
-  the end of the connection. If the network is lost during such output, the
-  session ends the same way, after about 60 s instead of 12 minutes. A client
-  that is slow but goes on accepting output is not closed, and neither is an
-  idle session at the prompt or a paused command that does not hold the lock,
-  such as `lua` or `slm prompt`.
+- **A paused session is closed after 60 s, but only while another command waits
+  for it.** The commands marked † in [`shell.md`](shell.md#commands),
+  `lua-admin` among them, hold a lock that the † commands of every other session
+  wait for, `kill` and `sshd` included. The server closes a session when its
+  command holds the lock and has output to print, the client has accepted none
+  for 60 s, and another command waits for the lock. A command that starts to
+  wait only after those 60 s ends the paused session at once. The console prints
+  `[WARN] sshd: client took no output for over 60 s and blocks another command;
+  closing the session`, the paused command ends, and the waiting one runs. The
+  user of the paused client gets the output that was already sent and then the
+  end of the connection. The same happens when the network is lost during such
+  output: the session ends after about 60 s if a command waits, and otherwise
+  after about 12 minutes, as above. A paused session for whose lock nobody waits
+  stays open, and so does a paused command without the lock, such as `lua`, an
+  idle session at the prompt, and a client that is slow but goes on accepting
+  output.
+- **A paused `slm prompt` holds up the prompts of other sessions.** Only one
+  prompt runs at a time. When its client stops reading, the prompt goes on until
+  the buffers on the way are full, and then waits for the client without a time
+  limit. Meanwhile `slm prompt` in another session is refused with `a prompt is
+  already running`, and `slm stop` takes effect only when the client reads
+  again. `kill <task>` ends it by force after some seconds; the prompt's memory
+  is then lost until a reboot, and the session's place in the SSH server stays
+  taken (#1802).
 
 ### Turning SSH off, and boot configuration
 
@@ -423,13 +434,13 @@ host-key fingerprint.
 | Test | Suite size | Scope |
 |---|---|---|
 | `kernel/tests/test_rng.c` | 19 cases | RNG init / source dispatch / jitter pool / injection / chi-squared self-test; boot entropy class (all-zero and short seeds jitter-only, the 32 B threshold, TRNG failure demotion), the refusal lines and the forced jitter-only class (#1648) |
-| `kernel/tests/test_sshd.c` | 18 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; with the shell command lock held it gives up on a client that takes no output, and only then (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
+| `kernel/tests/test_sshd.c` | 19 cases | Listener + ring buffer round-trip + a session counts as closed once its peer is gone, and a writer that waits for the send buffer, the channel window or a key exchange ends then, but keeps waiting for a live client; it gives up on a client that takes no output only while another command waits for the shell lock that it holds (#1695, #1814) + pre-auth deadline predicate via the test hooks in `sshd_test.h`; `sshd fingerprint`, `sshd status` and `adduser` output reaches the invoking session, not the UART (#1355) |
 | `kernel/tests/test_host_key.c` | 9 cases | Generate / persist / load / fingerprint round-trip via the actual VFS mount; on a forced jitter-only boot no key is generated (`HOST_KEY_E_ENTROPY`), an existing one still loads and regenerate is refused, and a class demoted between generation and save persists nothing (#1648) |
 | `kernel/tests/test_passwd.c` | 10 cases | scrypt round-trip + length-bound regressions + bootstrap-gate behaviour |
 | `kernel/tests/test_wolf_heap.c` | 11 cases | wolfssl heap alloc / free / realloc paths + magic-stamp violation + double-free regression |
 | `kernel/tests/test_sshd_autostart.c` | 17 cases | `/mnt/files/etc/sshd.conf` parser internals (decimal / bool / line tokeniser) via `sshd_autostart_test.h`; `sshd_start` and an enabled autostart refused on a forced jitter-only boot (#1648) |
 
-84 cases. They are built only with `NET_SSHD=ON`: run them with
+85 cases. They are built only with `NET_SSHD=ON`: run them with
 `bash -lc 'make test NET_SSHD=ON'` (the Makefile forwards `NET_SSHD` to
 CMake; the suite takes longer than the default one, since real scrypt is slow under
 TCG, and has the same 600 s limit). CI's `qemu-test-NET_SSHD=ON` job runs them on every PR to main and

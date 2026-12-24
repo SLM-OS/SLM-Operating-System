@@ -50,7 +50,7 @@ runs it or another mutating shell command. The lock is released while a script
 waits in `slm.read_line()` or at the REPL prompt. Another session can change
 global state during that wait, so a script must look up models, tasks and
 other global state again after a prompt. An SSH client that accepts no output
-for 60 s while `lua-admin` prints loses its session, so that other sessions get
+for 60 s while `lua-admin` prints loses its session if another command waits for
 the lock ([`ssh.md`](ssh.md)).
 
 The split is not an authentication boundary: any shell session, including an
