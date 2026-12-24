@@ -360,6 +360,42 @@ Checks: `make test-mm-pf-emu` runs the kernels lane by lane on the host with 28
 mutants that must fail. Evidence and the runs' plans, written before them:
 `docs/evidence/ttft-1744/kernels/`.
 
+### The CPU before the first step (#1744)
+
+The first token's time starts before tokenizing. Two parts of it ran on the CPU while
+the GPU waited; both are gone or small now. Measured inside one boot of a diagnostic
+image on jetson-nano-2, 2026-12-23, `clocks fixed`, `--ctx 4096`, ms:
+
+| | Qwen before (profile) | Qwen now | Llama now |
+|---|---|---|---|
+| Tokenizing 512 tokens | 4.27 | 0.41 | 0.34 |
+| Tokenizing 2048 tokens | 16.21 | 1.29 | 0.98 |
+| From the tokens to the first step | 7.89 | 0.002 | 0.002 |
+
+- **The CPU path's scratch.** Every prompt made the buffers of the CPU path, also a prompt
+  on the GPU program, which never reads them. On that boot making them took 7.0 ms on Qwen
+  and 3.7 ms on Llama, 96 to 97 % of it for the RoPE table of `--ctx` positions. A session
+  on the program makes them only when a step fails and the CPU takes over
+  (`fall_back_to_cpu`), together with the CPU's KV cache. If the heap has no room at that
+  moment the prompt ends with `stop=no-logits`, as it did without room for the KV cache.
+  About 0.9 ms of the 7.89 ms is not explained by the scratch.
+- **The tokenizer.** Merging works on token ids with flat tables instead of byte strings in
+  ordered maps ([`slm-integration.md`](slm-integration.md#inference-runtime-stack)). The ids
+  are the same.
+
+First token, ms, medians of two cold boots each on jetson-nano-2 (2026-12-24, `clocks
+fixed`), main 177729973 against this change:
+
+| | 64 / 66 tokens | 512 | 2048 |
+|---|---|---|---|
+| Qwen | 45 to 37 | 251 to 241 | 1035 to 1013 |
+| Llama | 50 to 46 | 188 to 183 | 781.5 to 770 |
+
+Decode stayed within -0.10 to +0.16 % of main's. The fallback was seen on the board after a
+failed decode step; a failure in the first prompt step is covered by host tests only.
+Where the timer starts and ends has not changed. Evidence and plans:
+`docs/evidence/ttft-1744/cpu/`.
+
 ### Prefill matmuls with 16 rows per tile (#1166)
 
 Since #1744 these run only with an operator library without the `_pf*` kernels;

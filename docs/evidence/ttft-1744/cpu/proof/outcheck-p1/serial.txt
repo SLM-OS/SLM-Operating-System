@@ -1,0 +1,22 @@
+Serial console during telnet.txt, 2026-12-24, diagnostic image 11a89331c (labctl serial_capture; [INFO] lines left out)
+
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[p1] gpu batch: pick 40 margin 0.17816; logit[40]=25.38571 logit[10267]=25.20754 gap 0.17816
+[p1] gpu single: pick 40 margin 0.17186; logit[40]=25.37816 logit[10267]=25.20630 gap 0.17186
+[p1] cpu: pick 10267 margin 0.04881; logit[40]=25.33365 logit[10267]=25.38247 gap -0.04881
+[p1] gpu batch vs cpu: max|d|=0.5268 rms(d)=0.0827 cos=0.999858
+[p1] gpu single vs cpu: max|d|=0.5160 rms(d)=0.0820 cos=0.999860
+[slm] outcheck GPU program: [40 4265 387 6380 311 10552 1268 4200 5044 4375 323 1268 433 6276 459 10565] "I'd be happy to explain how virtual memory works and how it allows an operating"
+[slm] outcheck CPU path   : [10267 596 30963 1139 279 3649 315 1268 4200 5044 4375 323 1268 433 6276 459] "Let's dive into the details of how virtual memory works and how it allows an"
+[slm] outcheck CPU top-2 margins (milli): 48 1705 2444 8645 633 307 5416 1385 5528 10687 2270 1164 136 2119 440 1975
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.5160 at 480 rms(d)=0.0820 rms(cpu)=4.8482 cos=0.999860 (n=128256)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[p1] gpu batch: pick 33026 margin 3.10377; logit[33026]=24.07887 logit[33026]=24.07887 gap 0.00000
+[p1] gpu single: pick 33026 margin 3.10478; logit[33026]=24.07426 logit[33026]=24.07426 gap 0.00000
+[p1] cpu: pick 33026 margin 3.07119; logit[33026]=24.14276 logit[33026]=24.14276 gap 0.00000
+[p1] gpu batch vs cpu: max|d|=0.3797 rms(d)=0.0861 cos=0.999611
+[p1] gpu single vs cpu: max|d|=0.3781 rms(d)=0.0843 cos=0.999626
+[slm] outcheck GPU program: [33026 4938 374 264 4938 6240 14762 429 6147 458 10350 1849 311 2968 1449 1882] "Virtual memory is a memory management technique that allows an operating system to give every process"
+[slm] outcheck CPU path   : [33026 4938 374 264 4938 6240 14762 429 6147 458 10350 1849 311 2968 1449 1882] "Virtual memory is a memory management technique that allows an operating system to give every process"
+[slm] outcheck CPU top-2 margins (milli): 3071 3113 2828 3101 495 5412 2620 350 3089 4529 8177 11252 5113 1946 1550 4620
+[slm] outcheck first-step logits GPU vs CPU: max|d|=0.3781 at 45457 rms(d)=0.0843 rms(cpu)=3.0800 cos=0.999626 (n=151936)

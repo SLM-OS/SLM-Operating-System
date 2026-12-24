@@ -751,6 +751,15 @@ fn parse_gguf_for_registry(
             }
             return LoadError::InvalidFormat;
         }
+        if e == TokenizerError::OutOfMemory {
+            // SAFETY: as above, NUL-terminated strings.
+            unsafe {
+                kernel_ffi::uart_puts(b"[slm] \0".as_ptr());
+                kernel_ffi::uart_puts(tag.as_ptr() as *const u8);
+                kernel_ffi::uart_puts(b": not enough memory for the tokenizer\n\0".as_ptr());
+            }
+            return LoadError::AllocFailed;
+        }
         // SAFETY: same as the vocab_size_of error block above.
         unsafe {
             kernel_ffi::uart_puts(b"[slm] \0".as_ptr());

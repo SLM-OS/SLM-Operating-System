@@ -237,6 +237,7 @@ pub fn run_prompt(
     };
 
     // Everything the prompt needs from the heap, before it changes anything.
+    // What the CPU path needs after a failed GPU step comes only then.
     let fits = session.kv.len.saturating_add(prompt_ids.len()) <= session.max_ctx;
     let mut buffers = None;
     if fits {
@@ -282,7 +283,7 @@ pub fn run_prompt(
         let want_logits = i + batch == prompt_ids.len();
         if !step(session, tokens, true, want_logits, &mut scratch, &mut last_logits, cfg) {
             // After a GPU failure: a stop during the CPU replay, or no
-            // memory for the CPU's cache.
+            // memory for the CPU path's buffers.
             let why = if session.stop_requested() { StopReason::Stopped } else { StopReason::NoLogits };
             return Some(finish(session, i as u32, 0, 0, 0, why));
         }
@@ -376,22 +377,40 @@ pub fn run_prompt(
 // Internals
 // ---------------------------------------------------------------------------
 
-/// The forward-pass scratch and the logit buffer (capacity for the
+/// The CPU path's scratch and the logit buffer (capacity for the
 /// vocabulary, empty), allocated once per prompt and reused for every token:
 /// refilling the logits is a memcpy, and the sampler mutates them in place.
 /// Also the session's own buffers that may be missing: the sampler's, and
 /// the KV cache if a GPU failure left it without one. `None` if the heap
 /// can't hold them all.
-fn prompt_buffers(session: &mut Session) -> Option<(ForwardScratch, Vec<f32>)> {
+///
+/// A session on the GPU program gets no scratch: on a Jetson it takes 7.0 ms
+/// to make for Qwen2.5-1.5B at `--ctx 4096`, nearly all for the RoPE table,
+/// and only a failed GPU step needs it ([`fall_back_to_cpu`], #1744).
+fn prompt_buffers(session: &mut Session) -> Option<(Option<ForwardScratch>, Vec<f32>)> {
     let vocab = session.vocab_size as usize;
-    if session.gpu.is_none() {
-        session.kv.ensure_storage()?;
-    }
     session.sampler_state.prepare(&session.sampler_cfg, vocab)?;
-    let scratch = ForwardScratch::new(&session.arch, session.max_ctx, vocab, session.rope_factors.as_deref())?;
+    let mut scratch = None;
+    if session.gpu.is_none() {
+        cpu_buffers(session, &mut scratch)?;
+    }
     let mut logits = Vec::new();
     logits.try_reserve_exact(vocab).ok()?;
     Some((scratch, logits))
+}
+
+/// What the CPU path needs from the heap: the session's KV cache, if it has
+/// none, and a new `scratch`. `None`, with `scratch` as it was, if the heap
+/// can't hold them (#1698).
+fn cpu_buffers(session: &mut Session, scratch: &mut Option<ForwardScratch>) -> Option<()> {
+    session.kv.ensure_storage()?;
+    *scratch = Some(ForwardScratch::new(
+        &session.arch,
+        session.max_ctx,
+        session.vocab_size as usize,
+        session.rope_factors.as_deref(),
+    )?);
+    Some(())
 }
 
 /// Record how a prompt ended and put the session back in a reusable state.
@@ -559,13 +578,15 @@ fn emit_token(
 /// step's; the CPU path computes them all the same.
 ///
 /// False when `tokens` were not fed: a stop ended the step, or the program
-/// failed and there is no memory for the CPU's KV cache.
+/// failed and there is no memory for the CPU path's buffers.
+///
+/// `scratch` is `None` while the session runs on a GPU program.
 fn step(
     session: &mut Session,
     tokens: &[u32],
     prefill: bool,
     want_logits: bool,
-    scratch: &mut ForwardScratch,
+    scratch: &mut Option<ForwardScratch>,
     out: &mut Vec<f32>,
     cfg: &DecodeConfig,
 ) -> bool {
@@ -578,12 +599,12 @@ fn step(
     } else {
         run_on_cpu(session, tokens, scratch, out);
     }
-    let no_cache = session.gpu.is_none() && !session.kv.has_storage();
+    let no_room = session.gpu.is_none() && (scratch.is_none() || !session.kv.has_storage());
     // A page that can't be read ends the prompt: the next token could work
     // again, with this one missing before it.
     #[cfg(feature = "weight_pager")]
-    let no_cache = no_cache || (crate::slm::pager::active() && !script::armed());
-    !(out.is_empty() && (session.stop_requested() || no_cache))
+    let no_room = no_room || (crate::slm::pager::active() && !script::armed());
+    !(out.is_empty() && (session.stop_requested() || no_room))
 }
 
 /// `GpuProgram::run`, or `run_no_logits` with `out` emptied.
@@ -610,7 +631,7 @@ fn step_on_gpu(
     session: &mut Session,
     tokens: &[u32],
     want_logits: bool,
-    scratch: &mut ForwardScratch,
+    scratch: &mut Option<ForwardScratch>,
     out: &mut Vec<f32>,
     cfg: &DecodeConfig,
 ) -> bool {
@@ -709,7 +730,12 @@ fn resume_on_gpu(
     true
 }
 
-fn run_on_cpu(session: &mut Session, tokens: &[u32], scratch: &mut ForwardScratch, out: &mut Vec<f32>) {
+/// Every way here made the scratch first; without one there is no output.
+fn run_on_cpu(session: &mut Session, tokens: &[u32], scratch: &mut Option<ForwardScratch>, out: &mut Vec<f32>) {
+    let Some(scratch) = scratch.as_mut() else {
+        out.clear();
+        return;
+    };
     for &t in tokens {
         session.cpu_tokens = session.cpu_tokens.saturating_add(1);
         forward_step_via_registry(session, t, scratch, out);
@@ -725,13 +751,14 @@ fn run_on_cpu(session: &mut Session, tokens: &[u32], scratch: &mut ForwardScratc
 /// tokens and yields after each one. A stopped replay leaves the KV cache
 /// empty, since a half-rebuilt one doesn't match the conversation, and
 /// returns false with `out` empty: the next prompt starts a fresh one.
-/// So does a heap without room for the CPU's KV cache (#1698), which the
-/// next prompt tries to allocate again.
+/// So does a heap without room for the CPU's KV cache or `scratch`, which
+/// are both made here (#1698, #1744) and which the next prompt tries to
+/// allocate again.
 fn fall_back_to_cpu(
     session: &mut Session,
     why: &'static str,
     history: &[u32],
-    scratch: &mut ForwardScratch,
+    scratch: &mut Option<ForwardScratch>,
     out: &mut Vec<f32>,
     cfg: &DecodeConfig,
 ) -> bool {
@@ -740,9 +767,9 @@ fn fall_back_to_cpu(
     session.telemetry.set_path(ForwardPath::Cpu.code());
     session.telemetry.set_plan(None, session.arch.block_count);
     session.kv.clear();
-    let have_cache = session.kv.ensure_storage().is_some();
+    let have_room = cpu_buffers(session, scratch).is_some();
     let mut line = alloc::string::String::new();
-    let _ = if have_cache {
+    let _ = if have_room {
         core::fmt::Write::write_fmt(
             &mut line,
             format_args!(
@@ -754,13 +781,13 @@ fn fall_back_to_cpu(
         core::fmt::Write::write_fmt(
             &mut line,
             format_args!(
-                "[slm] GPU program failed ({why}) and there is no memory for the CPU's KV cache; \
+                "[slm] GPU program failed ({why}) and there is no memory for the CPU's KV cache and buffers; \
                  the conversation starts again from empty\n\0"
             ),
         )
     };
     crate::kernel_ffi::print(line.as_bytes());
-    if !have_cache {
+    if !have_room {
         session.pending_token = None;
         out.clear();
         return false;
@@ -1382,8 +1409,7 @@ pub(crate) mod tests {
         cfg.poll_stop = Some(poll);
 
         let mut s = fresh_session();
-        let mut scratch =
-            ForwardScratch::new(&s.arch, s.max_ctx, s.vocab_size as usize, s.rope_factors.as_deref()).unwrap();
+        let mut scratch = None;
         let mut out: Vec<f32> = Vec::new();
         POLL_AT_CALL.store(4, Ordering::SeqCst);
         let done = fall_back_to_cpu(&mut s, "test", &history, &mut scratch, &mut out, &cfg);

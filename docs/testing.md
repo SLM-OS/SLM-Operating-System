@@ -316,6 +316,13 @@ token name (Qwen's `<tool_call>`), which llama.cpp matches as one token and
 SLM-OS splits
 ([#1501](https://github.com/SLM-OS/SLM-Operating-System/issues/1501)).
 
+`runtime/src/slm/tokenizer_diff.rs` compares the encoder with the one main had
+before #1744 (kept as test code): the corpus, seeded random and adversarial
+UTF-8, long words, and 400 small random vocabularies; and it encodes 1 MiB
+without a break to catch a quadratic step. The Llama 3 part is in
+`make test-tokenizer-corpus` too. Its `report` test, ignored, prints times and
+table sizes of both.
+
 Every `make test`, on every platform, also runs the cheap host unit tests
 (`make host-unit-tests`, #1470). They need only the host compiler (and
 clang-tidy for the brace checker's tests), use synthetic inputs, and are

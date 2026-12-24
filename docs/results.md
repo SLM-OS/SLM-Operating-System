@@ -136,6 +136,16 @@ come from two cold boots of SLM-OS alone, not from the five-boot comparison belo
 before anything is claimed against llama.cpp or Ollama
 ([measurements](design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)).
 
+**Also newer, measured apart (2026-12-24).** Less CPU work before the first prompt step
+(#1744 too) was measured against main 177729973, which has the 256-token steps but
+still computes the unread part of the last layer. It brought the first token from
+45, 251 and 1035 ms to 37, 241 and 1013 ms on Qwen, and from 50, 188 and 782 ms to 46,
+183 and 770 ms on Llama. These are medians of two cold boots per side, in the order main,
+change, change, main, with SLM-OS alone. They don't include the last-layer change above,
+and the figures above don't include this one. They are not part of the
+five-boot comparison either and say nothing about llama.cpp or Ollama
+([measurements](design/slm-gpu-program.md#the-cpu-before-the-first-step-1744)).
+
 Time to first token (TTFT), ms. Lower is better; bold marks the best of the
 three runtimes:
 
