@@ -97,9 +97,9 @@ command (`kernel/src/slm_shell.c`) is the main user of these functions.
 
 | Function | Behavior |
 |---|---|
-| `int32_t rust_slm_session_open(model, max_ctx, sampler_kind, temperature, top_k, top_p, seed)` | Open a session (at most 4, `SLM_MAX_SESSIONS`). Takes two `float` arguments by value. |
-| `int32_t rust_slm_session_configure(session, gpu_mode, threads)` | Apply `--gpu` and `--threads`. `SLM_GPU_ON` fails with `SLM_ERR_GPU_PROGRAM` when no GPU program can be built. `threads` (1 to 64) is the number of CPUs a step on the CPU path may use. |
-| `int32_t rust_slm_prompt(session, prompt, len, max_new, cb, user)` | Run one prompt as a user turn in the chat template. `cb` gets each token. |
+| `int32_t rust_slm_session_open(model, max_ctx, sampler_kind, temperature, top_k, top_p, seed)` | Open a session (at most 4, `SLM_MAX_SESSIONS`). -1 on error, a KV cache that doesn't fit the Rust heap included. Takes two `float` arguments by value. |
+| `int32_t rust_slm_session_configure(session, gpu_mode, threads)` | Apply `--gpu` and `--threads`. `SLM_GPU_ON` fails with `SLM_ERR_GPU_PROGRAM` when no GPU program can be built. -1 on a bad argument, or when a session leaves the GPU program and the CPU's KV cache doesn't fit; it then keeps the program. `threads` (1 to 64) is the number of CPUs a step on the CPU path may use. |
+| `int32_t rust_slm_prompt(session, prompt, len, max_new, cb, user)` | Run one prompt as a user turn in the chat template. `cb` gets each token. -1 on error, no memory for the prompt's buffers included. |
 | `int32_t rust_slm_prompt_ex(...)` | Adds flags (`SLM_PROMPT_RAW` skips the template) and a stop-poll callback. |
 | `int32_t rust_slm_stop(session)` | Ask a running prompt to stop before its next forward step. |
 | `int32_t rust_slm_session_reset(session)`, `rust_slm_session_close` | Clear the KV cache and counters; release the slot. |
@@ -127,6 +127,8 @@ command (`kernel/src/slm_shell.c`) is the main user of these functions.
 | `rust_slm_backend_count(op, outcome)`, `_last`, `_last_rc`, `_reset` | Which backend each per-op call used (`slm gpu ops`, #1349). Lock-free. |
 | `rust_slm_gpu_opcheck`, `rust_slm_gpu_actdiff`, `rust_slm_gpu_smoke`, `rust_slm_gpu_golden`, `rust_slm_output_check` | Compare the GPU with a CPU or recorded reference. |
 | `rust_slm_trace_ctl`, `rust_slm_trace_counts`, `rust_slm_trace_copy` | Memory-access recorder (`slm trace`). |
+| `rust_slm_pager_ctl(op, weight_mb, sd_seqs, verify_all, why, why_len)` | `WEIGHT_PAGER=ON` only: weight pager on, off or reset (`slm pager`, #1534). -1 with the reason in `why`. |
+| `rust_slm_pager_stats(RustSlmPagerStats *)`, `rust_slm_pager_model(slot, len, seq)` | `WEIGHT_PAGER=ON` only: the pager's counters, lock-free but for the pool's own lock; a loaded model's file length and load number. |
 
 In the other direction, the runtime builds its GPU programs through the
 `slm_prog_*` functions in `kernel/include/slm_prog.h`

@@ -1,5 +1,5 @@
 2026-12-07T07:42:30Z
-[slm-xload] /home/john/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
+[slm-xload] ~/models/SmolLM2-135M-Instruct.Q4_K_M.gguf -> 192.168.4.97:2323 as 'smol' (105454144 bytes)
 [slm-xload] kernel: SLM-XLOAD ready name=smol total=105454144
   4980736/105454144 (4.7%) | 0.95 MB/s | ETA 101s
   10223616/105454144 (9.7%) | 0.97 MB/s | ETA 93s

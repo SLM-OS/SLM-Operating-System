@@ -1,0 +1,1 @@
+U1-CB: after the measurement a mistyped power_cycle token was refused; board stayed in SLM-OS about 2.5 min longer, then the normal sequence

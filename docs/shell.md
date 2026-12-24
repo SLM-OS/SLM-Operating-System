@@ -389,6 +389,8 @@ syntax.
 | `slm threads [reset \| wait spin\|wfe]` | What the CPU workers behind `--threads` did since the boot or the last reset: steps, shared loops, time working and waiting per CPU. `wait` picks how a worker waits between two loops (#1170) |
 | `slm outcheck <handle>` | Compare 16 greedy tokens from the GPU with the CPU path |
 | `slm trace ...` | Record a per-operator trace |
+| `slm pager on <MB> [ram \| sd <dir> \| sd <slot>=<path> ...] [--verify-all]` | `WEIGHT_PAGER=ON` images only: page the weights of CPU prompts through a weight pool of `<MB>` (even, 4 to 1024), filled from the loaded model (`ram`, the default) or the SD card. `<dir>` holds `<model name>.gguf` for every loaded model, with the names of `slm list`; `<slot>=<path>` names each file. Paths are on the boot FAT partition (`0:/slmstore/models`). See [`eviction.md`](eviction.md#slm-weight-pager-1534) |
+| `slm pager off \| stats \| reset` | Back to the loaded model and the old pool size; print the counters on one line (also during a prompt); empty the pool and zero the counters. A failure prints `slm pager: error: <reason>` |
 | `slm runner start\|stop\|status`, `slm ask "<text>"` | Keep a model in a component and send it prompts |
 
 `slm` takes the shell lock only for the verbs that need it, so `slm stop` works
@@ -763,7 +765,8 @@ A plain `nc` client shows the 12 negotiation bytes as garbage and then works.
 
 A command whose table entry has `mutates = true` (marked † above) runs under one
 priority-inheriting mutex, so two sessions cannot change global state at the
-same time. Other commands do not wait for it.
+same time. Other commands do not wait for it: two sessions can run `write`,
+`append`, `put` or `xput` at once, each with a buffer of its own (#1703).
 
 The lock is released while a command waits for input (`slm stream`, `slm xload`,
 `slm.read_line()` under `lua-admin`), so another session's command can run
@@ -810,4 +813,4 @@ the current session through its `struct shell_io`.
 
 ---
 
-*Last updated: 15 December 2026*
+*Last updated: 23 December 2026*

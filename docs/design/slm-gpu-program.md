@@ -49,7 +49,8 @@ matches the CPU path (`slm outcheck`, 16 of 16 tokens on three boots). SmolLM2-1
   cbufs, the pushbuffer, semaphores and the step page are volatile. One L2
   evict per step makes the logits visible to the CPU.
 - The session arena holds activations, the KV cache, QMDs, cbufs and
-  pushbuffers: 19 MB at `--ctx 512`, 118 MB at `--ctx 4096`.
+  pushbuffers: 132 MB at `--ctx 4096` for Qwen2.5-1.5B and 147 MB for
+  Llama-3.2-1B (118 and 133 with the 64-row steps before #1744).
 - For Qwen2.5-1.5B the program has 423 launches and 310 barriers. A step is
   one GPFIFO entry. Barriers and the drains are described below.
 - The embedding lookup runs on the GPU. KV append needs no op: the K and V
@@ -61,14 +62,27 @@ matches the CPU path (`slm outcheck`, 16 of 16 tokens on three boots). SmolLM2-1
 
 ### Prompt steps without logits (#1166)
 
-A prompt goes in as steps of up to 64 rows, and only the last step's logits
-are sampled from. The final RMSNorm and the LM head took 3.6 ms of a step on
+A prompt goes in as steps of up to 256 rows (64 before #1744), and only the last
+step's logits are sampled from. The final RMSNorm and the LM head took 3.6 ms of a step on
 Qwen2.5-1.5B and 4.6 ms on Llama-3.2-1B, so the other steps leave them out.
+Since #1744 they also leave out nearly all of the last layer: nothing but the final
+norm reads its output, and later tokens only need its K and V.
 
 - The prefill program has two pushbuffers over the same QMDs and cbufs: the
-  whole one, and one cut before the final norm (`Plan::logits_from`,
+  whole one, and one cut right after the last launch that writes the KV cache
+  (`Plan::logits_from`, found from the plan's writes by `after_last_cache_write`;
   `slm_prog_cut`, `ga10b_prog_cut`). A step picks one by its GPFIFO entry. The
   whole pushbuffer holds the same commands as without a cut.
+- **The last layer of a prefill plan** runs its norm, K, V and RoPE on K for every
+  row, then the cut, then Q, attention and the feed-forward part for the last row
+  alone. Only that row's logits are read, so the other rows' output of the layer has
+  no reader. The one-row launches use the kernels of a decode step. They read x, its
+  norm and the token's position at the batch's last row (`Ref::DataLastRow`,
+  `Ref::StepLastRow`) and write row 0 of the other buffers. Q moves behind the cache
+  writes, which it shares nothing with but its input. This costs the prefill plan one
+  barrier more than the decode plan, whose order did not change.
+- The last row's result can differ in rounding from a step that runs the layer on
+  all rows, because the one-row matmuls add up in another order.
 - The decoder asks for logits on the prompt's last step and on every decode
   step. `slm golden`, `slm gpu golden` and `slm outcheck` ask for them wherever
   they compare. The replay after a channel recovery only fills the KV cache, so
@@ -88,7 +102,10 @@ Three checks keep an older step's logits from being used:
    into `logits[0]`. If it is still there afterwards, the step fails with "GPU
    step wrote no logits" and the session replays on the CPU.
 
-Host tests: `only_the_last_prompt_batch_makes_logits`,
+Host tests: `the_cut_is_right_after_the_last_cache_write` (a cut one launch earlier or
+later fails it, for 1 to 28 layers), `the_last_layer_runs_on_the_last_row`,
+`split_prompts_give_the_same_logits` (bit for bit in the software GPU, also with one
+layer), `only_the_last_prompt_batch_makes_logits`,
 `run_no_logits_fills_the_cache_as_run_does`, `stale_logits_are_refused`,
 `a_step_without_logits_empties_the_buffer`,
 `a_failed_step_without_logits_changes_nothing` and
@@ -130,6 +147,31 @@ leaves 2.4 to 3.6 ms for the norm and head, 1 to 2 ms less than the 4.6. No
 measurement explains that difference. A comparison at equal positions (one
 more prompt, of 536 tokens) was prepared but not run.
 
+**Measured for the last layer (#1744)** on jetson-nano-2, 2026-12-23: two cold
+power-on boots of `43983cbfa` against #1811, which has the same kernels and the whole
+last layer in every step. First token in ms; decode did not change (within 0.2 %):
+
+| Model | Prompt tokens | Before | Predicted | Measured |
+|---|---|---|---|---|
+| Qwen2.5-1.5B | 64 | 45 | 44 | 44 |
+| Qwen2.5-1.5B | 512 | 252 | 244 | 244 |
+| Qwen2.5-1.5B | 2048 | 1033 to 1038 | 998 | 999, 1002 |
+| Llama-3.2-1B | 66 | 50 | 48 | 48 |
+| Llama-3.2-1B | 512 | 188 | 177 | 177 |
+| Llama-3.2-1B | 2048 | 781 | 733 | 734 |
+
+None of 51 prompt lengths became slower, and the 30 texts compared are the same. Two
+more boots after merging main (`ae976d795`) gave the same times to 2 ms. Of
+Llama's 48 ms at 66 tokens, about 42 are kernels over 66 rows, 3 the LM head and the
+last row, and 3.8 the CPU path's buffers, which are filled before the first step
+whether or not they are used. The matmuls compute whole groups of 64 rows, so 66 rows
+cost nearly what 128 do ([log and what could still be
+saved](../evidence/ttft-1744/program/LOG.md#where-llamas-48-ms-at-66-tokens-go)).
+
+Setting the QMD's shared memory fields on every prompt launch was measured on the same
+day and gained nothing (at most 0.3 %, limit 0.5 %), so `write_sm_config` still sets
+them only where a kernel needs them.
+
 ### Barriers and drains
 
 A barrier is a pushbuffer immediate between two launches that depend on each
@@ -163,11 +205,11 @@ data on its own (the "lean QMD" option); `slm gpu opts <wfi-flush|flush|wfi>
 
 ### Kernel selection
 
-| Op | Decode (1 row) | Prefill, up to 8 rows | Prefill, 9 to 64 rows |
+| Op | Decode (1 row) | Prefill, 2 to 8 rows | Prefill, 9 to 256 rows |
 |---|---|---|---|
-| Q6_K matmul, N above 256 | `_b1`; with N of 1024 and more: `_b1s` | `_b8` | `_bs16` (x in shared memory, grid ceil(N/(16 nw)), block 32 x nw, nw = ceil(N/256) within 4 to 8) |
-| Q4_K matmul, N above 256 | `_b1` | `_b8` | `_ahead` (x and weights in shared memory, grid ceil(N/128), block 32x8); `_bs` if the weights are not 16-byte aligned |
-| Q4_K / Q6_K matmul, N up to 256 | `_b1` | `_b8` | `_b8` split per x tile of 8 rows (grid y = ceil(B/8)) |
+| Q4_K / Q6_K matmul, N above 2048 | `_b1`; Q6_K: `_b1s` | `_b8` | `_pf8` or `_pf16` ([below](#matmuls-for-steps-of-up-to-256-rows-1744)) |
+| Q4_K / Q6_K matmul, N up to 2048 | `_b1`; Q6_K with N of 1024 and more: `_b1s` | `_pf8` | `_pf8` or `_pf16` |
+| Q4_K matmul, weights not 16-byte aligned, or Q6_K at an odd address (steps stay at 64 rows) | as above | `_b8` | N above 256: `_bs` (Q4_K), `_bs16` (Q6_K); smaller N: `_b8` split per x tile of 8 rows |
 | RMSNorm | `_w8` (block 32x8) | `_w8` | `_w8` |
 | GQA, head dim 128, whole groups | `slm_gqa_hmma_dec` | `_hmma_dec` to 2 rows, then `_hmma_pf` | `slm_gqa_hmma_pf` |
 | GQA, head dim 64, whole groups (#1488) | `slm_gqa_hmma_dec_hd64` | `_hmma_dec_hd64` to 2 rows, then `_hmma_pf_hd64` | `slm_gqa_hmma_pf_hd64` |
@@ -191,10 +233,174 @@ the kernels they replace, with three mutants that must fail.
 
 x must be 16-byte aligned. Shaders come from `make oplib-shaders` with host
 CUDA 12.0. When the operator library in use is older than a kernel in this
-table, the program takes that kernel's predecessor (`slm_gqa_w8`, `_b1`, `_bs`) and
+table, the program takes that kernel's predecessor (`slm_gqa_w8`, `_b1`,
+`_ahead` and `_bs16` for `_pf*`, `_bs`) and
 prints one line per session for each kind (`older_sass` in `kernel/gpu/slm_prog.c`).
+Without the `_pf*` kernels a step stays at 64 rows (`slm_prog_max_batch`).
+
+### Matmuls for steps of up to 256 rows (#1744)
+
+The matmuls of the next section read every weight again for each 64 rows of x.
+`scripts/cuda/slm/slm_mm_pf.cu` holds four kernels that read them once for up to
+64 rows (`_pf8`) or 128 (`_pf16`) per CTA, each for Q4_K and Q6_K, and are cheaper
+per row as well: Q4_K scales are multiplied into the weights before the tensor
+core instruction, and Q6_K needs no sum of x. The file's header has the details.
+
+| Kernel | Registers | Shared memory per CTA | SM_CONFIG min/target/max |
+|---|---|---|---|
+| `slm_mm_q4k_hmma_pf8` | 106 | 44 KB | 17/34/42 |
+| `slm_mm_q4k_hmma_pf16` | 167 | 68 KB | 26/42/42 |
+| `slm_mm_q6k_hmma_pf8` | 104 | 64 KB | 17/34/42 |
+| `slm_mm_q6k_hmma_pf16` | 136 | 78 KB | 26/42/42 |
+
+**Launch.** Grid x counts the groups of 64 or 128 x rows, grid y the groups of
+16 nw weight rows, so CTAs that read the same weights start next to each other.
+`_pf16` runs 6 warps and is taken when more than 64 rows are in the last group of
+128 and N is above 512. Otherwise `_pf8` runs with 8 warps for N above 2048 and
+4 to 8 below. From 2 to 8 rows `_b8` stays the faster one for N of 8192 and 8960.
+
+**Step size.** `SLM_PROG_PROMPT_ROWS` is 256. Under JetPack the matmuls take
+28.2 ms per 64 rows at 256 rows and 27.4 at 512 on Qwen2.5-1.5B (43.6 before), so
+512 rows would save another 3 % at twice the extra arena and twice the wait for
+the other GPU consumers. This is a choice, not a limit.
+
+**Short remainders.** Kernels that take x in groups pay for a full group when few
+rows are left. `prompt_step_rows` (`gpu_program.rs`) therefore cuts 65 rows at 64,
+and 129 to 193 at 128. No measured length is more than 1.7 ms from its best cut.
+
+**Other consumers of the channel.** While a step is in flight the scheduler and
+eviction dispatches take their CPU fallback at once; MNIST waits for the step to end,
+with its caller's interrupt state restored, so a caller that comes with interrupts
+masked spins masked for that long. On Qwen the longest step takes, in ms:
+
+| | 64 rows, before #1744 | 256 rows |
+|---|---|---|
+| At position 0 (measured) | 46 | 120 |
+| Mean over a prompt of 2048 tokens (measured) | 48 | 128 |
+| Last step of that prompt (derived: linear in the position, plus the LM head) | about 53 | about 138 |
+
+These are from before the last layer was cut, which shortened them: 117 ms at position 0
+and 122 ms on average, both measured.
+
+With `nvgpu cold race` beside prompts of 2048 tokens, the slowest round took 136 ms;
+all 1600 results were right. The 5 s step deadline is far off. The cost to the other
+users is tracked in
+[#1815](https://github.com/SLM-OS/SLM-Operating-System/issues/1815).
+
+**Stopping a prompt.** A stop is looked at between steps (`decoder.rs`), so it waits up
+to one step: the same times.
+
+**Memory at a small context.** A step never has more rows than `--ctx`, so the arena
+has room for the smaller of 256 and that (host test
+`a_small_context_gets_a_small_batch`). On jetson-nano-2 the arena is 10 MB at `--ctx 100`
+for both models, against 132 MB (Qwen) and 147 MB (Llama) at 4096, and prompts that fill
+a context of 100 or 65 give the same first tokens as at 4096
+(`docs/evidence/ttft-1744/program/LOG.md`, boot 7).
+
+**Time to first token** on jetson-nano-2, 2026-12-23, `clocks fixed`, ms. Before:
+`4eb0b1e38`, one cold boot. After: `3f480a999`, two cold boots, which agreed to
+3 ms at 2048 tokens and to 1 ms elsewhere. Two more boots after merging main
+(`3ec050bf3`) gave the same times to 5 ms and 1 ms:
+
+| Model | Prompt tokens | Before | After |
+|---|---|---|---|
+| Qwen2.5-1.5B | 64 | 54 | 45 |
+| Qwen2.5-1.5B | 512 | 374 | 252 |
+| Qwen2.5-1.5B | 2048 | 1545 | 1038 |
+| Llama-3.2-1B | 66 | 56 | 50 |
+| Llama-3.2-1B | 512 | 226 | 188 |
+| Llama-3.2-1B | 2048 | 935 | 781 |
+
+Other lengths, a prompt of n equal tokens, median of three:
+
+| Tokens | Qwen before | after | Llama before | after |
+|---|---|---|---|---|
+| 1 | 23 | 23 | 16 | 16 |
+| 2 | 36 | 35 | 29 | 24 |
+| 9 | 46 | 40 | 30 | 27 |
+| 65 | 67 | 58 | 43 | 40 |
+| 100 | 94 | 68 | 59 | 52 |
+| 129 | 112 | 84 | 70 | 64 |
+| 193 | 157 | 121 | 97 | 89 |
+| 200 | 172 | 123 | 110 | 91 |
+| 257 | 202 | 142 | 124 | 105 |
+| 511 | 371 | 251 | 225 | 187 |
+| 513 | 385 | 263 | 234 | 196 |
+
+None of the 51 lengths timed, 1 to 2048, got slower on either model. Decode did
+not change, and all texts compared (24 of odd length, 6 benchmark prompts) are
+those of before.
+
+**Accuracy.** Every kernel stays within the limit of `slm gpu opcheck` (0.002 of
+the value plus 0.03, unchanged) at 1, 2, 9, 63, 64, 65, 129 and 256 rows on both
+models, but most matmuls are less exact than before. Largest error over the row counts
+both builds ran (1, 2, 9, 63, 64), against the exact reference:
+
+| Launch | Qwen before | after | Llama before | after |
+|---|---|---|---|---|
+| `mm_k` | 0.001 | 0.250 | 0.007 | 0.015 |
+| `mm_q` | 0.007 | 0.031 | 0.007 | 0.015 |
+| `mm_down_alt` | 0.007 | 0.015 | 0.007 | 0.007 |
+| `mm_gate` | 0.003 | 0.007 | 0.003 | 0.007 |
+| `mm_down` | 0.003 | 0.007 | 0.003 | 0.003 |
+| `mm_o` | 0.007 | 0.007 | 0.001 | 0.003 |
+
+At 65 to 256 rows none is larger, except Llama's `mm_down` with 0.007 at 256. An error
+of 0.25 passes the limit only on a value above 110, where FP16 values are at least
+0.0625 apart (0.25 from 256 on). Whether it is one FP16 step is not shown: opcheck
+does not print the value.
+
+The FP32 outputs, before that rounding, had a largest error of 4.1e-5 of the output's
+RMS for Q4_K (2.4e-6 before) and 2.2e-5 for Q6_K (2.6e-6), limit 1e-3
+(`jetpack-1/r2-bench.log`). The goldens against the exact reference, limit 0.1, in
+batch form: `slm gpu golden` 0.026 (0.022 before), `slm golden` 0.036 (0.032). Fed one
+token at a time they are unchanged, 0.021 and 0.036.
+
+Checks: `make test-mm-pf-emu` runs the kernels lane by lane on the host with 28
+mutants that must fail. Evidence and the runs' plans, written before them:
+`docs/evidence/ttft-1744/kernels/`.
+
+### The CPU before the first step (#1744)
+
+The first token's time starts before tokenizing. Two parts of it ran on the CPU while
+the GPU waited; both are gone or small now. Measured inside one boot of a diagnostic
+image on jetson-nano-2, 2026-12-23, `clocks fixed`, `--ctx 4096`, ms:
+
+| | Qwen before (profile) | Qwen now | Llama now |
+|---|---|---|---|
+| Tokenizing 512 tokens | 4.27 | 0.41 | 0.34 |
+| Tokenizing 2048 tokens | 16.21 | 1.29 | 0.98 |
+| From the tokens to the first step | 7.89 | 0.002 | 0.002 |
+
+- **The CPU path's scratch.** Every prompt made the buffers of the CPU path, also a prompt
+  on the GPU program, which never reads them. On that boot making them took 7.0 ms on Qwen
+  and 3.7 ms on Llama, 96 to 97 % of it for the RoPE table of `--ctx` positions. A session
+  on the program makes them only when a step fails and the CPU takes over
+  (`fall_back_to_cpu`), together with the CPU's KV cache. If the heap has no room at that
+  moment the prompt ends with `stop=no-logits`, as it did without room for the KV cache.
+  About 0.9 ms of the 7.89 ms is not explained by the scratch.
+- **The tokenizer.** Merging works on token ids with flat tables instead of byte strings in
+  ordered maps ([`slm-integration.md`](slm-integration.md#inference-runtime-stack)). The ids
+  are the same.
+
+First token, ms, medians of two cold boots each on jetson-nano-2 (2026-12-24, `clocks
+fixed`), main 177729973 against this change:
+
+| | 64 / 66 tokens | 512 | 2048 |
+|---|---|---|---|
+| Qwen | 45 to 37 | 251 to 241 | 1035 to 1013 |
+| Llama | 50 to 46 | 188 to 183 | 781.5 to 770 |
+
+Decode stayed within -0.10 to +0.16 % of main's. The fallback was seen on the board after a
+failed decode step; a failure in the first prompt step is covered by host tests only.
+Where the timer starts and ends has not changed. Evidence and plans:
+`docs/evidence/ttft-1744/cpu/`.
 
 ### Prefill matmuls with 16 rows per tile (#1166)
+
+Since #1744 these run only with an operator library without the `_pf*` kernels;
+`_bs16` also takes Q6_K weights at an odd address. This section describes them as
+they were measured.
 
 `scripts/cuda/slm/slm_mm_bs16.cu` holds two prefill matmuls that replace those
 of `slm_mm_bs.cu`: `slm_mm_q4k_hmma_ahead` and `slm_mm_q6k_hmma_bs16`. A weight
@@ -259,14 +465,14 @@ bound.
 
 Up to 128 registers, two CTAs of 8 warps fit on an SM, 16 on the GPU. They
 need shared memory for two as well: 88 KB for `_ahead`, of the SM's 164 KB.
-44 KB per CTA is the most any kernel here takes.
+44 KB per CTA was the most any kernel took then; `_pf16` takes up to 78 KB.
 
 **Shared memory configuration.** An SM divides one memory between L1 cache and
 shared memory. Three fields of the launch descriptor (QMD) say how:
 `MIN_`, `TARGET_` and `MAX_SM_CONFIG_SHARED_MEM_SIZE`. SLM-OS left them at 0,
 and `_ahead` then ran at the times of one CTA per SM. `ga10b_prog.c` now sets
-them for launches with over 32 KB of shared memory per CTA, which is `_ahead`
-alone, by the rule of Mesa's NVK driver: 64, 132 and 164 KB. Every other
+them for launches with over 32 KB of shared memory per CTA, which was `_ahead`
+alone until #1744 and includes the `_pf*` kernels since, by the rule of Mesa's NVK driver: 64, 132 and 164 KB. Every other
 launch keeps its descriptor unchanged. Times from `slm gpu opcheck` on
 jetson-nano-2, 64 rows, 2026-12-22, one boot of an experiment image that could
 switch the fields, two runs each way, µs:
@@ -949,9 +1155,9 @@ gives the same reason.
 |---|---|
 | `slm gpu smoke [n]` | `PASS`, n launches, ns per launch. Needs only `rmsnorm_f16_shader.sass`; no model |
 | `slm gpu opts <wfi-flush\|flush\|wfi> [lean] [profile] [simt]` | Barrier and QMD options for the next launch, to measure them. The default is `wfi lean` |
-| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size. `mm_down_alt` is the first `ffn_down` of the other quant type than layer 0's. `smcfg min/target/max` at the end of a line is the shared memory configuration read back from the launch's QMD, each KB / 4 + 1: `17/34/42` for the Q4_K matmuls of 9 rows and more with N above 256, `0/0/0` (unset) for every other launch (#1166) |
+| `slm gpu opcheck <handle> [simt]` | Each kernel on the model's shapes against its CPU reference, one line per kernel and batch size. `mm_down_alt` is the first `ffn_down` of the other quant type than layer 0's. `max E (at V)` is the largest error and the reference value it is at, in thousandths: FP16 numbers are 0.25 apart from 256 to 512, 0.5 from 512 to 1024. `smcfg min/target/max` at the end of a line is the shared memory configuration read back from the launch's QMD, each KB / 4 + 1: `17/34/42` for the `_pf8` matmuls, `26/42/42` for `_pf16`, `0/0/0` (unset) for every other launch (#1166, #1744). Batch sizes 1, 2, 9, 63, 64, 65, 129 and 256, up to the longest step of the operator library; about 3 to 4 minutes a model |
 | `slm gpu actdiff <handle> [layer]` | One layer's ops, GPU program against the CPU path at the last prompt position of the outcheck prompt: one line per op with max and RMS difference and cosine, `<-- DIVERGES` under cosine 0.99, and for each RoPE op which pairing the GPU applied. Ends with the first diverging op, or `no divergence` (#1431) |
-| `slm gpu profile <session>` | Time per decode step, and per kernel with `opts ... profile`. Refused while a prompt runs on that session |
+| `slm gpu profile <session>` | Time per decode step. With `opts ... profile`, also the GPU time per kernel of the last decode step and the last prompt step, matmuls by tensor (`prefill MmQ4k attn_q K=1536 N=1536: 27 launches, ... us`, and with `last row` before the colon for launches that do one row of the batch). After a step that stopped at the cut, launches past it show 0. Launch i's time runs from the end of launch i-1 to its own end, so the launch and the wait for it count in; a profiled step is slower than a normal one, because launches that would overlap run one by one. Refused while a prompt runs on that session |
 | `slm gpu inject <hang\|fault\|off>` | Make the next launch's decode program fail, to test the timeout path and the channel recovery (#1171). One launch only: the build that uses it clears it |
 | `nvgpu cold race <n>` | A task runs every GPU consumer on the channel (sched, eviction, MNIST, the operator library's per-op RMSNorm) n times and checks each result against its reference, to run during prompts and step timeouts. One run at a time. `nvgpu cold race status` prints the counts and, per recovery, how many ms after the failure each consumer was correct again (`race: PASS` when all within 5000 ms); `... stop` ends it |
 | `nvgpu cold recover [l1\|l2\|status\|opts <n>]` | Recover the channel by hand (`l1`: channel reset only; `l2`: straight to the GR engine reset), or list the recoveries so far with the level, time and the state each one found. `opts` sets the channel-reset options for experiments (default 0x2, no forced context reload; `ga10b_cold.h`) |
@@ -998,8 +1204,9 @@ compares it with reference data made on the host
 
 - `short`: a 10-token raw prompt and 8 greedy tokens;
 - `long`: the 64-token benchmark prompt `bench/475/prompts/p1.txt` and 4
-  greedy tokens. 64 rows is the most one program step takes, so in batch mode
-  this is the largest prefill.
+  greedy tokens. In batch mode it runs as one 64-row step. Longer steps, up to
+  256 rows, are not covered by this golden: `slm gpu opcheck` checks their
+  kernels against the exact reference.
 
 Each case holds llama.cpp's greedy continuation (pinned llama.cpp commit, CPU,
 plain argmax), with every step's top-1 margin at least 1.0, and for each step
@@ -1032,7 +1239,7 @@ slmos> slm golden 0 drop-bias
 
 | Command | Expected |
 |---|---|
-| `slm golden <handle>` | Per case a `[slm] real golden <case>: GPU program(launches=.. barriers=.. batch=64 arena=..MB) ...` line, one `[slm] real golden <case> step N` line per step (largest error and where, top token against llama.cpp's), then `slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token ...` |
+| `slm golden <handle>` | Per case a `[slm] real golden <case>: GPU program(launches=.. barriers=.. batch=256 arena=..MB) ...` line, one `[slm] real golden <case> step N` line per step (largest error and where, top token against llama.cpp's), then `slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token ...` |
 | `slm golden <handle> batch` | The same with each prompt first in two prefill steps, the first without logits, then in one, as `slm prompt` feeds it. Step 0 is compared for both, so each case has one step more: `PASS (GPU program, batch), 2 cases, largest step 64 rows` |
 | `slm golden <handle> drop-bias` | The deliberate mutation: the Q, K and V biases of layer 0 are zeroed in the weights the GPU program maps for this run and put back afterwards. Must print `FAIL` and `restored: yes`. Refused while a session's GPU program maps that handle's weights |
 
@@ -1149,4 +1356,4 @@ CI) that fails when the drain is removed; the plan's barrier placement is `every
 in `make runtime-test`. The reasoning, and how the seed was chosen, are in
 `runtime/src/slm/fixture_check.rs`.
 
-*Last updated: 22 December 2026 (prompt steps without logits, SwiGLU and add launches, #1166)*
+*Last updated: 23 December 2026 (steps of up to 256 rows, the last layer on one row, #1744)*

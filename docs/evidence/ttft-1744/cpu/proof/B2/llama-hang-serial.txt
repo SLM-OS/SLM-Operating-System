@@ -1,0 +1,7 @@
+Serial console during llama-hang.txt, 2026-12-24, image 37f9fb1ac (labctl serial_capture; the
+register dump of the boot's first timeout and the [INFO] lines left out)
+
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 1594421 us after the failure (recovery 107082 us), epoch 1; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm] GPU step timed out; the channel was recovered, the program rebuilt and 512 tokens replayed on the GPU in 311 ms

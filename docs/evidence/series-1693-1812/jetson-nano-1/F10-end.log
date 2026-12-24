@@ -1,0 +1,46 @@
+>>> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224010858, sha 5ee6eedaf)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+>>> canary
+canary
+All task stack canaries intact.
+slmos> 
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  100753
+   2  idle_5           RUNNING       4    5  49021
+   3  idle_2           RUNNING       4    2  10745
+   4  idle_1           RUNNING       4    1  10791
+   5  idle_3           RUNNING       4    3  682
+   6  idle_4           RUNNING       4    4  711
+  10  net_pump         BLOCKED       0    0  76748
+   8  fan_ctl          BLOCKED       4    5  215
+   9  cpu_boost        BLOCKED       6    5  830
+  11  shell            BLOCKED       0    0  40964
+  13  rtl_watch        BLOCKED       4    5  4007
+  141  shell-tcp1       RUNNING       0    0  46
+  126  bulk_sha         BLOCKED       4    5  48087
+
+slmos> 
+>>> mem
+mem
+Memory Statistics:
+
+PMM (physical pages):
+  Total:     8335744 KB (2083936 pages)
+  Used:      5443188 KB (1360797 pages)
+  Free:      2892556 KB (723139 pages)
+
+Rust heap (linked_list_allocator):
+  Total:     1048576 KB
+  Used:      32143 KB (4%)
+  Free:      1016432 KB
+  Max lock section (IRQs off): not recorded (build with HEAP_STATS=ON)
+
+slmos> 

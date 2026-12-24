@@ -1,0 +1,123 @@
+>>> cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa24680 val[0]=0x6df2
+    0     28146  292296629  546425575        43722
+    1     28181    447572  407452        81065
+    2     28181     76388   20039        81883
+    3     28181     56362       0        71872
+  timer_handler_count: 88509
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  38148123         0         0  114438809         0
+    1    405216         1         0   1207401         0
+    2     66371         0         0    168338         0
+    3     56362         0         0    143119         0
+  CPU 0 TTBR0: 0x9f2000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x20  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+>>> bench smp
+bench smp
+
+SMP Cross-CPU Dispatch Test
+===========================
+  Dispatched 'smp1' to CPU 1
+  Dispatched 'smp2' to CPU 2
+  Dispatched 'smp3' to CPU 3
+  CPU 1: COMPLETED (ran on CPU 1)
+  CPU 2: COMPLETED (ran on CPU 2)
+  CPU 3: COMPLETED (ran on CPU 2)
+
+slmos> 
+>>> usertest
+usertest
+usertest: ok
+slmos> 
+>>> userelf
+userelf
+userelf: ok
+slmos> 
+>>> run hello
+run hello
+Starting 'hello' in user mode (task 81)
+slmos> 
+>>> run hello x
+run hello x
+run: programs take no arguments
+Command returned error: -1
+slmos> 
+>>> run test
+run test
+Unknown program: test
+Use 'run' to list available programs.
+Command returned error: -1
+slmos> 
+>>> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224005636, sha 5ee6eedaf)
+staged image:   none
+active kernel:  kernel_2712.img (8698720 bytes)
+slmos> 
+>>> canary
+canary
+All task stack canaries intact.
+slmos> 
+>>> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  17
+   2  idle_1           RUNNING       4    1  12312
+   3  idle_2           RUNNING       4    2  10019
+   4  idle_3           RUNNING       4    3  1
+  97  shell-tcp1       RUNNING       0    0  40259
+   6  cpu_supervisor   BLOCKED       2    0  451
+   7  cpu_boost        BLOCKED       6    0  907
+   8  net_pump         BLOCKED       0    0  46548
+   9  shell            READY         0    0  127904081
+  74  cpu_par/1        BLOCKED       4    1  2279
+
+slmos> 

@@ -1,0 +1,776 @@
+[Captured 775 lines in 16.9s, pattern 'All test suites passed|total failure|PANIC' matched]
+
+========================================
+  SLM-OS v0.4.0 build 20261224010336 (5ee6eedaf)
+  Small Language Model Operating System
+========================================
+
+[INFO] Boot successful
+[INFO] Boot source: direct load
+[INFO] prerelocated flag: 1
+[INFO] Running at EL2 (VHE) on Raspberry Pi 5
+[INFO] DTB parsed successfully at 0x2efec700
+Device Tree Info:
+  Valid:     yes
+  RAM:       0x0 - 0x100000000 (4096 MB)
+  UART:      0x1f00030000 (IRQ 185)
+  GIC dist:  0x107fff9000
+  GIC cpu:   0x107fffa000
+  CPUs:      4
+  Timer IRQ: 26
+  /memreserve/:
+    [0] 0x3fc00000 + 0x400000
+  Bootloader:
+    version:      2682625908f5585e5f4832bb82e74e7d757ec48f
+    capabilities: 0x7f
+    build-ts:     0x66f16700
+  Firmware entropy: rng-seed=64 B, kaslr-seed=8 B
+
+Memory Layout:
+  .text:   0x80000 - 0x392c98
+  .data:   0xa41000 - 0xa69588
+  .bss:    0xa70000 - 0x2e935e0
+  End:     0x2e98000
+  RAM:     0x0 - 0x100000000 (4096 MB)
+
+[INFO] Initializing VMM...
+[INFO] Enabling MMU...
+[INFO] MMU enabled successfully
+[INFO] Spinlock hardware enabled (exclusive monitor active)
+
+VMM Page Table Dump:
+  L1 table at: 0xb92000
+  Blocks mapped: 2057
+  Bytes mapped: 4114 MB
+  L1[0]: 0xb8c003 (covers VA 0x0)
+  L1[1]: 0x6000004000070d (covers VA 0x40000000)
+  L1[2]: 0x6000008000070d (covers VA 0x80000000)
+  L1[3]: 0xb8b003 (covers VA 0xc0000000)
+  L1[64]: 0xb8f003 (covers VA 0x1000000000)
+  L1[65]: 0xb8e003 (covers VA 0x1040000000)
+  L1[110]: 0xb8a003 (covers VA 0x1b80000000)
+  L1[124]: 0xb8d003 (covers VA 0x1f00000000)
+
+VMM Validation Tests:
+  [PASS] virt_to_phys(0x0) = 0x0
+  [PASS] virt_to_phys(0xffffff8000000000) = 0x0
+  [PASS] is_mapped(0x0) = true
+  [PASS] is_mapped(0x140000000) = false
+  [PASS] Write via TTBR1, read via TTBR0 works
+  [SKIP] Dynamic map test: all RAM mapped at boot
+
+[INFO] VMM tests passed
+
+[INFO] PMM: DTB at 0x2efec000-0x2f000000 (79986 bytes) is clear of every free block (heap starts 0x2e98000)
+[INFO] PMM initialized (buddy allocator)
+
+PMM Statistics (Buddy Allocator):
+  Heap range:      0x2e98000 - 0xffe00000
+  Total pages:     1036136 (4144544 KB)
+  Free pages:      1035092 (4140368 KB)
+  Used pages:      1044 (4176 KB)
+  Reserved:        11928 pages (kernel)
+
+  Free list distribution:
+    Order  2 (   16 KB): 1 blocks
+    Order  3 (   32 KB): 2 blocks
+    Order  5 (  128 KB): 2 blocks
+    Order  6 (  256 KB): 2 blocks
+    Order  7 (  512 KB): 1 blocks
+    Order  8 ( 1024 KB): 2 blocks
+    Order  9 ( 2048 KB): 2 blocks
+    Order 10 ( 4096 KB): 3 blocks
+    Order 11 ( 8192 KB): 3 blocks
+    Order 12 (16384 KB): 4 blocks
+    Order 13 (32768 KB): 3 blocks
+    Order 14 (65536 KB): 4 blocks
+    Order 15 (131072 KB): 4 blocks
+    Order 16 (262144 KB): 2 blocks
+    Order 17 (524288 KB): 1 blocks
+    Order 18 (1048576 KB): 2 blocks
+
+  Operations:
+    Allocations: 0
+    Frees:       0
+    Splits:      0
+    Merges:      0
+[INFO] NC memory: 0xffe00000 - 0x100000000 (2048 KB)
+[INFO] NC memory: clean+invalidate by VA, 32768 lines of 64 B, 6159 us; 0 changed, 0 restored in the first 4 KB (hash 0x181087564eb262c2 -> 0x181087564eb262c2)
+[oplib] embedded blob: 529920 B, op_count=43
+
+[INFO] Initializing GIC...
+[INFO] Initializing GICv2
+[INFO] GIC initialized
+[INFO] Initializing timer...
+[INFO] Timer initializing
+[INFO] Timer initialized (IRQ 26, CNTP_*_EL0, not started)
+[INFO] Initializing RNG...
+[RNG] init: source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a
+[RNG] boot entropy: firmware seed (credited seed bytes 72 of 32 needed)
+[LOCKDEP] lockdep-lite on: 1024 classes, 24-deep held stacks, 8 CPUs
+
+[INFO] SMP: initializing
+
+Spinlock Validation Tests:
+  [PASS] Spinlock initialized unlocked
+  [PASS] spin_lock acquires lock
+  [PASS] spin_trylock returns 0 when lock held
+  [PASS] spin_unlock releases lock
+  [PASS] spin_trylock returns 1 when lock free
+  [PASS] Ticket lock acquire/release works
+  [PASS] IRQ save/restore works
+  [PASS] IRQ-safe spinlock works
+  [PASS] Memory barriers execute without fault
+[INFO] Spinlock tests passed
+[INFO] CPU map: 4 CPUs configured
+[INFO] SMP: 3/3 secondary CPUs online
+[INFO] SMP: total 4 CPUs active
+
+SMP Validation Tests:
+  [PASS] All 4 CPUs online
+  [PASS] CPU 0 online flag set
+  [PASS] CPU 1 online flag set
+  [PASS] CPU 2 online flag set
+  [PASS] CPU 3 online flag set
+  [PASS] CPU logical map valid
+  [PASS] Boot CPU MPIDR correct (0x0)
+[INFO] SMP tests passed
+[INFO] UART IRQ: post-init diag: MIS=0x0 INTSTAT=0x0 MIP_status=0x0 MIP_raised=0x0 GIC_ISPENDR=0x0
+[INFO] UART IRQ enabled (GIC IRQ 185 = SPI 153, RP1 vec 25)
+[INFO] Initializing VFS...
+[INFO] Initializing filesystem subsystems...
+[INFO] Block device subsystem initialized (max 8 devices)
+[INFO] LittleFS subsystem initialized
+[INFO] Initializing Rust runtime...
+[INFO]   Rust heap: 0xe0000000 (256 MB)
+[INFO]   Rust init: OK (magic=42)
+Hello from Rust!
+[INFO] Initializing component system...
+[INFO]   Message router: OK
+[INFO] Initializing model memory...
+[INFO]   Model memory: OK (512 MB weights, 256 MB workspace)
+[INFO] Initializing GPU...
+[GPU] Registered driver: stub
+[GPU] Initializing stub driver...
+[GPU-STUB] Initializing stub driver (no GPU hardware)
+[GPU] Initialization complete
+[GPU] WARN: GA10B firmware not embedded — compute disabled (rebuild with -DGA10B_FIRMWARE_DIR=...; see docs/troubleshooting.md "GPU acceleration silently disabled")
+[INFO] pcie1: training link (status=0x1e08f before reset)
+[ERROR] kernel/drivers/pcie/pcie_bcm2712.c:522: pcie1: link training timeout after 100 ms (status=0x1e08f)
+[INFO] pcie1: link training failed (-3) — pcie1 will stay down
+[INFO] pcie1: link not trained (status=0x1e08f) — check `dtparam=pciex1` in config.txt
+[INFO] pcie: bcm2712-pcie1 link down — skipping enumeration
+[INFO] hailo: no Hailo-8/8L endpoint on pcie1 (check AI HAT+ seating and dtparam=pciex1)
+
+[INFO] Scheduler initialized
+[INFO] Created RAM disk 'ramdisk0': 32768 KB (8192 blocks x 4096 bytes)
+[INFO] Registered block device: ramdisk0 (8192 blocks x 4096 bytes = 32768 KB)
+[INFO] Formatted LittleFS on 'ramdisk0'
+[INFO] Mounted LittleFS on 'ramdisk0' (8192 blocks x 4096 bytes)
+[INFO] Mounted LittleFS at /mnt/files (device: ramdisk0)
+[WARN] /mnt/files is a RAM disk (32 MB): its files are lost at power-off
+[INFO]   Help system initialized (/mnt/files/help/)
+[INFO] inference: registered 'cpu-mlp' (caps=0x1, id=0, default)
+[INFO] inference: registered 'hailo-8' (caps=0x1c, id=1)
+[INFO] IPC subsystem initialized
+[SHELL] Shell task started
+[INFO] Starting scheduler...
+[INFO] CPU 0: Starting scheduler
+[INFO] CPU 0: Switching to first task: 'main'
+[INFO] Starting timer (100 Hz)...
+[INFO] Enabling interrupts...
+
+########################################
+#    SLM-OS Test Suite (Unity)        #
+########################################
+
+[FILTER] tests=test_remap_requires_invalidation,test_remap_with_full_flush,test_remap_with_range_invalidation,test_sequential_remaps,test_rapid_remap_stress,test_public_remap_invalidates_tlb,test_only_the_image_is_executable,test_ram_is_not_executable_on_any_cpu,test_user_pages_not_executable_by_kernel,test_image_edge_pages_translate,test_l1_block_mapping_detection,test_kernel_pte_global,test_el0_fault_ends_only_the_program,test_shell_run_starts_program_in_user_mode,test_cpu_that_is_off_gets_no_tasks repeat=10 source=build index=3789
+Lua 5.4 scripting initialized
+
+SLM-OS Debug Shell
+Type 'help' for available commands.
+
+slmos> [INFO] Task 'sv_any' (id=23) exiting
+[WARN] sched: task 'sv_pin' (id 24) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=1)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 1/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (274028 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 1/10]  [PASS] test_only_the_image_is_executable (12297 us)
+[INFO] Task 'exec_probe' (id=28) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 1/10]  [PASS] test_ram_is_not_executable_on_any_cpu (22610 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=32) exiting
+  [ITER 1/10]  [PASS] test_shell_run_starts_program_in_user_mode (6843 us)
+  [ITER 1/10]  [PASS] test_l1_block_mapping_detection (43 us)
+  [ITER 1/10]  [PASS] test_remap_requires_invalidation (43 us)
+  [ITER 1/10]  [PASS] test_remap_with_full_flush (43 us)
+  [ITER 1/10]  [PASS] test_remap_with_range_invalidation (43 us)
+  [ITER 1/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 1/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 1/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 1/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 1/10]  [PASS] test_user_pages_not_executable_by_kernel (50 us)
+  [ITER 1/10]  [PASS] test_image_edge_pages_translate (75 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=33) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=34) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=35) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=36) exiting
+  [ITER 1/10]  [PASS] test_el0_fault_ends_only_the_program (61184 us)
+[WARN] sched: task 'sv_pin' (id 54) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=2)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 2/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (260768 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 2/10]  [PASS] test_only_the_image_is_executable (12294 us)
+[INFO] Task 'exec_probe' (id=58) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 2/10]  [PASS] test_ram_is_not_executable_on_any_cpu (18914 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=62) exiting
+  [ITER 2/10]  [PASS] test_shell_run_starts_program_in_user_mode (6830 us)
+  [ITER 2/10]  [PASS] test_l1_block_mapping_detection (43 us)
+  [ITER 2/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 2/10]  [PASS] test_remap_with_full_flush (43 us)
+  [ITER 2/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 2/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 2/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 2/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 2/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 2/10]  [PASS] test_user_pages_not_executable_by_kernel (49 us)
+  [ITER 2/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=63) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=64) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=65) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=66) exiting
+  [ITER 2/10]  [PASS] test_el0_fault_ends_only_the_program (68948 us)
+[INFO] Task 'sv_any' (id=83) exiting
+[WARN] sched: task 'sv_pin' (id 84) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=3)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 3/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (272837 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 3/10]  [PASS] test_only_the_image_is_executable (12293 us)
+[INFO] Task 'exec_probe' (id=88) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 3/10]  [PASS] test_ram_is_not_executable_on_any_cpu (24800 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=92) exiting
+  [ITER 3/10]  [PASS] test_shell_run_starts_program_in_user_mode (6830 us)
+  [ITER 3/10]  [PASS] test_l1_block_mapping_detection (42 us)
+  [ITER 3/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 3/10]  [PASS] test_remap_with_full_flush (42 us)
+  [ITER 3/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 3/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 3/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 3/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 3/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 3/10]  [PASS] test_user_pages_not_executable_by_kernel (49 us)
+  [ITER 3/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=93) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=94) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=95) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=96) exiting
+  [ITER 3/10]  [PASS] test_el0_fault_ends_only_the_program (61565 us)
+[WARN] sched: task 'sv_pin' (id 114) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=4)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 4/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (268560 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 4/10]  [PASS] test_only_the_image_is_executable (12294 us)
+[INFO] Task 'exec_probe' (id=118) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 4/10]  [PASS] test_ram_is_not_executable_on_any_cpu (16453 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=122) exiting
+  [ITER 4/10]  [PASS] test_shell_run_starts_program_in_user_mode (6916 us)
+  [ITER 4/10]  [PASS] test_l1_block_mapping_detection (42 us)
+  [ITER 4/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 4/10]  [PASS] test_remap_with_full_flush (42 us)
+  [ITER 4/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 4/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 4/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 4/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 4/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 4/10]  [PASS] test_user_pages_not_executable_by_kernel (49 us)
+  [ITER 4/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=123) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=124) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=125) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=126) exiting
+  [ITER 4/10]  [PASS] test_el0_fault_ends_only_the_program (62218 us)
+[WARN] sched: task 'sv_pin' (id 144) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=5)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 5/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (275169 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 5/10]  [PASS] test_only_the_image_is_executable (12295 us)
+[INFO] Task 'exec_probe' (id=148) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 5/10]  [PASS] test_ram_is_not_executable_on_any_cpu (22618 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=152) exiting
+  [ITER 5/10]  [PASS] test_shell_run_starts_program_in_user_mode (6916 us)
+  [ITER 5/10]  [PASS] test_l1_block_mapping_detection (43 us)
+  [ITER 5/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 5/10]  [PASS] test_remap_with_full_flush (42 us)
+  [ITER 5/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 5/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 5/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 5/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 5/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 5/10]  [PASS] test_user_pages_not_executable_by_kernel (48 us)
+  [ITER 5/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=153) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=154) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=155) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=156) exiting
+  [ITER 5/10]  [PASS] test_el0_fault_ends_only_the_program (60733 us)
+[WARN] sched: task 'sv_pin' (id 174) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=6)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 6/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (269777 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 6/10]  [PASS] test_only_the_image_is_executable (12294 us)
+[INFO] Task 'exec_probe' (id=178) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 6/10]  [PASS] test_ram_is_not_executable_on_any_cpu (15977 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=182) exiting
+  [ITER 6/10]  [PASS] test_shell_run_starts_program_in_user_mode (6915 us)
+  [ITER 6/10]  [PASS] test_l1_block_mapping_detection (42 us)
+  [ITER 6/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 6/10]  [PASS] test_remap_with_full_flush (42 us)
+  [ITER 6/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 6/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 6/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 6/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 6/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 6/10]  [PASS] test_user_pages_not_executable_by_kernel (48 us)
+  [ITER 6/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=183) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=184) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=185) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=186) exiting
+  [ITER 6/10]  [PASS] test_el0_fault_ends_only_the_program (62218 us)
+[WARN] sched: task 'sv_pin' (id 204) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=7)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 7/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (275174 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 7/10]  [PASS] test_only_the_image_is_executable (12294 us)
+[INFO] Task 'exec_probe' (id=208) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 7/10]  [PASS] test_ram_is_not_executable_on_any_cpu (22620 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=212) exiting
+  [ITER 7/10]  [PASS] test_shell_run_starts_program_in_user_mode (6916 us)
+  [ITER 7/10]  [PASS] test_l1_block_mapping_detection (43 us)
+  [ITER 7/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 7/10]  [PASS] test_remap_with_full_flush (42 us)
+  [ITER 7/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 7/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 7/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 7/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 7/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 7/10]  [PASS] test_user_pages_not_executable_by_kernel (49 us)
+  [ITER 7/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=213) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=214) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=215) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=216) exiting
+  [ITER 7/10]  [PASS] test_el0_fault_ends_only_the_program (60725 us)
+[WARN] sched: task 'sv_pin' (id 234) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=8)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 8/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (269776 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 8/10]  [PASS] test_only_the_image_is_executable (12294 us)
+[INFO] Task 'exec_probe' (id=238) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 8/10]  [PASS] test_ram_is_not_executable_on_any_cpu (15986 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=242) exiting
+  [ITER 8/10]  [PASS] test_shell_run_starts_program_in_user_mode (6915 us)
+  [ITER 8/10]  [PASS] test_l1_block_mapping_detection (43 us)
+  [ITER 8/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 8/10]  [PASS] test_remap_with_full_flush (42 us)
+  [ITER 8/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 8/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 8/10]  [PASS] test_sequential_remaps (42 us)
+  [ITER 8/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 8/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 8/10]  [PASS] test_user_pages_not_executable_by_kernel (49 us)
+  [ITER 8/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=243) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=244) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=245) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=246) exiting
+  [ITER 8/10]  [PASS] test_el0_fault_ends_only_the_program (62218 us)
+[WARN] sched: task 'sv_pin' (id 264) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=9)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 9/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (275174 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 9/10]  [PASS] test_only_the_image_is_executable (12294 us)
+[INFO] Task 'exec_probe' (id=268) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 9/10]  [PASS] test_ram_is_not_executable_on_any_cpu (22619 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=272) exiting
+  [ITER 9/10]  [PASS] test_shell_run_starts_program_in_user_mode (6916 us)
+  [ITER 9/10]  [PASS] test_l1_block_mapping_detection (43 us)
+  [ITER 9/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 9/10]  [PASS] test_remap_with_full_flush (42 us)
+  [ITER 9/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 9/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 9/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 9/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 9/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 9/10]  [PASS] test_user_pages_not_executable_by_kernel (48 us)
+  [ITER 9/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=273) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=274) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=275) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=276) exiting
+  [ITER 9/10]  [PASS] test_el0_fault_ends_only_the_program (60729 us)
+[WARN] sched: task 'sv_pin' (id 294) not started: CPU 3 is not running
+[INFO] cpu_supervisor: CPU 3 is off, restarting it
+[INFO] cpu_supervisor: CPU 3 resurrected (boot flag set after 100 us; total successes=10)
+[SV] no tasks while off: cpu3 online=0 cpus_online 4->3->4, unpinned ran=16 of 16, pinned add=-1 queued=-1; restart=0 online=1 progressing=2 of 2
+  [ITER 10/10]  [PASS] test_cpu_that_is_off_gets_no_tasks (269863 us)
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+[EXEC] image 0x80000-0x2e98000: 2056 mappings, 558 executable in the image, 0 outside
+  [ITER 10/10]  [PASS] test_only_the_image_is_executable (12294 us)
+[INFO] Task 'exec_probe' (id=298) exiting
+[EXEC] cpu 0 ran code in: image
+[EXEC] cpu 1 ran code in: image
+[EXEC] cpu 2 ran code in: image
+[EXEC] cpu 3 ran code in: image
+  [ITER 10/10]  [PASS] test_ram_is_not_executable_on_any_cpu (15727 us)
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=302) exiting
+  [ITER 10/10]  [PASS] test_shell_run_starts_program_in_user_mode (6915 us)
+  [ITER 10/10]  [PASS] test_l1_block_mapping_detection (42 us)
+  [ITER 10/10]  [PASS] test_remap_requires_invalidation (42 us)
+  [ITER 10/10]  [PASS] test_remap_with_full_flush (42 us)
+  [ITER 10/10]  [PASS] test_remap_with_range_invalidation (42 us)
+  [ITER 10/10]  [PASS] test_public_remap_invalidates_tlb (44 us)
+  [ITER 10/10]  [PASS] test_sequential_remaps (43 us)
+  [ITER 10/10]  [PASS] test_rapid_remap_stress (66 us)
+  [ITER 10/10]  [PASS] test_kernel_pte_global (42 us)
+  [ITER 10/10]  [PASS] test_user_pages_not_executable_by_kernel (49 us)
+  [ITER 10/10]  [PASS] test_image_edge_pages_translate (74 us)
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Data Abort (lower EL)
+  ELR:     0x4000000270
+  ESR:     0x9200004f
+  FAR:     0x0
+  SPSR:    0x0
+[INFO] Task 'el0-fault' (id=303) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Instruction Abort (lower EL)
+  ELR:     0x4000001ff8
+  ESR:     0x8200000f
+  FAR:     0x4000001ff8
+  SPSR:    0x60000000
+[INFO] Task 'el0-fault' (id=304) exiting
+
+[USER FAULT] Component 'el0-fault' terminated
+  Type:    Unknown
+  ELR:     0x4000000264
+  ESR:     0x2000000
+  SPSR:    0x20000000
+[INFO] Task 'el0-fault' (id=305) exiting
+.
+[SYSCALL] Task 'el0-next' exiting with code 0
+[INFO] Task 'el0-next' (id=306) exiting
+  [ITER 10/10]  [PASS] test_el0_fault_ends_only_the_program (62096 us)
+
+[FILTER] Summary
+[FILTER] [PASS] test_remap_requires_invalidation: runs=10 passed=10 failed=0 ignored=0 us min=42 avg=42 max=43
+[FILTER] [PASS] test_remap_with_full_flush: runs=10 passed=10 failed=0 ignored=0 us min=42 avg=42 max=43
+[FILTER] [PASS] test_remap_with_range_invalidation: runs=10 passed=10 failed=0 ignored=0 us min=42 avg=42 max=43
+[FILTER] [PASS] test_sequential_remaps: runs=10 passed=10 failed=0 ignored=0 us min=42 avg=43 max=43
+[FILTER] [PASS] test_rapid_remap_stress: runs=10 passed=10 failed=0 ignored=0 us min=66 avg=66 max=66
+[FILTER] [PASS] test_public_remap_invalidates_tlb: runs=10 passed=10 failed=0 ignored=0 us min=44 avg=44 max=44
+[FILTER] [PASS] test_only_the_image_is_executable: runs=10 passed=10 failed=0 ignored=0 us min=12293 avg=12294 max=12297
+[FILTER] [PASS] test_ram_is_not_executable_on_any_cpu: runs=10 passed=10 failed=0 ignored=0 us min=15727 avg=19832 max=24800
+[FILTER] [PASS] test_user_pages_not_executable_by_kernel: runs=10 passed=10 failed=0 ignored=0 us min=48 avg=49 max=50
+[FILTER] [PASS] test_image_edge_pages_translate: runs=10 passed=10 failed=0 ignored=0 us min=74 avg=74 max=75
+[FILTER] [PASS] test_l1_block_mapping_detection: runs=10 passed=10 failed=0 ignored=0 us min=42 avg=43 max=43
+[FILTER] [PASS] test_kernel_pte_global: runs=10 passed=10 failed=0 ignored=0 us min=42 avg=42 max=42
+[FILTER] [PASS] test_el0_fault_ends_only_the_program: runs=10 passed=10 failed=0 ignored=0 us min=60725 avg=62263 max=68948
+[FILTER] [PASS] test_shell_run_starts_program_in_user_mode: runs=10 passed=10 failed=0 ignored=0 us min=6830 avg=6891 max=6916
+[FILTER] [PASS] test_cpu_that_is_off_gets_no_tasks: runs=10 passed=10 failed=0 ignored=0 us min=260768 avg=271113 max=275174
+
+[PDW] end of run: checks resume=4580 exit=4580 first-run=295 first-exit=295 owner=14092 early-ret=1816429
+[PDW] end of run: violations resume=0 exit=0 first-run=0 first-exit=0 owner=0 early-ret=0 seeded=0 unexpected=0
+[PDW] end of run: owner violations by site: none
+[PDW]   cpu0: resume=0/294 exit=0/294 first-run=0/64 first-exit=0/64 owner=0/1678 early-ret=0/1813412
+[PDW]   cpu1: resume=0/23 exit=0/23 first-run=0/98 first-exit=0/98 owner=0/1388 early-ret=0/1155
+[PDW]   cpu2: resume=0/29 exit=0/29 first-run=0/82 first-exit=0/82 owner=0/1368 early-ret=0/1165
+[PDW]   cpu3: resume=0/4234 exit=0/4234 first-run=0/51 first-exit=0/51 owner=0/9658 early-ret=0/697
+[PDW] [PASS] no unexpected witness report
+LOCKDEP-SUMMARY: uart-under-gpu-dispatch-lock total=0 reports=0
+
+========================================
+Test Suite Summary
+========================================
+[PASS] All test suites passed!

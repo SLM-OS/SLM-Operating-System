@@ -1,7 +1,7 @@
 0.00.010.564 I srv  llama_server: initializing ...
 0.00.011.940 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
 0.00.020.354 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
-0.00.023.517 I srv    load_model: loading model '/home/pi/d1/qwen2.5-1.5b-instruct-q4_k_m.gguf'
+0.00.023.517 I srv    load_model: loading model '~/d1/qwen2.5-1.5b-instruct-q4_k_m.gguf'
 0.00.549.133 W load: control-looking token: 128247 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden
 0.03.438.742 I cmn          init: llama threadpool init, n_threads = 4
 0.03.733.054 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 4096, kv_unified = 'true'

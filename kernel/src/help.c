@@ -30,6 +30,16 @@ struct help_entry {
 
 #define HELP_TEXT(cmd, content) { cmd, content }
 
+#ifdef CONFIG_WEIGHT_PAGER
+#define HELP_SLM_PAGER \
+        "  pager on <MB> [ram | sd <dir> | sd <slot>=<path> ...] [--verify-all]\n" \
+        "                                       Page the weights of CPU prompts through a pool\n" \
+        "                                       of 2 MB blocks, filled from RAM or the SD card\n" \
+        "  pager off | stats | reset            Stop; counters; empty pool and zero counters\n"
+#else
+#define HELP_SLM_PAGER ""
+#endif
+
 static const struct help_entry help_entries[] = {
     HELP_TEXT("help",
         "help - Display command help\n"
@@ -1646,6 +1656,7 @@ static const struct help_entry help_entries[] = {
         "  gpu                                  Per-op tier and dispatch counters\n"
         "  threads [reset]                      What the CPU workers behind --threads did\n"
         "  threads wait spin|wfe                How a worker waits between two ops\n"
+        HELP_SLM_PAGER
         "\n"
         "A stopped session takes new prompts; its conversation continues.\n"
         "Use `slm reset` for a fresh one.\n"

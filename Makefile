@@ -67,11 +67,13 @@ WORK_STEALING ?=
 # tests (scheduler gauntlet #1365, S2; docs/testing.md "Forced-window
 # race tests"). It builds the test kernel with RACE_INJECT=ON (delay points
 # hold the racing windows open) and SWITCH_CHECK=ON (the switch-in
-# generation/owner check), and runs only the four race tests, each
-# STEAL_RACE_REPEAT times. CI runs it as its own qemu-test row; locally use
-# `make test-steal-races`, which builds in a separate BUILD_DIR so the
-# cached RACE_INJECT/SWITCH_CHECK options never leak into build/kernel-test.
-STEAL_RACE_TESTS := test_steal_aba_recycled_slot,test_steal_midswitch_outgoing_task,test_pi_mutex_waiter_steal,test_task_current_migration
+# generation/owner check), and runs only the four race tests and
+# test_stress_mixed_priorities, which RACE_INJECT=ON holds across two ticks
+# (#1515), each STEAL_RACE_REPEAT times. CI runs it as its own qemu-test
+# row; locally use `make test-steal-races`, which builds in a separate
+# BUILD_DIR so the cached RACE_INJECT/SWITCH_CHECK options never leak into
+# build/kernel-test.
+STEAL_RACE_TESTS := test_steal_aba_recycled_slot,test_steal_midswitch_outgoing_task,test_pi_mutex_waiter_steal,test_task_current_migration,test_stress_mixed_priorities
 STEAL_RACE_REPEAT ?= 20
 ifeq ($(STEAL_RACES),ON)
 WORK_STEALING := ON
@@ -220,6 +222,22 @@ ifeq ($(EVICTION_MODELS),ON)
     # Model weights require the base eviction framework.
     DISABLE_EVICTION := OFF
 endif
+
+# WEIGHT_PAGER=ON builds `slm pager` (#1534, docs/eviction.md): SLM weights on
+# the CPU path are paged through the 2 MB weight pool. For measuring eviction
+# policies; OFF in production images. The test kernels have it, unless
+# WEIGHT_PAGER=OFF or DISABLE_EVICTION=ON is given. Both halves, the
+# `weight_pager` cargo feature and CONFIG_WEIGHT_PAGER, follow the setting.
+KERNEL_TEST_WEIGHT_PAGER := $(if $(filter ON,$(DISABLE_EVICTION))$(filter OFF,$(WEIGHT_PAGER)),OFF,ON)
+WEIGHT_PAGER ?= OFF
+ifneq ($(filter-out ON OFF,$(WEIGHT_PAGER)),)
+    $(error WEIGHT_PAGER must be ON or OFF (got '$(WEIGHT_PAGER)'))
+endif
+ifeq ($(WEIGHT_PAGER)$(DISABLE_EVICTION),ONON)
+    $(error WEIGHT_PAGER=ON needs the eviction policies; drop DISABLE_EVICTION=ON)
+endif
+RUNTIME_WEIGHT_PAGER ?= $(WEIGHT_PAGER)
+KERNEL_PAGER_CMAKE_ARGS = $(if $(filter ON,$(WEIGHT_PAGER)),-DWEIGHT_PAGER=ON)
 
 # Optional escape hatch for kernel-oriented CMake cache entries that do
 # not yet have first-class Make variables. Intended for bring-up /
@@ -393,9 +411,9 @@ KERNEL_BLOB_CMAKE_ARGS = \
 	$(if $(OPLIB_BLOB),-DOPLIB_BLOB=$(OPLIB_BLOB)) \
 	$(if $(MNIST_DIGITS_DIR),-DMNIST_DIGITS_DIR=$(MNIST_DIGITS_DIR))
 
-KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
-KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_CMAKE_ARGS         = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) $(KERNEL_BLOB_CMAKE_ARGS) $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_KEXEC_CMAKE_ARGS   = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) -DKEXEC_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_BZIMAGE_CMAKE_ARGS = $(KERNEL_COMMON_CMAKE_ARGS) $(KERNEL_PAGER_CMAKE_ARGS) -DBZIMAGE_BUILD=1 $(KERNEL_LOCKDEP_CMAKE_ARGS) $(KERNEL_PD_WITNESS_CMAKE_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 # Boot-test filter (docs/testing.md "Running selected tests"):
 #   make kernel-test TEST_FILTER=test_a,test_b TEST_REPEAT=50
 # bakes the filter into the test kernel, for boot paths that cannot pass a
@@ -406,7 +424,7 @@ KERNEL_TEST_FILTER_ARGS = \
 	$(if $(TEST_FILTER),-DTEST_FILTER=$(TEST_FILTER)) \
 	$(if $(TEST_REPEAT),-DTEST_REPEAT=$(TEST_REPEAT)) \
 	$(if $(filter ON,$(FAULT_DUMP_SELFTEST)),-DFAULT_DUMP_SELFTEST=ON)
-KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) -DPD_WITNESS=$(KERNEL_TEST_PD_WITNESS) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
+KERNEL_TEST_CMAKE_ARGS    = $(KERNEL_COMMON_CMAKE_ARGS) -DENABLE_BOOT_TESTS=ON -DWEIGHT_PAGER=$(KERNEL_TEST_WEIGHT_PAGER) -DLOCKDEP=$(KERNEL_TEST_LOCKDEP) -DPD_WITNESS=$(KERNEL_TEST_PD_WITNESS) $(KERNEL_TEST_FILTER_ARGS) $(EXTRA_KERNEL_CMAKE_ARGS)
 
 KERNEL_BUILD_SIGNATURE         = $(strip $(KERNEL_CMAKE_ARGS))
 KERNEL_KEXEC_BUILD_SIGNATURE   = $(strip $(KERNEL_KEXEC_CMAKE_ARGS))
@@ -1049,6 +1067,14 @@ test-gqa-emu:
 test-mm-bs16-emu:
 	@bash scripts/cuda/harness/mm-bs16-emu-test.sh $(MM_BS16_EMU_ARGS)
 
+# The matmuls of prompt steps of more than 64 rows (#1744,
+# scripts/cuda/slm/slm_mm_pf.cu), the same way: 28 mutants that must fail, and
+# the cubin's launch rules with nvcc. About ten minutes at JOBS=2 on a loaded
+# host; MM_PF_EMU_ARGS=--mutants runs only the mutants and the cubin check.
+.PHONY: test-mm-pf-emu
+test-mm-pf-emu:
+	@bash scripts/cuda/harness/mm-pf-emu-test.sh $(MM_PF_EMU_ARGS)
+
 # The one-row Q6_K matmul for large N (#1488, scripts/cuda/slm/slm_mm_b1s.cu),
 # checked the same way: lane by lane on the host against the exact reference,
 # five deliberate mutants must fail, and with nvcc the cubin must be launchable
@@ -1126,6 +1152,23 @@ test-qemu-uefi:
 	done
 	@bash scripts/test-qemu-uefi-models.sh $(KERNEL_BIN) $(TEST_TIMEOUT)
 	@echo "test-qemu-uefi: PASS (in-place, relocated and fallback-relocated UEFI boots, EFI_RNG_PROTOCOL absent and present, model delivery)"
+
+# Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
+# boots"): builds a NET_SSHD=ON NET_SSHD_AUTOSTART=ON QEMU_VIRT kernel in its
+# own build directory and boots it twice (scripts/test-sshd-jitter-only.sh):
+# with -machine virt,dtb-randomness=off (no seed source: sshd autostart,
+# `sshd start` and host-key generation must be refused, with the [RNG] line),
+# and with QEMU's DTB seeds (sshd must start). The seeded boot needs the
+# kernel to find QEMU's DTB on a direct boot. QEMU ARM64 only; CI runs it in
+# the qemu-test-NET_SSHD=ON job.
+SSHD_JITTER_BUILD_DIR := $(BUILD_DIR)/kernel-sshd-jitter-only
+.PHONY: test-sshd-jitter-only
+test-sshd-jitter-only:
+	@test "$(PLATFORM)" = QEMU_VIRT || { echo "test-sshd-jitter-only: QEMU_VIRT only"; exit 2; }
+	@$(MAKE) --no-print-directory kernel KERNEL_BUILD_DIR=$(SSHD_JITTER_BUILD_DIR) \
+	    NET_SSHD=ON NET_SSHD_AUTOSTART=ON
+	@bash scripts/test-sshd-jitter-only.sh $(SSHD_JITTER_BUILD_DIR)/slmos.elf \
+	    $(TEST_TIMEOUT) $(BUILD_DIR)/sshd-jitter-only
 
 # Host C unit tests: each source is compiled to its own object under
 # <dir>/obj/<binary>/ with -MMD -MP, so a rerun recompiles only what changed
@@ -1308,7 +1351,8 @@ test-ga10b-cg: $(HOST_TEST_DIR)/test_ga10b_cg
 HOST_UNIT_TESTS := test-event-wait test-ga10b-bringup test-vbios test-nvfw test-bringup \
     test-falcon test-gsp-platform test-rpc test-gsp-extract test-check-braces \
     test-ci-apt test-ci-cells test-bcm-mailbox test-verdict test-qemu-slot test-ga10b-cg \
-    test-clock-governor test-bpmp-mrq
+    test-clock-governor test-bpmp-mrq check-evidence-scrub test-slm-trace-to-evt \
+    check-slm-default-threads
 .PHONY: host-unit-tests
 host-unit-tests: $(HOST_UNIT_TESTS)
 test: $(HOST_UNIT_TESTS)
@@ -1324,6 +1368,11 @@ test-ci-apt:
 .PHONY: test-ci-cells
 test-ci-cells:
 	@python3 scripts/tests/test-ci-cells.py
+
+# `slm trace` recordings to EVT1 replay traces, versions 1 and 2 (#1534).
+.PHONY: test-slm-trace-to-evt
+test-slm-trace-to-evt:
+	@python3 scripts/tests/test-slm-trace-to-evt.py
 
 # make test's QEMU verdict (scripts/test-verdict.sh, #1616 review): the pass
 # exit code without the suite's all-passed line fails, as when QEMU cannot
@@ -1518,15 +1567,15 @@ endif
 
 .PHONY: runtime
 runtime:
-	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep)$(if $(filter ON,$(RUNTIME_TEST_HOOKS)), boot_test_hooks)$(if $(filter ON,$(RUNTIME_HEAP_STATS)), heap_stats))"
-	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep) $(if $(filter ON,$(RUNTIME_TEST_HOOKS)),--features boot_test_hooks) $(if $(filter ON,$(RUNTIME_HEAP_STATS)),--features heap_stats)
+	@echo "Building runtime... (cargo features: $(if $(CARGO_FEATURES),$(CARGO_FEATURES),none)$(if $(filter ON,$(RUNTIME_LOCKDEP)), lockdep)$(if $(filter ON,$(RUNTIME_TEST_HOOKS)), boot_test_hooks)$(if $(filter ON,$(RUNTIME_HEAP_STATS)), heap_stats)$(if $(filter ON,$(RUNTIME_WEIGHT_PAGER)), weight_pager))"
+	cd runtime && SLM_DEFAULT_EVICTION_POLICY=$(EVICTION_DEFAULT_POLICY) $(if $(RUST_RUSTFLAGS),RUSTFLAGS="$$RUSTFLAGS $(RUST_RUSTFLAGS)") cargo build $(RUST_TARGET_FLAG) $(if $(filter Release,$(BUILD_TYPE)),--release,) $(CARGO_FEATURES_FLAG) $(if $(filter ON,$(RUNTIME_LOCKDEP)),--features lockdep) $(if $(filter ON,$(RUNTIME_TEST_HOOKS)),--features boot_test_hooks) $(if $(filter ON,$(RUNTIME_HEAP_STATS)),--features heap_stats) $(if $(filter ON,$(RUNTIME_WEIGHT_PAGER)),--features weight_pager)
 
 # The runtime the test kernel links: lockdep on unless LOCKDEP=OFF, and
 # the boot-test hooks (cargo feature boot_test_hooks, #1365 S5) and the
 # heap lock-section timing (heap_stats) always.
 .PHONY: runtime-kernel-test
 runtime-kernel-test:
-	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST) RUNTIME_TEST_HOOKS=ON RUNTIME_HEAP_STATS=ON
+	@$(MAKE) --no-print-directory runtime RUNTIME_LOCKDEP=$(LOCKDEP_KERNEL_TEST) RUNTIME_TEST_HOOKS=ON RUNTIME_HEAP_STATS=ON RUNTIME_WEIGHT_PAGER=$(KERNEL_TEST_WEIGHT_PAGER)
 
 .PHONY: runtime-clean
 runtime-clean:
@@ -1545,7 +1594,7 @@ runtime-rebuild: runtime-clean runtime
 # allocator setup is unchanged.
 #
 # Runs twice: default features, then with the eviction policies and
-# models compiled in, whose #[cfg(test)] modules the default build
+# models and the weight pager compiled in, whose #[cfg(test)] modules the default build
 # skips. Kernel C symbols the test binary reaches need a host stub in
 # `test_ffi_stubs` (runtime/src/lib.rs). Part of /ci since #1034.
 #
@@ -1572,19 +1621,20 @@ RUNTIME_TEST_CARGO := CARGO_PROFILE_TEST_OPT_LEVEL=1 cargo test --target x86_64-
 runtime-test:
 	@echo "Running runtime cargo test (--features slm, --test-threads=1)..."
 	cd runtime && $(RUNTIME_TEST_CARGO) --features slm -- --test-threads=1
-	@echo "Running runtime cargo test (--features slm,ai_eviction_models, --test-threads=1)..."
-	cd runtime && $(RUNTIME_TEST_CARGO) --features slm,ai_eviction_models -- --test-threads=1
+	@echo "Running runtime cargo test (--features slm,ai_eviction_models,weight_pager, --test-threads=1)..."
+	cd runtime && $(RUNTIME_TEST_CARGO) --features slm,ai_eviction_models,weight_pager -- --test-threads=1
 
 # The tokenizer corpus (#1486, runtime/src/slm/tokenizer_corpus.rs) including
 # the Llama 3 ids, which need the real GGUF: Meta's license keeps Llama 3.2's
 # vocabulary out of the tree, so `make runtime-test` skips that one test.
 # The chunks of all three splits and the Qwen2 / SmolLM2 ids run in
-# `make runtime-test` too.
+# `make runtime-test` too. Also the encoder against main's before #1744
+# (tokenizer_diff.rs), Llama 3 included.
 SLMOS_LLAMA3_GGUF ?= $(abspath build/slm-models/llama-3.2-1b-instruct-q4_k_m.gguf)
 .PHONY: test-tokenizer-corpus
 test-tokenizer-corpus:
 	@test -f "$(SLMOS_LLAMA3_GGUF)" || { echo "test-tokenizer-corpus: $(SLMOS_LLAMA3_GGUF) not found (set SLMOS_LLAMA3_GGUF)"; exit 1; }
-	cd runtime && SLMOS_LLAMA3_GGUF="$(SLMOS_LLAMA3_GGUF)" $(RUNTIME_TEST_CARGO) --features slm --lib tokenizer_corpus -- --include-ignored --nocapture
+	cd runtime && SLMOS_LLAMA3_GGUF="$(SLMOS_LLAMA3_GGUF)" $(RUNTIME_TEST_CARGO) --features slm --lib -- tokenizer_corpus tokenizer_diff --skip tokenizer_diff::report --include-ignored --nocapture
 
 # `make test` runs `make runtime-test` (#1365 L5), so a failing runtime
 # #[test] fails `make test`. Only the ARM64 `make test` runs it by
@@ -1841,16 +1891,13 @@ gdb:
 
 # Test output file and timeout (kills QEMU if tests hang to prevent OOM)
 TEST_OUTPUT := $(BUILD_DIR)/test-output.log
-# The NET_SSHD=ON suite runs real scrypt (N=2^15) under TCG and needs
-# ~3-4 min, so it gets a longer cap (#1068).
 # TEST_TIMEOUT is a hang guard, not a time budget: a limit near the normal
-# run time kills runs that are still making progress, as 120 s did (#1446).
-# The ARM64 suite took up to 170 s on a loaded host with the card tests of
-# #1551 and #1552 (2026-12-16), so ARM64 gets 240 s (#1585). x86-64 gets the
-# same 240 s (#1628): at 120 s its suite, about 113 s on the developer host
-# (2026-12-17; 87 s on a CI runner, which passes TEST_TIMEOUT=600), had about
-# 7 s of margin.
-TEST_TIMEOUT := $(if $(filter ON,$(NET_SSHD)),400,240)
+# run time kills runs that are still making progress, as 120 s did (#1446)
+# and as 240 s did on a developer host that other sessions loaded (#1628 had
+# raised x86-64 to it).
+# 600 s on both platforms and with NET_SSHD=ON (real scrypt under TCG,
+# ~3-4 min, #1068), the value CI passes.
+TEST_TIMEOUT := 600
 # Hard memory limit for QEMU process (host RSS, not guest RAM).
 # systemd-run enforces this via cgroups — kernel OOM-kills QEMU if exceeded.
 # Guest RAM is QEMU_TEST_MEMORY; this caps total process memory including overhead.
@@ -1962,7 +2009,7 @@ TIDY_DB_NAME = $(PLATFORM)$(if $(filter-out kernel,$(TIDY_VARIANT)),-$(TIDY_VARI
 # its debug stub, and PI5_FIQ_TIMER would hide the Pi 5 cooperative idle path in
 # sched.c. A new default-off option goes here unless it hides such a branch.
 TIDY_WIDE_MAKE_ARGS = $(if $(filter X86_64,$(PLATFORM)),,NET_SSHD=ON NET_SSHD_AUTOSTART=ON) \
-	HAILO_WIRE_DEBUG=ON AI_SCHED=ON AI_WEIGHTS=real
+	HAILO_WIRE_DEBUG=ON AI_SCHED=ON AI_WEIGHTS=real WEIGHT_PAGER=ON
 TIDY_WIDE_CMAKE_ARGS = -DCOOP_PREEMPT=ON -DPI5_COOP_PREEMPT=ON -DSECONDARY_PREEMPT=OFF \
 	-DJETSON_HW_TICK=OFF \
 	-DNET_TELEMETRYD_AUTOSTART=ON -DSLM_GPU_GOLDEN=ON \
@@ -1973,7 +2020,7 @@ TIDY_WIDE_CFLAGS = -DHAILO_HYP_A_RPC
 # one is missing.
 TIDY_WIDE_DEFINES = HAILO_WIRE_DEBUG SLMOS_AI_WEIGHTS_REAL CONFIG_AI_SCHEDULER \
 	NET_TELEMETRYD_AUTOSTART NET_IPERF3D_AUTOSTART SLM_GPU_GOLDEN \
-	SLM_REAL_GOLDEN HAILO_HYP_A_RPC CONFIG_RACE_INJECT
+	SLM_REAL_GOLDEN HAILO_HYP_A_RPC CONFIG_RACE_INJECT CONFIG_WEIGHT_PAGER
 TIDY_WIDE_SSH_DEFINES = NET_SSHD NET_SSHD_AUTOSTART
 TIDY_WIDE_DEFINES_QEMU_VIRT = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES)
 TIDY_WIDE_DEFINES_RASPI5 = $(TIDY_WIDE_DEFINES) $(TIDY_WIDE_SSH_DEFINES) COOP_PREEMPT
@@ -2084,6 +2131,24 @@ $(eval $(call checker_selftest,check-nic25-wiring,scripts/tests/test-check-nic25
     scripts/check-nic25-wiring.py))
 $(eval $(call checker_selftest,check-neon-kernels,scripts/tests/test-check-neon-kernels.sh,\
     scripts/check-neon-kernels.py))
+$(eval $(call checker_selftest,check-evidence-scrub,scripts/tests/test-check-evidence-scrub.sh,\
+    scripts/check-evidence-scrub.py,git tar xz gzip))
+$(eval $(call checker_selftest,check-slm-default-threads,scripts/tests/test-check-slm-default-threads.sh,\
+    scripts/check-slm-default-threads.sh kernel/include/config.h,gcc))
+
+# #1170: the default of `slm launch --threads` on each platform is the measured
+# one. The kernel tests only compare a session with the macro.
+.PHONY: check-slm-default-threads
+check-slm-default-threads: $(SELFTEST_STAMP_DIR)/check-slm-default-threads.pass
+	@bash scripts/check-slm-default-threads.sh
+	$(call selftest_note,check-slm-default-threads)
+
+# No MAC address and no /home/<user> path in docs/evidence/, archive members
+# included. In HOST_UNIT_TESTS, so CI's required host-test job runs it too.
+.PHONY: check-evidence-scrub
+check-evidence-scrub: $(SELFTEST_STAMP_DIR)/check-evidence-scrub.pass
+	@python3 scripts/check-evidence-scrub.py
+	$(call selftest_note,check-evidence-scrub)
 
 .PHONY: test-check-braces
 test-check-braces: $(SELFTEST_STAMP_DIR)/check-braces.pass
@@ -2287,7 +2352,8 @@ endif
 # their own build directories:
 #   forced  real time. Both: SWITCH_WINDOW_TEST=ON, a wake forced into the
 #           switch window of a CPU going idle, by another CPU and by that
-#           CPU itself (#1558). ARM64 also RACE_INJECT=ON: the
+#           CPU itself (#1558); RACE_INJECT=ON, a waker killed before it
+#           queues the task it woke (#1772). ARM64 also: the
 #           wake forced into the idle loop's pre-WFI window, the spawned-task
 #           id and the test release of a task already picked.
 #   icount  ARM64 only, XWAKE_STRICT=ON, -icount virtual time: the idle and
@@ -2297,12 +2363,11 @@ endif
 #   apstart x86-64 only, AP_NO_BOOT_TICK=ON (#1550): the APs enter the
 #           scheduler with no tick pending; each must do it under its own id.
 # A test that fails, never runs or is ignored fails the target.
-ifeq ($(PLATFORM),X86_64)
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window
-SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON
-else
-SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task
 SCHED_WAKE_FORCED_OPTS  := SWITCH_WINDOW_TEST=ON RACE_INJECT=ON
+ifeq ($(PLATFORM),X86_64)
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
+else
+SCHED_WAKE_FORCED_TESTS := test_wake_in_switch_window,test_tick_wake_in_own_switch_window,test_irq_wake_in_own_switch_window,test_wake_in_idle_pre_wfi_window,test_spawn_returns_id_of_finished_task,test_release_of_picked_task,test_kill_waker_of_sleeper,test_kill_waker_of_mutex_waiter,test_caller_killed_while_it_wakes_a_worker
 endif
 SCHED_WAKE_APSTART_TESTS := test_ap_scheduler_start_own_cpu,test_ap_pending_boot_tick_does_not_switch
 SCHED_WAKE_ICOUNT_TESTS := test_wake_of_idle_cpu_is_well_under_a_tick,test_wake_ping_pong_between_secondaries
@@ -2538,6 +2603,31 @@ check-lua-admin-usage: $(SELFTEST_STAMP_DIR)/check-lua-admin-usage.pass
 	$(call selftest_note,check-lua-admin-usage)
 test: check-lua-admin-usage
 
+# #1559: wolfCrypt (the SSH daemon's crypto) is built with its timing and
+# side-channel hardening: no WC_NO_HARDEN, AES with WOLFSSL_AES_TOUCH_LINES
+# on 64-byte lines, the harden options defined, the DRBG seeded from
+# rng_get_bytes. Compiles kernel/lib/wolfcrypt/slmos_harden.h the way
+# libwolfcrypt does (a NET_SSHD=ON build compiles it too), so every
+# `make test` checks it without building a NET_SSHD image. A NET_SSHD=ON
+# link also runs the script's --elf table-alignment check (CMakeLists.txt).
+$(eval $(call checker_selftest,check-wolfcrypt-harden,scripts/tests/test-check-wolfcrypt-harden.sh,\
+    scripts/check-wolfcrypt-harden.sh kernel/lib/wolfcrypt/slmos_harden.h \
+    kernel/lib/wolfcrypt/src/slmos_harden_check.c kernel/lib/wolfcrypt/user_settings.h \
+    kernel/lib/wolfcrypt/include/wolfssl/wolfcrypt/settings.h,\
+    aarch64-none-elf-gcc aarch64-none-elf-nm))
+.PHONY: check-wolfcrypt-harden
+check-wolfcrypt-harden: $(SELFTEST_STAMP_DIR)/check-wolfcrypt-harden.pass
+	@bash scripts/check-wolfcrypt-harden.sh
+	$(call selftest_note,check-wolfcrypt-harden)
+test: check-wolfcrypt-harden
+
+# #1559: scripts/ssh-handshake-time.sh (SSH login timing on the boards)
+# against stub ssh and sshpass: phases, median, host-key checks, no prompt.
+.PHONY: test-ssh-handshake-time
+test-ssh-handshake-time:
+	@out="$$(bash scripts/tests/test-ssh-handshake-time.sh 2>&1)" || { echo "$$out"; exit 1; }
+test: test-ssh-handshake-time
+
 .PHONY: help
 help:
 	@echo "SLM-OS Build System"
@@ -2578,6 +2668,7 @@ help:
 	@echo "  slm-real-golden-host  The real-model golden on the host (needs the 1.1 GB GGUF)"
 	@echo "  test-gqa-emu          HMMA GQA kernel lane by lane on the host, plus mutants (GQA_EMU_ARGS=--quick)"
 	@echo "  test-mm-bs16-emu      16-row prefill matmuls the same way (MM_BS16_EMU_ARGS=--full)"
+	@echo "  test-mm-pf-emu        Matmuls of a 256-row prompt step the same way"
 	@echo ""
 	@echo "Utility targets:"
 	@echo "  info           Show build configuration"

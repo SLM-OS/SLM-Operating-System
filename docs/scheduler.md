@@ -1102,11 +1102,13 @@ moves or one on no queue (#1241). For a READY task that is on no queue
 (another mover's dequeue done, its enqueue not yet) it writes nothing and
 returns 1, "not moved"; `sched_set_task_affinity` retries for up to
 `SCHED_AFFINITY_TRANSIT_US` (100 ms) so a pinned task does not stay where
-a thief put it, and returns 1 if the task was still in transit then. A
-READY task on no queue with `in_transit` clear is held by its owner (created
-and not queued yet, or removed by it): `sched_set_task_affinity` records the
-affinity and returns 0 at once, since the owner's enqueue places the task by
-it (`test_set_affinity_updates_field`).
+a thief put it, and returns 1 if the task was still in transit then. The
+last attempt starts after the 100 ms, so a caller that was itself held up
+does not give up on a task that has landed meanwhile (#1731). A READY task
+on no queue with `in_transit` clear is held by its owner (created and not
+queued yet, or removed by it): `sched_set_task_affinity` records the affinity
+and returns 0 at once, since the owner's enqueue places the task by it
+(`test_set_affinity_updates_field`).
 When the snapshot already names the target CPU, the migration reads
 `in_transit` (acquire) before it re-reads `assigned_cpu`: a mover landing the
 task elsewhere writes `assigned_cpu` and then clears the flag with release,
@@ -1145,10 +1147,17 @@ A new kind of wait needs all of these:
    pi_mutex): `in_transit` protects the task in between. Unlocking first is the
    better default for new code, because the policy's CPU choice, the steal deque
    and the interrupt then run outside the lock. Keep interrupts masked until the
-   add returns (`spin_unlock()`, the add, then `irq_restore()`). Otherwise a tick can preempt the waker while the task
-   is READY on no queue, where no CPU can run it and a kill of it gives up after
-   1 s. `pi_mutex_unlock()` restores interrupts before its add, so it has that
-   gap. Do not touch the task after the add.
+   add returns (`spin_unlock()`, the add, then `irq_restore()`), as every
+   waker does. Otherwise a tick can preempt the waker while the task is READY on
+   no queue. If the waker was killed meanwhile it never runs again and the task
+   is lost: no CPU can run it, a kill of it gives up after 1 s, and a mutex
+   handed to it stays locked (#1772, until then in `task_sleep_wake()` and
+   `pi_mutex_unlock()`). The masked stretch is 271 to 895 instructions on
+   average, depending on the kind of wake, and at most 912 to 1920. When the
+   `ai_mlp` policy picks the CPU it is about 185,000 (at most 187,952);
+   `ai_ppo` and `ai_xgb` were not measured
+   ([figures from QEMU](evidence/lost-wakeup-1772/README.md)). Do not touch the
+   task after the add.
 6. **An object that outlives its waiters:** refuse to destroy it while the list
    is not empty, as `msg_queue_destroy()` does (`IPC_ERR_BUSY`).
 
@@ -1949,6 +1958,7 @@ the CPU uses it for its matmul rows and attention heads
 | Worker's CPU takes a fatal exception (page fault, SError, any other) or calls `panic()` | Only that CPU stops, with IRQs masked, after its dump. `fault_dump_end()`, the last call of every such path, reports it (`cpu_par_cpu_lost()`). The caller does the loop again, and the CPU stays out of the pool until a reboot |
 | Prompt stopped, disconnected or killed | Acts between two steps, with the pool free. A kill that has waited 5 s ends the prompt by force (#1641), as in the next row |
 | Caller ended in a step, by a forced kill or raw `task_kill()` | The pool stays claimed and its workers finish that one loop, until the next caller finds it gone, stops the loop after the chunks in progress, waits for the workers and takes the pool. It waits 1 s at most, and once up to 1 s more to kill a worker left on the queue of a stopped CPU. If a worker is still in a chunk then, this step and later ones run on the caller's CPU alone until that worker is done, with one WARN |
+| Caller killed while it wakes a sleeping worker | The kill takes effect after the wake: interrupts are masked from taking the worker's `asleep` flag to the end of the wake (#1772). Otherwise the worker would miss every loop until its own sleep of 60 s ends |
 | `slm unload` after that | Stops the loop and waits in the same way before it frees the model's pages (`cpu_par_stop_dead_loop()`). If a worker is still in a chunk after 2 s, the pages are kept until a reboot, with a WARN |
 | No memory or task slot for a worker | One WARN; the loops run on the CPUs that have one. Tried again after 2 s |
 | Worker's CPU hangs without a fatal exception | No proof that the worker is dead: the caller waits, and the prompt hangs until it is killed, which takes 5 s. Later prompts run on one CPU |

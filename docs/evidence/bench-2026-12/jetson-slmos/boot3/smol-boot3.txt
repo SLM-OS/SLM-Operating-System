@@ -28,7 +28,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-07T11:06:24Z cmd: slm prompt 0 --raw --max 16 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+===== 2026-12-07T11:06:24Z cmd: slm prompt 0 --raw --max 16 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
 slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a feature of operating systems that allows a program to access a portion
 [slm] ttft=22917 ms  decode=2.744 tok/s  total=28384 ms tokens=16 bytes=90 stop=max
@@ -39,7 +39,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-07T11:06:53Z cmd: slm prompt 0 --raw --max 16 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+===== 2026-12-07T11:06:53Z cmd: slm prompt 0 --raw --max 16 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
 slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a feature of operating systems that allows a program to access a portion
 [slm] ttft=22906 ms  decode=2.744 tok/s  total=28373 ms tokens=16 bytes=90 stop=max
@@ -50,7 +50,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-07T11:07:21Z cmd: slm prompt 0 --raw --max 16 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+===== 2026-12-07T11:07:21Z cmd: slm prompt 0 --raw --max 16 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
 slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a feature of operating systems that allows a program to access a portion
 [slm] ttft=22906 ms  decode=2.744 tok/s  total=28373 ms tokens=16 bytes=90 stop=max
@@ -61,7 +61,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-07T11:07:49Z cmd: slm prompt 0 --raw --max 16 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+===== 2026-12-07T11:07:49Z cmd: slm prompt 0 --raw --max 16 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
 slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a feature of operating systems that allows a program to access a portion
 [slm] ttft=22908 ms  decode=2.743 tok/s  total=28376 ms tokens=16 bytes=90 stop=max
@@ -72,7 +72,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-07T11:08:18Z cmd: slm prompt 0 --raw --max 16 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+===== 2026-12-07T11:08:18Z cmd: slm prompt 0 --raw --max 16 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
 slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a feature of operating systems that allows a program to access a portion
 [slm] ttft=22911 ms  decode=2.743 tok/s  total=28380 ms tokens=16 bytes=90 stop=max
@@ -83,7 +83,7 @@ slm reset 0
 Reset session 0
 slmos> 
 ===== end (37 B, 0.0 s, prompt)
-===== 2026-12-07T11:08:46Z cmd: slm prompt 0 --raw --max 16 @/home/john/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
+===== 2026-12-07T11:08:46Z cmd: slm prompt 0 --raw --max 16 @~/projects/CS-496-Capstone-SLM-Operating-System/.claude/worktrees/doc-refresh-D1/scripts/bench/prompts/p1.txt
 slm prompt 0 --raw --max 16 "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nExplain how virtual memory lets an operating system give every process its own private address space, and describe what happens in the hardware and in the kernel when a program touches a page that is not currently resident in physical memory now.<|im_end|>\n<|im_start|>assistant\n"
 Virtual memory is a feature of operating systems that allows a program to access a portion
 [slm] ttft=22906 ms  decode=2.744 tok/s  total=28373 ms tokens=16 bytes=90 stop=max

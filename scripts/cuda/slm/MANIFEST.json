@@ -844,6 +844,258 @@
    "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. As slm_mm_q6k_hmma_bs with x in q8_1 rows (SLM_MM_XQ)."
   },
   {
+   "name": "slm_mm_q4k_hmma_pf16",
+   "op": "matmul",
+   "tier": "HMMA",
+   "dtype": "Q4_K",
+   "sass": "slm_mm_q4k_hmma_pf16_shader.sass",
+   "source": "scripts/cuda/slm/slm_mm_pf.cu",
+   "code_bytes": 34432,
+   "sha256": "549e0b9d5608ab2f8db6910b6633ac19ff4bcdb85c1161f06777b320177a5432",
+   "grid": "ceil(N/(16*nw)),ceil(B/128),1",
+   "block": [
+    32,
+    "nw",
+    1
+   ],
+   "smem_bytes": 69632,
+   "regs": 167,
+   "hmma_instructions": 84,
+   "cbuf0_size": 400,
+   "abi": [
+    {
+     "name": "x",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "W",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "bias",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "K",
+     "offset": 384,
+     "size": 4
+    },
+    {
+     "name": "N",
+     "offset": 388,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "flags",
+     "offset": 396,
+     "size": 4
+    }
+   ],
+   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. As slm_mm_q4k_hmma_pf8 with 128 rows of x per CTA and nw 4..6; prefer for more than 64 rows and N > 512 (#1744)."
+  },
+  {
+   "name": "slm_mm_q4k_hmma_pf8",
+   "op": "matmul",
+   "tier": "HMMA",
+   "dtype": "Q4_K",
+   "sass": "slm_mm_q4k_hmma_pf8_shader.sass",
+   "source": "scripts/cuda/slm/slm_mm_pf.cu",
+   "code_bytes": 21120,
+   "sha256": "fda1a56eb37b7207d09dfb4b0679018624b98b19b5a94fc5edb86c5f2fcd4ec5",
+   "grid": "ceil(N/(16*nw)),ceil(B/64),1",
+   "block": [
+    32,
+    "nw",
+    1
+   ],
+   "smem_bytes": 45056,
+   "regs": 106,
+   "hmma_instructions": 44,
+   "cbuf0_size": 400,
+   "abi": [
+    {
+     "name": "x",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "W",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "bias",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "K",
+     "offset": 384,
+     "size": 4
+    },
+    {
+     "name": "N",
+     "offset": 388,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "flags",
+     "offset": 396,
+     "size": 4
+    }
+   ],
+   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. Any B, w 16-byte aligned; flags bits 8..11 = nw, 4..8, block (32,nw,1); flags 0x1000 swaps the grid (#1744)."
+  },
+  {
+   "name": "slm_mm_q6k_hmma_pf16",
+   "op": "matmul",
+   "tier": "HMMA",
+   "dtype": "Q6_K",
+   "sass": "slm_mm_q6k_hmma_pf16_shader.sass",
+   "source": "scripts/cuda/slm/slm_mm_pf.cu",
+   "code_bytes": 39424,
+   "sha256": "9863808ec21c5d0c0a47f1fb341ffc4cc72543ff859b348d5b00931352ad9b41",
+   "grid": "ceil(N/(16*nw)),ceil(B/128),1",
+   "block": [
+    32,
+    "nw",
+    1
+   ],
+   "smem_bytes": 79872,
+   "regs": 136,
+   "hmma_instructions": 64,
+   "cbuf0_size": 400,
+   "abi": [
+    {
+     "name": "x",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "W",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "bias",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "K",
+     "offset": 384,
+     "size": 4
+    },
+    {
+     "name": "N",
+     "offset": 388,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "flags",
+     "offset": 396,
+     "size": 4
+    }
+   ],
+   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. As slm_mm_q4k_hmma_pf16, w at an even address (#1744)."
+  },
+  {
+   "name": "slm_mm_q6k_hmma_pf8",
+   "op": "matmul",
+   "tier": "HMMA",
+   "dtype": "Q6_K",
+   "sass": "slm_mm_q6k_hmma_pf8_shader.sass",
+   "source": "scripts/cuda/slm/slm_mm_pf.cu",
+   "code_bytes": 23808,
+   "sha256": "b477bd8d0c2e4c943bda4b73212e6f52cf5ef9e6b90d3e545d36b509d16a815f",
+   "grid": "ceil(N/(16*nw)),ceil(B/64),1",
+   "block": [
+    32,
+    "nw",
+    1
+   ],
+   "smem_bytes": 65536,
+   "regs": 104,
+   "hmma_instructions": 32,
+   "cbuf0_size": 400,
+   "abi": [
+    {
+     "name": "x",
+     "offset": 352,
+     "size": 8
+    },
+    {
+     "name": "W",
+     "offset": 360,
+     "size": 8
+    },
+    {
+     "name": "out",
+     "offset": 368,
+     "size": 8
+    },
+    {
+     "name": "bias",
+     "offset": 376,
+     "size": 8
+    },
+    {
+     "name": "K",
+     "offset": 384,
+     "size": 4
+    },
+    {
+     "name": "N",
+     "offset": 388,
+     "size": 4
+    },
+    {
+     "name": "B",
+     "offset": 392,
+     "size": 4
+    },
+    {
+     "name": "flags",
+     "offset": 396,
+     "size": 4
+    }
+   ],
+   "doc": "out[B,N] = x[B,K] @ W[N,K]^T + bias[N]; flags bit 0 means FP16 out; x must be 16-byte aligned. As slm_mm_q4k_hmma_pf8, w at an even address (#1744)."
+  },
+  {
    "name": "slm_mm_q4k_hmma_b64",
    "op": "matmul",
    "tier": "HMMA",

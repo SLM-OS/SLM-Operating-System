@@ -1,0 +1,38 @@
+STATE start: Used:      1220976 KB (305244 pages) | Free:      2925836 KB (731459 pages) | Used:      10316 KB (4%) | Free:      251827 KB | temperature: 37.8 C | ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz | Throttling:      0x0 (now: none; since boot: none)
+REQ 1 main ttft=860 decode=3659 end=1798093393.75
+REQ 2 main ttft=961 decode=3660 end=1798093398.43
+REQ 3 main ttft=860 decode=3659 end=1798093403.00
+REQ 4 main ttft=961 decode=3661 end=1798093407.68
+REQ 5 main ttft=860 decode=3660 end=1798093412.25
+REQ 6 main ttft=961 decode=3661 end=1798093416.92
+REQ 7 main ttft=864 decode=3660 end=1798093421.49
+STATE after 7: Used:      1221232 KB (305308 pages) | Free:      2925580 KB (731395 pages) | Used:      102478 KB (40%) | Free:      159665 KB | temperature: 45.5 C | ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz | Throttling:      0x0 (now: none; since boot: none)
+REQ 8 main ttft=963 decode=3688 end=1798093426.41
+REQ 9 main ttft=973 decode=3698 end=1798093431.13
+REQ 10 main ttft=870 decode=3700 end=1798093435.75
+REQ 11 main ttft=973 decode=3698 end=1798093440.48
+REQ 12 main ttft=870 decode=3700 end=1798093445.10
+REQ 13 main ttft=973 decode=3699 end=1798093449.83
+REQ 14 main ttft=974 decode=3700 end=1798093454.59
+REQ 15 main ttft=870 decode=3701 end=1798093459.25
+REQ 16 main ttft=973 decode=3699 end=1798093463.97
+REQ 17 main ttft=870 decode=3700 end=1798093468.61
+REQ 18 main ttft=973 decode=3699 end=1798093473.33
+REQ 19 main ttft=870 decode=3701 end=1798093477.95
+REQ 20 main ttft=973 decode=3699 end=1798093482.68
+REQ 21 main ttft=973 decode=3699 end=1798093487.41
+REQ 22 main ttft=870 decode=3700 end=1798093492.03
+REQ 23 main ttft=973 decode=3699 end=1798093496.76
+REQ 24 main ttft=872 decode=3699 end=1798093501.42
+REQ 25 main ttft=974 decode=3703 end=1798093506.18
+STATE after 25: Used:      1221232 KB (305308 pages) | Free:      2925580 KB (731395 pages) | Used:      102478 KB (40%) | Free:      159665 KB | temperature: 51.0 C | ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz | Throttling:      0x0 (now: none; since boot: none)
+REQ 26 relaunch ttft=973 decode=3700 end=1798093511.20
+REQ 27 relaunch ttft=871 decode=3700 end=1798093515.83
+REQ 28 reconnect ttft=974 decode=4111 end=1798093523.02
+REQ 29 reconnect ttft=872 decode=3804 end=1798093527.75
+STATE after 60 s idle: Used:      1221232 KB (305308 pages) | Free:      2925580 KB (731395 pages) | Used:      102478 KB (40%) | Free:      159665 KB | temperature: 42.2 C | ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz | Throttling:      0x0 (now: none; since boot: none)
+REQ 30 idle ttft=861 decode=3698 end=1798093592.56
+REQ 31 idle ttft=972 decode=3699 end=1798093597.30
+STATE end: Used:      1221232 KB (305308 pages) | Free:      2925580 KB (731395 pages) | Used:      102478 KB (40%) | Free:      159665 KB | temperature: 47.7 C | ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz | Throttling:      0x0 (now: none; since boot: none)
+texts 1
+done

@@ -1,0 +1,34 @@
+===== 2026-12-23T15:45:23Z cmd: telnetd sessions
+telnetd sessions
+   ID  Peer IP          Port  Connected
+  ---  ---------------  ----  ---------
+    1  192.168.4.128    54982  0 s
+slmos> 
+===== end (143 B, 0.0 s, prompt)
+===== 2026-12-23T15:45:23Z cmd: clocks
+clocks
+  mode       auto, 13 clock changes since it was set
+  governor   clocks lowered; 0 inference(s) or load(s) running, 361 since boot, 0 failed raises, 0 failed restores
+  because    no inference, no model load and no busy CPU
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+  cpu asks   729 729 729 729 729 729 MHz
+  emc        204 MHz (204000000 Hz)
+  gpc0clk    306 MHz (306000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  306 MHz (306000000 Hz)
+  emc hold   floor 204 MHz: 389 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (663 B, 0.0 s, prompt)
+===== 2026-12-23T15:45:23Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223151241, sha 9f53b9b4a)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (178 B, 0.0 s, prompt)
+===== 2026-12-23T15:45:23Z cmd: ps
+ps
+Unknown command: ps
+Type 'help' for available commands.
+slmos> 
+===== end (69 B, 0.0 s, prompt)

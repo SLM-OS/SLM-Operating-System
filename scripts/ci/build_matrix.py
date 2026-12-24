@@ -7,6 +7,8 @@ Every PLATFORM gets:
   * the "wide" configuration that `make check-braces` configures (but never
     compiles) -- its arguments are read from the Makefile's TIDY_WIDE_* variables
     at build time, so this file does not copy them,
+  * the "debug-checks" cell: the production kernel with LOCKDEP=ON and
+    PD_WITNESS=ON, which are on by default only in the test kernel (#1701),
   * one cell per build option flipped from that platform's default, one at a
     time (not the cross product).
 X86_64 also gets the kexec (multiboot2) and bzImage variants.
@@ -106,6 +108,8 @@ OPTIONS = [
     dict(name="EVICTION_DEFAULT_POLICY", via="make", where="Makefile:138, CMakeLists.txt:2674; Rust option_env!",
          default=same("lru"), flip=same("xgboost"), applies=PLATFORMS,
          note="string knob read through option_env! at compile time; one non-default value built"),
+    dict(name="WEIGHT_PAGER", via="make", where="Makefile (WEIGHT_PAGER), CMakeLists.txt option(WEIGHT_PAGER); cargo feature weight_pager",
+         default=same("OFF"), applies=PLATFORMS, note="`slm pager` (#1534); test kernels have it on by default"),
     dict(name="EMBED_DEMO_SCRIPTS", via="make", where="Makefile:158, CMakeLists.txt:385",
          default=same("ON"), applies=PLATFORMS),
     dict(name="NET_SSHD", via="make", where="Makefile:166, CMakeLists.txt:495",
@@ -210,6 +214,8 @@ def cells():
         add(p, "kernel", "default", note="baseline for new-warning comparison")
         add(p, "kernel-test", "test-kernel", note="ENABLE_BOOT_TESTS=ON, build only")
         add(p, "wide", "wide", note="check-braces wide configuration (TIDY_WIDE_* from the Makefile)")
+        add(p, "kernel", "debug-checks", "LOCKDEP=ON PD_WITNESS=ON",
+            note="production kernel with the checks that only test kernels have on by default (#1701)")
         if p == "X86_64":
             add(p, "kernel-kexec", "kexec", note="multiboot2 kexec variant, linked at 0x20000000")
             add(p, "kernel-bzimage", "bzimage", note="Linux bzImage wrapper variant")

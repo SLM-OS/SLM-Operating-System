@@ -30,7 +30,7 @@ Ollama after 2048 tokens. Its first token is slower than llama.cpp's: by 38-40 %
 on Qwen and 12-14 % on Llama at 512 and 2048 prompt tokens. Its energy per token,
 from the same boots at the wall plug, is 14.5 % (Qwen) and 7.4 % (Llama) below
 llama.cpp's. The CPU forward pass is
-slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and two were 1.49 times as fast as one on `main` on [a Pi 5, five boots each](evidence/cpu-par-1170/speed-pi-5-2/README.md). SLM-OS reaches its
+slower than llama.cpp's (1.4 times on one Pi 5 thread at the same clock); it can use several CPUs since #1170, and three, the Pi 5 default, decode SmolLM2-135M 1.97 times as fast as one on [pi-5-1, five boots](evidence/cpu-par-1170/pi-5-1-27w/README.md). SLM-OS reaches its
 shell 39.1 s after power-on on the Jetson (JetPack: 52.6 s to `login:`, from
 an SD card) and 13.65 s on the Pi 5. With the clock governor (#39) lowering its clocks, it idles at 6.6 W at the wall
 plug, 1.2 W below Linux in the board's default 25W mode, and on Qwen uses 12-13 %
@@ -100,7 +100,7 @@ through `kernel/arch/x86_64/trampoline32.S` (Multiboot2) or
 
 | Platform | Path | Entry | Notes |
 |---|---|---|---|
-| QEMU_VIRT | `-kernel slmos.elf` | `boot.S`, DTB in `x0` | `make run`, `make test` |
+| QEMU_VIRT | `-kernel slmos.elf` | `boot.S`; x0 is 0 for an ELF, so `kernel_main` copies QEMU's DTB from address 0 (`dtb_qemu_find_boot_blob`, #1788; QEMU 8.2's placement). The CPU count then follows `-smp` | `make run`, `make test` |
 | QEMU_VIRT | QEMU AArch64 UEFI | `kernel/arch/arm64/efi_stub.c` | host check `make test-qemu-uefi` |
 | RASPI5 | Pi firmware loads `kernel_2712.img`, with a custom TF-A BL31 as `armstub8-2712.bin` (`deploy/pi5/config.txt`) | `boot.S` | `docs/deploy/pi5-sdcard.md` |
 | JETSON_ORIN_NANO | UEFI direct from the NVMe ESP (#26, PR #1085); the only Jetson entry (ADR 0018) | `efi_stub_entry` in `efi_stub.c`, then `boot.S` | `scripts/jetson-uefi-deploy.sh`, `docs/deploy/jetson-uefi-direct.md` |
@@ -576,7 +576,7 @@ Recorded with the user's answers to the backfilled ADRs (2026-11-14):
   user-space ELF programs (ADR 0012). Today the only EL0 ELF consumers
   are the verbs `run` (`cmd_run` in `kernel/src/shell_exec.c`) and `userelf`
   (`cmd_userelf` in `kernel/src/shell_sys.c`), both with one small program.
-  [ADR 0019](adr/0019-user-mode-isolation.md) (proposed, not started) gives the
+  [ADR 0019](adr/0019-user-mode-isolation.md) (accepted, no stage shipped yet) gives the
   staged design; it does not need the TTBR1 move first.
 - **Retire kexec.** Done on Jetson: UEFI-direct is its only boot path
   (ADR 0018, #1252). On x86-64 GRUB Multiboot2 is the supported path, and

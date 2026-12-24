@@ -11,8 +11,8 @@ is in [`ssh.md`](ssh.md).
 
 SLM-OS is a research kernel. It is not hardened, and it should run only on
 a network where every host is trusted. [ADR 0019](adr/0019-user-mode-isolation.md)
-proposes a threat model and a staged move to user-mode processes; nothing of it
-is built.
+(accepted 2026-12-23) sets a threat model and a staged move to user-mode processes;
+no stage of it has shipped.
 
 - **No isolation (#29).** Every shell, local or remote, runs in the kernel
   with full privileges, and there are no users with different rights
@@ -144,9 +144,10 @@ bound state-compromise impact.
 `rng_init` absorbs, in order:
 
 1. DTB `/chosen/rng-seed`, at most 64 B. The Pi 5 firmware supplies
-   64 B; the Jetson UEFI firmware's DTB has none.
-2. DTB `/chosen/kaslr-seed`, at most 16 B. The Pi 5 firmware supplies
-   8 B; the Jetson's DTB has none.
+   64 B, QEMU 8.2's virt machine 32 B; the Jetson UEFI firmware's DTB
+   has none.
+2. DTB `/chosen/kaslr-seed`, at most 16 B. The Pi 5 firmware and QEMU
+   supply 8 B; the Jetson's DTB has none.
 3. The UEFI stub's EFI_RNG_PROTOCOL seed (32 B) on a UEFI-direct boot
    whose firmware offers the protocol (#1308). `efi_stub_entry` calls
    `efi_rng_fetch()` (`kernel/arch/arm64/efi_rng.c`) before
@@ -165,20 +166,192 @@ The boot banner reports each firmware source:
 `efi_rng=absent` without it (the stub's console also prints
 `[slmos] rng: no EFI_RNG_PROTOCOL, jitter-only entropy`), `efi_rng=failed`
 when GetRNG returned an error, and `efi_rng=n/a` on a boot that isn't
-UEFI-direct. `RNG firmware seed absent — boot entropy
-is jitter-only` is printed only when all three are zero. `make
+UEFI-direct. `[WARN] RNG: no usable firmware seed and no hardware TRNG —
+boot entropy is jitter-only; sshd and host-key generation are refused
+(#1648)` is printed when the three give fewer than 32 credited bytes (an
+all-zero source counts 0) and no hardware TRNG passed its probe (see
+[Jitter-only boots](#jitter-only-boots)). `make
 test-qemu-uefi` boots with and without a virtio-rng device to cover both
 cases; `make test-boot-entropy-host` and the test kernel's
 `test_suite_boot_entropy` cover the hand-off against a fake firmware.
 
 The firmware seeds are the strongest entropy source in this mix on
 platforms with a firmware that supplies them. The Pi 5's firmware
-populates `/chosen`. The Jetson's UEFI firmware offers
+populates `/chosen`. QEMU writes fresh `rng-seed` and `kaslr-seed`
+values into its virt DTB on every reset, but enters an ELF loaded with
+`-kernel` (the `make test` and `make run` boots) with x0 = 0: it hands
+the DTB over only to images it treats as Linux. It still places the
+blob in guest memory, at the start of RAM when the image leaves room
+there and otherwise at address 0, the start of the flash region (QEMU
+8.2 `hw/arm/boot.c`, `arm_setup_direct_kernel_boot`; CI's ubuntu-24.04
+runners have the same QEMU 8.2.2). SLM-OS is linked at the start of RAM,
+so the blob is at address 0. That placement is QEMU 8.2's behaviour, not
+a documented interface; if a later QEMU moves the blob, the test below
+fails. Until #1788 the kernel ignored the blob and QEMU boots were
+jitter-only (`rng_seed=0B kaslr_seed=0B`).
+`dtb_qemu_find_boot_blob()` (`kernel/src/dtb.c`), called on QEMU virt
+when x0 is NULL and the boot is not UEFI-direct, runs `dtb_find_blob()`
+over both places: it
+checks the header (`dtb_check_header`: magic, version, a totalsize of at
+most 2 MB lying inside RAM or the flash region and clear of the kernel
+image, block offsets in order, the strings block clear of the structure
+block and the reserve map) and copies the blob's used bytes (about 8 KB
+of QEMU's 1 MB totalsize) into a 64 KB buffer in the kernel's BSS, where
+a bounds-checked walk of the structure block (`dtb_check_struct`) must
+pass before `dtb_parse` reads it; a blob too large for the buffer is not
+copied, and a copy that fails the walk is cleared. The copy stays
+readable with the MMU on, where address 0 is left unmapped. A QEMU boot
+prints `[BOOT] DTB found at 0x0 (QEMU flash base): totalsize 1048576 B,
+...` and `[RNG] init: source=jitter rng_seed=32B kaslr_seed=8B
+efi_rng=n/a`; the test kernel's
+`test_qemu_boot_blob_found_and_seeds_absorbed` fails when either seed
+was not absorbed (`kernel/tests/test_dtb.c`, which also feeds the
+checks broken headers and trees and runs `dtb_find_blob` over test
+buffers: found, not found, too big, cleared after a failed walk).
+
+The DTB's other values now apply on QEMU too. They match the platform
+defaults under the Makefile's QEMU command line, with one difference on
+a hand-run QEMU: the CPU count follows `-smp` (it was `CPU_MAX`, 4,
+whatever `-smp` said). The Jetson's UEFI firmware offers
 EFI_RNG_PROTOCOL: jetson-nano-2 (firmware 36.4.7) booted with
 `efi_rng=32B` on 2026-12-02 (#1308). The CNTPCT-jitter samples
 are the lower-bound source; on QEMU TCG they are quasi-deterministic
 but the host scheduler's contribution to the busy-wait loop still
 gives meaningful boot-to-boot variation.
+
+### Jitter-only boots
+
+`rng_init` records the boot's entropy class once (#1648,
+`rng_boot_entropy()` in `kernel/include/rng.h`):
+
+| Class | When | Seeded? |
+|-------|------|---------|
+| `hardware TRNG` | RNDR / RDRAND passed its probe and has not failed a read since | yes, whatever the firmware gave |
+| `firmware seed` | no working TRNG; the credited firmware seed bytes (`rng-seed`, `kaslr-seed`, EFI_RNG) add up to at least 32 | yes |
+| `jitter-only` | neither: the pool holds the CNTPCT samples, the fixed tag and fewer than 32 credited seed bytes | no |
+| `RNG not initialised` | `rng_init` has not run | no (refused with its own message) |
+
+**Credited bytes.** A source is credited with its length only when its
+bytes are not all zero (`rng_seed_credit()`, checked on the raw bytes in
+`mix_boot_entropy_locked` before they are mixed, and for EFI_RNG before
+the record is wiped). A zeroed placeholder, such as a `kaslr-seed = <0 0>`
+a bootloader writes when it has no randomness, is absorbed into the pool
+but counts for nothing. The threshold, `RNG_BOOT_SEED_MIN_BYTES` = 32 B
+(256 bits), is the strength of the SHA-256 pool and of wolfCrypt's
+Hash_DRBG; each seeded platform clears it on its main source alone (Pi 5
+64 + 8, QEMU virt 32 + 8, Jetson EFI_RNG 32), and a lone 8-byte
+`kaslr-seed` or a 1-byte `rng-seed` never does. The `[RNG] boot entropy:`
+line after `[RNG] init:` prints the class and the credited total, for
+example `firmware seed (credited seed bytes 40 of 32 needed)` on QEMU.
+**The class trusts the firmware to hand over fresh bytes.** All-zero is
+the only content check. A constant or replayed seed is not detectable
+from one boot and counts as seeded: for example a `rng-seed` baked into a
+static DTB passed with QEMU's `-dtb` (QEMU fills `/chosen/rng-seed` only
+in the DTB it generates itself), or a firmware that writes the same
+bytes on every boot. On such a boot every key and session is as
+predictable as on a jitter-only one, and nothing refuses it.
+
+**A TRNG that fails.** RNDR and RDRAND can fail a read; `rng_get_bytes`
+then serves that call from the jitter pool. The first such failure of the
+probed TRNG demotes the class at once: to `firmware seed` when the
+credited seeds reach 32 B, else to `jitter-only`, so a later sshd start or
+key generation is refused (`rng status` shows `hardware TRNG failed a
+read`). Host-key generation checks the class again after
+`wc_ed25519_make_key` and before the key is saved, so a key made while
+the TRNG failed is zeroed and not persisted (`HOST_KEY_E_ENTROPY`). An
+sshd that is already running keeps its open sessions but refuses new
+connections (it aborts them at accept and logs `[SSHD] refusing new
+sessions: ...` once). The wolfCrypt seed callback stays ungated:
+`passwd` and `adduser` salts need to be unique, not secret.
+
+On a jitter-only boot SLM-OS refuses the work whose secrecy rests on the
+pool:
+
+- **Host-key generation.** `host_key_load_or_generate()` and
+  `host_key_regenerate()` (`sshd regenerate-host-key`) generate nothing and
+  write nothing, and return `HOST_KEY_E_ENTROPY` (-7). That code is distinct
+  from `HOST_KEY_E_LOAD`, a key file that is there but could not be read
+  (#1609).
+- **sshd, however started.** `sshd_start()` returns `SSHD_E_ENTROPY` (-6)
+  before anything else, so autostart, a typed `sshd start` and the restart
+  after a network restart are all refused (a host-key refusal inside
+  `sshd_start` is reported as `SSHD_E_ENTROPY` too, not as a missing key).
+  Autostart and the shell's `sshd start` check before `net_init()`, so a
+  refused start brings no network up either.
+
+Loading an existing host key needs no random bytes, and Ed25519 signing is
+deterministic (RFC 8032; wolfCrypt's `wc_ed25519_sign_msg` takes no RNG), so
+`host_key_load_or_generate()` still loads a key that is there. sshd is
+refused all the same: every session's curve25519 key exchange and the
+KEXINIT cookie come from the wolfCrypt DRBG, which seeds from
+`rng_get_bytes`. An attacker who can reproduce the timer samples could then
+recover the session keys, and with them the password typed inside the
+session. A manual `sshd start` is refused for the same reason, and there is
+no override.
+
+Each refusal prints one console line naming the seed source the platform
+should have supplied (`rng_expected_seed_source()`: `DTB
+/chosen/rng-seed` on Pi 5 and QEMU, `UEFI EFI_RNG_PROTOCOL` on a Jetson)
+and the credited bytes per source. On QEMU with `dtb-randomness=off`:
+
+```
+[RNG] refusing sshd autostart: boot entropy is jitter-only: DTB /chosen/rng-seed is missing or unusable (credited seed bytes: rng-seed 0, kaslr-seed 0, EFI_RNG 0 [efi_rng=n/a]; 32 needed) and there is no hardware TRNG; see docs/security.md "Jitter-only boots" (#1648)
+[SSHD] autostart: not started (jitter-only boot entropy)
+```
+
+(`sshd start` and host-key generation print the same `[RNG]` line with
+`sshd start` or `host-key generation`; the shell adds `sshd: refused: boot
+entropy is jitter-only ...`. After a TRNG read failure the line ends `and
+the hardware TRNG failed a read`. Before `rng_init` has run the line says
+`the RNG is not initialised` instead.) `efi_rng=` is the same state the
+`[RNG] init:` line shows: `n/a` not a UEFI-direct boot, `absent` the
+firmware has no EFI_RNG_PROTOCOL, `failed` GetRNG returned an error.
+`rng status` shows the class on its `boot entropy:` line, with each
+source's credited and received bytes, and on `NET_SSHD=ON` builds adds
+`sshd refused` when the class is not seeded.
+
+Seed source by platform (the platforms that build sshd):
+
+| Platform | Seed source | Class |
+|----------|-------------|-------|
+| Pi 5 | firmware DTB `rng-seed` 64 B, `kaslr-seed` 8 B | firmware seed |
+| Jetson Orin Nano | UEFI EFI_RNG_PROTOCOL, 32 B (#1308) | firmware seed |
+| QEMU ARM64, direct `-kernel` boot | QEMU's DTB `rng-seed` 32 B and `kaslr-seed` 8 B, once the kernel reads QEMU's DTB (the QEMU DTB seeding fix, PR #1792 for #1788); jitter-only before it, and with `-machine virt,dtb-randomness=off` | firmware seed |
+| QEMU ARM64, UEFI (`make test-qemu-uefi`) | EFI_RNG with a virtio-rng device (`QEMU_RNG=on`), none without | firmware seed / jitter-only |
+| x86-64 | sshd is never built | — |
+
+**Fixing a refused boot.** The refusal is the RNG reporting a missing seed,
+so the fix is a seed source, not a setting in SLM-OS: on a Pi 5, firmware
+that fills `/chosen/rng-seed` (a firmware update that dropped it is the
+known way to lose it); on a Jetson, UEFI firmware that offers
+EFI_RNG_PROTOCOL; under QEMU, a machine with DTB randomness on (the
+default) or, for a UEFI boot, a virtio-rng device; or a CPU with RNDR.
+Then reboot: the class is set at `rng_init` (and only ever lowered after
+it, by a TRNG failure).
+
+**Host keys made on an earlier jitter-only boot.** Before #1648 nothing
+stopped host-key generation on a jitter-only boot, and a stored key loads
+on any boot. A key that may have been generated that way should be
+replaced once, on a seeded boot, with `sshd regenerate-host-key`: in
+particular a QEMU disk image whose key was made before the QEMU DTB
+seeding fix (every direct `-kernel` boot was jitter-only), and a Jetson
+whose key was made before EFI_RNG seeding (#1308). Clients then see a
+changed host-key fingerprint and must accept the new one.
+
+Tests: the test kernel's `test_suite_rng` covers the classification (the
+seeded platforms; all-zero `kaslr-seed` only, all-zero `rng-seed` plus a
+real `kaslr-seed`, a short seed and an all-zero EFI_RNG seed all
+jitter-only; a real 32 B seed seeded), `rng_seed_credit()`, the TRNG
+demotion, both messages and the forced class. `test_suite_host_key` and
+`test_suite_sshd_autostart` (generation, regeneration, `sshd_start` and
+autostart refused, an existing key still loaded) force the class with
+`rng_test_force_jitter_only()`, which exists only in test kernels and can
+only make a boot look jitter-only, never seeded; `rng_test_force_source()`
+and `rng_test_inject_bytes()` are likewise test-kernel only (no-ops in a
+production image). `make test-sshd-jitter-only` boots a `NET_SSHD=ON
+NET_SSHD_AUTOSTART=ON` kernel with `dtb-randomness=off` and checks the
+refusal lines on the console, then boots it seeded and checks that sshd
+starts; CI runs it in the `qemu-test-NET_SSHD=ON` job.
 
 ### TRNG self-test and degradation
 
@@ -195,7 +368,8 @@ the operator can correlate during long-running sessions.
 
 The `rng` shell command surfaces RNG state:
 
-- `rng status` — source, TRNG state, byte counters
+- `rng status` — source, TRNG state, boot entropy class and seed bytes
+  ([Jitter-only boots](#jitter-only-boots)), byte counters
 - `rng stats`  — compact one-line counter dump
 - `rng selftest` — 4 KB pull + chi-squared sanity check
 - `rng read [N]` — hex-dump N bytes (1..1024, default 32)
@@ -281,13 +455,13 @@ Verified by source inspection against the vendored 5.7.4-stable
 wolfCrypt; the audit summary lives in
 [`docs/security.md#constant-time-audit`](#constant-time-audit) below
 and is the responsibility of the maintainer to refresh per upstream
-bump. The build defines `WC_NO_HARDEN` beside `ECC_TIMING_RESISTANT` and
-`TFM_TIMING_RESISTANT` in `user_settings.h`.
+bump. The wolfCrypt build options behind them are in
+[timing and side-channel hardening](#timing-and-side-channel-hardening) below.
 
 - **Curve25519 scalar multiplication**: `fe_operations.c`/`ge_operations.c`
-  paths used by wolfCrypt with `ECC_TIMING_RESISTANT` enabled
-  (set in user_settings.h). The scalar-mul loop runs a fixed
-  number of iterations regardless of input.
+  paths. The scalar-mul loop runs a fixed number of iterations regardless
+  of input and swaps with masks, not branches; this code does not depend
+  on `ECC_TIMING_RESISTANT` (which covers the NIST curves only).
 - **Ed25519 signature verification**: `wc_ed25519_verify_msg`
   computes both sides of the comparison and uses
   `ConstantCompare` on the final 32-byte image.
@@ -299,6 +473,196 @@ bump. The build defines `WC_NO_HARDEN` beside `ECC_TIMING_RESISTANT` and
   `passwd.c::constant_time_compare` uses an XOR-OR accumulator
   over the full 32-byte derived hash; no first-mismatch short
   circuit.
+
+### Timing and side-channel hardening
+
+wolfSSL's `./configure` turns its timing and side-channel options on by
+default ("harden"); a build from `user_settings.h`, as SLM-OS's is, gets
+only what that file defines. Since #1559 it defines:
+
+| Option | What it covers | Code it guards in this build |
+|---|---|---|
+| `WOLFSSL_AES_TOUCH_LINES`, `WC_CACHE_LINE_SZ 64` | Every AES table lookup reads one word from each 64-byte line of the table and keeps the wanted one by mask | AES: every SSH packet (GCM counter blocks and key H, CTR: `Te`; CBC decryption when a client picks `aes*-cbc`: `Td`, `Td4`) and the key schedule |
+| `WC_NO_HARDEN` and `WC_NO_CACHE_RESISTANT` left undefined | On `sp_int` (`WOLFSSL_SP_MATH_ALL`), the pair selects the constant-time, constant-address modular exponentiation; `WC_NO_CACHE_RESISTANT` undefined also compiles `aes.c`'s masked lookups at all | Exponentiation: none reachable (see below); AES: as above |
+| `TFM_TIMING_RESISTANT` | Constant-time fast-math (`USE_FAST_MATH`) and RSA non-blocking mode; `sp_int.c` never tests it | None: no fast-math, `NO_RSA` |
+| `ECC_TIMING_RESISTANT` | Constant-time NIST-curve scalar multiplication | None: `NO_ECC` |
+| `WC_RSA_BLINDING` | RSA private-key blinding (draws from the RNG) | None: `NO_RSA` |
+
+**AES.** libwolfcrypt is built with `-mgeneral-regs-only`, so the ARMv8
+AES instructions are not used and AES is wolfSSL's software T-table code.
+Without an option, each round reads `Te[i][state byte]`: which cache line
+it touches depends on key and data. Leaving `WC_NO_CACHE_RESISTANT`
+undefined alone only adds a prefetch of the tables before each block
+(`PreFetchTe`), which does not stop the round reads from being
+secret-indexed. `WOLFSSL_AES_TOUCH_LINES` replaces every lookup, in the
+rounds and the key schedule, with a masked read of one word from each of
+the table's 16 lines (`GetTable`, `GetTable_Multi`, `XorTable_Multi` in
+`aes.c`), so the set of lines touched is the same for every index.
+`WC_CACHE_LINE_SZ` is set to 64, the data cache line of the Cortex-A76
+(Pi 5) and Cortex-A78AE (Orin); wolfSSL's AArch64 default of 32 would
+double the reads. The masking hides the index only if each table starts on
+a line boundary, which the vendored `aes.c` did not guarantee (`Te` sat 24
+bytes past a line in the `origin/main` Pi 5 and Jetson images, and 8 bytes
+past one in a QEMU test image); an SLM-OS patch in `aes.c`
+(marked `SLM-OS (#1559)`) aligns `Te`, `Td`, `Td4` and `Tsbox` to 64
+bytes.
+
+`WC_AES_BITSLICED` was the other candidate: a table-free bitsliced AES
+that computes `BS_WORD_SIZE` blocks at once. TOUCH_LINES was chosen
+because it keeps wolfSSL's default AES code path (the same rounds, key
+schedule and GCM glue, with only the table read swapped), works with any
+block count (SSH's GCM encrypts one counter block at a time under
+`GCM_SMALL`), and needs no extra mode (`HAVE_AES_ECB`); measured figures
+for both are below.
+
+Cost on QEMU (TCG, a sense of scale only; the AES-GCM suite's throughput
+test, AES-256-GCM encrypt of 256 KiB, 5 runs each):
+
+| Build | KiB/s, median (min-max) |
+|---|---|
+| Plain tables (before) | 555 (518-568) |
+| `WOLFSSL_AES_TOUCH_LINES` (chosen) | 270 (266-273) |
+| `WC_AES_BITSLICED` with `HAVE_AES_ECB` (not chosen) | 75 (73-75) |
+
+All three pass the known-answer tests below, and both options compile with
+the Pi 5 and Jetson library flags. Bitsliced is 3.6 times slower than
+TOUCH_LINES here because each single-block call computes a full
+`BS_WORD_SIZE`-block batch. The disassembled TOUCH_LINES lookups have no
+data-dependent branches: only fixed 16-iteration loop back-edges and the
+public round-count check. The boards' handshake cost is measured below.
+
+**Exponentiation.** `WC_NO_HARDEN` is no longer defined. The first sshd
+commit (358d6358, #893) set it with the comment "defer constant-time
+hardening to #199e audit", and no reason for it is on record (not image
+size, the RNG, or speed). It selected the variable-time `sp_exptmod_nct` in
+`sp_int.c` and silenced `settings.h`'s harden warning. In this
+configuration that code was linked but unreachable: the only caller of
+`sp_exptmod_ex` is the Miller-Rabin test, which nothing outside `sp_int.c`
+calls, so SSH logins ran the same code with or without it. On `sp_int`
+the guard against the variable-time exponentiation is "`WC_NO_HARDEN` not
+defined", which the build check enforces. `TFM_TIMING_RESISTANT`,
+`ECC_TIMING_RESISTANT` and `WC_RSA_BLINDING` guard no compiled code: they
+are required so that a later switch to fast-math, or enabling RSA, DH or
+the NIST curves, cannot bring in the unhardened variants.
+
+Image size (`.text`, NET_SSHD=ON production images, `origin/main` 3155bdf4
+to the #1559 branch):
+
+| Platform | Before | After | Delta |
+|---|---|---|---|
+| RASPI5 | 3,081,120 | 3,083,616 | +2,496 |
+| JETSON_ORIN_NANO | 3,316,640 | 3,319,136 | +2,496 |
+
+By object: `sp_int.c` +1,440 (the constant-time exponentiation),
+`wolfmath.c` +184 (`mp_rand`, for blinding), `aes.c` −488 (TOUCH_LINES
+drops the table prefetch); the rest is the new AES-GCM test suite, since
+test files are linked into the images.
+
+**Build check.** `kernel/lib/wolfcrypt/slmos_harden.h` stops the build with
+an `#error` if any of this is undone: `WC_NO_HARDEN`,
+`WC_NO_CACHE_RESISTANT`, `WC_NO_RNG` or `CUSTOM_RAND_GENERATE_BLOCK` (which
+would replace the Hash-DRBG's output) defined; `WOLFSSL_AES_TOUCH_LINES`,
+one of the three options, `HAVE_HASHDRBG` or the seed hook
+`CUSTOM_RAND_GENERATE_SEED` missing; or `WC_CACHE_LINE_SZ` other than 64.
+It is compiled into libwolfcrypt (`slmos_harden_check.c`, with the
+library's compile line), so in a NET_SSHD=ON build it sees what
+`user_settings.h`, `settings.h` and the library-wide compile flags define;
+a define added to one other wolfCrypt source file's compile line alone is
+outside its view. `make check-wolfcrypt-harden` runs the same check in
+every `make test`, with a self-test that feeds it the settings from before
+#1559 and one mutation per requirement. Every NET_SSHD=ON link also runs
+`scripts/check-wolfcrypt-harden.sh --elf` on `slmos.elf`, which fails (and
+deletes `slmos.elf` and any `slmos.bin`) unless every linked AES table sits
+on a 64-byte boundary. The `aes.c` patch and the SLM-OS files inside the
+vendored tree are recorded in `kernel/lib/wolfcrypt/VENDOR.md`, with what
+to re-apply on a version bump.
+NET_SSHD=OFF builds and x86-64 compile no wolfCrypt, so none of this
+applies to them.
+
+`kernel/tests/test_wolf_aes_gcm.c` (NET_SSHD=ON test kernels) runs NIST
+GCM test cases 2, 4, 14 and 16 (AES-128 and AES-256, with and without
+AAD) through `wc_AesGcmEncrypt` and `wc_AesGcmDecrypt`, a tampered-tag
+rejection, NIST SP 800-38A F.2.6 (CBC-AES256 decrypt) through
+`wc_AesCbcDecrypt`, which exercises the decrypt tables (`Td`, `Td4`) that
+the `aes*-cbc` ciphers in wolfSSH's list use, and the throughput figure
+above.
+
+Open, and not covered by these options: AES-GCM is built with
+`GCM_SMALL`, whose GHASH multiply branches on the bits of the key H, a
+key-dependent timing difference (#1644). Separately, wolfSSH calls
+`strtok_r` without a prototype, so its returned pointer is truncated to
+`int` on AArch64 (#1643, a correctness bug rather than a side channel).
+
+**Seed sources.** Blinding, key generation and the session keys draw from
+wolfCrypt's Hash-DRBG, which `slm_wolfcrypt_seed`
+(`kernel/net/ssh/wolf_os.c`) seeds from `rng_get_bytes`. None of the
+platforms that build sshd has a hardware TRNG, so the firmware seed
+absorbed at boot ([boot-time entropy mix](#boot-time-entropy-mix)) is the
+entropy that matters:
+
+| Platform | Firmware seed at boot | `[RNG] init:` line |
+|---|---|---|
+| Pi 5 | DTB `/chosen/rng-seed` 64 B + `kaslr-seed` 8 B | `source=jitter rng_seed=64B kaslr_seed=8B efi_rng=n/a` |
+| Jetson Orin Nano (both lab boards) | EFI_RNG_PROTOCOL 32 B (UEFI-direct, #1308) | `source=jitter rng_seed=0B kaslr_seed=0B efi_rng=32B` |
+| QEMU virt (ARM64) | DTB `/chosen/rng-seed` 32 B + `kaslr-seed` 8 B (#1788; jitter-only before it) | `source=jitter rng_seed=32B kaslr_seed=8B efi_rng=n/a` |
+| x86-64 | sshd is not built | — |
+
+A boot whose firmware seeds give fewer than 32 credited bytes (a source
+that is all zero earns no credit) is jitter-only, and SLM-OS refuses the
+work that depends on the pool (#1648, [jitter-only boots](#jitter-only-boots)):
+host-key generation returns `HOST_KEY_E_ENTROPY`, `sshd_start` returns
+`SSHD_E_ENTROPY` however it was started, and a running sshd whose boot
+is demoted later (a TRNG read failure; no platform that builds sshd has a
+TRNG today, so this path is not reachable on them) keeps its sessions but
+refuses new ones in `on_accept`. Pi 5 (72 credited bytes) and QEMU (40) have margin
+over the threshold; a Jetson credits exactly 32 of 32 from EFI_RNG alone
+(measured on jetson-nano-1, 23 December 2026), so it has none: a shorter
+or all-zero EFI_RNG seed would make it jitter-only.
+
+**Cost.** SSH login time, measured from the lab host with
+`scripts/ssh-handshake-time.sh` (OpenSSH client, ssh-ed25519 host key,
+password user; TCP connect through key exchange and authentication to the
+first `slmos>` prompt), on images built from `origin/main` before #1559
+and from the #1559 branch:
+
+| Board | Before: median (min-max) s | After: median (min-max) s | n | Client |
+|---|---|---|---|---|
+| pi-5-2 | 1.311 (1.150-1.394) | 1.291 (1.271-1.323) | 5 | OpenSSH 9.6p1 |
+| jetson-nano-1 | 0.733 (0.694-0.746) | 0.744 (0.706-0.918) | 5 | OpenSSH 9.6p1 |
+
+Measured 23 December 2026: before = main 4e906643, after = the #1559
+branch at 9cc45ee9, both `NET_SSHD=ON`, each booted cold. pi-5-2 used one
+test store for both (the same host key and user), with the ARM clock at
+1500 MHz and no throttling. jetson-nano-1 booted each image through the
+session slot from a cold power-on, ran `clocks fixed` (CPU 1728, EMC 3199,
+GPU 1020 MHz, checked unchanged after each run) and generated a new
+ed25519 host key each boot. Key exchange ended at a median of 0.339 s
+before and 0.334 s after on pi-5-2, 0.308 s and 0.367 s on jetson-nano-1;
+most of the login is the board's scrypt password check. On both boards
+the login difference is inside the run-to-run spread: no measurable login
+cost.
+
+Bulk output costs throughput on the Jetson. `lua` printing 768 KiB over
+the SSH session, timed on the client from the first byte to the next
+prompt:
+
+| Board | Before: median (min-max) KiB/s | After: median (min-max) KiB/s | n |
+|---|---|---|---|
+| pi-5-2 | 2346 (866-2559) | 2477 (2395-2553) | 5 |
+| jetson-nano-1 | 9989 (241-12626) | 4523 (167-4565) | 10 |
+
+On pi-5-2 the shell's output path, at about 2.4 MB/s, is slower than AES
+either way, so the hardening does not show. On jetson-nano-1 the shell
+path is faster and AES becomes the limit: throughput drops by about 55 %
+(the after runs are tightly grouped at 4.2-4.6 MB/s; the before runs
+spread more, with most at 9.3-12.6 MB/s), in line with the QEMU ratio
+above. This is the price of `WOLFSSL_AES_TOUCH_LINES`, which reads every
+line of each table on every lookup; it is kept, because the plain-table
+build leaks key-dependent cache lines. A faster constant-time AES (for
+example the ARMv8 Crypto Extensions, which the kernel's
+`-mgeneral-regs-only` build rules out today) would recover it. A session
+that prints more than about 1 MiB is closed by the board, on main as well
+(#1814), so runs stayed under it.
 
 ### Bootstrap gate
 
@@ -426,4 +790,4 @@ clients.
 
 ---
 
-*Last updated: 22 December 2026*
+*Last updated: 23 December 2026*

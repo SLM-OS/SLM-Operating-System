@@ -27,6 +27,7 @@
 #include "../include/shell_io.h"
 #include "../include/slm_ffi_test.h"
 #endif
+#include "test_onnx_files.h"
 
 /* snprintf is part of the test kernel's runtime (kernel/lib) but isn't
  * pulled in by the headers above. Declare it once for all tests that
@@ -742,31 +743,31 @@ static uint64_t forward_counting_gpu_attempts(const float *state, float *logits)
 
 /* Session output sink: `sched stats` ends with the line its test looks for, after a
  * long report, so the buffer has to hold all of it. */
-static char session_out[8192];
-static size_t session_out_len;
+static char shell_out_buf[8192];
+static size_t shell_out_len;
 
-static void session_out_write(struct shell_io *io, const char *buf, size_t len)
+static void shell_out_write(struct shell_io *io, const char *buf, size_t len)
 {
     (void)io;
-    for (size_t i = 0; i < len && session_out_len + 1 < sizeof(session_out); i++) {
-        session_out[session_out_len++] = buf[i];
+    for (size_t i = 0; i < len && shell_out_len + 1 < sizeof(shell_out_buf); i++) {
+        shell_out_buf[shell_out_len++] = buf[i];
     }
-    session_out[session_out_len] = '\0';
+    shell_out_buf[shell_out_len] = '\0';
 }
 
-static void session_out_flush(struct shell_io *io)
+static void shell_out_flush(struct shell_io *io)
 {
     (void)io;
 }
 
-static bool session_out_is_open(struct shell_io *io)
+static bool shell_out_is_open(struct shell_io *io)
 {
     (void)io;
     return true;
 }
 
-/* Runs `cmd` in a bound session, its output in session_out; returns its result. */
-static int run_in_session(const char *cmd)
+/* Runs `cmd` in a bound session; returns its result, output in shell_out_buf. */
+static int capture_shell_output(const char *cmd)
 {
     struct task *t = task_current();
     struct shell_session *s = shell_session_alloc();
@@ -777,12 +778,12 @@ static int run_in_session(const char *cmd)
         return -1;
     }
     memset(&io, 0, sizeof(io));
-    io.write = session_out_write;
-    io.flush = session_out_flush;
-    io.is_open = session_out_is_open;
+    io.write = shell_out_write;
+    io.flush = shell_out_flush;
+    io.is_open = shell_out_is_open;
     s->io = &io;
-    session_out_len = 0;
-    session_out[0] = '\0';
+    shell_out_len = 0;
+    shell_out_buf[0] = '\0';
 
     shell_session_bind(t, s);
     rc = shell_execute(cmd);
@@ -826,15 +827,15 @@ static void test_sched_gpu_path_skipped_with_runtime_model(void)
     int activate_rc = sched_model_activate(SCHED_MODEL_KIND_MLP);
     uint64_t with_model = forward_counting_gpu_attempts(state, logits);
     memcpy(&logit_bits, &logits[0], sizeof(logit_bits));
-    int stats_rc = run_in_session("sched stats");
-    bool line_with_model = strstr(session_out, "Runtime MLP:") != NULL;
-    bool section_with_model = strstr(session_out, "GPU dispatch (ai_mlp):") != NULL;
+    int stats_rc = capture_shell_output("sched stats");
+    bool line_with_model = strstr(shell_out_buf, "Runtime MLP:") != NULL;
+    bool section_with_model = strstr(shell_out_buf, "GPU dispatch (ai_mlp):") != NULL;
 
     int clear_rc = sched_model_clear(SCHED_MODEL_KIND_MLP);
     uint64_t without_model = forward_counting_gpu_attempts(state, logits);
-    int stats_rc_clear = run_in_session("sched stats");
-    bool line_without_model = strstr(session_out, "Runtime MLP:") != NULL;
-    bool section_without_model = strstr(session_out, "GPU dispatch (ai_mlp):") != NULL;
+    int stats_rc_clear = capture_shell_output("sched stats");
+    bool line_without_model = strstr(shell_out_buf, "Runtime MLP:") != NULL;
+    bool section_without_model = strstr(shell_out_buf, "GPU dispatch (ai_mlp):") != NULL;
 
     /* Assert after cleanup, so a failure can't leak the model or the toggle. */
     gpu_consumer_test_force(GPU_CONSUMER_SCHED, prev_toggle);
@@ -955,6 +956,73 @@ static void test_shell_cmd_model_pin_lifecycle(void)
     TEST_ASSERT_EQUAL_INT(0, shell_execute("model list"));
     TEST_ASSERT_EQUAL_INT(0, shell_execute("model unpin 0"));
     TEST_ASSERT_EQUAL_INT(0, shell_execute("model unload 0"));
+}
+
+/*
+ * #1726, #1395: `model load`, `model swap` and `model preload-status` say why a
+ * model was refused: weights in another file, integer weights, or more than
+ * 2 MB of them. Another bad file is a parse error. A refused swap leaves the
+ * slot as it was.
+ */
+static void test_shell_cmd_model_refusals(void)
+{
+    bool written = onnx_refused_write();
+    shell_execute("write /mnt/files/bad.onnx hello-world");
+    int mnist = rust_model_load_builtin_mnist();
+    uint32_t count = rust_model_count();
+
+    unsigned said = 0;
+    for (size_t i = 0; i < ONNX_REFUSED_COUNT; i++) {
+        char cmd[64], line[MODEL_LOAD_FAILURE_LEN + 48];
+        uart_snprintf(cmd, sizeof(cmd), "model load /mnt/files/%s.onnx", onnx_refused[i].name);
+        uart_snprintf(line, sizeof(line), "model load: failed to load %s (%s)\r\n",
+                      onnx_refused[i].name, onnx_refused[i].why);
+        if (capture_shell_output(cmd) == -1 && strstr(shell_out_buf, line)) {
+            said |= 1u << (3 * i);
+        }
+        uart_snprintf(cmd, sizeof(cmd), "model swap %d /mnt/files/%s.onnx", mnist,
+                      onnx_refused[i].name);
+        uart_snprintf(line, sizeof(line), "model swap: failed to load %s (%s)\r\n",
+                      onnx_refused[i].name, onnx_refused[i].why);
+        if (capture_shell_output(cmd) == -1 && strstr(shell_out_buf, line)) {
+            said |= 2u << (3 * i);
+        }
+        uart_snprintf(cmd, sizeof(cmd), "model preload /mnt/files/%s.onnx", onnx_refused[i].name);
+        shell_execute(cmd);
+        /* Fails at once if the task is done already. */
+        uart_snprintf(cmd, sizeof(cmd), "model preload-wait /mnt/files/%s.onnx 5000",
+                      onnx_refused[i].name);
+        shell_execute(cmd);
+        uart_snprintf(line, sizeof(line), "/mnt/files/%s.onnx: %s\r\n", onnx_refused[i].name,
+                      onnx_refused[i].why);
+        if (capture_shell_output("model preload-status") == 0 && strstr(shell_out_buf, line)) {
+            said |= 4u << (3 * i);
+        }
+    }
+    int bad_rc = capture_shell_output("model load /mnt/files/bad.onnx");
+    bool bad_says = strstr(shell_out_buf, "bad (parse error)") != NULL;
+    uint32_t count_after = rust_model_count();
+    bool still_there = rust_model_find("mnist") >= 0;
+
+    /* A text that does not fit is cut, with its NUL. */
+    char text[12] = "xxxxxxxxxxx";
+    rust_model_load_failure(onnx_refused[1].head, onnx_refused[1].head_len, text, 8);
+
+    /* Assert after cleanup, so a failure can't leak the model or the files. */
+    int unload_rc = rust_model_unload((uint32_t)mnist);
+    onnx_refused_remove();
+    shell_execute("rm /mnt/files/bad.onnx");
+
+    TEST_ASSERT_TRUE(written);
+    TEST_ASSERT_TRUE(mnist >= 0);
+    TEST_ASSERT_EQUAL_HEX32((1u << (3 * ONNX_REFUSED_COUNT)) - 1, said);
+    TEST_ASSERT_EQUAL_STRING("integer", text);
+    TEST_ASSERT_EQUAL_INT('x', text[8]);
+    TEST_ASSERT_EQUAL_INT(-1, bad_rc);
+    TEST_ASSERT_TRUE(bad_says);
+    TEST_ASSERT_EQUAL_UINT32(count, count_after);
+    TEST_ASSERT_TRUE(still_there);
+    TEST_ASSERT_EQUAL_INT(0, unload_rc);
 }
 
 /*
@@ -1332,7 +1400,7 @@ static int poke_word(uint64_t addr, uint32_t value)
     char cmd[64];
 
     snprintf(cmd, sizeof(cmd), "poke 0x%lx 0x%x", (unsigned long)addr, (unsigned)value);
-    return run_in_session(cmd);
+    return capture_shell_output(cmd);
 }
 
 static void test_shell_cmd_poke_refuses_code_and_constants(void)
@@ -1352,7 +1420,7 @@ static void test_shell_cmd_poke_refuses_code_and_constants(void)
 
             TEST_ASSERT_EQUAL_INT(-1, poke_word(words[i] | image_views[v], ~before));
             TEST_ASSERT_EQUAL_HEX32(before, *word);
-            TEST_ASSERT_NOT_NULL_MESSAGE(strstr(session_out, "read-only"),
+            TEST_ASSERT_NOT_NULL_MESSAGE(strstr(shell_out_buf, "read-only"),
                                          "the session was not told why");
         }
     }
@@ -4476,6 +4544,7 @@ int test_suite_shell(void)
     RUN_TEST(test_shell_cmd_sched_rebalance_lifecycle);
     RUN_TEST(test_shell_cmd_model_pin_lifecycle);
     RUN_TEST(test_shell_cmd_model_preload);
+    RUN_TEST(test_shell_cmd_model_refusals);
     RUN_TEST(test_shell_cmd_model_preload_wait);
     RUN_TEST(test_shell_cmd_model_preload_wait_not_inflight);
     RUN_TEST(test_boot_preload_conf_exists);

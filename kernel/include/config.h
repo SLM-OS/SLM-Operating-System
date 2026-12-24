@@ -90,17 +90,16 @@
  * `max_framed_chunk_bytes` in scripts/tools/slm-put.py for the
  * live arithmetic.
  *
- * Stack cost is 32 KB on the stack-local `line_buffer` in
- * shell_run() and on the `buf` in shell_execute(). On a 64 KB
- * STACK_SIZE that's 50% per buffer — only one is live at a time
- * (shell_run's REPL is the only caller of shell_execute via
- * dispatch_cmd), and the deepest call chain underneath
- * (shell_run → cmd_xput → littlefs_file_write → COW metadata
- * helpers) typically uses < 4 KB more. Headroom remains.
+ * Stack cost is 32 KB for `line_buffer` in shell_run() and 32 KB
+ * for `buf` in shell_execute(), of the 256 KB STACK_SIZE. Both are
+ * live at once when a Lua script calls slm.shell_exec(): shell_run
+ * → cmd_lua → shell_execute → the command. Under them cmd_put and
+ * cmd_xput have a 16 KB data buffer on the stack (#1703). The
+ * deepest use measured is 90,416 bytes (`put` and `xput` from Lua
+ * over SSH, ARM64); a script that nests or recurses adds to it.
  *
- * BSS cost lands in TCP_SHELL_RING_SIZE (16 KB / session × 16
- * sessions = 256 KB; see shell_io_tcp.c) and the static `data[]`
- * decode buffer in cmd_xput chunk (16 KB now).
+ * BSS cost lands in the TCP session rings (16 KB tx + 256 KB rx
+ * per session × 16 sessions; see shell_io_tcp.c).
  *
  * Both sides of the protocol must agree on this value:
  * `SHELL_MAX_LINE` in scripts/tools/slm-put.py mirrors it.
@@ -222,19 +221,20 @@ _Static_assert(RUST_HEAP_MB > 0u, "RUST_HEAP_MB must be positive");
 _Static_assert(RUST_HEAP_MB <= 4096u, "RUST_HEAP_MB cannot exceed 4096 (4 GiB sanity ceiling)");
 
 /* CPUs an SLM forward step runs on when `--threads` is not given (#1170,
- * cpu_par.h). The runtime reads it through slm_default_threads(). The Pi 5
- * value is provisional: 2 was the most that did not throttle in a preliminary
- * run, in which pi-5-1, on a 15 W supply, reported under-voltage (throttle
- * word 0x50005) with 3 and 4 threads at 2.4 GHz
- * (docs/evidence/cpu-par-1170/preliminary-pi5/). The supply is the likely
- * cause, not a shown one; the value is set again after a run on the official
- * 27 W supply. Jetson and x86-64 hardware stay at 1 until they are measured.
- * An explicit `--threads K` works everywhere. QEMU uses 4 so that the test
- * suite runs the threaded path. */
+ * cpu_par.h). The runtime reads it through slm_default_threads().
+ * Pi 5: 3, measured on pi-5-1 with a 27 W supply and SmolLM2-135M
+ * (docs/evidence/cpu-par-1170/pi-5-1-27w/). There 4 threads decode 0.5 %
+ * faster but use about 5 % more energy per token and leave no CPU free. On a
+ * 15 W supply the same board reported under-voltage and throttling (0x50005)
+ * with 3 and 4 threads at 2.4 GHz: use a 27 W supply, or `--threads 2`.
+ * Jetson and x86-64 hardware stay at 1 until they are measured. An explicit
+ * `--threads K` works everywhere. QEMU uses 4 so that the test suite runs the
+ * threaded path. scripts/check-slm-default-threads.sh holds the expected
+ * values: a change here needs one there. */
 #if defined(PLATFORM_JETSON_ORIN_NANO) || defined(PLATFORM_X86_64)
 #define SLM_DEFAULT_THREADS     1u
 #elif defined(PLATFORM_RASPI5)
-#define SLM_DEFAULT_THREADS     2u
+#define SLM_DEFAULT_THREADS     3u
 #else /* PLATFORM_QEMU_VIRT, host harness */
 #define SLM_DEFAULT_THREADS     4u
 #endif

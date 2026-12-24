@@ -15,12 +15,14 @@ runtime/
     ├── lib.rs           # Entry points (rust_init, rust_hello, etc.)
     ├── kernel_ffi.rs    # FFI declarations and safe wrappers
     ├── sync.rs          # RtLock: the one lock type (IRQ-saving / try / yielding, lockdep)
+    ├── try_vec.rs       # Vecs that return None on a full heap instead of panicking
     ├── log.rs           # Logging infrastructure (via UART FFI)
     ├── msg_router.rs    # Topic-based pub/sub message router (FFI)
     ├── component/       # Component manifests, registry, lifecycle state
     ├── ml/              # Shared ML primitives (xgb_tree: XGBoost traversal)
     ├── slm/             # SLM runtime: GGUF parser, tokenizer, forward pass,
-    │                    #   KV cache, sessions, sampler, GPU program
+    │                    #   KV cache, sessions, sampler, GPU program, weight
+    │                    #   pager (`weight_pager` feature, #1534)
     ├── loader/
     │   ├── mod.rs       # Model loader module
     │   ├── protobuf.rs  # Protobuf wire format parser
@@ -248,9 +250,14 @@ half-changed: `slm::registry` empties a slot whose `SlotWrite` was open. Only
 `slm::registry` and the prompt gate (`ffi_cb::HOLDER`) are recovered this
 way. Running in `kernel_ffi::kill_deferred` only delays a kill: after the
 bound the task is stopped where it is, and any other `lock_yielding` lock it
-holds then stays held, with its waiters asleep for ever. No SLM section takes
-another one today; a new one needs its own recovery in
-`rust_slm_recover_killed()`.
+holds then stays held, with its waiters asleep for ever. An SLM section that
+takes another one needs its own recovery in `rust_slm_recover_killed()`. One
+does, in `WEIGHT_PAGER=ON` builds only (#1534): a forward pass holds
+`slm::registry` while `slm::pager` evicts under `mm::eviction::registry` and
+`::store`. `pager::holder_was_killed()` takes those two over, and the
+pager's next step or control call empties the pool. The pager's own state has
+no lock: it belongs to the `slm::registry` holder. No lock that masks IRQs is
+held during a fill.
 
 `lock_yielding` yields 16 times (`SLEEP_AFTER_YIELDS`), then sleeps 1 ms
 per attempt: the scheduler is strict priority per CPU, so a waiter that
@@ -726,6 +733,15 @@ QEMU/x86-64 4 MB). The KV cache and `ForwardScratch` from the SLM
 forward path are the dominant consumers — see the comment block in
 `config.h` for the per-platform sizing rationale.
 
+A failed allocation in `vec![..]`, `resize`, `push`, `Box::new` and the like
+panics, which halts the kernel. New code allocates a buffer whose size follows a
+model, `--ctx` or other input with `try_vec::zeroed` / `try_vec::grow` (or
+`try_reserve_exact`) and returns the failure to its caller. So far the SLM
+session path does this: opening and configuring a session, and a prompt's
+buffers (#1698, tested by `slm/oom_tests.rs`), and so do the tokenizer's lookup
+tables at model load (#1744). The rest of model load, encoding a prompt and the
+ONNX engine, among others, still panic (#1781).
+
 ```c
 // In kernel/src/main.c
 const size_t rust_heap_pages = (size_t)RUST_HEAP_MB * (size_t)256; /* 256 pages = 1 MB */
@@ -792,4 +808,4 @@ it miscompiles (#1248).
 
 ---
 
-*Last updated: 19 December 2026*
+*Last updated: 23 December 2026*

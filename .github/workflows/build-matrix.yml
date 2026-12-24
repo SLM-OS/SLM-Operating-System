@@ -1,5 +1,6 @@
 # Build matrix: every PLATFORM x build option, one option flipped from its
-# default at a time, plus each platform's test kernel and the "wide"
+# default at a time, plus each platform's test kernel, its production kernel
+# with LOCKDEP and PD_WITNESS on (debug-checks, #1701) and the "wide"
 # configuration `make check-braces` configures. The build cells only build:
 # nothing is run, no hardware. A cell whose build fails fails its own job and
 # the `summary` job (#1570), unless it is on the ALLOWED_TO_FAIL list in the
@@ -147,11 +148,13 @@ jobs:
       # linux-firmware-nvidia-graphics, as on a developer host). Without the
       # package CMake warns and the build succeeds with the firmware left out
       # (#1247), so it is installed here to build the firmware path. The
-      # x86-ENABLE_GSP_FIRMWARE=OFF cell builds the path without it.
+      # x86-ENABLE_GSP_FIRMWARE=OFF cell builds the path without it. It is
+      # 109 MB, 30 minutes at the 60 kB/s some runners get (#1716). The download
+      # may take up to 48 of the job's 60 minutes, enough at 38 kB/s.
       - name: GSP firmware (X86_64)
         if: matrix.platform == 'X86_64'
         run: |
-          sudo bash scripts/ci/apt_install.sh linux-firmware-nvidia-graphics zstd
+          sudo bash scripts/ci/apt_install.sh --download-tries 12 linux-firmware-nvidia-graphics zstd
           ls /lib/firmware/nvidia/ga107/gsp/
       - name: Tool versions
         run: |
@@ -201,8 +204,9 @@ jobs:
             qemu: qemu-system-aarch64
             packages: qemu-system-arm mtools
           # Forced-window scheduler race tests (#1365 S2): RACE_INJECT=ON
-          # SWITCH_CHECK=ON WORK_STEALING=ON, the four race tests x20
-          # (Makefile STEAL_RACES, docs/testing.md).
+          # SWITCH_CHECK=ON WORK_STEALING=ON, the four race tests and
+          # test_stress_mixed_priorities with its forced tick (#1515), x20
+          # each (Makefile STEAL_RACES, docs/testing.md).
           - id: qemu-test-steal-races
             make_args: "STEAL_RACES=ON"
             qemu: qemu-system-aarch64
@@ -257,20 +261,28 @@ jobs:
           # step runs its toolkit-free checks (including the #1479 block
           # shapes against slm_prog.c) and prints "real build SKIP: no nvcc";
           # the real shader build runs on hosts with nvcc.
-          # Shared runners are slower than a developer host: allow the
-          # suite 10 minutes instead of the Makefile's hang guard (240 s
-          # ARM64 and x86-64, 400 s NET_SSHD=ON). TEST_TIMEOUT is a hang
-          # guard, not a budget (#1446): the x86-64 suite took about 113 s
-          # on the developer host and 87 s on a runner (2026-12-17; the
-          # local default went from 120 s to 240 s in #1628), so 600 s kills only a hung run
-          # while leaving room for a much slower runner; the job's 45 min
-          # also covers the builds and, on x86-64, test-x86-memmap (its own
-          # 120 s per boot, X86_MEMMAP_TIMEOUT).
+          # TEST_TIMEOUT=600 is also the Makefile's default; it is passed so
+          # that a change of the local default does not change CI. It is a
+          # hang guard, not a budget (#1446): the x86-64 suite took about
+          # 113 s on the developer host and 87 s on a runner (2026-12-17),
+          # so 600 s kills only a hung run while leaving room for a much
+          # slower runner; the job's 45 min also covers the builds and, on
+          # x86-64, test-x86-memmap (its own 120 s per boot,
+          # X86_MEMMAP_TIMEOUT).
           # A test on the script's quarantine list (empty since #1230) that
           # fails alone passes the job with a ::warning line in the log and
           # on the run summary; any other failure fails the job
           # (scripts/ci/make_test_quarantine.sh).
           bash scripts/ci/make_test_quarantine.sh ${{ matrix.make_args }} TEST_TIMEOUT=600
+      # Jitter-only refusal end to end (#1648, docs/security.md "Jitter-only
+      # boots"): a NET_SSHD=ON NET_SSHD_AUTOSTART=ON kernel booted without
+      # seeds must refuse sshd and host-key generation, and booted with
+      # QEMU's DTB seeds must start sshd.
+      - name: make test-sshd-jitter-only
+        if: matrix.id == 'qemu-test-NET_SSHD=ON'
+        run: |
+          export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
+          make test-sshd-jitter-only TEST_TIMEOUT=600
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -281,6 +293,7 @@ jobs:
             test-output.txt
             build/test-output.log
             build/sched-wake-*.log
+            build/sshd-jitter-only/*.log
           retention-days: 30
 
   # Cross-CPU wake tests that `make test` cannot run (#1396, docs/testing.md
@@ -319,9 +332,12 @@ jobs:
             ~/.cargo/registry/cache
           key: rust-${{ hashFiles('rust-toolchain.toml', 'runtime/Cargo.lock') }}
           fail-on-cache-miss: true
+      # At most 24 minutes of downloading, to stay inside this job's 30 (#1716).
+      # X86_64's 128 MB need 89 kB/s for that; between roughly 80 and 89 kB/s
+      # this gives up where a longer download might just have fitted.
       - name: Packages
         run: |
-          sudo bash scripts/ci/apt_install.sh ${{ matrix.packages }}
+          sudo bash scripts/ci/apt_install.sh --download-tries 6 ${{ matrix.packages }}
       - name: make test-sched-wake PLATFORM=${{ matrix.platform }}
         run: |
           export PATH="$ARM_TOOLCHAIN_DIR/bin:$PATH"
@@ -355,6 +371,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # The runner image has clang-tidy, so nothing is installed today. If that
+      # changes, the helper's download tries (32 minutes) outlast this job's
+      # timeout-minutes: raise it, or pass --download-tries (#1716).
       - name: Tools
         run: |
           command -v clang-tidy >/dev/null || {

@@ -1,0 +1,118 @@
+diff --git a/kernel/src/cpu_par.c b/kernel/src/cpu_par.c
+index 81a542ae..bfd3cbed 100644
+--- a/kernel/src/cpu_par.c
++++ b/kernel/src/cpu_par.c
+@@ -106,6 +106,7 @@
+  */
+ 
+ #include "cpu_par.h"
++#include "race_inject.h" /* SCRATCH */
+ 
+ #include "arch.h"
+ #include "cacheline.h"
+@@ -772,6 +773,7 @@ static uint32_t post(uint32_t max)
+         if (((mask >> cpu) & 1u) &&
+             __atomic_exchange_n(&w->asleep, 0u, __ATOMIC_SEQ_CST) != 0 &&
+             !task_never_runs(w->id)) {
++            RACE_INJECT_POINT(799u); /* SCRATCH */
+             STAT_ADD(stats.wakes, 1u);
+             /* Killed since the check, with its slot in use again: the new
+              * task gets one early wake, which sleepers must stand anyway. */
+diff --git a/kernel/tests/test_cpu_par.c b/kernel/tests/test_cpu_par.c
+index 2cb51182..7c4cede5 100644
+--- a/kernel/tests/test_cpu_par.c
++++ b/kernel/tests/test_cpu_par.c
+@@ -1177,6 +1177,82 @@ static void test_next_caller_with_a_stuck_worker(void)
+     expect_pool_works(WORKER_CPU);
+ }
+ 
++/* ==== #1772 scratch, not for the PR ==== */
++static void test_lw_natural(void)
++{
++    NEED_CPUS(4u);
++    static uint32_t runs, lost_total;
++    for (uint32_t i = 0; i < 50u; i++) {
++        uint64_t t0 = timer_get_count();
++        expect_pool_works(WORKER_CPU);
++        while (!(cpu_par_asleep_for_test(2u) && cpu_par_asleep_for_test(3u)) && !past(t0, 3000u)) {
++            task_sleep_ms(1);
++        }
++        runs++;
++        start_held_caller(HOLD_SPIN, 90u);
++        const int rc = task_kill(caller.task, caller.generation);
++        hold.release = true;
++        (void)cpu_par_stop_dead_loop(5000u);
++        hold.mode = HOLD_NONE;
++        struct task *w = cpu_par_worker_for_test(3u);
++        t0 = timer_get_count();
++        while (w && w->state == TASK_READY && w->in_transit && sched_test_find_queued(w) < 0 &&
++               !past(t0, 1000u)) {
++            task_sleep_ms(1);
++        }
++        if (w && past(t0, 1000u)) {
++            lost_total++;
++            uart_printf("  natural: worker lost in run %u, caller kill rc=%d state=%d in_transit=%u\n",
++                        runs, rc, (int)w->state, (unsigned)w->in_transit);
++            scheduler_add_task(w);
++        }
++    }
++    uart_printf("  natural: %u lost in %u runs\n", lost_total, runs);
++    TEST_ASSERT_EQUAL_UINT32(0u, lost_total);
++}
++#if defined(CONFIG_RACE_INJECT)
++#include "race_inject.h"
++/* Kill the caller between taking a worker's `asleep` and waking it. */
++static void test_lw_post_window(void)
++{
++    NEED_CPUS(4u);
++    expect_pool_works(WORKER_CPU);
++    uint64_t t0 = timer_get_count();
++    while (!(cpu_par_asleep_for_test(2u) && cpu_par_asleep_for_test(3u)) && !past(t0, 3000u)) {
++        task_sleep_ms(1);
++    }
++    race_inject_arm(799u, 100000u, 1u, RACE_INJECT_ANY_CPU);
++    start_caller(MAX_CPUS, 90u);
++    t0 = timer_get_count();
++    while (race_inject_delays(799u) == 0 && !past(t0, 5000u)) {
++        __asm__ volatile("yield" ::: "memory");
++    }
++    const int rc = task_kill(caller.task, caller.generation);
++    race_inject_disarm(799u);
++    (void)cpu_par_stop_dead_loop(5000u);
++    t0 = timer_get_count();
++    for (uint32_t s = 0; s < 70u; s++) {
++        struct task *a = cpu_par_worker_for_test(2u), *b = cpu_par_worker_for_test(3u);
++        if (s < 3u || s % 10u == 0) {
++            uart_printf("  post-window kill rc=%d t=%us: w2 state=%d asleep=%d sleepq=%d | w3 state=%d asleep=%d sleepq=%d\n",
++                        rc, s, a ? (int)a->state : -1, (int)cpu_par_asleep_for_test(2u),
++                        a ? (int)task_sleep_queue_contains(a) : -1, b ? (int)b->state : -1,
++                        (int)cpu_par_asleep_for_test(3u), b ? (int)task_sleep_queue_contains(b) : -1);
++        }
++        if (cpu_par_begin(MAX_CPUS) > 1u) {
++            (void)run_loop(&board, 77u, ITEMS, 1u);
++        }
++        cpu_par_end();
++        task_sleep_ms(1000);
++        if (cpu_par_asleep_for_test(2u) && cpu_par_asleep_for_test(3u)) {
++            uart_printf("  post-window: both workers back after %u s\n", s + 1u);
++            break;
++        }
++    }
++}
++#endif
++/* ==== end of #1772 scratch ==== */
++
+ /* Workers killed all the time, both ways, at whatever they are doing. A test
+  * goes on until enough kills hit a worker, some of them in a loop, or `ms`. */
+ static volatile bool chaos_done;
+@@ -1700,6 +1776,10 @@ int test_suite_cpu_par(void)
+     RUN_TEST(test_worker_refused_by_its_cpu);
+     RUN_TEST(test_stop_dead_loop_during_a_takeover);
+     RUN_TEST(test_next_caller_with_a_stuck_worker);
++    RUN_TEST(test_lw_natural);
++#if defined(CONFIG_RACE_INJECT)
++    RUN_TEST(test_lw_post_window);
++#endif
+     RUN_TEST(test_workers_killed_at_random);
+     RUN_TEST(test_unload_waits_for_a_dead_callers_worker);
+     RUN_TEST(test_logits_same_bits_for_any_threads);

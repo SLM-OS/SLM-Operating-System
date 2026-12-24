@@ -612,7 +612,7 @@ extern int32_t rust_eviction_get_trajectory(
  */
 typedef struct {
     uint8_t kind;      /* 0 weight, 1 K append, 2 V append, 3 K view, 4 V view */
-    uint8_t _pad;
+    uint8_t model;     /* registry slot with WEIGHT_PAGER=ON, else 0 */
     int16_t layer;     /* block, or -1 outside the blocks */
     uint32_t len;      /* bytes */
     uint64_t offset;   /* weight-buffer offset, or K/V array byte offset */
@@ -625,6 +625,48 @@ _Static_assert(sizeof(RustSlmAccessRecord) == 16,
 extern int32_t rust_slm_trace_ctl(uint32_t op, uint32_t arg);
 extern void rust_slm_trace_counts(uint64_t *recorded, uint64_t *dropped, uint32_t *armed);
 extern uint32_t rust_slm_trace_copy(uint64_t start, RustSlmAccessRecord *out, uint32_t max);
+
+#ifdef CONFIG_WEIGHT_PAGER
+/*
+ * SLM weight pager (`slm pager`, #1534). MUST match Rust
+ * `slm::pager::PagerStats`.
+ */
+typedef struct {
+    uint32_t on;
+    uint32_t from_sd;
+    uint64_t pool_blocks;
+    uint64_t resident;
+    uint64_t accesses;      /* hits + faults */
+    uint64_t hits;
+    uint64_t faults;
+    uint64_t evictions;
+    uint64_t fill_bytes;
+    uint64_t fill_ns;       /* reading only: no decision, no verify */
+    uint64_t fill_p50_ns;
+    uint64_t fill_p99_ns;
+    uint64_t decide_ns;     /* the eviction policy's decisions */
+    uint64_t straddle_rows; /* matrix rows across a block border */
+    uint64_t verified;
+    uint64_t verify_fail;
+    uint64_t errors;
+} RustSlmPagerStats;
+
+_Static_assert(sizeof(RustSlmPagerStats) == 128,
+               "RustSlmPagerStats must match the Rust layout");
+
+#define SLM_PAGER_ON    0u
+#define SLM_PAGER_OFF   1u
+#define SLM_PAGER_RESET 2u
+
+/* Length and load number of the model in `slot`; -1 if it is empty. */
+extern int32_t rust_slm_pager_model(uint32_t slot, uint64_t *len, uint64_t *seq);
+/* `sd_seqs`: NULL to fill from RAM, else the load number each of the four
+ * slots' SD files was looked up for. 0, or -1 with the reason in `why`. */
+extern int32_t rust_slm_pager_ctl(uint32_t op, uint32_t weight_mb, const uint64_t *sd_seqs,
+                                  uint32_t verify_all, char *why, size_t why_len);
+/* Works during a prompt. */
+extern void rust_slm_pager_stats(RustSlmPagerStats *out);
+#endif
 
 /* Per-policy average select_victim latency in nanoseconds over
  * `iterations` calls. Returns UINT64_MAX on error (unknown policy,
@@ -777,9 +819,24 @@ extern int msg_router_publish_large(const char *topic_name, const char *data,
 
 /*
  * Load an ONNX model from a buffer.
- * Returns: Registry index (>= 0) on success, -1 on error.
+ * Returns: Registry index (>= 0) on success, -2 if the model keeps weights in
+ * a separate file (ONNX external data, not supported), -1 on any other error.
+ * More than 2 MB of weights, and integer weights in arithmetic operators, are
+ * refused (#1790); rust_model_load_failure() gives the reason.
  */
 extern int rust_model_load(const char *name, const uint8_t *data, size_t data_len);
+
+/* Holds every text of rust_model_load_failure(). */
+#define MODEL_LOAD_FAILURE_LEN 96
+
+/*
+ * Write into `text` why the ONNX model in `data` can't be loaded, for example
+ * "weights take 3.1 MB, the limit is 2 MB per model". To be called after
+ * rust_model_load() or rust_model_swap() failed on the same `data`. The text is
+ * NUL-terminated and cut to `text_len` bytes with the NUL.
+ */
+extern void rust_model_load_failure(const uint8_t *data, size_t data_len,
+                                    char *text, size_t text_len);
 
 /*
  * Unload a model by registry index.
@@ -824,10 +881,9 @@ extern int rust_model_share_weights(uint32_t index);
 
 /*
  * Atomically swap the weights and graph at a registry slot with a
- * new ONNX payload. In-flight inferences (`run_inference`,
- * `gpu_map_weights`) hold a refcount lease on the OLD weight block
- * for the duration of the call, so the swap never invalidates a
- * pointer being read.
+ * new ONNX payload. In-flight inferences hold a lease on the OLD
+ * weights and workspace for the duration of the call, so the swap
+ * never frees memory in use.
  *
  * Returns:
  *   0  on success
@@ -836,6 +892,7 @@ extern int rust_model_share_weights(uint32_t index);
  *  -3  backend at this slot does not support swap (Hailo, GPU);
  *      Hailo CCW re-upload swap is tracked in #532
  *  -4  ONNX parse failure / allocation failure / shape error
+ *  -5  the new model keeps weights in a separate file (not supported)
  */
 extern int rust_model_swap(uint32_t index, const char *name,
                            const uint8_t *data, size_t data_len);
@@ -2435,6 +2492,9 @@ extern int32_t rust_slm_gpu_golden(uint32_t model, const uint8_t *rec, size_t re
 /* Barrier kind and flags for the next launch (see kernel/include/slm_prog.h). */
 extern void rust_slm_gpu_set_options(uint32_t barrier, uint32_t flags);
 
+/* Apply --gpu and --threads. 0, SLM_ERR_GPU_PROGRAM (above), SLM_ERR_BUSY
+ * while a prompt runs on the session, or -1: a bad argument, no such session,
+ * or no memory for the KV cache of a session that leaves the GPU program. */
 extern int32_t rust_slm_session_configure(uint32_t session_id,
                                           uint32_t gpu_mode,
                                           uint32_t threads);
@@ -2478,7 +2538,8 @@ typedef int32_t (*RustSlmPollCb)(void *user);
  *
  * Returns 0 when the prompt ran, including when it stopped early or
  * didn't fit in the context (SLM_STOP_CONTEXT_FULL). -1 on error (NULL
- * pointer when length is non-zero, invalid UTF-8, no such session).
+ * pointer when length is non-zero, invalid UTF-8, no such session, its
+ * model was unloaded, or the Rust heap can't hold the prompt's buffers).
  * SLM_ERR_BUSY when a prompt is already running on any session.
  * SLM_ERR_NEEDS_RELOAD when the session was lost with a killed task.
  */

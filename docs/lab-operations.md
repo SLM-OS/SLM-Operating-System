@@ -133,7 +133,9 @@ statement about the state it left.
 1. `list_claims` first. If another agent holds the board, report who and
    stop; `request_sbc_release` may be used, nothing is forced.
 2. `claim_sbc(<sbc>, reason=..., agent_name=..., custody_id="<task id>",
-   context={branch, issue})` (`issue` only when there is one). For a task of
+   context={branch, issue})` (`issue` only when there is one). `agent_name` is
+   unique to the session, `claude-code-<task>`, never the bare `claude-code`,
+   so that two sessions' claims can be told apart. For a task of
    unknown length, or any Jetson run, use `hold="session"`; on a Pi 5 the
    skill uses `duration_minutes=30` for a single run and 2 per boot + 10 for
    a boot series. A fixed claim lapses after its duration with no call on the board (time spent over SSH
@@ -218,6 +220,9 @@ while another labctl call (a long `serial_capture`, `serial_send` or
 calls issued in one message with five 3 s captures returned about 1 s apart
 (13.35 to 13.42 W idle at `slmos>`; 62.8 J over 4.70 s, 7.96 W idle at SD
 Linux, from a trapezoid sum of those reads, before `power_samples` existed).
+Before any measurement on a Jetson's SD Linux, speed or power, run `nvpmodel -q`
+and record the mode with the result: the board keeps its mode across power cycles,
+so it may still be in the one an earlier session set.
 Report mean, min and max watts, `energy_joules`, the window, the sample count,
 the longest gap and the coverage together, and what the board was doing.
 
@@ -293,6 +298,7 @@ claimed; a claimed board is not touched.
 | Component | Details |
 |-----------|---------|
 | Board | Raspberry Pi 5 (BCM2712), 4 GB RAM |
+| Power supply | 27 W on both boards since 2026-12-24, as the owner reported; before that both ran on generic 5 V / 3 A (15 W) chargers, on which SLM prompts need `--threads 2` ([why](pi5-baremetal-status.md#threads-and-power-supply)). The supply can't be read from the board |
 | EEPROM | The September 2024 bootloader build only. Do NOT update it: builds after January 2025 break bare-metal RP1 UART access ([`pi5-baremetal-status.md`](pi5-baremetal-status.md)) |
 | Deploy | SDWire on both boards (`sd-wire-2` on `pi-5-1`, `sd-wire-3` on `pi-5-2` as labctl assigned them on 2026-12-08; check `lab://sdwire-devices`): [`deploy/pi5-sdwire.md`](deploy/pi5-sdwire.md) |
 | Console | CP2102 USB-to-UART adapter on the lab host, wired to GPIO 14/15 (pins 8/10), 115200 8N1 ([Hardware reference](#hardware-reference)) |
@@ -580,7 +586,8 @@ power button.
 ---
 
 *Created: 25 December 2025*
-*Last updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off,
+*Last updated: 23 December 2026 (claim names, Jetson power mode)*
+*Updated: 17 December 2026 (D2 batch 11c: `shutdown` before a power-off,
 powered off or hung, reverts declared, two-board order; 16 December: `sync` and
 `shutdown`, #1561)*
 *Updated: 8 December 2026 — labctl custody (claim custody block, release

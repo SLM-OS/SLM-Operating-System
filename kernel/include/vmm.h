@@ -370,7 +370,7 @@ bool vmm_is_mapped(uint64_t virt);
 /*
  * True if any of the `len` bytes at `virt` is kernel code or a constant,
  * built-in EL0 code included. All of that is read-only (#1693), in every
- * kernel view of it.
+ * kernel view of it. A length that wraps past 2^64 is not detected.
  */
 bool vmm_touches_code_or_constants(uint64_t virt, uint64_t len);
 

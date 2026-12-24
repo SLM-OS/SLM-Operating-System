@@ -74,7 +74,10 @@ commit `af7d7d1a`, with the clock governor of
   so the real gaps are wider. Decode is faster, so SLM-OS still finishes a
   256-token reply first, but llama.cpp is done earlier with short replies: up to
   about 17 tokens at 512 prompt tokens and 74 at 2048 on Qwen, and 6, 10 and 46 at
-  66, 512 and 2048 on Llama. Prompt processing is tracked in
+  66, 512 and 2048 on Llama. SLM-OS's first token has become shorter since this
+  comparison, which has to be run again
+  ([newer figures](docs/results.md#language-model-inference-against-linux-jetson)).
+  Prompt processing is tracked in
   [#1166](https://github.com/SLM-OS/SLM-Operating-System/issues/1166).
   [Source](docs/results.md#language-model-inference-against-linux-jetson)
 - **Only two models run on the GPU.** Qwen2.5-1.5B and Llama-3.2-1B have GPU
@@ -113,8 +116,8 @@ commit `af7d7d1a`, with the clock governor of
   the default remote shell on the Pi 5 and the Jetson is an unauthenticated
   telnet server. User/kernel separation is planned
   ([#29](https://github.com/SLM-OS/SLM-Operating-System/issues/29)); a
-  [proposed design](docs/adr/0019-user-mode-isolation.md) exists and no part of
-  it is built.
+  [design in six stages](docs/adr/0019-user-mode-isolation.md) is accepted and no
+  stage of it has shipped.
 - **Platform gaps.** The Jetson has no persistent file storage (models are read
   from the boot partition at boot). On the Pi 5, Qwen2.5-1.5B does not fit the
   model pool and Ethernet collapses under bulk traffic
@@ -149,18 +152,20 @@ Kernel micro-benchmarks, with their Linux counterparts and why those favour
 SLM-OS, are in [`docs/results.md`](docs/results.md#kernel-micro-benchmarks).
 
 A generation on the Jetson, from the
-[raw capture](docs/evidence/gpu-speed-1488/after/raw/slmos-2.txt) of one of the
-five boots, with the third run of the series (prompt and output shortened):
+[raw capture](docs/evidence/ttft-1744/kernels/slmos-4/D/qwen-bench.txt) of one boot
+of a newer build than the table's (`3ec050bf3`, #1744), with the second run of the
+series (prompt and output shortened):
 
 ```
 slmos> slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
 [slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
 [slm] zero-copy from boot memory, 355 ms
 slmos> slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
-[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=64 arena=118MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
 slmos> slm prompt 0 --raw --max 256 "<|im_start|>system\nYou are a helpful assistant. ... Explain how virtual memory ..."
 Virtual memory is a memory management technique that allows an operating system to give every process its own private address space. ...
-[slm] ttft=55 ms  decode=62.640 tok/s  total=4126 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=45 ms  decode=62.598 tok/s  total=4118 ms tokens=256 bytes=1376 stop=max
 ```
 
 ## Research: learned kernel policies

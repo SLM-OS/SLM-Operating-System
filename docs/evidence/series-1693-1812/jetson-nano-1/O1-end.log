@@ -1,0 +1,9 @@
+>>> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224013333, sha d146e32f5)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+>>> canary
+canary
+All task stack canaries intact.
+slmos> 

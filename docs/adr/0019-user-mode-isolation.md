@@ -1,7 +1,7 @@
 # ADR 0019: The remote shell, models and network services move to user-mode processes, in six stages
 
-Status: proposed (2026-12-22). Design only: no stage has started. Tracking:
-epic [#1672](https://github.com/SLM-OS/SLM-Operating-System/issues/1672); [#29](https://github.com/SLM-OS/SLM-Operating-System/issues/29) is
+Status: accepted (owner, 2026-12-23); proposed 2026-12-22. Work on stage 1 has
+begun; no stage has shipped. Tracking: epic [#1672](https://github.com/SLM-OS/SLM-Operating-System/issues/1672); [#29](https://github.com/SLM-OS/SLM-Operating-System/issues/29) is
 the older issue this design answers.
 
 Figures marked **(measured)** come from [`../results.md`](../results.md) or
@@ -10,10 +10,20 @@ Figures marked **(measured)** come from [`../results.md`](../results.md) or
 measured for it, and SLM-OS has no figure yet for a system call or for IPC
 between user-mode tasks.
 
-**Note, 2026-12-23.** The Jetson GPU speeds and energy per token quoted here are
-the ones published when this was written. The GPU program has become faster since
-([current figures](../results.md#language-model-inference-against-linux-jetson)),
-so stage 3's stop rule needs a new base, measured when that stage starts.
+**Changed on acceptance, 2026-12-23.** Stage 1 now includes making sshd the default
+remote shell, and says when the lab's kernel-shell option goes. Stage 3's stop rule
+is restated against the
+[current figures](../results.md#language-model-inference-against-linux-jetson),
+because the GPU program became faster after this was written. Other Jetson GPU speeds
+and energies per token quoted here are still the ones published on 2026-12-22.
+
+**Note, 2026-12-23.** Two figures quoted below have changed with #1744, which raised a
+prompt step from 64 to up to 256 tokens. On Qwen2.5-1.5B the slowest normal step is
+longer than the 72 ms quoted: 120 ms at position 0, 128 ms on average over a
+2048-token prompt and about 138 ms (derived) for its last step. A session at a
+4096-token context takes 132 MB, not 118 MB (147 MB for Llama-3.2-1B)
+([measurements](../design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)).
+Decode, which stage 3's stop rule uses, has not changed.
 
 ## Context
 
@@ -138,7 +148,7 @@ All are **(estimate)**.
 | **Model parsing, tokenizer, CPU inference** (GGUF, ONNX) | Parses a file of any origin. Example: [#1395](https://github.com/SLM-OS/SLM-Operating-System/issues/1395), an ONNX model with over 2 MB of weights writes past its block | Stage 2 | One token message, 2-4 µs, against 22.8 ms per token (Pi 5, SmolLM2): 0.02 % | A bad model ends its own process |
 | **GPU inference control** (sessions, sampling) | The parser feeds dimensions and offsets to the GPU program | Stage 3; the program builder and driver stay | One system call and one message per token, about 4.4 µs against 18.5 ms: 0.02 % | The GPU path gets stage 2's containment |
 | **Lua** (`lua_slm.c`, about 124 bindings) and the remaining user verbs | A large interpreter; remote sessions lose it in stage 1 | Stage 4; `lua-admin` and hardware probes stay on the console | One system call per binding, 0.35 µs, where today it is a function call | Scripting returns to remote users, with rights |
-| **Network services**: lwIP, telnet, SSH and HTTP parsers | Parse packets before any login; SSH only with `NET_SSHD=ON` | Stage 5 | About 81,000 full frames/s at 941 Mbit/s: 16 % of a core at one round trip per frame, about 1 % with batches of 16, about 2 % per extra copy | A packet-parser bug no longer reaches the kernel |
+| **Network services**: lwIP, telnet, SSH and HTTP parsers | Parse packets before any login; SSH only with `NET_SSHD=ON` until stage 1 makes it the default | Stage 5 | About 81,000 full frames/s at 941 Mbit/s: 16 % of a core at one round trip per frame, about 1 % with batches of 16, about 2 % per extra copy | A packet-parser bug no longer reaches the kernel |
 | **Drivers without DMA** (camera sensor over I2C, fan policy) | Small, not reachable from outside | Stage 6 | 2 µs per brokered transfer, against tens of µs or more for an I2C register write | Crash containment |
 | **DMA drivers** (NIC, xHCI, SD, camera capture) | Program devices that can write any memory they can address | Stage 6, one at a time, where DMA can be confined | As network frames above | Crash containment, and protection only with confined DMA |
 | **GPU driver and program builder** | Holds the only channel; the GPU address space holds every session's buffers | **Stays** | Moving it costs at least a round trip per step and gains little: whoever owns the channel can reach all GPU memory | - |
@@ -348,22 +358,47 @@ if it touches the scheduler or task lifecycle, adds a row to
 | 5 | Network services at EL0 | 5-8 % of one core at 941 Mbit/s; throughput unchanged; ping about 10 µs more | 1 |
 | 6 | Drivers, one at a time | 2 µs per brokered call; NIC as stage 5 | 1; the NIC also 5 |
 
-**Stage 1: the remote shell outside the kernel** ([#1673](https://github.com/SLM-OS/SLM-Operating-System/issues/1673), not started). A telnet connection
+**Stage 1: the remote shell outside the kernel** ([#1673](https://github.com/SLM-OS/SLM-Operating-System/issues/1673), in progress; the
+detailed plan is a comment there). An SSH or telnet connection
 starts `rshell`, a small EL0 program, instead of a kernel shell. It has line
 editing, history and the commands `help`, `ls`, `cat` (a public read-only
 directory and `/sys`), `slm list`, `slm prompt` through the kernel's existing
-runner, `whoami` and `exit`. The telnet protocol, and SSH in `NET_SSHD=ON` builds,
-stay in the kernel until stage 5; SSH sessions get `rshell` too.
+runner, `whoami` and `exit`. The telnet and SSH protocols stay in the kernel until
+stage 5.
 
-It lands as four pull requests: (a) user copies, PAN, level-1 slots and the speculation
-steps of section 1; (b) EL0 preemption; (c) processes, handles, limits, cleanup, and the removal
-of the old ambient calls; (d) `rshell` and the switch-over. (a) to (c) change
+The isolation work lands as four pull requests: (a) user copies, PAN, level-1 slots
+and the speculation steps of section 1; (b) EL0 preemption; (c) processes, handles,
+limits, cleanup, and the removal of the old ambient calls; (d) `rshell` and the switch-over. (a) to (c) change
 nothing a user sees; (d) is the visible step.
 
+- *sshd by default.* Stage 1 includes making sshd the default remote shell on the
+  Pi 5 and the Jetson, with telnet started only on request, and what that needs:
+  - [#1400](https://github.com/SLM-OS/SLM-Operating-System/issues/1400): the host key and
+    the users survive a reboot on the Jetson;
+  - [#1518](https://github.com/SLM-OS/SLM-Operating-System/issues/1518): `adduser`, `passwd`
+    and `deluser` run on the serial console only;
+  - [#1668](https://github.com/SLM-OS/SLM-Operating-System/issues/1668): `telnetd kick`
+    closes the session it names, not a dead one with the same id (done, #1810);
+  - the retry of [#1719](https://github.com/SLM-OS/SLM-Operating-System/issues/1719): a host
+    key that exists but cannot be read is tried again a few times before sshd stays
+    down. The other findings of #1719 are not part of stage 1.
 - *Lab access.* Upload and benchmark scripts (`slm-xload.py`, `slmos_shell.py` and
-  others) need the kernel shell over telnet. A build option,
-  `NET_KERNEL_SHELL=ON`, keeps it on for lab images, prints a warning at boot and
-  is **OFF by default**. The serial console is unchanged.
+  others) use the kernel shell over telnet today. They move to SSH. As a stopgap, a
+  build option, `NET_KERNEL_SHELL=ON`, keeps the kernel shell for network sessions of
+  lab images, prints a warning at boot and is **OFF by default**. The serial console
+  is unchanged.
+- *Removal of `NET_KERNEL_SHELL`* (owner, 2026-12-23). The option goes once the lab's
+  upload and benchmark steps work without the kernel shell: over SSH (SFTP or scp, if
+  the SSH stack supports it), or through upload and benchmark commands in `rshell`,
+  whichever comes first. The pull request that meets this condition writes the removal
+  date here, and the option is removed within 30 days. **Removal date: not set yet.**
+- *SSH uploads.* Stage 1 checks whether the SSH stack supports SFTP or scp. If it does,
+  uploads over SSH are part of stage 1, so that the stopgap can go early. Result so far,
+  from reading the source: wolfSSH 1.4.18, the version in the tree, has both, but
+  SLM-OS's copy leaves out their source files, `wolfsftp.c` and `wolfscp.c`
+  (`kernel/lib/wolfssh/VENDOR.md`), so they have to be added first. Nothing has been
+  built yet. The plan on #1673 therefore has scp uploads in stage 1. They meet only the
+  upload half of the condition; the benchmark steps need a form of their own.
 - *Tests.* Every call with NULL, kernel, unmapped, read-only and page-straddling
   pointers returns an error and the kernel lives; an EL0 loop does not stop other
   tasks on its CPU, on QEMU and on both boards; killing a process in each blocking
@@ -421,16 +456,29 @@ GPU again.
   unchanged tokens; descriptions with offsets at and past the end, overflowing
   sizes, token ids at the vocabulary size and positions at the context limit are
   refused; a process killed during a step leaves the other sessions correct.
-- *Stop rule.* Qwen decode under 53.65 tok/s (0.5 % below 53.92), or energy per
-  token above the 0.5458 J measured by more than the spread of the same session's
-  "before" runs.
+- *Stop rule*, on jetson-nano-2 with `clocks fixed` (restated 2026-12-23). Either is
+  enough to stop, for either model: decode more than 0.5 % slower than the base, or
+  energy per token above the base by more than the spread of the same session's
+  "before" runs. The base is the
+  [current figures](../results.md#energy-per-token-at-matched-clocks), short prompt,
+  commit `2f58a9ae`:
+
+  | Model | Decode, base | Stop below | Energy per token, base |
+  |---|---|---|---|
+  | Qwen2.5-1.5B | 62.6 tok/s | 62.3 tok/s | 0.443 J |
+  | Llama-3.2-1B | 80.1 tok/s | 79.7 tok/s | 0.353 J |
+
+  The expected 4.4 µs per token is 0.03 % of a Qwen token (16.0 ms) and 0.04 % of a
+  Llama token (12.5 ms) at these speeds. If the figures have changed again when stage 3
+  starts, its "before" runs give the new base. jetson-nano-1 uses about 7 % more energy
+  per token, so its figures cannot be held against this base.
 
 **Stage 4: Lua, remaining verbs and users** ([#1676](https://github.com/SLM-OS/SLM-Operating-System/issues/1676), not started). `lua` runs in a process
 with the safe bindings as system calls. The file, upload and model-management verbs
 return to remote users, each needing a right. Rights come from the SSH login
 ([#923](https://github.com/SLM-OS/SLM-Operating-System/issues/923)); telnet stays
-without rights. `lua-admin` and hardware verbs remain on the console. If accepted
-this amends ADR 0012 and ADR 0013.
+without rights. `lua-admin` and hardware verbs remain on the console. This
+stage amends ADR 0012 and ADR 0013 when it ships.
 
 - *Tests.* The safe-binding Lua tests run in the process; a table of verb against
   right is checked for every pair; an endless script is killed from another
@@ -466,9 +514,10 @@ is its own decision; stopping after the first is an acceptable end.
   that the kernel driver did not miss.
 
 Stages 2 to 3 and stages 4 and 5 are independent of each other after stage 1. The
-order puts models second because the default image has no SSH, while every image
-loads model files. An owner who enables SSH on an untrusted network should take
-stage 5 before stage 4.
+order puts models second because every image loads model files. Once sshd is on by
+default (stage 1), the kernel of the default image also parses SSH handshakes before
+any login, until stage 5. An owner whose board is on an untrusted network should
+therefore take stage 5 before stage 4.
 
 **x86-64 is not covered.** It has no user mode. Its telnet server is off by default.
 The README's limit stays for that platform until a separate decision.
@@ -478,9 +527,9 @@ The README's limit stays for that platform until a separate decision.
 The table uses the README's figures from before 2026-12-23. Since then the GPU
 speed changes and the clock governor (#39) lowered energy per token on that
 Jetson to 0.480 J, 12-13 % below llama.cpp and Ollama, and idle power to 6.6 W, so
-that lead is less at risk than the table says. The stop rule of stage 3 should
-use the figures current when stage 3 starts
-([results](../results.md#power-and-energy)).
+that lead is less at risk than the table says
+([results](../results.md#power-and-energy)). Stage 3's stop rule uses the newer
+figures of jetson-nano-2; the 53.65 tok/s in the table was its first version.
 
 | README claim **(measured)** | After all stages **(estimate)** |
 |---|---|
@@ -508,8 +557,7 @@ use the figures current when stage 3 starts
 - At every stage: x86-64 is not isolated, and speculative and cache side channels are
   reduced, not closed.
 
-Until this ADR is accepted and stage 1 has shipped, the README's limit stands as
-written.
+Until stage 1 has shipped, the README's limit stands as written.
 
 ### Cost basis
 
@@ -542,9 +590,9 @@ Other inputs:
 - **Put a login on the telnet shell and stop there.** Cheap, and #923 is still
   wanted, but every logged-in user would have kernel rights, and a model file or
   packet needs no login.
-- **Turn telnet off by default.** It removes today's worst exposure at once, and the
-  owner can choose it at any time. It does nothing for models or drivers and removes
-  the remote shell instead of making it safe.
+- **Turn telnet off by default, and nothing else.** It removes today's worst exposure
+  at once, and stage 1 now does it, with sshd in its place. On its own it does nothing
+  for models or drivers and removes the remote shell instead of making it safe.
 - **Sandbox inside the kernel** (Lua only, WebAssembly, or safe Rust). No crossing
   cost, but lwIP, wolfSSH, Lua and the NEON and FFI parts of the runtime are C,
   assembly or `unsafe`, so the boundary would be as wide as those code bases.
@@ -576,7 +624,11 @@ Other inputs:
   the GPU driver and program builder, the file systems and, until stage 6, every
   driver.
 - Remote users lose commands in stage 1 and get most of them back, with rights, in
-  stage 4. Lab scripts need the `NET_KERNEL_SHELL=ON` image or the serial console.
+  stage 4. Until the condition in stage 1 is met, lab scripts that upload or benchmark
+  need a `NET_KERNEL_SHELL=ON` image or the serial console.
+- With sshd on by default, the default images contain wolfSSH and wolfCrypt, which are
+  under the GPL. Replacing them is
+  [#1258](https://github.com/SLM-OS/SLM-Operating-System/issues/1258) (ADR 0014).
 - Claims are bounded: until stage 5 a bug in lwIP, telnet or SSH parsing is still a
   kernel bug, and kernel memory stays writable and executable at once, which makes any
   kernel bug easier to exploit. Making it write-xor-execute is separate work, now under
@@ -621,4 +673,4 @@ No code was written and no board was used for this ADR. Sources, read at `505487
 - The owner decides that SLM-OS runs only on trusted networks with trusted models: then
   stage 1 alone, or telnet off by default, is enough.
 
-*Last updated: 22 December 2026*
+*Last updated: 23 December 2026*
