@@ -84,13 +84,15 @@ commit `af7d7d1a`, with the clock governor of
   ([agreement](docs/results.md#output-agreement-with-llamacpp)).
 - **The CPU path is slower than llama.cpp.** On the Raspberry Pi 5,
   SmolLM2-135M decodes at 44.9 tok/s on one thread against 46.4 for llama.cpp at
-  the same 2.4 GHz clock (3.4 % slower), takes 0.160 J per token at the wall plug
+  the same 2.4 GHz clock (3.4 % slower, or 2.7 % without the slow firmware replies
+  of [#1732](https://github.com/SLM-OS/SLM-Operating-System/issues/1732)), takes 0.160 J per token at the wall plug
   against 0.142 J (12.7 % more), and needs 1.41 s against 0.85 s to the first
   token of a 64-token prompt (5 cold boots per side, 2026-12-24, on a board with a
   27 W supply and no heatsink or fan). SLM-OS uses three threads by default
   ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)), which
   gave 86.0 tok/s, 1.97 times one thread, on
-  [the other Pi 5](docs/evidence/cpu-par-1170/pi-5-1-27w/README.md). **The
+  [the other Pi 5](docs/evidence/cpu-par-1170/pi-5-1-27w/README.md), where llama.cpp
+  was not run and the cooling not recorded. **The
   comparison at two, three and four threads is pending:** without a cooler
   llama.cpp slowed down at about 80 °C with two threads and reached the
   firmware's temperature limit with four, so it waits for an active cooler.

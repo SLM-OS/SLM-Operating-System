@@ -70,8 +70,9 @@ run, throttle bit at 2 threads, 55 °C not reached, step in a window.
   the shutdown was sent while that repeat was in its heat phase, because the wait for the driver had run out. Nothing was lost:
   under (b) the boot ends without a repeat. No data of `t2r` was fetched.
 - **c3** 12:44:49, **c4** 12:53:26, **c5** 13:02:02 power on, 1 thread only, word 0x0 throughout, highest 66.4 °C each. All count.
-- Between two boots: clean poweroff over ssh, 1.7 W read at the outlet, outlet off for 50 to 62 s. Uptime was 13 to 14 s at the
-  first login of every boot, so each was a cold start. No silent boot and no lost power command.
+- Between two boots: clean poweroff over ssh, 1.7 W read at the outlet, outlet off for 50 to 62 s. **Deviation: METHOD.md asks for
+  60 to 90 s,** so some of these times were up to 10 s too short (marked as a deviation only in the review of the pull request).
+  Uptime was 13 to 14 s at the first login of every boot, so each was a cold start. No silent boot and no lost power command.
 - No start temperature had to be adjusted: 41.1 to 43.3 °C at the end of the first idle window. The short time off between boots
   kept the chip warm.
 - 13:09:50 `p1`: `autoboot.txt` renamed back to `autoboot.txt.disabled`. The four hashes and the one of
