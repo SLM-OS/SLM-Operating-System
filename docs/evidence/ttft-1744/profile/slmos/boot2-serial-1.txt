@@ -1,0 +1,1656 @@
+[Captured 1655 lines in 85.0s, timeout]
+[INFO] Task 'cpu_mhz' (id=15) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'cpu_mhz' (id=21) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[slm] decode 255 steps: gpu 15426 us, wait 15440 us, evict 48 us, whole step 15922 us; last prefill 64 rows gpu 46387 us, without logits 0 rows gpu 0 us
+[ttft] prompt: tokens at 1032384, first step at 8928512, first token at 55912352
+[ttft] step pos=0 rows=64 cut=0 at=8931104 patch=57280 run=46455424 after=369024 gpu=46387936 wait_us=46400 evict_us=53
+[ttft] step pos=64 rows=1 cut=0 at=55918560 patch=53664 run=15428832 after=367136 gpu=15366144 wait_us=15375 evict_us=53
+[ttft] step pos=65 rows=1 cut=0 at=71865536 patch=62880 run=15413696 after=365952 gpu=15348736 wait_us=15361 evict_us=52
+[ttft] step pos=66 rows=1 cut=0 at=87804128 patch=66496 run=15429472 after=366656 gpu=15370240 wait_us=15377 evict_us=52
+[ttft] step pos=67 rows=1 cut=0 at=103761856 patch=67168 run=15412608 after=366880 gpu=15348480 wait_us=15360 evict_us=52
+[ttft] step pos=68 rows=1 cut=0 at=119706176 patch=67392 run=15409824 after=366752 gpu=15346400 wait_us=15357 evict_us=52
+[ttft] step pos=69 rows=1 cut=0 at=135647808 patch=66720 run=15410464 after=366304 gpu=15350784 wait_us=15358 evict_us=52
+[ttft] step pos=70 rows=1 cut=0 at=151587712 patch=66944 run=15411872 after=366368 gpu=15341440 wait_us=15359 evict_us=53
+[ttft] step pos=71 rows=1 cut=0 at=167528416 patch=67328 run=15406016 after=367904 gpu=15354880 wait_us=15375 evict_us=30
+[ttft] step pos=72 rows=1 cut=0 at=183468544 patch=67488 run=15413856 after=365664 gpu=15352576 wait_us=15361 evict_us=52
+[ttft] step pos=73 rows=1 cut=0 at=199410432 patch=67392 run=15430016 after=373600 gpu=15358976 wait_us=15377 evict_us=52
+[ttft] step pos=74 rows=1 cut=0 at=215388960 patch=67648 run=15425664 after=366528 gpu=15363072 wait_us=15372 evict_us=52
+[ttft] step pos=75 rows=1 cut=0 at=231345024 patch=67104 run=15428160 after=366176 gpu=15366144 wait_us=15375 evict_us=52
+[ttft] step pos=76 rows=1 cut=0 at=247304544 patch=67264 run=15426560 after=365600 gpu=15352832 wait_us=15373 evict_us=52
+[ttft] step pos=77 rows=1 cut=0 at=263259136 patch=67520 run=15390368 after=366208 gpu=15353856 wait_us=15361 evict_us=29
+[ttft] step pos=78 rows=1 cut=0 at=279178432 patch=67552 run=15402848 after=365344 gpu=15344640 wait_us=15350 evict_us=52
+[ttft] step pos=79 rows=1 cut=0 at=295111840 patch=67296 run=15411328 after=367264 gpu=15345664 wait_us=15358 evict_us=52
+[ttft] step pos=80 rows=1 cut=0 at=311053632 patch=68768 run=15426112 after=366688 gpu=15360000 wait_us=15373 evict_us=52
+[ttft] step pos=81 rows=1 cut=0 at=327010624 patch=67424 run=15428480 after=365568 gpu=15357600 wait_us=15375 evict_us=53
+[ttft] step pos=82 rows=1 cut=0 at=342967712 patch=67488 run=15406336 after=367680 gpu=15358816 wait_us=15376 evict_us=30
+[ttft] step pos=83 rows=1 cut=0 at=358906176 patch=66976 run=15416608 after=368096 gpu=15357952 wait_us=15364 evict_us=52
+[ttft] step pos=84 rows=1 cut=0 at=374852096 patch=67712 run=15404992 after=365248 gpu=15353856 wait_us=15375 evict_us=29
+[ttft] step pos=85 rows=1 cut=0 at=390785728 patch=67712 run=15419520 after=367968 gpu=15357952 wait_us=15367 evict_us=52
+[ttft] step pos=86 rows=1 cut=0 at=406738560 patch=68128 run=15424320 after=367232 gpu=15353600 wait_us=15372 evict_us=52
+[ttft] step pos=87 rows=1 cut=0 at=422696736 patch=67264 run=15441504 after=367040 gpu=15374336 wait_us=15388 evict_us=53
+[ttft] step pos=88 rows=1 cut=0 at=438669984 patch=66880 run=15442944 after=367008 gpu=15372256 wait_us=15390 evict_us=52
+[ttft] step pos=89 rows=1 cut=0 at=454644576 patch=67808 run=15425536 after=368000 gpu=15366144 wait_us=15373 evict_us=52
+[ttft] step pos=90 rows=1 cut=0 at=470600960 patch=67808 run=15443488 after=367296 gpu=15369920 wait_us=15390 evict_us=52
+[ttft] step pos=91 rows=1 cut=0 at=486575328 patch=67776 run=15427264 after=367616 gpu=15356704 wait_us=15374 evict_us=52
+[ttft] step pos=92 rows=1 cut=0 at=502536128 patch=66752 run=15425344 after=368512 gpu=15354848 wait_us=15372 evict_us=52
+[ttft] step pos=93 rows=1 cut=0 at=518494720 patch=67424 run=15440480 after=366784 gpu=15375168 wait_us=15387 evict_us=53
+[ttft] step pos=94 rows=1 cut=0 at=534464736 patch=67104 run=15412448 after=370816 gpu=15349760 wait_us=15359 evict_us=52
+[ttft] step pos=95 rows=1 cut=0 at=550410368 patch=67840 run=15401088 after=366784 gpu=15355712 wait_us=15371 evict_us=29
+[ttft] step pos=96 rows=1 cut=0 at=566344576 patch=67360 run=15432032 after=365248 gpu=15361024 wait_us=15379 evict_us=52
+[ttft] step pos=97 rows=1 cut=0 at=582308320 patch=67488 run=15442528 after=365568 gpu=15371104 wait_us=15389 evict_us=52
+[ttft] step pos=98 rows=1 cut=0 at=598278656 patch=67200 run=15446880 after=366304 gpu=15376384 wait_us=15394 evict_us=52
+[ttft] step pos=99 rows=1 cut=0 at=614257568 patch=67552 run=15442016 after=369536 gpu=15372288 wait_us=15389 evict_us=52
+[ttft] step pos=100 rows=1 cut=0 at=630236256 patch=66912 run=15438496 after=366368 gpu=15367168 wait_us=15385 evict_us=53
+[ttft] step pos=101 rows=1 cut=0 at=646204128 patch=66720 run=15428768 after=366272 gpu=15365120 wait_us=15375 evict_us=53
+[ttft] step pos=102 rows=1 cut=0 at=662161632 patch=67264 run=15428832 after=366304 gpu=15367168 wait_us=15375 evict_us=53
+[ttft] step pos=103 rows=1 cut=0 at=678119520 patch=67648 run=15428416 after=368192 gpu=15364096 wait_us=15375 evict_us=53
+[ttft] step pos=104 rows=1 cut=0 at=694082464 patch=67424 run=15423872 after=365888 gpu=15365120 wait_us=15370 evict_us=53
+[ttft] step pos=105 rows=1 cut=0 at=710045696 patch=65184 run=15437120 after=367104 gpu=15367168 wait_us=15384 evict_us=52
+[ttft] step pos=106 rows=1 cut=0 at=726010080 patch=61952 run=15411040 after=366208 gpu=15366144 wait_us=15381 evict_us=29
+[ttft] step pos=107 rows=1 cut=0 at=741945216 patch=62336 run=15440096 after=365504 gpu=15372288 wait_us=15387 evict_us=53
+[ttft] step pos=108 rows=1 cut=0 at=757908544 patch=61728 run=15435360 after=366208 gpu=15373984 wait_us=15382 evict_us=53
+[ttft] step pos=109 rows=1 cut=0 at=773869984 patch=67456 run=15403264 after=367040 gpu=15359872 wait_us=15373 evict_us=30
+[ttft] step pos=110 rows=1 cut=0 at=789804640 patch=66656 run=15433952 after=367424 gpu=15368192 wait_us=15381 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 510 steps: gpu 15426 us, wait 15439 us, evict 48 us, whole step 15922 us; last prefill 64 rows gpu 46146 us, without logits 0 rows gpu 0 us
+[ttft] prompt: tokens at 806592, first step at 8692320, first token at 55442528
+[ttft] step pos=0 rows=64 cut=0 at=8692896 patch=65280 run=46218528 after=367520 gpu=46146560 wait_us=46165 evict_us=53
+[ttft] step pos=64 rows=1 cut=0 at=55446528 patch=68416 run=15402976 after=367968 gpu=15333376 wait_us=15349 evict_us=53
+[ttft] step pos=65 rows=1 cut=0 at=71384416 patch=67488 run=15407456 after=366720 gpu=15343616 wait_us=15354 evict_us=52
+[ttft] step pos=66 rows=1 cut=0 at=87320928 patch=69056 run=15394592 after=365792 gpu=15335360 wait_us=15341 evict_us=52
+[ttft] step pos=67 rows=1 cut=0 at=103245120 patch=68000 run=15413120 after=365408 gpu=15343616 wait_us=15360 evict_us=52
+[ttft] step pos=68 rows=1 cut=0 at=119186912 patch=67680 run=15413408 after=368096 gpu=15349696 wait_us=15361 evict_us=52
+[ttft] step pos=69 rows=1 cut=0 at=135132320 patch=68128 run=15425376 after=365664 gpu=15351616 wait_us=15373 evict_us=52
+[ttft] step pos=70 rows=1 cut=0 at=151086848 patch=68032 run=15412672 after=368032 gpu=15341568 wait_us=15359 evict_us=52
+[ttft] step pos=71 rows=1 cut=0 at=167030784 patch=68352 run=15410112 after=368960 gpu=15351808 wait_us=15357 evict_us=52
+[ttft] step pos=72 rows=1 cut=0 at=182973440 patch=67680 run=15426048 after=366112 gpu=15353856 wait_us=15373 evict_us=52
+[ttft] step pos=73 rows=1 cut=0 at=198931136 patch=67808 run=15426336 after=367872 gpu=15366784 wait_us=15373 evict_us=52
+[ttft] step pos=74 rows=1 cut=0 at=214892992 patch=68064 run=15422048 after=366016 gpu=15356800 wait_us=15369 evict_us=52
+[ttft] step pos=75 rows=1 cut=0 at=230844384 patch=67744 run=15412736 after=366688 gpu=15340544 wait_us=15360 evict_us=52
+[ttft] step pos=76 rows=1 cut=0 at=246788768 patch=67744 run=15410112 after=366976 gpu=15342528 wait_us=15357 evict_us=53
+[ttft] step pos=77 rows=1 cut=0 at=262733280 patch=67424 run=15423776 after=366848 gpu=15364096 wait_us=15371 evict_us=52
+[ttft] step pos=78 rows=1 cut=0 at=278688576 patch=67520 run=15426272 after=367008 gpu=15355904 wait_us=15373 evict_us=52
+[ttft] step pos=79 rows=1 cut=0 at=294645600 patch=67360 run=15388256 after=365472 gpu=15352832 wait_us=15358 evict_us=29
+[ttft] step pos=80 rows=1 cut=0 at=310564288 patch=67712 run=15394432 after=367200 gpu=15353856 wait_us=15364 evict_us=29
+[ttft] step pos=81 rows=1 cut=0 at=326488640 patch=67904 run=15395200 after=365760 gpu=15354656 wait_us=15365 evict_us=30
+[ttft] step pos=82 rows=1 cut=0 at=342413184 patch=67456 run=15419296 after=367584 gpu=15354592 wait_us=15367 evict_us=52
+[ttft] step pos=83 rows=1 cut=0 at=358362816 patch=67328 run=15427776 after=365728 gpu=15367168 wait_us=15375 evict_us=52
+[ttft] step pos=84 rows=1 cut=0 at=374319136 patch=67328 run=15429472 after=366592 gpu=15367136 wait_us=15377 evict_us=52
+[ttft] step pos=85 rows=1 cut=0 at=390277344 patch=67680 run=15428832 after=366752 gpu=15358976 wait_us=15376 evict_us=52
+[ttft] step pos=86 rows=1 cut=0 at=406238816 patch=67744 run=15425312 after=365952 gpu=15355712 wait_us=15373 evict_us=52
+[ttft] step pos=87 rows=1 cut=0 at=422195808 patch=66848 run=15404352 after=366816 gpu=15362944 wait_us=15375 evict_us=29
+[ttft] step pos=88 rows=1 cut=0 at=438128928 patch=67584 run=15435104 after=366144 gpu=15363072 wait_us=15382 evict_us=53
+[ttft] step pos=89 rows=1 cut=0 at=454093248 patch=66656 run=15429728 after=366400 gpu=15361024 wait_us=15376 evict_us=53
+[ttft] step pos=90 rows=1 cut=0 at=470053408 patch=67008 run=15427168 after=366720 gpu=15363872 wait_us=15374 evict_us=52
+[ttft] step pos=91 rows=1 cut=0 at=486011680 patch=67360 run=15410176 after=366752 gpu=15351808 wait_us=15357 evict_us=52
+[ttft] step pos=92 rows=1 cut=0 at=501951104 patch=67872 run=15444704 after=367616 gpu=15376384 wait_us=15391 evict_us=53
+[ttft] step pos=93 rows=1 cut=0 at=517926400 patch=67168 run=15444480 after=367968 gpu=15376384 wait_us=15392 evict_us=52
+[ttft] step pos=94 rows=1 cut=0 at=533901376 patch=67136 run=15427488 after=366944 gpu=15362048 wait_us=15375 evict_us=52
+[ttft] step pos=95 rows=1 cut=0 at=549858144 patch=67328 run=15412288 after=367424 gpu=15353856 wait_us=15359 evict_us=53
+[ttft] step pos=96 rows=1 cut=0 at=565803520 patch=67328 run=15441248 after=366336 gpu=15370240 wait_us=15388 evict_us=52
+[ttft] step pos=97 rows=1 cut=0 at=581776800 patch=67488 run=15442208 after=368352 gpu=15383552 wait_us=15389 evict_us=52
+[ttft] step pos=98 rows=1 cut=0 at=597751936 patch=67904 run=15418176 after=366720 gpu=15372288 wait_us=15388 evict_us=29
+[ttft] step pos=99 rows=1 cut=0 at=613700224 patch=67456 run=15434944 after=366080 gpu=15365120 wait_us=15382 evict_us=53
+[ttft] step pos=100 rows=1 cut=0 at=629667584 patch=67712 run=15439552 after=365856 gpu=15378112 wait_us=15387 evict_us=52
+[ttft] step pos=101 rows=1 cut=0 at=645636480 patch=66528 run=15432032 after=366720 gpu=15369216 wait_us=15379 evict_us=52
+[ttft] step pos=102 rows=1 cut=0 at=661596800 patch=66944 run=15445536 after=367360 gpu=15372064 wait_us=15393 evict_us=52
+[ttft] step pos=103 rows=1 cut=0 at=677573280 patch=64544 run=15445952 after=366336 gpu=15374336 wait_us=15392 evict_us=53
+[ttft] step pos=104 rows=1 cut=0 at=693546048 patch=62336 run=15433280 after=365760 gpu=15372288 wait_us=15380 evict_us=53
+[ttft] step pos=105 rows=1 cut=0 at=709503488 patch=62400 run=15434112 after=366144 gpu=15375360 wait_us=15380 evict_us=53
+[ttft] step pos=106 rows=1 cut=0 at=725463744 patch=63968 run=15446432 after=365760 gpu=15379456 wait_us=15394 evict_us=52
+[ttft] step pos=107 rows=1 cut=0 at=741435392 patch=66944 run=15429792 after=367520 gpu=15369216 wait_us=15377 evict_us=52
+[ttft] step pos=108 rows=1 cut=0 at=757395168 patch=66592 run=15435328 after=368000 gpu=15368192 wait_us=15376 evict_us=59
+[ttft] step pos=109 rows=1 cut=0 at=773362624 patch=67680 run=15411296 after=366688 gpu=15372992 wait_us=15381 evict_us=30
+[ttft] step pos=110 rows=1 cut=0 at=789303744 patch=66624 run=15435872 after=368032 gpu=15366144 wait_us=15383 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 765 steps: gpu 15426 us, wait 15440 us, evict 48 us, whole step 15922 us; last prefill 64 rows gpu 46176 us, without logits 0 rows gpu 0 us
+[ttft] prompt: tokens at 788672, first step at 8658016, first token at 55425376
+[ttft] step pos=0 rows=64 cut=0 at=8658688 patch=66464 run=46240928 after=367072 gpu=46176160 wait_us=46188 evict_us=52
+[ttft] step pos=64 rows=1 cut=0 at=55429056 patch=68864 run=15409504 after=366848 gpu=15341568 wait_us=15356 evict_us=52
+[ttft] step pos=65 rows=1 cut=0 at=71372288 patch=67328 run=15409280 after=366176 gpu=15349760 wait_us=15356 evict_us=52
+[ttft] step pos=66 rows=1 cut=0 at=87310240 patch=67456 run=15429280 after=366464 gpu=15361888 wait_us=15377 evict_us=52
+[ttft] step pos=67 rows=1 cut=0 at=103268352 patch=67616 run=15429056 after=365888 gpu=15364096 wait_us=15376 evict_us=52
+[ttft] step pos=68 rows=1 cut=0 at=119228992 patch=67584 run=15410080 after=365312 gpu=15349760 wait_us=15357 evict_us=53
+[ttft] step pos=69 rows=1 cut=0 at=135167808 patch=67776 run=15412736 after=365408 gpu=15344640 wait_us=15360 evict_us=52
+[ttft] step pos=70 rows=1 cut=0 at=151109376 patch=67776 run=15412832 after=365216 gpu=15351456 wait_us=15360 evict_us=52
+[ttft] step pos=71 rows=1 cut=0 at=167052672 patch=66848 run=15428384 after=365760 gpu=15354816 wait_us=15376 evict_us=52
+[ttft] step pos=72 rows=1 cut=0 at=183011840 patch=67552 run=15403488 after=365088 gpu=15357952 wait_us=15374 evict_us=29
+[ttft] step pos=73 rows=1 cut=0 at=198943424 patch=64928 run=15422944 after=365248 gpu=15360000 wait_us=15370 evict_us=52
+[ttft] step pos=74 rows=1 cut=0 at=214892224 patch=61952 run=15395648 after=365408 gpu=15348736 wait_us=15366 evict_us=29
+[ttft] step pos=75 rows=1 cut=0 at=230813312 patch=62176 run=15406272 after=366528 gpu=15344640 wait_us=15353 evict_us=53
+[ttft] step pos=76 rows=1 cut=0 at=246746400 patch=63840 run=15406400 after=365696 gpu=15355712 wait_us=15377 evict_us=29
+[ttft] step pos=77 rows=1 cut=0 at=262677568 patch=67008 run=15436704 after=365184 gpu=15368192 wait_us=15384 evict_us=52
+[ttft] step pos=78 rows=1 cut=0 at=278641216 patch=66752 run=15414944 after=365056 gpu=15351680 wait_us=15362 evict_us=52
+[ttft] step pos=79 rows=1 cut=0 at=294584416 patch=66880 run=15413376 after=372512 gpu=15351808 wait_us=15360 evict_us=53
+[ttft] step pos=80 rows=1 cut=0 at=310534752 patch=67712 run=15436512 after=365216 gpu=15365024 wait_us=15384 evict_us=52
+[ttft] step pos=81 rows=1 cut=0 at=326499168 patch=67616 run=15430240 after=366112 gpu=15358720 wait_us=15377 evict_us=52
+[ttft] step pos=82 rows=1 cut=0 at=342461632 patch=67360 run=15402976 after=366272 gpu=15367808 wait_us=15373 evict_us=29
+[ttft] step pos=83 rows=1 cut=0 at=358393504 patch=67200 run=15419712 after=366144 gpu=15360000 wait_us=15367 evict_us=52
+[ttft] step pos=84 rows=1 cut=0 at=374344448 patch=67744 run=15403136 after=365824 gpu=15355680 wait_us=15373 evict_us=29
+[ttft] step pos=85 rows=1 cut=0 at=390277024 patch=67968 run=15418592 after=365952 gpu=15360000 wait_us=15365 evict_us=53
+[ttft] step pos=86 rows=1 cut=0 at=406224512 patch=67616 run=15413024 after=365312 gpu=15348736 wait_us=15360 evict_us=52
+[ttft] step pos=87 rows=1 cut=0 at=422166400 patch=67328 run=15429440 after=365568 gpu=15367936 wait_us=15377 evict_us=52
+[ttft] step pos=88 rows=1 cut=0 at=438123648 patch=66816 run=15430656 after=365376 gpu=15363072 wait_us=15378 evict_us=52
+[ttft] step pos=89 rows=1 cut=0 at=454083936 patch=67072 run=15428096 after=365824 gpu=15359776 wait_us=15375 evict_us=52
+[ttft] step pos=90 rows=1 cut=0 at=470043616 patch=67296 run=15442816 after=366624 gpu=15374240 wait_us=15389 evict_us=53
+[ttft] step pos=91 rows=1 cut=0 at=486015744 patch=67776 run=15405216 after=365728 gpu=15358624 wait_us=15376 evict_us=29
+[ttft] step pos=92 rows=1 cut=0 at=501951808 patch=62272 run=15422784 after=365760 gpu=15356928 wait_us=15370 evict_us=52
+[ttft] step pos=93 rows=1 cut=0 at=517900448 patch=62784 run=15431712 after=366336 gpu=15365056 wait_us=15379 evict_us=52
+[ttft] step pos=94 rows=1 cut=0 at=533856320 patch=62336 run=15434272 after=365472 gpu=15372288 wait_us=15382 evict_us=52
+[ttft] step pos=95 rows=1 cut=0 at=549813760 patch=62496 run=15434592 after=365760 gpu=15360928 wait_us=15382 evict_us=52
+[ttft] step pos=96 rows=1 cut=0 at=565771968 patch=62656 run=15450464 after=369280 gpu=15380480 wait_us=15398 evict_us=52
+[ttft] step pos=97 rows=1 cut=0 at=581749792 patch=62464 run=15408192 after=365984 gpu=15361024 wait_us=15378 evict_us=29
+[ttft] step pos=98 rows=1 cut=0 at=597683296 patch=63936 run=15414816 after=365632 gpu=15368096 wait_us=15385 evict_us=29
+[ttft] step pos=99 rows=1 cut=0 at=613622944 patch=67040 run=15436672 after=365856 gpu=15363040 wait_us=15383 evict_us=53
+[ttft] step pos=100 rows=1 cut=0 at=629587392 patch=67456 run=15446144 after=373120 gpu=15378432 wait_us=15393 evict_us=52
+[ttft] step pos=101 rows=1 cut=0 at=645574240 patch=66944 run=15411296 after=367648 gpu=15369216 wait_us=15381 evict_us=29
+[ttft] step pos=102 rows=1 cut=0 at=661516064 patch=66464 run=15434496 after=366016 gpu=15370944 wait_us=15382 evict_us=52
+[ttft] step pos=103 rows=1 cut=0 at=677480640 patch=62272 run=15409088 after=365760 gpu=15361024 wait_us=15379 evict_us=29
+[ttft] step pos=104 rows=1 cut=0 at=693413856 patch=62592 run=15440224 after=365344 gpu=15373312 wait_us=15387 evict_us=53
+[ttft] step pos=105 rows=1 cut=0 at=709377152 patch=67200 run=15407456 after=365504 gpu=15370080 wait_us=15378 evict_us=29
+[ttft] step pos=106 rows=1 cut=0 at=725312064 patch=67072 run=15437216 after=366112 gpu=15371264 wait_us=15384 evict_us=52
+[ttft] step pos=107 rows=1 cut=0 at=741281248 patch=67328 run=15402816 after=365504 gpu=15366144 wait_us=15373 evict_us=29
+[ttft] step pos=108 rows=1 cut=0 at=757213056 patch=66464 run=15420160 after=365344 gpu=15358784 wait_us=15367 evict_us=53
+[ttft] step pos=109 rows=1 cut=0 at=773162848 patch=67104 run=15444032 after=365568 gpu=15371264 wait_us=15391 evict_us=52
+[ttft] step pos=110 rows=1 cut=0 at=789134592 patch=66912 run=15430432 after=365472 gpu=15368864 wait_us=15378 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1020 steps: gpu 15419 us, wait 15432 us, evict 48 us, whole step 15914 us; last prefill 64 rows gpu 46131 us, without logits 0 rows gpu 0 us
+[ttft] prompt: tokens at 777664, first step at 8654016, first token at 55378400
+[ttft] step pos=0 rows=64 cut=0 at=8654464 patch=65536 run=46197184 after=367168 gpu=46131200 wait_us=46144 evict_us=52
+[ttft] step pos=64 rows=1 cut=0 at=55381856 patch=62944 run=15397440 after=366272 gpu=15336448 wait_us=15344 evict_us=52
+[ttft] step pos=65 rows=1 cut=0 at=71307392 patch=63072 run=15495200 after=365760 gpu=15435776 wait_us=15442 evict_us=52
+[ttft] step pos=66 rows=1 cut=0 at=87329792 patch=66528 run=15492800 after=366304 gpu=15427264 wait_us=15440 evict_us=52
+[ttft] step pos=67 rows=1 cut=0 at=103350560 patch=66368 run=15397472 after=365856 gpu=15335136 wait_us=15344 evict_us=53
+[ttft] step pos=68 rows=1 cut=0 at=119275424 patch=67360 run=15413280 after=365696 gpu=15350784 wait_us=15360 evict_us=52
+[ttft] step pos=69 rows=1 cut=0 at=135216704 patch=66912 run=15414080 after=365632 gpu=15346432 wait_us=15361 evict_us=52
+[ttft] step pos=70 rows=1 cut=0 at=151161632 patch=67424 run=15426688 after=365824 gpu=15356928 wait_us=15374 evict_us=52
+[ttft] step pos=71 rows=1 cut=0 at=167116736 patch=66880 run=15430080 after=365728 gpu=15360000 wait_us=15377 evict_us=52
+[ttft] step pos=72 rows=1 cut=0 at=183074912 patch=67488 run=15413056 after=367744 gpu=15350784 wait_us=15360 evict_us=53
+[ttft] step pos=73 rows=1 cut=0 at=199022208 patch=64128 run=15410720 after=366112 gpu=15346688 wait_us=15358 evict_us=52
+[ttft] step pos=74 rows=1 cut=0 at=214958880 patch=62784 run=15400576 after=365216 gpu=15341312 wait_us=15347 evict_us=53
+[ttft] step pos=75 rows=1 cut=0 at=230884992 patch=62784 run=15393088 after=365216 gpu=15347648 wait_us=15363 evict_us=29
+[ttft] step pos=76 rows=1 cut=0 at=246801184 patch=67456 run=15420384 after=366176 gpu=15359968 wait_us=15367 evict_us=52
+[ttft] step pos=77 rows=1 cut=0 at=262753344 patch=67776 run=15425888 after=365408 gpu=15361024 wait_us=15373 evict_us=52
+[ttft] step pos=78 rows=1 cut=0 at=278709312 patch=68320 run=15404512 after=366048 gpu=15368000 wait_us=15374 evict_us=29
+[ttft] step pos=79 rows=1 cut=0 at=294646464 patch=67968 run=15409376 after=365408 gpu=15362816 wait_us=15380 evict_us=29
+[ttft] step pos=80 rows=1 cut=0 at=310587392 patch=67552 run=15417056 after=367264 gpu=15354560 wait_us=15364 evict_us=52
+[ttft] step pos=81 rows=1 cut=0 at=326534400 patch=67136 run=15428448 after=365536 gpu=15364064 wait_us=15375 evict_us=52
+[ttft] step pos=82 rows=1 cut=0 at=342492000 patch=67392 run=15428640 after=366976 gpu=15357952 wait_us=15375 evict_us=52
+[ttft] step pos=83 rows=1 cut=0 at=358452672 patch=66656 run=15403744 after=365792 gpu=15361024 wait_us=15374 evict_us=29
+[ttft] step pos=84 rows=1 cut=0 at=374384064 patch=66976 run=15436640 after=365728 gpu=15367168 wait_us=15384 evict_us=52
+[ttft] step pos=85 rows=1 cut=0 at=390348320 patch=67712 run=15429696 after=366432 gpu=15366144 wait_us=15377 evict_us=52
+[ttft] step pos=86 rows=1 cut=0 at=406310752 patch=67232 run=15425728 after=366400 gpu=15354880 wait_us=15373 evict_us=52
+[ttft] step pos=87 rows=1 cut=0 at=422268480 patch=67328 run=15442304 after=366080 gpu=15370240 wait_us=15389 evict_us=52
+[ttft] step pos=88 rows=1 cut=0 at=438241792 patch=68192 run=15426368 after=365440 gpu=15367936 wait_us=15373 evict_us=53
+[ttft] step pos=89 rows=1 cut=0 at=454197184 patch=68384 run=15405632 after=365632 gpu=15366144 wait_us=15375 evict_us=29
+[ttft] step pos=90 rows=1 cut=0 at=470132992 patch=66880 run=15412992 after=365824 gpu=15362048 wait_us=15383 evict_us=29
+[ttft] step pos=91 rows=1 cut=0 at=486077600 patch=68128 run=15431776 after=365760 gpu=15372288 wait_us=15378 evict_us=53
+[ttft] step pos=92 rows=1 cut=0 at=502038432 patch=67616 run=15429376 after=365792 gpu=15367872 wait_us=15377 evict_us=52
+[ttft] step pos=93 rows=1 cut=0 at=517999456 patch=67424 run=15426464 after=366080 gpu=15358976 wait_us=15374 evict_us=52
+[ttft] step pos=94 rows=1 cut=0 at=533954656 patch=67168 run=15446080 after=365568 gpu=15377408 wait_us=15393 evict_us=52
+[ttft] step pos=95 rows=1 cut=0 at=549931904 patch=67488 run=15426336 after=365824 gpu=15367008 wait_us=15374 evict_us=52
+[ttft] step pos=96 rows=1 cut=0 at=565888992 patch=67072 run=15427840 after=366144 gpu=15369216 wait_us=15375 evict_us=52
+[ttft] step pos=97 rows=1 cut=0 at=581845600 patch=67840 run=15444896 after=365632 gpu=15374304 wait_us=15392 evict_us=53
+[ttft] step pos=98 rows=1 cut=0 at=597818688 patch=67808 run=15429792 after=367840 gpu=15371264 wait_us=15376 evict_us=53
+[ttft] step pos=99 rows=1 cut=0 at=613782240 patch=67904 run=15440608 after=365760 gpu=15381280 wait_us=15388 evict_us=52
+[ttft] step pos=100 rows=1 cut=0 at=629751584 patch=67232 run=15446240 after=365664 gpu=15373312 wait_us=15393 evict_us=52
+[ttft] step pos=101 rows=1 cut=0 at=645725984 patch=67584 run=15429600 after=365664 gpu=15357952 wait_us=15376 evict_us=52
+[ttft] step pos=102 rows=1 cut=0 at=661683776 patch=67776 run=15429568 after=366816 gpu=15366144 wait_us=15376 evict_us=52
+[ttft] step pos=103 rows=1 cut=0 at=677644000 patch=67552 run=15427616 after=365728 gpu=15369120 wait_us=15374 evict_us=52
+[ttft] step pos=104 rows=1 cut=0 at=693600320 patch=67360 run=15445888 after=365920 gpu=15381312 wait_us=15393 evict_us=52
+[ttft] step pos=105 rows=1 cut=0 at=709574784 patch=67744 run=15422432 after=366048 gpu=15377408 wait_us=15392 evict_us=29
+[ttft] step pos=106 rows=1 cut=0 at=725525888 patch=67328 run=15436320 after=365888 gpu=15373056 wait_us=15384 evict_us=52
+[ttft] step pos=107 rows=1 cut=0 at=741492992 patch=67456 run=15443488 after=365568 gpu=15382144 wait_us=15390 evict_us=52
+[ttft] step pos=108 rows=1 cut=0 at=757467584 patch=67104 run=15443616 after=365728 gpu=15375232 wait_us=15390 evict_us=53
+[ttft] step pos=109 rows=1 cut=0 at=773439168 patch=67808 run=15445824 after=366304 gpu=15383456 wait_us=15393 evict_us=52
+[ttft] step pos=110 rows=1 cut=0 at=789417184 patch=67712 run=15425856 after=365312 gpu=15367168 wait_us=15373 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1027 steps: gpu 15419 us, wait 15433 us, evict 48 us, whole step 15915 us; last prefill 64 rows gpu 47443 us, without logits 64 rows gpu 45332 us
+[ttft] prompt: tokens at 4910944, first step at 12808128, first token at 375741600
+[ttft] step pos=0 rows=64 cut=1 at=12808864 patch=68608 run=44337920 after=448 gpu=44278784 wait_us=44284 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=57216736 patch=64064 run=44564192 after=288 gpu=44495872 wait_us=44512 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=101845792 patch=64512 run=44810272 after=224 gpu=44744416 wait_us=44758 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=146721280 patch=68736 run=44986592 after=256 gpu=44922592 wait_us=44934 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=191777280 patch=69344 run=45116992 after=224 gpu=45059072 wait_us=45065 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=236964288 patch=68704 run=45199680 after=224 gpu=45133824 wait_us=45147 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=282233536 patch=66880 run=45397952 after=256 gpu=45332480 wait_us=45345 evict_us=53
+[ttft] step pos=448 rows=64 cut=0 at=327699104 patch=67808 run=47510784 after=366080 gpu=47443968 wait_us=47458 evict_us=52
+[ttft] step pos=512 rows=1 cut=0 at=375746080 patch=67872 run=15601728 after=367264 gpu=15531904 wait_us=15549 evict_us=52
+[ttft] step pos=513 rows=1 cut=0 at=391878624 patch=67264 run=15601536 after=366112 gpu=15552512 wait_us=15572 evict_us=29
+[ttft] step pos=514 rows=1 cut=0 at=408008352 patch=67808 run=15616096 after=366016 gpu=15547392 wait_us=15563 evict_us=53
+[ttft] step pos=515 rows=1 cut=0 at=424156896 patch=66880 run=15606752 after=365344 gpu=15543296 wait_us=15554 evict_us=52
+[ttft] step pos=516 rows=1 cut=0 at=440290656 patch=66912 run=15611200 after=365216 gpu=15551488 wait_us=15558 evict_us=52
+[ttft] step pos=517 rows=1 cut=0 at=456431712 patch=67232 run=15624352 after=365408 gpu=15550464 wait_us=15572 evict_us=52
+[ttft] step pos=518 rows=1 cut=0 at=472585280 patch=67392 run=15608896 after=366112 gpu=15544320 wait_us=15556 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1034 steps: gpu 15420 us, wait 15434 us, evict 48 us, whole step 15916 us; last prefill 64 rows gpu 47463 us, without logits 64 rows gpu 45357 us
+[ttft] prompt: tokens at 4376800, first step at 12273504, first token at 375181312
+[ttft] step pos=0 rows=64 cut=1 at=12274016 patch=61248 run=44290912 after=512 gpu=44225536 wait_us=44238 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=56628544 patch=67968 run=44526496 after=256 gpu=44455936 wait_us=44474 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=101223808 patch=68096 run=44774016 after=256 gpu=44715008 wait_us=44721 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=146066720 patch=68384 run=44970368 after=192 gpu=44912544 wait_us=44918 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=191106176 patch=68256 run=45200096 after=224 gpu=45133824 wait_us=45148 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=236375264 patch=67264 run=45184768 after=256 gpu=45126656 wait_us=45132 evict_us=53
+[ttft] step pos=384 rows=64 cut=1 at=281628064 patch=66976 run=45430400 after=224 gpu=45357056 wait_us=45378 evict_us=52
+[ttft] step pos=448 rows=64 cut=0 at=327126432 patch=63072 run=47531520 after=366368 gpu=47463360 wait_us=47479 evict_us=52
+[ttft] step pos=512 rows=1 cut=0 at=375184704 patch=63008 run=15611648 after=366208 gpu=15550400 wait_us=15559 evict_us=52
+[ttft] step pos=513 rows=1 cut=0 at=391320992 patch=67872 run=15625120 after=365984 gpu=15556384 wait_us=15572 evict_us=52
+[ttft] step pos=514 rows=1 cut=0 at=407475520 patch=67200 run=15625856 after=365632 gpu=15553312 wait_us=15573 evict_us=52
+[ttft] step pos=515 rows=1 cut=0 at=423629152 patch=67808 run=15586816 after=366176 gpu=15538176 wait_us=15557 evict_us=29
+[ttft] step pos=516 rows=1 cut=0 at=439744768 patch=66976 run=15616864 after=365536 gpu=15555584 wait_us=15564 evict_us=52
+[ttft] step pos=517 rows=1 cut=0 at=455889216 patch=67200 run=15610464 after=366144 gpu=15547104 wait_us=15557 evict_us=52
+[ttft] step pos=518 rows=1 cut=0 at=472028256 patch=66976 run=15609728 after=365696 gpu=15551360 wait_us=15557 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1041 steps: gpu 15421 us, wait 15434 us, evict 48 us, whole step 15917 us; last prefill 64 rows gpu 47488 us, without logits 64 rows gpu 45350 us
+[ttft] prompt: tokens at 4324960, first step at 12206784, first token at 375145216
+[ttft] step pos=0 rows=64 cut=1 at=12207680 patch=64416 run=44340544 after=416 gpu=44270592 wait_us=44287 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=56614560 patch=61952 run=44565536 after=256 gpu=44492800 wait_us=44513 evict_us=53
+[ttft] step pos=128 rows=64 cut=1 at=101242784 patch=66976 run=44808032 after=256 gpu=44740608 wait_us=44755 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=146118528 patch=68416 run=44986752 after=224 gpu=44924768 wait_us=44934 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=191174400 patch=66560 run=45119808 after=224 gpu=45050656 wait_us=45067 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=236361472 patch=67712 run=45167872 after=224 gpu=45097984 wait_us=45115 evict_us=53
+[ttft] step pos=384 rows=64 cut=1 at=281597792 patch=67328 run=45413824 after=192 gpu=45350848 wait_us=45361 evict_us=52
+[ttft] step pos=448 rows=64 cut=0 at=327079616 patch=67776 run=47536896 after=366560 gpu=47488832 wait_us=47508 evict_us=29
+[ttft] step pos=512 rows=1 cut=0 at=375149024 patch=67680 run=15589728 after=365216 gpu=15547392 wait_us=15559 evict_us=30
+[ttft] step pos=513 rows=1 cut=0 at=391270112 patch=67712 run=15629664 after=367232 gpu=15563776 wait_us=15577 evict_us=52
+[ttft] step pos=514 rows=1 cut=0 at=407429504 patch=66528 run=15609728 after=366368 gpu=15543968 wait_us=15557 evict_us=52
+[ttft] step pos=515 rows=1 cut=0 at=423569728 patch=67424 run=15623168 after=366048 gpu=15558656 wait_us=15571 evict_us=52
+[ttft] step pos=516 rows=1 cut=0 at=439720800 patch=66496 run=15627552 after=366624 gpu=15555584 wait_us=15575 evict_us=52
+[ttft] step pos=517 rows=1 cut=0 at=455874784 patch=66976 run=15604832 after=366560 gpu=15568896 wait_us=15575 evict_us=29
+[ttft] step pos=518 rows=1 cut=0 at=472008480 patch=67776 run=15608480 after=367040 gpu=15557632 wait_us=15579 evict_us=29
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1048 steps: gpu 15422 us, wait 15435 us, evict 48 us, whole step 15917 us; last prefill 64 rows gpu 47462 us, without logits 64 rows gpu 45338 us
+[ttft] prompt: tokens at 4231264, first step at 12123712, first token at 374670400
+[ttft] step pos=0 rows=64 cut=1 at=12124384 patch=65408 run=44330976 after=480 gpu=44264448 wait_us=44277 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=56522144 patch=63200 run=44565056 after=256 gpu=44495872 wait_us=44512 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=101151136 patch=64000 run=44778016 after=224 gpu=44721152 wait_us=44725 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=145993856 patch=67616 run=44758272 after=288 gpu=44689216 wait_us=44706 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=190820512 patch=67808 run=44971104 after=224 gpu=44902400 wait_us=44918 evict_us=53
+[ttft] step pos=320 rows=64 cut=1 at=235860096 patch=67264 run=45217536 after=224 gpu=45146112 wait_us=45165 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=281145600 patch=67264 run=45399776 after=256 gpu=45338624 wait_us=45345 evict_us=55
+[ttft] step pos=448 rows=64 cut=0 at=326613344 patch=68160 run=47524416 after=366656 gpu=47462400 wait_us=47472 evict_us=52
+[ttft] step pos=512 rows=1 cut=0 at=374674080 patch=68064 run=15618624 after=365344 gpu=15544320 wait_us=15566 evict_us=52
+[ttft] step pos=513 rows=1 cut=0 at=390821248 patch=67200 run=15626816 after=369024 gpu=15557632 wait_us=15574 evict_us=52
+[ttft] step pos=514 rows=1 cut=0 at=406980352 patch=67744 run=15598784 after=365984 gpu=15556320 wait_us=15569 evict_us=29
+[ttft] step pos=515 rows=1 cut=0 at=423108704 patch=66880 run=15616160 after=365472 gpu=15549440 wait_us=15564 evict_us=52
+[ttft] step pos=516 rows=1 cut=0 at=439254176 patch=67392 run=15624864 after=365760 gpu=15552224 wait_us=15572 evict_us=53
+[ttft] step pos=517 rows=1 cut=0 at=455414944 patch=67456 run=15618560 after=366016 gpu=15548416 wait_us=15566 evict_us=52
+[ttft] step pos=518 rows=1 cut=0 at=471562336 patch=67296 run=15609600 after=365600 gpu=15545184 wait_us=15556 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1055 steps: gpu 15423 us, wait 15436 us, evict 48 us, whole step 15918 us; last prefill 64 rows gpu 47485 us, without logits 64 rows gpu 45340 us
+[ttft] prompt: tokens at 4237696, first step at 12118368, first token at 374665248
+[ttft] step pos=0 rows=64 cut=1 at=12118976 patch=65696 run=44318368 after=448 gpu=44254208 wait_us=44266 evict_us=52
+[ttft] step pos=64 rows=64 cut=1 at=56504384 patch=62400 run=44549568 after=224 gpu=44490624 wait_us=44497 evict_us=53
+[ttft] step pos=128 rows=64 cut=1 at=101117152 patch=67392 run=44790848 after=192 gpu=44719776 wait_us=44739 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=145976096 patch=67456 run=44758528 after=224 gpu=44692480 wait_us=44706 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=190802784 patch=66656 run=44956032 after=224 gpu=44888064 wait_us=44903 evict_us=53
+[ttft] step pos=320 rows=64 cut=1 at=235826176 patch=67712 run=45200384 after=224 gpu=45138944 wait_us=45147 evict_us=53
+[ttft] step pos=384 rows=64 cut=1 at=281094944 patch=67520 run=45413824 after=192 gpu=45340608 wait_us=45361 evict_us=53
+[ttft] step pos=448 rows=64 cut=0 at=326576928 patch=68128 run=47559616 after=366784 gpu=47485952 wait_us=47507 evict_us=52
+[ttft] step pos=512 rows=1 cut=0 at=374668736 patch=68064 run=15589856 after=366304 gpu=15526912 wait_us=15537 evict_us=52
+[ttft] step pos=513 rows=1 cut=0 at=390790560 patch=67808 run=15606368 after=366464 gpu=15548128 wait_us=15554 evict_us=52
+[ttft] step pos=514 rows=1 cut=0 at=406926624 patch=67616 run=15602176 after=367584 gpu=15551488 wait_us=15573 evict_us=29
+[ttft] step pos=515 rows=1 cut=0 at=423061728 patch=67552 run=15612000 after=368128 gpu=15548416 wait_us=15559 evict_us=53
+[ttft] step pos=516 rows=1 cut=0 at=439207552 patch=67328 run=15637344 after=367008 gpu=15564768 wait_us=15584 evict_us=53
+[ttft] step pos=517 rows=1 cut=0 at=455374784 patch=67424 run=15624640 after=371072 gpu=15558656 wait_us=15572 evict_us=52
+[ttft] step pos=518 rows=1 cut=0 at=471533504 patch=67424 run=15604256 after=366976 gpu=15545344 wait_us=15551 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1062 steps: gpu 15424 us, wait 15437 us, evict 48 us, whole step 15919 us; last prefill 64 rows gpu 47490 us, without logits 64 rows gpu 45347 us
+[ttft] prompt: tokens at 4182144, first step at 12078848, first token at 374586720
+[ttft] step pos=0 rows=64 cut=1 at=12079392 patch=68352 run=44342688 after=352 gpu=44268448 wait_us=44289 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=56491808 patch=62944 run=44548768 after=224 gpu=44482560 wait_us=44496 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=101104288 patch=62112 run=44747392 after=192 gpu=44680192 wait_us=44695 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=145914464 patch=67168 run=44758752 after=192 gpu=44696576 wait_us=44706 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=190741024 patch=67040 run=44955520 after=192 gpu=44888064 wait_us=44903 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=235764320 patch=67712 run=45184064 after=224 gpu=45125632 wait_us=45131 evict_us=53
+[ttft] step pos=384 rows=64 cut=1 at=281016800 patch=67680 run=45413664 after=192 gpu=45347840 wait_us=45361 evict_us=53
+[ttft] step pos=448 rows=64 cut=0 at=326498784 patch=67104 run=47560544 after=366720 gpu=47490048 wait_us=47508 evict_us=52
+[ttft] step pos=512 rows=1 cut=0 at=374590720 patch=67744 run=15606208 after=366176 gpu=15533920 wait_us=15554 evict_us=52
+[ttft] step pos=513 rows=1 cut=0 at=390728960 patch=67776 run=15606304 after=368864 gpu=15543296 wait_us=15553 evict_us=52
+[ttft] step pos=514 rows=1 cut=0 at=406866688 patch=67712 run=15606880 after=367552 gpu=15547392 wait_us=15554 evict_us=53
+[ttft] step pos=515 rows=1 cut=0 at=423003648 patch=67872 run=15607936 after=367520 gpu=15545344 wait_us=15556 evict_us=52
+[ttft] step pos=516 rows=1 cut=0 at=439144800 patch=66976 run=15622208 after=366336 gpu=15555584 wait_us=15569 evict_us=52
+[ttft] step pos=517 rows=1 cut=0 at=455297056 patch=67328 run=15607904 after=367488 gpu=15545344 wait_us=15555 evict_us=52
+[ttft] step pos=518 rows=1 cut=0 at=471434976 patch=67232 run=15624800 after=367136 gpu=15551360 wait_us=15572 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1069 steps: gpu 15430 us, wait 15443 us, evict 48 us, whole step 15925 us; last prefill 64 rows gpu 52475 us, without logits 64 rows gpu 50345 us
+[ttft] prompt: tokens at 16375552, first step at 24256288, first token at 1546206944
+[ttft] step pos=0 rows=64 cut=1 at=24257088 patch=61952 run=44314848 after=544 gpu=44254208 wait_us=44260 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=68635808 patch=58208 run=44535648 after=256 gpu=44468224 wait_us=44483 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=113230400 patch=57760 run=44718848 after=256 gpu=44658688 wait_us=44666 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=158007744 patch=68320 run=44757504 after=256 gpu=44686336 wait_us=44705 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=202834304 patch=68544 run=44970560 after=288 gpu=44908448 wait_us=44918 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=247875200 patch=67808 run=45199392 after=256 gpu=45140992 wait_us=45147 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=293143392 patch=68768 run=45412032 after=224 gpu=45342720 wait_us=45360 evict_us=52
+[ttft] step pos=448 rows=64 cut=1 at=338625024 patch=67840 run=45626400 after=224 gpu=45564928 wait_us=45574 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=384320000 patch=67136 run=45823744 after=224 gpu=45756416 wait_us=45771 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=430211552 patch=67712 run=46085216 after=224 gpu=46019392 wait_us=46033 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=476365440 patch=67136 run=46265920 after=224 gpu=46199808 wait_us=46213 evict_us=52
+[ttft] step pos=704 rows=64 cut=1 at=522699424 patch=67776 run=46461920 after=192 gpu=46398464 wait_us=46409 evict_us=53
+[ttft] step pos=768 rows=64 cut=1 at=569229824 patch=68480 run=46690688 after=224 gpu=46624608 wait_us=46638 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=615989856 patch=67584 run=46904512 after=224 gpu=46832288 wait_us=46852 evict_us=52
+[ttft] step pos=896 rows=64 cut=1 at=662962656 patch=68256 run=47100576 after=256 gpu=47034368 wait_us=47048 evict_us=52
+[ttft] step pos=960 rows=64 cut=1 at=710132448 patch=67744 run=47297408 after=288 gpu=47234048 wait_us=47245 evict_us=52
+[ttft] step pos=1024 rows=64 cut=1 at=757498624 patch=68032 run=47526528 after=3840 gpu=47465472 wait_us=47473 evict_us=53
+[ttft] step pos=1088 rows=64 cut=1 at=805097600 patch=66880 run=47753504 after=256 gpu=47693600 wait_us=47700 evict_us=52
+[ttft] step pos=1152 rows=64 cut=1 at=852918720 patch=67904 run=47936512 after=224 gpu=47874048 wait_us=47883 evict_us=53
+[ttft] step pos=1216 rows=64 cut=1 at=900923840 patch=67968 run=48165824 after=256 gpu=48093184 wait_us=48113 evict_us=52
+[ttft] step pos=1280 rows=64 cut=1 at=949158368 patch=67232 run=48346752 after=256 gpu=48274432 wait_us=48294 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=997573504 patch=67936 run=48558624 after=224 gpu=48490400 wait_us=48506 evict_us=53
+[ttft] step pos=1408 rows=64 cut=1 at=1046200768 patch=68480 run=48755072 after=256 gpu=48696224 wait_us=48703 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1095025056 patch=67520 run=48985472 after=224 gpu=48912192 wait_us=48932 evict_us=53
+[ttft] step pos=1536 rows=64 cut=1 at=1144079008 patch=68000 run=49165056 after=224 gpu=49106944 wait_us=49112 evict_us=52
+[ttft] step pos=1600 rows=64 cut=1 at=1193312736 patch=68064 run=49361760 after=224 gpu=49288192 wait_us=49309 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1242743232 patch=68672 run=49606848 after=256 gpu=49538784 wait_us=49554 evict_us=52
+[ttft] step pos=1728 rows=64 cut=1 at=1292419456 patch=68704 run=49803552 after=192 gpu=49738496 wait_us=49751 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1342292768 patch=67936 run=50016864 after=224 gpu=49948672 wait_us=49964 evict_us=52
+[ttft] step pos=1856 rows=64 cut=1 at=1392378336 patch=68096 run=50230048 after=256 gpu=50162688 wait_us=50178 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1442677600 patch=67488 run=50410432 after=256 gpu=50345984 wait_us=50358 evict_us=52
+[ttft] step pos=1984 rows=64 cut=0 at=1493156416 patch=68096 run=52517152 after=365728 gpu=52475744 wait_us=52487 evict_us=29
+[ttft] step pos=2048 rows=1 cut=0 at=1546212224 patch=67744 run=16376640 after=373280 gpu=16302080 wait_us=16324 evict_us=52
+[ttft] step pos=2049 rows=1 cut=0 at=1563126304 patch=67552 run=16371104 after=365952 gpu=16300032 wait_us=16318 evict_us=52
+[ttft] step pos=2050 rows=1 cut=0 at=1580026432 patch=67072 run=16379616 after=367680 gpu=16316128 wait_us=16326 evict_us=53
+[ttft] step pos=2051 rows=1 cut=0 at=1596937600 patch=67840 run=16359616 after=366688 gpu=16301056 wait_us=16306 evict_us=53
+[ttft] step pos=2052 rows=1 cut=0 at=1613826816 patch=67168 run=16356352 after=367584 gpu=16314048 wait_us=16327 evict_us=29
+[ttft] step pos=2053 rows=1 cut=0 at=1630713984 patch=70208 run=16358144 after=367520 gpu=16319488 wait_us=16329 evict_us=29
+[ttft] step pos=2054 rows=1 cut=0 at=1647606240 patch=67808 run=16383136 after=367392 gpu=16313344 wait_us=16330 evict_us=53
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1076 steps: gpu 15435 us, wait 15448 us, evict 48 us, whole step 15931 us; last prefill 64 rows gpu 52476 us, without logits 64 rows gpu 50341 us
+[ttft] prompt: tokens at 16295488, first step at 24188320, first token at 1545811744
+[ttft] step pos=0 rows=64 cut=1 at=24189312 patch=62592 run=44324992 after=352 gpu=44256256 wait_us=44271 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=68578304 patch=60256 run=44468768 after=256 gpu=44406560 wait_us=44416 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=113108096 patch=63360 run=44549344 after=256 gpu=44482304 wait_us=44497 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=157721600 patch=62688 run=44769888 after=192 gpu=44711616 wait_us=44717 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=202556192 patch=62240 run=44984928 after=256 gpu=44921856 wait_us=44932 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=247604448 patch=62144 run=45174976 after=224 gpu=45105920 wait_us=45120 evict_us=55
+[ttft] step pos=384 rows=64 cut=1 at=292842272 patch=65472 run=45413888 after=224 gpu=45351872 wait_us=45361 evict_us=53
+[ttft] step pos=448 rows=64 cut=1 at=338322336 patch=68736 run=45625408 after=192 gpu=45566592 wait_us=45572 evict_us=53
+[ttft] step pos=512 rows=64 cut=1 at=384017152 patch=68288 run=45839008 after=256 gpu=45768704 wait_us=45786 evict_us=53
+[ttft] step pos=576 rows=64 cut=1 at=429925152 patch=68192 run=46035680 after=224 gpu=45965312 wait_us=45983 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=476029728 patch=68000 run=46265216 after=224 gpu=46191616 wait_us=46213 evict_us=52
+[ttft] step pos=704 rows=64 cut=1 at=522363648 patch=66688 run=46479584 after=192 gpu=46413824 wait_us=46427 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=568910592 patch=68448 run=46707264 after=224 gpu=46637056 wait_us=46654 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=615687008 patch=67904 run=46920768 after=224 gpu=46853120 wait_us=46868 evict_us=53
+[ttft] step pos=896 rows=64 cut=1 at=662676448 patch=69024 run=47066880 after=224 gpu=47003648 wait_us=47014 evict_us=52
+[ttft] step pos=960 rows=64 cut=1 at=709813056 patch=68032 run=47297568 after=192 gpu=47239168 wait_us=47244 evict_us=53
+[ttft] step pos=1024 rows=64 cut=1 at=757179360 patch=68544 run=47509696 after=256 gpu=47446784 wait_us=47458 evict_us=52
+[ttft] step pos=1088 rows=64 cut=1 at=804758592 patch=68256 run=47723072 after=288 gpu=47656864 wait_us=47671 evict_us=52
+[ttft] step pos=1152 rows=64 cut=1 at=852551840 patch=68704 run=47934272 after=224 gpu=47868928 wait_us=47882 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=900555520 patch=67456 run=48133696 after=224 gpu=48074752 wait_us=48081 evict_us=53
+[ttft] step pos=1280 rows=64 cut=1 at=948757376 patch=68064 run=48345952 after=224 gpu=48279552 wait_us=48293 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=997172480 patch=67616 run=48559040 after=192 gpu=48486400 wait_us=48506 evict_us=52
+[ttft] step pos=1408 rows=64 cut=1 at=1045799840 patch=67360 run=48772416 after=256 gpu=48708544 wait_us=48720 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1094640320 patch=68928 run=48951488 after=224 gpu=48891904 wait_us=48899 evict_us=52
+[ttft] step pos=1536 rows=64 cut=1 at=1143661632 patch=67072 run=49183296 after=224 gpu=49121280 wait_us=49130 evict_us=53
+[ttft] step pos=1600 rows=64 cut=1 at=1192912704 patch=68096 run=49393536 after=192 gpu=49323008 wait_us=49341 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1242375040 patch=68480 run=49607072 after=256 gpu=49549312 wait_us=49554 evict_us=53
+[ttft] step pos=1728 rows=64 cut=1 at=1292051584 patch=67616 run=49771552 after=256 gpu=49701888 wait_us=49719 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1341891520 patch=67488 run=50017600 after=192 gpu=49957696 wait_us=49964 evict_us=53
+[ttft] step pos=1856 rows=64 cut=1 at=1391977280 patch=67648 run=50214080 after=256 gpu=50140160 wait_us=50162 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1442259776 patch=67072 run=50411328 after=224 gpu=50341888 wait_us=50359 evict_us=52
+[ttft] step pos=1984 rows=64 cut=0 at=1492740000 patch=67584 run=52539520 after=366624 gpu=52476576 wait_us=52487 evict_us=52
+[ttft] step pos=2048 rows=1 cut=0 at=1545816800 patch=67232 run=16355104 after=366304 gpu=16288704 wait_us=16302 evict_us=52
+[ttft] step pos=2049 rows=1 cut=0 at=1562706272 patch=67904 run=16389568 after=365184 gpu=16325632 wait_us=16337 evict_us=52
+[ttft] step pos=2050 rows=1 cut=0 at=1579624352 patch=67872 run=16379936 after=365088 gpu=16317440 wait_us=16327 evict_us=52
+[ttft] step pos=2051 rows=1 cut=0 at=1596535200 patch=67296 run=16350240 after=366048 gpu=16311296 wait_us=16321 evict_us=29
+[ttft] step pos=2052 rows=1 cut=0 at=1613412256 patch=67808 run=16392352 after=365184 gpu=16325632 wait_us=16339 evict_us=52
+[ttft] step pos=2053 rows=1 cut=0 at=1630333824 patch=67520 run=16379200 after=365312 gpu=16309248 wait_us=16326 evict_us=53
+[ttft] step pos=2054 rows=1 cut=0 at=1647241248 patch=67808 run=16379872 after=366144 gpu=16311296 wait_us=16327 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1083 steps: gpu 15441 us, wait 15454 us, evict 48 us, whole step 15936 us; last prefill 64 rows gpu 52466 us, without logits 64 rows gpu 50334 us
+[ttft] prompt: tokens at 16258080, first step at 24168864, first token at 1545431296
+[ttft] step pos=0 rows=64 cut=1 at=24170304 patch=67520 run=44318144 after=352 gpu=44247744 wait_us=44263 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=68557344 patch=63840 run=44334144 after=256 gpu=44275520 wait_us=44282 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=112956128 patch=67360 run=44545664 after=224 gpu=44481536 wait_us=44493 evict_us=53
+[ttft] step pos=192 rows=64 cut=1 at=157569888 patch=68320 run=44757472 after=224 gpu=44690432 wait_us=44705 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=202396384 patch=67552 run=44954944 after=224 gpu=44895040 wait_us=44902 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=247419904 patch=67584 run=45167616 after=256 gpu=45107200 wait_us=45114 evict_us=53
+[ttft] step pos=384 rows=64 cut=1 at=292655808 patch=67584 run=45397280 after=224 gpu=45338432 wait_us=45345 evict_us=52
+[ttft] step pos=448 rows=64 cut=1 at=338121376 patch=67360 run=45610592 after=160 gpu=45542400 wait_us=45558 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=383800000 patch=67840 run=45839360 after=256 gpu=45768704 wait_us=45787 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=429707936 patch=67456 run=46052832 after=224 gpu=45986560 wait_us=46001 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=475828992 patch=67296 run=46265888 after=224 gpu=46208000 wait_us=46214 evict_us=52
+[ttft] step pos=704 rows=64 cut=1 at=522162848 patch=67744 run=46445600 after=224 gpu=46375936 wait_us=46393 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=568676832 patch=68256 run=46658400 after=224 gpu=46596096 wait_us=46606 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=615404256 patch=66976 run=46888832 after=256 gpu=46817152 wait_us=46836 evict_us=53
+[ttft] step pos=896 rows=64 cut=1 at=662360768 patch=68640 run=47067392 after=192 gpu=46997440 wait_us=47015 evict_us=52
+[ttft] step pos=960 rows=64 cut=1 at=709497536 patch=67520 run=47297984 after=224 gpu=47240192 wait_us=47245 evict_us=53
+[ttft] step pos=1024 rows=64 cut=1 at=756863776 patch=67680 run=47543328 after=224 gpu=47470592 wait_us=47490 evict_us=52
+[ttft] step pos=1088 rows=64 cut=1 at=804475776 patch=68032 run=47706848 after=192 gpu=47646720 wait_us=47654 evict_us=52
+[ttft] step pos=1152 rows=64 cut=1 at=852251648 patch=66944 run=47920864 after=192 gpu=47854592 wait_us=47868 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=900240608 patch=67584 run=48132800 after=224 gpu=48072704 wait_us=48080 evict_us=53
+[ttft] step pos=1280 rows=64 cut=1 at=948441920 patch=67936 run=48345856 after=256 gpu=48286720 wait_us=48293 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=996856800 patch=67872 run=48558752 after=224 gpu=48494592 wait_us=48506 evict_us=52
+[ttft] step pos=1408 rows=64 cut=1 at=1045484096 patch=68000 run=48772032 after=224 gpu=48701440 wait_us=48720 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1094324800 patch=67744 run=49001760 after=224 gpu=48929536 wait_us=48949 evict_us=52
+[ttft] step pos=1536 rows=64 cut=1 at=1143395040 patch=67584 run=49181984 after=192 gpu=49113888 wait_us=49129 evict_us=52
+[ttft] step pos=1600 rows=64 cut=1 at=1192645280 patch=68032 run=49378176 after=192 gpu=49310720 wait_us=49326 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1242092192 patch=67360 run=49575456 after=256 gpu=49517568 wait_us=49522 evict_us=53
+[ttft] step pos=1728 rows=64 cut=1 at=1291735936 patch=67904 run=49787648 after=192 gpu=49720320 wait_us=49735 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1341592128 patch=68064 run=49984544 after=224 gpu=49926144 wait_us=49932 evict_us=52
+[ttft] step pos=1856 rows=64 cut=1 at=1391645664 patch=67808 run=50180864 after=256 gpu=50120704 wait_us=50128 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1441895008 patch=68544 run=50393568 after=224 gpu=50334656 wait_us=50340 evict_us=53
+[ttft] step pos=1984 rows=64 cut=0 at=1492357792 patch=68288 run=52539904 after=366368 gpu=52466560 wait_us=52487 evict_us=53
+[ttft] step pos=2048 rows=1 cut=0 at=1545436800 patch=68192 run=16369536 after=365184 gpu=16304000 wait_us=16317 evict_us=52
+[ttft] step pos=2049 rows=1 cut=0 at=1562339072 patch=67232 run=16392768 after=368128 gpu=16318464 wait_us=16339 evict_us=53
+[ttft] step pos=2050 rows=1 cut=0 at=1579265664 patch=67264 run=16390784 after=366368 gpu=16318336 wait_us=16338 evict_us=52
+[ttft] step pos=2051 rows=1 cut=0 at=1596185056 patch=67040 run=16380000 after=365440 gpu=16316416 wait_us=16327 evict_us=53
+[ttft] step pos=2052 rows=1 cut=0 at=1613092768 patch=67424 run=16347392 after=366240 gpu=16288768 wait_us=16295 evict_us=52
+[ttft] step pos=2053 rows=1 cut=0 at=1629969888 patch=68096 run=16355008 after=366048 gpu=16314368 wait_us=16325 evict_us=30
+[ttft] step pos=2054 rows=1 cut=0 at=1646856288 patch=66688 run=16384768 after=367168 gpu=16322560 wait_us=16332 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1090 steps: gpu 15447 us, wait 15460 us, evict 48 us, whole step 15942 us; last prefill 64 rows gpu 52439 us, without logits 64 rows gpu 50376 us
+[ttft] prompt: tokens at 16194400, first step at 24086144, first token at 1545495584
+[ttft] step pos=0 rows=64 cut=1 at=24087232 patch=67008 run=44193408 after=832 gpu=44129216 wait_us=44139 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=68349376 patch=62656 run=44286112 after=256 gpu=44226336 wait_us=44233 evict_us=53
+[ttft] step pos=128 rows=64 cut=1 at=112698880 patch=67040 run=44562176 after=224 gpu=44488704 wait_us=44509 evict_us=53
+[ttft] step pos=192 rows=64 cut=1 at=157328800 patch=67552 run=44758464 after=256 gpu=44699648 wait_us=44706 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=202155520 patch=67360 run=44955200 after=224 gpu=44897184 wait_us=44902 evict_us=53
+[ttft] step pos=320 rows=64 cut=1 at=247178848 patch=68032 run=45200000 after=224 gpu=45135840 wait_us=45147 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=292447584 patch=67712 run=45416800 after=160 gpu=45356992 wait_us=45364 evict_us=53
+[ttft] step pos=448 rows=64 cut=1 at=337934336 patch=68384 run=45637600 after=192 gpu=45566624 wait_us=45585 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=383641024 patch=67840 run=45822912 after=192 gpu=45764608 wait_us=45770 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=429532448 patch=68832 run=46051520 after=288 gpu=45984672 wait_us=45999 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=475653568 patch=69312 run=46263808 after=224 gpu=46202880 wait_us=46211 evict_us=52
+[ttft] step pos=704 rows=64 cut=1 at=521987360 patch=68096 run=46478272 after=192 gpu=46417920 wait_us=46425 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=568534368 patch=68544 run=46674272 after=224 gpu=46607200 wait_us=46622 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=615277888 patch=67648 run=46920992 after=256 gpu=46848864 wait_us=46868 evict_us=52
+[ttft] step pos=896 rows=64 cut=1 at=662267264 patch=67840 run=47100992 after=224 gpu=47035232 wait_us=47048 evict_us=53
+[ttft] step pos=960 rows=64 cut=1 at=709436800 patch=68448 run=47313344 after=224 gpu=47252480 wait_us=47261 evict_us=52
+[ttft] step pos=1024 rows=64 cut=1 at=756819264 patch=66816 run=47495264 after=224 gpu=47433728 wait_us=47443 evict_us=52
+[ttft] step pos=1088 rows=64 cut=1 at=804382048 patch=67616 run=47740224 after=224 gpu=47668000 wait_us=47687 evict_us=52
+[ttft] step pos=1152 rows=64 cut=1 at=852190816 patch=67136 run=47953472 after=256 gpu=47887360 wait_us=47901 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=900212128 patch=67520 run=48166240 after=256 gpu=48098112 wait_us=48113 evict_us=52
+[ttft] step pos=1280 rows=64 cut=1 at=948446912 patch=67424 run=48378976 after=224 gpu=48321184 wait_us=48327 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=996894304 patch=67712 run=48559040 after=224 gpu=48492544 wait_us=48506 evict_us=53
+[ttft] step pos=1408 rows=64 cut=1 at=1045521760 patch=67552 run=48805312 after=224 gpu=48740224 wait_us=48753 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1094395328 patch=67904 run=48968608 after=256 gpu=48894976 wait_us=48916 evict_us=52
+[ttft] step pos=1536 rows=64 cut=1 at=1143432544 patch=62592 run=49186976 after=192 gpu=49114880 wait_us=49135 evict_us=52
+[ttft] step pos=1600 rows=64 cut=1 at=1192682752 patch=62016 run=49367904 after=256 gpu=49309696 wait_us=49315 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1242113344 patch=62336 run=49596896 after=224 gpu=49527808 wait_us=49544 evict_us=52
+[ttft] step pos=1728 rows=64 cut=1 at=1291773504 patch=62624 run=49793056 after=224 gpu=49730560 wait_us=49741 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1341629888 patch=61536 run=50007232 after=192 gpu=49938336 wait_us=49955 evict_us=52
+[ttft] step pos=1856 rows=64 cut=1 at=1391699360 patch=62944 run=50202400 after=256 gpu=50140160 wait_us=50150 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1441965408 patch=62496 run=50448640 after=224 gpu=50376576 wait_us=50396 evict_us=52
+[ttft] step pos=1984 rows=64 cut=0 at=1492477216 patch=62688 run=52489952 after=366592 gpu=52439744 wait_us=52460 evict_us=29
+[ttft] step pos=2048 rows=1 cut=0 at=1545500384 patch=67200 run=16361024 after=365312 gpu=16301056 wait_us=16308 evict_us=52
+[ttft] step pos=2049 rows=1 cut=0 at=1562389664 patch=67200 run=16356960 after=367552 gpu=16318464 wait_us=16327 evict_us=29
+[ttft] step pos=2050 rows=1 cut=0 at=1579279552 patch=67520 run=16397984 after=367200 gpu=16324384 wait_us=16345 evict_us=53
+[ttft] step pos=2051 rows=1 cut=0 at=1596211808 patch=67072 run=16374464 after=367072 gpu=16312032 wait_us=16322 evict_us=52
+[ttft] step pos=2052 rows=1 cut=0 at=1613115328 patch=67424 run=16395232 after=367712 gpu=16321536 wait_us=16342 evict_us=53
+[ttft] step pos=2053 rows=1 cut=0 at=1630041632 patch=67328 run=16393632 after=366592 gpu=16330400 wait_us=16341 evict_us=52
+[ttft] step pos=2054 rows=1 cut=0 at=1646966688 patch=67648 run=16393056 after=365568 gpu=16325600 wait_us=16340 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1097 steps: gpu 15452 us, wait 15465 us, evict 48 us, whole step 15948 us; last prefill 64 rows gpu 52464 us, without logits 64 rows gpu 50367 us
+[ttft] prompt: tokens at 16131264, first step at 24024640, first token at 1545558208
+[ttft] step pos=0 rows=64 cut=1 at=24025568 patch=69312 run=44112768 after=352 gpu=44039168 wait_us=44059 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=68208960 patch=63552 run=44318368 after=192 gpu=44251136 wait_us=44266 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=112591616 patch=68832 run=44576704 after=224 gpu=44518400 wait_us=44524 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=157237888 patch=69312 run=44756480 after=256 gpu=44686336 wait_us=44704 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=202064448 patch=68352 run=45019680 after=192 gpu=44949504 wait_us=44967 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=247153152 patch=68832 run=45199584 after=192 gpu=45126656 wait_us=45147 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=292422272 patch=69824 run=45444128 after=256 gpu=45377536 wait_us=45391 evict_us=52
+[ttft] step pos=448 rows=64 cut=1 at=337936992 patch=68256 run=45642368 after=224 gpu=45577216 wait_us=45590 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=383648288 patch=68960 run=45871040 after=224 gpu=45802496 wait_us=45818 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=429588992 patch=67904 run=46052352 after=192 gpu=45980672 wait_us=45999 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=475709920 patch=63104 run=46270272 after=224 gpu=46201856 wait_us=46217 evict_us=53
+[ttft] step pos=704 rows=64 cut=1 at=522044032 patch=63648 run=46482560 after=224 gpu=46412608 wait_us=46430 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=568590944 patch=62816 run=46680064 after=192 gpu=46609408 wait_us=46628 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=615334528 patch=67616 run=46904640 after=224 gpu=46839520 wait_us=46852 evict_us=52
+[ttft] step pos=896 rows=64 cut=1 at=662307456 patch=67936 run=47100896 after=256 gpu=47037440 wait_us=47048 evict_us=52
+[ttft] step pos=960 rows=64 cut=1 at=709477376 patch=68096 run=47313312 after=224 gpu=47251456 wait_us=47261 evict_us=52
+[ttft] step pos=1024 rows=64 cut=1 at=756859488 patch=68576 run=47526272 after=256 gpu=47459136 wait_us=47473 evict_us=53
+[ttft] step pos=1088 rows=64 cut=1 at=804455424 patch=67680 run=47756064 after=192 gpu=47690752 wait_us=47703 evict_us=52
+[ttft] step pos=1152 rows=64 cut=1 at=852280032 patch=67648 run=47936608 after=224 gpu=47873024 wait_us=47884 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=900285024 patch=67776 run=48165984 after=224 gpu=48093984 wait_us=48114 evict_us=52
+[ttft] step pos=1280 rows=64 cut=1 at=948519520 patch=68640 run=48329024 after=224 gpu=48262880 wait_us=48276 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=996918208 patch=67712 run=48558816 after=224 gpu=48492544 wait_us=48506 evict_us=52
+[ttft] step pos=1408 rows=64 cut=1 at=1045545440 patch=68128 run=48771872 after=192 gpu=48698368 wait_us=48720 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1094386528 patch=67360 run=48952704 after=192 gpu=48889792 wait_us=48900 evict_us=52
+[ttft] step pos=1536 rows=64 cut=1 at=1143407296 patch=68288 run=49164768 after=224 gpu=49106944 wait_us=49112 evict_us=53
+[ttft] step pos=1600 rows=64 cut=1 at=1192641024 patch=68128 run=49410912 after=224 gpu=49337344 wait_us=49358 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1242121152 patch=67264 run=49591488 after=224 gpu=49531616 wait_us=49539 evict_us=52
+[ttft] step pos=1728 rows=64 cut=1 at=1291780576 patch=68160 run=49804064 after=672 gpu=49739776 wait_us=49751 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1341654368 patch=67488 run=50000480 after=224 gpu=49933152 wait_us=49947 evict_us=53
+[ttft] step pos=1856 rows=64 cut=1 at=1391723072 patch=68800 run=50212960 after=224 gpu=50154304 wait_us=50161 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1442005504 patch=67968 run=50426848 after=224 gpu=50367488 wait_us=50374 evict_us=53
+[ttft] step pos=1984 rows=64 cut=0 at=1492501024 patch=67328 run=52524704 after=366528 gpu=52464640 wait_us=52472 evict_us=52
+[ttft] step pos=2048 rows=1 cut=0 at=1545563744 patch=68480 run=16346176 after=366240 gpu=16296960 wait_us=16316 evict_us=30
+[ttft] step pos=2049 rows=1 cut=0 at=1562440320 patch=67104 run=16385856 after=366048 gpu=16316192 wait_us=16332 evict_us=53
+[ttft] step pos=2050 rows=1 cut=0 at=1579357568 patch=67680 run=16376256 after=366048 gpu=16306176 wait_us=16324 evict_us=52
+[ttft] step pos=2051 rows=1 cut=0 at=1596262976 patch=67552 run=16379296 after=366592 gpu=16318464 wait_us=16326 evict_us=52
+[ttft] step pos=2052 rows=1 cut=0 at=1613171680 patch=67392 run=16356064 after=370336 gpu=16313344 wait_us=16326 evict_us=29
+[ttft] step pos=2053 rows=1 cut=0 at=1630061088 patch=66976 run=16382048 after=366144 gpu=16321472 wait_us=16329 evict_us=52
+[ttft] step pos=2054 rows=1 cut=0 at=1646975968 patch=67200 run=16375328 after=366432 gpu=16306176 wait_us=16322 evict_us=53
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm] decode 1104 steps: gpu 15458 us, wait 15471 us, evict 48 us, whole step 15953 us; last prefill 64 rows gpu 52444 us, without logits 64 rows gpu 50359 us
+[ttft] prompt: tokens at 16198496, first step at 24091808, first token at 1545047424
+[ttft] step pos=0 rows=64 cut=1 at=24092800 patch=64128 run=44096448 after=768 gpu=44023488 wait_us=44042 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=68255296 patch=58784 run=44322304 after=256 gpu=44260352 wait_us=44270 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=112637216 patch=63296 run=44549440 after=256 gpu=44477312 wait_us=44496 evict_us=53
+[ttft] step pos=192 rows=64 cut=1 at=157250720 patch=63392 run=44745984 after=224 gpu=44674784 wait_us=44694 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=202060864 patch=63072 run=44992160 after=192 gpu=44929024 wait_us=44940 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=247116800 patch=68224 run=45167328 after=224 gpu=45101056 wait_us=45115 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=292353088 patch=68192 run=45413056 after=224 gpu=45341696 wait_us=45361 evict_us=52
+[ttft] step pos=448 rows=64 cut=1 at=337835072 patch=68288 run=45658688 after=224 gpu=45589440 wait_us=45606 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=383562752 patch=67936 run=45839328 after=224 gpu=45768384 wait_us=45787 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=429470720 patch=68704 run=46035264 after=256 gpu=45965024 wait_us=45982 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=475575392 patch=67840 run=46265280 after=192 gpu=46200832 wait_us=46213 evict_us=52
+[ttft] step pos=704 rows=64 cut=1 at=521909184 patch=67872 run=46462048 after=224 gpu=46394368 wait_us=46410 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=568439776 patch=68672 run=46657824 after=224 gpu=46599936 wait_us=46605 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=615166976 patch=67456 run=46888448 after=224 gpu=46828256 wait_us=46835 evict_us=53
+[ttft] step pos=896 rows=64 cut=1 at=662123552 patch=68928 run=47099872 after=256 gpu=47041184 wait_us=47048 evict_us=52
+[ttft] step pos=960 rows=64 cut=1 at=709293504 patch=68384 run=47280256 after=256 gpu=47221760 wait_us=47228 evict_us=52
+[ttft] step pos=1024 rows=64 cut=1 at=756642848 patch=67712 run=47510720 after=224 gpu=47443808 wait_us=47458 evict_us=52
+[ttft] step pos=1088 rows=64 cut=1 at=804222336 patch=66912 run=47707712 after=224 gpu=47647552 wait_us=47655 evict_us=53
+[ttft] step pos=1152 rows=64 cut=1 at=851997888 patch=68320 run=47919520 after=192 gpu=47859584 wait_us=47867 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=899986400 patch=68160 run=48116512 after=256 gpu=48043008 wait_us=48064 evict_us=52
+[ttft] step pos=1280 rows=64 cut=1 at=948172832 patch=67616 run=48345312 after=192 gpu=48284416 wait_us=48292 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=996587232 patch=67808 run=48542176 after=192 gpu=48474976 wait_us=48490 evict_us=52
+[ttft] step pos=1408 rows=64 cut=1 at=1045197984 patch=63168 run=48743936 after=256 gpu=48677888 wait_us=48692 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1094006176 patch=62144 run=48974080 after=224 gpu=48902880 wait_us=48921 evict_us=52
+[ttft] step pos=1536 rows=64 cut=1 at=1143043104 patch=62656 run=49157504 after=224 gpu=49083136 wait_us=49101 evict_us=56
+[ttft] step pos=1600 rows=64 cut=1 at=1192264064 patch=67840 run=49342080 after=192 gpu=49277952 wait_us=49290 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1241674656 patch=68032 run=49607680 after=256 gpu=49545216 wait_us=49555 evict_us=52
+[ttft] step pos=1728 rows=64 cut=1 at=1291351072 patch=66560 run=49772864 after=224 gpu=49709792 wait_us=49720 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1341191328 patch=62528 run=49989760 after=192 gpu=49926976 wait_us=49937 evict_us=52
+[ttft] step pos=1856 rows=64 cut=1 at=1391244352 patch=62528 run=50202880 after=192 gpu=50135744 wait_us=50150 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1441510432 patch=67904 run=50426848 after=256 gpu=50359296 wait_us=50374 evict_us=52
+[ttft] step pos=1984 rows=64 cut=0 at=1492005888 patch=68096 run=52507488 after=366624 gpu=52444160 wait_us=52455 evict_us=52
+[ttft] step pos=2048 rows=1 cut=0 at=1545052576 patch=68448 run=16329344 after=366112 gpu=16293888 wait_us=16300 evict_us=29
+[ttft] step pos=2049 rows=1 cut=0 at=1561915008 patch=67808 run=16382400 after=365184 gpu=16325312 wait_us=16330 evict_us=52
+[ttft] step pos=2050 rows=1 cut=0 at=1578825920 patch=68000 run=16379776 after=365312 gpu=16309984 wait_us=16327 evict_us=52
+[ttft] step pos=2051 rows=1 cut=0 at=1595735808 patch=67296 run=16378880 after=369216 gpu=16320512 wait_us=16326 evict_us=52
+[ttft] step pos=2052 rows=1 cut=0 at=1612646048 patch=68032 run=16376160 after=366304 gpu=16313344 wait_us=16323 evict_us=52
+[ttft] step pos=2053 rows=1 cut=0 at=1629555264 patch=67616 run=16375584 after=367392 gpu=16311232 wait_us=16323 evict_us=52
+[ttft] step pos=2054 rows=1 cut=0 at=1646463200 patch=68000 run=16375584 after=365952 gpu=16317344 wait_us=16322 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 0 us
+[slm]   decode RmsNorm: 57 launches, 0 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode Rope: 56 launches, 0 us
+[slm]   decode Gqa: 28 launches, 0 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   decode Add: 56 launches, 0 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   decode SwiGlu: 28 launches, 0 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[slm]   prefill EmbedQ4k: 1 launches, 0 us
+[slm]   prefill RmsNorm: 57 launches, 0 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 0 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill Rope: 56 launches, 0 us
+[slm]   prefill Gqa: 28 launches, 0 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 0 us
+[slm]   prefill Add: 56 launches, 0 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 0 us
+[slm]   prefill SwiGlu: 28 launches, 0 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 0 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 0 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 0 us
+[INFO] Task 'cpu_mhz' (id=27) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[slm] decode 1 steps: gpu 16426 us, wait 16438 us, evict 52 us, whole step 16926 us; last prefill 64 rows gpu 47648 us, without logits 0 rows gpu 0 us
+[ttft] prompt: tokens at 978656, first step at 8872992, first token at 57138624
+[ttft] step pos=0 rows=64 cut=0 at=8875584 patch=67488 run=47723136 after=368928 gpu=47648512 wait_us=47664 evict_us=53
+[ttft] step pos=64 rows=1 cut=0 at=57144672 patch=64992 run=16494752 after=367584 gpu=16426816 wait_us=16438 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 22 us
+[slm]   decode RmsNorm: 57 launches, 537 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 775 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 299 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 214 us
+[slm]   decode Rope: 56 launches, 305 us
+[slm]   decode Gqa: 28 launches, 269 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 748 us
+[slm]   decode Add: 56 launches, 245 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3434 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3410 us
+[slm]   decode SwiGlu: 28 launches, 145 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2197 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 154 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1771 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1894 us
+[slm]   prefill EmbedQ4k: 1 launches, 25 us
+[slm]   prefill RmsNorm: 57 launches, 724 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2186 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1842 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1436 us
+[slm]   prefill Rope: 56 launches, 689 us
+[slm]   prefill Gqa: 28 launches, 520 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2147 us
+[slm]   prefill Add: 56 launches, 481 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9134 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9166 us
+[slm]   prefill SwiGlu: 28 launches, 1268 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9575 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 915 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5625 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1908 us
+[slm] decode 2 steps: gpu 16428 us, wait 16440 us, evict 52 us, whole step 16928 us; last prefill 64 rows gpu 47459 us, without logits 0 rows gpu 0 us
+[ttft] prompt: tokens at 867072, first step at 8768608, first token at 56839328
+[ttft] step pos=0 rows=64 cut=0 at=8769504 patch=67488 run=47532768 after=370336 gpu=47459200 wait_us=47475 evict_us=53
+[ttft] step pos=64 rows=1 cut=0 at=56844064 patch=63456 run=16500768 after=367104 gpu=16430080 wait_us=16443 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 541 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 771 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 303 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 211 us
+[slm]   decode Rope: 56 launches, 307 us
+[slm]   decode Gqa: 28 launches, 270 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 749 us
+[slm]   decode Add: 56 launches, 246 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3428 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3419 us
+[slm]   decode SwiGlu: 28 launches, 148 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2197 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 153 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1763 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1895 us
+[slm]   prefill EmbedQ4k: 1 launches, 22 us
+[slm]   prefill RmsNorm: 57 launches, 720 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2145 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1819 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1436 us
+[slm]   prefill Rope: 56 launches, 684 us
+[slm]   prefill Gqa: 28 launches, 520 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2140 us
+[slm]   prefill Add: 56 launches, 481 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9095 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9143 us
+[slm]   prefill SwiGlu: 28 launches, 1274 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9545 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 912 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5609 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1906 us
+[slm] decode 3 steps: gpu 16426 us, wait 16441 us, evict 52 us, whole step 16930 us; last prefill 64 rows gpu 47482 us, without logits 0 rows gpu 0 us
+[ttft] prompt: tokens at 763648, first step at 8645120, first token at 56735456
+[ttft] step pos=0 rows=64 cut=0 at=8646080 patch=66400 run=47555360 after=369120 gpu=47482624 wait_us=47497 evict_us=53
+[ttft] step pos=64 rows=1 cut=0 at=56739936 patch=64896 run=16501760 after=366592 gpu=16423936 wait_us=16444 evict_us=53
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 541 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 771 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 304 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 210 us
+[slm]   decode Rope: 56 launches, 306 us
+[slm]   decode Gqa: 28 launches, 270 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 747 us
+[slm]   decode Add: 56 launches, 245 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3432 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3418 us
+[slm]   decode SwiGlu: 28 launches, 145 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2197 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 152 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1763 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1895 us
+[slm]   prefill EmbedQ4k: 1 launches, 22 us
+[slm]   prefill RmsNorm: 57 launches, 726 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2146 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1815 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1430 us
+[slm]   prefill Rope: 56 launches, 684 us
+[slm]   prefill Gqa: 28 launches, 518 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2132 us
+[slm]   prefill Add: 56 launches, 481 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9098 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9140 us
+[slm]   prefill SwiGlu: 28 launches, 1275 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9576 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 912 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5613 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1907 us
+[slm] decode 4 steps: gpu 16429 us, wait 16443 us, evict 52 us, whole step 16933 us; last prefill 64 rows gpu 47463 us, without logits 0 rows gpu 0 us
+[ttft] prompt: tokens at 752736, first step at 8642752, first token at 56713472
+[ttft] step pos=0 rows=64 cut=0 at=8643456 patch=65280 run=47540320 after=367008 gpu=47463424 wait_us=47482 evict_us=53
+[ttft] step pos=64 rows=1 cut=0 at=56717792 patch=63200 run=16507008 after=371456 gpu=16436224 wait_us=16449 evict_us=53
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 541 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 771 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 305 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 212 us
+[slm]   decode Rope: 56 launches, 307 us
+[slm]   decode Gqa: 28 launches, 269 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 749 us
+[slm]   decode Add: 56 launches, 245 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3431 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3416 us
+[slm]   decode SwiGlu: 28 launches, 146 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2207 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 148 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1766 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1895 us
+[slm]   prefill EmbedQ4k: 1 launches, 21 us
+[slm]   prefill RmsNorm: 57 launches, 718 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2148 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1816 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1435 us
+[slm]   prefill Rope: 56 launches, 685 us
+[slm]   prefill Gqa: 28 launches, 517 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2143 us
+[slm]   prefill Add: 56 launches, 479 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9092 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9137 us
+[slm]   prefill SwiGlu: 28 launches, 1280 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9555 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 915 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5609 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1907 us
+[slm] decode 5 steps: gpu 16477 us, wait 16491 us, evict 52 us, whole step 16982 us; last prefill 64 rows gpu 49002 us, without logits 64 rows gpu 46878 us
+[ttft] prompt: tokens at 4797760, first step at 12697856, first token at 386786752
+[ttft] step pos=0 rows=64 cut=1 at=12698720 patch=65952 run=45626656 after=992 gpu=45550592 wait_us=45568 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=58393504 patch=62496 run=45826208 after=288 gpu=45761536 wait_us=45769 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=104283200 patch=62976 run=46073312 after=1760 gpu=46001152 wait_us=46016 evict_us=53
+[ttft] step pos=192 rows=64 cut=1 at=150422208 patch=65760 run=46281824 after=224 gpu=46213920 wait_us=46225 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=196770880 patch=68416 run=46510112 after=1376 gpu=46432256 wait_us=46453 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=243351232 patch=68672 run=46738592 after=256 gpu=46670848 wait_us=46681 evict_us=53
+[ttft] step pos=384 rows=64 cut=1 at=290159232 patch=67936 run=46953536 after=224 gpu=46878624 wait_us=46896 evict_us=53
+[ttft] step pos=448 rows=64 cut=0 at=337181408 patch=69088 run=49065792 after=367776 gpu=49002496 wait_us=49009 evict_us=52
+[ttft] step pos=512 rows=1 cut=0 at=386790656 patch=67200 run=16743680 after=369920 gpu=16671744 wait_us=16685 evict_us=53
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 540 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 771 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 307 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 209 us
+[slm]   decode Rope: 56 launches, 305 us
+[slm]   decode Gqa: 28 launches, 528 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 743 us
+[slm]   decode Add: 56 launches, 242 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3431 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3410 us
+[slm]   decode SwiGlu: 28 launches, 150 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2192 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 152 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1767 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1895 us
+[slm]   prefill EmbedQ4k: 1 launches, 22 us
+[slm]   prefill RmsNorm: 57 launches, 713 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2148 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1822 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1439 us
+[slm]   prefill Rope: 56 launches, 687 us
+[slm]   prefill Gqa: 28 launches, 1989 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2151 us
+[slm]   prefill Add: 56 launches, 522 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9095 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9139 us
+[slm]   prefill SwiGlu: 28 launches, 1273 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9558 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 912 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5618 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1907 us
+[slm] decode 6 steps: gpu 16512 us, wait 16527 us, evict 52 us, whole step 17018 us; last prefill 64 rows gpu 48986 us, without logits 64 rows gpu 46882 us
+[ttft] prompt: tokens at 4554976, first step at 12438208, first token at 386546400
+[ttft] step pos=0 rows=64 cut=1 at=12439008 patch=66112 run=45635104 after=416 gpu=45559808 wait_us=45576 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=58141888 patch=62720 run=45859232 after=256 gpu=45792256 wait_us=45803 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=104064608 patch=61920 run=46091072 after=224 gpu=46027776 wait_us=46034 evict_us=53
+[ttft] step pos=192 rows=64 cut=1 at=150218304 patch=62784 run=46286752 after=256 gpu=46210848 wait_us=46230 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=196568544 patch=62432 run=46516512 after=256 gpu=46446592 wait_us=46459 evict_us=53
+[ttft] step pos=320 rows=64 cut=1 at=243148224 patch=67872 run=46724160 after=288 gpu=46655296 wait_us=46667 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=289941056 patch=68128 run=46953024 after=256 gpu=46882816 wait_us=46896 evict_us=52
+[ttft] step pos=448 rows=64 cut=0 at=336962912 patch=68512 run=49050016 after=366464 gpu=48986112 wait_us=48993 evict_us=53
+[ttft] step pos=512 rows=1 cut=0 at=386550816 patch=67936 run=16764352 after=366208 gpu=16686080 wait_us=16706 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 546 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 772 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 305 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 209 us
+[slm]   decode Rope: 56 launches, 310 us
+[slm]   decode Gqa: 28 launches, 522 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 750 us
+[slm]   decode Add: 56 launches, 241 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3435 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3412 us
+[slm]   decode SwiGlu: 28 launches, 145 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2197 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 151 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1767 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1895 us
+[slm]   prefill EmbedQ4k: 1 launches, 21 us
+[slm]   prefill RmsNorm: 57 launches, 722 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2146 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1817 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1430 us
+[slm]   prefill Rope: 56 launches, 683 us
+[slm]   prefill Gqa: 28 launches, 1997 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2151 us
+[slm]   prefill Add: 56 launches, 522 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9100 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9140 us
+[slm]   prefill SwiGlu: 28 launches, 1269 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9551 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 913 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5609 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1907 us
+[slm] decode 7 steps: gpu 16535 us, wait 16550 us, evict 52 us, whole step 17041 us; last prefill 64 rows gpu 48986 us, without logits 64 rows gpu 46877 us
+[ttft] prompt: tokens at 4366688, first step at 12239616, first token at 386283904
+[ttft] step pos=0 rows=64 cut=1 at=12240480 patch=66336 run=45620448 after=384 gpu=45556736 wait_us=45562 evict_us=52
+[ttft] step pos=64 rows=64 cut=1 at=57928704 patch=63200 run=45842752 after=256 gpu=45774816 wait_us=45785 evict_us=53
+[ttft] step pos=128 rows=64 cut=1 at=103835488 patch=67584 run=46068864 after=224 gpu=46006272 wait_us=46012 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=149972576 patch=68512 run=46265088 after=256 gpu=46201856 wait_us=46208 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=196307136 patch=67712 run=46527040 after=288 gpu=46448640 wait_us=46470 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=242902656 patch=68832 run=46706688 after=256 gpu=46642016 wait_us=46650 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=289678880 patch=68928 run=46952448 after=192 gpu=46877664 wait_us=46895 evict_us=52
+[ttft] step pos=448 rows=64 cut=0 at=336700992 patch=68320 run=49050272 after=366464 gpu=48986112 wait_us=48994 evict_us=52
+[ttft] step pos=512 rows=1 cut=0 at=386287936 patch=68640 run=16748224 after=366304 gpu=16674624 wait_us=16691 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 22 us
+[slm]   decode RmsNorm: 57 launches, 547 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 773 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 305 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 211 us
+[slm]   decode Rope: 56 launches, 303 us
+[slm]   decode Gqa: 28 launches, 527 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 743 us
+[slm]   decode Add: 56 launches, 240 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3432 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3408 us
+[slm]   decode SwiGlu: 28 launches, 145 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2195 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 153 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1768 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1894 us
+[slm]   prefill EmbedQ4k: 1 launches, 21 us
+[slm]   prefill RmsNorm: 57 launches, 722 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2148 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1819 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1429 us
+[slm]   prefill Rope: 56 launches, 691 us
+[slm]   prefill Gqa: 28 launches, 1995 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2151 us
+[slm]   prefill Add: 56 launches, 521 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9094 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9137 us
+[slm]   prefill SwiGlu: 28 launches, 1275 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9547 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 911 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5611 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1906 us
+[slm] decode 8 steps: gpu 16554 us, wait 16569 us, evict 52 us, whole step 17060 us; last prefill 64 rows gpu 49004 us, without logits 64 rows gpu 46854 us
+[ttft] prompt: tokens at 4296256, first step at 12180512, first token at 386208704
+[ttft] step pos=0 rows=64 cut=1 at=12181216 patch=67680 run=45641792 after=832 gpu=45565952 wait_us=45583 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=57892672 patch=63392 run=45841824 after=224 gpu=45778944 wait_us=45785 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=103798592 patch=62784 run=46090144 after=224 gpu=46018496 wait_us=46033 evict_us=53
+[ttft] step pos=192 rows=64 cut=1 at=149952256 patch=62336 run=46270848 after=224 gpu=46206976 wait_us=46214 evict_us=53
+[ttft] step pos=256 rows=64 cut=1 at=196286176 patch=67040 run=46479168 after=256 gpu=46405344 wait_us=46422 evict_us=53
+[ttft] step pos=320 rows=64 cut=1 at=242833088 patch=68032 run=46723872 after=224 gpu=46652192 wait_us=46667 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=289625664 patch=67872 run=46920800 after=160 gpu=46854144 wait_us=46864 evict_us=53
+[ttft] step pos=448 rows=64 cut=0 at=336615008 patch=67872 run=49067104 after=366560 gpu=49004352 wait_us=49010 evict_us=52
+[ttft] step pos=512 rows=1 cut=0 at=386212224 patch=67744 run=16755296 after=365216 gpu=16688960 wait_us=16697 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 542 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 772 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 307 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 208 us
+[slm]   decode Rope: 56 launches, 309 us
+[slm]   decode Gqa: 28 launches, 523 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 742 us
+[slm]   decode Add: 56 launches, 248 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3430 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3417 us
+[slm]   decode SwiGlu: 28 launches, 146 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2207 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 151 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1763 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1896 us
+[slm]   prefill EmbedQ4k: 1 launches, 22 us
+[slm]   prefill RmsNorm: 57 launches, 719 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2145 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1815 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1433 us
+[slm]   prefill Rope: 56 launches, 686 us
+[slm]   prefill Gqa: 28 launches, 1991 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2155 us
+[slm]   prefill Add: 56 launches, 523 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9101 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9135 us
+[slm]   prefill SwiGlu: 28 launches, 1277 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9561 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 913 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5614 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1906 us
+[slm] decode 9 steps: gpu 16653 us, wait 16668 us, evict 52 us, whole step 17159 us; last prefill 64 rows gpu 53966 us, without logits 64 rows gpu 51853 us
+[ttft] prompt: tokens at 16474240, first step at 24361440, first token at 1594191008
+[ttft] step pos=0 rows=64 cut=1 at=24362272 patch=70112 run=45620320 after=736 gpu=45539328 wait_us=45560 evict_us=54
+[ttft] step pos=64 rows=64 cut=1 at=70054976 patch=62880 run=45824768 after=224 gpu=45748224 wait_us=45768 evict_us=53
+[ttft] step pos=128 rows=64 cut=1 at=115943360 patch=67968 run=46084960 after=256 gpu=46014176 wait_us=46028 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=162097216 patch=67712 run=46281664 after=224 gpu=46203776 wait_us=46224 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=208447520 patch=67616 run=46511520 after=224 gpu=46437312 wait_us=46454 evict_us=53
+[ttft] step pos=320 rows=64 cut=1 at=255027360 patch=69504 run=46722208 after=256 gpu=46647296 wait_us=46666 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=301819776 patch=68384 run=46936640 after=224 gpu=46858240 wait_us=46879 evict_us=53
+[ttft] step pos=448 rows=64 cut=1 at=348826432 patch=68288 run=47148800 after=224 gpu=47073280 wait_us=47092 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=396044224 patch=69216 run=47361568 after=256 gpu=47288320 wait_us=47305 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=443475680 patch=68896 run=47558944 after=288 gpu=47495168 wait_us=47502 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=491104544 patch=68064 run=47772224 after=224 gpu=47699968 wait_us=47715 evict_us=53
+[ttft] step pos=704 rows=64 cut=1 at=538945760 patch=67552 run=47985728 after=192 gpu=47908672 wait_us=47929 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=587000736 patch=67552 run=48197984 after=256 gpu=48125952 wait_us=48141 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=635267008 patch=68256 run=48411264 after=192 gpu=48341696 wait_us=48354 evict_us=52
+[ttft] step pos=896 rows=64 cut=1 at=683747424 patch=68416 run=48591168 after=256 gpu=48520192 wait_us=48535 evict_us=52
+[ttft] step pos=960 rows=64 cut=1 at=732407712 patch=68544 run=48837024 after=224 gpu=48761856 wait_us=48780 evict_us=52
+[ttft] step pos=1024 rows=64 cut=1 at=781313984 patch=68800 run=49016832 after=4480 gpu=48949184 wait_us=48960 evict_us=53
+[ttft] step pos=1088 rows=64 cut=1 at=830404800 patch=66976 run=49243680 after=256 gpu=49170432 wait_us=49187 evict_us=52
+[ttft] step pos=1152 rows=64 cut=1 at=879716640 patch=68480 run=49459232 after=224 gpu=49389440 wait_us=49402 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=929245184 patch=69536 run=49638720 after=224 gpu=49574912 wait_us=49582 evict_us=52
+[ttft] step pos=1280 rows=64 cut=1 at=978954144 patch=68736 run=49852544 after=256 gpu=49784832 wait_us=49795 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=1028876160 patch=69312 run=50081280 after=256 gpu=50016992 wait_us=50025 evict_us=52
+[ttft] step pos=1408 rows=64 cut=1 at=1079027488 patch=69120 run=50278368 after=224 gpu=50211680 wait_us=50222 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1129375680 patch=68992 run=50474944 after=256 gpu=50404096 wait_us=50418 evict_us=52
+[ttft] step pos=1536 rows=64 cut=1 at=1179920736 patch=68800 run=50704064 after=256 gpu=50626272 wait_us=50647 evict_us=53
+[ttft] step pos=1600 rows=64 cut=1 at=1230694304 patch=69856 run=50905696 after=256 gpu=50828224 wait_us=50843 evict_us=58
+[ttft] step pos=1664 rows=64 cut=1 at=1281670656 patch=68480 run=51108704 after=224 gpu=51030720 wait_us=51051 evict_us=53
+[ttft] step pos=1728 rows=64 cut=1 at=1332848544 patch=68640 run=51327168 after=224 gpu=51254272 wait_us=51270 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1384245056 patch=69536 run=51539424 after=256 gpu=51470336 wait_us=51483 evict_us=52
+[ttft] step pos=1856 rows=64 cut=1 at=1435854976 patch=69344 run=51719488 after=256 gpu=51642368 wait_us=51663 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1487644544 patch=68960 run=51916736 after=192 gpu=51853120 wait_us=51860 evict_us=52
+[ttft] step pos=1984 rows=64 cut=0 at=1539631296 patch=68800 run=54030240 after=366592 gpu=53966496 wait_us=53973 evict_us=52
+[ttft] step pos=2048 rows=1 cut=0 at=1594195840 patch=68640 run=17521120 after=370912 gpu=17446752 wait_us=17463 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 538 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 771 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 304 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 212 us
+[slm]   decode Rope: 56 launches, 305 us
+[slm]   decode Gqa: 28 launches, 1275 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 749 us
+[slm]   decode Add: 56 launches, 263 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3431 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3416 us
+[slm]   decode SwiGlu: 28 launches, 147 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2198 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 150 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1764 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1895 us
+[slm]   prefill EmbedQ4k: 1 launches, 22 us
+[slm]   prefill RmsNorm: 57 launches, 732 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2144 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1818 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1440 us
+[slm]   prefill Rope: 56 launches, 683 us
+[slm]   prefill Gqa: 28 launches, 6972 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2139 us
+[slm]   prefill Add: 56 launches, 530 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9093 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9133 us
+[slm]   prefill SwiGlu: 28 launches, 1271 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9550 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 912 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5613 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1908 us
+[slm] decode 10 steps: gpu 16733 us, wait 16748 us, evict 52 us, whole step 17240 us; last prefill 64 rows gpu 53980 us, without logits 64 rows gpu 51865 us
+[ttft] prompt: tokens at 16246176, first step at 24132576, first token at 1594237024
+[ttft] step pos=0 rows=64 cut=1 at=24133408 patch=68544 run=45635840 after=864 gpu=45560800 wait_us=45577 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=69840768 patch=63648 run=45824288 after=224 gpu=45760480 wait_us=45767 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=115729472 patch=63488 run=46089248 after=192 gpu=46019552 wait_us=46033 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=161883168 patch=63936 run=46301824 after=256 gpu=46228480 wait_us=46244 evict_us=53
+[ttft] step pos=256 rows=64 cut=1 at=208249952 patch=63648 run=46531488 after=256 gpu=46463936 wait_us=46475 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=254845920 patch=67744 run=46724032 after=288 gpu=46650208 wait_us=46667 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=301638560 patch=67712 run=46937120 after=224 gpu=46869344 wait_us=46880 evict_us=52
+[ttft] step pos=448 rows=64 cut=1 at=348644352 patch=67488 run=47166688 after=224 gpu=47092736 wait_us=47110 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=395879264 patch=68576 run=47378720 after=224 gpu=47303680 wait_us=47322 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=443327296 patch=68320 run=47559328 after=256 gpu=47495168 wait_us=47502 evict_us=53
+[ttft] step pos=640 rows=64 cut=1 at=490956096 patch=69152 run=47803616 after=224 gpu=47725568 wait_us=47747 evict_us=53
+[ttft] step pos=704 rows=64 cut=1 at=538829632 patch=68416 run=47968640 after=224 gpu=47905792 wait_us=47912 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=586867392 patch=68864 run=48214080 after=224 gpu=48142336 wait_us=48157 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=635151392 patch=68480 run=48427232 after=256 gpu=48352256 wait_us=48371 evict_us=52
+[ttft] step pos=896 rows=64 cut=1 at=683647840 patch=68352 run=48607808 after=256 gpu=48540672 wait_us=48550 evict_us=53
+[ttft] step pos=960 rows=64 cut=1 at=732324736 patch=68512 run=48804160 after=192 gpu=48740352 wait_us=48748 evict_us=52
+[ttft] step pos=1024 rows=64 cut=1 at=781198112 patch=68128 run=49033984 after=224 gpu=48969408 wait_us=48977 evict_us=52
+[ttft] step pos=1088 rows=64 cut=1 at=830300960 patch=67680 run=49263808 after=256 gpu=49186816 wait_us=49207 evict_us=52
+[ttft] step pos=1152 rows=64 cut=1 at=879633216 patch=68000 run=49476320 after=192 gpu=49414912 wait_us=49419 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=929178656 patch=66816 run=49657760 after=224 gpu=49588960 wait_us=49601 evict_us=52
+[ttft] step pos=1280 rows=64 cut=1 at=978904000 patch=68192 run=49869408 after=224 gpu=49799008 wait_us=49813 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=1028842304 patch=67872 run=50082880 after=224 gpu=50008000 wait_us=50025 evict_us=53
+[ttft] step pos=1408 rows=64 cut=1 at=1078993792 patch=66880 run=50296736 after=224 gpu=50222880 wait_us=50240 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1129358496 patch=68064 run=50508256 after=256 gpu=50442240 wait_us=50451 evict_us=53
+[ttft] step pos=1536 rows=64 cut=1 at=1179935936 patch=68128 run=50721120 after=224 gpu=50643968 wait_us=50665 evict_us=52
+[ttft] step pos=1600 rows=64 cut=1 at=1230725984 patch=68032 run=50918240 after=288 gpu=50846432 wait_us=50862 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1281713120 patch=68096 run=51114560 after=224 gpu=51042304 wait_us=51057 evict_us=53
+[ttft] step pos=1728 rows=64 cut=1 at=1332896896 patch=67968 run=51311168 after=192 gpu=51234816 wait_us=51255 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1384276800 patch=68544 run=51523936 after=224 gpu=51458048 wait_us=51467 evict_us=52
+[ttft] step pos=1856 rows=64 cut=1 at=1435870208 patch=67968 run=51737312 after=256 gpu=51658752 wait_us=51680 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1487676256 patch=68704 run=51933312 after=256 gpu=51865600 wait_us=51877 evict_us=52
+[ttft] step pos=1984 rows=64 cut=0 at=1539679040 patch=67648 run=54024992 after=367520 gpu=53980160 wait_us=53991 evict_us=29
+[ttft] step pos=2048 rows=1 cut=0 at=1594241728 patch=67872 run=17523936 after=374592 gpu=17448960 wait_us=17466 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 541 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 776 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 300 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 212 us
+[slm]   decode Rope: 56 launches, 309 us
+[slm]   decode Gqa: 28 launches, 1270 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 742 us
+[slm]   decode Add: 56 launches, 261 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3431 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3416 us
+[slm]   decode SwiGlu: 28 launches, 147 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2201 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 154 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1764 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1896 us
+[slm]   prefill EmbedQ4k: 1 launches, 22 us
+[slm]   prefill RmsNorm: 57 launches, 722 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2149 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1817 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1438 us
+[slm]   prefill Rope: 56 launches, 688 us
+[slm]   prefill Gqa: 28 launches, 6975 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2139 us
+[slm]   prefill Add: 56 launches, 532 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9096 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9135 us
+[slm]   prefill SwiGlu: 28 launches, 1277 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9550 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 912 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5613 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1906 us
+[slm] decode 11 steps: gpu 16797 us, wait 16812 us, evict 50 us, whole step 17302 us; last prefill 64 rows gpu 53964 us, without logits 64 rows gpu 51861 us
+[ttft] prompt: tokens at 16206272, first step at 24095232, first token at 1594218464
+[ttft] step pos=0 rows=64 cut=1 at=24096064 patch=68256 run=45615072 after=736 gpu=45545472 wait_us=45556 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=69781344 patch=62720 run=45875264 after=672 gpu=45798016 wait_us=45818 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=115720672 patch=63072 run=46089280 after=224 gpu=46017504 wait_us=46033 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=161873760 patch=64768 run=46317568 after=256 gpu=46246816 wait_us=46261 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=208256896 patch=68768 run=46526496 after=256 gpu=46464000 wait_us=46470 evict_us=52
+[ttft] step pos=320 rows=64 cut=1 at=254852928 patch=68448 run=46739904 after=256 gpu=46665728 wait_us=46683 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=301662048 patch=68736 run=46936288 after=224 gpu=46865408 wait_us=46880 evict_us=52
+[ttft] step pos=448 rows=64 cut=1 at=348668096 patch=68288 run=47165664 after=224 gpu=47091712 wait_us=47109 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=395902816 patch=68992 run=47378272 after=224 gpu=47313920 wait_us=47322 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=443350784 patch=67936 run=47592448 after=256 gpu=47523776 wait_us=47536 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=491011904 patch=68640 run=47788352 after=224 gpu=47712256 wait_us=47731 evict_us=53
+[ttft] step pos=704 rows=64 cut=1 at=538869632 patch=68544 run=47985088 after=288 gpu=47913984 wait_us=47928 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=586924064 patch=68256 run=48198112 after=192 gpu=48134144 wait_us=48141 evict_us=52
+[ttft] step pos=832 rows=64 cut=1 at=635191456 patch=67680 run=48411488 after=224 gpu=48340768 wait_us=48354 evict_us=52
+[ttft] step pos=896 rows=64 cut=1 at=683671296 patch=68160 run=48608064 after=256 gpu=48543456 wait_us=48551 evict_us=52
+[ttft] step pos=960 rows=64 cut=1 at=732348352 patch=68800 run=48803936 after=256 gpu=48736128 wait_us=48747 evict_us=52
+[ttft] step pos=1024 rows=64 cut=1 at=781221792 patch=68544 run=49049888 after=224 gpu=48978944 wait_us=48993 evict_us=52
+[ttft] step pos=1088 rows=64 cut=1 at=830340960 patch=68704 run=49279200 after=256 gpu=49204224 wait_us=49222 evict_us=53
+[ttft] step pos=1152 rows=64 cut=1 at=879689632 patch=69088 run=49475296 after=224 gpu=49401504 wait_us=49419 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=929234944 patch=67968 run=49672992 after=224 gpu=49602368 wait_us=49616 evict_us=53
+[ttft] step pos=1280 rows=64 cut=1 at=978976608 patch=68448 run=49869280 after=256 gpu=49792000 wait_us=49812 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=1028915104 patch=67584 run=50066656 after=256 gpu=49991680 wait_us=50010 evict_us=52
+[ttft] step pos=1408 rows=64 cut=1 at=1079050080 patch=69376 run=50310688 after=224 gpu=50233344 wait_us=50254 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1129430912 patch=67776 run=50476000 after=256 gpu=50407360 wait_us=50419 evict_us=52
+[ttft] step pos=1536 rows=64 cut=1 at=1179975776 patch=68064 run=50688576 after=256 gpu=50623488 wait_us=50632 evict_us=52
+[ttft] step pos=1600 rows=64 cut=1 at=1230733184 patch=67776 run=50902144 after=224 gpu=50832256 wait_us=50846 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1281703872 patch=68384 run=51130784 after=224 gpu=51067904 wait_us=51074 evict_us=52
+[ttft] step pos=1728 rows=64 cut=1 at=1332903776 patch=67904 run=51295264 after=224 gpu=51228672 wait_us=51238 evict_us=53
+[ttft] step pos=1792 rows=64 cut=1 at=1384267680 patch=68512 run=51523936 after=256 gpu=51460096 wait_us=51467 evict_us=52
+[ttft] step pos=1856 rows=64 cut=1 at=1435861088 patch=68672 run=51720128 after=256 gpu=51653472 wait_us=51663 evict_us=53
+[ttft] step pos=1920 rows=64 cut=1 at=1487650656 patch=67776 run=51934272 after=256 gpu=51861504 wait_us=51877 evict_us=52
+[ttft] step pos=1984 rows=64 cut=0 at=1539653472 patch=68224 run=54031232 after=366496 gpu=53964800 wait_us=53974 evict_us=53
+[ttft] step pos=2048 rows=1 cut=0 at=1594223520 patch=68096 run=17493408 after=366144 gpu=17442688 wait_us=17458 evict_us=30
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 539 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 777 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 304 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 206 us
+[slm]   decode Rope: 56 launches, 311 us
+[slm]   decode Gqa: 28 launches, 1274 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 743 us
+[slm]   decode Add: 56 launches, 261 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3433 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3415 us
+[slm]   decode SwiGlu: 28 launches, 145 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2194 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 151 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1766 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1895 us
+[slm]   prefill EmbedQ4k: 1 launches, 21 us
+[slm]   prefill RmsNorm: 57 launches, 731 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2143 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1822 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1433 us
+[slm]   prefill Rope: 56 launches, 685 us
+[slm]   prefill Gqa: 28 launches, 6968 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2140 us
+[slm]   prefill Add: 56 launches, 530 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9097 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9138 us
+[slm]   prefill SwiGlu: 28 launches, 1272 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9546 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 913 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5612 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1906 us
+[slm] decode 12 steps: gpu 16851 us, wait 16866 us, evict 50 us, whole step 17356 us; last prefill 64 rows gpu 54017 us, without logits 64 rows gpu 51862 us
+[ttft] prompt: tokens at 16159776, first step at 24081632, first token at 1594342208
+[ttft] step pos=0 rows=64 cut=1 at=24082880 patch=68032 run=45637216 after=800 gpu=45571072 wait_us=45578 evict_us=53
+[ttft] step pos=64 rows=64 cut=1 at=69790176 patch=62752 run=45842208 after=224 gpu=45775872 wait_us=45785 evict_us=52
+[ttft] step pos=128 rows=64 cut=1 at=115695840 patch=61952 run=46091136 after=224 gpu=46013440 wait_us=46034 evict_us=52
+[ttft] step pos=192 rows=64 cut=1 at=161849696 patch=62144 run=46287360 after=224 gpu=46212096 wait_us=46230 evict_us=52
+[ttft] step pos=256 rows=64 cut=1 at=208199904 patch=61824 run=46484800 after=224 gpu=46418592 wait_us=46427 evict_us=53
+[ttft] step pos=320 rows=64 cut=1 at=254747264 patch=68416 run=46739616 after=256 gpu=46672640 wait_us=46682 evict_us=52
+[ttft] step pos=384 rows=64 cut=1 at=301556000 patch=68000 run=46920512 after=224 gpu=46844928 wait_us=46863 evict_us=53
+[ttft] step pos=448 rows=64 cut=1 at=348545216 patch=68096 run=47149888 after=192 gpu=47086592 wait_us=47093 evict_us=52
+[ttft] step pos=512 rows=64 cut=1 at=395763904 patch=67872 run=47363168 after=224 gpu=47298464 wait_us=47306 evict_us=52
+[ttft] step pos=576 rows=64 cut=1 at=443195712 patch=67360 run=47576512 after=192 gpu=47505408 wait_us=47520 evict_us=52
+[ttft] step pos=640 rows=64 cut=1 at=490840256 patch=66912 run=47789952 after=224 gpu=47723360 wait_us=47733 evict_us=52
+[ttft] step pos=704 rows=64 cut=1 at=538697792 patch=67488 run=48002464 after=224 gpu=47928320 wait_us=47946 evict_us=52
+[ttft] step pos=768 rows=64 cut=1 at=586768416 patch=67232 run=48216000 after=224 gpu=48144064 wait_us=48158 evict_us=53
+[ttft] step pos=832 rows=64 cut=1 at=635052640 patch=67808 run=48427712 after=224 gpu=48364544 wait_us=48371 evict_us=52
+[ttft] step pos=896 rows=64 cut=1 at=683548864 patch=68576 run=48623936 after=224 gpu=48551936 wait_us=48567 evict_us=53
+[ttft] step pos=960 rows=64 cut=1 at=732242432 patch=68384 run=48820416 after=224 gpu=48752640 wait_us=48763 evict_us=52
+[ttft] step pos=1024 rows=64 cut=1 at=781131936 patch=68992 run=49049472 after=192 gpu=48977760 wait_us=48992 evict_us=53
+[ttft] step pos=1088 rows=64 cut=1 at=830251072 patch=69376 run=49262240 after=192 gpu=49186816 wait_us=49206 evict_us=52
+[ttft] step pos=1152 rows=64 cut=1 at=879583392 patch=68864 run=49475616 after=256 gpu=49406976 wait_us=49419 evict_us=52
+[ttft] step pos=1216 rows=64 cut=1 at=929128608 patch=68288 run=49689280 after=256 gpu=49616896 wait_us=49632 evict_us=52
+[ttft] step pos=1280 rows=64 cut=1 at=978887008 patch=67776 run=49902496 after=256 gpu=49824768 wait_us=49846 evict_us=52
+[ttft] step pos=1344 rows=64 cut=1 at=1028858016 patch=67744 run=50099392 after=224 gpu=50024448 wait_us=50042 evict_us=52
+[ttft] step pos=1408 rows=64 cut=1 at=1079025888 patch=67872 run=50295872 after=224 gpu=50233152 wait_us=50239 evict_us=52
+[ttft] step pos=1472 rows=64 cut=1 at=1129390304 patch=68160 run=50508576 after=224 gpu=50442016 wait_us=50452 evict_us=52
+[ttft] step pos=1536 rows=64 cut=1 at=1179968032 patch=68192 run=50704800 after=192 gpu=50637824 wait_us=50648 evict_us=52
+[ttft] step pos=1600 rows=64 cut=1 at=1230741696 patch=68352 run=50917920 after=192 gpu=50843648 wait_us=50861 evict_us=52
+[ttft] step pos=1664 rows=64 cut=1 at=1281728672 patch=68576 run=51114528 after=224 gpu=51042304 wait_us=51058 evict_us=52
+[ttft] step pos=1728 rows=64 cut=1 at=1332912480 patch=68384 run=51327392 after=192 gpu=51261440 wait_us=51270 evict_us=52
+[ttft] step pos=1792 rows=64 cut=1 at=1384308960 patch=68000 run=51524352 after=256 gpu=51455680 wait_us=51467 evict_us=53
+[ttft] step pos=1856 rows=64 cut=1 at=1435902272 patch=68352 run=51736960 after=288 gpu=51673088 wait_us=51680 evict_us=52
+[ttft] step pos=1920 rows=64 cut=1 at=1487708384 patch=67872 run=51937632 after=224 gpu=51862400 wait_us=51877 evict_us=56
+[ttft] step pos=1984 rows=64 cut=0 at=1539714624 patch=67648 run=54093600 after=367840 gpu=54017024 wait_us=54037 evict_us=52
+[ttft] step pos=2048 rows=1 cut=0 at=1594347872 patch=68544 run=17514912 after=366400 gpu=17438400 wait_us=17457 evict_us=52
+[slm]   decode EmbedQ4k: 1 launches, 21 us
+[slm]   decode RmsNorm: 57 launches, 541 us
+[slm]   decode MmQ4k attn_q K=1536 N=1536: 28 launches, 772 us
+[slm]   decode MmQ4k attn_k K=1536 N=256: 28 launches, 304 us
+[slm]   decode MmQ6k attn_v K=1536 N=256: 14 launches, 209 us
+[slm]   decode Rope: 56 launches, 303 us
+[slm]   decode Gqa: 28 launches, 1274 us
+[slm]   decode MmQ4k attn_output K=1536 N=1536: 28 launches, 747 us
+[slm]   decode Add: 56 launches, 252 us
+[slm]   decode MmQ4k ffn_gate K=1536 N=8960: 28 launches, 3432 us
+[slm]   decode MmQ4k ffn_up K=1536 N=8960: 28 launches, 3418 us
+[slm]   decode SwiGlu: 28 launches, 144 us
+[slm]   decode MmQ6k ffn_down K=8960 N=1536: 14 launches, 2192 us
+[slm]   decode MmQ4k attn_v K=1536 N=256: 14 launches, 156 us
+[slm]   decode MmQ4k ffn_down K=8960 N=1536: 14 launches, 1770 us
+[slm]   decode MmQ6k lm_head K=1536 N=151936: 1 launches, 1895 us
+[slm]   prefill EmbedQ4k: 1 launches, 21 us
+[slm]   prefill RmsNorm: 57 launches, 731 us
+[slm]   prefill MmQ4k attn_q K=1536 N=1536: 28 launches, 2150 us
+[slm]   prefill MmQ4k attn_k K=1536 N=256: 28 launches, 1814 us
+[slm]   prefill MmQ6k attn_v K=1536 N=256: 14 launches, 1438 us
+[slm]   prefill Rope: 56 launches, 684 us
+[slm]   prefill Gqa: 28 launches, 6977 us
+[slm]   prefill MmQ4k attn_output K=1536 N=1536: 28 launches, 2137 us
+[slm]   prefill Add: 56 launches, 530 us
+[slm]   prefill MmQ4k ffn_gate K=1536 N=8960: 28 launches, 9102 us
+[slm]   prefill MmQ4k ffn_up K=1536 N=8960: 28 launches, 9139 us
+[slm]   prefill SwiGlu: 28 launches, 1282 us
+[slm]   prefill MmQ6k ffn_down K=8960 N=1536: 14 launches, 9551 us
+[slm]   prefill MmQ4k attn_v K=1536 N=256: 14 launches, 914 us
+[slm]   prefill MmQ4k ffn_down K=8960 N=1536: 14 launches, 5634 us
+[slm]   prefill MmQ6k lm_head K=1536 N=151936: 1 launches, 1906 us
+[INFO] Task 'cpu_mhz' (id=33) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=14) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-1 TCP_SEG-2 SYS_TIMEOUT-1 PBUF_POOL-1

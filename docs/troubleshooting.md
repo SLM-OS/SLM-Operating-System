@@ -262,8 +262,9 @@ with `rc=-1`. Lower `--ctx` at `slm launch`, or `slm close` another session. The
 system and the other sessions go on (#1698). The slm-runner answers
 `err=open-failed` in the first case and `rc=-1` in the second.
 
-After a failed GPU step the session needs a KV cache for the CPU. Without room for
-it, a console line says so, the conversation starts again from empty, and the
+After a failed GPU step the session needs a KV cache and work buffers for the CPU,
+which it allocates only then. Without room for them, a console line says so, the
+prompt ends (`stop=no-logits`), the conversation starts again from empty, and the
 next prompt tries the CPU again. Loading models is described in
 [`tutorials/slm-models.md`](tutorials/slm-models.md).
 

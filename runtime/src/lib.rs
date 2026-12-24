@@ -1494,6 +1494,10 @@ pub extern "C" fn rust_model_mem_init(weight_mb: u32, workspace_mb: u32) -> i32 
 /// boot sizes afterward). Returns 0 on success, -1 on failure.
 #[no_mangle]
 pub extern "C" fn rust_model_mem_reinit(weight_mb: u32, workspace_mb: u32) -> i32 {
+    #[cfg(feature = "weight_pager")]
+    if pager_owns_pools("model memory resize") {
+        return -1;
+    }
     match mm::model_mem::model_mem_reinit(weight_mb as usize, workspace_mb as usize) {
         Ok(()) => 0,
         Err(_) => -1,
@@ -2110,6 +2114,10 @@ pub unsafe extern "C" fn rust_eviction_e2e_trace(
     {
         if out.is_null() {
             return -1;
+        }
+        #[cfg(feature = "weight_pager")]
+        if pager_owns_pools("eviction replay") {
+            return -2;
         }
         // Copy the (optional) C path into a bounded, null-terminated buffer.
         let mut buf = [0u8; 128];
@@ -5479,6 +5487,10 @@ pub unsafe extern "C" fn rust_model_load(
     if name.is_null() || data.is_null() || data_len == 0 {
         return -1;
     }
+    #[cfg(feature = "weight_pager")]
+    if pager_owns_pools("model load") {
+        return -1;
+    }
 
     // Find name length (null-terminated). Bound-check FIRST so a
     // caller that violates the null-termination contract can't cause
@@ -8313,6 +8325,101 @@ pub unsafe extern "C" fn rust_slm_trace_copy(start: u64, out: *mut slm::access_t
     // SAFETY: caller contract.
     let dst = unsafe { core::slice::from_raw_parts_mut(out, max as usize) };
     slm::access_trace::copy_out(start as usize, dst) as u32
+}
+
+/// Length in bytes and load number of the model in `slot`, for the SD side of
+/// the weight pager (`kernel/src/slm_pager_sd.c`). 0, or -1 if the slot is
+/// empty.
+///
+/// # Safety
+/// `len` and `seq` must each be valid for one write.
+#[no_mangle]
+#[cfg(feature = "weight_pager")]
+pub unsafe extern "C" fn rust_slm_pager_model(slot: u32, len: *mut u64, seq: *mut u64) -> i32 {
+    slm::registry::with_slots(|slots, seqs| match slots.get(slot as usize) {
+        Some(Some(m)) => {
+            // SAFETY: caller contract.
+            unsafe {
+                *len = m.weight_bytes().map_or(0, |b| b.len() as u64);
+                *seq = seqs[slot as usize];
+            }
+            0
+        }
+        _ => -1,
+    })
+}
+
+/// `slm pager on|off|reset` (#1534): `op` 0 on, 1 off, 2 reset. `sd_seqs` is
+/// null to fill from RAM, or the load number of the model each of the
+/// `SLM_MAX_SLOTS` SD mappings was made for. `weight_mb`, `sd_seqs` and
+/// `verify_all` are for `on` only. Returns 0, or -1 with the reason in `why`
+/// (cut to `why_len` bytes with its NUL).
+///
+/// # Safety
+/// `sd_seqs` must be null or valid for `SLM_MAX_SLOTS` reads, `why` null or
+/// valid for `why_len` writes.
+#[no_mangle]
+#[cfg(feature = "weight_pager")]
+pub unsafe extern "C" fn rust_slm_pager_ctl(
+    op: u32,
+    weight_mb: u32,
+    sd_seqs: *const u64,
+    verify_all: u32,
+    why: *mut u8,
+    why_len: usize,
+) -> i32 {
+    use slm::pager;
+    // SAFETY: caller contract; an array of u64 has the alignment of one.
+    let sd = (!sd_seqs.is_null()).then(|| unsafe { *sd_seqs.cast::<[u64; slm::registry::SLM_MAX_SLOTS]>() });
+    let mut reason = "the task is being killed";
+    let rc = in_long_kill_section(|| {
+        let r = match op {
+            0 => pager::on(weight_mb as usize, sd, verify_all != 0),
+            1 => pager::off(),
+            2 => pager::reset(),
+            _ => Err("bad operation"),
+        };
+        match r {
+            Ok(()) => 0,
+            Err(e) => {
+                reason = e;
+                -1
+            }
+        }
+    });
+    if rc != 0 && !why.is_null() && why_len > 0 {
+        let n = reason.len().min(why_len - 1);
+        // SAFETY: caller contract: `why_len` writable bytes.
+        unsafe {
+            core::ptr::copy_nonoverlapping(reason.as_ptr(), why, n);
+            *why.add(n) = 0;
+        }
+    }
+    rc
+}
+
+/// The pager's counters. Works during a prompt.
+///
+/// # Safety
+/// `out` must be valid for one write.
+#[no_mangle]
+#[cfg(feature = "weight_pager")]
+pub unsafe extern "C" fn rust_slm_pager_stats(out: *mut slm::pager::PagerStats) {
+    // SAFETY: caller contract.
+    unsafe { *out = slm::pager::stats() };
+}
+
+/// Whether the weight pager owns the model memory pools. Says so on the
+/// console if it does: `what` can't run then.
+#[cfg(feature = "weight_pager")]
+fn pager_owns_pools(what: &str) -> bool {
+    let owned = slm::pager::active();
+    if owned {
+        let mut m = alloc::format!("{what}: refused, the weight pool is the SLM pager's (slm pager off)\n");
+        m.push('\0');
+        kernel_ffi::print(m.as_bytes());
+    }
+    owned
 }
 
 /// Cooperative-cancel signal for an in-flight `rust_slm_prompt` call.
