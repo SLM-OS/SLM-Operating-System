@@ -581,6 +581,62 @@ fn a_passing_sd_error_ends_the_prompt() {
     assert!(in_prefill > 10 && in_decode > 10, "{in_prefill} {in_decode}");
 }
 
+/// A session whose GPU program failed goes on on the CPU, with a scratch made
+/// at that moment (#1744). The pager is refused before that and allowed after
+/// it. The next prompt then gives the tokens it gives without the pager, and a
+/// read that fails ends it.
+#[test]
+fn a_session_that_left_the_gpu_can_page() {
+    use crate::slm::decoder::{run_prompt, DecodeConfig, PromptMode};
+    use crate::slm::gpu_program::soft;
+    use crate::slm::session::{ForwardPath, GpuMode, StopReason};
+    std::thread_local!(static SEEN: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) });
+    let cfg = DecodeConfig { max_new_tokens: 4, mode: PromptMode::Raw, ..DecodeConfig::default() };
+    let prompt = |sid: usize| {
+        SEEN.take();
+        let mut s = session::checkout(sid).ok().unwrap();
+        let end = run_prompt(&mut s, "hello", &cfg, |id, _| {
+            SEEN.with_borrow_mut(|v| v.push(id));
+            true
+        })
+        .unwrap();
+        (SEEN.take(), end, s.kv.len)
+    };
+    let lab = Lab::new(&[qwen()]);
+    let left_the_gpu = || {
+        soft::reset_knobs();
+        let mut s = Session::open_with(0, 64, Sampler::Greedy, 0, OpenPath::Deferred).unwrap();
+        s.choose_path(GpuMode::On).unwrap();
+        let sid = session::insert(s).unwrap();
+        assert!(on(8, None, false).is_err(), "the session is on the GPU");
+        // The prompt is one run, so this one is in the decode.
+        soft::knobs().fail_run = Some((2, -1));
+        let (seen, ..) = prompt(sid);
+        assert_eq!(seen.len(), 4);
+        assert_eq!(session::snapshot(sid).unwrap().path, ForwardPath::Cpu);
+        sid
+    };
+
+    let resident = prompt(left_the_gpu());
+    assert!(!resident.0.is_empty());
+
+    let sid = left_the_gpu();
+    lab.on(2, 65_536);
+    let paged = prompt(sid);
+    assert!(stats().faults > 0, "the prompt paged");
+    assert_eq!((paged.0, paged.2), (resident.0, resident.2));
+    off().unwrap();
+
+    // What the cache holds then: `a_passing_sd_error_ends_the_prompt`.
+    let sid = left_the_gpu();
+    lab.on_sd(2, 65_536);
+    SD_GOOD_READS.store(1, Ordering::Relaxed);
+    let (seen, end, _) = prompt(sid);
+    assert_eq!((seen.len(), end.stop_reason), (0, StopReason::NoLogits));
+    assert_eq!(stats().errors, 1, "went on after the error");
+    soft::reset_knobs();
+}
+
 /// The first fill of each block is compared, later ones only with verify-all.
 #[test]
 fn verify_counts() {

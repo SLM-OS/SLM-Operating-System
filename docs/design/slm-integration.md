@@ -72,7 +72,7 @@ from the C shell through `rust_slm_*` FFI (`kernel/include/slm_ffi.h`).
 | Layer | Where | Notes |
 |---|---|---|
 | GGUF v3 parser | `runtime/src/slm/gguf.rs` | Header, metadata, tensor descriptors; weights are used in place (no decode pass; quantised blocks stay packed). |
-| Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. The pre-tokenizer comes from `tokenizer.ggml.pre`: Llama 3 (`llama-bpe` and llama.cpp's aliases, with its `ignore_merges`), Qwen2 (`qwen2` and aliases) or SmolLM2 (`smollm`); any other name, or none, is refused at load with the name printed, never guessed (#1486). Checked against llama.cpp's ids and chunks on a 516-string corpus (`docs/testing.md`). |
+| Tokenizer (BBPE) | `runtime/src/slm/tokenizer.rs` | Vocabulary and merges from the GGUF metadata; GPT-2 byte-to-unicode mapping, byte fallback. The pre-tokenizer comes from `tokenizer.ggml.pre`: Llama 3 (`llama-bpe` and llama.cpp's aliases, with its `ignore_merges`), Qwen2 (`qwen2` and aliases) or SmolLM2 (`smollm`); any other name, or none, is refused at load with the name printed, never guessed (#1486). Checked against llama.cpp's ids and chunks on a 516-string corpus (`docs/testing.md`). The merges (`runtime/src/slm/bpe.rs`) work on token ids: flat arrays hold the rules by left piece, and chunks over 48 bytes use a heap, so a long word without a break costs n log n (#1744). |
 | Chat template | `runtime/src/slm/chat_template.rs` | Qwen ChatML; `slm prompt --raw` bypasses it and parses special-token names. |
 | CPU transformer ops | `runtime/src/inference/ops_transformer.rs` | RMSNorm, RoPE, GQA, SwiGLU, and the matmul dispatch by weight type. |
 | Quantised kernels | `runtime/src/inference/quant.rs`, `quant_dot.rs` | Q4_K, Q5_0, Q6_K, Q8_0 dequantisation (GGML's block layouts, MIT) and row dot products, NEON on ARM64 ("CPU path" below). |
@@ -148,7 +148,7 @@ Pool and heap sizes per platform come from `kernel/include/config.h`
 |---|---|---|---|---|
 | Weight pool (2 MB blocks) | 256 MB | 512 MB | 1024 MB | weights of models loaded from VFS or `slm xload` |
 | Workspace pool (2 MB blocks) | 128 MB | 256 MB | 256 MB | per-layer scratch (ONNX engine; SLM scratch is on the heap) |
-| Rust heap | 4 MB | 256 MB | 1024 MB | CPU-path KV cache, `ForwardScratch`, tokenizer tables |
+| Rust heap | 4 MB | 256 MB | 1024 MB | CPU-path KV cache, `ForwardScratch` (for a prompt on the CPU path, or once a GPU step failed), tokenizer: 9.2 MB for Qwen2.5, 9.5 MB for Llama 3.2, of which lookup tables 3.9 and 5.0 MB (requested bytes, counted on the host; 26.6 and 35.9 MB before #1744) |
 | Boot-model pages (Jetson) | — | — | size of the GGUFs on the ESP | models the EFI stub read at boot, borrowed by `slm load /boot/models/<name>.gguf` and never freed (ADR 0002) |
 | GPU program arena (Jetson) | — | — | per session; 132 MB for Qwen2.5-1.5B at `--ctx 4096` | activations, KV cache, QMDs, cbufs, pushbuffers ([`slm-gpu-program.md`](slm-gpu-program.md)) |
 

@@ -378,7 +378,7 @@ The `stop=` field of the summary line gives the reason:
 | `max` | Reached `--max`. |
 | `stopped` | `slm stop` or Ctrl-C. |
 | `ctx-full` | The context is full, or the prompt didn't fit and nothing ran. |
-| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. Also after a failed GPU step when the CPU's KV cache doesn't fit the Rust heap: a console line says so, and the next prompt starts a new conversation on the CPU. |
+| `no-logits` | The forward pass produced nothing, e.g. a GGUF without layer weights. Also after a failed GPU step when the KV cache or the work buffers of the CPU path don't fit the Rust heap: a console line says so, and the next prompt starts a new conversation on the CPU. |
 | `empty` | The prompt text was empty; nothing ran. |
 
 `callback` (the token consumer asked to stop, which the runner's bus path can

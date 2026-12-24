@@ -1,0 +1,18 @@
+[ttft] lines of the serial console during tools/split.sh, 2026-12-23, image db2c5ded5
+(labctl serial_capture; the [INFO] lines of tasks and telnet sessions between them left out)
+
+Qwen2.5-1.5B
+[ttft] ns: tokens=143744 buffers=145280 first_step=147040 prefill_end=38023456 first_token=38122464 | n=64 rope=6818464 scratch=6984416
+[ttft] ns: tokens=77088 buffers=78848 first_step=79712 prefill_end=37275808 first_token=37372416 | n=64 rope=6851360 scratch=7033504
+[ttft] ns: tokens=474848 buffers=476288 first_step=477056 prefill_end=241669920 first_token=241763200 | n=512 rope=6811072 scratch=7000736
+[ttft] ns: tokens=413440 buffers=414912 first_step=415744 prefill_end=241012512 first_token=241108096 | n=512 rope=6842496 scratch=6994752
+[ttft] ns: tokens=1442080 buffers=1443552 first_step=1444320 prefill_end=1016022880 first_token=1016119520 | n=2048 rope=7017088 scratch=7009184
+[ttft] ns: tokens=1291584 buffers=1293152 first_step=1293952 prefill_end=1016245824 first_token=1016341536 | n=2048 rope=6844352 scratch=6997504
+
+Llama-3.2-1B
+[ttft] ns: tokens=163360 buffers=165408 first_step=166976 prefill_end=46696608 first_token=46777728 | n=66 rope=3595424 scratch=3737184
+[ttft] ns: tokens=95808 buffers=97216 first_step=98048 prefill_end=46239648 first_token=46320864 | n=66 rope=3579040 scratch=3728928
+[ttft] ns: tokens=543680 buffers=545216 first_step=546048 prefill_end=183458176 first_token=183536640 | n=512 rope=3604896 scratch=3729024
+[ttft] ns: tokens=337760 buffers=339264 first_step=340096 prefill_end=182958752 first_token=183039648 | n=512 rope=3599072 scratch=3761760
+[ttft] ns: tokens=1445696 buffers=1447104 first_step=1447936 prefill_end=772771360 first_token=772852352 | n=2048 rope=3601088 scratch=3757504
+[ttft] ns: tokens=977792 buffers=979200 first_step=980000 prefill_end=772379904 first_token=772458624 | n=2048 rope=3607968 scratch=3732000
