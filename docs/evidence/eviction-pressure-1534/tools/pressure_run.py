@@ -31,9 +31,9 @@ BOARD = {
     'jetson': dict(threads=6, ctx=512, boot={
         'qwen': '/boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf',
         'llama': '/boot/models/llama-3.2-1b-instruct-q4_k_m.gguf'}),
-    'pi': dict(threads=1, ctx=512, boot={})}
+    'pi': dict(threads=1, ctx=512, boot={t: '/mnt/files/smol.gguf' for t in 'abc'})}
 SMOL = os.path.expanduser('~/models/SmolLM2-135M-Instruct.Q4_K_M.gguf')     # uploaded, for tenants not in boot
-SD = 'sd ' + ' '.join(f'{i}=0:/slmstore/models/smol.gguf' for i in range(3))
+SD = 'sd ' + ' '.join(f'{i}=0:/slmstore/smol1534.gguf' for i in range(3))
 # arm: (pool MB or None, source, policy, which requests)
 ARMS = {
     'jetson': {
@@ -101,7 +101,7 @@ def main():
     board, ip, d, cyc = sys.argv[1:5]
     cfg, arms = BOARD[board], ARMS[board]
     os.makedirs(d, exist_ok=True)
-    names = sys.argv[5:] or list(arms)
+    names = sys.argv[5:] or [a for a in arms if a != 'over-lru-sd']     # by name only (LOG.md, 4)
     k = (int(cyc) - 1) % len(names) if cyc.isdigit() else 0
     names = names[k:] + names[:k]
     log = p.Log(d, 'pressure', cyc)
@@ -110,6 +110,8 @@ def main():
     log.state('kernel', sh.cmd('kernel status'))
     if board == 'jetson':
         log.state('clocks fixed', sh.cmd('clocks fixed'))
+    # Preloaded at boot into the weight pool, which the pager takes whole.
+    log.state('unload mnist', sh.cmd('model unload mnist'))
     for t in tenants:           # handles 0, 1, 2 in this order
         if t in cfg['boot']:
             log.state(f'load {t}', sh.cmd(f'slm load {cfg["boot"][t]}', 120))

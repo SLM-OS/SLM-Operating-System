@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Replay a recorded trace offline and compare with the board (#1534 step 0).
+
+usage: replay.py <trace.sat> <blocks>[,<blocks>...] [--board <arms.jsonl>]
+
+Reads the weight accesses with scripts/slm-trace-to-evt.py and counts the faults of an
+empty pool of <blocks> 2 MB blocks: lru, lfu, arc and opt (Belady) with
+eviction-review-1's refsim.py, which shares no code with SLM-OS, and first_candidate
+(evict the lowest-numbered pool slot; a new block takes the lowest free one) here.
+With --board, compares lru and first_candidate with every arm of the same pool size:
+its first pass runs the traced requests on an empty pool, so the counts must be equal.
+Exits 1 if one is not."""
+import importlib.util
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, '../../../..'))
+
+
+def module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+conv = module('conv', f'{REPO}/scripts/slm-trace-to-evt.py')
+refsim = module('refsim', f'{REPO}/docs/evidence/eviction-review-1/reference/refsim.py')
+
+
+def first_candidate(trace, cap):
+    slots, where, faults = [None] * cap, {}, 0
+    used = 0
+    for b in trace:
+        if b in where:
+            continue
+        faults += 1
+        if used < cap:
+            s, used = used, used + 1
+        else:
+            s = 0
+            del where[slots[0]]
+        slots[s], where[b] = b, s
+    return faults
+
+
+def accesses(path):
+    _, recs, dropped = conv.read_sat(path)
+    if dropped:
+        sys.exit(f'{path}: {dropped} records dropped')
+    return [(m, b) for m, pool, _, b in conv.convert(recs, weights_only=True)]
+
+
+def main():
+    path, sizes = sys.argv[1], [int(x) for x in sys.argv[2].split(',')]
+    t = accesses(path)
+    # refsim.opt breaks ties on integer keys.
+    ids = {b: i for i, b in enumerate(dict.fromkeys(t))}
+    t = [ids[b] for b in t]
+    print(f'{os.path.basename(path)}: {len(t)} accesses, {len(ids)} blocks')
+    got = {}
+    for cap in sizes:
+        r = {p: refsim.sim(t, cap, p) for p in ('lru', 'lfu', 'arc', 'opt')}
+        r['first_candidate'] = first_candidate(t, cap)
+        got[cap] = r
+        print(f'  {cap} blocks:', ' '.join(f'{k}={v}' for k, v in r.items()))
+    if '--board' not in sys.argv:
+        return 0
+    bad = n = 0
+    for line in open(sys.argv[sys.argv.index('--board') + 1]):
+        a = json.loads(line)
+        policy = a['arm'].removesuffix('-sd').split('-', 1)[-1]
+        # fit-lru on the Jetson and over-lru-sd run other requests.
+        if policy not in ('lru', 'first_candidate') or not a['arm'].startswith(('switch-', 'over-')) \
+                or a['arm'] == 'over-lru-sd' or a['pool_mb'] // 2 not in got:
+            continue
+        f, want = a['first_pass'], got[a['pool_mb'] // 2][policy]
+        same = f['faults'] == want and f['accesses'] == len(t)
+        n, bad = n + 1, bad + (not same)
+        print(f'  cycle {a["cycle"]} {a["arm"]}: board {f["faults"]} faults of {f["accesses"]},'
+              f' replay {want} of {len(t)}', '' if same else '  DIFFERENT')
+    print(f'{n - bad} of {n} arms equal')
+    return 1 if bad or not n else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
