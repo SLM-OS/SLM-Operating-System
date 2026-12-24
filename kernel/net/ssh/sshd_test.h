@@ -57,8 +57,9 @@ void     sshd_test_session_keying(void *handle, bool on);
 void     sshd_test_session_adjust(void *handle, uint32_t add);
 uint32_t sshd_test_session_window(void *handle);
 
-/* How long a write waits for a client that takes nothing while its task holds
- * a lock; 0 restores the default (shell_io_ssh.c, #1814). */
+/* How long a write waits for a client that takes nothing while another command
+ * waits for the lock of its own; 0 restores the default (shell_io_ssh.c,
+ * #1814). */
 void     shell_io_ssh_test_set_locked_write_limit_ms(uint32_t ms);
 
 /* Wire an accepted pcb to a slot with the daemon's own callbacks, as

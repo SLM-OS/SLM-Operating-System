@@ -131,6 +131,10 @@ int shell_execute(const char *cmdline);
 bool shell_mutation_lock(void);
 void shell_mutation_unlock(bool locked);
 
+/* True while the calling task holds the shell mutation lock and another task
+ * waits for it. A waiter that is killed no longer counts. */
+bool shell_mutation_lock_wanted(void);
+
 /* Temporarily release the shell mutation lock if the current task holds it.
  * Intended for long-running mutating handlers that need to block on input,
  * then reacquire before touching unlocked global state again. Returns true

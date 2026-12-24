@@ -159,6 +159,7 @@ static bool sw_start(uint32_t window, bool connected, bool keying)
                                                TASK_PRIORITY_IDLE);
     if (t == NULL) {
         sshd_test_session_close(sw.slot, sw.io);
+        sw.io = NULL;
         return false;
     }
     task_set_affinity(t, 0);    /* as a session task */
@@ -269,40 +270,58 @@ static void sw_other_task(void *arg)
     task_exit();
 }
 
-/* #1814: a client that stops reading loses its session when its command holds
- * the shell command lock, and then the command that waits for the lock runs. */
+/* A writer that holds the shell command lock, in one of the ways to wait. */
+static bool sw_start_locked(size_t way, uint32_t limit_ms)
+{
+    shell_io_ssh_test_set_locked_write_limit_ms(limit_ms);
+    sw.lock = true;
+    sw.other_done = false;
+    if (!sw_start(sw_waits[way].window, true, sw_waits[way].keying)) {
+        return false;
+    }
+    return sw_wait_flag(&sw.writing, 5000u);
+}
+
+/* Starts the other session's command; call it once the writer has the lock. */
+static bool sw_start_other(void)
+{
+    struct task *t = task_create_with_priority("ssh_other", sw_other_task, NULL,
+                                               TASK_PRIORITY_IDLE);
+    if (t == NULL) {
+        return false;
+    }
+    task_set_affinity(t, 0);
+    scheduler_add_task(t);
+    return true;
+}
+
+static void sw_finish_locked(bool other)
+{
+    if (sw.io != NULL) {
+        sw_finish();
+    }
+    if (other) {
+        (void)sw_wait_flag(&sw.other_done, 5000u);
+    }
+    shell_io_ssh_test_set_locked_write_limit_ms(0u);
+    sw.lock = false;
+}
+
+/* #1814: a client that stops reading loses its session when another command
+ * waits for the lock that its command holds, and then that command runs. */
 static void test_session_write_limit_frees_lock(void)
 {
     const uint32_t limit = 300u;
 
     for (size_t i = 0; i < SW_WAITS; i++) {
         const char *name = sw_waits[i].name;
-        shell_io_ssh_test_set_locked_write_limit_ms(limit);
-        sw.lock = true;
-        sw.other_done = false;
         const uint64_t start = timer_get_count();
-        const bool started = sw_start(sw_waits[i].window, true, sw_waits[i].keying);
-        struct task *other = NULL;
-        if (started && sw_wait_flag(&sw.writing, 2000u)) {
-            other = task_create_with_priority("ssh_other", sw_other_task, NULL,
-                                              TASK_PRIORITY_IDLE);
-        }
-        if (other != NULL) {
-            task_set_affinity(other, 0);
-            scheduler_add_task(other);
-        }
-        const bool ended = started && sw_done_within(3000u);
-        const bool ran = other != NULL && sw_wait_flag(&sw.other_done, 2000u);
-        const bool open = started && sw.io->is_open(sw.io);
-        if (started) {
-            sw_finish();
-        }
-        if (other != NULL) {
-            (void)sw_wait_flag(&sw.other_done, 2000u);
-        }
-        shell_io_ssh_test_set_locked_write_limit_ms(0u);
-        sw.lock = false;
-        TEST_ASSERT_NOT_NULL(other);
+        const bool other = sw_start_locked(i, limit) && sw_start_other();
+        const bool ended = other && sw_done_within(5000u);
+        const bool ran = other && sw_wait_flag(&sw.other_done, 5000u);
+        const bool open = other && sw.io->is_open(sw.io);
+        sw_finish_locked(other);
+        TEST_ASSERT_TRUE_MESSAGE(other, name);
         TEST_ASSERT_TRUE_MESSAGE(ended, name);
         TEST_ASSERT_FALSE_MESSAGE(open, name);
         TEST_ASSERT_TRUE_MESSAGE(ran, name);
@@ -310,8 +329,29 @@ static void test_session_write_limit_frees_lock(void)
     }
 }
 
-/* #1814: the limit leaves every session alone that holds up nobody: one whose
- * output waits, and one that waits for input at the prompt. */
+/* #1814: holding the lock is not enough. While nobody waits for it the paused
+ * session stays; a command that comes after the limit then ends it. */
+static void test_session_write_limit_needs_waiter(void)
+{
+    for (size_t i = 0; i < SW_WAITS; i++) {
+        const char *name = sw_waits[i].name;
+        const bool started = sw_start_locked(i, 100u);
+        const bool early = started && sw_done_within(600u);
+        const bool open = started && sw.io->is_open(sw.io);
+        const bool other = started && sw_start_other();
+        const bool ended = other && sw_done_within(5000u);
+        const bool ran = other && sw_wait_flag(&sw.other_done, 5000u);
+        sw_finish_locked(other);
+        TEST_ASSERT_TRUE_MESSAGE(started, name);
+        TEST_ASSERT_FALSE_MESSAGE(early, name);
+        TEST_ASSERT_TRUE_MESSAGE(open, name);
+        TEST_ASSERT_TRUE_MESSAGE(ended, name);
+        TEST_ASSERT_TRUE_MESSAGE(ran, name);
+    }
+}
+
+/* #1814: the limit leaves every session alone that does not hold the lock: one
+ * whose output waits, and one that waits for input at the prompt. */
 static void test_session_without_lock_outlives_limit(void)
 {
     for (size_t i = 0; i <= SW_WAITS; i++) {
@@ -334,30 +374,36 @@ static void test_session_without_lock_outlives_limit(void)
 }
 
 /* #1814: a slow client keeps the session and the lock: the limit counts from
- * the last output it took, not from the start of the write. */
+ * the last output it took, not from the start of the write. The other command
+ * comes only after that output, so a busy host can't end the session early. */
 static void test_session_write_limit_counts_from_progress(void)
 {
-    const uint32_t limit = 1500u;
+    const uint32_t limit = 1000u;
+    const uint32_t window = 5000u;
+    const uint64_t start = timer_get_count();
+    const bool started = sw_start_locked(1u /* window full */, limit);
 
-    shell_io_ssh_test_set_locked_write_limit_ms(limit);
-    sw.lock = true;
-    const bool started = sw_start(0u, true, false);
-    const bool early = started && sw_done_within(500u);
+    while (started && timer_get_count() - start < 2u * sw_ticks(limit)) {
+        sleep_ms(10);
+    }
     const uint64_t took = timer_get_count();
     if (started) {
-        sshd_test_session_adjust(sw.slot, 5000u);   /* one chunk goes */
+        sshd_test_session_adjust(sw.slot, window);
     }
-    const bool ended = started && sw_done_within(5000u);
-    const uint64_t kept = timer_get_count() - took;
-    if (started) {
-        sw_finish();
+    bool taken = false;     /* one chunk goes, then the send buffer is full */
+    for (uint32_t t = 0; started && t < 5000u && !taken; t += 10u) {
+        sleep_ms(10);
+        taken = sshd_test_session_window(sw.slot) == window - 1024u;
     }
-    shell_io_ssh_test_set_locked_write_limit_ms(0u);
-    sw.lock = false;
+    const bool other = taken && sw_start_other();
+    const bool ended = other && sw_done_within(10000u);
+    const bool ran = other && sw_wait_flag(&sw.other_done, 5000u);
+    sw_finish_locked(other);
     TEST_ASSERT_TRUE(started);
-    TEST_ASSERT_FALSE(early);
+    TEST_ASSERT_TRUE(taken);
     TEST_ASSERT_TRUE(ended);
-    TEST_ASSERT_TRUE(kept >= sw_ticks(limit));
+    TEST_ASSERT_TRUE(ran);
+    TEST_ASSERT_TRUE(sw.other_at - took >= sw_ticks(limit));
 }
 
 static void test_ring_push_to_full_caps_at_capacity(void)
@@ -630,6 +676,7 @@ int test_suite_sshd(void)
     RUN_TEST(test_session_write_ends_when_peer_gone);
     RUN_TEST(test_session_write_waits_for_live_client);
     RUN_TEST(test_session_write_limit_frees_lock);
+    RUN_TEST(test_session_write_limit_needs_waiter);
     RUN_TEST(test_session_without_lock_outlives_limit);
     RUN_TEST(test_session_write_limit_counts_from_progress);
     RUN_TEST(test_ring_push_pop_roundtrip);
