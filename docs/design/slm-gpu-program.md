@@ -160,7 +160,8 @@ last layer in every step. First token in ms; decode did not change (within 0.2 %
 | Llama-3.2-1B | 512 | 188 | 177 | 177 |
 | Llama-3.2-1B | 2048 | 781 | 733 | 734 |
 
-None of 51 prompt lengths became slower, and the 30 texts compared are the same. Of
+None of 51 prompt lengths became slower, and the 30 texts compared are the same. Two
+more boots after merging main (`ae976d795`) gave the same times to 2 ms. Of
 Llama's 48 ms at 66 tokens, about 42 are kernels over 66 rows, 3 the LM head and the
 last row, and 3.8 the CPU path's buffers, which are filled before the first step
 whether or not they are used. The matmuls compute whole groups of 64 rows, so 66 rows

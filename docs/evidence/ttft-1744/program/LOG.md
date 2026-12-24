@@ -101,3 +101,28 @@ What could still be saved (derived, not tried):
 
 llama.cpp takes 41.4 ms for this prompt. The buffers alone would bring SLM-OS to about
 44 ms.
+
+## Boots 5 and 6: after merging main
+
+Plan: `METHOD-merged.md`. Image of `ae976d795` (sha256 `e7b734bb...`), with #1811 and the
+scheduler changes #1765, #1808 and #1821 from main. Two cold boots, 23:46 and 00:05,
+no `[ERROR]` line up to the prompt, clocks fixed with 0 changes.
+`tools/check_boot.py`: 0 failed on both.
+
+| Model | Tokens | First token, ms, boot 5 | Boot 6 | Decode, tok/s, boot 5 | Boot 6 |
+|---|---|---|---|---|---|
+| Qwen | 64 | 44 | 44 | 62.60 | 62.56 |
+| Qwen | 512 | 244 | 244 | 61.83 | 61.80 |
+| Qwen | 2048 | 1001 | 1001 | 58.93 | 59.01 |
+| Llama | 66 | 48 | 48 | 80.16 | 80.12 |
+| Llama | 512 | 177 | 177 | 79.33 | 79.28 |
+| Llama | 2048 | 734 | 734 | 76.33 | 76.32 |
+
+- The scheduler changes make no difference that these boots show. No prompt length is
+  slower than #1811's, and all 30 texts equal #1811's.
+- `slm outcheck 0`: PASS, identical, on both models and both boots.
+- On boot 5, `slm gpu opcheck 0`: 0 failed on both models. The injected hang was
+  recovered, 2048 tokens replayed in 1111 ms, and the three texts equal the undisturbed
+  runs. `slm gpu profile 0` shows the last row's launches.
+
+The board was left as before: session slot cleared, 25W on SD Linux, off.
