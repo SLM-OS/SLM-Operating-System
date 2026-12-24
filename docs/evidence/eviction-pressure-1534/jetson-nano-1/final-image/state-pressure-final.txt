@@ -1,0 +1,216 @@
+##### 2026-12-24T03:11:13.761Z kernel
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224013611, sha 72619dbd3)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+##### 2026-12-24T03:11:13.809Z clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   0 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 102 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-24T03:11:13.810Z unload mnist
+model unload mnist
+Unloaded model from slot 0
+slmos> 
+##### 2026-12-24T03:11:14.175Z load qwen
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 361 ms
+slmos> 
+##### 2026-12-24T03:11:14.783Z load llama
+slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf
+[slm] loaded handle=1  arch=llama  blocks=16 hidden=2048 head=32/8 head_dim=64 vocab=128256 ctx=131072 source=770 MB
+[slm] rms_norm_eps=1.00e-05 (from llama.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 592 ms
+slmos> 
+##### 2026-12-24T03:12:25.774Z list
+slm list
+Loaded SLMs (3):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+  1    llama             128256    770         llama-3.2-1b-instruct-q4_k_m
+  2    llama             49152     100         smol
+slmos> 
+##### 2026-12-24T03:12:25.781Z launch qwen
+slm launch 0 --ctx 512 --sampler greedy --seed 1 --gpu cpu --threads 6
+[slm] session=0 backend=CPU(--gpu cpu) threads=6 sampler=greedy ctx=512 seed=1
+slmos> 
+##### 2026-12-24T03:12:25.827Z launch llama
+slm launch 1 --ctx 512 --sampler greedy --seed 1 --gpu cpu --threads 6
+[slm] session=1 backend=CPU(--gpu cpu) threads=6 sampler=greedy ctx=512 seed=1
+slmos> 
+##### 2026-12-24T03:12:25.842Z launch smol
+slm launch 2 --ctx 512 --sampler greedy --seed 1 --gpu cpu --threads 6
+[slm] session=2 backend=CPU(--gpu cpu) threads=6 sampler=greedy ctx=512 seed=1
+slmos> 
+##### 2026-12-24T03:12:25.889Z resident clocks before
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 10 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   99 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1727 1728 1727 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 138 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-24T03:14:00.499Z resident clocks after
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 34 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 99 99 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1727 1727 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 185 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-24T03:14:00.512Z fit-lru policy
+eviction policy weight lru
+Set weight pool policy: LRU
+slmos> 
+##### 2026-12-24T03:14:00.514Z fit-lru on
+slm pager on 1024 ram
+slm pager: state=on source=ram policy=LRU pool_blocks=512 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:14:00.565Z fit-lru clocks before
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 34 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 99 99 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 185 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-24T03:15:39.798Z fit-lru stats
+slm pager stats
+slm pager: state=on source=ram policy=LRU pool_blocks=512 resident=493 accesses=763962 hits=763469 faults=493 evictions=0 fill_bytes=1033434656 fill_ns=600314080 fill_p50_ns=1212416 fill_p99_ns=1212416 decide_ns=0 straddle_rows=496800 verified=493 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:15:39.801Z fit-lru off
+slm pager off
+slm pager: state=off source=ram policy=LRU pool_blocks=512 resident=0 accesses=763962 hits=763469 faults=493 evictions=0 fill_bytes=1033434656 fill_ns=600314080 fill_p50_ns=1212416 fill_p99_ns=1212416 decide_ns=0 straddle_rows=496800 verified=493 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:15:39.849Z fit-lru clocks after
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 52 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 99 99 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 235 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-24T03:15:39.851Z switch-lru policy
+eviction policy weight lru
+Set weight pool policy: LRU
+slmos> 
+##### 2026-12-24T03:15:39.896Z switch-lru on
+slm pager on 1024 ram
+slm pager: state=on source=ram policy=LRU pool_blocks=512 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:15:39.954Z switch-lru clocks before
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 52 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 99 99 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1727 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 235 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-24T03:17:35.949Z switch-lru stats
+slm pager stats
+slm pager: state=on source=ram policy=LRU pool_blocks=512 resident=512 accesses=894452 hits=892113 faults=2339 evictions=1827 fill_bytes=4897241056 fill_ns=2845617504 fill_p50_ns=1212416 fill_p99_ns=1212416 decide_ns=1883584 straddle_rows=572282 verified=927 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:17:35.953Z switch-lru off
+slm pager off
+slm pager: state=off source=ram policy=LRU pool_blocks=512 resident=0 accesses=894452 hits=892113 faults=2339 evictions=1827 fill_bytes=4897241056 fill_ns=2845617504 fill_p50_ns=1212416 fill_p99_ns=1212416 decide_ns=1883584 straddle_rows=572282 verified=927 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:17:36.020Z switch-lru clocks after
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 76 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 99 99 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1728 1727 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 293 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-24T03:17:36.022Z over-first_candidate policy
+eviction policy weight first_candidate
+Set weight pool policy: FirstCandidate
+slmos> 
+##### 2026-12-24T03:17:36.027Z over-first_candidate on
+slm pager on 896 ram
+slm pager: state=on source=ram policy=FirstCandidate pool_blocks=448 resident=0 accesses=0 hits=0 faults=0 evictions=0 fill_bytes=0 fill_ns=0 fill_p50_ns=0 fill_p99_ns=0 decide_ns=0 straddle_rows=0 verified=0 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:17:36.091Z over-first_candidate clocks before
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 76 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 99 99 99 99 99 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 293 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+##### 2026-12-24T03:20:13.963Z over-first_candidate stats
+slm pager stats
+slm pager: state=on source=ram policy=FirstCandidate pool_blocks=448 resident=448 accesses=447226 hits=368913 faults=78313 evictions=77865 fill_bytes=163417987040 fill_ns=94862565152 fill_p50_ns=1212416 fill_p99_ns=1212416 decide_ns=10137056 straddle_rows=286141 verified=927 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:20:13.966Z over-first_candidate off
+slm pager off
+slm pager: state=off source=ram policy=FirstCandidate pool_blocks=512 resident=0 accesses=447226 hits=368913 faults=78313 evictions=77865 fill_bytes=163417987040 fill_ns=94862565152 fill_p50_ns=1212416 fill_p99_ns=1212416 decide_ns=10137056 straddle_rows=286141 verified=927 verify_fail=0 errors=0
+slmos> 
+##### 2026-12-24T03:20:14.034Z over-first_candidate clocks after
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 88 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 82 82 82 82 83 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1727 1727 1727 1728 1728 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 372 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 

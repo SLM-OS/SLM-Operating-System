@@ -127,6 +127,8 @@ command (`kernel/src/slm_shell.c`) is the main user of these functions.
 | `rust_slm_backend_count(op, outcome)`, `_last`, `_last_rc`, `_reset` | Which backend each per-op call used (`slm gpu ops`, #1349). Lock-free. |
 | `rust_slm_gpu_opcheck`, `rust_slm_gpu_actdiff`, `rust_slm_gpu_smoke`, `rust_slm_gpu_golden`, `rust_slm_output_check` | Compare the GPU with a CPU or recorded reference. |
 | `rust_slm_trace_ctl`, `rust_slm_trace_counts`, `rust_slm_trace_copy` | Memory-access recorder (`slm trace`). |
+| `rust_slm_pager_ctl(op, weight_mb, sd_seqs, verify_all, why, why_len)` | `WEIGHT_PAGER=ON` only: weight pager on, off or reset (`slm pager`, #1534). -1 with the reason in `why`. |
+| `rust_slm_pager_stats(RustSlmPagerStats *)`, `rust_slm_pager_model(slot, len, seq)` | `WEIGHT_PAGER=ON` only: the pager's counters, lock-free but for the pool's own lock; a loaded model's file length and load number. |
 
 In the other direction, the runtime builds its GPU programs through the
 `slm_prog_*` functions in `kernel/include/slm_prog.h`

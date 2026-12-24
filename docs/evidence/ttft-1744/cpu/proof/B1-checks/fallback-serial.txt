@@ -1,0 +1,16 @@
+Serial console during fallback.sh, 2026-12-24, image 37f9fb1ac (labctl serial_capture; the
+[INFO] lines of tasks and telnet sessions and the repeated "full fault state" lines left out)
+
+Qwen2.5-1.5B
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 124807 us after the failure (recovery 107118 us), epoch 3; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 124809 us after the failure (recovery 107119 us), epoch 4; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm] GPU program failed (GPU step timed out; channel recovered); session continues on the CPU, replaying 64 tokens
+
+Llama-3.2-1B
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 124811 us after the failure (recovery 107121 us), epoch 5; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm-prog] step timed out after 5000 ms: start semaphore fired, end did not: a kernel hung or faulted
+[gpu] channel recovered: level 2 (L1 -10, L2 0), 124795 us after the failure (recovery 107105 us), epoch 6; CHRAM 0x000008ce->0x000000c6 GR_STATUS 0x00200001 GR_INTR 0x00100000 EXC 0x00000000 FECS mb0 0x00000004 mb6 0x00000000 MMU fault 0x00000000/0x0010400c PBDMA intr 0x00000000; clock gating: 166 rewritten, 0 differ
+[slm] GPU program failed (GPU step timed out; channel recovered); session continues on the CPU, replaying 66 tokens

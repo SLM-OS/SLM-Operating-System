@@ -50,7 +50,7 @@
  *
  * Cut (GA10B_PROG_F_CUT, #1166). The same second copy, without what is
  * appended after ga10b_prog_cut(): a prompt step whose logits nobody reads
- * leaves out the final norm and the LM head. It ends with the same drain and
+ * leaves out what only serves them (#1744). It ends with the same drain and
  * its own end payload, so a waiter for the whole program's payload never takes
  * a cut run for a whole one, or the reverse. A program has marks or a cut, not
  * both.

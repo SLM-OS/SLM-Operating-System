@@ -322,6 +322,48 @@ pub fn with_active_policy_for_pool<R>(
     }
 }
 
+/// Total time of the current policies' decisions. The SLM weight pager
+/// (`slm::pager`) adds up the differences around its own allocations.
+#[cfg(feature = "weight_pager")]
+pub(crate) fn latency_total_ns() -> u64 {
+    LATENCY_TOTAL_NS.load(Ordering::Relaxed)
+}
+
+/// Release this lock and the blob store's if a task that was killed in a
+/// weight pager allocation holds them (#1641); nothing else takes them inside
+/// a forward pass. A policy stopped in the middle of a decision is replaced by
+/// a new one of the same name and not dropped: its state may be half written.
+/// Never waits. Returns whether a policy was replaced.
+#[cfg(feature = "weight_pager")]
+pub(crate) fn recover_killed_pager() -> bool {
+    super::store::release_killed_reader();
+    let Some(_g) = REGISTRY_LOCK.take_over_gone() else {
+        return false;
+    };
+    // SAFETY: _g held — exclusive access.
+    let slot = unsafe { &mut (*addr_of_mut!(ACTIVE_POLICIES))[pool_index(PoolType::Weight)] };
+    let Some(old) = slot.take() else {
+        return false;
+    };
+    let name = old.name();
+    core::mem::forget(old);
+    const NAMES: [&str; 8] = ["lru", "lfu", "arc", "slm", "xgboost", "mlp", "cacheus", "first_candidate"];
+    *slot = NAMES
+        .iter()
+        .filter_map(|n| make_policy_by_name(n))
+        .find(|p| p.name() == name)
+        .or_else(|| Some(default_policy()));
+    bump_generation();
+    true
+}
+
+/// Test-only: leave the registry lock held, as a task killed in the middle of
+/// a decision does.
+#[cfg(all(test, feature = "weight_pager"))]
+pub(crate) fn hold_lock_for_kill_test() {
+    core::mem::forget(REGISTRY_LOCK.lock_yielding());
+}
+
 /// True if any pool's currently-installed eviction policy declares a
 /// real GPU forward pass via `EvictionPolicy::has_gpu_backend()`.
 ///

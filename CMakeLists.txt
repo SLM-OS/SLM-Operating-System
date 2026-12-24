@@ -407,6 +407,18 @@ if(LOCKDEP)
     message(STATUS "LOCKDEP=ON: lock-discipline debug checks")
 endif()
 
+# SLM weight pager (#1534, `slm pager`, docs/eviction.md): OFF in production
+# images. The Rust half is the runtime's `weight_pager` cargo feature, which
+# the Makefile passes with the same setting.
+option(WEIGHT_PAGER "Page SLM weights through the 2 MB weight pool (measurement only)" OFF)
+if(WEIGHT_PAGER)
+    if(DISABLE_EVICTION)
+        message(FATAL_ERROR "WEIGHT_PAGER=ON needs the eviction policies (DISABLE_EVICTION=OFF)")
+    endif()
+    add_compile_definitions(CONFIG_WEIGHT_PAGER=1)
+    message(STATUS "WEIGHT_PAGER=ON: slm pager")
+endif()
+
 option(STAGE25_TRACE_PI5 "Pi 5 vector + trampoline trace markers (debug only)" OFF)
 if(PLATFORM STREQUAL "RASPI5" AND STAGE25_TRACE_PI5)
     add_compile_definitions(STAGE25_TRACE_PI5=1)
@@ -1660,6 +1672,10 @@ if(ENABLE_BOOT_TESTS)
     endif()
 endif()
 
+if(WEIGHT_PAGER)
+    target_sources(slmos.elf PRIVATE kernel/src/slm_pager_sd.c)
+endif()
+
 # SLM golden tests against llama.cpp (#475). On every platform, since the
 # runtime takes different code paths per architecture, but only in boot-test
 # kernels: TEST_SOURCES go into every image, and these fixtures are about 1.1 MB.
@@ -1668,6 +1684,9 @@ if(ENABLE_BOOT_TESTS)
         kernel/tests/test_slm_golden.c
         kernel/tests/test_slm_prog.c
         kernel/tests/slm_golden_embed.S)
+    if(WEIGHT_PAGER)
+        target_sources(slmos.elf PRIVATE kernel/tests/test_slm_pager.c)
+    endif()
     set(SLM_GOLDEN_DIR ${CMAKE_SOURCE_DIR}/scripts/fixtures/slm)
     set_source_files_properties(
         kernel/tests/slm_golden_embed.S

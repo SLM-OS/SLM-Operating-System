@@ -85,6 +85,23 @@ fn cases() -> Vec<Case> {
     out
 }
 
+/// The strings alone, for the comparison with main's encoder
+/// (`tokenizer_diff.rs`).
+pub(super) fn corpus_texts() -> Vec<String> {
+    cases().into_iter().map(|c| c.text).collect()
+}
+
+/// The real Llama-3.2-1B GGUF, for the ignored tests.
+pub(super) fn llama3_gguf() -> Vec<u8> {
+    let path = std::env::var("SLMOS_LLAMA3_GGUF").unwrap_or_else(|_| {
+        String::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../build/slm-models/llama-3.2-1b-instruct-q4_k_m.gguf"
+        ))
+    });
+    std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
 fn model_index(key: &str) -> usize {
     MODELS.iter().position(|(k, _)| *k == key).unwrap()
 }
@@ -187,14 +204,7 @@ fn corpus_smollm_ids_match_llama_cpp() {
 #[test]
 #[ignore = "needs the Llama-3.2-1B GGUF: make test-tokenizer-corpus (SLMOS_LLAMA3_GGUF)"]
 fn corpus_llama3_ids_match_llama_cpp() {
-    let path = std::env::var("SLMOS_LLAMA3_GGUF").unwrap_or_else(|_| {
-        String::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../build/slm-models/llama-3.2-1b-instruct-q4_k_m.gguf"
-        ))
-    });
-    let data = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let tok = tokenizer_of(&data);
+    let tok = tokenizer_of(&llama3_gguf());
     assert_eq!(tok.pre_tokenizer(), PreTokenizer::Llama3);
     check_ids(&tok, "llama3");
 }
