@@ -42,7 +42,7 @@ evidence.
   requests on the board were kept (`partial-6-qwen-ollama.jsonl`). The repeat is boot 8,
   not 7, because the order follows from the number and boot 2's order is wanted
   (Ollama first).
-- 06:03-06:43, boot 8 (Ollama first): `oc3_event_cnt` went from 0 to 1 again, this time
+- 06:03-06:38, boot 8 (Ollama first): `oc3_event_cnt` went from 0 to 1 again, this time
   in the llama.cpp/Llama energy run. Handled as boot 2: boot 10 (the same order)
   replaces it as a whole. Written down before boot 10 ran. In both events no request of
   the run took longer than the others, and all clock read-backs were right; the counter
@@ -54,3 +54,12 @@ evidence.
   was being connected by cable. The cause is unknown. This is no reason to make a boot
   void. If it lasts, the control boot will show it (`METHOD.md`, "The two sides are
   hours apart").
+- 06:39-07:14, boot 10 (Ollama first): `oc3_event_cnt` went from 0 to 1 for the third
+  time, in the Ollama/Llama energy run. Void by the same rule; boot 12 (the same order)
+  replaces it. All its windows had full coverage, and the extra 0.2 to 0.3 W of boot 8
+  was there again (idle 10.3 to 10.5 W). The published runs did not record this
+  counter, so whether it rose there too is unknown.
+- Decided before boot 12 ran: if the counter goes up in boot 12 as well, no further
+  boot is run to avoid it, because repeating until it stays at 0 would select boots.
+  The lead then decides, and the figures are shown with and without the void boots. They
+  are shown both ways in any case.
