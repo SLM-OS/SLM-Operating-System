@@ -17,7 +17,10 @@
  * when no plaintext is available; we yield-loop on that with
  * `sleep_ms(10)` until either data arrives, the peer disconnects,
  * or the shell task is being torn down. `try_read_char` translates
- * the same condition to "no data" without blocking.
+ * the same condition to "no data" without blocking. A write waits for
+ * room in the send buffer or the channel window, and for the end of a
+ * key exchange, for as long as the client is there; it returns when the
+ * peer is gone.
  */
 
 #include "shell_io.h"
