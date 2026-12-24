@@ -4,9 +4,11 @@
 usage: replay.py <trace.sat[.xz]> <blocks>[,<blocks>...] [--board <arms.jsonl> [--fault-ms <ms>]]
 
 Reads the weight accesses with scripts/slm-trace-to-evt.py and counts the faults of an
-empty pool of <blocks> 2 MB blocks: lru, lfu, arc and opt (Belady) with
+empty pool of <blocks> 2 MB blocks: lru, lfu, arc_published and opt (Belady) with
 eviction-review-1's refsim.py, which shares no code with SLM-OS, and first_candidate
 (evict the lowest-numbered pool slot; a new block takes the lowest free one) here.
+arc_published is ARC as published, not the `arc` SLM-OS ships (#1528); for the shipped one see
+arc_shipped.py and results/arc-timed.csv.
 With --board, compares lru, lfu and first_candidate with every arm of the same pool size:
 its first pass runs the traced requests on an empty pool, so the counts must be equal.
 Exits 1 if one is not. lru and lfu are checked by independent code; first_candidate by the
@@ -72,16 +74,20 @@ def model_aware(trace, cap, keep=2):
     return faults
 
 
-def accesses(path):
+def records(path):
     if path.endswith('.xz'):
         with tempfile.NamedTemporaryFile(suffix='.sat') as f:
             f.write(lzma.open(path).read())
             f.flush()
-            return accesses(f.name)
+            return records(f.name)
     _, recs, dropped = conv.read_sat(path)
     if dropped:
         sys.exit(f'{path}: {dropped} records dropped')
-    return [(m, b) for m, pool, _, b in conv.convert(recs, weights_only=True)]
+    return recs
+
+
+def accesses(path):
+    return [(m, b) for m, pool, _, b in conv.convert(records(path), weights_only=True)]
 
 
 def main():
@@ -93,7 +99,7 @@ def main():
     print(f'{os.path.basename(path)}: {len(t)} accesses, {len(ids)} blocks')
     got = {}
     for cap in sizes:
-        r = {p: refsim.sim(t, cap, p) for p in ('lru', 'lfu', 'arc', 'opt')}
+        r = {'arc_published' if p == 'arc' else p: refsim.sim(t, cap, p) for p in ('lru', 'lfu', 'arc', 'opt')}
         r['first_candidate'] = first_candidate(t, cap)
         r['model_aware'] = model_aware(named, cap)
         got[cap] = r
