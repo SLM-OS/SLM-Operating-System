@@ -5,20 +5,18 @@ matters for real inference? **Yes: several models sharing a weight pool.** How m
 matters depends on the pool and on what a fault costs:
 
 - **Pool a little under the largest model:** it matters already at the 1.2 to 1.7 ms of
-  the RAM copy measured here. The policies run on the boards differ by about 3 times in
-  faults, and an optimal policy would save 54 to 71 % of the best of those runs. Most of
-  that is within reach of the shipped `arc`, which no board ran: against it, or
-  `first_candidate` where that is better, an optimal policy would save 11 to 17 % of the
-  run on each of the ten recorded traces (estimate).
+  the RAM copy measured here. An optimal policy would save 54 to 71 % of the best runs
+  measured. The shipped `arc`, which no board ran, would get much of that: against the best
+  shipped simple policy an optimal one would save 11 to 32 % of the run over the ten
+  recorded traces (estimate).
 - **Any one model fits:** at that RAM-copy cost nothing beats LRU by enough to matter
   (at most 3.8 % of the run on any trace). This is about time, not fault counts: on the
-  Jetson LRU makes 1.1 to 3 times the faults of an optimal policy. A slower fill hardly
-  leaves room for a new policy either: from the Pi's SD card an optimal one would save
-  9.8 % against LRU, but about 5 % against the best shipped policy (4.5 to 5.8 % by trace,
-  estimate).
+  Jetson LRU makes 1.1 to 3 times the faults of an optimal policy. With a slower fill it
+  can matter: it does when the Pi reads its SD card (9.8 %), and one Jetson trace gets
+  there at 1.7 ms per fault, little above the 1.4 ms estimated for NVMe.
 
-**Corrected 2026-12-24:** the first version used wrong figures for `arc`. Three
-conclusions changed: [Correction](#correction-2026-12-24-the-arc-figures).
+**Corrected 2026-12-24:** the first version used wrong figures for `arc`. Conclusions about
+the smaller pool changed: [Correction](#correction-2026-12-24-the-arc-figures).
 
 Measured 2026-12-24 (UTC) on pi-5-2 and jetson-nano-1: n=5 cold boots each, no failed
 boot. Every Jetson figure was taken with `clocks fixed`, checked before and after each
@@ -93,8 +91,8 @@ it does not compare with `resident` or with each other.
   671 ms.
 - **Of the policies run, the best changes with the pool size and the board.** LRU is best
   in `switch` on both and in `over` on the Pi; evicting the lowest slot, which acts like
-  evict-newest in a loop, is best in `over` on the Jetson. In offline replay the shipped
-  `arc` beats both in `over` on nine of the ten traces.
+  evict-newest in a loop, is best in `over` on the Jetson. Modelled offline, the shipped
+  `arc` beats both in `over` on eight of the ten traces.
 
 ## The pass criteria
 
@@ -107,47 +105,50 @@ it does not compare with `resident` or with each other.
 4. **Eviction can matter, over 5 % of the run between the best simple policy and
    Belady:**
 
-| | Best policy run | Its faults | Belady | To gain (measured, seed 1) | Best shipped simple policy | Its faults | To gain (estimate, seed 1) | All five seeds (modelled) |
+| | Best policy run | Its faults | Belady | To gain (measured, seed 1) | Best shipped simple policy, `arc` modelled | Its faults | To gain (estimate, seed 1) | All five seeds (modelled) |
 |---|---|---|---|---|---|---|---|---|
-| Pi switch | lru | 355 | 318 | 0.4 % | arc | 335 | **0.2 %: no** | 0.1 % |
-| Jetson switch | lru | 1412 | 1283 | 0.3 % | lru, arc | 1412 | **0.3 %: no** | 0.0 to 0.3 % |
-| Pi over | lru | 30430 | 2426 | 70.7 % | arc | 5105 | **18.7 %: yes** | 15 to 17 % |
-| Jetson over | first_candidate | 78313 | 13541 | 54.1 % | arc | 23660 | **15.5 %: yes** | 11 to 16 % |
-| Pi switch, from SD | lru | 355 | 318 | 9.8 %, at 1.25 tok/s | arc | 335 | **4.8 %: just under** | 4.5 to 5.8 % |
+| Pi switch | lru | 355 | 318 | **0.4 %: no** | lru | 355 | 0.4 % | 0.1 to 0.3 % |
+| Jetson switch | lru | 1412 | 1283 | **0.3 %: no** | lru, arc | 1412 | 0.3 % | 0.3 to 3.8 % |
+| Pi over | lru | 30430 | 2426 | 70.7 % | arc | 5040 | **18.4 %: yes** | 15 % |
+| Jetson over | first_candidate | 78313 | 13541 | 54.1 % | arc | 21304 | **12.4 %: yes** | 11 to 32 % |
+| Pi switch, from SD | lru | 355 | 318 | **9.8 %: yes**, at 1.25 tok/s | lru, arc | 355 | 9.8 % | - |
 
-The estimate takes the measured run, replaces its faults by `arc`'s at the same cost per
-fault, and compares with Belady. No board ran `arc`. The faults of each recorded trace in
-`switch`, and the cost per fault from which an optimal policy would save 5 % of the run
-against the best shipped simple policy:
+The estimates for `arc` take the measured run and replace its faults by `arc`'s at the same
+cost per fault. The last column compares with the best shipped simple policy of each trace.
 
-| Trace | Jetson: lru | arc | Belady | 5 % from | Pi: lru | arc | Belady | 5 % from |
-|---|---|---|---|---|---|---|---|---|
-| seed 1 | 1412 | 1412 | 1283 | 48 ms | 355 | 335 | 318 | 4.3 s |
-| seed 2 | 979 | 578 | 574 | never | 204 | 206 | 191 | 358 ms |
-| seed 3 | 1392 | 963 | 957 | never | 255 | 257 | 242 | 4.2 s |
-| seed 4 | 1890 | 1487 | 1356 | 56 ms | 254 | 245 | 229 | 274 ms |
-| seed 5 | 1958 | 672 | 647 | never | 204 | 206 | 191 | 388 ms |
+The two "no" rows hold for a fill from RAM. The faults of each recorded trace in `switch`,
+and the cost per fault from which an optimal policy would save 5 % of the run against LRU
+(`arc`, modelled, does better than LRU on Jetson seeds 2 and 4 only: 813 and 1718 faults, and
+17 and 11 ms):
 
-"Never": Belady avoids under 5 % of the faults, so no fill is slow enough. Measured or
-estimated costs to compare: Jetson RAM 1.2 ms, NVMe about 1.4 ms (estimate); Pi RAM 1.7 ms,
-SD 671 ms. Modelled shares and break-even costs use the length of the traced run, which is
-longer than an untraced one, so the shares are too low and the break-even costs too high.
-For seed 1 the untraced run gives 44 instead of 48 ms on the Jetson and 3.0 instead of
-4.3 s on the Pi. In the smaller pool the break-even costs are at most 0.5 ms on every trace
+| Trace | Jetson: lru | Belady | 5 % from | Pi: lru | Belady | 5 % from |
+|---|---|---|---|---|---|---|
+| seed 1 | 1412 | 1283 | 48 ms | 355 | 318 | 56 ms |
+| seed 2 | 979 | 574 | 9.6 ms | 204 | 191 | 358 ms |
+| seed 3 | 1392 | 957 | 5.1 ms | 255 | 242 | 4.2 s |
+| seed 4 | 1890 | 1356 | 7.2 ms | 254 | 229 | 84 ms |
+| seed 5 | 1958 | 647 | **1.7 ms** | 204 | 191 | 388 ms |
+
+Measured or estimated costs to compare: Jetson RAM 1.2 ms, NVMe about 1.4 ms (estimate);
+Pi RAM 1.7 ms, SD 671 ms. Modelled shares and break-even costs use the length of the
+traced run, which is longer than an untraced one, so the shares are too low and the
+break-even costs too high. For seed 1 the untraced run gives 44 instead of 48 ms on the
+Jetson and 39 instead of 56 ms on the Pi. In the smaller pool the break-even costs are at most
+0.5 ms on every trace
 ([Jetson](results/seeds-jetson-nano-1.md), [Pi](results/seeds-pi-5-2.md)).
 
 ## What this says about learned eviction
 
-- **There is some room beyond the shipped policies, in `over` only.** On the Pi a
-  hand-written rule takes most of it. `model_aware` evicts idle models' blocks first, then
-  the running model's most recently used block except the last two. It is an offline
-  yardstick, not in SLM-OS. In `over` it takes 88 to 90 % of the gain beyond `arc` on the
-  Pi.
-- **On the Jetson `model_aware` is little better than `arc`.** It takes 7 to 29 % of the
-  gain on four of five traces. On seed 2 it faults more than `first_candidate` (36331
-  against 27415; Belady 18100) and than `arc` (31895). That trace is nearly one model alone
-  in a pool too small for it: 98 % of its accesses are Qwen's. The rule and its "two" were
-  chosen on seed 1.
+- **There is room, but on the Pi a hand-written rule takes most of it.** `model_aware`
+  evicts idle models' blocks first, then the running model's most recently used block except
+  the last two. It is an offline yardstick, not in SLM-OS. In `over` on the Pi it takes 88 %
+  of the gain beyond the shipped `arc` in all five seeds. In `switch` on the Jetson it takes
+  60 to 100 %, so it is the bar there too if a slower fill makes that pool matter.
+- **On the Jetson in `over` it is not reliably better than the shipped policies.** It takes
+  67, 22 and 71 % of the gain on seeds 3 to 5. On seed 1 it faults more than `arc` (22948
+  against 21304, modelled), and on seed 2 more than `first_candidate` (36331 against 27415;
+  Belady 18100). Seed 2 is nearly one model alone in a pool too small for it: 98 % of its
+  accesses are Qwen's. The rule and its "two" were chosen on seed 1.
 - **So a learned policy has to beat the shipped `arc` and the best such rule, not only LRU
   and LFU.** It needs to know which model a block belongs to and which model is running. The
   present policies and the learned policies' inputs have neither.
@@ -159,57 +160,66 @@ For seed 1 the untraced run gives 44 instead of 48 ms on the Jetson and 3.0 inst
 
 **What was wrong.** The `arc` column of the seed tables, and with it "best simple policy",
 used `refsim.py`'s ARC, which is the algorithm as published. The `arc` that SLM-OS ships
-behaves differently: it sees only faults and keys its lists on pool slots, not on blocks
-([#1528](https://github.com/SLM-OS/SLM-Operating-System/issues/1528)). In the smaller pool
-it is far better here.
+behaves differently ([#1528](https://github.com/SLM-OS/SLM-Operating-System/issues/1528)):
+it learns only when an evicted block is faulted back, and only within 200 ms of its eviction.
+In the smaller pool with a RAM copy as the fill it is far better here.
 
 **How it was found.** For #1534's training gate the ten traces were replayed through the
-shipped policy code, with the runtime host test `eviction_review_eval`. Its `lru`, `lfu`
-and `first_candidate` counts equal step 0's on every trace; its `arc` counts do not. The
-new counts are in [results/shipped-policies.csv](results/shipped-policies.csv).
+shipped policy code with the runtime host test `eviction_review_eval`. Its `lru`, `lfu` and
+`first_candidate` counts equal step 0's on every trace; its `arc` counts do not.
 
-**Faults of `arc`, old (published ARC) and new (shipped):**
+**Where the new counts come from.** The host test's clock stands still, so there every
+evicted block counts as recent, and its `arc` counts are not a board's. `tools/arc_shipped.py`
+models the shipped `arc` with time passing. With a clock that stands still it gives the host
+test's count in all 20 cases ([results/shipped-policies.csv](results/shipped-policies.csv)).
+The traces hold no times, so the compute time of the traced run is spread over the bytes
+read. No board has run `arc` here.
 
-| Trace | Pi switch, old | new | Pi over, old | new | Jetson switch, old | new | Jetson over, old | new |
-|---|---|---|---|---|---|---|---|---|
-| seed 1 | 357 | 335 | 30332 | 5105 | 1714 | 1412 | 251439 | 23660 |
-| seed 2 | 206 | 206 | 28678 | 4979 | 993 | 578 | 359092 | 31895 |
-| seed 3 | 257 | 257 | 30113 | 5073 | 1788 | 963 | 110214 | 10922 |
-| seed 4 | 256 | 245 | 28132 | 4735 | 2209 | 1487 | 261724 | 24671 |
-| seed 5 | 206 | 206 | 29392 | 4746 | 2153 | 672 | 189399 | 17989 |
+**Faults of `arc`, old (published ARC) and new (shipped, modelled):**
 
-**Figures that follow from it:**
+| Trace | Pi switch, old | new | Pi over, old | new | Jetson switch, old | new | Jetson over, old | new | range |
+|---|---|---|---|---|---|---|---|---|---|
+| seed 1 | 357 | 6308 | 30332 | 5040 | 1714 | 1412 | 251439 | 21304 | 21298 to 26170 |
+| seed 2 | 206 | 204 | 28678 | 4646 | 993 | 813 | 359092 | 34762 | 31895 to 36488 |
+| seed 3 | 257 | 255 | 30113 | 4915 | 1788 | 3345 | 110214 | 16297 | 10922 to 17402 |
+| seed 4 | 256 | 6992 | 28132 | 4607 | 2209 | 1718 | 261724 | 26652 | 24671 to 27384 |
+| seed 5 | 206 | 204 | 29392 | 4758 | 2153 | 12926 | 189399 | 34486 | 17989 to 36572 |
 
-| | Old | New |
+"Range": the compute time halved or doubled, or a clock that stands still. The Pi's `over`
+counts stay within 8 % in all of these
+([results/arc-timed.csv](results/arc-timed.csv)). From the SD card one fill takes longer than
+200 ms, so `arc` learns nothing and evicts like LRU.
+
+**Figures that follow from it, all for `over`:**
+
+| | Old | New (estimate) |
 |---|---|---|
-| Optimal policy would save, `over`, by trace | Pi 65 to 66 %, Jetson 11 to 74 % | Pi 15 to 17 %, Jetson 11 to 16 % |
-| The same, `over`, seed 1 | Pi 70.7 %, Jetson 54.1 % (still right against the best policy *run*) | Pi 18.7 %, Jetson 15.5 % (estimate) |
-| The same, `switch`, by trace | Pi 0.1 to 0.3 %, Jetson 0.3 to 3.8 % | Pi 0.1 %, Jetson 0.0 to 0.3 % |
-| The same, `switch` from SD, seed 1 | 9.8 % (still right against LRU) | 4.8 % (estimate) |
-| Lowest fill cost for 5 %, `switch` | Jetson 1.7 ms, Pi 56 ms | Jetson 48 ms, Pi 274 ms |
-| `model_aware`'s share of the gain, `over` | Pi 99 %, Jetson 71 to 97 % on four of five | Pi 88 to 90 %, Jetson 7 to 29 % on four of five |
+| Best simple policy | Pi `lru` as run (published ARC by a little in the tables), Jetson `first_candidate` (seed 3: published ARC) | `arc` on the Pi and on Jetson seeds 1, 3 and 4; `first_candidate` on Jetson seeds 2 and 5 |
+| Optimal policy would save, by trace | Pi 65 to 66 %, Jetson 11 to 74 % | Pi 15 %, Jetson 11 to 32 % |
+| The same, seed 1 | Pi 70.7 %, Jetson 54.1 % (still right against the policies run) | Pi 18.4 %, Jetson 12.4 % |
+| `model_aware`'s share of the gain, seeds 1 to 5 | Pi 99 % each; Jetson 85, −96, 97, 91, 71 % | Pi 88 % each; Jetson −21, −96, 67, 22, 71 % |
 
 **Conclusions that change:**
 
-1. **The room for a better policy is much smaller** when the pool is under the largest
-   model: 11 to 17 % of the run, not 11 to 74 %. It is still over the 5 % criterion on
-   every trace.
-2. **"A slower fill makes policy matter when any one model fits" no longer holds clearly.**
-   From the Pi's SD card the gain is about 5 % instead of 9.8 %. The statement that one
-   Jetson trace gets there near the cost of NVMe is withdrawn; it holds only against LRU.
-3. **`model_aware` is not the bar on the Jetson.** There it is little better than the
-   shipped `arc`, so "a hand-written rule takes most of the gain" now holds for this rule
-   on the Pi only.
+1. **The boards did not run the best shipped policy for the smaller pool.** That is `arc` on
+   eight of ten traces, by the model. The speed and energy rows for `over` are right for the
+   policies they name, but are not the best SLM-OS has.
+2. **There is less room for a better policy in the smaller pool:** 11 to 32 % of the run,
+   not 11 to 74 %. That is still over the 5 % criterion on every trace.
+3. **`model_aware` is not a reliable bar on the Jetson.** It takes most of the gain beyond
+   the shipped policies on the Pi, but on the Jetson it is worse than one of them on two of
+   five traces.
 
 **What does not change:** every measured figure (speed, energy, faults per second, cost of
 a fault), the 65 board arms that equal the replay, Belady's counts, and the main answer:
-policy matters when several models share a pool a little under the largest one, and with a
-RAM copy it does not when any one model fits.
+policy matters when several models share a pool a little under the largest one. The
+conclusions for the pool in which any one model fits also stand, from RAM and from the SD
+card: `arc` beats LRU on two of ten traces there, by a little, and is far worse on four.
 
 ## Limits
 
-- **`arc` was replayed, not run on a board.** The replay goes through the shipped policy
-  code, but its speed and decision cost in the pager are not measured.
+- **`arc` was modelled, not run on a board.** Its count depends on time, above all on
+  Jetson seeds 3 and 5, and its decision cost in the pager is not measured.
 - **The fill is a copy from RAM.** The loaded model stays in memory, so nothing is saved.
   The Jetson has no block driver at runtime (ADR 0002). From NVMe a block would take about
   1.4 ms to read (*estimate*: UEFI read 1.04 GiB in 780 ms), so about the cost of the

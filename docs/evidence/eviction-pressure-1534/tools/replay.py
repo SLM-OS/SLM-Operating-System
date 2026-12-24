@@ -74,16 +74,20 @@ def model_aware(trace, cap, keep=2):
     return faults
 
 
-def accesses(path):
+def records(path):
     if path.endswith('.xz'):
         with tempfile.NamedTemporaryFile(suffix='.sat') as f:
             f.write(lzma.open(path).read())
             f.flush()
-            return accesses(f.name)
+            return records(f.name)
     _, recs, dropped = conv.read_sat(path)
     if dropped:
         sys.exit(f'{path}: {dropped} records dropped')
-    return [(m, b) for m, pool, _, b in conv.convert(recs, weights_only=True)]
+    return recs
+
+
+def accesses(path):
+    return [(m, b) for m, pool, _, b in conv.convert(records(path), weights_only=True)]
 
 
 def main():

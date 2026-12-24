@@ -75,8 +75,9 @@ those changes was committed before them, at 00:32 UTC (`692d82786`).
 ## 2026-12-24, after the merge of #1825
 
 15. **`arc` corrected.** `seed_table.py` counted published ARC under the name of the shipped
-    `arc` (#1528). It now takes the shipped policy's counts from
-    `results/shipped-policies.csv`, checks that file's `lru`, `lfu` and `first_candidate`
-    against its own replay, and can give the share for a slower fill. `replay.py` calls its
-    column `arc_published`. No recorded run and no other count changed. Old and new figures:
-    README.md, "Correction".
+    `arc` (#1528). It now takes the shipped policy's counts from `results/arc-timed.csv`,
+    written by the new `arc_shipped.py`. A first draft of the correction used the host test's
+    counts (`results/shipped-policies.csv`) directly; the critic showed that they hold only
+    for that test's clock, which stands still. They now serve to check `arc_shipped.py`.
+    `replay.py` calls its column `arc_published`. No recorded run and no other count changed.
+    Old and new figures: README.md, "Correction".

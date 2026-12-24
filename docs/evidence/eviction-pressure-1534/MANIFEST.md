@@ -16,7 +16,8 @@ Results: [README.md](README.md). All runs 2026-12-23 and 2026-12-24 (UTC).
 | `<board>/trial/` | trial boots, not counted |
 | `<board>/final-image/` | check of the final image, not counted |
 | `results/` | output of the tools below |
-| `results/shipped-policies.csv` | weight faults of the shipped policy code on the ten traces, from the runtime host test (last command below) |
+| `results/shipped-policies.csv` | weight faults of the shipped policy code on the ten traces, from the runtime host test (last command below), sorted. That test's clock stands still, so its `arc` counts are not a board's |
+| `results/arc-timed.csv` | faults of the shipped `arc`, modelled with time passing (`arc_shipped.py`; the Pi's 64 blocks also from the SD card) |
 | `SHA256SUMS` | every file here but itself |
 
 MAC addresses and home paths are scrubbed.
@@ -36,16 +37,19 @@ To repeat the analysis, from the repository root:
 E=docs/evidence/eviction-pressure-1534
 python3 $E/tools/analyze.py $E/pi-5-2
 python3 $E/tools/replay.py $E/pi-5-2/traces/pi-seed1.sat.xz 160,64,48 --board $E/pi-5-2/arms.jsonl --fault-ms 1.733
-python3 $E/tools/seed_table.py $E/pi-5-2/traces 64,48 1.733 $E/results/shipped-policies.csv
-python3 $E/tools/seed_table.py $E/pi-5-2/traces 64 1.733 $E/results/shipped-policies.csv 671.013
+python3 $E/tools/arc_shipped.py $E/pi-5-2/traces 64,48 1.733 $E/results/shipped-policies.csv
+python3 $E/tools/arc_shipped.py $E/pi-5-2/traces 64 1.733 $E/results/shipped-policies.csv 671.013
+python3 $E/tools/seed_table.py $E/pi-5-2/traces 64,48 1.733 $E/results/arc-timed.csv
 python3 $E/tools/analyze.py $E/jetson-nano-1
 python3 $E/tools/replay.py $E/jetson-nano-1/traces/jetson-seed1.sat.xz 512,448 --board $E/jetson-nano-1/arms.jsonl --fault-ms 1.233
-python3 $E/tools/seed_table.py $E/jetson-nano-1/traces 512,448 1.233 $E/results/shipped-policies.csv
+python3 $E/tools/arc_shipped.py $E/jetson-nano-1/traces 512,448 1.233 $E/results/shipped-policies.csv
+python3 $E/tools/seed_table.py $E/jetson-nano-1/traces 512,448 1.233 $E/results/arc-timed.csv
 ```
 
-`shipped-policies.csv`: unpack the ten `*.evt.xz` files and write one line per trace and pool
-size to a job file, tab-separated: `<evt file>`, weight blocks (Pi 64 and 48, Jetson 512 and
-448), `32`, `1`, `lru,lfu,first_candidate,arc`. Then, in `runtime/`:
+`arc-timed.csv` is the output of the three `arc_shipped.py` commands under one header.
+For `shipped-policies.csv`, unpack the ten `*.evt.xz` files and write one line per trace and
+pool size to a job file, tab-separated: `<evt file>`, weight blocks (Pi 64 and 48, Jetson 512
+and 448), `32`, `1`, `lru,lfu,first_candidate,arc`. Then, in `runtime/`:
 
 ```
 EVAL_MANIFEST=<job file> EVAL_OUT=<out.csv> cargo test --release --target x86_64-unknown-linux-gnu \

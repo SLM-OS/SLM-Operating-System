@@ -677,22 +677,23 @@ turns on the CPU path, sharing one pool:
   while a fault is a RAM copy** (1.2 to 1.7 ms): LRU evicts 17 to 21
   blocks/s, and an optimal policy would save 0.3 to 0.4 % of the run (3.8 %
   on the worst recorded trace). LFU and `first_candidate` do badly there: 63
-  to 88 % slower than without paging. From the Pi 5's SD card an optimal
-  policy would save 9.8 % against LRU, but about 5 % against the best shipped
-  policy (estimate).
+  to 88 % slower than without paging. A slower fill changes this: from the
+  Pi 5's SD card an optimal policy would save 9.8 %, and one Jetson trace
+  reaches 5 % at 1.7 ms per fault, near the 1.4 ms estimated for NVMe.
 - **If the pool is a little under the largest model, it matters:** 437 to
   693 evictions/s, 71 to 91 % slower, and an optimal policy would save 54 %
   (Jetson) to 71 % (Pi 5) of the run against the best policy run on the
   boards.
-- **The shipped `arc` gets most of that,** in offline replay; no board ran it
-  here. Against the best shipped policy an optimal one would save 11 to 17 %
-  of the run on each of ten traces (estimate).
-- **A simple rule gets part of the rest without learning:** evict the blocks
-  of idle models first, then the running model's most recently used ones. It
-  takes 88 to 90 % of the gain beyond `arc` on the Pi 5, but 7 to 29 % on four
-  of five Jetson traces; on the fifth it is worse than `arc` and
-  `first_candidate`. It is not implemented in SLM-OS. A learned policy has to
-  beat the shipped `arc` and such rules.
+- **The shipped `arc` would get much of that.** No board ran it; modelled
+  offline it is the best shipped simple policy on eight of ten traces in this
+  pool. Against the best one an optimal policy would save 15 % (Pi 5) and 11
+  to 32 % (Jetson, by trace) of the run.
+- **A simple rule gets most of the rest on the Pi 5 without learning:** evict
+  the blocks of idle models first, then the running model's most recently used
+  ones. In offline replay it takes 88 % of that gain on the Pi 5, but on the
+  Jetson it is worse than a shipped policy on two of five traces. It is not
+  implemented in SLM-OS. A learned policy has to beat the shipped `arc` and
+  such rules.
 - **A fault costs** 1.23 ms (Jetson) or 1.73 ms (Pi 5) from RAM, 671 ms from
   the Pi 5's SD card. On the Jetson the pager itself costs 17 to 18 % of
   request speed without any eviction.
