@@ -70,10 +70,9 @@ static MODEL: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0
 /// The records from here on are `slm`'s. Registry lock held.
 #[cfg(feature = "weight_pager")]
 pub fn set_model(slm: &crate::slm::registry::LoadedSlm) {
-    if armed() {
-        let slot = crate::slm::registry::slot_of(slm).map_or(0xFF, |(slot, _)| slot as u8);
-        MODEL.store(slot, Ordering::Relaxed);
-    }
+    // Also while not recording: it may start in the middle of this pass.
+    let slot = crate::slm::registry::slot_of(slm).map_or(0xFF, |(slot, _)| slot as u8);
+    MODEL.store(slot, Ordering::Relaxed);
 }
 
 #[cfg(feature = "weight_pager")]

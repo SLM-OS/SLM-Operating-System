@@ -396,6 +396,17 @@ fn the_trace_names_the_model_and_one_embedding_row() {
     assert!(paged.iter().any(|r| r.kind != KIND_WEIGHT && r.model == 1));
 }
 
+/// Recording that starts in the middle of a pass names that pass's model.
+#[test]
+fn a_trace_started_mid_pass_names_the_model() {
+    let _lab = Lab::new(&[TINY.to_vec(), qwen()]);
+    for slot in [1, 0] {
+        Chat::new(slot, 1).step(77).unwrap(); // not recorded
+        let recs = recorded(|| trace::record_weight("rest of the pass", 0, 1));
+        assert_eq!(recs.iter().map(|r| usize::from(r.model)).collect::<Vec<_>>(), [slot]);
+    }
+}
+
 // ---- pins, unload, reuse ---------------------------------------------------
 
 #[test]

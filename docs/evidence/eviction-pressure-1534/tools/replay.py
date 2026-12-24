@@ -7,9 +7,11 @@ Reads the weight accesses with scripts/slm-trace-to-evt.py and counts the faults
 empty pool of <blocks> 2 MB blocks: lru, lfu, arc and opt (Belady) with
 eviction-review-1's refsim.py, which shares no code with SLM-OS, and first_candidate
 (evict the lowest-numbered pool slot; a new block takes the lowest free one) here.
-With --board, compares lru and first_candidate with every arm of the same pool size:
+With --board, compares lru, lfu and first_candidate with every arm of the same pool size:
 its first pass runs the traced requests on an empty pool, so the counts must be equal.
-Exits 1 if one is not."""
+Exits 1 if one is not. lru and lfu are checked by independent code; first_candidate by the
+model in this file. The check covers the cutting into blocks, the counting and the policy;
+that the right bytes were read is shown by the text and by the pager's own comparison."""
 import importlib.util
 import json
 import os
@@ -73,7 +75,7 @@ def main():
         a = json.loads(line)
         policy = a['arm'].removesuffix('-sd').split('-', 1)[-1]
         # fit-lru on the Jetson and over-lru-sd run other requests.
-        if policy not in ('lru', 'first_candidate') or not a['arm'].startswith(('switch-', 'over-')) \
+        if policy not in ('lru', 'lfu', 'first_candidate') or not a['arm'].startswith(('switch-', 'over-')) \
                 or a['arm'] == 'over-lru-sd' or a['pool_mb'] // 2 not in got:
             continue
         f, want = a['first_pass'], got[a['pool_mb'] // 2][policy]

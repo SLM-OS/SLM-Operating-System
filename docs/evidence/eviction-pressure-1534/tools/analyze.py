@@ -46,6 +46,69 @@ def speed(reqs):
     return sum(r['tokens'] for r in reqs) / (sum(r['total_ms'] - r['ttft_ms'] for r in reqs) / 1000)
 
 
+def request_speed(reqs):
+    """Tokens per second of whole requests: includes the reloads before the first token."""
+    return sum(r['tokens'] for r in reqs) / (sum(r['total_ms'] for r in reqs) / 1000)
+
+
+def ttft(reqs):
+    return sum(r['ttft_ms'] for r in reqs) / len(reqs)
+
+
+def fault_cost(runs, sd):
+    """LOG.md, 10: slope of request time (ms) on its faults, one constant per request.
+    Needs the counters after every request (boots 3 on). Requests in which the pager
+    compared a block's first fill are left out. Returns (ms per fault, r^2, n)."""
+    groups = defaultdict(list)
+    for arm, by in runs.items():
+        if arm == 'resident' or arm.endswith('-sd') != sd:
+            continue
+        for r in by.values():
+            last = dict(faults=0, verified=0)
+            for q in r['requests']:
+                if 'pager' not in q:
+                    break
+                if q['pager']['verified'] == last['verified']:
+                    groups[q['req']].append((q['pager']['faults'] - last['faults'], q['total_ms']))
+                last = q['pager']
+    xy = []
+    for g in groups.values():
+        mx, my = (sum(v) / len(g) for v in zip(*g))
+        xy += [(x - mx, y - my) for x, y in g]
+    sxx, syy = sum(x * x for x, _ in xy), sum(y * y for _, y in xy)
+    if not sxx or not syy:
+        return None
+    sxy = sum(x * y for x, y in xy)
+    return sxy / sxx, sxy * sxy / sxx / syy, len(xy)
+
+
+def compare(runs):
+    """Request speed and TTFT against the same requests in `resident`."""
+    print('\n| Arm | n | request, tok/s | resident, same requests | change | differs | TTFT, ms '
+          '| resident | change | differs |\n|' + '---|' * 10)
+    for arm, by in runs.items():
+        if arm == 'resident':
+            continue
+        row, n = '', 0
+        for f in request_speed, ttft:
+            x, y = [], []
+            for c in sorted(set(by) & set(runs['resident'])):
+                want = {q['req'] for q in by[c]['requests']}
+                x.append(f(by[c]['requests']))
+                y.append(f([q for q in runs['resident'][c]['requests'] if q['req'] in want]))
+            if not x:
+                break
+            n, (mx, sx), (my, sy) = len(x), ms(x), ms(y)
+            row += (f'| {mx:.2f} ± {sx:.2f} | {my:.2f} ± {sy:.2f} | {100 * (mx / my - 1):+.1f} % '
+                    f'| {differs(x, y)} ')
+        print(f'| {arm} | {n} {row}|')
+    for sd in False, True:
+        c = fault_cost(runs, sd)
+        if c:
+            print(f'\nFull cost of a fault, {"SD" if sd else "RAM"} source: {c[0]:.3f} ms '
+                  f'(r^2 {c[1]:.4f}, {c[2]} requests)')
+
+
 def main():
     d = sys.argv[1]
     runs = defaultdict(dict)
@@ -56,7 +119,7 @@ def main():
                 sys.exit(f'{r["arm"]} cycle {r["cycle"]} is there twice')
             runs[r['arm']][r['cycle']] = r
     base = runs['resident']
-    print('| Arm | n | faults/s | evictions/s | evictions/token | ms per fault | TTFT, ms | decode, tok/s '
+    print('| Arm | n | faults/s | evictions/s | evictions/token | fill + decide, ms per fault | TTFT, ms | decode, tok/s '
           '| resident, same requests | differs | J/token | differs |')
     print('|' + '---|' * 12)
 
@@ -100,6 +163,7 @@ def main():
               f'| {cell("t", 0)} | {cell("v")} | {cell("v0")} '
               f'| {differs(cols["v"], cols["v0"]) if same and cols["v0"] else "-"} | {cell("j", 3)} '
               f'| {differs(cols["j"], cols["j0"]) if same and whole and cols["j"] and cols["j0"] else "-"} |')
+    compare(runs)
 
 
 if __name__ == '__main__':

@@ -250,7 +250,9 @@ impl LoadedSlm {
             return Some((info, &bytes[abs_start..abs_end]));
         }
         #[cfg(feature = "weight_pager")]
-        crate::slm::access_trace::set_model(self);
+        if crate::slm::access_trace::armed() {
+            crate::slm::access_trace::set_model(self);
+        }
         crate::slm::access_trace::record_weight(name, abs_start, size);
         Some((info, &bytes[abs_start..abs_end]))
     }

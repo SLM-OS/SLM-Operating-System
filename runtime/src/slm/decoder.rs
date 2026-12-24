@@ -813,7 +813,7 @@ fn forward_step_via_registry(
     })
     .unwrap_or(false);
     #[cfg(feature = "weight_pager")]
-    if !succeeded {
+    if !succeeded && crate::slm::pager::active() {
         // The output norm or the head failed: the caller feeds the token again.
         session.kv.len = pos;
     }
