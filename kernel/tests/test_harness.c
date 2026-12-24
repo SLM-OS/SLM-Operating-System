@@ -364,6 +364,8 @@ static int harness_run_suites(void)
     RUN_SUITE(test_suite_passwd);
     /* Dedicated wolfssl heap (wolf_heap.c) — alloc/free/realloc paths. */
     RUN_SUITE(test_suite_wolf_heap);
+    /* AES-GCM known answers through the hardened wolfCrypt (#1559). */
+    RUN_SUITE(test_suite_wolf_aes_gcm);
     /* /etc/sshd.conf parser (sshd_autostart.c). */
     RUN_SUITE(test_suite_sshd_autostart);
 #endif

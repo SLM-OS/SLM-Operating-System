@@ -7,7 +7,10 @@
  *     crypto-quality RNG (`kernel/include/rng.h`) via the
  *     `CUSTOM_RAND_GENERATE_SEED` macro in `user_settings.h`.
  *     wolfSSL's HASHDRBG draws from this; SLM-OS provides the
- *     entropy floor (RNDR / RDRAND / SHA-256-mixed jitter pool).
+ *     entropy: the SHA-256 jitter pool plus the firmware seeds
+ *     absorbed at boot (DTB rng-seed / kaslr-seed, EFI_RNG_PROTOCOL).
+ *     No platform that builds sshd has a CPU TRNG (RNDR / RDRAND);
+ *     docs/security.md "Seed sources" has the per-platform table.
  *
  *   - `XTIME` / monotonic seconds — wolfSSL uses `time_t` for
  *     certificate validity checks (we disable certs via `NO_CERTS`)
