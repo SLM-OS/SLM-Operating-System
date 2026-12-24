@@ -57,6 +57,21 @@ struct ssh_io_alloc {
 /* Vtable ops                                                        */
 /* ---------------------------------------------------------------- */
 
+/* After wolfSSH_stream_read() returned `rc` <= 0: true when there is only
+ * nothing to read yet, false when the session is over.
+ *
+ * Here the error is the place to look: the read clears it at the start and
+ * returns WS_FATAL_ERROR both for "no data yet" and for a lost connection. The
+ * exception is WS_BAD_ARGUMENT (no channel), returned before the clearing. */
+static bool read_can_continue(const struct ssh_io_ctx *c, int rc)
+{
+    if (rc == WS_BAD_ARGUMENT) return false;
+    int err = wolfSSH_get_error(c->ssh);
+    /* A reply that does not fit the send buffer: hopeless without a peer. */
+    if (err == WS_WANT_WRITE) return !*c->peer_closed;
+    return err == WS_WANT_READ;
+}
+
 static int io_read_buf(struct shell_io *io, char *dst, int max_len)
 {
     struct ssh_io_ctx *c = (struct ssh_io_ctx *)io->ctx;
@@ -77,8 +92,7 @@ static int io_read_buf(struct shell_io *io, char *dst, int max_len)
                                      (uint32_t)(max_len - wrote));
         if (rc > 0) return wrote + rc;
 
-        int err = wolfSSH_get_error(c->ssh);
-        if (err == WS_WANT_READ || err == WS_WANT_WRITE) {
+        if (read_can_continue(c, rc)) {
             if (wrote > 0) return wrote;
             sleep_ms(10);
             if (c->closed) return (wrote > 0) ? wrote : -1;
@@ -114,10 +128,39 @@ static int io_try_read_char(struct shell_io *io)
     if (rc == 1) return (int)(uint8_t)b;
     if (rc > 0)  return (int)(uint8_t)b;   /* defensive — shouldn't happen */
 
-    int err = wolfSSH_get_error(c->ssh);
-    if (err == WS_WANT_READ || err == WS_WANT_WRITE) return -1;
-    c->closed = true;
+    if (!read_can_continue(c, rc)) c->closed = true;
     return -1;
+}
+
+/* After wolfSSH_stream_send() returned `rc` <= 0: true when the send should be
+ * tried again, after a short sleep if there was nothing to do; false when the
+ * session is over.
+ *
+ * Decides on the return code. When the TCP connection is gone the send returns
+ * WS_SOCKET_ERROR_E but leaves ssh->error as it was, usually WS_WANT_READ from
+ * the last read: going by wolfSSH_get_error() alone, a writer retried for ever
+ * (#1695). */
+static bool write_can_continue(WOLFSSH *ssh, int rc)
+{
+    if (rc == WS_WINDOW_FULL || rc == WS_REKEYING) {
+        /* The client has to act first: widen the channel window, or finish
+         * the key exchange. Its message is handled only by a receive, and
+         * the session's one task is here, not in a read (#1814). Input that
+         * arrives meanwhile stays in the channel's buffer for the next read. */
+        rc = wolfSSH_worker(ssh, NULL);
+        if (rc == WS_SUCCESS || rc == WS_CHAN_RXD || rc == WS_REKEYING) {
+            return true;
+        }
+        /* A failed receive, unlike a failed send, always sets the error. */
+        if (rc == WS_FATAL_ERROR) {
+            rc = wolfSSH_get_error(ssh);
+        }
+    }
+    if (rc != WS_WANT_WRITE && rc != WS_WANT_READ) {
+        return false;
+    }
+    sleep_ms(5);
+    return true;
 }
 
 static void io_write(struct shell_io *io, const char *buf, size_t len)
@@ -135,24 +178,21 @@ static void io_write(struct shell_io *io, const char *buf, size_t len)
      * `tcp_write`, and `tcp_output` per call (potentially milliseconds),
      * which is well outside the kernel's IRQ-disable budget. */
     size_t off = 0;
-    while (off < len) {
+    while (off < len && !c->closed) {
+        /* Nobody is left to read this, and nothing would end a wait. */
+        if (*c->peer_closed) {
+            c->closed = true;
+            break;
+        }
         uint32_t chunk = (uint32_t)((len - off) < 1024u ? (len - off) : 1024u);
         int rc = wolfSSH_stream_send(c->ssh,
                                      (uint8_t *)(buf + off),
                                      chunk);
         if (rc > 0) {
             off += (size_t)rc;
-            continue;
+        } else if (!write_can_continue(c->ssh, rc)) {
+            c->closed = true;
         }
-        int err = wolfSSH_get_error(c->ssh);
-        if (err == WS_WANT_WRITE || err == WS_WANT_READ) {
-            /* wolf_io_send hit pcb->snd_buf == 0. Yield briefly. */
-            sleep_ms(5);
-            if (c->closed) return;
-            continue;
-        }
-        c->closed = true;
-        break;
     }
 }
 

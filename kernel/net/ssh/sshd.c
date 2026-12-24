@@ -994,6 +994,75 @@ void sshd_test_peer_gone(void *handle, bool reset)
     }
 }
 
+void sshd_test_session_close(void *handle, struct shell_io *io)
+{
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    WOLFSSH_CTX *ctx = c->ssh->ctx;
+    shell_io_ssh_destroy(io);
+    wolfSSH_free(c->ssh);
+    wolfSSH_CTX_free(ctx);
+    c->ssh = NULL;
+    c->pcb = NULL;
+}
+
+struct shell_io *sshd_test_session_open(void *handle, uint32_t window,
+                                        bool connected)
+{
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    static struct tcp_pcb full_pcb;     /* zeroed: tcp_sndbuf() is 0 */
+
+    WOLFSSH_CTX *ctx = wolfSSH_CTX_new(WOLFSSH_ENDPOINT_SERVER, NULL);
+    if (ctx == NULL) return NULL;
+    wolfSSH_SetIORecv(ctx, wolf_io_recv);
+    wolfSSH_SetIOSend(ctx, wolf_io_send);
+
+    WOLFSSH *ssh = wolfSSH_new(ctx);
+    WOLFSSH_CHANNEL *ch = (ssh == NULL) ? NULL :
+        ChannelNew(ssh, ID_CHANTYPE_SESSION, 1024u, 1024u);
+    if (ch == NULL) {
+        wolfSSH_free(ssh);
+        wolfSSH_CTX_free(ctx);
+        return NULL;
+    }
+    (void)ChannelUpdatePeer(ch, 0u, window, 32768u);
+    (void)ChannelAppend(ssh, ch);
+    wolfSSH_SetIOReadCtx(ssh,  c);
+    wolfSSH_SetIOWriteCtx(ssh, c);
+    ssh->acceptState = ACCEPT_CLIENT_SESSION_ESTABLISHED;
+    ssh->isKeying    = 0;
+    ssh->error       = WS_WANT_READ;
+
+    c->ssh = ssh;
+    c->pcb = connected ? &full_pcb : NULL;
+    struct shell_io *io = conn_io_create(c);
+    if (io == NULL) sshd_test_session_close(c, NULL);
+    return io;
+}
+
+void sshd_test_session_keying(void *handle, bool on)
+{
+    ((struct sshd_conn *)handle)->ssh->isKeying = on ? 1 : 0;
+}
+
+void sshd_test_session_adjust(void *handle, uint32_t add)
+{
+    /* RFC 4254 5.2 in a plain RFC 4253 packet: length 20, 10 bytes padding,
+     * the message, the server's channel, the bytes to add. */
+    uint8_t pkt[24] = { 0, 0, 0, 20, 10, MSGID_CHANNEL_WINDOW_ADJUST };
+    struct sshd_conn *c = (struct sshd_conn *)handle;
+    const uint32_t channel = c->ssh->channelList->channel;
+    for (uint32_t i = 0; i < 4u; i++) {
+        pkt[6u + i]  = (uint8_t)(channel >> (24u - 8u * i));
+        pkt[10u + i] = (uint8_t)(add >> (24u - 8u * i));
+    }
+    (void)ring_push(c, pkt, sizeof(pkt));
+}
+
+uint32_t sshd_test_session_window(void *handle)
+{
+    return ((struct sshd_conn *)handle)->ssh->channelList->peerWindowSz;
+}
+
 /* Defensive reset: drop the `in_use` flag on every slot. Tests call
  * this at their start so a prior test that longjmp'd out of Unity's
  * assertion path (leaking slots) doesn't cascade into "no slots

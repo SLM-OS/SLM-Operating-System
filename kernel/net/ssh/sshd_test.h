@@ -43,6 +43,20 @@ struct shell_io *sshd_test_io_create(void *handle);
 void     sshd_test_io_destroy(struct shell_io *io);
 void     sshd_test_peer_gone(void *handle, bool reset);
 
+/* A session on this slot with a real wolfSSH object and one open channel, on
+ * which the client takes `window` more bytes; no keys, so packets are plain.
+ * With `connected` the slot has a pcb whose send buffer is full, else none.
+ * The last wolfSSH error is WS_WANT_READ, as after a read that found nothing.
+ * NULL when out of memory; close with sshd_test_session_close(). The other
+ * calls: start or end a key exchange, push a client's WINDOW_ADJUST into the
+ * RX ring, and read what is left of the window (#1695, #1814). */
+struct shell_io *sshd_test_session_open(void *handle, uint32_t window,
+                                        bool connected);
+void     sshd_test_session_close(void *handle, struct shell_io *io);
+void     sshd_test_session_keying(void *handle, bool on);
+void     sshd_test_session_adjust(void *handle, uint32_t add);
+uint32_t sshd_test_session_window(void *handle);
+
 /* Wire an accepted pcb to a slot with the daemon's own callbacks, as
  * on_accept does, but with no wolfSSH object and no session task: the
  * test reads the stream itself (#1687). Call with the lwIP core lock

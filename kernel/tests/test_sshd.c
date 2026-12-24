@@ -21,11 +21,13 @@
 #include "sshd.h"
 #include "sshd_test.h"
 #include "passwd.h"
+#include "sched.h"
 #include "shell.h"
 #include "shell_internal.h"
 #include "shell_io.h"
 #include "shell_session.h"
 #include "task.h"
+#include "timer.h"
 #include "unity.h"
 
 #include <stdint.h>
@@ -99,6 +101,135 @@ static void test_session_io_closed_when_peer_gone(void)
         TEST_ASSERT_EQUAL_UINT(1, sent);
         TEST_ASSERT_FALSE_MESSAGE(after, reset ? "open after a reset (#1695)"
                                                : "open after a FIN (#1695)");
+    }
+}
+
+/* A session's writer in its own task, so that one that never returns fails
+ * the test instead of hanging it. */
+#define SW_LEN 2048u            /* two chunks of io_write() */
+
+static struct {
+    void            *slot;
+    struct shell_io *io;
+    volatile bool    done;
+} sw;
+
+static void sw_task(void *arg)
+{
+    (void)arg;
+    static const char text[SW_LEN];
+    sw.io->write(sw.io, text, sizeof(text));
+    sw.done = true;
+    task_exit();
+}
+
+static bool sw_done_within(uint32_t ms)
+{
+    for (uint32_t t = 0; t < ms && !sw.done; t += 10u) {
+        sleep_ms(10);
+    }
+    return sw.done;
+}
+
+static bool sw_start(uint32_t window, bool connected, bool keying)
+{
+    sshd_test_release_all_slots();
+    sw.done = false;
+    sw.slot = sshd_test_take_slot();
+    sw.io = (sw.slot == NULL) ? NULL :
+            sshd_test_session_open(sw.slot, window, connected);
+    if (sw.io == NULL) {
+        return false;
+    }
+    sshd_test_session_keying(sw.slot, keying);
+    struct task *t = task_create_with_priority("ssh_writer", sw_task, NULL,
+                                               TASK_PRIORITY_IDLE);
+    if (t == NULL) {
+        sshd_test_session_close(sw.slot, sw.io);
+        return false;
+    }
+    task_set_affinity(t, 0);    /* as a session task */
+    scheduler_add_task(t);
+    return true;
+}
+
+/* Ends a writer that is still waiting, then frees the session; when the
+ * writer can't be ended, leaves the session to it. */
+static void sw_finish(void)
+{
+    sw.io->close(sw.io);
+    if (sw_done_within(2000u)) {
+        sshd_test_session_close(sw.slot, sw.io);
+        sshd_test_release_slot(sw.slot);
+    }
+}
+
+/* #1695: with the connection gone a send fails, but the last wolfSSH error is
+ * still the "nothing to read" of the last read. The writer took that for a
+ * full send buffer and tried again for ever. */
+static void test_session_write_ends_when_send_fails(void)
+{
+    TEST_ASSERT_TRUE(sw_start(1u << 20, false, false));
+    const bool ended = sw_done_within(2000u);
+    const bool open = sw.io->is_open(sw.io);
+    sw_finish();
+    TEST_ASSERT_TRUE_MESSAGE(ended, "still writing to a lost connection (#1695)");
+    TEST_ASSERT_FALSE(open);
+}
+
+/* What a writer can wait for, and what ends each wait. */
+static const struct {
+    const char *name;
+    uint32_t    window;
+    bool        keying;
+} sw_waits[] = {
+    { "send buffer full",    1u << 20, false },
+    { "channel window full", 0u,       false },
+    { "key exchange",        1u << 20, true  },
+};
+#define SW_WAITS (sizeof(sw_waits) / sizeof(sw_waits[0]))
+
+/* #1695: whatever the writer waits for, a client that goes away ends it. */
+static void test_session_write_ends_when_peer_gone(void)
+{
+    for (size_t i = 0; i < SW_WAITS; i++) {
+        TEST_ASSERT_TRUE(sw_start(sw_waits[i].window, true, sw_waits[i].keying));
+        const bool early = sw_done_within(200u);
+        sshd_test_peer_gone(sw.slot, false);
+        const bool ended = sw_done_within(2000u);
+        sw_finish();
+        TEST_ASSERT_FALSE_MESSAGE(early, sw_waits[i].name);
+        TEST_ASSERT_TRUE_MESSAGE(ended, sw_waits[i].name);
+    }
+}
+
+/* #1814: a client that is there but does not read, or that renews the keys,
+ * keeps its session, and the output goes on when it does its part: a chunk
+ * that wolfSSH takes counts against the window. */
+static void test_session_write_waits_for_live_client(void)
+{
+    for (size_t i = 0; i < SW_WAITS; i++) {
+        TEST_ASSERT_TRUE(sw_start(sw_waits[i].window, true, sw_waits[i].keying));
+        const bool early = sw_done_within(200u);
+        const bool open = sw.io->is_open(sw.io);
+        uint32_t window = sw_waits[i].window;
+        if (window == 0u) {
+            window = 5000u;
+            sshd_test_session_adjust(sw.slot, window);
+        }
+        sshd_test_session_keying(sw.slot, false);
+        /* The send buffer stays full, so one chunk goes: wolfSSH holds it. */
+        for (uint32_t t = 0; t < 2000u &&
+             sshd_test_session_window(sw.slot) != window - 1024u; t += 10u) {
+            sleep_ms(10);
+        }
+        const uint32_t after = sshd_test_session_window(sw.slot);
+        const bool still_open = sw.io->is_open(sw.io);
+        sw_finish();
+        TEST_ASSERT_FALSE_MESSAGE(early, sw_waits[i].name);
+        TEST_ASSERT_TRUE_MESSAGE(open, sw_waits[i].name);
+        TEST_ASSERT_TRUE_MESSAGE(after == window - 1024u, sw_waits[i].name);
+        TEST_ASSERT_TRUE_MESSAGE(still_open, sw_waits[i].name);
     }
 }
 
@@ -368,6 +499,9 @@ int test_suite_sshd(void)
     RUN_TEST(test_initial_stats_are_stopped);
     RUN_TEST(test_get_stats_tolerates_null);
     RUN_TEST(test_session_io_closed_when_peer_gone);
+    RUN_TEST(test_session_write_ends_when_send_fails);
+    RUN_TEST(test_session_write_ends_when_peer_gone);
+    RUN_TEST(test_session_write_waits_for_live_client);
     RUN_TEST(test_ring_push_pop_roundtrip);
     RUN_TEST(test_ring_push_to_full_caps_at_capacity);
     RUN_TEST(test_ring_partial_push_returns_pushed_count);
