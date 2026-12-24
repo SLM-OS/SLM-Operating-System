@@ -1,0 +1,10 @@
+##### 2026-12-24T07:54:12.199Z uptime
+Uptime: 0:38:23
+slmos> 
+##### 2026-12-24T07:54:12.272Z thermal
+SoC temperature: 40.0 C
+ARM clock:       1500.0 MHz set, 1500.0 MHz measured, firmware maximum 2400.0 MHz
+Throttling:      0x0 (now: none; since boot: none)
+SLM clock boost: off, 0 prompt(s)
+                 raises=412 restores=412 killed prompts=0 failed raises=0 failed restores=0
+slmos> 

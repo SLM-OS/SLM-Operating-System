@@ -1,0 +1,49 @@
+cd1 sha ae8957ea9 ['heat:600', 'idle:300', '4', 'e3:80', 'e4:80', 'e3:80', 'e4:80', 'e3:80', 'e4:80', 'e3:80', 'e4:80', 'e3:80', 'e4:80', 'e2:80', 'e1:80', 'idle:80'] uptime Uptime: 0:00:07
+load ok 43.5 s
+  probe idle: n=33 uptime median 9.6 max 12.6 ms; ping median 8.4 max 8.69 ms, lost 0; failed=None
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  {'step': 'heat', 'threads': 4, 'since': '2026-12-24T07:16:48.482Z', 'until': '2026-12-24T07:26:52.218Z', 'seconds': 603.736, 'prompts': 155, 'tokens': 39680} decode 80.568-87.374 mean 85.587
+  after: 64.7 C
+  {'step': 'idle', 'threads': 0, 'since': '2026-12-24T07:26:52.318Z', 'until': '2026-12-24T07:31:52.318Z'}
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  probe 4: n=30 uptime median 14.9 max 22.9 ms; ping median 5.73 max 18.6 ms, lost 0; failed=None
+  4: not counted 87.328; [86.075, 83.297, 83.286] mean 84.219; ttft [707, 818, 818]; 47.1-50.4 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  {'step': 'e3', 'threads': 3, 'since': '2026-12-24T07:32:12.121Z', 'until': '2026-12-24T07:33:33.699Z', 'seconds': 81.578, 'prompts': 21, 'tokens': 5376} decode 77.652-85.722 mean 83.566
+  after: 57.6 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  {'step': 'e4', 'threads': 4, 'since': '2026-12-24T07:33:37.607Z', 'until': '2026-12-24T07:35:01.123Z', 'seconds': 83.516, 'prompts': 22, 'tokens': 5632} decode 80.521-86.18 mean 85.757
+  after: 63.1 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  {'step': 'e3', 'threads': 3, 'since': '2026-12-24T07:35:05.202Z', 'until': '2026-12-24T07:36:25.375Z', 'seconds': 80.173, 'prompts': 21, 'tokens': 5376} decode 77.652-85.722 mean 84.354
+  after: 63.6 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  {'step': 'e4', 'threads': 4, 'since': '2026-12-24T07:36:29.478Z', 'until': '2026-12-24T07:37:51.707Z', 'seconds': 82.23, 'prompts': 22, 'tokens': 5632} decode 80.521-86.242 mean 85.959
+  after: 65.8 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  {'step': 'e3', 'threads': 3, 'since': '2026-12-24T07:37:55.685Z', 'until': '2026-12-24T07:39:15.822Z', 'seconds': 80.136, 'prompts': 21, 'tokens': 5376} decode 77.652-85.726 mean 84.666
+  after: 64.7 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  {'step': 'e4', 'threads': 4, 'since': '2026-12-24T07:39:19.914Z', 'until': '2026-12-24T07:40:40.443Z', 'seconds': 80.528, 'prompts': 21, 'tokens': 5376} decode 75.594-86.242 mean 85.299
+  after: 66.4 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  {'step': 'e3', 'threads': 3, 'since': '2026-12-24T07:40:44.515Z', 'until': '2026-12-24T07:42:04.674Z', 'seconds': 80.159, 'prompts': 21, 'tokens': 5376} decode 77.652-85.726 mean 84.754
+  after: 64.2 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  {'step': 'e4', 'threads': 4, 'since': '2026-12-24T07:42:08.624Z', 'until': '2026-12-24T07:43:28.784Z', 'seconds': 80.16, 'prompts': 21, 'tokens': 5376} decode 75.594-86.242 mean 85.088
+  after: 67.5 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=3 sampler=greedy ctx=4096 seed=1
+  {'step': 'e3', 'threads': 3, 'since': '2026-12-24T07:43:32.954Z', 'until': '2026-12-24T07:44:54.643Z', 'seconds': 81.689, 'prompts': 21, 'tokens': 5376} decode 77.614-85.726 mean 84.485
+  after: 64.2 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=4 sampler=greedy ctx=4096 seed=1
+  {'step': 'e4', 'threads': 4, 'since': '2026-12-24T07:44:58.577Z', 'until': '2026-12-24T07:46:19.203Z', 'seconds': 80.627, 'prompts': 21, 'tokens': 5376} decode 75.594-86.242 mean 84.876
+  after: 66.4 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=2 sampler=greedy ctx=4096 seed=1
+  {'step': 'e2', 'threads': 2, 'since': '2026-12-24T07:46:24.295Z', 'until': '2026-12-24T07:47:44.930Z', 'seconds': 80.635, 'prompts': 17, 'tokens': 4352} decode 64.651-68.188 mean 67.957
+  after: 60.9 C
+[slm] session=0 backend=CPU(--gpu cpu) threads=1 sampler=greedy ctx=4096 seed=1
+  {'step': 'e1', 'threads': 1, 'since': '2026-12-24T07:47:52.510Z', 'until': '2026-12-24T07:49:12.805Z', 'seconds': 80.295, 'prompts': 11, 'tokens': 2816} decode 42.418-43.928 mean 43.651
+  after: 53.7 C
+  {'step': 'idle', 'threads': 0, 'since': '2026-12-24T07:49:12.912Z', 'until': '2026-12-24T07:50:32.912Z'}
+temperatures 33.4 - 68.0 words {'0x0 (now: none; since boot: none)'}
+DONE
