@@ -66,14 +66,18 @@ def sides(w, a, b):
         if x.flooded: none.append(f'{x.name}: too many delays to count them')
     spread = max(x.start for x in a + b) - min(x.start for x in a + b)
     if spread > 3: none.append(f'median temperatures differ by {spread:.1f} C')
-    share = []
+    share, late = [], {'first token': [], 'decode': []}
     for n, s in (('A', a), ('B', b)):
-        k, m = sum(sum(x.late) for x in s), sum(len(x.late) for x in s)
+        m = sum(len(x.late) for x in s)
+        k, f, d = (sum(sum(l) for l in ls) for ls in ([x.late for x in s], [x.late_ft for x in s], [x.late_dec for x in s]))
         share.append(k / m)
-        print(f'{n}: {k} of {m} counted requests delayed (first token {sum(sum(x.late_ft) for x in s)}, decode {sum(sum(x.late_dec) for x in s)})')
-        if k / m > 0.6: none.append(f'{n}: more than 60 % delayed')
+        print(f'{n}: {k} of {m} counted requests delayed (first token {f}, decode {d})')
+        for what, c in (('first token', f), ('decode', d)):
+            late[what].append(c / m)
+            if c / m > 0.6: none.append(f'{what}: {n} has more than 60 % delayed')
+    # the delays a PR causes: either figure late, so none can hide in the split
     if share[1] - share[0] >= 0.25: lead.append('B has at least 6 in 24 more delayed requests than A')
-    use = max(share) > 0.25
+    use = {what: max(v) > 0.25 for what, v in late.items()}
     miss = {}
     for q in (False, True):
         for what, f, better, limit in (('first token', (low if q else median), -1, 1.0), ('decode', (high if q else median), 1, 0.5)):
@@ -83,15 +87,15 @@ def sides(w, a, b):
             miss[q, what] = -better * d > limit
             all_worse = max(better * f(v(x)) for x in b) < min(better * f(v(x)) for x in a)
             print(f'{"quartile" if q else "median  "} {what}: A {fa:.3f}, B {fb:.3f}, {d:+.2f} % -> ' + (f'MISSED, every B boot worse: {all_worse}' if miss[q, what] else 'met'))
-    print('the bars are applied to the', 'quartiles (a side has more than a quarter delayed)' if use else 'medians')
-    for what in ('first token', 'decode'):
-        if use and miss[False, what] and not miss[True, what]:
+    for what in use:
+        print(f'{what}: the bar is applied to the', 'quartile (a side has more than a quarter delayed)' if use[what] else 'median')
+        if use[what] and miss[False, what] and not miss[True, what]:
             print(f'NOTE for the PR text: the median {what} misses the bar that the quartile meets')
     for s in none: print('NO VERDICT:', s)
     for s in lead: print('TELL THE LEAD before any verdict:', s)
     if none: return 2
     if lead: return 3
-    missed = miss[use, 'first token'] or miss[use, 'decode']
+    missed = any(miss[use[what], what] for what in use)
     print('BAR MISSED' if missed else 'bars met')
     return 4 if missed else 0
 

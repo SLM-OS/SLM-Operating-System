@@ -116,7 +116,8 @@ default, and `--threads 1` alone would leave that path untested on these images.
 `tools/pi5_boot.sh` runs the steps and stops at a wrong uptime, sha, file size or throttle word;
 `tools/pi5_check.py` then compares the texts and prints the figures the rules here need, and with
 `--sides` applies the rules between the boots and the bars. Both were tried on the host, against a
-stand-in for the board's shell and on made-up boots, not on a board. A boot that
+stand-in for the board's shell and on made-up boots (`tools/pi5_check_test.py`, which reruns those
+cases), not on a board. A boot that
 shows under-voltage or throttling is void; the run stops there and the lead is told.
 
 ## Bars
@@ -137,24 +138,24 @@ the median, which is itself a delayed value once half the requests are delayed).
 of delayed requests is reported per boot and per side. Agreed with the lead on 2026-12-24,
 before any run:
 
-- **More than a quarter of either side's 24 requests delayed:** the bars are applied to the
-  quartile on the undelayed side (lower for the first token, upper for decode) over all 24
-  requests of each side, instead of the median. The medians are still reported. If they miss
-  a bar that the quartiles meet, the PR text says so.
-- **More than 60 % of either side's requests delayed:** no verdict, because the quartile is too
-  close to the delayed values. The same if a boot's own lower quartile is more than 50 ms above
-  its fastest request, because its delays then can't be counted.
+- The first two rules below look at each figure by itself: late first tokens for the first-token
+  bar, late decodes for the decode bar.
+- **More than a quarter of either side's 24 requests late in a figure:** that figure's bar is
+  applied to the quartile on the undelayed side (lower for the first token, upper for decode)
+  over all 24 requests of each side, instead of the median. The median is still reported. If
+  it misses a bar that the quartile meets, the PR text says so.
+- **More than 60 % of either side's requests late in a figure:** no verdict on that figure,
+  because the quartile is too close to the delayed values. The other figure is still reported.
+- **A boot's own lower quartile, of either figure, more than 50 ms above its fastest request:**
+  no verdict at all, because its delays then can't be counted.
 - **B has at least 6 more delayed requests of 24 than A** (9 of 36 with three boots a side): this
-  is a finding about the PR, and the lead is told before any verdict.
+  is a finding about the PR, and the lead is told before any verdict. A request late in either
+  figure counts here; the two separate counts of each side are given beside it.
 
-Added while writing the checker, not part of that agreement: the test of a boot's own lower
-quartile, the 9 of 36, and the upper-quartile comparison under "Temperature rule". Each can only
-hold back a verdict, never give one.
-
-The reason for these rules is the same evidence of #1170 as above: 14 of its 32 one-thread requests had a first
-token about 100 ms (7 to 8 %) late, so a median can land on a delayed value by chance. With
-decode delays counted too it was 18 of 32 (56 %), close to the 60 % limit; those
-requests were up to twice as long as the ones here.
+The reason for these rules is the same evidence of #1170 as above. Of its 32 one-thread requests, 14
+had a first token about 100 ms (7 to 8 %) late, so a median can land on a delayed value by
+chance; 8 had a late decode. Together that is 18 (56 %), so one 60 % limit for both figures
+would often have blocked a verdict. Those requests were up to twice as long as the ones here.
 
 **What counts as a regression.** 0.5 % is half of the smallest reported heat step, so a
 step on one side only would miss the decode bar. A missed bar is therefore not yet blamed on the code:
@@ -167,3 +168,9 @@ step on one side only would miss the decode bar. A missed bar is therefore not y
    **unclear**: reported as a bar not met, with the numbers, and not as a pass.
 
 At most one extra pair is run in all, so at most seven boots.
+
+**The rules are frozen (2026-12-24, agreed with the lead).** Nothing changes before the check boot.
+If the check boot shows that a rule can't work, the run stops and the lead is told before the
+first measured boot; the number of warm-up requests is the only thing it may change by itself.
+After the first measured boot nothing changes: a rule that fails then means "no verdict", and is
+reported as that.
