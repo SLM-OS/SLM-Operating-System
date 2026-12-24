@@ -133,6 +133,36 @@ put idle time between them, into the energy window. Therefore:
 - A boot of either side starts only after the lab host's gateway has answered in under
   40 ms on average for a minute.
 
+## Added on 2026-12-24 at 08:00, after the Linux boots and before any SLM-OS run
+
+Decided by the lead, with the Linux figures known.
+
+**The over-current counter on the SLM-OS side.** SLM-OS cannot read the `oc3` event
+count without new image code (read from the sources, not tried on the board):
+
+- The BPMP firmware has a call that returns the count per alarm (`MRQ_OC_STATUS`, 84, in
+  Linux's `bpmp-abi.h`, marked for Tegra234). SLM-OS talks to the BPMP, but nothing in
+  its kernel sends this call, and no shell command sends a call by number.
+- The shell's `peek` reads physical addresses. The TRM gives only the address range of
+  the block (`SOC_THERM`, `0x0d280000`), no registers, and the device tree copy at hand
+  has none either. Where the count is, and whether the processor may read it, is
+  unknown, and a refused read can crash the board. So it is not used.
+
+Therefore no SLM-OS boot is void for this counter. **This is a difference between the
+sides**: on Linux three complete boots were replaced for it (2, 8 and 10), on SLM-OS such
+an event would go unseen. The write-up states it.
+
+**Claims.** A claim, for or against SLM-OS, is made only if it holds both with the void
+Linux boots left out (1, 3, 4, 5, 12) and with them counted (1, 2, 3, 4, 5, 8, 10, 12;
+boot 6 did not finish). Where the two sets disagree the result is "not claimed". Both
+sets are published. If the control boot leads to four more Linux boots, the same holds
+for the new set and its void boots.
+
+**One figure the limit does not resolve.** Ollama's first token with Llama at 512 tokens
+moves more from boot to boot than the 1.5 % limit: 208.3 to 228.9 ms over the eight
+complete boots here (median of the five counted ones 214.9), 208.7 to 212.8 ms in the
+published five. Wherever this figure is quoted, its range between boots stands beside it.
+
 ## Not touched meanwhile
 
 During a boot's measured windows nobody else sends commands to the board and this

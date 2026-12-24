@@ -38,4 +38,6 @@ in the same session (`METHOD.md`).
 
 ## Afterwards
 
-`baseline_tables.py slmos/raw`, `tools/final_tables.py result`, scrub, commit.
+`baseline_tables.py slmos/raw`, then `tools/final_tables.py result` twice: on `linux/`,
+and on a copy of it without `void-boots.txt`, so that the void boots count. Only what
+both runs claim is claimed (`METHOD.md`, addition of 08:00). Scrub, commit.

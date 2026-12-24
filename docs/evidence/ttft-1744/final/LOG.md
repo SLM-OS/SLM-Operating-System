@@ -104,6 +104,11 @@ llama.cpp/Llama idle-post (87.7 %), boot 4 Ollama/Llama decode (86.8 %). Boot 3 
 The host's network is not in the speed figures: the client runs on the board and talks
 to the servers over 127.0.0.1.
 
+**How two files were edited.** For commit `a6d5cfb39` this log and
+`tools/final_tables.py` were changed with shell writes, not with the Edit tool as the
+project asks for tracked files. The content is as intended; later changes to tracked
+files use the Edit tool.
+
 ## Result of the Linux side
 
 `linux/compare.txt` has every figure beside the published one. 27 of 28 are within the
