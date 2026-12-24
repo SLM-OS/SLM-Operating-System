@@ -1,0 +1,80 @@
+===== 2026-12-24T09:45:43Z cmd: slm stats 0
+slm stats 0
+session 0  prompts=1  tokens_in=64  tokens_out=128
+  ttft     : 1443 ms
+  prefill  : 64 tokens, 1439 ms, 44.4 tok/s
+  decode   : 128 tokens, 2970 ms total, 42.7 tok/s
+  stop     : max
+  kv_used  : 191 / 2048
+  peak mem : 145 MB (weights + KV + GPU arena)
+  ops/token: tier-1 0, tier-2 0, CPU 453
+  oov      : 0 text pieces; sampler retries: n/a (the sampler never retries)
+  backend=CPU(--gpu cpu)
+  threads  : 1
+slmos> 
+===== end (444 B, 0.0 s, prompt)
+===== 2026-12-24T09:45:43Z cmd: cpu
+cpu
+CPU Status:
+
+  Platform:    Raspberry Pi 5
+  CPUs:        4 online / 4 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0xa21680 val[0]=0x4ab4
+    0     19124  13106767  15367094        43690
+    1     19162     38326       2        62854
+    2     19162     38324       0        62853
+    3     19162     38325       2        62853
+  timer_handler_count: 59714
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0  10838377         0         0  32514030         0
+    1     38325         0         0    112829         0
+    2     38324         0         0     91786         0
+    3     38325         1         0     98032         0
+  CPU 0 TTBR0: 0x9ef000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+
+  UART RX:     polling (irq_count=0)
+  GIC pend:    0  MIP status: 0x0  RP1 INTSTAT: 0x40
+  PL011 RIS:   0x2a0  MIS: 0x0
+  MSIX_CFG[25]:0x9
+  MSI-X cap:   0x803c0011 (Enable=1 FuncMask=0)
+  MSIX tbl[25]:addr=0xff_fffff000 data=0x19 ctrl=0x0
+  GIC IRQ 185: target=0x1 pri=0x40 active=0 enabled=1
+  GICC: CTLR=0x21 PMR=0xf0 BPR=0x3 RPR=0xff HPPIR=1023 AHPPIR=0
+  GICD: CTLR=0x1 IGROUPR[5] bit 25=0
+  IGROUPR[0]=0x00000000
+  IGROUPR[1]=0x00000000
+  IGROUPR[2]=0x00000000
+  IGROUPR[3]=0x00000000
+  IGROUPR[4]=0x00000000
+  IGROUPR[5]=0x00000000
+  IGROUPR[6]=0x00000000
+  IGROUPR[7]=0x00000000
+  IGROUPR[8]=0x00000000
+  IGROUPR[9]=0x00000000
+  IRQ64 pri=0x40    IRQ128 pri=0x40    IRQ185 pri=0x40    IRQ192 pri=0x40    IRQ224 pri=0x40    IRQ256 pri=0x40    IRQ261 pri=0x40    IRQ30 pri=0x0
+  BAR3: ff_fffff01c remap=10_00130001
+
+slmos> 
+===== end (2061 B, 0.1 s, prompt)
+===== 2026-12-24T09:45:43Z cmd: mboxclk 3
+mboxclk 3
+  clk  3 state=0x00000001 cfg=0x59682f00 meas=0x59687b00
+slmos> 
+===== end (76 B, 0.1 s, prompt)
