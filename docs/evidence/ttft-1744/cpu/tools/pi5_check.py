@@ -119,7 +119,8 @@ same = lambda a, b: a[0] == b[0] and a[3:] == b[3:]
 ok(all(same(q, ref[0]) for q in req + ref), f'{len(req)} texts and token counts equal the reference ({ref[0][3]} tokens)')
 d = read(N, 'default.txt')
 two = requests(d)
-ok(' threads=2 ' in d and len(two) == 1 and two[0] is not None and same(two[0], ref[0]), 'default thread count is 2, its text and token count equal the reference')
+k = read(N, 'threads.txt').strip()  # main's default, written by pi5_boot.sh
+ok(k and f' threads={k} ' in d and len(two) == 1 and two[0] is not None and same(two[0], ref[0]), f'default thread count is {k}, its text and token count equal the reference')
 print(' n  start C  first token ms  tok/s')
 for i, q in enumerate(req):
     print(f'{i + 1:2}  {temp[i]:7.1f}  {q[1]:14}  {q[2]:.3f}' + ('' if i >= W else '  warm-up') + ('  delayed' if i >= W and boot.late[i - W] else ''))

@@ -23,6 +23,9 @@ and #1170 sessions, not checked here:
 - On plain main, after 5 to 8 requests, decode gets 1 to 1.4 % slower in one step, at about
   45 to 48 C, with the clock measured at 2400 MHz and throttle word 0x0. It recovers after
   some minutes of cooling (below about 40 C) and comes back when warm.
+- In a 40-minute run of the #1170 session at four threads (#1837), decode slowed once, by about 1.4 %,
+  31 s into continuous prompts at 48 to 49 C, with no second step up to 68 C. After five
+  minutes of idle only the first request was fast again. So the 30 requests run without pauses.
 - A slow firmware reply (#1732) adds about 0.1 s to single requests, the first token included.
 - The model is on pi-5-1's card, as `/mnt/files/smol.gguf` inside `slmstore/files.lfs`. The
   network upload has failed on that board before.
@@ -48,7 +51,10 @@ and #1170 sessions, not checked here:
   size the run stops and the lead is told. This run does not write the file. The
   upload (`tools/pi5_upload.py`) is not used unless the lead agrees again.
 - **Card, board off, before the first write:** `sdwire_info`, then `sdwire_hash` of
-  `kernel_2712.img` and `slmstore/files.lfs`. The kernel found there is kept under a name of
+  `kernel_2712.img` and `slmstore/files.lfs`. The #1170 session reports leaving
+  `c0912d04...` (its own image, three threads by default) and `f17d7d46...`; the full hashes are in the
+  custody block's last fingerprint. If one differs, the run stops before any write and the
+  lead is told. The kernel found there is kept under a name of
   this run's own and put back at the end, with its hash checked; if it can't be kept, the run
   stops before any write. `kernel_2712.img.prev` and `slmstore/files-orig-1633.lfs` are the
   board's originals and stay untouched. `files.lfs` is only hashed through labctl, never
@@ -96,7 +102,7 @@ doesn't fit, the result is "no result".
 
 ## Every boot
 
-One thread, set with `--threads 1` on both sides, because main's default on the Pi 5 is 2. One
+One thread, set with `--threads 1` on both sides, because main's default on the Pi 5 is more than one. One
 thread because two gave a wider spread in `docs/results.md` (66.15 ± 1.59 tok/s against
 44.25 ± 0.31, from before the supply swap).
 
@@ -108,10 +114,13 @@ thread because two gave a wider spread in `docs/results.md` (66.15 ± 1.59 tok/s
 | 4 | `slm launch 0 --ctx 2048 --sampler greedy --seed 1 --gpu cpu --threads 1` | CPU, one thread |
 | 5 | 30 times: `slm reset 0`, `thermal`, the 64-token prompt with `--raw --max 128` | see below |
 | 6 | `thermal`, `slm stats 0`, `cpu`, `mboxclk 3` | not throttled |
-| 7 | `slm close 0`, the launch of step 4 without `--threads`, the same prompt once, `thermal` | `threads=2`; the text and token count of step 5 |
+| 7 | `slm close 0`, the launch of step 4 without `--threads`, the same prompt once, `thermal` | main's default thread count; the text and token count of step 5 |
 
-Step 7 is a check of correctness only, with no speed bar: two threads is what a user gets by
-default, and `--threads 1` alone would leave that path untested on these images.
+Step 7 is a check of correctness only, with no speed bar: several threads is what a user gets by
+default, and `--threads 1` alone would leave that path untested on these images. The expected
+count is main's `SLM_DEFAULT_THREADS` for the Pi 5, read by `tools/pi5_boot.sh` from the main
+commit image A is built from, and written to `LOG.md` before the check boot. It was 2 on
+2026-12-24; a PR of the #1170 session changes it to 3. Step 4 stays at one thread either way.
 
 `tools/pi5_boot.sh` runs the steps and stops at a wrong uptime, sha, file size or throttle word;
 `tools/pi5_check.py` then compares the texts and prints the figures the rules here need, and with
