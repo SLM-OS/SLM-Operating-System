@@ -28,7 +28,7 @@ evidence.
 - 04:10-05:38, boot 5 (llama.cpp first): complete after repeats. From about 04:15 to
   05:21 the lab host's Wi-Fi link was slow (its gateway answered in 0.2 to 7 s;
   normally 3 to 6 ms), and labctl's power readings, which travel over it, had gaps.
-  Eight of the twelve windows had less than 90 % coverage. All eight were repeated on
+  Nine of the twelve windows had less than 90 % coverage. All nine were repeated on
   the same boot from 05:22 on, after a minute with the gateway under 40 ms; the repeats
   have 95 % or more. The speed series are not touched by the link: the client runs on
   the board. What loaded the link was not established. Two rules were added to
@@ -63,3 +63,23 @@ evidence.
   boot is run to avoid it, because repeating until it stays at 0 would select boots.
   The lead then decides, and the figures are shown with and without the void boots. They
   are shown both ways in any case.
+- 07:15-07:51, boot 12 (Ollama first): complete, all counters 0, all windows covered,
+  the extra power still there (idle 10.3 to 10.5 W). The five counted boots are 1, 3, 4,
+  5 and 12. The board was left off, SD Linux at 25W, boot order unchanged.
+
+## Result of the Linux side
+
+`linux/compare.txt` has every figure beside the published one. 27 of 28 are within the
+limits: first tokens within 0.35 %, decode within 0.10 %, energy 0.29 to 0.48 % higher.
+One is beyond: Ollama, Llama, 512 tokens, first token 214.9 ms against 210.9 (+1.87 %,
+limit 1.5 %). Its single requests lie between 207 and 237 ms in both sets, so a median
+of five requests moves by up to 20 ms from boot to boot (208.3, 214.9, 228.9, 208.4 and
+228.1 ms). A 1.5 % limit does not resolve this figure.
+
+`linux/compare-with-void.txt` has the same with boots 2, 8 and 10 counted too: 0 of 28
+beyond, energy 0.37 to 0.56 % higher.
+
+Of the counted boots only boot 12 was measured after the rise in power, so the median
+energies are those of the earlier level. If the rise lasts, the control boot's energies
+come out about 1 % above these medians, at the limit, and four more Linux boots are
+likely to be needed in the SLM-OS session.
