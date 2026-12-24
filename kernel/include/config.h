@@ -222,11 +222,11 @@ _Static_assert(RUST_HEAP_MB <= 4096u, "RUST_HEAP_MB cannot exceed 4096 (4 GiB sa
 
 /* CPUs an SLM forward step runs on when `--threads` is not given (#1170,
  * cpu_par.h). The runtime reads it through slm_default_threads().
- * Pi 5: 3, measured on pi-5-1 with a 27 W supply
- * (docs/evidence/cpu-par-1170/pi-5-1-27w/). 4 threads decode 0.5 % faster but
- * use 5.5 % more energy per token and leave no CPU free. On a 15 W supply the
- * same board reported under-voltage and throttling (0x50005) with 3 and 4
- * threads at 2.4 GHz: use a 27 W supply, or `--threads 2`.
+ * Pi 5: 3, measured on pi-5-1 with a 27 W supply and SmolLM2-135M
+ * (docs/evidence/cpu-par-1170/pi-5-1-27w/). There 4 threads decode 0.5 %
+ * faster but use about 5 % more energy per token and leave no CPU free. On a
+ * 15 W supply the same board reported under-voltage and throttling (0x50005)
+ * with 3 and 4 threads at 2.4 GHz: use a 27 W supply, or `--threads 2`.
  * Jetson and x86-64 hardware stay at 1 until they are measured. An explicit
  * `--threads K` works everywhere. QEMU uses 4 so that the test suite runs the
  * threaded path. scripts/check-slm-default-threads.sh holds the expected

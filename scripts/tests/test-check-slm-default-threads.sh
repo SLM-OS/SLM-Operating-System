@@ -1,7 +1,8 @@
 #!/bin/bash
 # Self-test for scripts/check-slm-default-threads.sh (#1170): the real
-# config.h passes; a copy with the Pi 5 value of 2, a Jetson value of 4 or no
-# macro fails and names the platform; a missing compiler or file exits 2.
+# config.h passes; a copy with a Pi 5 value of 2 or 4, a QEMU value of 1, a
+# Jetson value of 4 or no macro fails and names the platform; a missing
+# compiler or file exits 2.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 chk="$here/scripts/check-slm-default-threads.sh"
@@ -28,6 +29,10 @@ mutant() {
 
 mutant pi5-2 's/^\(#define SLM_DEFAULT_THREADS  *\)3u$/\12u/' \
     "FAIL: RASPI5 has SLM_DEFAULT_THREADS 2u, expected 3u"
+mutant pi5-4 's/^\(#define SLM_DEFAULT_THREADS  *\)3u$/\14u/' \
+    "FAIL: RASPI5 has SLM_DEFAULT_THREADS 4u, expected 3u"
+mutant qemu-1 's/^\(#define SLM_DEFAULT_THREADS  *\)4u$/\11u/' \
+    "FAIL: QEMU_VIRT has SLM_DEFAULT_THREADS 1u, expected 4u"
 mutant jetson-4 's/^\(#define SLM_DEFAULT_THREADS  *\)1u$/\14u/' \
     "FAIL: JETSON_ORIN_NANO has SLM_DEFAULT_THREADS 4u, expected 1u"
 mutant no-macro '/^#define SLM_DEFAULT_THREADS /d' \

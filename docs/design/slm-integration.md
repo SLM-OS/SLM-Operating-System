@@ -186,7 +186,7 @@ prompt runs.
 | `slm xload <name> <total>` | Stream a GGUF over the telnet shell into memory, without a LittleFS round trip. |
 | `slm list`, `slm info <handle>` | Loaded models; one model's metadata. |
 | `slm unload <handle>` | Release a model. Refused while a prompt runs on it or while a GPU program maps its weights (including a closed session whose close still waits for the program lock, #1159). Tensors it staged in the GPU weights pool are given back (#1556). |
-| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` (1 to 64) is the number of CPUs a step on the CPU path may use; default 3 on the Pi 5 (needs a 27 W supply; with 15 W use 2, [why](../pi5-baremetal-status.md#threads-and-power-supply)), 4 on QEMU ARM64, 1 on the Jetson and x86-64 (`SLM_DEFAULT_THREADS`). |
+| `slm launch <handle> [--ctx N] [--sampler greedy\|temp\|topk\|topp\|topkp] [--temp T] [--topk K] [--topp P] [--seed S] [--gpu auto\|cpu\|on] [--threads K]` | Open a session; prints the session id and the backend it really got. Defaults: `--ctx 2048`, top-k + top-p sampling at T 0.7, k 40, p 0.9, seed 1, `--gpu auto`. `--threads` (1 to 64) is the number of CPUs a step on the CPU path may use; default 3 on the Pi 5 (with a 27 W supply; with 15 W use 2, [why](../pi5-baremetal-status.md#threads-and-power-supply)), 4 on QEMU ARM64, 1 on the Jetson and x86-64 (`SLM_DEFAULT_THREADS`). |
 | `slm prompt <session> [--raw] [--max N] "<text>"` | Render the chat template (unless `--raw`), prefill, decode to end-of-sequence or `--max` (default 256), streaming tokens. `\n`, `\t`, `\\` are unescaped. Ctrl-C stops it. One prompt at a time. |
 | `slm stream <session> [--raw] [--max N]` | Read the prompt from the UART line, then prompt. |
 | `slm stop <session>` | Stop a running prompt from another shell (an atomic flag, no lock). The conversation continues. |
@@ -274,8 +274,8 @@ while SmolLM2-135M's 9 heads in 3 groups get at most 3 times faster. The pool
 itself is described in
 [`scheduler.md`](../scheduler.md#loops-split-over-the-cpus-1170). For
 the speed there are five [Pi 5 boots with one to four
-threads](../evidence/cpu-par-1170/pi-5-1-27w/README.md) on a 27 W supply (three,
-the default, decode 1.97 times as fast as one), five
+threads](../evidence/cpu-par-1170/pi-5-1-27w/README.md) on a 27 W supply (pi-5-1,
+SmolLM2-135M; three, the default, decode 1.97 times as fast as one), five
 [boots with two](../evidence/cpu-par-1170/speed-pi-5-2/README.md) on a 15 W
 charger, 1.49 times `main` with one, and one [Jetson boot](../evidence/cpu-par-1170/jetson/README.md)
 with up to six (Qwen2.5-1.5B, 4.42 times one thread).

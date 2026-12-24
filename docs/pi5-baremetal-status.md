@@ -21,8 +21,9 @@ the test and benchmark results of April 2026, is
   8 GB board.
 - **Serial:** a 3.3 V USB-serial adapter at 115200 8N1 on GPIO14 (pin 8, TX),
   GPIO15 (pin 10, RX) and GND (pin 6).
-- **Power:** a 27 W USB-C supply. A 15 W (5 V / 3 A) charger is not enough for
-  language models at the default of three threads; with one, use `--threads 2`
+- **Power:** a 27 W USB-C supply. On a 15 W (5 V / 3 A) charger pi-5-1 reported
+  under-voltage and throttling with three threads, the default for language
+  models; with such a charger, use `--threads 2`
   ([threads and power supply](#threads-and-power-supply)).
 - **Lab boards:** pi-5-1 and pi-5-2, described in
   [`lab-operations.md`](lab-operations.md#raspberry-pi-5-boards).
@@ -38,7 +39,7 @@ the test and benchmark results of April 2026, is
 | Serial console | ✅ | polled in both directions |
 | SD card | ✅ | `/mnt/files` keeps its content over a reboot ([evidence](evidence/pi5-files-persistence-1551/README.md)) |
 | Ethernet | ⚠️ | DHCP, telnet and small transfers work; bulk traffic collapses (#1425) |
-| Language models on the CPU | ✅ | NEON kernels, and 2.4 GHz while a prompt runs ([CPU clock](#cpu-clock)); three threads by default (#1170), which need a 27 W supply ([threads and power supply](#threads-and-power-supply)); Qwen2.5-1.5B does not load |
+| Language models on the CPU | ✅ | NEON kernels, and 2.4 GHz while a prompt runs ([CPU clock](#cpu-clock)); three threads by default (#1170), with a 27 W supply ([threads and power supply](#threads-and-power-supply)); Qwen2.5-1.5B does not load |
 | Kernel update from the shell | ✅ | `kernel stage`, `activate`, `promote` ([`shell.md`](shell.md#kernel-replacement-pi-5)) |
 | External PCIe (`pcie1`) | ✅ | SLM-OS trains the link ([registers](pi5-pcie1-registers.md)); only the AI HAT+ was used with it |
 | Serial input by interrupt | ⏸️🎫 | parked, #247 ([below](#serial-input-by-interrupt)) |
@@ -205,12 +206,27 @@ cache-miss input (misses per cycle) shift while a prompt runs.
 A prompt on the CPU uses three threads by default; `slm launch --threads K`
 changes it ([#1170](https://github.com/SLM-OS/SLM-Operating-System/issues/1170)).
 
-**Use a 27 W supply, or `--threads 2`.** On a 15 W (5 V / 3 A) charger, 3 and 4
-threads at 2.4 GHz set under-voltage and throttling (`0x50005`) on pi-5-1
-([preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)). With a
-27 W supply the same board read `0x0` throughout, also during ten minutes of
-prompts with 4 threads. The `Throttling:` line of `thermal`, read while a prompt
-runs, shows whether a supply is enough.
+**Use a 27 W supply, or `--threads 2`.** All figures here are from one board,
+pi-5-1, with SmolLM2-135M.
+
+- **On a 15 W (5 V / 3 A) charger** (one boot of a trial image, 2026-12-22,
+  [preliminary run](evidence/cpu-par-1170/preliminary-pi5/README.md)) 3 and 4
+  threads at 2.4 GHz set under-voltage and throttling (`0x50005`). Three threads
+  were still the fastest setting (87.38 tok/s, against 69.79 with two); four were
+  slowed to about 67. The kernel with the new default has not been run on such a
+  charger.
+- **On a 27 W supply** neither was reported with up to 4 threads, also in ten
+  minutes of prompts. `thermal` was read between the requests, so this rests on
+  its "since boot" bits.
+
+**How to tell:** when the firmware holds the CPU back during a prompt, the
+kernel prints one line per clock raise on the console, for example
+
+```
+[WARN] cpu_boost: the firmware holds the CPU back during an SLM prompt: under-voltage,throttled (throttle word 0x50005), SoC temperature ...
+```
+
+The `Throttling:` line of `thermal` shows the same, now and since boot.
 
 SmolLM2-135M on pi-5-1 with the 27 W supply (2026-12-24, 2.4 GHz,
 [evidence](evidence/cpu-par-1170/pi-5-1-27w/README.md)):
@@ -222,9 +238,9 @@ SmolLM2-135M on pi-5-1 with the 27 W supply (2026-12-24, 2.4 GHz,
 | 3 | 85.98 ± 0.40 | 0.1778 ± 0.0018 (five windows) |
 | 4 | 86.04 ± 1.10 | 0.1876 ± 0.0018 (five windows) |
 
-Three is the default because the fourth thread gains 0.5 % (with the board in
-the same state and without the firmware mailbox delays; as measured there is no
-difference), costs 5.5 % more energy per token and leaves no CPU free.
+Three is the default because there the fourth thread gained 0.5 % (with the board
+in the same state and without the firmware mailbox delays; as measured there is
+no difference), cost about 5 % more energy per token and leaves no CPU free.
 
 ## Known problems
 
