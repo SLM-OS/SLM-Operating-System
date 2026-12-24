@@ -1,0 +1,24 @@
+ok   a user made for this run
+ok   login by password, 0.9 s
+ok   the host key the client saw is the one the board prints
+ok   command: kernel status
+ok   command: cpu
+ok   command: whoami
+ok   command: canary
+ok   command: usertest
+ok   before: one pasted line of 3999 characters reads back the same (3999)
+ok   before: a paste of 60 lines, 7380 bytes, reads back the same (5405 characters)
+ok   key renewal in the running session: 1 -> 2 key exchanges
+ok   the same session goes on after the renewal
+ok   after: one pasted line of 3999 characters reads back the same (3999)
+ok   after: a paste of 60 lines, 7320 bytes, reads back the same (5405 characters)
+ok   logout
+ok   login by key alone is refused (the image has password login only)
+ok   second login, key preferred: the server offers password only, which is taken, 0.9 s
+ok   command in the second session
+ok   logout
+ok   one failed exchange, the client with a key only; none active; sshd: running port=2222 accepted=3 kex_ok=2 kex_fail=1 active=0 timeouts=0 last_err=-1010 last_cpu=0
+ok   no session task left
+ok   canaries intact
+ok   all CPUs online
+FAILED: 0

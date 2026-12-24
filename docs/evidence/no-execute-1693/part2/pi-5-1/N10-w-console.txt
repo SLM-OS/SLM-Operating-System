@@ -1,0 +1,87 @@
+[Captured 86 lines in 263.7s, pattern 'usage: poke|PANIC|PAGE FAULT|Unhandled' matched]
+[INFO] Task 'shell-tcp3' (id=84) exiting
+[INFO] Task 'shell-tcp2' (id=83) exiting
+[INFO] shell-tcp: session 3 closed: reason=peer_fin heap_delta=-1472 pool_delta= TCP_PCB+1 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=85) exiting
+[WARN] shell-tcp: session 2 closed with +15688 bytes still on lwIP heap (reason=peer_fin, threshold=1024, measured post-tcp_close) — suspect leak TCP_PCB+2 TCP_SEG+11 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=86) exiting
+[INFO] Task 'shell-tcp2' (id=87) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'shell-tcp2' (id=88) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[INFO] AI MLP: policy initialized (self-test passed)
+[INFO] Scheduler policy: heuristic -> ai_mlp
+[INFO] Scheduler policy: ai_mlp -> heuristic
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'hello' exiting with code 0
+[INFO] Task 'hello' (id=95) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1856 pool_delta= TCP_PCB-3 TCP_SEG-4 PBUF_POOL-1
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1856 pool_delta= TCP_PCB-3 TCP_SEG-4 PBUF_POOL-1
+[ELFTEST] hello from EL0 ELF
+[SYSCALL] Task 'userelf' exiting with code 0
+[INFO] Task 'userelf' (id=96) exiting
+[USERTEST] hello
+[SYSCALL] Task 'usertest' exiting with code 0
+[INFO] Task 'usertest' (id=97) exiting
+[MMAPTEST] mmap+write+read+munmap ok
+[SYSCALL] Task 'mmaptest' exiting with code 0
+[INFO] Task 'mmaptest' (id=98) exiting
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+  id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+  id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+  id=4 name='idle_3' stack=[0x2c80000..0x2cc0000)
+  id=7 name='cpu_boost' stack=[0x2cc0000..0x2d00000)
+  id=6 name='cpu_supervisor' stack=[0x2ee00000..0x2ee40000)
+  id=8 name='net_pump' stack=[0x2ee40000..0x2ee80000)
+  id=9 name='shell' stack=[0x2ee80000..0x2eec0000)
+  id=82 name='shell-tcp1' stack=[0x2eec0000..0x2ef00000)
+[INFO] Task 'shell-tcp2' (id=99) exiting
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-104 pool_delta= TCP_PCB-1 TCP_SEG-1 PBUF_POOL-1
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[INFO] Task 'shell-tcp2' (id=102) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-1568 pool_delta= TCP_SEG-1 PBUF_POOL-1
+[slm] GPU: no weights pool and no GPU program on this boot; forward path stays on CPU
+[INFO] Task 'shell-tcp2' (id=103) exiting
+[WARN] mailbox: slow reply to tag 0x00030046, 101 ms
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+  id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+  id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+  id=4 name='idle_3' stack=[0x2c80000..0x2cc0000)
+  id=7 name='cpu_boost' stack=[0x2cc0000..0x2d00000)
+  id=6 name='cpu_supervisor' stack=[0x2ee00000..0x2ee40000)
+  id=8 name='net_pump' stack=[0x2ee40000..0x2ee80000)
+  id=9 name='shell' stack=[0x2ee80000..0x2eec0000)
+  id=82 name='shell-tcp1' stack=[0x2eec0000..0x2ef00000)
+  id=100 name='cpu_par/1' stack=[0x2d00000..0x2d40000)
+  id=101 name='cpu_par/2' stack=[0x2d40000..0x2d80000)
+[INFO] shell-tcp: session 2 closed: reason=peer_fin heap_delta=-104 pool_delta= TCP_PCB-1 TCP_SEG-1 PBUF_POOL-1
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+  id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+  id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+  id=4 name='idle_3' stack=[0x2c80000..0x2cc0000)
+  id=7 name='cpu_boost' stack=[0x2cc0000..0x2d00000)
+  id=6 name='cpu_supervisor' stack=[0x2ee00000..0x2ee40000)
+  id=8 name='net_pump' stack=[0x2ee40000..0x2ee80000)
+  id=9 name='shell' stack=[0x2ee80000..0x2eec0000)
+  id=82 name='shell-tcp1' stack=[0x2eec0000..0x2ef00000)
+  id=100 name='cpu_par/1' stack=[0x2d00000..0x2d40000)
+  id=101 name='cpu_par/2' stack=[0x2d40000..0x2d80000)
+[INFO] Task 'shell-tcp2' (id=104) exiting
+[INFO] shell-tcp: session 2 closed: reason=peer_rst heap_delta=-1664 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[canary] Task stack inventory:
+  id=1 name='idle' stack=[0x2ef80000..0x2efc0000)
+  id=2 name='idle_1' stack=[0x2ef00000..0x2ef40000)
+  id=3 name='idle_2' stack=[0x2ef40000..0x2ef80000)
+  id=4 name='idle_3' stack=[0x2c80000..0x2cc0000)
+  id=7 name='cpu_boost' stack=[0x2cc0000..0x2d00000)
+  id=6 name='cpu_supervisor' stack=[0x2ee00000..0x2ee40000)
+  id=8 name='net_pump' stack=[0x2ee40000..0x2ee80000)
+  id=9 name='shell' stack=[0x2ee80000..0x2eec0000)
+  id=82 name='shell-tcp1' stack=[0x2eec0000..0x2ef00000)
+  id=100 name='cpu_par/1' stack=[0x2d00000..0x2d40000)
+  id=101 name='cpu_par/2' stack=[0x2d40000..0x2d80000)
+usage: poke <phys-hex> <val-hex>

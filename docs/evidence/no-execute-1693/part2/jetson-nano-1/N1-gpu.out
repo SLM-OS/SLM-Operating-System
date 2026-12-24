@@ -1,0 +1,105 @@
+Connection to <board> 2323 port [tcp/*] succeeded!
+'kernel status': 178 B, 0.0 s, prompt
+'clocks fixed': 672 B, 0.1 s, prompt
+'clocks': 666 B, 0.0 s, prompt
+'slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf': 300 B, 0.2 s, prompt
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos>
+time qwen 483afc296 153 prompts, clocks ok
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=423 barriers=310 batch=256 arena=132MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos>
+texts qwen 483afc296 12 prompts, clocks ok
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 1874 B, 4.1 s, prompt
+'slm stats 0 --gpu': 1844 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 1874 B, 4.1 s, prompt
+'slm stats 0 --gpu': 1844 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 1874 B, 4.1 s, prompt
+'slm stats 0 --gpu': 1844 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 2580 B, 2.1 s, prompt
+'slm stats 0 --gpu': 1850 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 2580 B, 2.1 s, prompt
+'slm stats 0 --gpu': 1850 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 2580 B, 2.1 s, prompt
+'slm stats 0 --gpu': 1850 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 8896 B, 5.3 s, prompt
+'slm stats 0 --gpu': 1853 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 8896 B, 5.3 s, prompt
+'slm stats 0 --gpu': 1853 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 8896 B, 5.3 s, prompt
+'slm stats 0 --gpu': 1853 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'slm unload 0': 44 B, 0.0 s, prompt
+'slm load /boot/models/llama-3.2-1b-instruct-q4_k_m.gguf': 299 B, 0.3 s, prompt
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos>
+time llama 483afc296 153 prompts, clocks ok
+slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on
+[slm] session=0 backend=GPU program(launches=243 barriers=178 batch=256 arena=147MB weights=64KB) threads=1(not used by the GPU program) sampler=greedy ctx=4096 seed=1
+slmos>
+texts llama 483afc296 12 prompts, clocks ok
+'slm launch 0 --ctx 4096 --sampler greedy --seed 1 --gpu on': 236 B, 0.2 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 1912 B, 3.2 s, prompt
+'slm stats 0 --gpu': 1844 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 1912 B, 3.2 s, prompt
+'slm stats 0 --gpu': 1844 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 1912 B, 3.2 s, prompt
+'slm stats 0 --gpu': 1844 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 3022 B, 2.4 s, prompt
+'slm stats 0 --gpu': 1849 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 3022 B, 2.4 s, prompt
+'slm stats 0 --gpu': 1849 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 3022 B, 2.4 s, prompt
+'slm stats 0 --gpu': 1849 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 8823 B, 2.8 s, prompt
+'slm stats 0 --gpu': 1852 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 8823 B, 2.8 s, prompt
+'slm stats 0 --gpu': 1852 B, 0.0 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm prompt 0 --raw --max 256 @<scratch>': 8823 B, 2.8 s, prompt
+'slm stats 0 --gpu': 1852 B, 0.1 s, prompt
+'slm reset 0': 37 B, 0.0 s, prompt
+'slm close 0': 38 B, 0.0 s, prompt
+'clocks': 673 B, 0.0 s, prompt
+'thermal': 86 B, 0.0 s, prompt
+[slm] ttft=44 ms  decode=80.254 tok/s  total=3221 ms tokens=256 bytes=1322 stop=max
+[slm] ttft=44 ms  decode=80.373 tok/s  total=3216 ms tokens=256 bytes=1322 stop=max
+[slm] ttft=44 ms  decode=80.353 tok/s  total=3217 ms tokens=256 bytes=1322 stop=max
+[slm] ttft=171 ms  decode=79.517 tok/s  total=2397 ms tokens=177 bytes=766 stop=eos
+[slm] ttft=171 ms  decode=79.523 tok/s  total=2397 ms tokens=177 bytes=766 stop=eos
+[slm] ttft=171 ms  decode=79.523 tok/s  total=2397 ms tokens=177 bytes=766 stop=eos
+[slm] ttft=721 ms  decode=76.518 tok/s  total=2786 ms tokens=158 bytes=729 stop=eos
+[slm] ttft=720 ms  decode=76.521 tok/s  total=2785 ms tokens=158 bytes=729 stop=eos
+[slm] ttft=721 ms  decode=76.512 tok/s  total=2786 ms tokens=158 bytes=729 stop=eos
+[slm] ttft=37 ms  decode=62.693 tok/s  total=4104 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=36 ms  decode=62.803 tok/s  total=4096 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=36 ms  decode=62.792 tok/s  total=4097 ms tokens=256 bytes=1376 stop=max
+[slm] ttft=232 ms  decode=62.021 tok/s  total=2054 ms tokens=113 bytes=490 stop=eos
+[slm] ttft=231 ms  decode=62.019 tok/s  total=2053 ms tokens=113 bytes=490 stop=eos
+[slm] ttft=231 ms  decode=62.015 tok/s  total=2053 ms tokens=113 bytes=490 stop=eos
+[slm] ttft=974 ms  decode=59.125 tok/s  total=5287 ms tokens=256 bytes=1265 stop=max
+[slm] ttft=974 ms  decode=59.121 tok/s  total=5287 ms tokens=256 bytes=1265 stop=max
+[slm] ttft=974 ms  decode=59.117 tok/s  total=5288 ms tokens=256 bytes=1265 stop=max
+  mode       fixed, 0 clock changes since it was set
+boot.sh rc=0
+'poke': 41 B, 0.0 s, prompt
+16:02:53

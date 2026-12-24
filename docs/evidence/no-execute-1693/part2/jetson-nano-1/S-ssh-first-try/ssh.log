@@ -1,0 +1,321 @@
+telnet> sshd status
+sshd status
+sshd: running port=2222 accepted=0 kex_ok=0 kex_fail=0 active=0
+slmos> 
+telnet> sshd fingerprint
+sshd fingerprint
+SHA256:xxgbwWGY1zC2BqMPy7UwnSac1CELhiu7RoQJHZRJfO8
+slmos> 
+telnet> adduser tester ***
+adduser tester ***
+adduser tester: ok
+slmos> 
+ok   a user made for this run
+--- login 1 (0.5 s)
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> 
+ok   login by password, 0.5 s
+ok   the host key the client saw is the one the board prints
+ssh1> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224152416, sha 483afc296)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+ok   command: kernel status
+ssh1> cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        sshd-1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80c1c680 val[0]=0x1942
+    0      6466    127364  116208        58738
+    1      6486     13164     221        50259
+    2      6486     13176     237        50266
+    3      6486     13134     228        50225
+    4      6486     13185     263        50260
+    5      6485     13441     459        50418
+  timer_handler_count: 31127
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at 1727 1728 1728 1728 1728 1728 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0    115515        12        72    572021         0
+    1     13079        14        42     54856         0
+    2     13089        21        74     56453         0
+    3     13055        24        45     53164         0
+    4     13109        47       104     64841         0
+    5     13230        17       158     65351         0
+  CPU 0 TTBR0: 0x80bea000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+ok   command: cpu
+ssh1> whoami
+whoami
+ssh
+slmos> 
+ok   command: whoami
+ssh1> canary
+canary
+All task stack canaries intact.
+slmos> 
+ok   command: canary
+ssh1> usertest
+usertest
+usertest: ok
+slmos> 
+ok   command: usertest
+ssh1> write /mnt/files/p1-before.txt "YjkJnN2JS MDFtKqqTQ 7HrCY22QC LPZctCTSB xxYXfRYA9 bJdTyG7Wm uhm8rrS9...
+write /mnt/files/p1-before.txt "YjkJnN2JS MDFtKqqTQ 7HrCY22QC LPZctCTSB xxYXfRYA9 bJdTyG7Wm uhm8rrS9U L8abcwuh3 2aZcfNdj4 v8NjVeC28 zmMWZPjhx FddE3BUst 2SnvsCjKU Yr3pcskDs 2q5skswxb VtT3qiz4J EPzMaGDkZ iSYbzArRS waU49WQs2 gHPBW6qi5 mB3VWEJk8 QKspWFPv7 mgNxeVRGQ WsUvxN3TD HXjSrXfsV 5XJGAswz7 dnyJw9Cmm Y6xgt9iR2 aPYA84rUN gLXzg2b2B R5YPzMLg3 3TKmCTnpy 4qiZtAbRE 4sdYVUsfY akbZiC7hH JDatPXPje XBdY8SuCT twC2eUKvy 84Yyc6TyT HmLxNe9hr zJMF8jMxy Y74ApStjg vQjWENaqN JepAgAfHE 475DqgZFY vX9Q8K9Hr RAhAGB4GK xFcp5ABWK Mvvynkj7a JQwnF8kv9 HPf72kpkA UKB3mXRXq dxfuiHETW T73cJCAcF KPtV4YPMJ ZJRiLCc2x awAtPsts6 BSkFxMp9x ZRzH9RvzM 2Aa23qPeK aPirAYUpG ZEnzPNzH3 mjtcsKzvB puNTNzKwe yHf9Px8q2 hRC4Nb7fj 33WvWaRjZ WNdzXXm5t dFmbQAnAu pbFyhQsCf stY3R8hCJ 7gMhPx7Dm FBLsJFZXS qR3ZU6Z6t 2ZfWqfFaR iJeMfb9Ve V2dqwB7Ey 45RYWxEWc rthDAXWwE zYMugC5va vu2iBzxpE c7x7VMQHH Wqx8L9WkX XPe87ASSW pnwRPyDjX ryVfN4PY7 URRT3VQTb VCu7mD2wB kkeXuWjcx ZjsRik5GZ M99prmPgA uCnHe5HRw JbuimFq6H iP7xFKH7N mvJGzsEVX aQmgnYfeU M7sWY6KhE 9bqdpLuTj K2c5mPUE9 4EFTQiWqH 6ba59Vtec sSCyv2wNb kfK2w9Zwr ks4zEmCdt bhvAEUKLB rGA4F6d3n HrP7ZGBJP q4JTL27UJ NThf7fHXD QuJTRdTr8 GF9D6HsSt g3TrM9AKL paqG5aWVh tmKH8uVet kXYjGuDRc WSKf6tw87 nTpgqTvtG KcdTCq6Sp CeTZF29eu pW74BDEnj M3GQkAmBY rjdphGG5x 966GeGCXG uBZjapqzb zTjGhPirP sBUgJCrLC rgtkN8ujz gtzvf7VpZ nDxBPgsrB rXqTdTxB5 9LSBSuDLw iGpKCFFFi eqW3v8Chu yTHTpmL2h HXsmeS3CH sidYe6znx 6VMDYJKsS NDr3PL4Tw wL2rWxLLL RTtc7fP9D t34v4y6zb nna36q86A hT756jiHn gTxrAMUmp fDevvVZVV ysf2KCZLn daZkwavc6 6byUdSybF bCLyeFGXQ ydKuY4MVW RcbVijjhL S7r4ynZe2 nKfGqxyQE JszhkHKkM bhR4PZEEX 4ZHUJTCaq VQw3iVpYn 5meMuwsHV DV7k825JD zzEsH77n7 Df6wRTZTX KYcJgu7ep d2RFVV2kn 3Bwr4QU89 taCKwESHW GKQyrgTVj PLhNGH38w 7LY4fA4AL rqDY3JZJN Fwbn7k93r Xva7dHKub 7F9ayESEr 3rU3tzStb b4tJ7xTyi R7UXsa29j jz44vVJQx nG9tYshdH AKVF7rFWE cXHRvpeNv Hr53HUcpE kPMMU5yMm mxUakRWVF HZxhGAcSQ wz8tu4G3n CjcFTQFuk s5SfE7dp3 2x639fyhP X3ut4uwUR pDVpcbXnx aBvcRr3Rh VnY8VQWik HW8NBg9dz 8Uw6Rg9La Vge3isrtm VpQC7tQBu CdwyZecWh RrfZsrg6X xkFTgSQBJ uZR7BVSDG hM9BxpmNd vBFqWdSQK 4aFrPB75y UbXjcagbJ bH2gAk6Wj MnChMAvwf fjjEPFL2V DiG4nmkfX 5Qpxp9PsR 7kbh8Q8pw 4ux9n9mZV UKQcprCmF izW9MdBYx pYVk6JkrC fknaWfvGd 9XtLhzc8h mXJbhKk3h AcV24XJfQ rESntUGng MfdLKNjwS TGJDPATJH 7BrXHwWEr JpmUa7Xq9 me2GScGrx UbQh3xUaG WAHSRJRai NGxYju35H jrzqMWsaa sP3Kd3cRb STBAeZZuf rhUM86Ufu xrbnyXD2r hcXDP7TKa 24MqmiHpG WFZZAQGQt bUgqx4c3W L7zvYc5ya SYBm8ajpk psBJsExJE VPZFpeqRb ij8uLYj2a DJAPdGB5U gSrsUSf2A vP5R3Hmhc d7gBEtrFL yb9UqDH8h QdGpk25Gx BqvvxhdVk bLrh9SnTV RfGQJE4uR HFTuPveVB PvCSbQtFu KQY6HpBuF gL7pjJmpP rgM4MfHUw C9XC7DHBv NVUtFcjgK dSiL7xp57 s6r9jHBru GL3is2UWa Z47PBrJ2c DXJAv2pAU 5VsE2Fu8T RzVSa9vUa n7ziMv62J 2UBc628YY hJK25u4mN K6i4CCCYY jZT2jKMWU Mwdip9DqE dzDVYGDG6 ccaxr5xTZ HsYbLhPZE iE6HeUtrL 5TbdgXY2y Ytkn6tapS kZYXzKSTA qM4tqDa7A j7K9idyM9 SPSayATyf rUBbi4b7U qUigWTPqy YaVaLbThh gAkj2rYnT x3Kw3DwyC 5jfrRJZmB 2dvaiij7j SdNPcC58h cCtLTWiWH 8apXEGRVj cjufGsc6j Lr5rzCXcU U6Hwg4Ase YHztpKhew bpAaYeCiK wG64iT6xb i8vdYc9sQ ryQTsCikd 76Ben5Y7C pVaDi2e3i 5HprcuEYg BfA4w9YvQ jYeCf24VG D86mSPq2k H2XH6NuaF TsPZ5ZdG6 VXvPswLgW hxsExMp4C dncHGYdF5 RPd69VEk7 WM3KruEdh t9y8Q8Ysk Q9giQWEew fMQuWCLxj vvVqErgbf gUTLyfttq GL7gsVJmy N6tPhbNVB wDHQ9e4ya zch45TQJf mqAkcPmhZ dgYDVF5Nw KDc8DW2j2 HZAWrVCgk fVTdmDrQv jnJHgghFX YpRTbNxy8 DkH9bQvtc nPTHLuDD8 ziADb5CSr CAYX9LpEi N8iRZ2F2K JpiXE4mWe q5jxpgdGV rFQzvGpnd h8kJ6f6LN Mc7R5y8DF jJXpHQ8dg 28DiuEZTs SXvaH3nBx tcHFhDhDk JdynVnjGb Zr6FL546Y VNsLEG4Xk SzN8fD83v ESuTJJPCM A2iP9WbRv t2dtHfUvS 5iYAcdsPF 4iWCc7x9p EKLJwM3gb fY7ZjTuzf cPEugRVWy N7JMjfCnq msbKAbFaL AfvdjbCRT T6yiFRnRq Aze6SxTa2 9yJVgUT6L CTzbM4jxe U4VFcqQvX sXnQ9BqER PVkLGguuW UYk286cTc 9R4U3xFxs j5vcPVmGi 2N27h9kuC ByyftjFVZ eBQ5Vj95w RSE7YYtKv ZA2BtJVmy vFhEkvzDV 4cUmvmcGM CpZfZ9L2Q Ys9aPJs5j QhKsqSGdr hYdzeASq6 c3p3czVEv BGErdvtZw vATL5DdcM Y3fL4w9ta uCTjKrDnr wMssgSEHC xYFg6exWd ZQ5E2ggzJ PshAVHXNm 7VHcGxTjs rsHVenKK5 nC5wHQwFv 8nk4kpPkK H7gGEvdFs 3g95CLXgZ PHj9RFWZd uxnw3y8N3 Aj3BrGkV8 bmGiST3Pv FmtLQNDbr NYvBynbX9 nyXb9XdjA 68nPdbB9f kgGfjbKV3 W5yny2FnR P7HLNVhRF zWwKY9Bah GZAuFqaSV 3ZT63NDpZ wmEGMuPiX VMteyJX4P 5wR3KcqVv WajbF5Scf ApcHrs"
+write: content too long (max 4095 bytes)
+Command returned error: -1
+slmos> 
+ssh1> cat /mnt/files/p1-before.txt
+cat /mnt/files/p1-before.txt
+cat: /mnt/files/p1-before.txt: Read error or is a directory
+Command returned error: -1
+slmos> 
+FAIL before: one pasted line of 4096 characters reads back the same (85)
+ssh1> write /mnt/files/p2-before.txt start
+write /mnt/files/p2-before.txt start
+Wrote 5 bytes to /mnt/files/p2-before.txt
+slmos> 
+(paste of 7380 bytes)
+ded 91 bytes to /mnt/files/p2-before.txt
+slmos> append /mnt/files/p2-before.txt Z2wvt2yBdS9FW4xtwThynkRBaiVeBuNATPDgs7Dq8pK2ibC8Guew2UFhaABZpuqpezhb3JGcaFDPatELTjAqQPLp6F
+Appended 91 bytes to /mnt/files/p2-before.txt
+slmos> append /mnt/files/p2-before.txt ddsPTbQNuDAxSRVSnMKPcuLYew6wtWB3Pj3EMq3qRmuvAZPKAcUEz4L24PgZPFNMygSNkqU3pKpmnqQpBryaDtbWKV
+Appended 91 bytes to /mnt/files/p2-before.txt
+slmos> 
+ssh1> cat /mnt/files/p2-before.txt
+cat /mnt/files/p2-before.txt
+startKrHQbfcM5thm8ZvgNtn9mWm4jRAqVpmeqaZkCkQ9dP32SYWZeRmGX73tUHveVqqJX3dagRU4XSKVpkdxuWiuLvbWty
+D6ReJN2uPPQGtdD6quvj8CtV66nqbJifL7JF843D29i2rsv7CPqsEFzfGxn8m3Kpnts4SV9n5bMvFTTtuD5y96evzP
+3suTLP8rVEXmAim9P67AQJWRLVNqyq5z83zhckuG5K8T2yNzQgQbJECPte8D9p5AWSySzbvTh4DqQV8qK4TqJtrpcs
+eH66BeyFfiVCdfduKKufz9EbDJGLE7EhdzPtpjUE5kZGvvBYnzDJyNmFnu2TVJGGR3KLPG7diuvmiX5SaL43gGmHXL
+tvHmdSJr6fa832tzmVfWPX8ePR2vJTS6HsXPKcHzsrfj8bfmKX6Vh5FteriU53iNiGESavdAk4ejHVann4MuLxdWCg
+R7bTSdCbPXbSgELJJVjDLcuq7CyTVZtUBi69GJMzqpkhX8LPU7GpA5bgeBU2Nndpb6J8uCtRkDg4GpNEy8Qi5u8TEQ
+kzxe3VcBd4vSwAzmSaA97NxD2TGDwqRLbvAwFRhcAcrNA4LRX3XESLJaNK3vu7sWLdn6q5jbYKH7Ss3WJYfHACnMRW
+exuGmC2BztSnVQThjHTfc4AVVeudvw59XQh6AVNFFpFTMjczc5V2QJWpTqZSuRRvTZ7R3MyKKbigz2ZNSbFiLu9Fyd
+TYQJDjGt6DKLMDmSxRZbxP99E6K98ChzWhbYLSAmctnTJQixPXiunVGkedSCRktKavFW29XTHmfZbUegbwpRUgZyTX
+hUDfxFtz2qGmnJGZGksBZp5zQ7yA5jz32fKB54GLtb6zfkjQgU4PFshcvXszCqZkPX76kFXNLUCwB3k3QueSeu7yuq
+KJym7VJnZE347Lz3YdjBe2wNTw9zS7AMEEaxtujExUkZz6Q6ZHi7xYjNbk8vEzpr48YExTJjg7Byx6QrKX5A79qNQ6
+sN7nsc8NF2s92ikAmT
+slmos> 
+FAIL before: a paste of 60 lines, 7380 bytes, reads back the same (1013 characters)
+ok   key renewal in the running session: 1 -> 2 key exchanges
+ssh1> kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261224152416, sha 483afc296)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+ok   the same session goes on after the renewal
+ssh1> write /mnt/files/p1-after.txt "mZpytZ552 RpA8PJE6x ExJzxb3Lv CvALu2GK9 hkiiCiY8w 4f6tMx5Uk sq7dstqAy...
+write /mnt/files/p1-after.txt "mZpytZ552 RpA8PJE6x ExJzxb3Lv CvALu2GK9 hkiiCiY8w 4f6tMx5Uk sq7dstqAy PUPxLt7pR PFuuxh8CX ei2SkTbaX XTaGAzhwP JBuvKDnLu kKTErbk3M eQxNu9YLz amFMhTZgZ xmmZDMpKE MCUGFPKeb weJhauQGw LPcvqueDR ZpvcJSvhp eKSHqiYhw z56VBV8jT qXJDbyQVq gCtJCcm6b GmGTPZSkq gCKJweHm4 mJfERRKsk vjwi8ZLsu Y8NtUbBcE QhRbzamTP HE24D3xZ2 Aq4U5aBBC UqMjS3Vnd E4ajVNtim 2HkB4WSR5 hprThJWWq thwkR2Kmz wVfpDEX2d x5NMbX5FL 987S9VmSC J8UZwzjCH 6nEbuDJzR sLyVyUnQF PHhBh2ieA YbGsSjTZw zkS5fGi7s ERksaDNNY HAQfUBKsu 6mnuVBC95 ZxZTKnQJx qYwi66cpA zh9AEDzZE qrWcr9Hft CBLFfmkfN j68YJq9xK SeNjHaNfs K7bSRrjBS RUtjNkDEj EHqVhuEUD sMLKkD6ke npuPwpucH Av9m8rjW7 4GHddeUaS iQHk25cHt eGC23Mc6B xPufAKZH7 BKsRZp8xb YB3HrfwkF MZUK5FfAh Pu8n7RZMx N5R4X8FRH mY5CVkVv6 6T9Pej5wx kdUakcHyZ bcyNeRkjq b8sxtMSK4 7ZvtHG63L W4dMTGkqs 5UVLiSTzr f23tie4uj 9yQeCatKe WauH89m6h 6z2QfSwAC z7j7zgcAr Z8Cx6uEP3 suVJ27EVh BczuTiLfe gXh8hMBU5 SxwmJ7EAR qvrYLJi7b ccDhYMPdg xsfSauLW5 kkRfUpZBz CkQdage5Q xVGw9U24x DHgiSqmKS jMRxTm3Xm KM88kJvu3 hfaJtU7jC RmXNN3nm2 9LsvkD4Yh pFYRsTyHu Erd8eXPMQ 3deJ7LvDD KfAsPRspL sJRSz9nTb Xm6U2HrjL 9928VeUjf ScMtUj2sJ 9YRWBZbSH rjz5djywx XZtYE73cj VJsfC4RtN Eyt3Pe4BZ Nzgn9BUqB rJwgWgeJS eZgXLCL5S gHrjDnvT4 HhmCzxgp2 T2NMbGU8E 4mn66ubew yY52tMxF3 Aipe9rZyc bVFqT82Zq fd9Jr5isf eVKbswDvX AkRjDwExL gKiXCu37D UxMsNbAXx rRrGzx5vF YsnuEhEr6 9VXKy88ak b7KuH4jME hc3hg9teH jNg4rXQSY UpMTBd9mm SFG5svsYA hMaJGayZP 4uRNbKHzD UGPczrbAU HD2LWBEHv UaZk2Egbv GH6bnjqAY VCT7zPWzJ LuetzMtbv Pfieh3CmN jbPkFeqv9 S6x9VAAbd zuNcRVNCA 3Mec3hXG5 7jSfvpnNk 7FYVKp3uX wtf5MTDxv YxSz8hkh6 2URvUCmaf 48EbSqzJp 9FjFVWAfk TrvAwGRUQ BfAc7i8dH fVCmwQgfQ 2gEzFmkNJ a8QGdJv5i fzxvz3An9 wTv8QKyb2 sjveP2LSQ XADX6MPkU FrcrKv84q ZMxucVXCW jrEUmuWFF V7PEmQMDe AFpW6m7SX HqV6kekpE paPdTRhve qty8EHb2j YbHmhX7BF MEQfpxeca QH579CVXk Pap5q7LKs 62Wzs4wqt L3vttBima iPwXRKeh5 VE68gAAC6 e3MZN2pSM hksPJyU8w 3jUhtGjLp FjvR5amv7 YfvhKXB5D vCWa9h8PX 8FJYKgkU5 BNFMG5CE7 jNaf92Mxf jEBYtQHu4 Qk6xDNsf6 BRV7D83xZ d5fiqDjGa XmqbhjQ6b pWsrLHkVk MNpykqnrW sMXLCs2BS NFiv3RwsP VvRv4fxyQ mEctvQix8 UpBFRktU9 a8xxMugae cBuXEkcTb XF8cXX6hg xfEWAppBE Y3ATYjeyd i4uBNvEJe sv9rFxTmW EfiA7u87R 7bXepsrra j75jLJhje DXwyfhmfu vUuKHPAF5 DLiz9YYdD PCtpxnB4X BQyvzAM2v TVzikH63M BGNc5Afdx FHJ7VHCvj ZacgJD9JR mPCdgUjS6 yxsDrPbdg VfRig7jjT rCatExtxB pVnZnQVGE mM9c7w9hz Q63hKFr9j 9L4zdfhDa R8P8TfaeV HCiVY9giT AkpBD9Pnk VANJRZVFc 6PTUjdXXG pr8jfdYVx F5RmQVV6F kg9bwZ46P KRd8JhWCi WXKKu2jtx SHtWSDNDG s8ZKiCqVu A6Jy99Ne9 JF5TgYZNt fSHXz9CNU VN3M4GZ83 LZGhsbuta DqUj8wJw6 magK9gZvM ZZgP4JEZg VggwdGHDS T3fz8syK9 EUuUU6qA6 kmgnSBw5A XE6dvYgiA wvezB99Ta 9PeNPqP2S sqZV2w8LH 8VWGGwdTQ B94sSVnwN mRs4Fr6Q3 FBRkgJqy9 gSigppZYJ aXz6SaMEA 9VqREjr9F diXXmPdQA ZdYqz2mXY brw8UTD3b CfXv6DP3F ZjMBiVCys 9C7GQ8XR3 3kX2RyvGv mzT7444XQ GsHkLv4G3 sNxJneJUm S2J5Bu6j2 HG6Lj2vka RkCtxtK4k H4GFsi93t nZmA7CKvs KZrCpe2Gw WQZsHNzfa 4W6scby73 zrxiabAEW Gbq6FJhQq Xf5pm88ab bGXuNk27D xdUpu7MFw 5ve94fQw5 eGnQSvMsr vY9UUskUX jNRLqJrUp ZGpQktrZ8 2ZcKiC4K3 e9WvV7AZu gv7GJnzLx tXSr987QG ZPEPfkdHp 5WqdPZkew u4vCh3fqr FYw3G2D3N ABDNFZXx6 b6vuBnHTP KnYSmAJFh XvFRsZP65 WABBpYVFp pNfdTvYsx qTUndekxc gmgPRUvhU ytNa6DkdV Ga37qzvqK AL7MabJci YtSHinMVr ZcdrT9q8z 8CcDbA9x5 BRKiGX4xF RNDQ4UWyf CC6nJFj3q KseFxKmTL g68pPeyDH PCNc7AzZs qiVXh9xLS kYT5uYP8d 9BSz8c6kp iHnaY3wgJ zmPMc8HE8 wtp6ZyAF5 fqQVzFcy6 YGG9Li7gM 3P4WsN5RV gC3tSx8My tiNeQ7yEh tJ7YW4hMN cxp5d9cUt zPWN6YqK3 duV4Uaufy 97Wu2Nizw VjShTbhCR DcWJT8wct CuSsmag3H ciUnaT6fk MTBtad5T7 iZVje9jYA Lz72Cfzet wGcNsDmWW CWVRgrcTr 9T8ngZT84 w7VfDMwSg s3t6GemQb j6eF2bYsT HR4cSqWeY mKpqDekLK xDigSrwUQ G74KZrG9T XYFbN3idd HWHVg89TU eNFBsSNZx CnNJQbvEn uCBvJbdya ZbztTua3v 3LRH9ckM9 WGZvBVr8V 7Sk38J8RZ HmyPTUYmK 2rydHc6uH 5Pns3CB5G zfcca8gnw LG6H34Md8 23n4Xbc63 h4JqbJWnD CLiMWPrCN gYJQueGkb dds9D3U4m hMie96cNQ sqKFGzFRm wBCvs3j2h FKWhyJceW wh8LGv97b dZ7JUAd6f DxiNugy6e 23BRzB5ms yQRc53cNM rjDbLLyej 3WpDVxrRi pff7nDMSi AgYCfUTdt XAvLnrYXi ruGjhwPDE U939Eqyys NDFE3Rkuj Gs7Ke3Xjx jspX7GHBk taa7tVcqA 4mAdkGpuk YvcmajpFc 25iTrxTRX gqdvGysmD gBvNfYdis CPL4yCVsX 5nNhmbbA2 JPHbiftCn bdrPBnVT3 ApHrzqBAP e3xjGfdey sSuVHLZ3X T5s2RqChz RQQJQDhaL VZP3jJxkm Mfh7zDMNt puWEU5"
+write: content too long (max 4095 bytes)
+Command returned error: -1
+slmos> 
+ssh1> cat /mnt/files/p1-after.txt
+cat /mnt/files/p1-after.txt
+cat: /mnt/files/p1-after.txt: Read error or is a directory
+Command returned error: -1
+slmos> 
+FAIL after: one pasted line of 4096 characters reads back the same (84)
+ssh1> write /mnt/files/p2-after.txt start
+write /mnt/files/p2-after.txt start
+Wrote 5 bytes to /mnt/files/p2-after.txt
+slmos> 
+(paste of 7320 bytes)
+Appended 91 bytes to /mnt/files/p2-after.txt
+slmos> append /mnt/files/p2-after.txt 5ACzvT63dkKyHng2qJcRk8HzEHg5N6KT4ZubtfKBcqQJApi8WjZhDpHSmiNZxMUgfRjSJA8znC9YL6cm5NYDTZGqDf
+Appended 91 bytes to /mnt/files/p2-after.txt
+slmos> append /mnt/files/p2-after.txt 5PrhDT3rJbBUbWaZnKNbdvzQHbm96wNCERvhr9QFwCPc2Va49HeDbTave9YhjgYh8PnaWQPUmUy7mXt6nXGtXSqxTn
+Appended 91 bytes to /mnt/files/p2-after.txt
+slmos> 
+ssh1> cat /mnt/files/p2-after.txt
+cat /mnt/files/p2-after.txt
+startLavV7kjfuZs4jpNTFcdADFX9EP2nKHsiPZ2YGQdfrvrjVNSS2KVbZ6cqWLkwQEB98u7Gp2ABZuHpLuRLGffjJU8zJY
+JY5Vif5rrZcfDpgHsVj9KuZrNBGmch7qGHDcA2WGh4H2J6EqKz3Puhax2axTetESJvjP7LrBEt8ZAsp3SfeAu28viz
+Va5D5yYzZD3tyE9mAVgZYiLiAntZHagA7PHryw65fZsj34hh2ZbdkcTBTWYHrHa2DaVajgLAugm9jTHS86kjTh3PJh
+BjWzJjHwiZqmx67W5N7caGcLuA5yQNcsEMCSPSzCrtN6yAHVQ6PsEg85qBYTjveqpcHZBcvizKHjawFj4AyvgpaeZt
+hmY32qWyYwFsr6MjnbbmeCTsWfBx9eSFDraBHimDVhFLqMHVbNdmHwfdRkjM2r5534gbPPnVPQxetNx4EXaErdCCy7
+BrYcQJ4z9GqFuEWU2EvUKGU4RLvNRtQSmdKRGWVUAsHj8TwAFLEsQSFMGZd35ntLsR5R3sQvg8BEfDhMDEKb2M6T8S
+tNAPjxZK4drsJtBeT9RuKDzTsmy2JBFFeJBn69Rva9Tm2B3v8r8zwwvGZGYk3pi6AQXLFTrStL7L8zA226CvB7M8qS
+CyfhjJ5PcyahURZRWhFLnHEBxbja9zyR47kTKDbzKTYtC8PbGeeKu7cE73jXJugY8iE5cyxgAePnX33EEbpdQK894B
+QYifMAw3495vDrjSWUqJFXWKixWwZfp6t9usKzbHdcERFFEMkqQcVe5Wsbxi6igZsXSepXBPci3hCHn7uqL7RnyKAy
+Mgqt4MU4icA8FPwNREjcZEPz9KQa2y9sv3HNUDUdgcbprAY9uLWZxFQTp22ZdumpEdSR5wd4F8scw5pXEfD7s22Z3x
+RqkZ89ua644xEskLKPFNWXMgNZrtk3mXRa9m7KNzncJ9EAPLdNjSjH6FFcy2zvWM9yzZ6u5VDSDeSzq3EFkKEt4bVv
+Bs4diTNk9NuTnLbdkA
+slmos> 
+FAIL after: a paste of 60 lines, 7320 bytes, reads back the same (1013 characters)
+ok   logout
+ok   login by key alone is refused (the image has password login only)
+--- login 2 (0.5 s)
+
+SLM-OS Debug Shell (ssh)
+Type 'help' for available commands.
+
+slmos> 
+FAIL second login: the key is offered and refused, the password is taken, 0.5 s
+ssh2> cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        sshd-3
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80c1c680 val[0]=0x1a4d
+    0      6733    129355  118072        59292
+    1      6754     13709     234        50530
+    2      6754     13719     246        50537
+    3      6754     13683     245        50498
+    4      6755     13733     273        50534
+    5      6753     13996     485        50693
+  timer_handler_count: 32405
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=135/1728  cpu1=135/1728  cpu2=135/1728  cpu3=135/1728  cpu4=135/1728  cpu5=135/1728
+  cpu ran at 1728 1728 1727 1727 1727 1728 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0    116356        12        78    576157         0
+    1     13616        16        43     57061         0
+    2     13624        22        75     58645         0
+    3     13595        26        45     55386         0
+    4     13647        48       112     67510         0
+    5     13772        18       161     68054         0
+  CPU 0 TTBR0: 0x80bea000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+ok   command in the second session
+ok   logout
+telnet> sshd status
+sshd status
+sshd: running port=2222 accepted=3 kex_ok=2 kex_fail=1 active=0 timeouts=0 last_err=-1010 last_cpu=0
+slmos> 
+FAIL sshd status: sshd: running port=2222 accepted=3 kex_ok=2 kex_fail=1 active=0 timeouts=0 last_err=-1010 last_cpu=0
+telnet> tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  11706
+   2  idle_1           RUNNING       4    1  125
+   3  idle_3           RUNNING       4    3  132
+   4  idle_4           RUNNING       4    4  149
+   5  idle_5           RUNNING       4    5  260
+   6  idle_2           RUNNING       4    2  141
+  10  net_pump         READY         0    0  6072
+   8  fan_ctl          BLOCKED       4    5  38
+   9  cpu_boost        BLOCKED       6    5  149
+  11  shell            BLOCKED       0    0  7379
+  13  rtl_watch        BLOCKED       4    2  718
+  31  shell-tcp1       RUNNING       0    0  9
+
+slmos> 
+ok   no session task left
+telnet> canary
+canary
+All task stack canaries intact.
+slmos> 
+ok   canaries intact
+telnet> cpu
+cpu
+CPU Status:
+
+  Platform:    Jetson Orin Nano
+  CPUs:        6 online / 6 total
+
+  CPU  Status   EL       Isolated  Current Task
+  ---  ------   ------   --------  ------------
+    0  online   EL2h     no        shell-tcp1
+    1  online   EL2h     no        -
+    2  online   EL2h     no        -
+    3  online   EL2h     no        -
+    4  online   EL2h     no        -
+    5  online   EL2h     no        -
+
+  Per-CPU scheduler diagnostics:
+  CPU  Ticks     Schedule  Picked    IdleLoops
+  ---  --------  --------  ------    ---------
+  diag_tick ptr=0x80c1c680 val[0]=0x1ce1
+    0      7393    149935  137568        60874
+    1      7416     15048     250        51199
+    2      7416     15072     283        51210
+    3      7416     15023     265        51166
+    4      7416     15073     297        51201
+    5      7415     15368     528        51382
+  timer_handler_count: 35570
+
+  CPU clock requests (NDIV, MHz):
+   cpu0=57/729  cpu1=57/729  cpu2=57/729  cpu3=57/729  cpu4=57/729  cpu5=57/729
+  cpu ran at 729 729 729 729 729 729 MHz, measured over 2 ms each
+
+  Per-CPU work-stealing counters:
+  CPU  Attempts  Success   Stale     EmptyVic  PushFull
+  ---  --------  --------  --------  --------  --------
+    0    135255        20        88    670587         0
+    1     14942        16        44     62476         0
+    2     14963        27        81     64138         0
+    3     14922        26        52     60828         0
+    4     14976        49       122     74140         0
+    5     15118        19       176     74725         0
+  CPU 0 TTBR0: 0x80bea000
+  CPU 1 boot: 0x44
+  CPU 2 boot: 0x44
+  CPU 3 boot: 0x44
+  CPU 4 boot: 0x44
+  CPU 5 boot: 0x44
+
+slmos> 
+ok   all CPUs online
+FAILED: 6
+telnet> poke
+poke
+Command returned error: -1
+slmos> 

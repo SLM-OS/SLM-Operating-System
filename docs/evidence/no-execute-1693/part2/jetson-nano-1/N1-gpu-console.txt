@@ -1,0 +1,49 @@
+[Captured 48 lines in 151.3s, pattern 'usage: poke|PANIC|FAULT|Unhandled' matched]
+[INFO] Task 'shell-tcp1' (id=99) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1680 pool_delta= TCP_PCB-1 TCP_SEG-2 SYS_TIMEOUT-1 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=101) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'cpu_mhz' (id=107) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=100) exiting
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'shell-tcp1' (id=113) exiting
+[INFO] Task 'cpu_mhz' (id=115) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1488 pool_delta= TCP_SEG-1 PBUF_POOL-1
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-232 pool_delta= TCP_PCB-1 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=121) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=114) exiting
+[INFO] Task 'cpu_mhz' (id=128) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-2 TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=134) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=127) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp1' (id=140) exiting
+[INFO] Task 'shell-tcp1' (id=141) exiting
+[slm] GPU: the GPU program is built at `slm launch` (--gpu auto|on); no per-op weight staging on this boot
+[INFO] Task 'shell-tcp1' (id=142) exiting
+[INFO] Task 'cpu_mhz' (id=144) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1568 pool_delta= TCP_PCB+1 TCP_SEG-1 PBUF_POOL-1
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[WARN] shell-tcp: session 1 closed with +1216 bytes still on lwIP heap (reason=peer_fin, threshold=1024, measured post-tcp_close) — suspect leak TCP_PCB-2 TCP_SEG-2 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=150) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=143) exiting
+[INFO] Task 'cpu_mhz' (id=157) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1904 pool_delta= TCP_PCB-3 TCP_SEG-4 PBUF_POOL-1
+[INFO] Task 'cpu_mhz' (id=163) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=156) exiting
+[INFO] shell-tcp: session 1 closed: reason=peer_fin heap_delta=-1792 pool_delta= TCP_PCB-1 TCP_SEG-3 PBUF_POOL-1
+[INFO] Task 'shell-tcp1' (id=169) exiting
+[INFO] Task 'cpu_mhz' (id=171) exiting
+[INFO] BPMP: MRQ_PING OK (reply=0xbd5b7dde)
+[INFO] Task 'shell-tcp1' (id=170) exiting
+usage: poke <phys-hex> <val-hex>
+[INFO] Task 'shell-tcp1' (id=

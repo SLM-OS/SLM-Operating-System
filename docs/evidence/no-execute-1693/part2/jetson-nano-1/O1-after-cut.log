@@ -1,0 +1,58 @@
+>>> 2026-12-24T15:44:38.596Z tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  9313
+   2  idle_5           RUNNING       4    5  2133
+   3  idle_2           RUNNING       4    2  10914
+   4  idle_1           RUNNING       4    1  11027
+   5  idle_4           RUNNING       4    4  793
+   6  idle_3           RUNNING       4    3  730
+  10  net_pump         READY         0    0  56035
+   8  fan_ctl          BLOCKED       4    5  243
+   9  cpu_boost        BLOCKED       6    5  994
+  11  shell            READY         0    0  48508
+  13  rtl_watch        BLOCKED       4    1  4725
+  179  shell-tcp1       READY         0    0  5003
+  181  shell-tcp2       RUNNING       0    0  3
+
+slmos> 
+<<< 0.0 s
+all steps done
+>>> 2026-12-24T15:47:58.693Z tasks
+tasks
+Task List:
+
+  ID  Name             State       Pri  CPU  Switches
+  --  ---------------  ----------  ---  ---  --------
+   1  idle             READY         4    0  15782
+   2  idle_5           RUNNING       4    5  3177
+   3  idle_2           RUNNING       4    2  11343
+   4  idle_1           RUNNING       4    1  11476
+   5  idle_4           RUNNING       4    4  1097
+   6  idle_3           RUNNING       4    3  938
+  10  net_pump         READY         0    0  67334
+   8  fan_ctl          BLOCKED       4    5  342
+   9  cpu_boost        BLOCKED       6    5  1395
+  11  shell            BLOCKED       0    0  68506
+  13  rtl_watch        BLOCKED       4    1  6666
+  182  shell-tcp1       RUNNING       0    0  9
+
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:47:58.694Z slm list
+slm list
+Loaded SLMs (1):
+  Idx  Arch              Vocab     Source(MB)  Name
+  ---  ----              -----     ----------  ----
+  0    qwen2             151936    1065        qwen2.5-1.5b-instruct-q4_k_m
+slmos> 
+<<< 0.0 s
+>>> 2026-12-24T15:47:58.695Z slm close 0
+slm close 0
+Closed session 0
+slmos> 
+<<< 0.0 s
+all steps done
