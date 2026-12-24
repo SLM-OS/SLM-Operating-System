@@ -129,8 +129,10 @@ the timing difference above is not claimed either.
 **Newer than this table (2026-12-23).** Prompt steps of up to 256 tokens
 ([#1744](https://github.com/SLM-OS/SLM-Operating-System/issues/1744)) bring
 SLM-OS's first token to 45, 252 and 1038 ms on Qwen (64, 512, 2048 tokens) and
-50, 188 and 781 ms on Llama (66, 512, 2048). These come from two cold boots of
-SLM-OS alone, not from the five-boot comparison below, which has to be run again
+50, 188 and 781 ms on Llama (66, 512, 2048). Leaving out the part of the last layer
+that nobody reads brings it to 44, 244 and 999 to 1002 ms, and 48, 177 and 734 ms
+([measurements](design/slm-gpu-program.md#prompt-steps-without-logits-1166)). Both
+come from two cold boots of SLM-OS alone, not from the five-boot comparison below, which has to be run again
 before anything is claimed against llama.cpp or Ollama
 ([measurements](design/slm-gpu-program.md#matmuls-for-steps-of-up-to-256-rows-1744)).
 
@@ -465,7 +467,7 @@ prompt files in `scripts/bench/prompts/llama32/`. In short:
   95 % of its short-prompt speed, about as much as llama.cpp (95 %); the
   "before" build kept 59 %.
 - **The first token was still slower than llama.cpp's in this comparison:** 56, 226
-  and 935 ms against 41.4, 201.8 and 817.1 ms. It is 50, 188 and 781 ms since #1744
+  and 935 ms against 41.4, 201.8 and 817.1 ms. It is 48, 177 and 734 ms since #1744
   (two boots, see the note above the first-token table).
 - **Energy per token is 7.4 % below llama.cpp's and 6.8 % below Ollama's**
   ([Energy per token at matched clocks](#energy-per-token-at-matched-clocks)).

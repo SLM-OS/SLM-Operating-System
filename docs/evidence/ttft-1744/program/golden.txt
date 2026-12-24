@@ -1,0 +1,70 @@
+===== 2026-12-23T21:54:31Z cmd: kernel status
+kernel status
+running kernel: SLM-OS 0.4.0 (build 20261223214755, sha 43983cbfa-dirty)
+boot volume:    unavailable (no SDHCI controller, no card, or no FAT32 on partition 1)
+slmos> 
+===== end (184 B, 0.0 s, prompt)
+===== 2026-12-23T21:54:31Z cmd: clocks fixed
+clocks fixed
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 1 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   2 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 0 ms
+  cpu ran at 1728 1727 1728 1728 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 69 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (672 B, 0.0 s, prompt)
+===== 2026-12-23T21:54:31Z cmd: slm gpu golden
+slm gpu golden
+slm gpu golden: PASS, 10 steps, 10 same top token, vs llama.cpp max 1423 milli (first over 1500 at step -1), vs exact max 21 milli (first over 100 at step -1), 177 us/token
+slmos> 
+===== end (197 B, 0.1 s, prompt)
+===== 2026-12-23T21:54:31Z cmd: slm gpu golden batch
+slm gpu golden batch
+slm gpu golden: PASS, 9 steps, 9 same top token, vs llama.cpp max 1425 milli (first over 1500 at step -1), vs exact max 26 milli (first over 100 at step -1), 93 us/token
+slmos> 
+===== end (200 B, 0.2 s, prompt)
+===== 2026-12-23T21:54:31Z cmd: slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+slm load /boot/models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+[slm] loaded handle=0  arch=qwen2  blocks=28 hidden=1536 head=12/2 head_dim=128 vocab=151936 ctx=32768 source=1065 MB
+[slm] rms_norm_eps=1.00e-06 (from qwen2.attention.layer_norm_rms_epsilon)
+[slm] zero-copy from boot memory, 351 ms
+slmos> 
+===== end (300 B, 0.4 s, prompt)
+===== 2026-12-23T21:54:32Z cmd: slm golden 0
+slm golden 0
+slm golden: PASS (GPU program, per token), 2 cases, largest step 1 rows, 12 steps, 12 with llama.cpp's top token (first miss at step -1), vs exact max 36 milli (first over 100 at step -1, logit -1: got 0 want 0 milli), 15351 us/token
+slmos> 
+===== end (256 B, 1.6 s, prompt)
+===== 2026-12-23T21:54:33Z cmd: slm golden 0 batch
+slm golden 0 batch
+slm golden: PASS (GPU program, batch), 2 cases, largest step 64 rows, 14 steps, 14 with llama.cpp's top token (first miss at step -1), vs exact max 36 milli (first over 100 at step -1, logit -1: got 0 want 0 milli), 1113 us/token
+slmos> 
+===== end (258 B, 0.6 s, prompt)
+===== 2026-12-23T21:54:34Z cmd: slm golden 0 drop-bias
+slm golden 0 drop-bias
+slm golden: FAIL (GPU program, per token, drop-bias), 2 cases, largest step 1 rows, 12 steps, 4 with llama.cpp's top token (first miss at step 0), vs exact max 28814 milli (first over 100 at step 0, logit 0: got 5285 want 9040 milli), 15354 us/token
+slm golden: mutation zeroed 8192 bias bytes, restored: yes
+Command returned error: -1
+slmos> 
+===== end (370 B, 1.6 s, prompt)
+===== 2026-12-23T21:54:35Z cmd: clocks
+clocks
+  mode       fixed, 0 clock changes since it was set
+  governor   holding the clocks high; 0 inference(s) or load(s) running, 9 since boot, 0 failed raises, 0 failed restores
+  because    `clocks fixed` was given
+  cpu load   100 0 0 0 0 0 %, at the governor's last look; hold after a busy CPU 1000 ms
+  cpu ran at 1728 1728 1728 1727 1728 1727 MHz, measured over 2 ms each
+  cpu asks   1728 1728 1728 1728 1728 1728 MHz
+  emc        3199 MHz (3199000000 Hz)
+  gpc0clk    1020 MHz (1020000000 Hz)
+  gpc1clk    rc=-22
+  gpusysclk  1020 MHz (1020000000 Hz)
+  emc hold   floor 3199 MHz: 71 checks, 0 drops (first after -, last after -), 0 restored
+slmos> 
+===== end (671 B, 0.2 s, prompt)
